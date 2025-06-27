@@ -1,0 +1,273 @@
+﻿using System;
+using BepInEx; 
+using Photon.Pun;
+using UnityEngine;
+using ABUtils.Utils;
+using System.Threading.Tasks;
+using System.Collections.Generic;
+using GPhys.Types;
+using TMPro;
+using GPhys.Types.Networking;
+
+namespace GPhys
+{
+    [BepInDependency("Steve.ABUtils")]
+    [BepInPlugin(PluginInfo.GUID, PluginInfo.Name, PluginInfo.Version)]
+    public class Plugin : BaseUnityPlugin
+    {
+        public static Plugin Instance { get; private set; }
+
+        #region Fields
+        #region Assets & Prefabs
+        public AssetBundle AssetBundle { get; private set; }
+        public AudioClip[] HitSFX { get; private set; } = new AudioClip[4];
+        public AudioClip[] PhysGunSFX { get; private set; } = new AudioClip[17];
+        public AudioClip SpawnSFX { get; private set; }
+        public AudioClip boomSFX { get; private set; }
+        public List<GameObject> PhysicPrefabs { get; private set; } = new List<GameObject>();
+        public GameObject PhysGunPrefab { get; private set; }
+        public GameObject ToolGunPrefab { get; private set; }
+        public GameObject BombPrefab { get; private set; }
+        public List<GameObject> allPrefabs { get; private set; } = new List<GameObject>();
+        #endregion
+        #region Varibles & Enums
+        public enum ObjectType
+        {
+            PhysicObject,
+            PhysGun,
+        }
+        public Version currentVersion => new Version(PluginInfo.Version);
+        #endregion
+        #region Tests
+        public bool onGUITest = true;
+        #endregion
+        #endregion
+
+        public void Start() => GorillaTagger.OnPlayerSpawned(Init);
+
+        public void Init()
+        {
+            Instance = this;
+            _ = Init_Async();
+        }
+
+        public async Task Init_Async()
+        {
+            AssetBundle = await ABUtils.Utils.Server.Memory.ABUtilsServer_Memory.LoadAssetBundleFromServerAsync("https://quantumleapstudios.org/gt_bundles/gphys");
+            if (AssetBundle == null)
+            {
+                Debug.LogError("Failed to load GPhys asset bundle.");
+                return;
+            }
+
+            var allAssets = AssetBundle.LoadAllAssets();
+            foreach (var asset in allAssets)
+            {
+                Debug.Log("Asset in bundle: " + asset.name);
+            }
+
+            #region Load Audio
+            HitSFX[0] = AssetBundle.LoadAsset<AudioClip>("Hollywoodedge,_Bullet_Hits_Glass_Med_FS026201");
+            HitSFX[1] = AssetBundle.LoadAsset<AudioClip>("Hollywoodedge,_Bullet_Hits_Glass_Med_FS026202");
+            HitSFX[2] = AssetBundle.LoadAsset<AudioClip>("Hollywoodedge,_Bullet_Hits_Glass_Med_FS026203");
+            HitSFX[3] = AssetBundle.LoadAsset<AudioClip>("Hollywoodedge,_Bullet_Hits_Glass_Med_FS026204");
+            PhysGunSFX[0] = AssetBundle.LoadAsset<AudioClip>("hold_loop");
+            PhysGunSFX[1] = AssetBundle.LoadAsset<AudioClip>("physcannon_charge");
+            PhysGunSFX[2] = AssetBundle.LoadAsset<AudioClip>("physcannon_claws_close");
+            PhysGunSFX[3] = AssetBundle.LoadAsset<AudioClip>("physcannon_claws_open");
+            PhysGunSFX[4] = AssetBundle.LoadAsset<AudioClip>("physcannon_drop");
+            PhysGunSFX[5] = AssetBundle.LoadAsset<AudioClip>("physcannon_dryfire");
+            PhysGunSFX[6] = AssetBundle.LoadAsset<AudioClip>("physcannon_pickup");
+            PhysGunSFX[7] = AssetBundle.LoadAsset<AudioClip>("physcannon_tooheavy");
+            PhysGunSFX[8] = AssetBundle.LoadAsset<AudioClip>("superphys_hold_loop");
+            PhysGunSFX[9] = AssetBundle.LoadAsset<AudioClip>("superphys_launch1");
+            PhysGunSFX[10] = AssetBundle.LoadAsset<AudioClip>("superphys_launch2");
+            PhysGunSFX[11] = AssetBundle.LoadAsset<AudioClip>("superphys_launch3");
+            PhysGunSFX[12] = AssetBundle.LoadAsset<AudioClip>("superphys_launch4");
+            PhysGunSFX[13] = AssetBundle.LoadAsset<AudioClip>("superphys_small_zap1");
+            PhysGunSFX[14] = AssetBundle.LoadAsset<AudioClip>("superphys_small_zap2");
+            PhysGunSFX[15] = AssetBundle.LoadAsset<AudioClip>("superphys_small_zap3");
+            PhysGunSFX[16] = AssetBundle.LoadAsset<AudioClip>("superphys_small_zap4");
+            SpawnSFX = AssetBundle.LoadAsset<AudioClip>("Spawn");
+            boomSFX = AssetBundle.LoadAsset<AudioClip>("explosion-42132");
+            Debug.Log("Loaded audio clips successfully.");
+            #endregion
+
+            #region Load Prefabs
+            PhysicPrefabs.Add(AssetBundle.LoadAsset<GameObject>("Template"));
+            PhysGunPrefab = AssetBundle.LoadAsset<GameObject>("PhysGun_P");
+            BombPrefab = AssetBundle.LoadAsset<GameObject>("Bomb_P");
+            ToolGunPrefab = AssetBundle.LoadAsset<GameObject>("ToolGun_P");
+
+
+            // Lets not talk about this.
+            // Please?
+            // No? Fuck you then.
+
+            allPrefabs.AddRange(PhysicPrefabs);
+            allPrefabs.Add(PhysGunPrefab);
+            allPrefabs.Add(BombPrefab);
+            Debug.Log($"Loaded {PhysicPrefabs.Count} physic prefabs and Phys Gun prefab successfully.");
+            #endregion
+
+            Debug.Log("GPhys plugin initialized successfully.");
+        }
+
+        #region Functions
+        public void SpawnPhysicObject(GameObject prefab, Vector3 position, Quaternion rotation)
+        {
+            if (prefab == null)
+            {
+                Debug.LogError("Prefab is null. Cannot spawn physic object.");
+                return;
+            }
+            GameObject physicObject = Instantiate(prefab, position, rotation);
+            if (physicObject == null)
+            {
+                Debug.LogError("Failed to instantiate physic object.");
+                return;
+            }
+            physicObject.AddComponent<Types.PhysicObject>();
+            physicObject.GetComponent<Types.PhysicObject>().source = physicObject.GetComponent<AudioSource>();
+            physicObject.GetComponent<Types.PhysicObject>().rb = physicObject.GetComponent<Rigidbody>();
+            Collider col = physicObject.GetComponent<Collider>();
+            Debug.Log($"Spawned physic object: {physicObject.name} at {position}");
+        }
+
+        /// Made this while being yelled at on discord so its a bit bad
+        /// I wish people were nicer, but I guess I deserve it for making god awful jokes that shouldn't ever have been said
+        /// I wish I was better.
+        /// Its my fault
+
+        public void SpawnPhysGun(Vector3 position, Quaternion rotation)
+        {
+            GameObject physGun = Instantiate(PhysGunPrefab, position, rotation);
+            if (physGun == null)
+            {
+                Debug.LogError("Failed to instantiate Phys Gun.");
+                return;
+            }
+            physGun.AddComponent<Types.PhysGun>();
+            physGun.GetComponent<Types.PhysGun>().gunPoint = physGun.transform.GetChild(1);
+            physGun.GetComponent<Types.PhysGun>().lineRenderer = physGun.GetComponentInChildren<LineRenderer>();
+            physGun.AddComponent<Types.DevHoldable>();
+            physGun.GetComponent<Types.PhysGun>().sfxSource = physGun.GetComponent<AudioSource>();
+            AudioSource source = physGun.GetComponent<Types.PhysGun>().loopsfxSource = physGun.AddComponent<AudioSource>();
+            source.clip = PhysGunSFX[8];        
+            source.loop = true;
+            physGun.GetComponent<Types.PhysGun>().launchParticles = physGun.transform.GetChild(1).GetChild(0).GetChild(0).gameObject.GetComponent<ParticleSystem>();
+            physGun.layer = 18;
+            IgnoreObject(physGun.GetComponents<Collider>()[0]);
+            IgnoreObject(physGun.GetComponents<Collider>()[1]);
+            Debug.Log("Spawned Phys Gun");
+        }
+
+        public void SpawnToolGun(Vector3 position, Quaternion rotation)
+        {
+            GameObject toolGun = Instantiate(ToolGunPrefab, position, rotation);
+            if (toolGun == null)
+            {
+                Debug.LogError("Failed to instantiate Tool Gun.");
+                return;
+            }
+            toolGun.AddComponent<Types.ToolGun>();
+            toolGun.GetComponent<Types.ToolGun>().gunPoint = toolGun.transform.GetChild(1);
+            toolGun.GetComponent<Types.ToolGun>().lineRenderer = toolGun.GetComponentInChildren<LineRenderer>();
+            toolGun.AddComponent<Types.DevHoldable>();
+            toolGun.GetComponent<Types.ToolGun>().sfxSource = toolGun.GetComponent<AudioSource>();
+            toolGun.GetComponent<Types.ToolGun>().spawnParticle = toolGun.transform.GetChild(1).GetChild(0).GetChild(0).gameObject.GetComponent<ParticleSystem>();
+            toolGun.GetComponent<Types.ToolGun>().objectTypeText = toolGun.GetComponentInChildren<TextMeshProUGUI>();
+            toolGun.layer = 18;
+            IgnoreObject(toolGun.GetComponents<Collider>()[0]);
+            IgnoreObject(toolGun.GetComponents<Collider>()[1]);
+            Debug.Log("Spawned Tool Gun");
+        }
+
+        public void SpawnBomb(Vector3 position, Quaternion rotation)
+        {
+            GameObject bomb = Instantiate(BombPrefab, position, rotation);
+            if (bomb == null)
+            {
+                Debug.LogError("Failed to instantiate Bomb.");
+                return;
+            }
+            bomb.AddComponent<Types.ExplosiveObject>();
+            bomb.AddComponent<Types.DevHoldable>();
+            bomb.GetComponent<Types.ExplosiveObject>().source = bomb.transform.GetChild(0).gameObject.GetComponent<AudioSource>();
+            bomb.GetComponent<Types.ExplosiveObject>().rb = bomb.GetComponent<Rigidbody>();
+            bomb.GetComponent<Types.ExplosiveObject>().effect = bomb.transform.GetChild(0).gameObject.GetComponent<ParticleSystem>();
+            bomb.AddComponent<Types.PhysicObject>();
+            bomb.GetComponent<Types.PhysicObject>().source = bomb.AddComponent<AudioSource>();
+            bomb.GetComponent<Types.PhysicObject>().rb = bomb.GetComponent<Rigidbody>();
+            IgnoreObject(bomb.GetComponents<Collider>()[0]);
+            IgnoreObject(bomb.GetComponents<Collider>()[1]);
+            Debug.Log($"Spawned Bomb: {bomb.name} at {position}");
+        }
+
+        public GameObject GetPrefab(int index)
+        {
+            if (allPrefabs == null || allPrefabs.Count == 0)
+            {
+                Debug.LogError("Prefab list is empty. Cannot get prefab.");
+                return null;
+            }
+            if (index < 0 || index >= allPrefabs.Count)
+            {
+                Debug.LogError($"Index {index} is out of range. Valid range: 0 to {allPrefabs.Count - 1}.");
+                return null;
+            }
+            return allPrefabs[index];
+        }
+
+        public void IgnoreObject(Collider col)
+        {
+            if (col == null)
+            {
+                Debug.LogError("Collider is null. Cannot ignore object.");
+                return;
+            }
+
+            Collider bodyCollider = GorillaTagger.Instance.bodyCollider;
+            Collider headCollider = GorillaTagger.Instance.headCollider;
+
+            Physics.IgnoreCollision(bodyCollider, col, true);
+            Physics.IgnoreCollision(headCollider, col, true);
+            Debug.Log($"Ignored collision with {col.name}");
+        }
+        #endregion
+
+        #region Tests
+        public void OnGUI()
+        {
+            if (!onGUITest) return;
+            GUILayout.BeginArea(new Rect(10, 10, 200, 200));
+            GUILayout.Label("GPhys Test Menu");
+            if (GUILayout.Button("Spawn Physic Object"))
+            {
+                SpawnPhysicObject(PhysicPrefabs[0], GorillaTagger.Instance.bodyCollider.transform.position + new Vector3(0, 0.4f, 0), Quaternion.identity);
+            }
+            if (GUILayout.Button("Spawn Phys Gun"))
+            {
+                SpawnPhysGun(GorillaTagger.Instance.bodyCollider.transform.position + new Vector3(0, 0.4f, 0), Quaternion.identity);
+            }
+            if (GUILayout.Button("Spawn Bomb"))
+            {
+                SpawnBomb(GorillaTagger.Instance.bodyCollider.transform.position + new Vector3(0, 0.4f, 0), Quaternion.identity);
+            }
+            if (GUILayout.Button("Spawn Tool Gun"))
+            {
+                SpawnToolGun(GorillaTagger.Instance.bodyCollider.transform.position + new Vector3(0, 0.4f, 0), Quaternion.identity);
+            }
+            GUILayout.EndArea();
+        }
+        #endregion
+    }
+
+    public class PluginInfo
+    {
+        internal const string
+            GUID = "Steve.GPhys",      
+            Name = "GPhys",      
+            Version = "0.1/b";      
+    }
+}

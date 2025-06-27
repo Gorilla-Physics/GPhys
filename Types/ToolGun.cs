@@ -1,0 +1,163 @@
+﻿using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text;
+using UnityEngine;
+using Valve.VR;
+using TMPro;
+using UnityEngine.InputSystem;
+
+namespace GPhys.Types
+{
+    public class ToolGun : MonoBehaviour
+    {
+        public Transform gunPoint;
+        public ParticleSystem spawnParticle;
+        public AudioSource sfxSource;
+        public int currentOTPrefabIndex = 0;
+
+        public LineRenderer lineRenderer;
+        public float maxDistance = 100f;
+
+        private bool hasPlayedOpenSound = false;
+        private bool hasPlayedCloseSound = false;
+
+        private bool spawnCooldownActive = false;
+        private float spawnCooldownTime = 0.15f;
+        private float spawnCooldownTimer = 0f;
+
+        private float thumbstickDelay = 0.3f;
+        private float thumbstickTimer = 0f;
+
+        public TextMeshProUGUI objectTypeText;
+
+        public void Update()
+        {
+            if (spawnCooldownActive)
+            {
+                spawnCooldownTimer -= Time.deltaTime;
+                if (spawnCooldownTimer <= 0f)
+                {
+                    spawnCooldownActive = false;
+                }
+            }
+
+            var devHoldable = gameObject.GetComponent<DevHoldable>();
+            bool inHand = devHoldable.InHand;
+            bool inLeftHand = devHoldable.InLeftHand;
+            var rb = this.gameObject.GetComponent<Rigidbody>();
+
+            if (inHand)
+            {
+                rb.isKinematic = true;
+                float triggerValue = ControllerInputPoller.TriggerFloat(inLeftHand ? UnityEngine.XR.XRNode.LeftHand : UnityEngine.XR.XRNode.RightHand);
+                if (triggerValue > 0.7f && !spawnCooldownActive)
+                {
+                    if (!hasPlayedOpenSound)
+                    {
+                        hasPlayedOpenSound = true;
+                        hasPlayedCloseSound = false;
+                    }
+                    TrySpawn();
+                }
+                else if (triggerValue < 0.4f)
+                {
+                    if (!hasPlayedCloseSound)
+                    {
+                        hasPlayedOpenSound = false;
+                        hasPlayedCloseSound = true;
+                    }
+                }
+
+                // Whoever is reading this, please forgive me for this thumbstick code.
+                // I know it's not the best way to handle thumbstick input, but it works for now.
+                // I am in debbuging hell right now.
+
+                thumbstickTimer -= Time.deltaTime;
+                float thumbstickY = !Keyboard.current.jKey.wasPressedThisFrame
+                    ? inLeftHand
+                        ? SteamVR_Actions.gorillaTag_LeftJoystick2DAxis.GetAxis(inLeftHand ? SteamVR_Input_Sources.LeftHand : SteamVR_Input_Sources.RightHand).y
+                        : SteamVR_Actions.gorillaTag_RightJoystick2DAxis.GetAxis(inLeftHand ? SteamVR_Input_Sources.LeftHand : SteamVR_Input_Sources.RightHand).y
+                    : 1f;
+
+                if (thumbstickY != 0 && thumbstickTimer <= 0f)
+                {
+                    if (thumbstickY > 0)
+                        currentOTPrefabIndex = (currentOTPrefabIndex + 1) % GPhys.Plugin.Instance.allPrefabs.Count;
+                    else
+                        currentOTPrefabIndex = (currentOTPrefabIndex - 1 + GPhys.Plugin.Instance.allPrefabs.Count) % GPhys.Plugin.Instance.allPrefabs.Count;
+                    thumbstickTimer = thumbstickDelay;
+                }
+
+                var prefab = GPhys.Plugin.Instance.GetPrefab(currentOTPrefabIndex);
+                objectTypeText.text = prefab != null ? prefab.name : $"Invalid prefab: {currentOTPrefabIndex}";
+
+                if (triggerValue > 0.4f && triggerValue < 0.7f && !spawnCooldownActive)
+                {
+                    Ray ray = new Ray(gunPoint.position, gunPoint.forward);
+                    if (Physics.Raycast(ray, out RaycastHit hit, maxDistance))
+                    {
+                        lineRenderer.enabled = true;
+                        lineRenderer.SetPosition(0, gunPoint.position);
+                        lineRenderer.SetPosition(1, hit.point);
+                    }
+                    else
+                    {
+                        lineRenderer.enabled = false;
+                    }
+                }
+                else
+                {
+                    lineRenderer.enabled = false;
+                }
+            }
+            else
+            {
+                rb.isKinematic = false;
+                lineRenderer.enabled = false;
+            }
+        }
+
+        void TrySpawn()
+        {
+            if (spawnCooldownActive)
+                return;
+
+            Ray ray = new Ray(gunPoint.position, gunPoint.forward);
+            if (Physics.Raycast(ray, out RaycastHit hit, maxDistance))
+            {
+                GameObject prefab = GPhys.Plugin.Instance.GetPrefab(currentOTPrefabIndex);
+                if (prefab != null)
+                {
+                    Vector3 point = hit.point + new Vector3(0, 0.6f, 0);
+                    if(Plugin.Instance.PhysicPrefabs.Contains(prefab))
+                    {
+                        Plugin.Instance.SpawnPhysicObject(prefab, point, Quaternion.LookRotation(hit.normal));
+                    }
+                    else if(Plugin.Instance.PhysGunPrefab == prefab)
+                    {
+                        Plugin.Instance.SpawnPhysGun(point, Quaternion.LookRotation(hit.normal));
+                    }
+                    else if (Plugin.Instance.BombPrefab == prefab)
+                    {
+                        Plugin.Instance.SpawnBomb(point, Quaternion.LookRotation(hit.normal));
+                    }
+                    else
+                    {
+                        Debug.LogError($"Prefab {prefab.name} is not registered in either PhysicPrefabs or NonPhysicPrefabs.");
+                        return;
+                    }
+                    if (spawnParticle != null)
+                        spawnParticle.Play();
+                    if (sfxSource != null)
+                    {
+                        sfxSource.clip = GPhys.Plugin.Instance.SpawnSFX;
+                        sfxSource.PlayOneShot(GPhys.Plugin.Instance.SpawnSFX);
+                    }
+                    spawnCooldownActive = true;
+                    spawnCooldownTimer = spawnCooldownTime;
+                }
+            }
+        }
+    }
+}
