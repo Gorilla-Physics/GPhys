@@ -130,17 +130,25 @@ namespace GPhys.Types
                 if (prefab != null)
                 {
                     Vector3 point = hit.point + new Vector3(0, 0.6f, 0);
-                    if(Plugin.Instance.PhysicPrefabs.Contains(prefab))
+                    if (Plugin.Instance.PhysicPrefabs.Contains(prefab))
                     {
                         Plugin.Instance.SpawnPhysicObject(prefab, point, Quaternion.LookRotation(hit.normal));
                     }
-                    else if(Plugin.Instance.PhysGunPrefab == prefab)
+                    else if (Plugin.Instance.PhysGunPrefab == prefab)
                     {
                         Plugin.Instance.SpawnPhysGun(point, Quaternion.LookRotation(hit.normal));
                     }
                     else if (Plugin.Instance.BombPrefab == prefab)
                     {
                         Plugin.Instance.SpawnBomb(point, Quaternion.LookRotation(hit.normal));
+                    }
+                    else if (Plugin.Instance.HeadcrabPrefab == prefab)
+                    {
+                        Plugin.Instance.SpawnHeadcrab(point, Quaternion.identity);
+                    }
+                    else if(Plugin.Instance.HoundeyePrefab == prefab)
+                    {
+                        Plugin.Instance.SpawnHoundeye(point, Quaternion.identity);
                     }
                     else
                     {

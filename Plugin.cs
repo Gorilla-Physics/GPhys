@@ -8,6 +8,8 @@ using System.Collections.Generic;
 using GPhys.Types;
 using TMPro;
 using GPhys.Types.Networking;
+using CSCore;
+using Valve.VR.InteractionSystem;
 
 namespace GPhys
 {
@@ -28,6 +30,16 @@ namespace GPhys
         public GameObject PhysGunPrefab { get; private set; }
         public GameObject ToolGunPrefab { get; private set; }
         public GameObject BombPrefab { get; private set; }
+        public GameObject HeadcrabPrefab { get; private set; } = null;
+        public AudioClip[] HeadcrabidleSounds;
+        public AudioClip[] HeadcrabattackSounds;
+        public AudioClip[] HeadcrabdeathSounds;
+        public GameObject HoundeyePrefab;
+        public AudioClip[] HoundeyeidleSounds;
+        public AudioClip[] HoundeyeattackSounds;
+        public AudioClip[] HoundeyedeathSounds;
+        public AudioClip[] HoundeyechargeSounds;
+        public AudioClip[] HoundeyeboomSounds;
         public List<GameObject> allPrefabs { get; private set; } = new List<GameObject>();
         #endregion
         #region Varibles & Enums
@@ -36,7 +48,7 @@ namespace GPhys
             PhysicObject,
             PhysGun,
         }
-        public Version currentVersion => new Version(PluginInfo.Version);
+        public Version currentVersion => new Version(PluginInfo.Version);          
         #endregion
         #region Tests
         public bool onGUITest = true;
@@ -88,7 +100,58 @@ namespace GPhys
             PhysGunSFX[14] = AssetBundle.LoadAsset<AudioClip>("superphys_small_zap2");
             PhysGunSFX[15] = AssetBundle.LoadAsset<AudioClip>("superphys_small_zap3");
             PhysGunSFX[16] = AssetBundle.LoadAsset<AudioClip>("superphys_small_zap4");
-            SpawnSFX = AssetBundle.LoadAsset<AudioClip>("Spawn");
+            HeadcrabidleSounds = new AudioClip[]
+            {
+                AssetBundle.LoadAsset<AudioClip>("idle1"),
+                AssetBundle.LoadAsset<AudioClip>("idle2"),
+                AssetBundle.LoadAsset<AudioClip>("idle3"),
+            };
+            HeadcrabattackSounds = new AudioClip[]
+            {
+                AssetBundle.LoadAsset<AudioClip>("attack1"),
+                AssetBundle.LoadAsset<AudioClip>("attack2"),
+                AssetBundle.LoadAsset<AudioClip>("attack3"),
+            };
+            HeadcrabdeathSounds = new AudioClip[]
+            {
+                AssetBundle.LoadAsset<AudioClip>("die1"),
+                AssetBundle.LoadAsset<AudioClip>("die2"),
+            };
+            HoundeyeidleSounds = new AudioClip[]
+            {
+                AssetBundle.LoadAsset<AudioClip>("he_idle1"),
+                AssetBundle.LoadAsset<AudioClip>("he_idle2"),
+                AssetBundle.LoadAsset<AudioClip>("he_idle3"),
+                AssetBundle.LoadAsset<AudioClip>("he_idle4"),
+                AssetBundle.LoadAsset<AudioClip>("he_pain1"),
+                AssetBundle.LoadAsset<AudioClip>("he_pain2"),
+                AssetBundle.LoadAsset<AudioClip>("he_pain3"),
+                AssetBundle.LoadAsset<AudioClip>("he_hunt4"),
+            };
+            HoundeyeattackSounds = new AudioClip[]
+            {
+                AssetBundle.LoadAsset<AudioClip>("he_attack3"),
+                AssetBundle.LoadAsset<AudioClip>("he_attack2"),
+                AssetBundle.LoadAsset<AudioClip>("he_attack1"),
+            };
+            HoundeyedeathSounds = new AudioClip[]
+            {
+                AssetBundle.LoadAsset<AudioClip>("he_die1"),
+                AssetBundle.LoadAsset<AudioClip>("he_die2"),
+            };
+            HoundeyechargeSounds = new AudioClip[]
+            {
+                AssetBundle.LoadAsset<AudioClip>("he_attack3"),
+                AssetBundle.LoadAsset<AudioClip>("he_attack2"),
+                AssetBundle.LoadAsset<AudioClip>("he_attack1"),
+            };
+            HoundeyeboomSounds = new AudioClip[]
+            {
+                AssetBundle.LoadAsset<AudioClip>("he_blast1"),
+                AssetBundle.LoadAsset<AudioClip>("he_blast2"),
+                AssetBundle.LoadAsset<AudioClip>("he_blast3"),
+            };
+            SpawnSFX = AssetBundle.LoadAsset<AudioClip>("airboat_gun_lastshot2");
             boomSFX = AssetBundle.LoadAsset<AudioClip>("explosion-42132");
             Debug.Log("Loaded audio clips successfully.");
             #endregion
@@ -98,15 +161,15 @@ namespace GPhys
             PhysGunPrefab = AssetBundle.LoadAsset<GameObject>("PhysGun_P");
             BombPrefab = AssetBundle.LoadAsset<GameObject>("Bomb_P");
             ToolGunPrefab = AssetBundle.LoadAsset<GameObject>("ToolGun_P");
+            HeadcrabPrefab = AssetBundle.LoadAsset<GameObject>("Headcrab_P");
+            HoundeyePrefab = AssetBundle.LoadAsset<GameObject>("Houndeye_P");
 
-
-            // Lets not talk about this.
-            // Please?
-            // No? Fuck you then.
 
             allPrefabs.AddRange(PhysicPrefabs);
             allPrefabs.Add(PhysGunPrefab);
             allPrefabs.Add(BombPrefab);
+            allPrefabs.Add(HeadcrabPrefab);
+            allPrefabs.Add(HoundeyePrefab);
             Debug.Log($"Loaded {PhysicPrefabs.Count} physic prefabs and Phys Gun prefab successfully.");
             #endregion
 
@@ -133,11 +196,6 @@ namespace GPhys
             Collider col = physicObject.GetComponent<Collider>();
             Debug.Log($"Spawned physic object: {physicObject.name} at {position}");
         }
-
-        /// Made this while being yelled at on discord so its a bit bad
-        /// I wish people were nicer, but I guess I deserve it for making god awful jokes that shouldn't ever have been said
-        /// I wish I was better.
-        /// Its my fault
 
         public void SpawnPhysGun(Vector3 position, Quaternion rotation)
         {
@@ -204,6 +262,88 @@ namespace GPhys
             Debug.Log($"Spawned Bomb: {bomb.name} at {position}");
         }
 
+        public void SpawnHeadcrab(Vector3 position, Quaternion rotation, HeadcrabType type = HeadcrabType.Normal)
+        {
+            if (HeadcrabPrefab == null)
+            {
+                Debug.LogError("Headcrab prefab is null. Cannot spawn headcrab.");
+                return;
+            }
+
+            GameObject headcrab = Instantiate(HeadcrabPrefab, position, rotation);
+            if (headcrab == null)
+            {
+                Debug.LogError("Failed to instantiate Headcrab.");
+                return;
+            }
+
+            Types.HeadcrabAI ai = headcrab.AddComponent<Types.HeadcrabAI>();
+
+            ai.player = GorillaTagger.Instance.bodyCollider.transform;
+
+            ai.rb = headcrab.GetComponent<Rigidbody>();
+            ai.bodyCollider = headcrab.GetComponent<Collider>();
+            ai.animator = headcrab.GetComponentInChildren<Animator>();
+
+            ai.audioSource = headcrab.GetComponent<AudioSource>();
+            if (ai.audioSource == null)
+                ai.audioSource = headcrab.AddComponent<AudioSource>();
+
+            ai.groundCheckPoint = headcrab.transform;
+
+            if (ai.jumpCurve == null || ai.jumpCurve.length == 0)
+                ai.jumpCurve = AnimationCurve.EaseInOut(0, 0, 1, 1);
+
+            ai.headcrabType = type;
+            ai.ApplyHeadcrab();
+
+            Debug.Log($"Spawned Headcrab: {headcrab.name} at {position}");
+        }
+
+        public void SpawnHoundeye(Vector3 position, Quaternion rotation)
+        {
+            if(HoundeyePrefab == null)
+            {
+                Debug.LogError("Houndeye prefab is null. Cannot spawn Houndeye.");
+                return;
+            }
+
+            GameObject houndeye = Instantiate(HoundeyePrefab, position, rotation);
+            if (houndeye == null)
+            {
+                Debug.LogError("Failed to instantiate Houndeye.");
+                return;
+            }
+
+            Types.Houndeye ai = houndeye.AddComponent<Types.Houndeye>();
+
+            if (ai.player == null && GorillaTagger.Instance != null)
+                ai.player = GorillaTagger.Instance.bodyCollider.transform;
+
+            ai.sonicChargeEffect = ai.GetComponentInChildren<ParticleSystem>();
+
+            ai.animator = houndeye.transform.GetChild(0).GetComponent<Animator>();
+
+            if (ai.rb == null)
+                ai.rb = GetComponent<Rigidbody>();
+            if (ai.bodyCollider == null)
+                ai.bodyCollider = GetComponent<Collider>();
+            if (ai.audioSource == null)
+                ai.audioSource = GetComponent<AudioSource>();
+            if (ai.audioSource == null)
+                ai.audioSource = gameObject.AddComponent<AudioSource>();
+            if (ai.groundCheckPoint == null)
+                ai.groundCheckPoint = transform;
+
+            if (ai.sonicChargeEffect != null)
+                ai.sonicChargeEffect.Stop();
+            if (ai.sonicChargeLight != null)
+                ai.sonicChargeLight.enabled = false;
+
+            if (ai.sonicChargeCurve == null || ai.sonicChargeCurve.length == 0)
+                ai.sonicChargeCurve = AnimationCurve.EaseInOut(0, 0, 1, 1);
+        }
+
         public GameObject GetPrefab(int index)
         {
             if (allPrefabs == null || allPrefabs.Count == 0)
@@ -258,6 +398,14 @@ namespace GPhys
             {
                 SpawnToolGun(GorillaTagger.Instance.bodyCollider.transform.position + new Vector3(0, 0.4f, 0), Quaternion.identity);
             }
+            if (GUILayout.Button("Spawn Headcrab"))
+            {
+                SpawnHeadcrab(GorillaTagger.Instance.bodyCollider.transform.position + new Vector3(0, 0.4f, 0), Quaternion.identity);
+            }
+            if (GUILayout.Button("Spawn Houndeye"))
+            {
+                SpawnHoundeye(GorillaTagger.Instance.bodyCollider.transform.position + new Vector3(0, 0.4f, 0), Quaternion.identity);
+            }
             GUILayout.EndArea();
         }
         #endregion
@@ -268,6 +416,6 @@ namespace GPhys
         internal const string
             GUID = "Steve.GPhys",      
             Name = "GPhys",      
-            Version = "0.1/b";      
+            Version = "0.1";      
     }
 }
