@@ -10,6 +10,9 @@ using TMPro;
 using GPhys.Types.Networking;
 using CSCore;
 using Valve.VR.InteractionSystem;
+using GorillaLocomotion.Swimming;
+using UnityEngine.SceneManagement;
+using GorillaLocomotion;
 
 namespace GPhys
 {
@@ -49,9 +52,13 @@ namespace GPhys
         public AudioClip[] BullSquidroarSounds;
         public AudioClip BullSquidspitSound;
         public AudioClip BullSquidbiteSound;
+        public GameObject AirboatPrefab { get; private set; }
+        public AudioClip[] AirboatEngineSounds { get; private set; }
+        public AudioClip[] AirboatGunSounds { get; private set; }
 
         public List<GameObject> allPrefabs { get; private set; } = new List<GameObject>();
         public List<GameObject> createdObjects { get; private set; } = new List<GameObject>();
+        public List<GPhysWaterVolume> allWaterVolumes { get; private set; } = new List<GPhysWaterVolume>();
 
         #endregion
         #region Varibles & Enums
@@ -64,6 +71,14 @@ namespace GPhys
         #endregion
         #region Tests
         public bool onGUITest = true;
+        #endregion
+        #region Networking
+        private const byte SPAWN_OBJECT_EVENT = 71;
+        private const byte DESTROY_OBJECT_EVENT = 72;
+        private const byte UPDATE_TRANSFORM_EVENT = 73;
+        private const byte PHYSICS_INTERACTION_EVENT = 74;
+
+        private Dictionary<int, GameObject> networkedObjects = new Dictionary<int, GameObject>();
         #endregion
         #endregion
         #region Initialization
@@ -201,7 +216,8 @@ namespace GPhys
             HeadcrabPrefab = AssetBundle.LoadAsset<GameObject>("Headcrab_P");
             HoundeyePrefab = AssetBundle.LoadAsset<GameObject>("Houndeye_P");
             BullsquidPrefab = AssetBundle.LoadAsset<GameObject>("Bullsquid_P");
-            HawkTuahPrefab = AssetBundle.LoadAsset<GameObject>("HawkTuah_P");
+            HawkTuahPrefab = AssetBundle.LoadAsset<GameObject>("HawkTuah_P"); // used by bullsquid for acid spit
+            AirboatPrefab = AssetBundle.LoadAsset<GameObject>("Airboat_P");
 
             allPrefabs.AddRange(PhysicPrefabs);
             allPrefabs.Add(PhysGunPrefab);
@@ -209,13 +225,28 @@ namespace GPhys
             allPrefabs.Add(HeadcrabPrefab);
             allPrefabs.Add(HoundeyePrefab);
             allPrefabs.Add(BullsquidPrefab);
+            allPrefabs.Add(AirboatPrefab);
             Debug.Log($"Loaded {PhysicPrefabs.Count} physic prefabs and Phys Gun prefab successfully.");
             #endregion
 
+            UpdateWaterVols();
+            SceneManager.sceneLoaded += OnSceneLoaded;
+
             Debug.Log("GPhys plugin initialized successfully.");
         }
+
         #endregion
         #region Functions
+        public void UpdateWaterVols() =>
+            GameObject.FindObjectsOfType<WaterVolume>().ForEach(water =>
+            {
+                if (water.gameObject.GetComponent<GPhysWaterVolume>() == null)
+                {
+                    water.gameObject.AddComponent<GPhysWaterVolume>().water = water;
+                    allWaterVolumes.Add(water.gameObject.GetComponent<GPhysWaterVolume>());
+                }
+            });
+
         public void SpawnPhysicObject(GameObject prefab, Vector3 position, Quaternion rotation)
         {
             if (prefab == null)
@@ -284,6 +315,84 @@ namespace GPhys
             Debug.Log("Spawned Tool Gun");
 
             createdObjects.Add(toolGun);
+        }
+        public void SpawnAirboat(Vector3 position, Quaternion rotation)
+        {
+            if (AirboatPrefab == null)
+            {
+                Debug.LogError("Airboat prefab is null. Cannot spawn Airboat.");
+                return;
+            }
+
+            GameObject airboat = Instantiate(AirboatPrefab, position, rotation);
+            if (airboat == null)
+            {
+                Debug.LogError("Failed to instantiate Airboat.");
+                return;
+            }
+
+            var airboatController = airboat.AddComponent<Types.AirboatController>();
+            airboatController.rb = airboat.GetComponent<Rigidbody>();
+            airboatController.audioSource = airboat.GetComponent<AudioSource>();
+            if (airboatController.audioSource == null)
+                airboatController.audioSource = airboat.AddComponent<AudioSource>();
+
+            airboat.layer = 18;
+
+            airboat.GetComponent<Collider>().includeLayers = LayerMask.GetMask("Gorilla Object", "Default", "NoMirror");
+            airboat.GetComponent<Collider>().excludeLayers = LayerMask.GetMask("Gorilla Head", "GorillaEquipmentContainer");
+
+            airboatController.seat = airboat.transform.GetChild(1);
+
+            try
+            {
+                IgnoreObject(airboat.GetComponent<Collider>());
+                IgnoreObject(VRRig.LocalRig.gameObject.GetComponent<Collider>(), airboat.GetComponent<Collider>());
+                IgnoreObject(airboat.gameObject.GetComponent<Collider>(), airboat.GetComponent<Collider>());
+                try
+                {
+                    IgnoreObject(GameObject.Find("Local Gorilla Player").gameObject.GetComponent<Collider>(), airboat.GetComponent<Collider>());
+                }
+                catch (Exception ex)
+                {
+                    Debug.LogWarning($"Failed to ignore Local Gorilla Player collider: {ex.Message}");
+                }
+
+                Collider airboatCol = airboat.GetComponent<Collider>();
+                if (airboatCol != null) IgnoreObject(airboatCol, airboat.GetComponent<Collider>());
+
+                if (VRRig.LocalRig != null)
+                {
+                    Collider rigCol = VRRig.LocalRig.gameObject.GetComponent<Collider>();
+                    if (rigCol != null) IgnoreObject(rigCol);
+
+                    foreach (Transform child in VRRig.LocalRig.transform)
+                    {
+                        Collider childCol = child.GetComponent<Collider>();
+                        if (childCol != null) IgnoreObject(childCol, airboat.GetComponent<Collider>());
+                    }
+                }
+
+                if (GTPlayer.Instance != null)
+                {
+                    foreach (Transform child in GTPlayer.Instance.transform)
+                    {
+                        Collider childCol = child.GetComponent<Collider>();
+                        if (childCol != null) IgnoreObject(childCol, airboat.GetComponent<Collider>());
+                    }
+                }
+            }
+            catch(Exception e)
+            {
+                Debug.LogException(e, this);
+                Debug.LogWarning($"Failed to ignore Local Gorilla Player collider: {e.Message}");
+            }
+
+            IgnoreAllPlayerColliders(GameObject.Find("Local Gorilla Player"), airboat.GetComponent<Collider>());
+            IgnoreAllPlayerColliders(GTPlayer.Instance.gameObject, airboat.GetComponent<Collider>());
+
+            Debug.Log($"Spawned Airboat at {position}");
+            createdObjects.Add(airboat);
         }
 
         public void SpawnBomb(Vector3 position, Quaternion rotation)
@@ -454,7 +563,20 @@ namespace GPhys
             return allPrefabs[index];
         }
 
-        public void IgnoreObject(Collider col)
+        public void IgnoreAllPlayerColliders(GameObject playerObject, Collider airboatCollider)
+        {
+            if (playerObject == null || airboatCollider == null)
+                return;
+
+            Collider[] playerColliders = playerObject.GetComponentsInChildren<Collider>(true);
+            foreach (var playerCol in playerColliders)
+            {
+                Physics.IgnoreCollision(playerCol, airboatCollider, true);
+                Debug.Log($"Ignored collision between {playerCol.name} and {airboatCollider.name}");
+            }
+        }
+
+        public void IgnoreObject(Collider col, Collider col2 = null)
         {
             if (col == null)
             {
@@ -462,13 +584,19 @@ namespace GPhys
                 return;
             }
 
-            Collider bodyCollider = GorillaTagger.Instance.bodyCollider;
-            Collider headCollider = GorillaTagger.Instance.headCollider;
-
-            Physics.IgnoreCollision(bodyCollider, col, true);
-            Physics.IgnoreCollision(headCollider, col, true);
-            Debug.Log($"Ignored collision with {col.name}");
+            if (col2 == null)
+            {
+                Physics.IgnoreCollision(GorillaTagger.Instance.bodyCollider, col, true);
+                Physics.IgnoreCollision(GorillaTagger.Instance.headCollider, col, true);
+                Debug.Log($"Ignored collision with {col.name}");
+            }
+            else
+            {
+                Physics.IgnoreCollision(col, col2, true);
+                Debug.Log($"Ignored collision between {col.name} and {col2.name}");
+            }
         }
+
         #endregion
 
         #region Tests
@@ -505,12 +633,20 @@ namespace GPhys
             {
                 SpawnBullSquid(GorillaTagger.Instance.bodyCollider.transform.position + new Vector3(0, 0.4f, 0), Quaternion.identity);
             }
-            if(GUILayout.Button("Cleanup"))
+            if (GUILayout.Button("Spawn Airboat"))
+            {
+                SpawnAirboat(GorillaTagger.Instance.bodyCollider.transform.position + new Vector3(0, 0.4f, 0), Quaternion.identity);
+            }
+            if (GUILayout.Button("Cleanup"))
             {
                 createdObjects.ForEach(GameObject.Destroy);
             }
             GUILayout.EndArea();
         }
+        #endregion
+
+        #region Callbacks
+        public void OnSceneLoaded(Scene scene, LoadSceneMode mode) => UpdateWaterVols();
         #endregion
     }
 
