@@ -1,0 +1,434 @@
+﻿using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Text;
+using UnityEngine;
+
+namespace GPhys.Types
+{
+    public class BullSquid : MonoBehaviour
+    {
+        public const string AnimIdle = "bullsquid_reference_skeleton_idle";
+        public const string AnimWalk = "bullsquid_reference_skeleton_walk";
+        public const string AnimRun = "bullsquid_reference_skeleton_run";
+        public const string AnimBite = "bullsquid_reference_skeleton_bite";
+        public const string AnimSpit = "bullsquid_reference_skeleton_a_flinch1";
+        public const string AnimIdleLook = "bullsquid_reference_skeleton_idle";
+        public const string AnimIdleGrowl = "bullsquid_reference_skeleton_idle";
+        public const string AnimIdleScratch = "bullsquid_reference_skeleton_idle";
+
+        public float moveSpeed = 3f;
+        public float chaseSpeed = 5f;
+        public float turnSpeed = 8f;
+        public float detectionRange = 8f;
+
+        public float meleeRange = 1.5f;
+        public float spitRange = 6f;
+        public float meleeDamage = 25f;
+        public float spitDamage = 15f;
+        public float meleeCooldown = 1.2f;
+        public float spitCooldown = 2f;
+        public GameObject acidSpitPrefab;
+        public Transform spitOrigin;
+
+        public float patrolWaitTime = 2f;
+        public float aggressionChance = 0.7f;
+        public float idleAnimationInterval = 5f;
+
+        public AudioClip[] growlSounds;
+        public AudioClip[] movementSounds;
+        public AudioClip[] roarSounds;
+        public AudioClip spitSound;
+        public AudioClip biteSound;
+
+        private enum AIState { Idle, Patrol, Chase, MeleeAttack, RangedAttack, Searching }
+        private AIState currentState = AIState.Patrol;
+
+        public Transform currentTarget;
+        public Rigidbody rb;
+        private Animator animator;
+        private AudioSource audioSource;
+
+        private int currentPatrolIndex = 0;
+        private float lastMeleeTime;
+        private float lastSpitTime;
+        private float lastIdleAnimation;
+        private bool isAttacking = false;
+        private bool isAggressive = true;
+        private float searchTimer = 0f;
+        private Vector3 lastKnownTargetPosition;
+
+        private float yVelocity = 0f;
+
+        void Start()
+        {
+            rb = GetComponent<Rigidbody>();
+            if (rb == null)
+                rb = gameObject.AddComponent<Rigidbody>();
+
+            animator = transform.GetChild(0).GetComponent<Animator>();
+            audioSource = GetComponent<AudioSource>();
+
+            if (audioSource == null)
+                audioSource = gameObject.AddComponent<AudioSource>();
+
+            StartCoroutine(AIUpdate());
+            StartCoroutine(IdleAnimationRoutine());
+        }
+
+        IEnumerator AIUpdate()
+        {
+            while (true)
+            {
+                UpdateTargetDetection();
+
+                switch (currentState)
+                {
+                    case AIState.Idle:
+                        HandleIdle();
+                        break;
+                    case AIState.Patrol:
+                        HandlePatrol();
+                        break;
+                    case AIState.Chase:
+                        HandleChase();
+                        break;
+                    case AIState.MeleeAttack:
+                        HandleMeleeAttack();
+                        break;
+                    case AIState.RangedAttack:
+                        HandleRangedAttack();
+                        break;
+                    case AIState.Searching:
+                        HandleSearching();
+                        break;
+                }
+
+                yield return new WaitForSeconds(0.1f);
+            }
+        }
+
+        void UpdateTargetDetection()
+        {
+            Transform bestTarget = null;
+            float closestDistance = float.MaxValue;
+
+            Collider[] targets = Physics.OverlapSphere(transform.position, detectionRange);
+
+            int bestScore = int.MinValue;
+            foreach (Collider target in targets)
+            {
+                if (target.transform == transform) continue;
+
+                int score = getTargetScore(target);
+                float distance = Vector3.Distance(transform.position, target.transform.position);
+
+                if (score > 0 && (score > bestScore || (score == bestScore && distance < closestDistance)))
+                {
+                    if (score == 500 && !isAggressive && UnityEngine.Random.value > aggressionChance)
+                        continue;
+
+                    bestScore = score;
+                    closestDistance = distance;
+                    bestTarget = target.transform;
+                }
+            }
+
+            if (bestTarget != null)
+            {
+                currentTarget = bestTarget;
+                lastKnownTargetPosition = bestTarget.position;
+
+                if (currentState == AIState.Patrol || currentState == AIState.Idle || currentState == AIState.Searching)
+                {
+                    currentState = AIState.Chase;
+                    PlaySound(roarSounds);
+                }
+            }
+            else if (currentTarget != null)
+            {
+                currentTarget = null;
+                if (currentState == AIState.Chase)
+                {
+                    currentState = AIState.Searching;
+                    searchTimer = 5f;
+                }
+            }
+        }
+
+        void HandleIdle()
+        {
+            rb.velocity = new Vector3(0, rb.velocity.y, 0);
+            animator?.Play(AnimIdle);
+        }
+
+        int getTargetScore(Collider target)
+        {
+            switch (target)
+            {
+                case Collider c when c == GorillaTagger.Instance.headCollider || c == GorillaTagger.Instance.bodyCollider:
+                    return 500;
+                case Collider c when c.gameObject.TryGetComponent<HeadcrabAI>(out _):
+                    return 100;
+                case Collider c when c.gameObject.TryGetComponent<Houndeye>(out _):
+                    return 250;
+                case Collider c when c.gameObject.TryGetComponent<BullSquid>(out _):
+                    return 450;
+                default:
+                    return 10;
+            }
+        }
+
+        void HandlePatrol()
+        {
+            MoveTowards(_randomPatrolTarget, moveSpeed);
+            animator?.Play(AnimWalk);
+
+            if (_randomPatrolTarget == Vector3.zero || Vector3.Distance(transform.position, _randomPatrolTarget) < 1f)
+            {
+                float patrolRadius = 8f;
+                Vector2 randomCircle = UnityEngine.Random.insideUnitCircle * patrolRadius;
+                _randomPatrolTarget = transform.position + new Vector3(randomCircle.x, 0, randomCircle.y);
+                StartCoroutine(WaitAtPatrolPoint());
+            }
+        }
+
+        private Vector3 _randomPatrolTarget = Vector3.zero;
+
+        void HandleChase()
+        {
+            if (currentTarget == null)
+            {
+                currentState = AIState.Searching;
+                return;
+            }
+
+            float distanceToTarget = Vector3.Distance(transform.position, currentTarget.position);
+
+            if (distanceToTarget <= meleeRange && Time.time - lastMeleeTime >= meleeCooldown)
+            {
+                currentState = AIState.MeleeAttack;
+            }
+            else if (distanceToTarget <= spitRange && distanceToTarget > meleeRange &&
+                     Time.time - lastSpitTime >= spitCooldown)
+            {
+                currentState = AIState.RangedAttack;
+            }
+            else
+            {
+                MoveTowards(currentTarget.position, chaseSpeed);
+                LookAt(currentTarget.position);
+                animator?.Play(AnimRun);
+
+                if (UnityEngine.Random.value < 0.1f)
+                    PlaySound(growlSounds);
+            }
+        }
+
+        void HandleMeleeAttack()
+        {
+            if (currentTarget == null)
+            {
+                currentState = AIState.Chase;
+                return;
+            }
+
+            LookAt(currentTarget.position);
+
+            if (!isAttacking)
+            {
+                StartCoroutine(PerformMeleeAttack());
+            }
+
+            float distanceToTarget = Vector3.Distance(transform.position, currentTarget.position);
+            if (distanceToTarget > meleeRange)
+            {
+                currentState = AIState.Chase;
+            }
+        }
+
+        void HandleRangedAttack()
+        {
+            if (currentTarget == null)
+            {
+                currentState = AIState.Chase;
+                return;
+            }
+
+            Debug.Log("handle ranged attack");
+
+            LookAt(currentTarget.position);
+
+            if (!isAttacking)
+            {
+                StartCoroutine(PerformRangedAttack());
+            }
+
+            float distanceToTarget = Vector3.Distance(transform.position, currentTarget.position);
+            if (distanceToTarget <= meleeRange)
+            {
+                currentState = AIState.MeleeAttack;
+            }
+            else if (distanceToTarget > spitRange)
+            {
+                currentState = AIState.Chase;
+            }
+        }
+
+        void HandleSearching()
+        {
+            searchTimer -= Time.deltaTime;
+
+            if (searchTimer <= 0f)
+            {
+                currentState = AIState.Patrol;
+                isAggressive = UnityEngine.Random.value < 0.5f;
+                return;
+            }
+
+            MoveTowards(lastKnownTargetPosition, moveSpeed);
+            animator?.Play(AnimWalk);
+
+            if (Vector3.Distance(transform.position, lastKnownTargetPosition) < 2f)
+            {
+                Vector3 randomDirection = UnityEngine.Random.insideUnitSphere;
+                randomDirection.y = 0;
+                LookAt(transform.position + randomDirection);
+            }
+        }
+
+        void MoveTowards(Vector3 targetPosition, float speed)
+        {
+            Vector3 direction = (targetPosition - transform.position).normalized;
+            direction.y = 0;
+
+            rb.velocity = new Vector3(direction.x * speed, rb.velocity.y, direction.z * speed);
+
+            if (UnityEngine.Random.value < 0.05f)
+                PlaySound(movementSounds);
+        }
+
+        void LookAt(Vector3 targetPosition)
+        {
+            Vector3 direction = (targetPosition - transform.position).normalized;
+            direction.y = 0;
+
+            if (direction != Vector3.zero)
+            {
+                transform.rotation = Quaternion.Lerp(transform.rotation, Quaternion.LookRotation(direction), Time.deltaTime * 30f);
+            }
+        }
+
+        IEnumerator WaitAtPatrolPoint()
+        {
+            currentState = AIState.Idle;
+            yield return new WaitForSeconds(patrolWaitTime);
+            if (currentTarget == null)
+                currentState = AIState.Patrol;
+        }
+
+        IEnumerator PerformMeleeAttack()
+        {
+            isAttacking = true;
+            lastMeleeTime = Time.time;
+
+            animator?.Play(AnimBite);
+            PlaySound(new AudioClip[] { biteSound });
+
+            yield return new WaitForSeconds(0.3f);
+
+            if (currentTarget != null && Vector3.Distance(transform.position, currentTarget.position) <= meleeRange)
+            {
+                Debug.Log($"{gameObject.name} bites {currentTarget.name} for {meleeDamage} damage!");
+                if(currentTarget.TryGetComponent<HeadcrabAI>(out HeadcrabAI headcrab))
+                {
+                    headcrab.TakeDamage(meleeDamage);
+                }
+                else if (currentTarget.TryGetComponent<Houndeye>(out Houndeye houndeye))
+                {
+                    houndeye.TakeDamage(meleeDamage);
+                }
+                else if (currentTarget.TryGetComponent<BullSquid>(out BullSquid bullSquid))
+                {
+                    bullSquid.TakeDamage(meleeDamage);
+                }
+            }
+
+            yield return new WaitForSeconds(0.4f);
+            isAttacking = false;
+            currentState = AIState.Chase;
+        }
+
+        IEnumerator PerformRangedAttack()
+        {
+            isAttacking = true;
+            lastSpitTime = Time.time;
+
+            animator?.Play(AnimSpit);
+
+            yield return new WaitForSeconds(0.2f);
+
+            Debug.Log($"{gameObject.name} spits acid at {currentTarget.name} for {spitDamage} damage!");
+
+            try
+            {
+                if (acidSpitPrefab != null && spitOrigin != null && currentTarget != null)
+                {
+                    Vector3 direction = ((currentTarget.position - spitOrigin.position).normalized);
+                    GameObject spit = Instantiate(acidSpitPrefab, spitOrigin.position, Quaternion.LookRotation(direction));
+
+                    var projectile = spit.AddComponent<AcidSpit>();
+                    if (projectile != null)
+                    {
+                        projectile.Initialize(direction, spitDamage);
+                    }
+
+                    PlaySound(new AudioClip[] { spitSound });
+                }
+                else
+                {
+                    Debug.LogWarning("BullSquid: Acid spit prefab or spit origin not set.");
+                }
+            }
+            catch (Exception e)
+            {
+                Debug.LogError($"BullSquid: Error performing ranged attack: {e.Message}");
+            }
+
+            yield return new WaitForSeconds(0.5f);
+            isAttacking = false;
+            currentState = AIState.Chase;
+        }
+
+        IEnumerator IdleAnimationRoutine()
+        {
+            while (true)
+            {
+                yield return new WaitForSeconds(idleAnimationInterval + UnityEngine.Random.Range(-1f, 2f));
+
+                if (currentState == AIState.Idle && !isAttacking)
+                {
+                    string[] idleAnims = { AnimIdleLook, AnimIdleGrowl, AnimIdleScratch };
+                    animator?.Play(idleAnims[UnityEngine.Random.Range(0, idleAnims.Length)]);
+                    PlaySound(growlSounds);
+                }
+            }
+        }
+
+        void PlaySound(AudioClip[] clips)
+        {
+            if (clips != null && clips.Length > 0 && audioSource != null)
+            {
+                AudioClip clip = clips[UnityEngine.Random.Range(0, clips.Length)];
+                if (clip != null)
+                    audioSource.PlayOneShot(clip);
+            }
+        }
+
+        public void TakeDamage(float damage)
+        {
+            isAggressive = true;
+            PlaySound(roarSounds);
+        }
+    }
+}

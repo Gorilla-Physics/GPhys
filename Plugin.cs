@@ -40,7 +40,19 @@ namespace GPhys
         public AudioClip[] HoundeyedeathSounds;
         public AudioClip[] HoundeyechargeSounds;
         public AudioClip[] HoundeyeboomSounds;
+
+        public GameObject BullsquidPrefab { get; private set; } = null;
+        public GameObject HawkTuahPrefab { get; private set; } = null; // hawk, tuah!
+
+        public AudioClip[] BullSquidgrowlSounds;
+        public AudioClip[] BullSquidmovementSounds;
+        public AudioClip[] BullSquidroarSounds;
+        public AudioClip BullSquidspitSound;
+        public AudioClip BullSquidbiteSound;
+
         public List<GameObject> allPrefabs { get; private set; } = new List<GameObject>();
+        public List<GameObject> createdObjects { get; private set; } = new List<GameObject>();
+
         #endregion
         #region Varibles & Enums
         public enum ObjectType
@@ -54,7 +66,7 @@ namespace GPhys
         public bool onGUITest = true;
         #endregion
         #endregion
-
+        #region Initialization
         public void Start() => GorillaTagger.OnPlayerSpawned(Init);
 
         public void Init()
@@ -151,6 +163,31 @@ namespace GPhys
                 AssetBundle.LoadAsset<AudioClip>("he_blast2"),
                 AssetBundle.LoadAsset<AudioClip>("he_blast3"),
             };
+
+            BullSquidgrowlSounds = new AudioClip[]
+            {
+                AssetBundle.LoadAsset<AudioClip>("bc_idle1"),
+                AssetBundle.LoadAsset<AudioClip>("bc_idle2"),
+                AssetBundle.LoadAsset<AudioClip>("bc_idle3"),
+            };
+
+            BullSquidmovementSounds = new AudioClip[]
+            {
+                AssetBundle.LoadAsset<AudioClip>("bc_idle4"),
+                AssetBundle.LoadAsset<AudioClip>("bc_idle5"),
+                AssetBundle.LoadAsset<AudioClip>("bc_idle4"),
+            };
+
+            BullSquidroarSounds = new AudioClip[]
+            {
+                AssetBundle.LoadAsset<AudioClip>("bc_attackgrowl"),
+                AssetBundle.LoadAsset<AudioClip>("bc_attackgrowl2"),
+                AssetBundle.LoadAsset<AudioClip>("bc_attackgrowl3"),
+            };
+
+            BullSquidspitSound = AssetBundle.LoadAsset<AudioClip>("bc_acid1");
+            BullSquidbiteSound = AssetBundle.LoadAsset<AudioClip>("bc_spithit3");
+
             SpawnSFX = AssetBundle.LoadAsset<AudioClip>("airboat_gun_lastshot2");
             boomSFX = AssetBundle.LoadAsset<AudioClip>("explosion-42132");
             Debug.Log("Loaded audio clips successfully.");
@@ -163,19 +200,21 @@ namespace GPhys
             ToolGunPrefab = AssetBundle.LoadAsset<GameObject>("ToolGun_P");
             HeadcrabPrefab = AssetBundle.LoadAsset<GameObject>("Headcrab_P");
             HoundeyePrefab = AssetBundle.LoadAsset<GameObject>("Houndeye_P");
-
+            BullsquidPrefab = AssetBundle.LoadAsset<GameObject>("Bullsquid_P");
+            HawkTuahPrefab = AssetBundle.LoadAsset<GameObject>("HawkTuah_P");
 
             allPrefabs.AddRange(PhysicPrefabs);
             allPrefabs.Add(PhysGunPrefab);
             allPrefabs.Add(BombPrefab);
             allPrefabs.Add(HeadcrabPrefab);
             allPrefabs.Add(HoundeyePrefab);
+            allPrefabs.Add(BullsquidPrefab);
             Debug.Log($"Loaded {PhysicPrefabs.Count} physic prefabs and Phys Gun prefab successfully.");
             #endregion
 
             Debug.Log("GPhys plugin initialized successfully.");
         }
-
+        #endregion
         #region Functions
         public void SpawnPhysicObject(GameObject prefab, Vector3 position, Quaternion rotation)
         {
@@ -195,6 +234,8 @@ namespace GPhys
             physicObject.GetComponent<Types.PhysicObject>().rb = physicObject.GetComponent<Rigidbody>();
             Collider col = physicObject.GetComponent<Collider>();
             Debug.Log($"Spawned physic object: {physicObject.name} at {position}");
+
+            createdObjects.Add(physicObject);
         }
 
         public void SpawnPhysGun(Vector3 position, Quaternion rotation)
@@ -218,6 +259,8 @@ namespace GPhys
             IgnoreObject(physGun.GetComponents<Collider>()[0]);
             IgnoreObject(physGun.GetComponents<Collider>()[1]);
             Debug.Log("Spawned Phys Gun");
+
+            createdObjects.Add(physGun);
         }
 
         public void SpawnToolGun(Vector3 position, Quaternion rotation)
@@ -239,6 +282,8 @@ namespace GPhys
             IgnoreObject(toolGun.GetComponents<Collider>()[0]);
             IgnoreObject(toolGun.GetComponents<Collider>()[1]);
             Debug.Log("Spawned Tool Gun");
+
+            createdObjects.Add(toolGun);
         }
 
         public void SpawnBomb(Vector3 position, Quaternion rotation)
@@ -260,6 +305,8 @@ namespace GPhys
             IgnoreObject(bomb.GetComponents<Collider>()[0]);
             IgnoreObject(bomb.GetComponents<Collider>()[1]);
             Debug.Log($"Spawned Bomb: {bomb.name} at {position}");
+
+            createdObjects.Add(bomb);
         }
 
         public void SpawnHeadcrab(Vector3 position, Quaternion rotation, HeadcrabType type = HeadcrabType.Normal)
@@ -298,6 +345,8 @@ namespace GPhys
             ai.ApplyHeadcrab();
 
             Debug.Log($"Spawned Headcrab: {headcrab.name} at {position}");
+
+            createdObjects.Add(headcrab);
         }
 
         public void SpawnHoundeye(Vector3 position, Quaternion rotation)
@@ -342,6 +391,52 @@ namespace GPhys
 
             if (ai.sonicChargeCurve == null || ai.sonicChargeCurve.length == 0)
                 ai.sonicChargeCurve = AnimationCurve.EaseInOut(0, 0, 1, 1);
+
+            createdObjects.Add(houndeye);
+        }
+
+        public void SpawnBullSquid(Vector3 position, Quaternion rotation)
+        {
+            if (BullsquidPrefab == null)
+            {
+                Debug.LogError("Bullsquid prefab is null. Cannot spawn BullSquid.");
+                return;
+            }
+
+            GameObject bullSquid = Instantiate(BullsquidPrefab, position, rotation);
+            if (bullSquid == null)
+            {
+                Debug.LogError("Failed to instantiate BullSquid.");
+                return;
+            }
+
+            Types.BullSquid ai = bullSquid.AddComponent<Types.BullSquid>();
+
+            if (ai.GetComponent<Rigidbody>() != null)
+                ai.rb = ai.GetComponent<Rigidbody>();
+            else
+                ai.rb = bullSquid.AddComponent<Rigidbody>();
+
+            ai.acidSpitPrefab = HawkTuahPrefab;
+
+            ai.biteSound = BullSquidbiteSound;
+            ai.spitSound = BullSquidspitSound;
+            ai.growlSounds = BullSquidgrowlSounds != null ? (AudioClip[])BullSquidgrowlSounds.Clone() : new AudioClip[0];
+            ai.movementSounds = BullSquidmovementSounds != null ? (AudioClip[])BullSquidmovementSounds.Clone() : new AudioClip[0];
+            ai.roarSounds = BullSquidroarSounds != null ? (AudioClip[])BullSquidroarSounds.Clone() : new AudioClip[0];
+
+            Transform spitOrigin = bullSquid.transform;
+            spitOrigin = spitOrigin.GetChild(0);
+            spitOrigin = spitOrigin.GetChild(1);
+            spitOrigin = spitOrigin.GetChild(0);
+            spitOrigin = spitOrigin.GetChild(0);
+            spitOrigin = spitOrigin.GetChild(0);
+            spitOrigin = spitOrigin.GetChild(0);
+            ai.spitOrigin = spitOrigin;
+
+            Debug.Log($"Spawned BullSquid: {bullSquid.name} at {position}");
+
+            createdObjects.Add(bullSquid);
         }
 
         public GameObject GetPrefab(int index)
@@ -375,12 +470,11 @@ namespace GPhys
             Debug.Log($"Ignored collision with {col.name}");
         }
         #endregion
-
         #region Tests
         public void OnGUI()
         {
             if (!onGUITest) return;
-            GUILayout.BeginArea(new Rect(10, 10, 200, 200));
+            GUILayout.BeginArea(new Rect(10, 10, 200, 700));
             GUILayout.Label("GPhys Test Menu");
             if (GUILayout.Button("Spawn Physic Object"))
             {
@@ -405,6 +499,14 @@ namespace GPhys
             if (GUILayout.Button("Spawn Houndeye"))
             {
                 SpawnHoundeye(GorillaTagger.Instance.bodyCollider.transform.position + new Vector3(0, 0.4f, 0), Quaternion.identity);
+            }
+            if (GUILayout.Button("Spawn BullSquid"))
+            {
+                SpawnBullSquid(GorillaTagger.Instance.bodyCollider.transform.position + new Vector3(0, 0.4f, 0), Quaternion.identity);
+            }
+            if(GUILayout.Button("Cleanup"))
+            {
+                createdObjects.ForEach(GameObject.Destroy);
             }
             GUILayout.EndArea();
         }

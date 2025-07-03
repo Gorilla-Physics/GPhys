@@ -24,7 +24,7 @@ namespace GPhys.Types
             }
         }
 
-        private void Explode()
+        public void Explode()
         {
             Collider[] colliders = Physics.OverlapSphere(transform.position, explosionRadius);
             foreach (Collider collider in colliders)
@@ -33,6 +33,14 @@ namespace GPhys.Types
                 if (targetRb != null)
                 {
                     targetRb.AddExplosionForce(explosionForce, transform.position, explosionRadius);
+                }
+                if(collider.gameObject.TryGetComponent<HeadcrabAI>(out HeadcrabAI headcrab))
+                {
+                    headcrab.TakeDamage(1000f);
+                }
+                if (collider.gameObject.TryGetComponent<Houndeye>(out Houndeye headcrab2))
+                {
+                    headcrab2.TakeDamage(1000f);
                 }
             }
 
