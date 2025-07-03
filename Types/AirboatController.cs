@@ -84,7 +84,7 @@ namespace GPhys.Types
 
                 if (audioSource != null)
                 {
-                    audioSource.pitch = Mathf.Lerp(0.5f, 1.5f, currentSpeed * 5);
+                    audioSource.pitch = Mathf.Lerp(0.5f, 1.5f, currentSpeed);
 
                     if (!audioSource.isPlaying)
                     {
