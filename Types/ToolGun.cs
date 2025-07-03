@@ -150,9 +150,13 @@ namespace GPhys.Types
                     {
                         Plugin.Instance.SpawnHoundeye(point, Quaternion.identity);
                     }
-                    else if(Plugin.Instance.BullsquidPrefab)
+                    else if(Plugin.Instance.BullsquidPrefab == prefab)
                     {
                         Plugin.Instance.SpawnBullSquid(point, Quaternion.identity);
+                    }
+                    else if(Plugin.Instance.AirboatPrefab == prefab)
+                    {
+                        Plugin.Instance.SpawnAirboat(point, Quaternion.identity);
                     }
                     else
                     {
