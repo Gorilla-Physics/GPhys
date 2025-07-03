@@ -150,6 +150,10 @@ namespace GPhys.Types
                     {
                         Plugin.Instance.SpawnHoundeye(point, Quaternion.identity);
                     }
+                    else if(Plugin.Instance.BullsquidPrefab)
+                    {
+                        Plugin.Instance.SpawnBullSquid(point, Quaternion.identity);
+                    }
                     else
                     {
                         Debug.LogError($"Prefab {prefab.name} is not registered in either PhysicPrefabs or NonPhysicPrefabs.");

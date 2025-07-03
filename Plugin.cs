@@ -470,6 +470,7 @@ namespace GPhys
             Debug.Log($"Ignored collision with {col.name}");
         }
         #endregion
+
         #region Tests
         public void OnGUI()
         {
