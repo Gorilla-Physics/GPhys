@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Text;
 using UnityEngine;
 
-namespace GPhys.Types
+namespace GPhys.Types.Objects
 {
     public class PhysicObject : MonoBehaviour
     {
@@ -12,7 +12,7 @@ namespace GPhys.Types
 
         public void OnCollisionEnter(Collision collision)
         {
-            source.clip = GPhys.Plugin.Instance.HitSFX[UnityEngine.Random.Range(0, GPhys.Plugin.Instance.HitSFX.Length)];
+            source.clip = Plugin.Instance.HitSFX[UnityEngine.Random.Range(0, Plugin.Instance.HitSFX.Length)];
             source.volume = rb.velocity.magnitude / 10f;
             source.Play();
             Debug.Log($"Collision detected with {collision.gameObject.name}");

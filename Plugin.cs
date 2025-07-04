@@ -1,11 +1,10 @@
 ﻿using System;
-using BepInEx; 
+using BepInEx;
 using Photon.Pun;
 using UnityEngine;
 using ABUtils.Utils;
 using System.Threading.Tasks;
 using System.Collections.Generic;
-using GPhys.Types;
 using TMPro;
 using GPhys.Types.Networking;
 using CSCore;
@@ -13,6 +12,9 @@ using Valve.VR.InteractionSystem;
 using GorillaLocomotion.Swimming;
 using UnityEngine.SceneManagement;
 using GorillaLocomotion;
+using GPhys.Types.Objects;
+using GPhys.Types;
+using GorillaNetworking;
 
 namespace GPhys
 {
@@ -55,10 +57,19 @@ namespace GPhys
         public GameObject AirboatPrefab { get; private set; }
         public AudioClip[] AirboatEngineSounds { get; private set; }
         public AudioClip[] AirboatGunSounds { get; private set; }
+        public AudioClip[] MusicClips;
+        public AudioSource Music2D;
 
         public List<GameObject> allPrefabs { get; private set; } = new List<GameObject>();
         public List<GameObject> createdObjects { get; private set; } = new List<GameObject>();
         public List<GPhysWaterVolume> allWaterVolumes { get; private set; } = new List<GPhysWaterVolume>();
+
+        public GameObject petRockPrefab { get; private set; } = null;
+        public GameObject evilPetRockPrefab { get; private set; } = null;
+
+
+        public GameObject PipeToolGun { get; private set; } = null;
+        public GameObject LavaPrefab { get; private set; } = null;
 
         #endregion
         #region Varibles & Enums
@@ -73,12 +84,30 @@ namespace GPhys
         public bool onGUITest = true;
         #endregion
         #region Networking
-        private const byte SPAWN_OBJECT_EVENT = 71;
-        private const byte DESTROY_OBJECT_EVENT = 72;
-        private const byte UPDATE_TRANSFORM_EVENT = 73;
-        private const byte PHYSICS_INTERACTION_EVENT = 74;
+        public const byte SPAWN_OBJECT_EVENT = 71;
+        public const byte DESTROY_OBJECT_EVENT = 72;
+        public const byte UPDATE_TRANSFORM_EVENT = 73;
+        public const byte PHYSICS_INTERACTION_EVENT = 74;
+        public const byte AI_STATE_UPDATE_EVENT = 75;
+        public const byte WEAPON_ACTION_EVENT = 76;
+        public const byte VEHICLE_UPDATE_EVENT = 77;
+        public const byte EXPLOSION_EVENT = 78;
+        public const byte ACID_SPIT_EVENT = 79;
+        public enum NetworkedObjectType
+        {
+            PhysicObject = 0,
+            PhysGun = 1,
+            ToolGun = 2,
+            Bomb = 3,
+            Headcrab = 4,
+            Houndeye = 5,
+            BullSquid = 6,
+            Airboat = 7,
+            AcidSpit = 8
+        }
 
         private Dictionary<int, GameObject> networkedObjects = new Dictionary<int, GameObject>();
+        private int nextNetworkId = 0;
         #endregion
         #endregion
         #region Initialization
@@ -203,6 +232,13 @@ namespace GPhys
             BullSquidspitSound = AssetBundle.LoadAsset<AudioClip>("bc_acid1");
             BullSquidbiteSound = AssetBundle.LoadAsset<AudioClip>("bc_spithit3");
 
+            MusicClips = new AudioClip[]
+            {
+                AssetBundle.LoadAsset<AudioClip>("hl1_song11"), // plays when getting the toolgun from the pipe
+            };
+
+            Music2D = new GameObject("GPhys Music Player").AddComponent<AudioSource>();
+
             SpawnSFX = AssetBundle.LoadAsset<AudioClip>("airboat_gun_lastshot2");
             boomSFX = AssetBundle.LoadAsset<AudioClip>("explosion-42132");
             Debug.Log("Loaded audio clips successfully.");
@@ -216,8 +252,10 @@ namespace GPhys
             HeadcrabPrefab = AssetBundle.LoadAsset<GameObject>("Headcrab_P");
             HoundeyePrefab = AssetBundle.LoadAsset<GameObject>("Houndeye_P");
             BullsquidPrefab = AssetBundle.LoadAsset<GameObject>("Bullsquid_P");
-            HawkTuahPrefab = AssetBundle.LoadAsset<GameObject>("HawkTuah_P"); // used by bullsquid for acid spit
+            HawkTuahPrefab = AssetBundle.LoadAsset<GameObject>("HawkTuah_P"); // used by bullsquid for acid spit, not for toolgun or all prefabs
             AirboatPrefab = AssetBundle.LoadAsset<GameObject>("Airboat_P");
+            LavaPrefab = AssetBundle.LoadAsset<GameObject>("RisingLava_P");
+            petRockPrefab = AssetBundle.LoadAsset<GameObject>("PetRock_P");
 
             allPrefabs.AddRange(PhysicPrefabs);
             allPrefabs.Add(PhysGunPrefab);
@@ -226,7 +264,17 @@ namespace GPhys
             allPrefabs.Add(HoundeyePrefab);
             allPrefabs.Add(BullsquidPrefab);
             allPrefabs.Add(AirboatPrefab);
+            allPrefabs.Add(petRockPrefab);
             Debug.Log($"Loaded {PhysicPrefabs.Count} physic prefabs and Phys Gun prefab successfully.");
+            #endregion
+
+            #region Setup Pipe
+            PipeToolGun = Instantiate(AssetBundle.LoadAsset<GameObject>("ToolGunPipe_P"), new Vector3(-63.1053f, 12.912f, -83.4507f), Quaternion.Euler(0f, 90f, 0f));
+            ToolGunPipe pipe = PipeToolGun.AddComponent<ToolGunPipe>();
+            pipe.LeverTransform = PipeToolGun.transform.GetChild(1);
+            pipe.LeverAnimator = PipeToolGun.transform.GetChild(1).GetComponent<Animator>();
+            pipe.ToolGunSpawn = PipeToolGun.transform.GetChild(2);
+            PipeToolGun.transform.localScale = new Vector3(0.3f, 0.3f, 0.3f);
             #endregion
 
             UpdateWaterVols();
@@ -260,9 +308,9 @@ namespace GPhys
                 Debug.LogError("Failed to instantiate physic object.");
                 return;
             }
-            physicObject.AddComponent<Types.PhysicObject>();
-            physicObject.GetComponent<Types.PhysicObject>().source = physicObject.GetComponent<AudioSource>();
-            physicObject.GetComponent<Types.PhysicObject>().rb = physicObject.GetComponent<Rigidbody>();
+            physicObject.AddComponent<PhysicObject>();
+            physicObject.GetComponent<PhysicObject>().source = physicObject.GetComponent<AudioSource>();
+            physicObject.GetComponent<PhysicObject>().rb = physicObject.GetComponent<Rigidbody>();
             Collider col = physicObject.GetComponent<Collider>();
             Debug.Log($"Spawned physic object: {physicObject.name} at {position}");
 
@@ -277,15 +325,15 @@ namespace GPhys
                 Debug.LogError("Failed to instantiate Phys Gun.");
                 return;
             }
-            physGun.AddComponent<Types.PhysGun>();
-            physGun.GetComponent<Types.PhysGun>().gunPoint = physGun.transform.GetChild(1);
-            physGun.GetComponent<Types.PhysGun>().lineRenderer = physGun.GetComponentInChildren<LineRenderer>();
-            physGun.AddComponent<Types.DevHoldable>();
-            physGun.GetComponent<Types.PhysGun>().sfxSource = physGun.GetComponent<AudioSource>();
-            AudioSource source = physGun.GetComponent<Types.PhysGun>().loopsfxSource = physGun.AddComponent<AudioSource>();
+            physGun.AddComponent<PhysGun>();
+            physGun.GetComponent<PhysGun>().gunPoint = physGun.transform.GetChild(1);
+            physGun.GetComponent<PhysGun>().lineRenderer = physGun.GetComponentInChildren<LineRenderer>();
+            physGun.AddComponent<DevHoldable>();
+            physGun.GetComponent<PhysGun>().sfxSource = physGun.GetComponent<AudioSource>();
+            AudioSource source = physGun.GetComponent<PhysGun>().loopsfxSource = physGun.AddComponent<AudioSource>();
             source.clip = PhysGunSFX[8];        
             source.loop = true;
-            physGun.GetComponent<Types.PhysGun>().launchParticles = physGun.transform.GetChild(1).GetChild(0).GetChild(0).gameObject.GetComponent<ParticleSystem>();
+            physGun.GetComponent<PhysGun>().launchParticles = physGun.transform.GetChild(1).GetChild(0).GetChild(0).gameObject.GetComponent<ParticleSystem>();
             physGun.layer = 18;
             IgnoreObject(physGun.GetComponents<Collider>()[0]);
             IgnoreObject(physGun.GetComponents<Collider>()[1]);
@@ -302,16 +350,18 @@ namespace GPhys
                 Debug.LogError("Failed to instantiate Tool Gun.");
                 return;
             }
-            toolGun.AddComponent<Types.ToolGun>();
-            toolGun.GetComponent<Types.ToolGun>().gunPoint = toolGun.transform.GetChild(1);
-            toolGun.GetComponent<Types.ToolGun>().lineRenderer = toolGun.GetComponentInChildren<LineRenderer>();
-            toolGun.AddComponent<Types.DevHoldable>();
-            toolGun.GetComponent<Types.ToolGun>().sfxSource = toolGun.GetComponent<AudioSource>();
-            toolGun.GetComponent<Types.ToolGun>().spawnParticle = toolGun.transform.GetChild(1).GetChild(0).GetChild(0).gameObject.GetComponent<ParticleSystem>();
-            toolGun.GetComponent<Types.ToolGun>().objectTypeText = toolGun.GetComponentInChildren<TextMeshProUGUI>();
+            toolGun.AddComponent<ToolGun>();
+            toolGun.GetComponent<ToolGun>().gunPoint = toolGun.transform.GetChild(1);
+            toolGun.GetComponent<ToolGun>().lineRenderer = toolGun.GetComponentInChildren<LineRenderer>();
+            toolGun.AddComponent<DevHoldable>();
+            toolGun.GetComponent<ToolGun>().sfxSource = toolGun.GetComponent<AudioSource>();
+            toolGun.GetComponent<ToolGun>().spawnParticle = toolGun.transform.GetChild(1).GetChild(0).GetChild(0).gameObject.GetComponent<ParticleSystem>();
+            toolGun.GetComponent<ToolGun>().objectTypeText = toolGun.GetComponentInChildren<TextMeshProUGUI>();
             toolGun.layer = 18;
             IgnoreObject(toolGun.GetComponents<Collider>()[0]);
             IgnoreObject(toolGun.GetComponents<Collider>()[1]);
+            IgnoreObject(toolGun.GetComponents<Collider>()[0], PipeToolGun.transform.GetChild(0).GetComponent<MeshCollider>());
+            IgnoreObject(toolGun.GetComponents<Collider>()[1], PipeToolGun.transform.GetChild(0).GetComponent<MeshCollider>());
             Debug.Log("Spawned Tool Gun");
 
             createdObjects.Add(toolGun);
@@ -331,7 +381,7 @@ namespace GPhys
                 return;
             }
 
-            var airboatController = airboat.AddComponent<Types.AirboatController>();
+            var airboatController = airboat.AddComponent<AirboatController>();
             airboatController.rb = airboat.GetComponent<Rigidbody>();
             airboatController.audioSource = airboat.GetComponent<AudioSource>();
             if (airboatController.audioSource == null)
@@ -403,19 +453,40 @@ namespace GPhys
                 Debug.LogError("Failed to instantiate Bomb.");
                 return;
             }
-            bomb.AddComponent<Types.ExplosiveObject>();
-            bomb.AddComponent<Types.DevHoldable>();
-            bomb.GetComponent<Types.ExplosiveObject>().source = bomb.transform.GetChild(0).gameObject.GetComponent<AudioSource>();
-            bomb.GetComponent<Types.ExplosiveObject>().rb = bomb.GetComponent<Rigidbody>();
-            bomb.GetComponent<Types.ExplosiveObject>().effect = bomb.transform.GetChild(0).gameObject.GetComponent<ParticleSystem>();
-            bomb.AddComponent<Types.PhysicObject>();
-            bomb.GetComponent<Types.PhysicObject>().source = bomb.AddComponent<AudioSource>();
-            bomb.GetComponent<Types.PhysicObject>().rb = bomb.GetComponent<Rigidbody>();
+            bomb.AddComponent<ExplosiveObject>();
+            bomb.AddComponent<DevHoldable>();
+            bomb.GetComponent<ExplosiveObject>().source = bomb.transform.GetChild(0).gameObject.GetComponent<AudioSource>();
+            bomb.GetComponent<ExplosiveObject>().rb = bomb.GetComponent<Rigidbody>();
+            bomb.GetComponent<ExplosiveObject>().effect = bomb.transform.GetChild(0).gameObject.GetComponent<ParticleSystem>();
+            bomb.AddComponent<PhysicObject>();
+            bomb.GetComponent<PhysicObject>().source = bomb.AddComponent<AudioSource>();
+            bomb.GetComponent<PhysicObject>().rb = bomb.GetComponent<Rigidbody>();
             IgnoreObject(bomb.GetComponents<Collider>()[0]);
             IgnoreObject(bomb.GetComponents<Collider>()[1]);
             Debug.Log($"Spawned Bomb: {bomb.name} at {position}");
 
             createdObjects.Add(bomb);
+        }
+
+        public void SpawnPetRock(Vector3 position, Quaternion rotation)
+        {
+            if (petRockPrefab == null)
+            {
+                Debug.LogError("Pet Rock prefab is null. Cannot spawn Pet Rock.");
+                return;
+            }
+            GameObject petRock = Instantiate(petRockPrefab, position, rotation);
+            if (petRock == null)
+            {
+                Debug.LogError("Failed to instantiate Pet Rock.");
+                return;
+            }
+            petRock.AddComponent<PetRock>();
+
+            petRock.GetComponent<PetRock>().player = GorillaTagger.Instance.bodyCollider.transform;
+
+            Debug.Log($"Spawned Pet Rock: {petRock.name} at {position}");
+            createdObjects.Add(petRock);
         }
 
         public void SpawnHeadcrab(Vector3 position, Quaternion rotation, HeadcrabType type = HeadcrabType.Normal)
@@ -433,7 +504,7 @@ namespace GPhys
                 return;
             }
 
-            Types.HeadcrabAI ai = headcrab.AddComponent<Types.HeadcrabAI>();
+            HeadcrabAI ai = headcrab.AddComponent<HeadcrabAI>();
 
             ai.player = GorillaTagger.Instance.bodyCollider.transform;
 
@@ -473,7 +544,7 @@ namespace GPhys
                 return;
             }
 
-            Types.Houndeye ai = houndeye.AddComponent<Types.Houndeye>();
+            Houndeye ai = houndeye.AddComponent<Houndeye>();
 
             if (ai.player == null && GorillaTagger.Instance != null)
                 ai.player = GorillaTagger.Instance.bodyCollider.transform;
@@ -519,7 +590,7 @@ namespace GPhys
                 return;
             }
 
-            Types.BullSquid ai = bullSquid.AddComponent<Types.BullSquid>();
+            BullSquid ai = bullSquid.AddComponent<BullSquid>();
 
             if (ai.GetComponent<Rigidbody>() != null)
                 ai.rb = ai.GetComponent<Rigidbody>();
@@ -636,6 +707,10 @@ namespace GPhys
             if (GUILayout.Button("Spawn Airboat"))
             {
                 SpawnAirboat(GorillaTagger.Instance.bodyCollider.transform.position + new Vector3(0, 0.4f, 0), Quaternion.identity);
+            }
+            if (GUILayout.Button("Spawn Pet Rock"))
+            {
+                SpawnPetRock(GorillaTagger.Instance.bodyCollider.transform.position + new Vector3(0, 0.4f, 0), Quaternion.identity);
             }
             if (GUILayout.Button("Cleanup"))
             {

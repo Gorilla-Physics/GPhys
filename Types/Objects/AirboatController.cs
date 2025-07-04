@@ -3,7 +3,7 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 using Valve.VR.InteractionSystem;
 
-namespace GPhys.Types
+namespace GPhys.Types.Objects
 {
     public class AirboatController : MonoBehaviour
     {
@@ -35,14 +35,14 @@ namespace GPhys.Types
             float turn = 0f;
 
             var inputPoller = ControllerInputPoller.instance;
-            var keyboard = UnityEngine.InputSystem.Keyboard.current;
+            var keyboard = Keyboard.current;
 
             if (isPlayerControlling)
             {
                 var mainCamera = Camera.main;
                 if (mainCamera != null && GTPlayer.Instance != null)
                 {
-                    Vector3 headOffset = (mainCamera.transform.position - GTPlayer.Instance.transform.position);
+                    Vector3 headOffset = mainCamera.transform.position - GTPlayer.Instance.transform.position;
                     Vector3 seatHeadPosition = seat.position - headOffset;
                     GTPlayer.Instance.transform.position = seatHeadPosition;
                     GTPlayer.Instance.lastHeadPosition = seatHeadPosition;
@@ -92,16 +92,16 @@ namespace GPhys.Types
                     }
                 }
 
-                if ((inputPoller != null && inputPoller.rightControllerSecondaryButton) ||
-                    (keyboard != null && keyboard.mKey.wasPressedThisFrame))
+                if (inputPoller != null && inputPoller.rightControllerSecondaryButton ||
+                    keyboard != null && keyboard.mKey.wasPressedThisFrame)
                 {
                     OnPlayerExit();
                 }
             }
             else
             {
-                if ((inputPoller != null && inputPoller.rightGrab) ||
-                    (keyboard != null && keyboard.enterKey.wasPressedThisFrame))
+                if (inputPoller != null && inputPoller.rightGrab ||
+                    keyboard != null && keyboard.enterKey.wasPressedThisFrame)
                 {
                     Debug.Log("[AirboatController] Player is trying to enter the airboat.");
                     if (GorillaTagger.Instance != null && GorillaTagger.Instance.bodyCollider != null &&
@@ -204,7 +204,7 @@ namespace GPhys.Types
 
             if (isOnWater && pointsInWater > 0)
             {
-                float waterDragMultiplier = Mathf.Lerp(1f, 3f, (float)pointsInWater / 4f);
+                float waterDragMultiplier = Mathf.Lerp(1f, 3f, pointsInWater / 4f);
                 rb.drag = originalDrag * waterDragMultiplier;
                 rb.angularDrag = originalAngularDrag * (waterDragMultiplier * 1.5f);
             }
@@ -265,7 +265,7 @@ namespace GPhys.Types
 
                     float leftDot = Vector3.Dot(camRight, toLeft);
                     float rightDot = Vector3.Dot(camRight, toRight);
-                    exitDirection = (leftDot > rightDot) ? toLeft : toRight;
+                    exitDirection = leftDot > rightDot ? toLeft : toRight;
                 }
 
                 Vector3 exitOffset = exitDirection.normalized * 2f;

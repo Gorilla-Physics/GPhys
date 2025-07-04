@@ -7,7 +7,7 @@ using Valve.VR;
 using TMPro;
 using UnityEngine.InputSystem;
 
-namespace GPhys.Types
+namespace GPhys.Types.Objects
 {
     public class ToolGun : MonoBehaviour
     {
@@ -45,7 +45,7 @@ namespace GPhys.Types
             var devHoldable = gameObject.GetComponent<DevHoldable>();
             bool inHand = devHoldable.InHand;
             bool inLeftHand = devHoldable.InLeftHand;
-            var rb = this.gameObject.GetComponent<Rigidbody>();
+            var rb = gameObject.GetComponent<Rigidbody>();
 
             if (inHand)
             {
@@ -82,14 +82,23 @@ namespace GPhys.Types
 
                 if (thumbstickY != 0 && thumbstickTimer <= 0f)
                 {
+                    int prefabCount = Plugin.Instance.allPrefabs.Count;
                     if (thumbstickY > 0)
-                        currentOTPrefabIndex = (currentOTPrefabIndex + 1) % GPhys.Plugin.Instance.allPrefabs.Count;
+                    {
+                        currentOTPrefabIndex++;
+                        if (currentOTPrefabIndex >= prefabCount)
+                            currentOTPrefabIndex = 0;
+                    }
                     else
-                        currentOTPrefabIndex = (currentOTPrefabIndex - 1 + GPhys.Plugin.Instance.allPrefabs.Count) % GPhys.Plugin.Instance.allPrefabs.Count;
+                    {
+                        currentOTPrefabIndex--;
+                        if (currentOTPrefabIndex < 0)
+                            currentOTPrefabIndex = prefabCount - 1;
+                    }
                     thumbstickTimer = thumbstickDelay;
                 }
 
-                var prefab = GPhys.Plugin.Instance.GetPrefab(currentOTPrefabIndex);
+                var prefab = Plugin.Instance.GetPrefab(currentOTPrefabIndex);
                 objectTypeText.text = prefab != null ? prefab.name : $"Invalid prefab: {currentOTPrefabIndex}";
 
                 if (triggerValue > 0.4f && triggerValue < 0.7f && !spawnCooldownActive)
@@ -126,7 +135,7 @@ namespace GPhys.Types
             Ray ray = new Ray(gunPoint.position, gunPoint.forward);
             if (Physics.Raycast(ray, out RaycastHit hit, maxDistance))
             {
-                GameObject prefab = GPhys.Plugin.Instance.GetPrefab(currentOTPrefabIndex);
+                GameObject prefab = Plugin.Instance.GetPrefab(currentOTPrefabIndex);
                 if (prefab != null)
                 {
                     Vector3 point = hit.point + new Vector3(0, 0.6f, 0);
@@ -158,6 +167,10 @@ namespace GPhys.Types
                     {
                         Plugin.Instance.SpawnAirboat(point, Quaternion.identity);
                     }
+                    else if(Plugin.Instance.petRockPrefab == prefab)
+                    {
+                        Plugin.Instance.SpawnPetRock(point, Quaternion.identity);
+                    }
                     else
                     {
                         Debug.LogError($"Prefab {prefab.name} is not registered in either PhysicPrefabs or NonPhysicPrefabs.");
@@ -167,8 +180,8 @@ namespace GPhys.Types
                         spawnParticle.Play();
                     if (sfxSource != null)
                     {
-                        sfxSource.clip = GPhys.Plugin.Instance.SpawnSFX;
-                        sfxSource.PlayOneShot(GPhys.Plugin.Instance.SpawnSFX);
+                        sfxSource.clip = Plugin.Instance.SpawnSFX;
+                        sfxSource.PlayOneShot(Plugin.Instance.SpawnSFX);
                     }
                     spawnCooldownActive = true;
                     spawnCooldownTimer = spawnCooldownTime;

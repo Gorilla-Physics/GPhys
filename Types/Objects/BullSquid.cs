@@ -4,7 +4,7 @@ using System.Collections.Generic;
 using System.Text;
 using UnityEngine;
 
-namespace GPhys.Types
+namespace GPhys.Types.Objects
 {
     public class BullSquid : MonoBehaviour
     {
@@ -123,7 +123,7 @@ namespace GPhys.Types
                 int score = getTargetScore(target);
                 float distance = Vector3.Distance(transform.position, target.transform.position);
 
-                if (score > 0 && (score > bestScore || (score == bestScore && distance < closestDistance)))
+                if (score > 0 && (score > bestScore || score == bestScore && distance < closestDistance))
                 {
                     if (score == 500 && !isAggressive && UnityEngine.Random.value > aggressionChance)
                         continue;
@@ -340,15 +340,15 @@ namespace GPhys.Types
             if (currentTarget != null && Vector3.Distance(transform.position, currentTarget.position) <= meleeRange)
             {
                 Debug.Log($"{gameObject.name} bites {currentTarget.name} for {meleeDamage} damage!");
-                if(currentTarget.TryGetComponent<HeadcrabAI>(out HeadcrabAI headcrab))
+                if(currentTarget.TryGetComponent(out HeadcrabAI headcrab))
                 {
                     headcrab.TakeDamage(meleeDamage);
                 }
-                else if (currentTarget.TryGetComponent<Houndeye>(out Houndeye houndeye))
+                else if (currentTarget.TryGetComponent(out Houndeye houndeye))
                 {
                     houndeye.TakeDamage(meleeDamage);
                 }
-                else if (currentTarget.TryGetComponent<BullSquid>(out BullSquid bullSquid))
+                else if (currentTarget.TryGetComponent(out BullSquid bullSquid))
                 {
                     bullSquid.TakeDamage(meleeDamage);
                 }
@@ -374,7 +374,7 @@ namespace GPhys.Types
             {
                 if (acidSpitPrefab != null && spitOrigin != null && currentTarget != null)
                 {
-                    Vector3 direction = ((currentTarget.position - spitOrigin.position).normalized);
+                    Vector3 direction = (currentTarget.position - spitOrigin.position).normalized;
                     GameObject spit = Instantiate(acidSpitPrefab, spitOrigin.position, Quaternion.LookRotation(direction));
 
                     var projectile = spit.AddComponent<AcidSpit>();

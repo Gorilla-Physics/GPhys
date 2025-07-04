@@ -1,6 +1,6 @@
 using UnityEngine;
 
-namespace GPhys.Types
+namespace GPhys.Types.Objects
 {
     public class AcidSpit : MonoBehaviour
     {
@@ -32,17 +32,17 @@ namespace GPhys.Types
             {
                 Destroy(gameObject);
             }
-            else if (collision.gameObject.TryGetComponent<HeadcrabAI>(out HeadcrabAI headcrab))
+            else if (collision.gameObject.TryGetComponent(out HeadcrabAI headcrab))
             {
                 headcrab.TakeDamage(damage);
                 Destroy(gameObject);
             }
-            else if (collision.gameObject.TryGetComponent<Houndeye>(out Houndeye houndeye))
+            else if (collision.gameObject.TryGetComponent(out Houndeye houndeye))
             {
                 houndeye.TakeDamage(damage);
                 Destroy(gameObject);
             }
-            else if (collision.gameObject.TryGetComponent<ExplosiveObject>(out ExplosiveObject explosive))
+            else if (collision.gameObject.TryGetComponent(out ExplosiveObject explosive))
             {
                 explosive.Explode();
                 Destroy(gameObject);

@@ -5,7 +5,7 @@ using System.Collections.Generic;
 using System.Text;
 using UnityEngine;
 
-namespace GPhys.Types
+namespace GPhys.Types.Objects
 {
     public class Houndeye : MonoBehaviour
     {
@@ -548,7 +548,7 @@ namespace GPhys.Types
                 yield break;
             }
 
-            if (Vector3.Distance(GTPlayer.Instance.transform.position, this.transform.position) < sonicAttackRange)
+            if (Vector3.Distance(GTPlayer.Instance.transform.position, transform.position) < sonicAttackRange)
             {
                 GorillaTagger.Instance.rigidbody.AddExplosionForce(19000f * 9, transform.position, sonicAttackRange);
             }

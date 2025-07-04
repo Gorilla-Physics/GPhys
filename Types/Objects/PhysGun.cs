@@ -4,7 +4,7 @@ using System.Text;
 using UnityEngine;
 using Valve.VR;
 
-namespace GPhys.Types
+namespace GPhys.Types.Objects
 {
     public class PhysGun : MonoBehaviour
     {
@@ -45,7 +45,7 @@ namespace GPhys.Types
             var devHoldable = gameObject.GetComponent<DevHoldable>();
             bool inHand = devHoldable.InHand;
             bool inLeftHand = devHoldable.InLeftHand;
-            var rb = this.gameObject.GetComponent<Rigidbody>();
+            var rb = gameObject.GetComponent<Rigidbody>();
 
             if (inHand)
             {
@@ -55,7 +55,7 @@ namespace GPhys.Types
                 {
                     if (!hasPlayedOpenSound)
                     {
-                        sfxSource.clip = GPhys.Plugin.Instance.PhysGunSFX[3];
+                        sfxSource.clip = Plugin.Instance.PhysGunSFX[3];
                         sfxSource.Play();
 
                         hasPlayedOpenSound = true;
@@ -67,7 +67,7 @@ namespace GPhys.Types
                 {
                     if (!hasPlayedCloseSound)
                     {
-                        sfxSource.clip = GPhys.Plugin.Instance.PhysGunSFX[2];
+                        sfxSource.clip = Plugin.Instance.PhysGunSFX[2];
                         sfxSource.Play();
 
                         loopsfxSource.Stop();
@@ -82,7 +82,7 @@ namespace GPhys.Types
                 {
                     if (!hasPlayedOpenSound)
                     {
-                        sfxSource.clip = GPhys.Plugin.Instance.PhysGunSFX[3];
+                        sfxSource.clip = Plugin.Instance.PhysGunSFX[3];
                         sfxSource.Play();
 
                         hasPlayedOpenSound = true;
@@ -93,7 +93,7 @@ namespace GPhys.Types
                 {
                     if (!hasPlayedCloseSound)
                     {
-                        sfxSource.clip = GPhys.Plugin.Instance.PhysGunSFX[2];
+                        sfxSource.clip = Plugin.Instance.PhysGunSFX[2];
                         sfxSource.Play();
 
                         loopsfxSource.Stop();
@@ -128,7 +128,7 @@ namespace GPhys.Types
                 {
                     if (!loopsfxSource.isPlaying)
                     {
-                        loopsfxSource.clip = GPhys.Plugin.Instance.PhysGunSFX[8];
+                        loopsfxSource.clip = Plugin.Instance.PhysGunSFX[8];
                         loopsfxSource.Play();
                     }
                     if ((inLeftHand ? ControllerInputPoller.instance.leftControllerSecondaryButton : ControllerInputPoller.instance.rightControllerSecondaryButton) && !launchCooldownActive)
@@ -216,7 +216,7 @@ namespace GPhys.Types
 
                 if (sfxSource != null)
                 {
-                    sfxSource.clip = GPhys.Plugin.Instance.PhysGunSFX[9];
+                    sfxSource.clip = Plugin.Instance.PhysGunSFX[9];
                     sfxSource.Play();
                 }
 
@@ -228,7 +228,7 @@ namespace GPhys.Types
         void MoveObject()
         {
             Vector3 targetPos = gunPoint.position + gunPoint.forward * holdDistance - grabOffset;
-            Vector3 direction = (targetPos - grabbedRigidbody.position);
+            Vector3 direction = targetPos - grabbedRigidbody.position;
             grabbedRigidbody.velocity = direction * moveSpeed;
         }
 

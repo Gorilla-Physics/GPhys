@@ -4,7 +4,7 @@ using System.Collections.Generic;
 using System.Text;
 using UnityEngine;
 
-namespace GPhys.Types
+namespace GPhys.Types.Objects
 {
     public class ExplosiveObject : MonoBehaviour
     {
@@ -34,22 +34,22 @@ namespace GPhys.Types
                 {
                     targetRb.AddExplosionForce(explosionForce, transform.position, explosionRadius);
                 }
-                if(collider.gameObject.TryGetComponent<HeadcrabAI>(out HeadcrabAI headcrab))
+                if(collider.gameObject.TryGetComponent(out HeadcrabAI headcrab))
                 {
                     headcrab.TakeDamage(1000f);
                 }
-                if (collider.gameObject.TryGetComponent<Houndeye>(out Houndeye headcrab2))
+                if (collider.gameObject.TryGetComponent(out Houndeye headcrab2))
                 {
                     headcrab2.TakeDamage(1000f);
                 }
             }
 
-            if(Vector3.Distance(GTPlayer.Instance.transform.position, this.transform.position) < explosionRadius)
+            if(Vector3.Distance(GTPlayer.Instance.transform.position, transform.position) < explosionRadius)
             {
                 GorillaTagger.Instance.rigidbody.AddExplosionForce(explosionForce * 15, transform.position, explosionRadius);
             }
 
-            source.clip = GPhys.Plugin.Instance.boomSFX;
+            source.clip = Plugin.Instance.boomSFX;
             source.Play();
 
             effect.gameObject.transform.SetParent(null, true);

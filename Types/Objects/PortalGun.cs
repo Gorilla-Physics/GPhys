@@ -4,7 +4,7 @@ using System.Text;
 using UnityEngine;
 using Valve.VR;
 
-namespace GPhys.Types
+namespace GPhys.Types.Objects
 {
     public class PortalGun : MonoBehaviour
     {
@@ -31,19 +31,19 @@ namespace GPhys.Types
             var devHoldable = gameObject.GetComponent<DevHoldable>();
             bool inHand = devHoldable.InHand;
             bool inLeftHand = devHoldable.InLeftHand;
-            var rb = this.gameObject.GetComponent<Rigidbody>();
+            var rb = gameObject.GetComponent<Rigidbody>();
 
             if (inHand)
             {
                 rb.isKinematic = true;
                 float triggerValue = ControllerInputPoller.TriggerFloat(inLeftHand ? UnityEngine.XR.XRNode.LeftHand : UnityEngine.XR.XRNode.RightHand);
 
-                if ((inLeftHand ? ControllerInputPoller.instance.leftControllerSecondaryButton : ControllerInputPoller.instance.rightControllerSecondaryButton))
+                if (inLeftHand ? ControllerInputPoller.instance.leftControllerSecondaryButton : ControllerInputPoller.instance.rightControllerSecondaryButton)
                 {
                     if (!hasPlayedOpenSound)
                     {
                         portalMode = 1 - portalMode;
-                        sfxSource.clip = GPhys.Plugin.Instance.PhysGunSFX[3];
+                        sfxSource.clip = Plugin.Instance.PhysGunSFX[3];
                         sfxSource.Play();
                         hasPlayedOpenSound = true;
                         hasPlayedCloseSound = false;
@@ -58,7 +58,7 @@ namespace GPhys.Types
                 {
                     if (!hasPlayedOpenSound)
                     {
-                        sfxSource.clip = GPhys.Plugin.Instance.PhysGunSFX[3];
+                        sfxSource.clip = Plugin.Instance.PhysGunSFX[3];
                         sfxSource.Play();
                         hasPlayedOpenSound = true;
                         hasPlayedCloseSound = false;
@@ -69,7 +69,7 @@ namespace GPhys.Types
                 {
                     if (!hasPlayedCloseSound)
                     {
-                        sfxSource.clip = GPhys.Plugin.Instance.PhysGunSFX[2];
+                        sfxSource.clip = Plugin.Instance.PhysGunSFX[2];
                         sfxSource.Play();
                         hasPlayedOpenSound = false;
                         hasPlayedCloseSound = true;

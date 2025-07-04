@@ -3,7 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 
-namespace GPhys.Types
+namespace GPhys.Types.Objects
 {
     public enum HeadcrabType
     {
@@ -74,7 +74,7 @@ namespace GPhys.Types
         {
             currentHealth = maxHealth;
             rb = GetComponent<Rigidbody>();
-            audioSource = this.gameObject.GetComponent<AudioSource>();
+            audioSource = gameObject.GetComponent<AudioSource>();
             if (groundCheckPoint == null)
                 groundCheckPoint = transform;
             lastStateChangeTime = Time.time;
@@ -328,7 +328,7 @@ namespace GPhys.Types
         }
         private Vector3 CalculateJumpTrajectory(Vector3 targetPosition)
         {
-            Vector3 direction = (targetPosition - transform.position);
+            Vector3 direction = targetPosition - transform.position;
             direction.y = 0;
             direction = direction.normalized;
 

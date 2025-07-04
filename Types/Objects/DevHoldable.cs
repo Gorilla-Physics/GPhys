@@ -5,7 +5,7 @@ using System.Text;
 using UnityEngine;
 using GorillaLocomotion;
 
-namespace GPhys.Types
+namespace GPhys.Types.Objects
 {
     public class DevHoldable : HoldableObject
     {
@@ -32,7 +32,7 @@ namespace GPhys.Types
                 InHand = false;
                 transform.SetParent(null);
 
-                this.gameObject.GetComponent<Rigidbody>().AddForce(GTPlayer.Instance.leftHandCenterVelocityTracker.GetLatestVelocity(true) * 1.2f, ForceMode.Impulse);
+                gameObject.GetComponent<Rigidbody>().AddForce(GTPlayer.Instance.leftHandCenterVelocityTracker.GetLatestVelocity(true) * 1.2f, ForceMode.Impulse);
 
                 EquipmentInteractor.instance.leftHandHeldEquipment = null;
             }
@@ -42,7 +42,7 @@ namespace GPhys.Types
                 InHand = false;
                 transform.SetParent(null);
 
-                this.gameObject.GetComponent<Rigidbody>().AddForce(GTPlayer.Instance.rightHandCenterVelocityTracker.GetLatestVelocity(true) * 1.2f, ForceMode.Impulse);
+                gameObject.GetComponent<Rigidbody>().AddForce(GTPlayer.Instance.rightHandCenterVelocityTracker.GetLatestVelocity(true) * 1.2f, ForceMode.Impulse);
 
                 EquipmentInteractor.instance.rightHandHeldEquipment = null;
             }
@@ -53,10 +53,10 @@ namespace GPhys.Types
             bool leftGrip = ControllerInputPoller.instance.leftControllerGripFloat > 0.6f;
             bool rightGrip = ControllerInputPoller.instance.rightControllerGripFloat > 0.6f;
 
-            DidSwap = (DidSwap && (!SwappedLeft ? !leftGrip : !rightGrip)) ? false : DidSwap;
+            DidSwap = DidSwap && (!SwappedLeft ? !leftGrip : !rightGrip) ? false : DidSwap;
 
-            bool pickLeft = PickUp && leftGrip && Vector3.Distance(GTPlayer.Instance.leftControllerTransform.position, transform.position) < (Distance * GTPlayer.Instance.scale) && !InHand && EquipmentInteractor.instance.leftHandHeldEquipment == null && !DidSwap;
-            bool swapLeft = InHand && leftGrip && rightGrip && !DidSwap && Vector3.Distance(GTPlayer.Instance.leftControllerTransform.position, transform.position) < (Distance * GTPlayer.Instance.scale) && !SwappedLeft && EquipmentInteractor.instance.leftHandHeldEquipment == null;
+            bool pickLeft = PickUp && leftGrip && Vector3.Distance(GTPlayer.Instance.leftControllerTransform.position, transform.position) < Distance * GTPlayer.Instance.scale && !InHand && EquipmentInteractor.instance.leftHandHeldEquipment == null && !DidSwap;
+            bool swapLeft = InHand && leftGrip && rightGrip && !DidSwap && Vector3.Distance(GTPlayer.Instance.leftControllerTransform.position, transform.position) < Distance * GTPlayer.Instance.scale && !SwappedLeft && EquipmentInteractor.instance.leftHandHeldEquipment == null;
             if (pickLeft || swapLeft)
             {
                 DidSwap = swapLeft;
@@ -77,8 +77,8 @@ namespace GPhys.Types
                 return;
             }
 
-            bool pickRight = PickUp && rightGrip && Vector3.Distance(GTPlayer.Instance.rightControllerTransform.position, transform.position) < (Distance * GTPlayer.Instance.scale) && !InHand && EquipmentInteractor.instance.rightHandHeldEquipment == null && !DidSwap;
-            bool swapRight = InHand && leftGrip && rightGrip && !DidSwap && Vector3.Distance(GTPlayer.Instance.rightControllerTransform.position, transform.position) < (Distance * GTPlayer.Instance.scale) && SwappedLeft && EquipmentInteractor.instance.rightHandHeldEquipment == null;
+            bool pickRight = PickUp && rightGrip && Vector3.Distance(GTPlayer.Instance.rightControllerTransform.position, transform.position) < Distance * GTPlayer.Instance.scale && !InHand && EquipmentInteractor.instance.rightHandHeldEquipment == null && !DidSwap;
+            bool swapRight = InHand && leftGrip && rightGrip && !DidSwap && Vector3.Distance(GTPlayer.Instance.rightControllerTransform.position, transform.position) < Distance * GTPlayer.Instance.scale && SwappedLeft && EquipmentInteractor.instance.rightHandHeldEquipment == null;
             if (pickRight || swapRight)
             {
                 DidSwap = swapRight;
@@ -103,17 +103,17 @@ namespace GPhys.Types
 
         public override void OnHover(InteractionPoint pointHovered, GameObject hoveringHand)
         {
-            throw new System.NotImplementedException();
+            throw new NotImplementedException();
         }
 
         public override void OnGrab(InteractionPoint pointGrabbed, GameObject grabbingHand)
         {
-            throw new System.NotImplementedException();
+            throw new NotImplementedException();
         }
 
         public override void DropItemCleanup()
         {
-            throw new System.NotImplementedException();
+            throw new NotImplementedException();
         }
     }
 }
