@@ -352,6 +352,10 @@ namespace GPhys.Types.Objects
                 {
                     bullSquid.TakeDamage(meleeDamage);
                 }
+                else if(currentTarget == GorillaTagger.Instance.headCollider || currentTarget == GorillaTagger.Instance.bodyCollider || currentTarget == Camera.main.gameObject.GetComponent<Collider>())
+                {
+                    GTHealth.Instance.Damage(meleeDamage);
+                }
             }
 
             yield return new WaitForSeconds(0.4f);

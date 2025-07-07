@@ -1,0 +1,323 @@
+﻿using ExitGames.Client.Photon.StructWrapping;
+using GPhys.Types.Util;
+using System;
+using System.Collections.Generic;
+using System.Text;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using Valve.VR;
+
+namespace GPhys.Types.Objects
+{
+    public class Pistol : MonoBehaviour
+    {
+        public Transform shootPoint;
+        public ParticleSystem shootEffect;
+        public float maxRange = 100f;
+        public float damage = 25f;
+        public float fireCooldown = 0.1f;
+        public int maxAmmo = 30;
+        public float reloadTime = 1.2f;
+
+        public AudioSource audioSource;
+        public AudioClip[] shootSounds;
+        public AudioClip[] reloadSounds;
+        public AudioClip[] emptyClickSounds;
+
+        private int currentAmmo;
+        private bool canShoot = true;
+        private bool isReloading = false;
+        private float lastShotTime = 0f;
+        private bool hasPlayedTriggerSound = false;
+
+        private Vector3 recoilOffset = Vector3.zero;
+        private Vector3 recoilVelocity = Vector3.zero;
+        private float recoilAmount = 0.1f;
+        private float recoilSmoothTime = 0.08f;
+        private Transform recoilHand = null;
+
+        private Quaternion recoilRotation = Quaternion.identity;
+        private float recoilRotationAmount = 7f;
+        private float recoilRotationSmoothTime = 0.03f;
+
+        private Quaternion? originalHandLocalRotation = null;
+        private Vector3 accumulatedRecoilRotation = Vector3.zero;
+
+        public GameObject bulletHolePrefab;
+        public float bulletHoleLifetime = 10f;
+        public GameObject bulletHoleBloodPrefab;
+
+        private DevHoldable devHoldable;
+        private Rigidbody rb;
+        private Vector3? originalHandLocalPosition = null;
+
+        private const float TRIGGER_THRESHOLD = 0.5f;
+        private const float RECOIL_RESET_THRESHOLD_SQR = 0.0001f;
+        private const float ROTATION_RESET_THRESHOLD_SQR = 0.1f;
+        private const float BULLET_HOLE_OFFSET = 0.001f;
+        private readonly Vector3 forwardRecoil = -Vector3.forward;
+
+        private Dictionary<Texture2D, Texture2D> readableCache = new Dictionary<Texture2D, Texture2D>();
+
+        private void Start()
+        {
+            currentAmmo = maxAmmo;
+            audioSource = GetComponent<AudioSource>();
+            if (audioSource == null)
+                audioSource = gameObject.AddComponent<AudioSource>();
+
+            devHoldable = GetComponent<DevHoldable>();
+            rb = GetComponent<Rigidbody>();
+        }
+
+        public void Update()
+        {
+            bool inHand = devHoldable.InHand;
+            bool inLeftHand = devHoldable.InLeftHand;
+
+            if (inHand)
+            {
+                rb.isKinematic = true;
+
+                float triggerValue = !Keyboard.current.xKey.isPressed ?
+                    ControllerInputPoller.TriggerFloat(inLeftHand ? UnityEngine.XR.XRNode.LeftHand : UnityEngine.XR.XRNode.RightHand) : 1f;
+
+                bool reloadPressed = (inLeftHand ? ControllerInputPoller.instance.leftControllerSecondaryButton :
+                    ControllerInputPoller.instance.rightControllerSecondaryButton) || Keyboard.current.bKey.wasPressedThisFrame;
+
+                if (reloadPressed && !isReloading && currentAmmo < maxAmmo)
+                {
+                    StartReload();
+                }
+
+                if (recoilHand != null)
+                {
+                    ProcessRecoil();
+                }
+
+                if (triggerValue > TRIGGER_THRESHOLD && canShoot && !isReloading)
+                {
+                    if (!hasPlayedTriggerSound)
+                    {
+                        Shoot(inLeftHand);
+                        hasPlayedTriggerSound = true;
+                    }
+                }
+                else if (triggerValue <= TRIGGER_THRESHOLD)
+                {
+                    hasPlayedTriggerSound = false;
+                }
+
+                if (!canShoot && Time.time - lastShotTime >= fireCooldown)
+                {
+                    canShoot = true;
+                }
+            }
+            else
+            {
+                rb.isKinematic = false;
+                ResetRecoil();
+            }
+        }
+
+        private void ProcessRecoil()
+        {
+            recoilOffset = Vector3.SmoothDamp(recoilOffset, Vector3.zero, ref recoilVelocity, recoilSmoothTime * 0.5f);
+
+            float dampingFactor = Time.deltaTime / (recoilRotationSmoothTime * 3f);
+            accumulatedRecoilRotation = Vector3.Slerp(accumulatedRecoilRotation, Vector3.zero, dampingFactor);
+            recoilRotation = (originalHandLocalRotation ?? Quaternion.identity) * Quaternion.Euler(accumulatedRecoilRotation);
+
+            recoilHand.localPosition += recoilOffset;
+
+            Quaternion recoilDelta = Quaternion.Euler(accumulatedRecoilRotation);
+            recoilHand.localRotation = (originalHandLocalRotation ?? recoilHand.localRotation) * recoilDelta;
+
+            if (recoilOffset.sqrMagnitude < RECOIL_RESET_THRESHOLD_SQR &&
+                accumulatedRecoilRotation.sqrMagnitude < ROTATION_RESET_THRESHOLD_SQR)
+            {
+                ResetRecoil();
+            }
+        }
+
+        private void ResetRecoil()
+        {
+            if (recoilHand != null)
+            {
+                if (originalHandLocalPosition.HasValue)
+                    recoilHand.localPosition = originalHandLocalPosition.Value;
+                if (originalHandLocalRotation.HasValue)
+                    recoilHand.localRotation = originalHandLocalRotation.Value;
+
+                originalHandLocalPosition = null;
+                originalHandLocalRotation = null;
+                accumulatedRecoilRotation = Vector3.zero;
+                recoilHand = null;
+            }
+        }
+
+        private void Shoot(bool leftHand)
+        {
+            if (currentAmmo <= 0)
+            {
+                PlayEmptyClick();
+                return;
+            }
+
+            currentAmmo--;
+            canShoot = false;
+            lastShotTime = Time.time;
+
+            shootEffect?.Play();
+            PlayRandomSound(shootSounds);
+
+            Transform handTransform = leftHand ? GorillaTagger.Instance.leftHandTransform : GorillaTagger.Instance.rightHandTransform;
+            DoRecoil(handTransform);
+
+            if (Physics.Raycast(shootPoint.position, shootPoint.forward, out RaycastHit hit, maxRange))
+            {
+                ProcessHit(hit);
+            }
+        }
+
+        private void ProcessHit(RaycastHit hit)
+        {
+            GameObject hitObject = hit.collider.gameObject;
+
+            if (hitObject.TryGetComponent<HeadcrabAI>(out var headcrab))
+            {
+                headcrab.TakeDamage(damage);
+                Debug.Log($"Hit Headcrab for {damage} damage");
+                CreateBulletHole(hit, true);
+                return;
+            }
+
+            if (hitObject.TryGetComponent<Houndeye>(out var houndeye))
+            {
+                houndeye.TakeDamage(damage);
+                Debug.Log($"Hit Houndeye for {damage} damage");
+                CreateBulletHole(hit, true);
+                return;
+            }
+
+            CreateBulletHole(hit);
+        }
+        private Texture2D GetReadableTexture(Texture2D original)
+        {
+            if (readableCache.TryGetValue(original, out var cachedTexture))
+                return cachedTexture;
+
+            RenderTexture rt = RenderTexture.GetTemporary(
+                original.width,
+                original.height,
+                0,
+                RenderTextureFormat.Default,
+                RenderTextureReadWrite.Linear);
+
+            Graphics.Blit(original, rt);
+            RenderTexture previous = RenderTexture.active;
+            RenderTexture.active = rt;
+
+            Texture2D readableTexture = new Texture2D(original.width, original.height, TextureFormat.RGBA32, false);
+            readableTexture.ReadPixels(new Rect(0, 0, rt.width, rt.height), 0, 0);
+            readableTexture.Apply();
+
+            RenderTexture.active = previous;
+            RenderTexture.ReleaseTemporary(rt);
+
+            readableCache[original] = readableTexture;
+            return readableTexture;
+        }
+
+        private void CreateBulletHole(RaycastHit hit, bool isBlood = false)
+        {
+            GameObject prefab = isBlood ? bulletHoleBloodPrefab : bulletHolePrefab;
+            Debug.Log($"Creating bullet hole at {hit.point} with normal {hit.normal}");
+            if (prefab == null)
+            {
+                Debug.LogWarning("Bullet hole prefab is not set.");
+                return;
+            }
+
+            GameObject hole = null;                
+
+            try
+            {
+                Quaternion bulletRotation = Quaternion.FromToRotation(Vector3.forward, hit.normal);
+                Vector3 position = hit.point + hit.normal * BULLET_HOLE_OFFSET;
+
+                hole = Instantiate(prefab, position, bulletRotation);
+                hole.transform.SetParent(hit.collider.transform, true);
+
+                Vector3 worldScale = Vector3.one;
+                if (hole.transform.parent != null)
+                {
+                    Vector3 parentLossyScale = hole.transform.parent.lossyScale;
+                    worldScale = new Vector3(
+                        parentLossyScale.x != 0 ? 1f / parentLossyScale.x : 1f,
+                        parentLossyScale.y != 0 ? 1f / parentLossyScale.y : 1f,
+                        parentLossyScale.z != 0 ? 1f / parentLossyScale.z : 1f
+                    );
+                }
+                hole.transform.localScale = worldScale;
+            }
+            catch (Exception e)
+            {
+                Debug.LogError($"Error creating bullet hole: {e.Message}");
+                return;
+            }
+
+            Destroy(hole, bulletHoleLifetime);        
+        }
+
+        public void DoRecoil(Transform hand)
+        {
+            if (hand == null) return;
+
+            recoilHand = hand;
+            originalHandLocalPosition ??= hand.localPosition;
+            originalHandLocalRotation ??= hand.localRotation;
+
+            recoilOffset += forwardRecoil * recoilAmount;
+
+            float upwardRecoil = recoilRotationAmount * 2f;
+            float horizontalRecoil = UnityEngine.Random.Range(-recoilRotationAmount * 0.3f, recoilRotationAmount * 0.3f);
+
+            accumulatedRecoilRotation += new Vector3(-upwardRecoil, horizontalRecoil, 0f);
+            recoilRotation = originalHandLocalRotation.Value * Quaternion.Euler(accumulatedRecoilRotation);
+        }
+
+        private void StartReload()
+        {
+            if (isReloading) return;
+
+            isReloading = true;
+            PlayRandomSound(reloadSounds);
+            Invoke(nameof(CompleteReload), reloadTime);
+        }
+
+        private void CompleteReload()
+        {
+            currentAmmo = maxAmmo;
+            isReloading = false;
+        }
+
+        private void PlayEmptyClick()
+        {
+            PlayRandomSound(emptyClickSounds);
+        }
+
+        private void PlayRandomSound(AudioClip[] sounds)
+        {
+            if (audioSource != null && sounds != null && sounds.Length > 0)
+            {
+                AudioClip clip = sounds[UnityEngine.Random.Range(0, sounds.Length)];
+                audioSource.PlayOneShot(clip);
+            }
+        }
+
+        public int GetCurrentAmmo() => currentAmmo;
+        public int GetMaxAmmo() => maxAmmo;
+        public bool IsReloading() => isReloading;
+    }
+}

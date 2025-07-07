@@ -3,7 +3,7 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 using Valve.VR.InteractionSystem;
 
-namespace GPhys.Types.Objects
+namespace GPhys.Types.Objects.Vehicles
 {
     public class AirboatController : MonoBehaviour
     {
@@ -115,12 +115,6 @@ namespace GPhys.Types.Objects
             if (Physics.Raycast(transform.position, Vector3.down, out RaycastHit hit, 50f))
             {
                 lastValidPosition = transform.position;
-            }
-
-            if (transform.position.y < -100)
-            {
-                transform.position = lastValidPosition + Vector3.up * 2f;
-                rb.velocity = Vector3.zero;
             }
 
             PreventFlipping();

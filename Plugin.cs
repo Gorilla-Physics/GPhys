@@ -15,6 +15,8 @@ using GorillaLocomotion;
 using GPhys.Types.Objects;
 using GPhys.Types;
 using GorillaNetworking;
+using GPhys.Types.Objects.Vehicles;
+using HarmonyLib;
 
 namespace GPhys
 {
@@ -60,6 +62,8 @@ namespace GPhys
         public AudioClip[] MusicClips;
         public AudioSource Music2D;
 
+        public GameObject ScoutCarPrefab;
+
         public List<GameObject> allPrefabs { get; private set; } = new List<GameObject>();
         public List<GameObject> createdObjects { get; private set; } = new List<GameObject>();
         public List<GPhysWaterVolume> allWaterVolumes { get; private set; } = new List<GPhysWaterVolume>();
@@ -67,9 +71,15 @@ namespace GPhys
         public GameObject petRockPrefab { get; private set; } = null;
         public GameObject evilPetRockPrefab { get; private set; } = null;
 
-
+        public GameObject BulletHolePrefab { get; private set; } = null;
+        public GameObject BulletHoleBloodPrefab { get; private set; } = null;
         public GameObject PipeToolGun { get; private set; } = null;
         public GameObject LavaPrefab { get; private set; } = null;
+
+        public GameObject PistolPrefab { get; private set; } = null;
+        public AudioClip[] PistolshootSounds;
+        public AudioClip[] PistolreloadSounds;
+        public AudioClip[] PistolemptyClickSounds;
 
         #endregion
         #region Varibles & Enums
@@ -237,6 +247,19 @@ namespace GPhys
                 AssetBundle.LoadAsset<AudioClip>("hl1_song11"), // plays when getting the toolgun from the pipe
             };
 
+            PistolshootSounds = new AudioClip[]
+            {
+                AssetBundle.LoadAsset<AudioClip>("pistol_fire2"),
+            };
+            PistolreloadSounds = new AudioClip[]
+            {
+                AssetBundle.LoadAsset<AudioClip>("pistol_reload1"),
+            };
+            PistolemptyClickSounds = new AudioClip[]
+            {
+                AssetBundle.LoadAsset<AudioClip>("pistol_empty"),
+            };
+
             Music2D = new GameObject("GPhys Music Player").AddComponent<AudioSource>();
 
             SpawnSFX = AssetBundle.LoadAsset<AudioClip>("airboat_gun_lastshot2");
@@ -256,6 +279,10 @@ namespace GPhys
             AirboatPrefab = AssetBundle.LoadAsset<GameObject>("Airboat_P");
             LavaPrefab = AssetBundle.LoadAsset<GameObject>("RisingLava_P");
             petRockPrefab = AssetBundle.LoadAsset<GameObject>("PetRock_P");
+            ScoutCarPrefab = AssetBundle.LoadAsset<GameObject>("ScoutCar_P");
+            PistolPrefab = AssetBundle.LoadAsset<GameObject>("Pistol_P");
+            BulletHolePrefab = AssetBundle.LoadAsset<GameObject>("GunshotHole_P");
+            BulletHoleBloodPrefab = AssetBundle.LoadAsset<GameObject>("GunshotHole_P");
 
             allPrefabs.AddRange(PhysicPrefabs);
             allPrefabs.Add(PhysGunPrefab);
@@ -265,6 +292,8 @@ namespace GPhys
             allPrefabs.Add(BullsquidPrefab);
             allPrefabs.Add(AirboatPrefab);
             allPrefabs.Add(petRockPrefab);
+            allPrefabs.Add(ScoutCarPrefab);
+            allPrefabs.Add(PistolPrefab);
             Debug.Log($"Loaded {PhysicPrefabs.Count} physic prefabs and Phys Gun prefab successfully.");
             #endregion
 
@@ -277,10 +306,43 @@ namespace GPhys
             PipeToolGun.transform.localScale = new Vector3(0.3f, 0.3f, 0.3f);
             #endregion
 
+            GTHealth.SetInstance(GorillaTagger.Instance.AddComponent<GTHealth>());
+            GTHealth.Instance.soundPlayer = GorillaTagger.Instance.AddComponent<AudioSource>();
+
+            GPhysGorTag.GameObject = GorillaTagger.Instance.gameObject;
+            GPhysGorTag.Transform = GorillaTagger.Instance.transform;
+
+            #region Setup Damage Sounds
+            GTHealth.Instance.deathSound = AssetBundle.LoadAsset<AudioClip>("plyrdeath1");
+            GTHealth.Instance.weakDamage = new AudioClip[]
+            {
+                AssetBundle.LoadAsset<AudioClip>("pl_pain7"),
+            };
+            GTHealth.Instance.mediumDamage = new AudioClip[]
+            {
+                AssetBundle.LoadAsset<AudioClip>("pl_pain6"),
+                AssetBundle.LoadAsset<AudioClip>("pl_pain5"),
+            };
+            GTHealth.Instance.strongDamage = new AudioClip[]
+            {
+                AssetBundle.LoadAsset<AudioClip>("pl_fallpain1"),
+                AssetBundle.LoadAsset<AudioClip>("pl_fallpain3"),
+            };
+            #endregion
+
             UpdateWaterVols();
             SceneManager.sceneLoaded += OnSceneLoaded;
 
             Debug.Log("GPhys plugin initialized successfully.");
+
+            try
+            {
+                HarmonyPatches.ApplyHarmonyPatches();
+            }
+            catch (Exception e)
+            {
+                Debug.LogError($"Failed to apply Harmony patches: {e.Message}");
+            }
         }
 
         #endregion
@@ -366,6 +428,35 @@ namespace GPhys
 
             createdObjects.Add(toolGun);
         }
+
+        public void SpawnPistol(Vector3 position, Quaternion rotation)
+        {
+            GameObject pistol = Instantiate(PistolPrefab, position, rotation);
+            if (pistol == null)
+            {
+                Debug.LogError("Failed to instantiate Tool Gun.");
+                return;
+            }
+            pistol.AddComponent<Pistol>();
+            pistol.GetComponent<Pistol>().shootPoint = pistol.transform.GetChild(0);
+            pistol.AddComponent<DevHoldable>();
+            pistol.GetComponent<Pistol>().audioSource = pistol.GetComponent<AudioSource>();
+            pistol.GetComponent<Pistol>().shootEffect = pistol.transform.GetChild(0).GetChild(0).GetChild(0).gameObject.GetComponent<ParticleSystem>();
+            pistol.GetComponent<Pistol>().shootSounds = (AudioClip[])PistolshootSounds.Clone();
+            pistol.GetComponent<Pistol>().reloadSounds = (AudioClip[])PistolreloadSounds.Clone();
+            pistol.GetComponent<Pistol>().emptyClickSounds = (AudioClip[])PistolemptyClickSounds.Clone();
+            pistol.GetComponent<Pistol>().bulletHolePrefab = BulletHolePrefab;
+            pistol.GetComponent<Pistol>().bulletHoleBloodPrefab = BulletHoleBloodPrefab;
+            pistol.layer = 18;
+            IgnoreObject(pistol.GetComponents<Collider>()[0]);
+            IgnoreObject(pistol.GetComponents<Collider>()[1]);
+            IgnoreObject(pistol.GetComponents<Collider>()[0], PipeToolGun.transform.GetChild(0).GetComponent<MeshCollider>());
+            IgnoreObject(pistol.GetComponents<Collider>()[1], PipeToolGun.transform.GetChild(0).GetComponent<MeshCollider>());
+            Debug.Log("Spawned Pistol");
+
+            createdObjects.Add(pistol);
+        }
+
         public void SpawnAirboat(Vector3 position, Quaternion rotation)
         {
             if (AirboatPrefab == null)
@@ -443,6 +534,112 @@ namespace GPhys
 
             Debug.Log($"Spawned Airboat at {position}");
             createdObjects.Add(airboat);
+        }
+
+        public void SpawnScoutCar(Vector3 position, Quaternion rotation)
+        {
+            if (ScoutCarPrefab == null)
+            {
+                Debug.LogError("scoutcar prefab is null. Cannot spawn scoutcar.");
+                return;
+            }
+
+            GameObject scoutcar = Instantiate(ScoutCarPrefab, position, rotation);
+            if (scoutcar == null)
+            {
+                Debug.LogError("Failed to instantiate scoutcar.");
+                return;
+            }
+
+            var scoutcarController = scoutcar.AddComponent<ScoutCar>();
+
+            scoutcar.layer = 18;
+
+            scoutcar.GetComponent<Collider>().includeLayers = LayerMask.GetMask("Gorilla Object", "Default", "NoMirror");
+            scoutcar.GetComponent<Collider>().excludeLayers = LayerMask.GetMask("Gorilla Head", "GorillaEquipmentContainer");
+
+            scoutcarController.frontLeftWheel = scoutcar.transform.GetChild(0).GetChild(0).GetChild(0).GetChild(0).GetChild(0).GetComponent<WheelCollider>();
+            scoutcarController.frontRightWheel = scoutcar.transform.GetChild(0).GetChild(0).GetChild(1).GetChild(0).GetChild(0).GetComponent<WheelCollider>();
+            scoutcarController.rearLeftWheel = scoutcar.transform.GetChild(0).GetChild(0).GetChild(2).GetChild(1).GetComponent<WheelCollider>();
+            scoutcarController.rearRightWheel = scoutcar.transform.GetChild(0).GetChild(0).GetChild(3).GetChild(1).GetComponent<WheelCollider>();
+
+            scoutcarController.frontLeftWheel.includeLayers = LayerMask.GetMask("Gorilla Object", "Default", "NoMirror");
+            scoutcarController.frontRightWheel.includeLayers = LayerMask.GetMask("Gorilla Object", "Default", "NoMirror");
+            scoutcarController.rearLeftWheel.includeLayers = LayerMask.GetMask("Gorilla Object", "Default", "NoMirror");
+            scoutcarController.rearRightWheel.includeLayers = LayerMask.GetMask("Gorilla Object", "Default", "NoMirror");
+            scoutcarController.frontLeftWheel.excludeLayers = LayerMask.GetMask("Gorilla Head", "GorillaEquipmentContainer");
+            scoutcarController.frontRightWheel.excludeLayers = LayerMask.GetMask("Gorilla Head", "GorillaEquipmentContainer");
+            scoutcarController.rearLeftWheel.excludeLayers = LayerMask.GetMask("Gorilla Head", "GorillaEquipmentContainer");
+            scoutcarController.rearRightWheel.excludeLayers = LayerMask.GetMask("Gorilla Head", "GorillaEquipmentContainer");
+
+            scoutcarController.frontLeftWheelTransform = scoutcarController.frontLeftWheel.transform;
+            scoutcarController.frontRightWheelTransform = scoutcarController.frontRightWheel.transform;
+            scoutcarController.rearLeftWheelTransform = scoutcarController.rearLeftWheel.transform;
+            scoutcarController.rearRightWheelTransform = scoutcarController.rearRightWheel.transform;
+
+            scoutcarController.engineAudio = scoutcar.GetComponent<AudioSource>();
+
+            scoutcarController.seatTransform = scoutcar.transform.GetChild(1);
+
+            IgnoreObject(scoutcar.GetComponent<Collider>(), scoutcarController.frontLeftWheel);
+            IgnoreObject(scoutcar.GetComponent<Collider>(), scoutcarController.frontRightWheel);
+            IgnoreObject(scoutcar.GetComponent<Collider>(), scoutcarController.rearLeftWheel);
+            IgnoreObject(scoutcar.GetComponent<Collider>(), scoutcarController.rearRightWheel);
+
+            scoutcarController.SetupWheelCollider(scoutcarController.frontLeftWheel);
+            scoutcarController.SetupWheelCollider(scoutcarController.frontRightWheel);
+            scoutcarController.SetupWheelCollider(scoutcarController.rearLeftWheel);
+            scoutcarController.SetupWheelCollider(scoutcarController.rearRightWheel);
+
+            try
+            {
+                IgnoreObject(scoutcar.GetComponent<Collider>(), null, scoutcar.transform);
+                IgnoreObject(VRRig.LocalRig.gameObject.GetComponent<Collider>(), scoutcar.GetComponent<Collider>(), scoutcar.transform);
+                IgnoreObject(scoutcar.gameObject.GetComponent<Collider>(), scoutcar.GetComponent<Collider>(), scoutcar.transform);
+                try
+                {
+                    IgnoreObject(GameObject.Find("Local Gorilla Player").gameObject.GetComponent<Collider>(), scoutcar.GetComponent<Collider>(), scoutcar.transform);
+                }
+                catch (Exception ex)
+                {
+                    Debug.LogWarning($"Failed to ignore Local Gorilla Player collider: {ex.Message}");
+                }
+
+                Collider scoutcarCol = scoutcar.GetComponent<Collider>();
+                if (scoutcarCol != null) IgnoreObject(scoutcarCol, scoutcar.GetComponent<Collider>(), scoutcar.transform);
+
+                if (VRRig.LocalRig != null)
+                {
+                    Collider rigCol = VRRig.LocalRig.gameObject.GetComponent<Collider>();
+                    if (rigCol != null) IgnoreObject(rigCol, null, scoutcar.transform);
+
+                    foreach (Transform child in VRRig.LocalRig.transform)
+                    {
+                        Collider childCol = child.GetComponent<Collider>();
+                        if (childCol != null) IgnoreObject(childCol, scoutcar.GetComponent<Collider>(), scoutcar.transform);
+                    }
+                }
+
+                if (GTPlayer.Instance != null)
+                {
+                    foreach (Transform child in GTPlayer.Instance.transform)
+                    {
+                        Collider childCol = child.GetComponent<Collider>();
+                        if (childCol != null) IgnoreObject(childCol, scoutcar.GetComponent<Collider>(), scoutcar.transform);
+                    }
+                }
+            }
+            catch (Exception e)
+            {
+                Debug.LogException(e, this);
+                Debug.LogWarning($"Failed to ignore Local Gorilla Player collider: {e.Message}");
+            }
+
+            IgnoreAllPlayerColliders(GameObject.Find("Local Gorilla Player"), scoutcar.GetComponent<Collider>(), scoutcar.transform);
+            IgnoreAllPlayerColliders(GTPlayer.Instance.gameObject, scoutcar.GetComponent<Collider>(), scoutcar.transform);
+
+            Debug.Log($"Spawned scoutcar at {position}");
+            createdObjects.Add(scoutcar);
         }
 
         public void SpawnBomb(Vector3 position, Quaternion rotation)
@@ -634,20 +831,32 @@ namespace GPhys
             return allPrefabs[index];
         }
 
-        public void IgnoreAllPlayerColliders(GameObject playerObject, Collider airboatCollider)
+        public void IgnoreAllPlayerColliders(GameObject playerObject, Collider airboatCollider, Transform parent = null)
         {
             if (playerObject == null || airboatCollider == null)
                 return;
 
             Collider[] playerColliders = playerObject.GetComponentsInChildren<Collider>(true);
-            foreach (var playerCol in playerColliders)
+            Collider[] parentColliders = parent != null ? parent.GetComponentsInChildren<Collider>() : Array.Empty<Collider>();
+
+            int parentCollidersLen = parentColliders.Length;
+            for (int i = 0, len = playerColliders.Length; i < len; i++)
             {
+                var playerCol = playerColliders[i];
                 Physics.IgnoreCollision(playerCol, airboatCollider, true);
-                Debug.Log($"Ignored collision between {playerCol.name} and {airboatCollider.name}");
+
+                for (int j = 0; j < parentCollidersLen; j++)
+                {
+                    var child = parentColliders[j];
+                    if (child != airboatCollider && child != playerCol)
+                    {
+                        Physics.IgnoreCollision(child, playerCol, true);
+                    }
+                }
             }
         }
 
-        public void IgnoreObject(Collider col, Collider col2 = null)
+        public void IgnoreObject(Collider col, Collider col2 = null, Transform parent = null)
         {
             if (col == null)
             {
@@ -655,18 +864,50 @@ namespace GPhys
                 return;
             }
 
+            Collider[] parentColliders = parent != null ? parent.GetComponentsInChildren<Collider>() : Array.Empty<Collider>();
+
             if (col2 == null)
             {
-                Physics.IgnoreCollision(GorillaTagger.Instance.bodyCollider, col, true);
-                Physics.IgnoreCollision(GorillaTagger.Instance.headCollider, col, true);
-                Debug.Log($"Ignored collision with {col.name}");
+                if (parent == null)
+                {
+                    Physics.IgnoreCollision(GorillaTagger.Instance.bodyCollider, col, true);
+                    Physics.IgnoreCollision(GorillaTagger.Instance.headCollider, col, true);
+                }
+                else
+                {
+                    int parentCollidersLen = parentColliders.Length;
+                    for (int i = 0; i < parentCollidersLen; i++)
+                    {
+                        var child = parentColliders[i];
+                        if (child != col)
+                        {
+                            Physics.IgnoreCollision(child, col, true);
+                        }
+                    }
+                }
             }
             else
             {
-                Physics.IgnoreCollision(col, col2, true);
-                Debug.Log($"Ignored collision between {col.name} and {col2.name}");
+                if (parent == null)
+                {
+                    Physics.IgnoreCollision(col, col2, true);
+                }
+                else
+                {
+                    int parentCollidersLen = parentColliders.Length;
+                    for (int i = 0; i < parentCollidersLen; i++)
+                    {
+                        var child = parentColliders[i];
+                        if (child != col && child != col2)
+                        {
+                            Physics.IgnoreCollision(child, col, true);
+                            Physics.IgnoreCollision(child, col2, true);
+                        }
+                    }
+                }
             }
         }
+
 
         #endregion
 
@@ -712,6 +953,32 @@ namespace GPhys
             {
                 SpawnPetRock(GorillaTagger.Instance.bodyCollider.transform.position + new Vector3(0, 0.4f, 0), Quaternion.identity);
             }
+            if (GUILayout.Button("Spawn Scout Car"))
+            {
+                SpawnScoutCar(GorillaTagger.Instance.bodyCollider.transform.position + new Vector3(0, 0.4f, 0), Quaternion.identity);
+            }
+            if (GUILayout.Button("Spawn Pistol"))
+            {
+                SpawnPistol(GorillaTagger.Instance.bodyCollider.transform.position + new Vector3(0, 0.4f, 0), Quaternion.identity);
+            }
+            if (GUILayout.Button("Kill Player"))
+            {
+                if (GTHealth.Instance != null)
+                {
+                    try
+                    {
+                        GTHealth.Instance.Damage(1000f);
+                    }
+                    catch (Exception e)
+                    {
+                        Debug.LogError($"Failed to kill player: {e.Message}");
+                    }
+                }
+                else
+                {
+                    Debug.LogWarning("Cannot kill player: GTHealth.Instance is null");
+                }
+            }
             if (GUILayout.Button("Cleanup"))
             {
                 createdObjects.ForEach(GameObject.Destroy);
@@ -721,7 +988,7 @@ namespace GPhys
         #endregion
 
         #region Callbacks
-        public void OnSceneLoaded(Scene scene, LoadSceneMode mode) => UpdateWaterVols();
+        public void OnSceneLoaded(Scene scene, LoadSceneMode mode) => UpdateWaterVols(); 
         #endregion
     }
 

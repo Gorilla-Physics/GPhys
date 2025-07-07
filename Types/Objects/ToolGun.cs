@@ -171,6 +171,10 @@ namespace GPhys.Types.Objects
                     {
                         Plugin.Instance.SpawnPetRock(point, Quaternion.identity);
                     }
+                    else if(Plugin.Instance.ScoutCarPrefab == prefab)
+                    {
+                        Plugin.Instance.SpawnScoutCar(point, Quaternion.identity);
+                    }
                     else
                     {
                         Debug.LogError($"Prefab {prefab.name} is not registered in either PhysicPrefabs or NonPhysicPrefabs.");

@@ -1,0 +1,30 @@
+﻿using System;
+using System.Collections.Generic;
+using System.Text;
+using UnityEngine;
+
+namespace GPhys.Types.Util
+{
+    public static class QuaternionUtil
+    {
+        public static Quaternion SmoothDamp(Quaternion rot, Quaternion target, ref Quaternion deriv, float time)
+        {
+            float dot = Quaternion.Dot(rot, target);
+            float multi = dot > 0f ? 1f : -1f;
+            target.x *= multi;
+            target.y *= multi;
+            target.z *= multi;
+            target.w *= multi;
+
+            Vector4 result = new Vector4(
+                Mathf.SmoothDamp(rot.x, target.x, ref deriv.x, time),
+                Mathf.SmoothDamp(rot.y, target.y, ref deriv.y, time),
+                Mathf.SmoothDamp(rot.z, target.z, ref deriv.z, time),
+                Mathf.SmoothDamp(rot.w, target.w, ref deriv.w, time)
+            );
+            Quaternion q = new Quaternion(result.x, result.y, result.z, result.w);
+            q = Quaternion.Normalize(q);
+            return q;
+        }
+    }
+}

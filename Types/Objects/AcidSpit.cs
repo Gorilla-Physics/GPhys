@@ -26,6 +26,7 @@ namespace GPhys.Types.Objects
         {
             if (collision.collider == GorillaTagger.Instance.headCollider || collision.collider == GorillaTagger.Instance.bodyCollider)
             {
+                GTHealth.Instance.Damage(damage);
                 Destroy(gameObject);
             }
             else if (collision.gameObject.layer == LayerMask.GetMask("Gorilla Object", "Default", "NoMirror"))

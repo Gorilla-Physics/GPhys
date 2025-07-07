@@ -34,7 +34,7 @@ namespace GPhys.Types.Objects
         public float chaseJumpProbability = 0.3f;
         public float chaseDecisionInterval = 1.5f;
 
-        public float attackDamage = 10f;
+        public float attackDamage = 23f;
         public float attackRange = 1.2f;
         public float attackCooldown = 1.5f;
 
@@ -92,8 +92,6 @@ namespace GPhys.Types.Objects
             UpdateState(distanceToPlayer);
             HandleState(distanceToPlayer);
             PlayRandomSounds();
-
-            Debug.Log($"Current State: {currentState}, Distance to Player: {distanceToPlayer}");
         }
 
         public void ApplyHeadcrab()
@@ -356,6 +354,8 @@ namespace GPhys.Types.Objects
             }
 
             canAttack = false;
+            currentState = State.Attacking;
+
             PlaySound(Plugin.Instance.HeadcrabattackSounds);
 
             yield return new WaitForSeconds(0.2f);
@@ -366,13 +366,17 @@ namespace GPhys.Types.Objects
             }
 
             yield return new WaitForSeconds(attackCooldown);
+
             canAttack = true;
             currentState = State.Chasing;
+
             attackingCoroutine = null;
         }
 
         private void DealDamageToPlayer()
         {
+            Debug.Log($"Headcrab [{name}] dealing {attackDamage} damage to player.");
+            GTHealth.Instance.Damage(attackDamage);
         }
 
         private bool CanSeePlayer()
