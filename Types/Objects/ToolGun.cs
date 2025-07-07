@@ -139,46 +139,41 @@ namespace GPhys.Types.Objects
                 if (prefab != null)
                 {
                     Vector3 point = hit.point + new Vector3(0, 0.6f, 0);
-                    if (Plugin.Instance.PhysicPrefabs.Contains(prefab))
+                    switch (prefab)
                     {
-                        Plugin.Instance.SpawnPhysicObject(prefab, point, Quaternion.LookRotation(hit.normal));
-                    }
-                    else if (Plugin.Instance.PhysGunPrefab == prefab)
-                    {
-                        Plugin.Instance.SpawnPhysGun(point, Quaternion.LookRotation(hit.normal));
-                    }
-                    else if (Plugin.Instance.BombPrefab == prefab)
-                    {
-                        Plugin.Instance.SpawnBomb(point, Quaternion.LookRotation(hit.normal));
-                    }
-                    else if (Plugin.Instance.HeadcrabPrefab == prefab)
-                    {
-                        Plugin.Instance.SpawnHeadcrab(point, Quaternion.identity);
-                    }
-                    else if(Plugin.Instance.HoundeyePrefab == prefab)
-                    {
-                        Plugin.Instance.SpawnHoundeye(point, Quaternion.identity);
-                    }
-                    else if(Plugin.Instance.BullsquidPrefab == prefab)
-                    {
-                        Plugin.Instance.SpawnBullSquid(point, Quaternion.identity);
-                    }
-                    else if(Plugin.Instance.AirboatPrefab == prefab)
-                    {
-                        Plugin.Instance.SpawnAirboat(point, Quaternion.identity);
-                    }
-                    else if(Plugin.Instance.petRockPrefab == prefab)
-                    {
-                        Plugin.Instance.SpawnPetRock(point, Quaternion.identity);
-                    }
-                    else if(Plugin.Instance.ScoutCarPrefab == prefab)
-                    {
-                        Plugin.Instance.SpawnScoutCar(point, Quaternion.identity);
-                    }
-                    else
-                    {
-                        Debug.LogError($"Prefab {prefab.name} is not registered in either PhysicPrefabs or NonPhysicPrefabs.");
-                        return;
+                        case var _ when Plugin.Instance.PhysicPrefabs.Contains(prefab):
+                            Plugin.Instance.SpawnPhysicObject(prefab, point, Quaternion.LookRotation(hit.normal));
+                            break;
+                        case var _ when Plugin.Instance.PhysGunPrefab == prefab:
+                            Plugin.Instance.SpawnPhysGun(point, Quaternion.LookRotation(hit.normal));
+                            break;
+                        case var _ when Plugin.Instance.BombPrefab == prefab:
+                            Plugin.Instance.SpawnBomb(point, Quaternion.LookRotation(hit.normal));
+                            break;
+                        case var _ when Plugin.Instance.HeadcrabPrefab == prefab:
+                            Plugin.Instance.SpawnHeadcrab(point, Quaternion.identity);
+                            break;
+                        case var _ when Plugin.Instance.HoundeyePrefab == prefab:
+                            Plugin.Instance.SpawnHoundeye(point, Quaternion.identity);
+                            break;
+                        case var _ when Plugin.Instance.BullsquidPrefab == prefab:
+                            Plugin.Instance.SpawnBullSquid(point, Quaternion.identity);
+                            break;
+                        case var _ when Plugin.Instance.AirboatPrefab == prefab:
+                            Plugin.Instance.SpawnAirboat(point, Quaternion.identity);
+                            break;
+                        case var _ when Plugin.Instance.petRockPrefab == prefab:
+                            Plugin.Instance.SpawnPetRock(point, Quaternion.identity);
+                            break;
+                        case var _ when Plugin.Instance.ScoutCarPrefab == prefab:
+                            Plugin.Instance.SpawnScoutCar(point, Quaternion.identity);
+                            break;
+                        case var _ when Plugin.Instance.PistolPrefab == prefab:
+                            Plugin.Instance.SpawnPistol(point, Quaternion.identity);
+                            break;
+                        default:
+                            Debug.LogError($"Prefab {prefab.name} is not registered in either PhysicPrefabs or NonPhysicPrefabs.");
+                            return;
                     }
                     if (spawnParticle != null)
                         spawnParticle.Play();
