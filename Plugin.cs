@@ -2,7 +2,6 @@
 using BepInEx;
 using Photon.Pun;
 using UnityEngine;
-using ABUtils.Utils;
 using System.Threading.Tasks;
 using System.Collections.Generic;
 using TMPro;
@@ -20,7 +19,6 @@ using HarmonyLib;
 
 namespace GPhys
 {
-    [BepInDependency("Steve.ABUtils")]
     [BepInPlugin(PluginInfo.GUID, PluginInfo.Name, PluginInfo.Version)]
     public class Plugin : BaseUnityPlugin
     {
@@ -125,18 +123,49 @@ namespace GPhys
 
         public void Init()
         {
+            Debug.Log("GPhys plugin initializing...");
             Instance = this;
             _ = Init_Async();
         }
 
         public async Task Init_Async()
         {
-            AssetBundle = await ABUtils.Utils.Server.Memory.ABUtilsServer_Memory.LoadAssetBundleFromServerAsync("https://quantumleapstudios.org/gt_bundles/gphys");
-            if (AssetBundle == null)
+            Debug.Log("Initializing GPhys plugin...");
+
+            try
             {
-                Debug.LogError("Failed to load GPhys asset bundle.");
-                return;
+                LoadingScreen.StartLoadingScreen();
+                LoadingScreen.UpdateLoadingText("[GPhys] Downloading AssetBundle...");
+                var result = await ABUtilsServer_Memory.LoadAssetBundleFromServerAsync(
+                    "https://quantumleapstudios.org/gt_bundles/gphys",
+                    (progress, estimatedSeconds) =>
+                    {
+                        LoadingScreen.UpdateLoadingProgress(progress, estimatedSeconds);
+                    });
+                AssetBundle = result.bundle;
+                if (AssetBundle != null)
+                {
+                    LoadingScreen.UpdateLoadingText($"[GPhys] AssetBundle loaded in {result.estimatedSeconds:F2}s.");
+                }
+                else
+                {
+                    LoadingScreen.UpdateLoadingText("[GPhys] Failed to load AssetBundle.");
+                }
+                await Task.Delay(1000);
             }
+            catch (Exception e)
+            {
+                Debug.LogError($"Failed to load GPhys asset bundle: {e.Message}");
+            }
+
+            while (AssetBundle == null)
+            {
+                Debug.Log("Waiting for GPhys asset bundle to load...");
+                await Task.Delay(1000);
+            }
+
+            Debug.Log("GPhys asset bundle loaded successfully.");
+
 
             var allAssets = AssetBundle.LoadAllAssets();
             foreach (var asset in allAssets)
