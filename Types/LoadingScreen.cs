@@ -6,6 +6,7 @@ using UnityEngine;
 using GPhys;
 using System.Collections.Generic;
 using System.Collections;
+using GorillaLocomotion;
 
 public static class LoadingScreen
 {
@@ -35,6 +36,8 @@ public static class LoadingScreen
         loadingScreen.transform.GetComponentsInChildren<RectTransform>().ForEach(t => t.gameObject.layer = LayerMask.NameToLayer("MetaReportScreen"));
 
         coroutineHost = GorillaTagger.Instance;
+
+        GTPlayer.Instance.disableMovement = true; // Disable player movement during loading
     }
 
     public static void UpdateLoadingText(string text)
@@ -132,6 +135,8 @@ public static class LoadingScreen
         GameObject.Destroy(loadingScreen);
         loadingScreen = null;
         loadingText = null;
+
+        GTPlayer.Instance.disableMovement = false; // Re-enable player movement after loading
 
         Console.WriteLine("[LoadingScreen] Loading screen stopped and destroyed.");
     }
