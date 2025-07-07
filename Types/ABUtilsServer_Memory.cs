@@ -6,6 +6,7 @@ namespace GPhys.Types
 {
     public static class ABUtilsServer_Memory
     {
+
         public delegate void ProgressCallback(float progress, float estimatedSeconds);
 
         public static async Task<(AssetBundle bundle, float estimatedSeconds)> LoadAssetBundleFromServerAsync(string url, ProgressCallback progressCallback = null)
@@ -25,25 +26,14 @@ namespace GPhys.Types
                 var operation = webRequest.SendWebRequest();
 
                 float startTime = Time.realtimeSinceStartup;
-                float estimatedTotalTime = 0f;
 
                 while (!operation.isDone)
                 {
                     float progress = webRequest.downloadProgress;
                     float elapsed = Time.realtimeSinceStartup - startTime;
 
-                    if (progress > 0.01f)
-                    {
-                        estimatedTotalTime = elapsed / progress;
-                        float remaining = Mathf.Max(estimatedTotalTime - elapsed, 0f);
-                        Debug.Log($"[ABUtils] Download progress: {progress:P0} | Est. time left: {remaining:F1}s");
-                        progressCallback?.Invoke(progress, remaining);
-                    }
-                    else
-                    {
-                        Debug.Log($"[ABUtils] Download progress: {progress:P0} | Estimating...");
-                        progressCallback?.Invoke(progress, 0f);
-                    }
+                    Debug.Log($"[ABUtils] Download progress: {progress:P0}");
+                    progressCallback?.Invoke(progress, 0f);
 
                     await Task.Delay(50);
                 }

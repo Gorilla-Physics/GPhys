@@ -4,11 +4,16 @@ using System;
 using TMPro;
 using UnityEngine;
 using GPhys;
+using System.Collections.Generic;
+using System.Collections;
 
 public static class LoadingScreen
 {
     public static GameObject loadingScreen;
     public static TextMeshProUGUI loadingText;
+    public static AudioSource loadingAudioSource;
+    public static LayerMask originalLayerMask;
+    private static MonoBehaviour coroutineHost;
 
     public static void StartLoadingScreen()
     {
@@ -18,6 +23,18 @@ public static class LoadingScreen
         loadingScreen.transform.localPosition = new Vector3(0, 0, 0);
         loadingScreen.transform.localRotation = Quaternion.identity;
         loadingText = loadingScreen.GetComponentsInChildren<TextMeshProUGUI>()[1];
+        loadingAudioSource = new GameObject("IntroLoad_Mus_GPhys").AddComponent<AudioSource>();
+        loadingAudioSource.clip = bundle.LoadAsset<AudioClip>("hl2_intro");
+        loadingAudioSource.loop = true;
+        loadingAudioSource.Play();
+        originalLayerMask = Camera.main.cullingMask;     
+        Camera.main.cullingMask = 1 << LayerMask.NameToLayer("MetaReportScreen");          
+
+        loadingScreen.layer = LayerMask.NameToLayer("MetaReportScreen");            
+        loadingScreen.transform.GetComponentsInChildren<Transform>().ForEach(t => t.gameObject.layer = LayerMask.NameToLayer("MetaReportScreen"));
+        loadingScreen.transform.GetComponentsInChildren<RectTransform>().ForEach(t => t.gameObject.layer = LayerMask.NameToLayer("MetaReportScreen"));
+
+        coroutineHost = GorillaTagger.Instance;
     }
 
     public static void UpdateLoadingText(string text)
@@ -48,15 +65,75 @@ public static class LoadingScreen
     {
         if (loadingScreen != null)
         {
-            GameObject.Destroy(loadingScreen);
-            loadingScreen = null;
-            loadingText = null;
-            Console.WriteLine("[LoadingScreen] Loading screen stopped.");
+            if (coroutineHost != null)
+            {
+                coroutineHost.StartCoroutine(FadeOutAndDestroy());
+            }
+            else
+            {
+                CleanupLoadingScreen();
+            }
         }
         else
         {
             Debug.LogWarning($"[{PluginInfo.Name}] Loading screen is already null.");
         }
+    }
+
+    private static IEnumerator FadeOutAndDestroy()
+    {
+        float duration = 1.0f;
+        float elapsed = 0f;
+
+        CanvasGroup[] groups = loadingScreen.GetComponentsInChildren<CanvasGroup>(true);
+        if (groups.Length == 0)
+        {
+            groups = new CanvasGroup[] { loadingScreen.AddComponent<CanvasGroup>() };
+        }
+
+        float audioStartVolume = loadingAudioSource != null ? loadingAudioSource.volume : 1f;
+
+        while (elapsed < duration)
+        {
+            float t = elapsed / duration;
+            float alpha = Mathf.Lerp(1f, 0f, t);
+            foreach (var group in groups)
+                group.alpha = alpha;
+
+            if (loadingAudioSource != null)
+                loadingAudioSource.volume = Mathf.Lerp(audioStartVolume, 0f, t);
+
+            elapsed += Time.deltaTime;
+            yield return null;
+        }
+
+        foreach (var group in groups)
+            group.alpha = 0f;
+
+        if (loadingAudioSource != null)
+            loadingAudioSource.volume = 0f;
+
+        CleanupLoadingScreen();
+    }
+
+    private static void CleanupLoadingScreen()
+    {
+        if (loadingAudioSource != null)
+        {
+            loadingAudioSource.Stop();
+            GameObject.Destroy(loadingAudioSource);
+            loadingAudioSource = null;
+            Console.WriteLine("[LoadingScreen] Loading audio source stopped and destroyed.");
+        }
+
+        Camera.main.cullingMask = originalLayerMask;     
+        loadingScreen.transform.GetComponentsInChildren<Transform>().ForEach(t => t.gameObject.layer = LayerMask.NameToLayer("Default"));      
+
+        GameObject.Destroy(loadingScreen);
+        loadingScreen = null;
+        loadingText = null;
+
+        Console.WriteLine("[LoadingScreen] Loading screen stopped and destroyed.");
     }
 
     public static AssetBundle LoadAssetBundle(string path, Assembly assembly)

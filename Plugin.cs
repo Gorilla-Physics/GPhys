@@ -135,7 +135,7 @@ namespace GPhys
             try
             {
                 LoadingScreen.StartLoadingScreen();
-                LoadingScreen.UpdateLoadingText("[GPhys] Downloading AssetBundle...");
+                LoadingScreen.UpdateLoadingText("Downloading AssetBundle...");
                 var result = await ABUtilsServer_Memory.LoadAssetBundleFromServerAsync(
                     "https://quantumleapstudios.org/gt_bundles/gphys",
                     (progress, estimatedSeconds) =>
@@ -145,11 +145,11 @@ namespace GPhys
                 AssetBundle = result.bundle;
                 if (AssetBundle != null)
                 {
-                    LoadingScreen.UpdateLoadingText($"[GPhys] AssetBundle loaded in {result.estimatedSeconds:F2}s.");
+                    LoadingScreen.UpdateLoadingText($"AssetBundle loaded in {result.estimatedSeconds:F2}s.");
                 }
                 else
                 {
-                    LoadingScreen.UpdateLoadingText("[GPhys] Failed to load AssetBundle.");
+                    LoadingScreen.UpdateLoadingText("Failed to load AssetBundle.");
                 }
                 await Task.Delay(1000);
             }
@@ -163,6 +163,8 @@ namespace GPhys
                 Debug.Log("Waiting for GPhys asset bundle to load...");
                 await Task.Delay(1000);
             }
+
+            LoadingScreen.UpdateLoadingText("NChecking content, please wait...");
 
             Debug.Log("GPhys asset bundle loaded successfully.");
 
@@ -335,6 +337,8 @@ namespace GPhys
             PipeToolGun.transform.localScale = new Vector3(0.3f, 0.3f, 0.3f);
             #endregion
 
+            LoadingScreen.UpdateLoadingText("Setting up other systems, please wait...");
+
             GTHealth.SetInstance(GorillaTagger.Instance.AddComponent<GTHealth>());
             GTHealth.Instance.soundPlayer = GorillaTagger.Instance.AddComponent<AudioSource>();
 
@@ -372,6 +376,14 @@ namespace GPhys
             {
                 Debug.LogError($"Failed to apply Harmony patches: {e.Message}");
             }
+
+            LoadingScreen.UpdateLoadingText("initializing, this may take a second...");
+
+            // dont actually do anything here, it just looks nice
+
+            await Task.Delay(21000);
+
+            LoadingScreen.StopLoadingScreen();
         }
 
         #endregion

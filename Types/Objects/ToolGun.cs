@@ -6,11 +6,20 @@ using UnityEngine;
 using Valve.VR;
 using TMPro;
 using UnityEngine.InputSystem;
+using GPhys.Types.Patches;
 
 namespace GPhys.Types.Objects
 {
     public class ToolGun : MonoBehaviour
     {
+        public enum ToolGunMode
+        {
+            Spawning,
+            Removing,
+            ClearingAll,
+            Teleporting
+        }
+
         public Transform gunPoint;
         public ParticleSystem spawnParticle;
         public AudioSource sfxSource;
@@ -29,7 +38,14 @@ namespace GPhys.Types.Objects
         private float thumbstickDelay = 0.3f;
         private float thumbstickTimer = 0f;
 
+        private float modeSwitchDelay = 0.4f;
+        private float modeSwitchTimer = 0f;
+
         public TextMeshProUGUI objectTypeText;
+        public TextMeshProUGUI modeText;
+
+        public ToolGunMode currentMode = ToolGunMode.Spawning;
+        private static readonly string[] modeNames = { "Spawning", "Removing", "Clearing All", "Teleporting" };
 
         public void Update()
         {
@@ -42,6 +58,8 @@ namespace GPhys.Types.Objects
                 }
             }
 
+            modeSwitchTimer -= Time.deltaTime;
+
             var devHoldable = gameObject.GetComponent<DevHoldable>();
             bool inHand = devHoldable.InHand;
             bool inLeftHand = devHoldable.InLeftHand;
@@ -51,69 +69,110 @@ namespace GPhys.Types.Objects
             {
                 rb.isKinematic = true;
                 float triggerValue = ControllerInputPoller.TriggerFloat(inLeftHand ? UnityEngine.XR.XRNode.LeftHand : UnityEngine.XR.XRNode.RightHand);
-                if (triggerValue > 0.7f && !spawnCooldownActive)
-                {
-                    if (!hasPlayedOpenSound)
-                    {
-                        hasPlayedOpenSound = true;
-                        hasPlayedCloseSound = false;
-                    }
-                    TrySpawn();
-                }
-                else if (triggerValue < 0.4f)
-                {
-                    if (!hasPlayedCloseSound)
-                    {
-                        hasPlayedOpenSound = false;
-                        hasPlayedCloseSound = true;
-                    }
-                }
 
-                // Whoever is reading this, please forgive me for this thumbstick code.
-                // I know it's not the best way to handle thumbstick input, but it works for now.
-                // I am in debbuging hell right now.
+                float thumbstickX = !Keyboard.current.bKey.wasPressedThisFrame
+                    ? (inLeftHand
+                        ? (ControllerInputPoller.instance.leftControllerPrimaryButton ? 1f : 0f)
+                        : (ControllerInputPoller.instance.rightControllerPrimaryButton ? 1f : 0f))
+                    : 0f;
 
-                thumbstickTimer -= Time.deltaTime;
-                float thumbstickY = !Keyboard.current.jKey.wasPressedThisFrame
-                    ? inLeftHand
-                        ? SteamVR_Actions.gorillaTag_LeftJoystick2DAxis.GetAxis(inLeftHand ? SteamVR_Input_Sources.LeftHand : SteamVR_Input_Sources.RightHand).y
-                        : SteamVR_Actions.gorillaTag_RightJoystick2DAxis.GetAxis(inLeftHand ? SteamVR_Input_Sources.LeftHand : SteamVR_Input_Sources.RightHand).y
-                    : 1f;
-
-                if (thumbstickY != 0 && thumbstickTimer <= 0f)
+                if (Mathf.Abs(thumbstickX) > 0.5f && modeSwitchTimer <= 0f)
                 {
-                    int prefabCount = Plugin.Instance.allPrefabs.Count;
-                    if (thumbstickY > 0)
+                    int modeCount = Enum.GetNames(typeof(ToolGunMode)).Length;
+                    if (thumbstickX > 0)
                     {
-                        currentOTPrefabIndex++;
-                        if (currentOTPrefabIndex >= prefabCount)
-                            currentOTPrefabIndex = 0;
+                        currentMode = (ToolGunMode)(((int)currentMode + 1) % modeCount);
                     }
                     else
                     {
-                        currentOTPrefabIndex--;
-                        if (currentOTPrefabIndex < 0)
-                            currentOTPrefabIndex = prefabCount - 1;
+                        currentMode = (ToolGunMode)(((int)currentMode - 1 + modeCount) % modeCount);
                     }
-                    thumbstickTimer = thumbstickDelay;
+                    modeSwitchTimer = modeSwitchDelay;
                 }
 
-                var prefab = Plugin.Instance.GetPrefab(currentOTPrefabIndex);
+                if (modeText != null)
+                    modeText.text = $"Mode: {modeNames[(int)currentMode]}";
+
+                switch (currentMode)
+                {
+                    case ToolGunMode.Spawning:
+                        HandleSpawning(triggerValue, inLeftHand);
+                        break;
+                    case ToolGunMode.Removing:
+                        HandleRemoving(triggerValue);
+                        break;
+                    case ToolGunMode.ClearingAll:
+                        HandleClearingAll(triggerValue);
+                        break;
+                    case ToolGunMode.Teleporting:
+                        HandleTeleporting(triggerValue);
+                        break;
+                }
+            }
+            else
+            {
+                rb.isKinematic = false;
+                lineRenderer.enabled = false;
+            }
+        }
+
+        void HandleSpawning(float triggerValue, bool inLeftHand)
+        {
+            thumbstickTimer -= Time.deltaTime;
+            float thumbstickY = !Keyboard.current.jKey.wasPressedThisFrame
+                ? inLeftHand
+                    ? SteamVR_Actions.gorillaTag_LeftJoystick2DAxis.GetAxis(inLeftHand ? SteamVR_Input_Sources.LeftHand : SteamVR_Input_Sources.RightHand).x
+                    : SteamVR_Actions.gorillaTag_RightJoystick2DAxis.GetAxis(inLeftHand ? SteamVR_Input_Sources.LeftHand : SteamVR_Input_Sources.RightHand).x
+                : 1f;
+
+            if (thumbstickY != 0 && thumbstickTimer <= 0f)
+            {
+                int prefabCount = Plugin.Instance.allPrefabs.Count;
+                if (thumbstickY > 0)
+                {
+                    currentOTPrefabIndex++;
+                    if (currentOTPrefabIndex >= prefabCount)
+                        currentOTPrefabIndex = 0;
+                }
+                else
+                {
+                    currentOTPrefabIndex--;
+                    if (currentOTPrefabIndex < 0)
+                        currentOTPrefabIndex = prefabCount - 1;
+                }
+                thumbstickTimer = thumbstickDelay;
+            }
+
+            var prefab = Plugin.Instance.GetPrefab(currentOTPrefabIndex);
+            if (objectTypeText != null)
                 objectTypeText.text = prefab != null ? prefab.name : $"Invalid prefab: {currentOTPrefabIndex}";
 
-                if (triggerValue > 0.4f && triggerValue < 0.7f && !spawnCooldownActive)
+            if (triggerValue > 0.7f && !spawnCooldownActive)
+            {
+                if (!hasPlayedOpenSound)
                 {
-                    Ray ray = new Ray(gunPoint.position, gunPoint.forward);
-                    if (Physics.Raycast(ray, out RaycastHit hit, maxDistance))
-                    {
-                        lineRenderer.enabled = true;
-                        lineRenderer.SetPosition(0, gunPoint.position);
-                        lineRenderer.SetPosition(1, hit.point);
-                    }
-                    else
-                    {
-                        lineRenderer.enabled = false;
-                    }
+                    hasPlayedOpenSound = true;
+                    hasPlayedCloseSound = false;
+                }
+                TrySpawn();
+            }
+            else if (triggerValue < 0.4f)
+            {
+                if (!hasPlayedCloseSound)
+                {
+                    hasPlayedOpenSound = false;
+                    hasPlayedCloseSound = true;
+                }
+            }
+
+            if (triggerValue > 0.4f && triggerValue < 0.7f && !spawnCooldownActive)
+            {
+                Ray ray = new Ray(gunPoint.position, gunPoint.forward);
+                if (Physics.Raycast(ray, out RaycastHit hit, maxDistance))
+                {
+                    lineRenderer.enabled = true;
+                    lineRenderer.SetPosition(0, gunPoint.position);
+                    lineRenderer.SetPosition(1, hit.point);
                 }
                 else
                 {
@@ -122,7 +181,90 @@ namespace GPhys.Types.Objects
             }
             else
             {
-                rb.isKinematic = false;
+                lineRenderer.enabled = false;
+            }
+        }
+
+        void HandleRemoving(float triggerValue)
+        {
+            if (objectTypeText != null)
+                objectTypeText.text = "Remove: Aim and pull trigger";
+
+            if (triggerValue > 0.7f && !spawnCooldownActive)
+            {
+                Ray ray = new Ray(gunPoint.position, gunPoint.forward);
+                if (Physics.Raycast(ray, out RaycastHit hit, maxDistance))
+                {
+                    var obj = hit.collider.gameObject;
+                    if (obj != null && Plugin.Instance.createdObjects.Contains(obj))
+                    {
+                        Destroy(obj);
+                        if (spawnParticle != null)
+                            spawnParticle.Play();
+                        if (sfxSource != null)
+                        {
+                            sfxSource.clip = Plugin.Instance.SpawnSFX;
+                            sfxSource.PlayOneShot(Plugin.Instance.SpawnSFX);
+                        }
+                        spawnCooldownActive = true;
+                        spawnCooldownTimer = spawnCooldownTime;
+                    }
+                }
+            }
+
+            Ray rayLine = new Ray(gunPoint.position, gunPoint.forward);
+            if (Physics.Raycast(rayLine, out RaycastHit hitLine, maxDistance))
+            {
+                lineRenderer.enabled = true;
+                lineRenderer.SetPosition(0, gunPoint.position);
+                lineRenderer.SetPosition(1, hitLine.point);
+            }
+            else
+            {
+                lineRenderer.enabled = false;
+            }
+        }
+
+        void HandleClearingAll(float triggerValue)
+        {
+            if (objectTypeText != null)
+                objectTypeText.text = "Clear All: Pull trigger";
+
+            if (triggerValue > 0.7f && !spawnCooldownActive)
+            {
+                Plugin.Instance.createdObjects.ForEach(GameObject.Destroy);
+            }
+            lineRenderer.enabled = false;
+        }
+
+        void HandleTeleporting(float triggerValue)
+        {
+            if (objectTypeText != null)
+                objectTypeText.text = "Teleport: Aim and pull trigger";
+
+            Ray ray = new Ray(gunPoint.position, gunPoint.forward);
+            if (Physics.Raycast(ray, out RaycastHit hit, maxDistance))
+            {
+                lineRenderer.enabled = true;
+                lineRenderer.SetPosition(0, gunPoint.position);
+                lineRenderer.SetPosition(1, hit.point);
+
+                if (triggerValue > 0.7f && !spawnCooldownActive)
+                {
+                    TeleportPatch.TeleportGTPlayer(hit.point + new Vector3(0, 0.4f, 0), true);
+                    if (spawnParticle != null)
+                        spawnParticle.Play();
+                    if (sfxSource != null)
+                    {
+                        sfxSource.clip = Plugin.Instance.SpawnSFX;
+                        sfxSource.PlayOneShot(Plugin.Instance.SpawnSFX);
+                    }
+                    spawnCooldownActive = true;
+                    spawnCooldownTimer = spawnCooldownTime;
+                }
+            }
+            else
+            {
                 lineRenderer.enabled = false;
             }
         }
