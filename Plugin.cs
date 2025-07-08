@@ -613,6 +613,31 @@ namespace GPhys
             scoutcarController.rearLeftWheel.excludeLayers = LayerMask.GetMask("Gorilla Head", "GorillaEquipmentContainer");
             scoutcarController.rearRightWheel.excludeLayers = LayerMask.GetMask("Gorilla Head", "GorillaEquipmentContainer");
 
+    
+            var boostEffects = new List<ParticleSystem>();
+            void FindBoostEffects(Transform parent, HashSet<Transform> foundParents)
+            {
+                foreach (Transform child in parent)
+                {
+                    if (child.name == "BoostEffect_P" && !foundParents.Contains(child.parent))
+                    {
+                        var ps = child.GetComponentInChildren<ParticleSystem>();
+                        if (ps != null)
+                        {
+                            boostEffects.Add(ps);
+                            foundParents.Add(child.parent);
+                            if (boostEffects.Count == 2) return;
+                        }
+                    }
+                    if (boostEffects.Count < 2)
+                        FindBoostEffects(child, foundParents);
+                    if (boostEffects.Count == 2) return;
+                }
+            }
+            boostEffects.Clear();
+            FindBoostEffects(scoutcar.transform, new HashSet<Transform>());
+            scoutcarController.boostParticles = boostEffects.ToArray();
+
             scoutcarController.frontLeftWheelTransform = scoutcarController.frontLeftWheel.transform;
             scoutcarController.frontRightWheelTransform = scoutcarController.frontRightWheel.transform;
             scoutcarController.rearLeftWheelTransform = scoutcarController.rearLeftWheel.transform;
