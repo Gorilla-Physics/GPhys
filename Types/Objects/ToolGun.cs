@@ -313,6 +313,9 @@ namespace GPhys.Types.Objects
                         case var _ when Plugin.Instance.PistolPrefab == prefab:
                             Plugin.Instance.SpawnPistol(point, Quaternion.identity);
                             break;
+                        case var _ when Plugin.Instance.SCP173Prefab == prefab:
+                            Plugin.Instance.SpawnSCP173(point, Quaternion.identity);
+                            break;
                         default:
                             Debug.LogError($"Prefab {prefab.name} is not registered in either PhysicPrefabs or NonPhysicPrefabs.");
                             return;
