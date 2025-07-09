@@ -16,6 +16,7 @@ using GPhys.Types;
 using GorillaNetworking;
 using GPhys.Types.Objects.Vehicles;
 using HarmonyLib;
+using GPhys.Types.Objects.SCPs;
 
 namespace GPhys
 {
@@ -78,6 +79,8 @@ namespace GPhys
         public AudioClip[] PistolshootSounds;
         public AudioClip[] PistolreloadSounds;
         public AudioClip[] PistolemptyClickSounds;
+
+        public GameObject SCP173Prefab { get; private set; } = null;
 
         #endregion
         #region Varibles & Enums
@@ -314,6 +317,7 @@ namespace GPhys
             PistolPrefab = AssetBundle.LoadAsset<GameObject>("Pistol_P");
             BulletHolePrefab = AssetBundle.LoadAsset<GameObject>("GunshotHole_P");
             BulletHoleBloodPrefab = AssetBundle.LoadAsset<GameObject>("GunshotHole_P");
+            SCP173Prefab = AssetBundle.LoadAsset<GameObject>("SCP173_P");
 
             allPrefabs.AddRange(PhysicPrefabs);
             allPrefabs.Add(PhysGunPrefab);
@@ -325,6 +329,7 @@ namespace GPhys
             allPrefabs.Add(petRockPrefab);
             allPrefabs.Add(ScoutCarPrefab);
             allPrefabs.Add(PistolPrefab);
+            allPrefabs.Add(SCP173Prefab);
             Debug.Log($"Loaded {PhysicPrefabs.Count} physic prefabs and Phys Gun prefab successfully.");
             #endregion
 
@@ -752,6 +757,25 @@ namespace GPhys
             createdObjects.Add(petRock);
         }
 
+        public void SpawnSCP173(Vector3 position, Quaternion rotation)
+        {
+            if(SCP173Prefab == null)
+            {
+                Debug.LogError("SCP-173 prefab is null. Cannot spawn SCP-173.");
+                return;
+            }
+            GameObject scp173 = Instantiate(SCP173Prefab, position, rotation);
+            if (scp173 == null)
+            {
+                Debug.LogError("Failed to instantiate SCP-173.");
+                return;
+            }
+            SCP173 scp173AI = scp173.AddComponent<SCP173>();
+            scp173AI.target = Camera.main.transform;
+
+            createdObjects.Add(scp173);
+        }
+
         public void SpawnHeadcrab(Vector3 position, Quaternion rotation, HeadcrabType type = HeadcrabType.Normal)
         {
             if (HeadcrabPrefab == null)
@@ -1026,6 +1050,10 @@ namespace GPhys
             if (GUILayout.Button("Spawn Pistol"))
             {
                 SpawnPistol(GorillaTagger.Instance.bodyCollider.transform.position + new Vector3(0, 0.4f, 0), Quaternion.identity);
+            }
+            if (GUILayout.Button("Spawn SCP-173"))
+            {
+                SpawnSCP173(GorillaTagger.Instance.bodyCollider.transform.position + new Vector3(0, 0.4f, 3), Quaternion.identity);
             }
             if (GUILayout.Button("Kill Player"))
             {
