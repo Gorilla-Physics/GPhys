@@ -13,6 +13,8 @@ namespace GPhys.Types.Objects.SCPs
         public float killDistance = 1.5f;
         public Transform target;
 
+        public AudioSource audioSource;
+
         private bool isSeen = false;
         private Rigidbody rb;
 
@@ -42,20 +44,7 @@ namespace GPhys.Types.Objects.SCPs
 
         bool CanBeSeenBy(Transform observer)
         {
-            Vector3 dirToSCP = (transform.position - observer.position).normalized;
-            float dot = Vector3.Dot(observer.forward, dirToSCP);
-            if (dot < 0.5f)
-                return false;
-
-            // Rays are buggy, don't use them.
-            /*Ray ray = new Ray(observer.position + Vector3.up * 0.5f, dirToSCP);
-            if (Physics.Raycast(ray, out RaycastHit hit, 100f, visionMask))
-            {
-                if (hit.transform == transform)
-                    return true;
-            }*/
-
-            return true;
+            return Vector3.Dot(observer.forward, (transform.position - observer.position).normalized) >= 0.5f;
         }
 
         void MoveTowardsTarget()

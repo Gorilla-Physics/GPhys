@@ -316,6 +316,12 @@ namespace GPhys.Types.Objects
                         case var _ when Plugin.Instance.SCP173Prefab == prefab:
                             Plugin.Instance.SpawnSCP173(point, Quaternion.identity);
                             break;
+                        case var _ when Plugin.Instance.SCP096Prefab == prefab:
+                            Plugin.Instance.SpawnSCP096(point, Quaternion.identity);
+                            break;
+                        case var _ when Plugin.Instance.MagnetPrefab == prefab:
+                            Plugin.Instance.SpawnMagnet(point + new Vector3(0, 9, 0), Quaternion.identity);
+                            break;
                         default:
                             Debug.LogError($"Prefab {prefab.name} is not registered in either PhysicPrefabs or NonPhysicPrefabs.");
                             return;

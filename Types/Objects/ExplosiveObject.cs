@@ -1,7 +1,5 @@
 ﻿using GorillaLocomotion;
-using System;
 using System.Collections.Generic;
-using System.Text;
 using UnityEngine;
 
 namespace GPhys.Types.Objects
@@ -9,52 +7,64 @@ namespace GPhys.Types.Objects
     public class ExplosiveObject : MonoBehaviour
     {
         public AudioSource source;
-        public Rigidbody rb;
         public ParticleSystem effect;
         public bool manualDetonation = false;
         public float explosionForce = 19000f;
         public float explosionRadius = 12f;
         public float explosionDelay = 3f;
 
-        public void Start()
+        private bool hasExploded = false;
+
+        void Start()
         {
             if (!manualDetonation)
-            {
-                Invoke(nameof(Explode), explosionDelay);
-            }
+                Invoke(nameof(TryExplode), explosionDelay);
+        }
+
+        public void TryExplode()
+        {
+            if (hasExploded) return;
+            Explode();
         }
 
         public void Explode()
         {
-            Collider[] colliders = Physics.OverlapSphere(transform.position, explosionRadius);
-            foreach (Collider collider in colliders)
+            if (hasExploded) return;
+            hasExploded = true;
+
+            var chain = new List<ExplosiveObject>();
+            Vector3 pos = transform.position;
+
+            Collider[] hits = Physics.OverlapSphere(pos, explosionRadius);
+            foreach (var hit in hits)
             {
-                Rigidbody targetRb = collider.GetComponent<Rigidbody>();
-                if (targetRb != null)
-                {
-                    targetRb.AddExplosionForce(explosionForce, transform.position, explosionRadius);
-                }
-                if(collider.gameObject.TryGetComponent(out HeadcrabAI headcrab))
-                {
-                    headcrab.TakeDamage(1000f);
-                }
-                if (collider.gameObject.TryGetComponent(out Houndeye headcrab2))
-                {
-                    headcrab2.TakeDamage(1000f);
-                }
+                Rigidbody otherRb = hit.attachedRigidbody;
+                if (otherRb != null)
+                    otherRb.AddExplosionForce(explosionForce, pos, explosionRadius);
+
+                if (hit.TryGetComponent(out HeadcrabAI hc))
+                    hc.TakeDamage(1000f);
+
+                if (hit.TryGetComponent(out Houndeye he))
+                    he.TakeDamage(1000f);
+
+                if (hit.TryGetComponent(out ExplosiveObject eo) && !eo.hasExploded)
+                    chain.Add(eo);
             }
 
-            if(Vector3.Distance(GTPlayer.Instance.transform.position, transform.position) < explosionRadius)
-            {
-                GorillaTagger.Instance.rigidbody.AddExplosionForce(explosionForce * 15, transform.position, explosionRadius);
-            }
+            foreach (var eo in chain)
+                eo.TryExplode();
+
+            if (Vector3.Distance(GTPlayer.Instance.transform.position, pos) < explosionRadius)
+                GorillaTagger.Instance.rigidbody.AddExplosionForce(explosionForce * 15, pos, explosionRadius);
 
             source.clip = Plugin.Instance.boomSFX;
             source.Play();
 
-            effect.gameObject.transform.SetParent(null, true);
+            effect.transform.SetParent(null, worldPositionStays: true);
             effect.Play();
-            Destroy(gameObject, 0.001f);
+
+            Destroy(gameObject, 0.1f);
         }
     }
 }

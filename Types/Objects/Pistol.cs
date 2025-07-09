@@ -200,6 +200,13 @@ namespace GPhys.Types.Objects
                 return;
             }
 
+            if(hitObject.TryGetComponent<ExplosiveObject>(out var explosive))
+            {
+                explosive.Explode();
+                Debug.Log("Hit Explosive Object");
+                return;
+            }
+
             CreateBulletHole(hit);
         }
         private Texture2D GetReadableTexture(Texture2D original)

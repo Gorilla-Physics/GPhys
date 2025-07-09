@@ -80,7 +80,17 @@ namespace GPhys
         public AudioClip[] PistolreloadSounds;
         public AudioClip[] PistolemptyClickSounds;
 
+        public GameObject SCP096Prefab { get; private set; } = null;
+
+        public AudioClip[] scp096Sounds { get; private set; } = new AudioClip[3] {
+            null, // 0
+            null, // 1
+            null  // 2
+        };
+
         public GameObject SCP173Prefab { get; private set; } = null;
+
+        public GameObject MagnetPrefab { get; private set; } = null;
 
         #endregion
         #region Varibles & Enums
@@ -294,6 +304,10 @@ namespace GPhys
                 AssetBundle.LoadAsset<AudioClip>("pistol_empty"),
             };
 
+            scp096Sounds[0] = AssetBundle.LoadAsset<AudioClip>("SCP-096 Ambience");
+            scp096Sounds[1] = AssetBundle.LoadAsset<AudioClip>("SCP-096 096_2 Edit");
+            scp096Sounds[2] = AssetBundle.LoadAsset<AudioClip>("096chase");
+
             Music2D = new GameObject("GPhys Music Player").AddComponent<AudioSource>();
 
             SpawnSFX = AssetBundle.LoadAsset<AudioClip>("airboat_gun_lastshot2");
@@ -303,6 +317,7 @@ namespace GPhys
 
             #region Load Prefabs
             PhysicPrefabs.Add(AssetBundle.LoadAsset<GameObject>("Template"));
+            PhysicPrefabs.Add(AssetBundle.LoadAsset<GameObject>("Barrel_P"));
             PhysGunPrefab = AssetBundle.LoadAsset<GameObject>("PhysGun_P");
             BombPrefab = AssetBundle.LoadAsset<GameObject>("Bomb_P");
             ToolGunPrefab = AssetBundle.LoadAsset<GameObject>("ToolGun_P");
@@ -318,6 +333,8 @@ namespace GPhys
             BulletHolePrefab = AssetBundle.LoadAsset<GameObject>("GunshotHole_P");
             BulletHoleBloodPrefab = AssetBundle.LoadAsset<GameObject>("GunshotHole_P");
             SCP173Prefab = AssetBundle.LoadAsset<GameObject>("SCP173_P");
+            SCP096Prefab = AssetBundle.LoadAsset<GameObject>("SCP096_P");
+            MagnetPrefab = AssetBundle.LoadAsset<GameObject>("Magnet_P");
 
             allPrefabs.AddRange(PhysicPrefabs);
             allPrefabs.Add(PhysGunPrefab);
@@ -330,6 +347,8 @@ namespace GPhys
             allPrefabs.Add(ScoutCarPrefab);
             allPrefabs.Add(PistolPrefab);
             allPrefabs.Add(SCP173Prefab);
+            allPrefabs.Add(SCP096Prefab);
+            allPrefabs.Add(MagnetPrefab);
             Debug.Log($"Loaded {PhysicPrefabs.Count} physic prefabs and Phys Gun prefab successfully.");
             #endregion
 
@@ -384,9 +403,7 @@ namespace GPhys
 
             LoadingScreen.UpdateLoadingText("initializing, this may take a second...");
 
-            // dont actually do anything here, it just looks nice
-
-            await Task.Delay(21000);
+            await Task.Delay(4200);
 
             LoadingScreen.StopLoadingScreen();
         }
@@ -416,9 +433,19 @@ namespace GPhys
                 Debug.LogError("Failed to instantiate physic object.");
                 return;
             }
+
             physicObject.AddComponent<PhysicObject>();
             physicObject.GetComponent<PhysicObject>().source = physicObject.GetComponent<AudioSource>();
             physicObject.GetComponent<PhysicObject>().rb = physicObject.GetComponent<Rigidbody>();
+
+            if (prefab == PhysicPrefabs[1])
+            {
+                ExplosiveObject obj = physicObject.AddComponent<ExplosiveObject>();
+                obj.manualDetonation = true;
+                obj.source = physicObject.transform.GetChild(0).gameObject.GetComponent<AudioSource>();
+                obj.effect = physicObject.transform.GetChild(0).gameObject.GetComponent<ParticleSystem>();
+            }
+
             Collider col = physicObject.GetComponent<Collider>();
             Debug.Log($"Spawned physic object: {physicObject.name} at {position}");
 
@@ -448,6 +475,24 @@ namespace GPhys
             Debug.Log("Spawned Phys Gun");
 
             createdObjects.Add(physGun);
+        }
+
+        public void SpawnMagnet(Vector3 position, Quaternion rotation)
+        {
+            GameObject magnet = Instantiate(MagnetPrefab, position, rotation);
+            if (magnet == null)
+            {
+                Debug.LogError("Failed to instantiate Magnet.");
+                return;
+            }
+            magnet.AddComponent<Magnet>();
+            magnet.AddComponent<DevHoldable>();
+            magnet.GetComponent<Magnet>().magnetPoint = magnet.transform;
+            magnet.layer = 18;
+            IgnoreObject(magnet.GetComponents<Collider>()[0]);
+            IgnoreObject(magnet.GetComponents<Collider>()[1]);
+            Debug.Log("Spawned Magnet");
+            createdObjects.Add(magnet);
         }
 
         public void SpawnToolGun(Vector3 position, Quaternion rotation)
@@ -724,7 +769,6 @@ namespace GPhys
             bomb.AddComponent<ExplosiveObject>();
             bomb.AddComponent<DevHoldable>();
             bomb.GetComponent<ExplosiveObject>().source = bomb.transform.GetChild(0).gameObject.GetComponent<AudioSource>();
-            bomb.GetComponent<ExplosiveObject>().rb = bomb.GetComponent<Rigidbody>();
             bomb.GetComponent<ExplosiveObject>().effect = bomb.transform.GetChild(0).gameObject.GetComponent<ParticleSystem>();
             bomb.AddComponent<PhysicObject>();
             bomb.GetComponent<PhysicObject>().source = bomb.AddComponent<AudioSource>();
@@ -755,6 +799,27 @@ namespace GPhys
 
             Debug.Log($"Spawned Pet Rock: {petRock.name} at {position}");
             createdObjects.Add(petRock);
+        }
+
+        public void SpawnSCP096(Vector3 position, Quaternion rotation)
+        {
+            if (SCP096Prefab == null)
+            {
+                Debug.LogError("SCP-096 prefab is null. Cannot spawn SCP-096.");
+                return;
+            }
+            GameObject scp096 = Instantiate(SCP096Prefab, position, rotation);
+            if (scp096 == null)
+            {
+                Debug.LogError("Failed to instantiate SCP-096.");
+                return;
+            }
+            SCP096 scp096AI = scp096.AddComponent<SCP096>();
+            scp096AI.InitiateBoom();
+            scp096AI.calmBreathing = scp096Sounds[0];
+            scp096AI.triggerScream = scp096Sounds[1];
+            scp096AI.rageRunning = scp096Sounds[2];
+            createdObjects.Add(scp096);
         }
 
         public void SpawnSCP173(Vector3 position, Quaternion rotation)
@@ -1007,9 +1072,13 @@ namespace GPhys
             if (!onGUITest) return;
             GUILayout.BeginArea(new Rect(10, 10, 200, 700));
             GUILayout.Label("GPhys Test Menu");
-            if (GUILayout.Button("Spawn Physic Object"))
+            if (GUILayout.Button("Spawn Template PhysObj"))
             {
                 SpawnPhysicObject(PhysicPrefabs[0], GorillaTagger.Instance.bodyCollider.transform.position + new Vector3(0, 0.4f, 0), Quaternion.identity);
+            }
+            if (GUILayout.Button("Spawn Barrel PhysObj"))
+            {
+                SpawnPhysicObject(PhysicPrefabs[1], GorillaTagger.Instance.bodyCollider.transform.position + new Vector3(0, 0.4f, 0), Quaternion.identity);
             }
             if (GUILayout.Button("Spawn Phys Gun"))
             {
@@ -1054,6 +1123,14 @@ namespace GPhys
             if (GUILayout.Button("Spawn SCP-173"))
             {
                 SpawnSCP173(GorillaTagger.Instance.bodyCollider.transform.position + new Vector3(0, 0.4f, 3), Quaternion.identity);
+            }
+            if (GUILayout.Button("Spawn SCP-096"))
+            {
+                SpawnSCP096(GorillaTagger.Instance.bodyCollider.transform.position + new Vector3(0, 0.4f, 3), Quaternion.identity);
+            }
+            if (GUILayout.Button("Spawn Magnet"))
+            {
+                SpawnMagnet(GorillaTagger.Instance.bodyCollider.transform.position + new Vector3(0, 9f, 0), Quaternion.identity);
             }
             if (GUILayout.Button("Kill Player"))
             {
