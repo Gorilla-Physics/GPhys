@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using System.Text;
+using UnityEngine;
 
 namespace GPhys.Types.Campaign.Test.Maps.Rooms
 {
@@ -12,6 +13,18 @@ namespace GPhys.Types.Campaign.Test.Maps.Rooms
         /// </summary>
         public TestRoom2() : base("test_room_2", "Test Room 2", 1, "test_map")
         {
+        }
+
+        public override GameObject RoomPrefab => throw new NotImplementedException();
+
+        protected override void OnRoomLoad()
+        {
+            throw new NotImplementedException();
+        }
+
+        protected override void OnRoomUnload()
+        {
+            throw new NotImplementedException();
         }
     }
 }

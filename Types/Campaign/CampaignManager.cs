@@ -1,5 +1,6 @@
 ﻿using GPhys.Types.Abstracts;
-using GPhys.Types.Campaign.TestCampaign;
+using GPhys.Types.Campaign.Test.Chapters;
+using GPhys.Types.Campaign.Test.Maps.Rooms;
 using GPhys.Types.Patches;
 using System;
 using System.Collections.Generic;
@@ -45,20 +46,7 @@ namespace GPhys.Types.Campaign
             // we will setup all maps from #Plugin and then load the first map
             // john will do this
 
-            LoadRoom(CampaignAssets.roomAssets.Keys.First());
-        }
-
-        /// <summary>
-        /// Loads a specific room in the campaign map.
-        /// </summary>
-        /// <param name="room">The selected room</param>
-        public static void LoadRoom(CampaignMapRoom room) // Right now at 0 0 0 there is a plane but that is because its being instantiated, this will be fixed when the plane is replaced with a prefab
-        {
-            CampaignAssets.roomAssets.TryGetValue(room, out GameObject roomPrefab);
-            var loadedRoom = Instantiate(roomPrefab, Vector3.one * 30, Quaternion.identity);
-
-            Vector3 pos = loadedRoom.GetComponent<PlayerTpPos>() is PlayerTpPos tpPos ? tpPos.position : loadedRoom.transform.position; // Very readable
-            TeleportPatch.TeleportGTPlayer(pos, true);
+            new TestChapter().Maps[0].Rooms[0].LoadRoom();
         }
     }
 }
