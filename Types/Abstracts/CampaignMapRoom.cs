@@ -1,4 +1,5 @@
 ﻿
+using GPhys.Types.Campaign;
 using GPhys.Types.Patches;
 using System;
 using System.Collections.Generic;
@@ -151,6 +152,23 @@ namespace GPhys.Types.Abstracts
             OnRoomLoad();
         }
 
+        /// <summary>
+        /// Unloads the room.
+        /// </summary>
+        /// <param name="destroy">Deletes the room</param>
+        public void UnloadRoom(PlayerPosition playerPosition, bool destroy = false)
+        {
+            if (!_loadedPrefab) return;
+            OnRoomUnload();
+            TeleportPatch.TeleportGTPlayer(playerPosition);
+            if (destroy)
+            {
+                _loadedPrefab.Destroy();
+                return;
+            }
+
+            _loadedPrefab.SetActive(false);
+        }
         /// <summary>
         /// Unloads the room.
         /// </summary>

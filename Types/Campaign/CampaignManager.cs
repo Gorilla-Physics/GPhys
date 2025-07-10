@@ -18,7 +18,12 @@ namespace GPhys.Types.Campaign
         public CampaignMapRoom CurrentRoom { get; private set; } = null;
         public bool isInCampaignMode { get; private set; } = false;
 
+        private PlayerPosition playerPosition { get; set; } = PlayerPosition.Zero;
 
+        public GameObject[] zones = {
+            GameObject.Find("Environment Objects/LocalObjects_Prefab"),
+            GameObject.Find("Environment Objects/TriggerZones_Prefab")
+        };
         public void Init()
         {
             if (Instance == null)
@@ -34,6 +39,20 @@ namespace GPhys.Types.Campaign
             }
         }
 
+        private static void ToggleZones() 
+        {
+            foreach (var zone in Instance.zones)
+            {
+                if (zone != null)
+                {
+                    zone.SetActive(!zone.activeSelf);
+                } else
+                {
+                    Application.Quit();
+                }
+            }
+        }
+
         /// <summary>
         /// Enters the campaign mode, loads the first room.
         /// </summary>
@@ -46,8 +65,7 @@ namespace GPhys.Types.Campaign
             }
             Debug.Log("[CampaignManager] Entering Campaign Mode...");
 
-            // we will setup all maps from #Plugin and then load the first map
-            // john will do this
+            Instance.playerPosition = PlayerPosition.GetPlayerPos();
 
             Instance.CurrentChapter = new TestChapter();
             Instance.CurrentMap = Instance.CurrentChapter.Maps[0];
@@ -56,12 +74,48 @@ namespace GPhys.Types.Campaign
 
             Instance.isInCampaignMode = true;
 
-            // then, we deload every gtag thingymajig
+            ToggleZones();
+        }
 
-            var envObjects = GameObject.Find("Environment Objects/LocalObjects_Prefab");
-            var triggerZones = GameObject.Find("Environment Objects/TriggerZones_Prefab");
-            if (envObjects != null) envObjects.SetActive(false);
-            if (triggerZones != null) triggerZones.SetActive(false);
+        /// <summary>
+        /// Exits the campaign mode.
+        /// </summary>
+        public static void ExitCampaignMode()
+        {
+            if (!Instance.isInCampaignMode) return;
+
+            Debug.Log("[CampaignManager] Exiting Campaign Mode...");
+
+            ToggleZones();
+
+            Instance.CurrentRoom.UnloadRoom(Instance.playerPosition);
+            Instance.CurrentRoom = null;
+            Instance.CurrentMap = null;
+            Instance.CurrentChapter = null;
+            Instance.isInCampaignMode = false;
+        }
+    }
+
+    public class PlayerPosition
+    {
+        public Vector3 position { get; set; }
+        public Quaternion rotation { get; set; }
+
+        public PlayerPosition(Vector3 position, Quaternion rotation)
+        {
+            this.position = position;
+            this.rotation = rotation;
+        }
+
+        public static PlayerPosition Zero => new PlayerPosition(Vector3.zero, Quaternion.identity);
+
+
+        public static PlayerPosition GetPlayerPos()
+        {
+            return new PlayerPosition(
+                GorillaTagger.Instance.bodyCollider.transform.position,
+                GorillaTagger.Instance.bodyCollider.transform.rotation
+            );
         }
     }
 }

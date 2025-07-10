@@ -1107,6 +1107,11 @@ namespace GPhys
             return allPrefabs[index];
         }
 
+        public void Cleanup()
+        {
+            createdObjects.ForEach(GameObject.Destroy);
+        }
+
         public void IgnoreAllPlayerColliders(GameObject playerObject, Collider airboatCollider, Transform parent = null)
         {
             if (playerObject == null || airboatCollider == null)
@@ -1279,9 +1284,13 @@ namespace GPhys
             {
                 CampaignManager.EnterCampaignMode();
             }
+            if (GUILayout.Button("Exit Campaign")) 
+            {
+                CampaignManager.ExitCampaignMode();
+            }
             if (GUILayout.Button("Cleanup"))
             {
-                createdObjects.ForEach(GameObject.Destroy);
+                Cleanup();
             }
             GUILayout.EndArea();
         }

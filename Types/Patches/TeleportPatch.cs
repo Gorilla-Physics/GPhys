@@ -5,6 +5,7 @@ using System.Reflection;
 using System.Text;
 using UnityEngine;
 using GorillaLocomotion;
+using GPhys.Types.Campaign;
 
 namespace GPhys.Types.Patches
 {
@@ -80,6 +81,7 @@ namespace GPhys.Types.Patches
             return true;
         }
 
+        internal static void TeleportGTPlayer(PlayerPosition position, bool killVelocity = false) => TeleportGTPlayer(position.position, killVelocity);
         internal static void TeleportGTPlayer(Vector3 destinationPosition, bool killVelocity = false)
         {
             if (_isTeleporting)
