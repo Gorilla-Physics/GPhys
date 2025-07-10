@@ -30,28 +30,12 @@ namespace GPhys.Types.Campaign
             // TODO: Add init code
         }
 
-#if DEBUUG
-        Rect windowRect = new Rect(20, 20, 120, 50);
-        public void OnGUI() 
-        {
-            windowRect = GUI.Window(0, windowRect, DrawWindow, "Campaign Menu");
-        }
-
-        private void DrawWindow(int windowID)
-        {
-            if (GUI.Button(new Rect(10, 20, 100, 30), "Enter Campaign"))
-            {
-                EnterCampaignMode();
-            }
-            GUI.DragWindow(new Rect(0, 0, 10000, 10000));
-        }
-#endif
         /// <summary>
         /// Enters the campaign mode, loads the first room.
         /// </summary>
         public static void EnterCampaignMode()
         {
-            if(Instance == null)
+            if (Instance == null)
             {
                 Debug.LogError("[CampaignManager] CampaignManager instance is not initialized.");
                 return;
@@ -68,10 +52,10 @@ namespace GPhys.Types.Campaign
         /// Loads a specific room in the campaign map.
         /// </summary>
         /// <param name="room">The selected room</param>
-        public static void LoadRoom(CampaignMapRoom room) 
+        public static void LoadRoom(CampaignMapRoom room) // Right now at 0 0 0 there is a plane but that is because its being instantiated, this will be fixed when the plane is replaced with a prefab
         {
             CampaignAssets.roomAssets.TryGetValue(room, out GameObject roomPrefab);
-            var loadedRoom = Instantiate(roomPrefab, Vector3.one * 30, Quaternion.identity); // ill change this later
+            var loadedRoom = Instantiate(roomPrefab, Vector3.one * 30, Quaternion.identity);
 
             Vector3 pos = loadedRoom.GetComponent<PlayerTpPos>() is PlayerTpPos tpPos ? tpPos.position : loadedRoom.transform.position; // Very readable
             TeleportPatch.TeleportGTPlayer(pos, true);

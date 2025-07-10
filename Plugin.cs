@@ -1230,6 +1230,11 @@ namespace GPhys
             {
                 createdObjects.ForEach(GameObject.Destroy);
             }
+            GUILayout.Space(10);
+            if (GUILayout.Button("Test Campaign")) 
+            {
+                CampaignManager.EnterCampaignMode();
+            }
             GUILayout.EndArea();
         }
         #endregion
