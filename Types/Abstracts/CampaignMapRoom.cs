@@ -1,4 +1,4 @@
-﻿using GPhys.Types.Campaign.ABScripts;
+﻿
 using GPhys.Types.Patches;
 using System;
 using System.Collections.Generic;
@@ -84,58 +84,69 @@ namespace GPhys.Types.Abstracts
                 _loadedPrefab.SetActive(true);
             }
 
-            foreach (ActorData actor in _loadedPrefab.GetComponentsInChildren<ActorData>())
+            await Task.Delay(100);
+            TeleportPatch.TeleportGTPlayer(spawnPos, true);
+
+
+            await Task.Delay(700);
+
+            foreach (Transform child in _loadedPrefab.GetComponentsInChildren<Transform>(true))
             {
-                switch(actor.actorType)
+                if (!child.name.Contains("|")) continue;
+
+                string[] parts = child.name.Split('|');
+                if (parts.Length < 1) continue;
+
+                string typeStr = parts[0];
+                string poName = parts.Length > 1 ? parts[1] : "Template";
+
+                switch (typeStr)
                 {
-                    case ActorData.ActorType.PhysicObject:
-                        int prefabIndex = Plugin.Instance.PhysicPrefabs.FindIndex(prefab => prefab.name == actor.poName);
+                    case "PhysicObject":
+                        int prefabIndex = Plugin.Instance.PhysicPrefabs.FindIndex(prefab => prefab.name == poName);
                         if (prefabIndex >= 0)
                         {
-                            Plugin.Instance.SpawnPhysicObject(Plugin.Instance.PhysicPrefabs[prefabIndex], actor.transform.position, Quaternion.identity);
+                            Plugin.Instance.SpawnPhysicObject(Plugin.Instance.PhysicPrefabs[prefabIndex], child.position, Quaternion.identity);
                         }
                         break;
-                    case ActorData.ActorType.PhysGun:
-                        Plugin.Instance.SpawnPhysGun(actor.transform.position, Quaternion.identity);
+                    case "PhysGun":
+                        Plugin.Instance.SpawnPhysGun(child.position, Quaternion.identity);
                         break;
-                    case ActorData.ActorType.Bomb:
-                        Plugin.Instance.SpawnBomb(actor.transform.position, Quaternion.identity);
+                    case "Bomb":
+                        Plugin.Instance.SpawnBomb(child.position, Quaternion.identity);
                         break;
-                    case ActorData.ActorType.HeadCrab:
-                        Plugin.Instance.SpawnHeadcrab(actor.transform.position, Quaternion.identity);
+                    case "HeadCrab":
+                        Plugin.Instance.SpawnHeadcrab(child.position, Quaternion.identity);
                         break;
-                    case ActorData.ActorType.Houndeye:
-                        Plugin.Instance.SpawnHoundeye(actor.transform.position, Quaternion.identity);
+                    case "Houndeye":
+                        Plugin.Instance.SpawnHoundeye(child.position, Quaternion.identity);
                         break;
-                    case ActorData.ActorType.BullSquid:
-                        Plugin.Instance.SpawnBullSquid(actor.transform.position, Quaternion.identity);
+                    case "BullSquid":
+                        Plugin.Instance.SpawnBullSquid(child.position, Quaternion.identity);
                         break;
-                    case ActorData.ActorType.Airboat:
-                        Plugin.Instance.SpawnAirboat(actor.transform.position, Quaternion.identity);
+                    case "Airboat":
+                        Plugin.Instance.SpawnAirboat(child.position, Quaternion.identity);
                         break;
-                    case ActorData.ActorType.PetRock:
-                        Plugin.Instance.SpawnPetRock(actor.transform.position, Quaternion.identity);
+                    case "PetRock":
+                        Plugin.Instance.SpawnPetRock(child.position, Quaternion.identity);
                         break;
-                    case ActorData.ActorType.ScoutCar:
-                        Plugin.Instance.SpawnScoutCar(actor.transform.position, Quaternion.identity);
+                    case "ScoutCar":
+                        Plugin.Instance.SpawnScoutCar(child.position, Quaternion.identity);
                         break;
-                    case ActorData.ActorType.Pistol:
-                        Plugin.Instance.SpawnPistol(actor.transform.position, Quaternion.identity);
+                    case "Pistol":
+                        Plugin.Instance.SpawnPistol(child.position, Quaternion.identity);
                         break;
-                    case ActorData.ActorType.SCP173:
-                        Plugin.Instance.SpawnSCP173(actor.transform.position, Quaternion.identity);
+                    case "SCP173":
+                        Plugin.Instance.SpawnSCP173(child.position, Quaternion.identity);
                         break;
-                    case ActorData.ActorType.SCP096:
-                        Plugin.Instance.SpawnSCP096(actor.transform.position, Quaternion.identity);
+                    case "SCP096":
+                        Plugin.Instance.SpawnSCP096(child.position, Quaternion.identity);
                         break;
-                    case ActorData.ActorType.Magnet:
-                        Plugin.Instance.SpawnMagnet(actor.transform.position, Quaternion.identity);
+                    case "Magnet":
+                        Plugin.Instance.SpawnMagnet(child.position, Quaternion.identity);
                         break;
                 }
             }
-
-            await Task.Delay(100);
-            TeleportPatch.TeleportGTPlayer(spawnPos, true);
 
             OnRoomLoad();
         }

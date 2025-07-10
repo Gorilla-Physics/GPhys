@@ -1,5 +1,4 @@
 ﻿using GPhys.Types.Abstracts;
-using GPhys.Types.Campaign.ABScripts;
 using System;
 using System.Collections.Generic;
 using System.Text;
@@ -25,7 +24,7 @@ namespace GPhys.Types.Campaign.Test.Maps.Rooms
 
         protected override void OnRoomUnload()
         {
-            Plugin.Instance.createdObjects.ForEach(GameObject.Destroy);
+            // Plugin.Instance.createdObjects.ForEach(GameObject.Destroy); removing this for now, we need objects to be persistent across rooms.
         }
     }
 }

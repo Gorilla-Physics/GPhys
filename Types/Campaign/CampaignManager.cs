@@ -13,6 +13,11 @@ namespace GPhys.Types.Campaign
     public class CampaignManager : MonoBehaviour
     {
         public static CampaignManager Instance { get; private set; }
+        public CampaignChapter CurrentChapter { get; private set; } = null;
+        public CampaignMap CurrentMap { get; private set; } = null;
+        public CampaignMapRoom CurrentRoom { get; private set; } = null;
+        public bool isInCampaignMode { get; private set; } = false;
+
 
         public void Init()
         {
@@ -44,7 +49,19 @@ namespace GPhys.Types.Campaign
             // we will setup all maps from #Plugin and then load the first map
             // john will do this
 
-            new TestChapter().Maps[0].Rooms[0].LoadRoom();
+            Instance.CurrentChapter = new TestChapter();
+            Instance.CurrentMap = Instance.CurrentChapter.Maps[0];
+            Instance.CurrentRoom = Instance.CurrentMap.Rooms[0];
+            Instance.CurrentRoom.LoadRoom();
+
+            Instance.isInCampaignMode = true;
+
+            // then, we deload every gtag thingymajig
+
+            var envObjects = GameObject.Find("Environment Objects/LocalObjects_Prefab");
+            var triggerZones = GameObject.Find("Environment Objects/TriggerZones_Prefab");
+            if (envObjects != null) envObjects.SetActive(false);
+            if (triggerZones != null) triggerZones.SetActive(false);
         }
     }
 }

@@ -60,17 +60,24 @@ namespace GPhys.Types
 
             Camera.main.cullingMask = ogLayer;
 
-            if (ZoneManagement.instance.activeZones[0] == GTZone.forest)
+            if (!Campaign.CampaignManager.Instance.isInCampaignMode)
             {
-                TeleportPatch.TeleportGTPlayer(new Vector3(-68.59f, 12.09f, -83.96f), true);
-                Debug.Log("DeathMGR: Teleported player to Forest spawn point.");
+                if (ZoneManagement.instance.activeZones[0] == GTZone.forest)
+                {
+                    TeleportPatch.TeleportGTPlayer(new Vector3(-68.59f, 12.09f, -83.96f), true);
+                    Debug.Log("DeathMGR: Teleported player to Forest spawn point.");
+                }
+                else
+                {
+                    var currentJoinRoom = NetworkUtils.GetActiveJoinTrigger();
+                    TeleportPatch.TeleportGTPlayer(currentJoinRoom.transform.position, true);
+                    Debug.Log("DeathMGR: Teleported player to current join room position.");
+                    Debug.Log($"DeathMGR: Current join room position: {currentJoinRoom.transform.position}");
+                }
             }
             else
             {
-                var currentJoinRoom = NetworkUtils.GetActiveJoinTrigger();
-                TeleportPatch.TeleportGTPlayer(currentJoinRoom.transform.position, true);
-                Debug.Log("DeathMGR: Teleported player to current join room position.");
-                Debug.Log($"DeathMGR: Current join room position: {currentJoinRoom.transform.position}");
+                TeleportPatch.TeleportGTPlayer(Campaign.CampaignManager.Instance.CurrentRoom.spawnPos);
             }
 
             GTHealth.Instance.currentHealth = GTHealth.Instance.maxHealth;
