@@ -122,6 +122,11 @@ namespace GPhys
             null, // 20
         };
 
+        public GameObject StasisCannonPrefab { get; private set; } = null;
+        public AudioClip Stasis_Grab {  get; private set; } = null;
+        public AudioClip Stasis_Freeze { get; private set; } = null;
+        public AudioClip Stasis_Unfreeze { get; private set; } = null;
+
         public AudioSource Horror2D { get; private set; } = null;
 
         public GameObject SCP173Prefab { get; private set; } = null;
@@ -378,6 +383,10 @@ namespace GPhys
             horrorSFX[19] = AssetBundle.LoadAsset<AudioClip>("horror19");
             horrorSFX[20] = AssetBundle.LoadAsset<AudioClip>("horror20");
 
+            Stasis_Freeze = AssetBundle.LoadAsset<AudioClip>("statiscan_freeze");
+            Stasis_Unfreeze = AssetBundle.LoadAsset<AudioClip>("statiscan_unfreeze");
+            Stasis_Grab = AssetBundle.LoadAsset<AudioClip>("statiscan_grab");
+
             Music2D = new GameObject("GPhys Music Player").AddComponent<AudioSource>();
             Horror2D = new GameObject("GPhys Horror Player").AddComponent<AudioSource>();
 
@@ -406,6 +415,7 @@ namespace GPhys
             SCP173Prefab = AssetBundle.LoadAsset<GameObject>("SCP173_P");
             SCP096Prefab = AssetBundle.LoadAsset<GameObject>("SCP096_P");
             MagnetPrefab = AssetBundle.LoadAsset<GameObject>("Magnet_P");
+            StasisCannonPrefab = AssetBundle.LoadAsset<GameObject>("StasisCannonGun_P");
 
             allPrefabs.AddRange(PhysicPrefabs);
             allPrefabs.Add(PhysGunPrefab);
@@ -420,6 +430,7 @@ namespace GPhys
             allPrefabs.Add(SCP173Prefab);
             allPrefabs.Add(SCP096Prefab);
             allPrefabs.Add(MagnetPrefab);
+            allPrefabs.Add(StasisCannonPrefab);
             Debug.Log($"Loaded {PhysicPrefabs.Count} physic prefabs and Phys Gun prefab successfully.");
             #endregion
 
@@ -551,6 +562,34 @@ namespace GPhys
             Debug.Log("Spawned Phys Gun");
 
             createdObjects.Add(physGun);
+        }
+
+        public void SpawnStasisCannon(Vector3 position, Quaternion rotation)
+        {
+            GameObject stasisCann = Instantiate(StasisCannonPrefab, position, rotation);
+            if (stasisCann == null)
+            {
+                Debug.LogError("Failed to instantiate Stasis Cannon Gun Thingy.");
+                return;
+            }
+            stasisCann.AddComponent<StasisCannon>();
+            stasisCann.GetComponent<StasisCannon>().gunPoint = stasisCann.transform.GetChild(1);
+            stasisCann.GetComponent<StasisCannon>().lineRenderer = stasisCann.GetComponentInChildren<LineRenderer>();
+            stasisCann.AddComponent<DevHoldable>();
+            stasisCann.GetComponent<StasisCannon>().sfxSource = stasisCann.GetComponent<AudioSource>();
+            stasisCann.GetComponent<StasisCannon>().freezeParticles = stasisCann.transform.GetChild(1).GetChild(0).GetChild(0).gameObject.GetComponent<ParticleSystem>();
+            stasisCann.GetComponent<StasisCannon>().unfreezeParticles = stasisCann.transform.GetChild(1).GetChild(0).GetChild(0).gameObject.GetComponent<ParticleSystem>();
+
+            stasisCann.GetComponent<StasisCannon>().freeze = Stasis_Freeze;
+            stasisCann.GetComponent<StasisCannon>().unfreeze = Stasis_Unfreeze;
+            stasisCann.GetComponent<StasisCannon>().grab = Stasis_Grab;
+
+            stasisCann.layer = 18;
+            IgnoreObject(stasisCann.GetComponents<Collider>()[0]);
+            IgnoreObject(stasisCann.GetComponents<Collider>()[1]);
+            Debug.Log("Spawned Stasis Cannon");
+
+            createdObjects.Add(stasisCann);
         }
 
         public void SpawnMagnet(Vector3 position, Quaternion rotation)
@@ -1207,6 +1246,10 @@ namespace GPhys
             if (GUILayout.Button("Spawn Magnet"))
             {
                 SpawnMagnet(GorillaTagger.Instance.bodyCollider.transform.position + new Vector3(0, 9f, 0), Quaternion.identity);
+            }
+            if(GUILayout.Button("Spawn Stasis Cannon"))
+            {
+                SpawnStasisCannon(GorillaTagger.Instance.bodyCollider.transform.position + new Vector3(0, 0.4f, 0), Quaternion.identity);
             }
             if (GUILayout.Button("Kill Player"))
             {

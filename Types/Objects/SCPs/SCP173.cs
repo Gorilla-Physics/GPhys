@@ -5,8 +5,7 @@ using UnityEngine;
 
 namespace GPhys.Types.Objects.SCPs
 {
-    [RequireComponent(typeof(Collider))]
-    [RequireComponent(typeof(Rigidbody))]
+    // I will rape this peanut whether you like it or not
     public class SCP173 : MonoBehaviour
     {
         public float moveSpeed = 11f;
