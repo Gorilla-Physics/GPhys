@@ -16,6 +16,7 @@ namespace GPhys.Types.Campaign.Test.Maps.Rooms
         }
 
         public override string RoomSceneName => throw new NotImplementedException();
+        public override string RoomSceneNameTrimmed => throw new NotImplementedException();
 
         protected override void OnRoomLoad()
         {

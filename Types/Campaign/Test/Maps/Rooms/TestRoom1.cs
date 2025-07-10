@@ -17,6 +17,7 @@ namespace GPhys.Types.Campaign.Test.Maps.Rooms
         }
 
         public override string RoomSceneName => Plugin.Instance.scenePaths[0];
+        public override string RoomSceneNameTrimmed => System.IO.Path.GetFileNameWithoutExtension(RoomSceneName);
 
         protected override void OnRoomLoad()
         {

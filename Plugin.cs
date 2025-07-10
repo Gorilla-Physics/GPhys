@@ -137,8 +137,7 @@ namespace GPhys
         #endregion
 
         #region Campaign Assets & Prefabs
-        public AssetBundle TestRoom1Bundle { get; private set; } = null;
-        public Scene TestRoom1Scene { get; private set; }
+        public AssetBundle ScenesBundle { get; private set; } = null;
         public string[] scenePaths;
         #endregion
 
@@ -492,12 +491,12 @@ namespace GPhys
 
             #region Load Test Room
             var result2 = await ABUtilsServer_Memory.LoadAssetBundleFromServerAsync(
-    "https://quantumleapstudios.org/gt_bundles/gp_scenee_campaigntestroom",
+    "https://quantumleapstudios.org/gt_bundles/camp_scenes",
     (progress, estimatedSeconds) =>
     {
         LoadingScreen.UpdateLoadingProgress(progress, estimatedSeconds);
     });
-            TestRoom1Bundle = result2.bundle;
+            ScenesBundle = result2.bundle;
             if (AssetBundle != null)
             {
                 LoadingScreen.UpdateLoadingText($"TestRoom1Bundle loaded in {result2.estimatedSeconds:F2}s.");
@@ -506,8 +505,7 @@ namespace GPhys
             {
                 LoadingScreen.UpdateLoadingText("Failed to load TestRoom1Bundle.");
             }
-            scenePaths = TestRoom1Bundle.GetAllScenePaths();
-            TestRoom1Scene = SceneManager.GetSceneByName(Path.GetFileNameWithoutExtension(scenePaths[0]));
+            scenePaths = ScenesBundle.GetAllScenePaths();
             #endregion
 
             #endregion

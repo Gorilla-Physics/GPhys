@@ -41,6 +41,11 @@ namespace GPhys.Types.Abstracts
         public abstract string RoomSceneName { get; }
 
         /// <summary>
+        /// RoomSceneName, but only with the name of the scene without the path.
+        /// </summary>
+        public abstract string RoomSceneNameTrimmed { get; }
+
+        /// <summary>
         /// The spawn position of the player when the room is loaded.
         /// </summary>
         public Vector3 spawnPos { get; }
@@ -84,9 +89,35 @@ namespace GPhys.Types.Abstracts
             if (!_loadedScene.HasValue || !_loadedScene.Value.isLoaded)
             {
                 var loadOp = SceneManager.LoadSceneAsync(RoomSceneName, LoadSceneMode.Additive);
+                loadOp.completed += (op) =>
+                {
+                    for (int i = 0; i < SceneManager.sceneCount; i++)
+                    {
+                        var loadedScene = SceneManager.GetSceneAt(i);
+                        Debug.Log(loadedScene.name + " - " + loadedScene.isLoaded + " - " + loadedScene.IsValid() + " - " + loadedScene.buildIndex);
+                        if (string.Equals(loadedScene.name, RoomSceneNameTrimmed, StringComparison.Ordinal))
+                        {
+                            _loadedScene = loadedScene;
+
+                            Debug.Log($"Loaded Scene: {_loadedScene.Value.name}, Root Count: {_loadedScene.Value.GetRootGameObjects().Length}");
+
+                            if (!_loadedScene.Value.IsValid() || !_loadedScene.Value.isLoaded)
+                            {
+                                Debug.LogError($"Scene '{RoomSceneName}' is not valid or not loaded.");
+                                return;
+                            }
+
+                            SceneManager.SetActiveScene(_loadedScene.Value);
+                            ProcessSceneObjects(_loadedScene.Value);
+                            return;
+                        }
+                    }
+
+                    Debug.LogError($"Scene '{RoomSceneName}' not found in loaded scenes.");
+                };
                 while (!loadOp.isDone)
                 {
-                    LoadingScreen.UpdateLoadingProgress((int)(loadOp.progress * 100), 100);
+                    LoadingScreen.UpdateLoadingProgress((int)(loadOp.progress * 10), 100);
                     await Task.Yield();
                 }
                 _loadedScene = SceneManager.GetSceneByName(RoomSceneName);
@@ -101,73 +132,49 @@ namespace GPhys.Types.Abstracts
 
             await Task.Delay(500);
 
-            if (_loadedScene.HasValue && _loadedScene.Value.isLoaded)
+            LoadingScreen.StopLoadingScreen();
+
+            Debug.Log($"Loaded Scene: {_loadedScene.Value.name}, Root Count: {_loadedScene.Value.GetRootGameObjects().Length}");
+
+            OnRoomLoad();
+        }
+
+        void ProcessSceneObjects(Scene scene)
+        {
+            foreach (GameObject rootObj in scene.GetRootGameObjects())
             {
-                foreach (GameObject rootObj in _loadedScene.Value.GetRootGameObjects())
+                foreach (Transform child in rootObj.GetComponentsInChildren<Transform>(false))
                 {
-                    foreach (Transform child in rootObj.GetComponentsInChildren<Transform>(true))
+                    if (!child.name.Contains("|")) continue;
+
+                    string[] parts = child.name.Split('|');
+                    if (string.IsNullOrEmpty(parts[0])) continue;
+
+                    string typeStr = parts[0];
+                    string poName = parts.Length > 1 ? parts[1] : "Template";
+
+                    switch (typeStr)
                     {
-                        if (!child.name.Contains("|")) continue;
-
-                        string[] parts = child.name.Split('|');
-                        if (parts.Length < 1) continue;
-
-                        string typeStr = parts[0];
-                        string poName = parts.Length > 1 ? parts[1] : "Template";
-
-                        switch (typeStr)
-                        {
-                            case "PhysicObject":
-                                int prefabIndex = Plugin.Instance.PhysicPrefabs.FindIndex(prefab => prefab.name == poName);
-                                if (prefabIndex >= 0)
-                                {
-                                    Plugin.Instance.SpawnPhysicObject(Plugin.Instance.PhysicPrefabs[prefabIndex], child.position, Quaternion.identity);
-                                }
-                                break;
-                            case "PhysGun":
-                                Plugin.Instance.SpawnPhysGun(child.position, Quaternion.identity);
-                                break;
-                            case "Bomb":
-                                Plugin.Instance.SpawnBomb(child.position, Quaternion.identity);
-                                break;
-                            case "HeadCrab":
-                                Plugin.Instance.SpawnHeadcrab(child.position, Quaternion.identity);
-                                break;
-                            case "Houndeye":
-                                Plugin.Instance.SpawnHoundeye(child.position, Quaternion.identity);
-                                break;
-                            case "BullSquid":
-                                Plugin.Instance.SpawnBullSquid(child.position, Quaternion.identity);
-                                break;
-                            case "Airboat":
-                                Plugin.Instance.SpawnAirboat(child.position, Quaternion.identity);
-                                break;
-                            case "PetRock":
-                                Plugin.Instance.SpawnPetRock(child.position, Quaternion.identity);
-                                break;
-                            case "ScoutCar":
-                                Plugin.Instance.SpawnScoutCar(child.position, Quaternion.identity);
-                                break;
-                            case "Pistol":
-                                Plugin.Instance.SpawnPistol(child.position, Quaternion.identity);
-                                break;
-                            case "SCP173":
-                                Plugin.Instance.SpawnSCP173(child.position, Quaternion.identity);
-                                break;
-                            case "SCP096":
-                                Plugin.Instance.SpawnSCP096(child.position, Quaternion.identity);
-                                break;
-                            case "Magnet":
-                                Plugin.Instance.SpawnMagnet(child.position, Quaternion.identity);
-                                break;
-                        }
+                        case "PhysicObject":
+                            int prefabIndex = Plugin.Instance.PhysicPrefabs.FindIndex(prefab => prefab.name == poName);
+                            if (prefabIndex >= 0)
+                                Plugin.Instance.SpawnPhysicObject(Plugin.Instance.PhysicPrefabs[prefabIndex], child.position, Quaternion.identity);
+                            break;
+                        case "PhysGun": Plugin.Instance.SpawnPhysGun(child.position, Quaternion.identity); break;
+                        case "Bomb": Plugin.Instance.SpawnBomb(child.position, Quaternion.identity); break;
+                        case "HeadCrab": Plugin.Instance.SpawnHeadcrab(child.position, Quaternion.identity); break;
+                        case "Houndeye": Plugin.Instance.SpawnHoundeye(child.position, Quaternion.identity); break;
+                        case "BullSquid": Plugin.Instance.SpawnBullSquid(child.position, Quaternion.identity); break;
+                        case "Airboat": Plugin.Instance.SpawnAirboat(child.position, Quaternion.identity); break;
+                        case "PetRock": Plugin.Instance.SpawnPetRock(child.position, Quaternion.identity); break;
+                        case "ScoutCar": Plugin.Instance.SpawnScoutCar(child.position, Quaternion.identity); break;
+                        case "Pistol": Plugin.Instance.SpawnPistol(child.position, Quaternion.identity); break;
+                        case "SCP173": Plugin.Instance.SpawnSCP173(child.position, Quaternion.identity); break;
+                        case "SCP096": Plugin.Instance.SpawnSCP096(child.position, Quaternion.identity); break;
+                        case "Magnet": Plugin.Instance.SpawnMagnet(child.position, Quaternion.identity); break;
                     }
                 }
             }
-
-            LoadingScreen.StopLoadingScreen();
-
-            OnRoomLoad();
         }
 
         /// <summary>
