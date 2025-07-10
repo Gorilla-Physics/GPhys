@@ -180,6 +180,7 @@ namespace GPhys.Types.Objects.SCPs
                     triggerTimer = 0f;
                     walkSpeed = 0f;
                     animator.Play("scp096[1]_skeleton_panic_ue2");
+                    HorrorSoundManager.PlayHorror(20);
                     PlaySound(triggerScream, false);
                     break;
 

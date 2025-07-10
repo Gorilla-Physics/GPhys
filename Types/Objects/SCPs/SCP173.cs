@@ -16,7 +16,14 @@ namespace GPhys.Types.Objects.SCPs
         public AudioSource audioSource;
 
         private bool isSeen = false;
+        private bool wasSeen = false;
+        private float lastHorrorTime = -999f;
+        private float horrorCooldown = 90f;
+
         private Rigidbody rb;
+
+        private static readonly int[] horrorIndices = { 0, 1, 2, 18 };
+        private static readonly System.Random rng = new System.Random();
 
         void Awake()
         {
@@ -31,14 +38,30 @@ namespace GPhys.Types.Objects.SCPs
 
             isSeen = CanBeSeenBy(target);
 
+            if (isSeen && !wasSeen && (Time.time - lastHorrorTime) >= horrorCooldown)
+            {
+                int idx = horrorIndices[rng.Next(horrorIndices.Length)];
+                try
+                {
+                    HorrorSoundManager.PlayHorror(idx);
+                    lastHorrorTime = Time.time;
+                }
+                catch (Exception ex)
+                {
+                    Debug.LogWarning($"Failed to play horror sound: {ex.Message}");
+                }
+            }
+
+            wasSeen = isSeen;
+
             if (!isSeen)
             {
                 MoveTowardsTarget();
-            }
 
-            if (!isSeen && Vector3.Distance(transform.position, target.position) <= killDistance)
-            {
-                KillTarget();
+                if (Vector3.Distance(transform.position, target.position) <= killDistance)
+                {
+                    KillTarget();
+                }
             }
         }
 

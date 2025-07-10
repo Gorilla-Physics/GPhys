@@ -1,0 +1,54 @@
+﻿using System;
+using System.Collections.Generic;
+using System.Text;
+
+namespace GPhys.Types.Abstracts
+{
+    /// <summary>
+    /// Represents a map or scene within a campaign chapter.
+    /// </summary>
+    public abstract class CampaignMap
+    {
+        /// <summary>
+        /// The unique identifier for the map.
+        /// </summary>
+        public string Id { get; }
+
+        /// <summary>
+        /// The display name of the map.
+        /// </summary>
+        public string Title { get; }
+
+        /// <summary>
+        /// The order of the map within the chapter.
+        /// </summary>
+        public int Order { get; }
+
+        /// <summary>
+        /// The identifier of the chapter this map belongs to.
+        /// </summary>
+        public string ChapterId { get; }
+
+        /// <summary>
+        /// The collection of rooms or areas within this map.
+        /// </summary>
+        public IReadOnlyList<CampaignMapRoom> Rooms { get; }
+
+        /// <summary>
+        /// Initializes a new instance of the <see cref="CampaignMap"/> class.
+        /// </summary>
+        /// <param name="id">Unique identifier for the map.</param>
+        /// <param name="title">Display name of the map.</param>
+        /// <param name="order">Order of the map within the chapter.</param>
+        /// <param name="chapterId">Identifier of the chapter this map belongs to.</param>
+        /// <param name="rooms">Collection of rooms or areas within this map.</param>
+        protected CampaignMap(string id, string title, int order, string chapterId, IReadOnlyList<CampaignMapRoom> rooms)
+        {
+            Id = id ?? throw new ArgumentNullException(nameof(id));
+            Title = title ?? throw new ArgumentNullException(nameof(title));
+            Order = order;
+            ChapterId = chapterId ?? throw new ArgumentNullException(nameof(chapterId));
+            Rooms = rooms ?? throw new ArgumentNullException(nameof(rooms));
+        }
+    }
+}

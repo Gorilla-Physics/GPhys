@@ -17,6 +17,7 @@ using GorillaNetworking;
 using GPhys.Types.Objects.Vehicles;
 using HarmonyLib;
 using GPhys.Types.Objects.SCPs;
+using GPhys.Types.Campaign;
 
 namespace GPhys
 {
@@ -87,6 +88,40 @@ namespace GPhys
             null, // 1
             null  // 2
         };
+
+        public AudioClip[] scp173Sounds { get; private set; } = new AudioClip[5] {
+            null,
+            null,
+            null,
+            null,
+            null
+        };
+
+        public AudioClip[] horrorSFX { get; private set; } = new AudioClip[21] {
+            null, // 0
+            null,  // 1
+            null,  // 2
+            null,  // 3
+            null,  // 4
+            null,  // 5
+            null,  // 6
+            null,  // 7
+            null,  // 8
+            null,  // 9
+            null,  // 10
+            null,  // 11
+            null,  // 12
+            null,  // 13
+            null,  // 14
+            null,  // 15
+            null,  // 16
+            null   // 17
+            , null, // 18
+            null, // 19
+            null, // 20
+        };
+
+        public AudioSource Horror2D { get; private set; } = null;
 
         public GameObject SCP173Prefab { get; private set; } = null;
 
@@ -308,7 +343,36 @@ namespace GPhys
             scp096Sounds[1] = AssetBundle.LoadAsset<AudioClip>("SCP-096 096_2 Edit");
             scp096Sounds[2] = AssetBundle.LoadAsset<AudioClip>("096chase");
 
+            scp173Sounds[0] = AssetBundle.LoadAsset<AudioClip>("NeckSnap1");
+            scp173Sounds[1] = AssetBundle.LoadAsset<AudioClip>("NeckSnap2");
+            scp173Sounds[2] = AssetBundle.LoadAsset<AudioClip>("NeckSnap3");
+            scp173Sounds[3] = AssetBundle.LoadAsset<AudioClip>("NeckSnap4");
+            scp173Sounds[4] = AssetBundle.LoadAsset<AudioClip>("NeckSnap5");
+
+            horrorSFX[0] = AssetBundle.LoadAsset<AudioClip>("Horror0");
+            horrorSFX[1] = AssetBundle.LoadAsset<AudioClip>("Horror1");
+            horrorSFX[2] = AssetBundle.LoadAsset<AudioClip>("Horror2");
+            horrorSFX[3] = AssetBundle.LoadAsset<AudioClip>("Horror3");
+            horrorSFX[4] = AssetBundle.LoadAsset<AudioClip>("Horror4");
+            horrorSFX[5] = AssetBundle.LoadAsset<AudioClip>("Horror5");
+            horrorSFX[6] = AssetBundle.LoadAsset<AudioClip>("Horror6");
+            horrorSFX[7] = AssetBundle.LoadAsset<AudioClip>("Horror7");
+            horrorSFX[8] = AssetBundle.LoadAsset<AudioClip>("Horror8");
+            horrorSFX[9] = AssetBundle.LoadAsset<AudioClip>("Horror9");
+            horrorSFX[10] = AssetBundle.LoadAsset<AudioClip>("Horror10");
+            horrorSFX[11] = AssetBundle.LoadAsset<AudioClip>("Horror11");
+            horrorSFX[12] = AssetBundle.LoadAsset<AudioClip>("Horror12");
+            horrorSFX[13] = AssetBundle.LoadAsset<AudioClip>("Horror13");
+            horrorSFX[14] = AssetBundle.LoadAsset<AudioClip>("Horror14");
+            horrorSFX[15] = AssetBundle.LoadAsset<AudioClip>("Horror15");
+            horrorSFX[16] = AssetBundle.LoadAsset<AudioClip>("Horror16");
+            horrorSFX[17] = AssetBundle.LoadAsset<AudioClip>("Horror17");
+            horrorSFX[18] = AssetBundle.LoadAsset<AudioClip>("horror18");
+            horrorSFX[19] = AssetBundle.LoadAsset<AudioClip>("horror19");
+            horrorSFX[20] = AssetBundle.LoadAsset<AudioClip>("horror20");
+
             Music2D = new GameObject("GPhys Music Player").AddComponent<AudioSource>();
+            Horror2D = new GameObject("GPhys Horror Player").AddComponent<AudioSource>();
 
             SpawnSFX = AssetBundle.LoadAsset<AudioClip>("airboat_gun_lastshot2");
             boomSFX = AssetBundle.LoadAsset<AudioClip>("explosion-42132");
@@ -400,6 +464,11 @@ namespace GPhys
             {
                 Debug.LogError($"Failed to apply Harmony patches: {e.Message}");
             }
+
+            #region Setup Campaign Managers
+            CampaignManager managerCamp = new GameObject("CampaignManager").AddComponent<CampaignManager>();
+            managerCamp.Init();
+            #endregion
 
             LoadingScreen.UpdateLoadingText("initializing, this may take a second...");
 
