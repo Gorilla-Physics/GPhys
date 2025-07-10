@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Text;
 using UnityEngine;
 
-namespace GPhys.Types.Campaign.TestCampaign
+namespace GPhys.Types.Campaign
 {
     public class PlayerTpPos : MonoBehaviour
     {

@@ -1,5 +1,4 @@
 ﻿using GPhys.Types.Abstracts;
-using GPhys.Types.Campaign.TestCampaign;
 using GPhys.Types.Patches;
 using System;
 using System.Collections.Generic;
@@ -46,6 +45,10 @@ namespace GPhys.Types.Campaign
             // john will do this
 
             LoadRoom(CampaignAssets.roomAssets.Keys.First());
+
+
+            // Now, lets deload the main map. (Hopefully gorilla tag wont mind this, surely they wont!)
+            
         }
 
         /// <summary>
@@ -57,7 +60,17 @@ namespace GPhys.Types.Campaign
             CampaignAssets.roomAssets.TryGetValue(room, out GameObject roomPrefab);
             var loadedRoom = Instantiate(roomPrefab, Vector3.one * 30, Quaternion.identity);
 
-            Vector3 pos = loadedRoom.GetComponent<PlayerTpPos>() is PlayerTpPos tpPos ? tpPos.position : loadedRoom.transform.position; // Very readable
+            Vector3 pos;
+            if (loadedRoom.TryGetComponent<PlayerTpPos>(out var tpPosComponent))
+            {
+                pos = tpPosComponent.position;
+            }
+            else
+            {
+                var spawnTransform = loadedRoom.transform.Find("spawnPos"); // saves me the headache  
+                pos = spawnTransform != null ? spawnTransform.position : loadedRoom.transform.position;
+            }
+
             TeleportPatch.TeleportGTPlayer(pos, true);
         }
     }
