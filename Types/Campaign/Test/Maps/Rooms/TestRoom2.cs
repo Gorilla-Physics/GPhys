@@ -15,7 +15,7 @@ namespace GPhys.Types.Campaign.Test.Maps.Rooms
         {
         }
 
-        public override GameObject RoomPrefab => throw new NotImplementedException();
+        public override string RoomSceneName => throw new NotImplementedException();
 
         protected override void OnRoomLoad()
         {

@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using System.Text;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 namespace GPhys.Types.Campaign.Test.Maps.Rooms
 {
@@ -15,7 +16,7 @@ namespace GPhys.Types.Campaign.Test.Maps.Rooms
         {
         }
 
-        public override GameObject RoomPrefab => Plugin.Instance.TestRoom1Prefab ?? new GameObject("EmptyCampaignRoom");
+        public override string RoomSceneName => Plugin.Instance.scenePaths[0];
 
         protected override void OnRoomLoad()
         {

@@ -19,6 +19,7 @@ using HarmonyLib;
 using GPhys.Types.Objects.SCPs;
 using GPhys.Types.Campaign;
 using System.Linq;
+using System.IO;
 
 namespace GPhys
 {
@@ -136,7 +137,9 @@ namespace GPhys
         #endregion
 
         #region Campaign Assets & Prefabs
-        public GameObject TestRoom1Prefab { get; private set; } = null;
+        public AssetBundle TestRoom1Bundle { get; private set; } = null;
+        public Scene TestRoom1Scene { get; private set; }
+        public string[] scenePaths;
         #endregion
 
         #region Varibles & Enums
@@ -487,7 +490,26 @@ namespace GPhys
             CampaignManager managerCamp = new GameObject("CampaignManager").AddComponent<CampaignManager>();
             managerCamp.Init();
 
-            TestRoom1Prefab = AssetBundle.LoadAsset<GameObject>("Camp_TestRoom");
+            #region Load Test Room
+            var result2 = await ABUtilsServer_Memory.LoadAssetBundleFromServerAsync(
+    "https://quantumleapstudios.org/gt_bundles/gp_scenee_campaigntestroom",
+    (progress, estimatedSeconds) =>
+    {
+        LoadingScreen.UpdateLoadingProgress(progress, estimatedSeconds);
+    });
+            TestRoom1Bundle = result2.bundle;
+            if (AssetBundle != null)
+            {
+                LoadingScreen.UpdateLoadingText($"TestRoom1Bundle loaded in {result2.estimatedSeconds:F2}s.");
+            }
+            else
+            {
+                LoadingScreen.UpdateLoadingText("Failed to load TestRoom1Bundle.");
+            }
+            scenePaths = TestRoom1Bundle.GetAllScenePaths();
+            TestRoom1Scene = SceneManager.GetSceneByName(Path.GetFileNameWithoutExtension(scenePaths[0]));
+            #endregion
+
             #endregion
 
             LoadingScreen.UpdateLoadingText("initializing, this may take a second...");

@@ -6,6 +6,7 @@ using System.Collections.Generic;
 using System.Text;
 using System.Threading.Tasks;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 namespace GPhys.Types.Abstracts
 {
@@ -35,16 +36,16 @@ namespace GPhys.Types.Abstracts
         public string MapId { get; }
 
         /// <summary>
-        /// The prefab parent which contains the room's assets.
+        /// The name of the scene which contains the room's assets.
         /// </summary>
-        public abstract GameObject RoomPrefab { get; }
+        public abstract string RoomSceneName { get; }
 
         /// <summary>
         /// The spawn position of the player when the room is loaded.
         /// </summary>
         public Vector3 spawnPos { get; }
 
-        private GameObject _loadedPrefab;
+        private Scene? _loadedScene;
 
         /// <summary>
         /// Called when the room is loaded. Used for tasks such as setting up entities, items, or other game elements specific to this room.
@@ -72,82 +73,99 @@ namespace GPhys.Types.Abstracts
         }
 
         /// <summary>
-        /// Loads the room's prefab and sets it up in the game world.
+        /// Loads the room's scene and sets it up in the game world.
         /// </summary>
         public async void LoadRoom()
         {
-            if (!_loadedPrefab)
+            LoadingScreen.StartLoadingScreen();
+            LoadingScreen.UpdateLoadingText($"Loading");
+            LoadingScreen.UpdateLoadingProgress(0, 0);
+
+            if (!_loadedScene.HasValue || !_loadedScene.Value.isLoaded)
             {
-                _loadedPrefab = GameObject.Instantiate(RoomPrefab, Vector3.zero, Quaternion.identity);
+                var loadOp = SceneManager.LoadSceneAsync(RoomSceneName, LoadSceneMode.Additive);
+                while (!loadOp.isDone)
+                {
+                    LoadingScreen.UpdateLoadingProgress((int)(loadOp.progress * 100), 100);
+                    await Task.Yield();
+                }
+                _loadedScene = SceneManager.GetSceneByName(RoomSceneName);
             }
             else
             {
-                _loadedPrefab.SetActive(true);
+                SceneManager.SetActiveScene(_loadedScene.Value);
             }
 
             await Task.Delay(100);
             TeleportPatch.TeleportGTPlayer(spawnPos, true);
 
+            await Task.Delay(500);
 
-            await Task.Delay(700);
-
-            foreach (Transform child in _loadedPrefab.GetComponentsInChildren<Transform>(true))
+            if (_loadedScene.HasValue && _loadedScene.Value.isLoaded)
             {
-                if (!child.name.Contains("|")) continue;
-
-                string[] parts = child.name.Split('|');
-                if (parts.Length < 1) continue;
-
-                string typeStr = parts[0];
-                string poName = parts.Length > 1 ? parts[1] : "Template";
-
-                switch (typeStr)
+                foreach (GameObject rootObj in _loadedScene.Value.GetRootGameObjects())
                 {
-                    case "PhysicObject":
-                        int prefabIndex = Plugin.Instance.PhysicPrefabs.FindIndex(prefab => prefab.name == poName);
-                        if (prefabIndex >= 0)
+                    foreach (Transform child in rootObj.GetComponentsInChildren<Transform>(true))
+                    {
+                        if (!child.name.Contains("|")) continue;
+
+                        string[] parts = child.name.Split('|');
+                        if (parts.Length < 1) continue;
+
+                        string typeStr = parts[0];
+                        string poName = parts.Length > 1 ? parts[1] : "Template";
+
+                        switch (typeStr)
                         {
-                            Plugin.Instance.SpawnPhysicObject(Plugin.Instance.PhysicPrefabs[prefabIndex], child.position, Quaternion.identity);
+                            case "PhysicObject":
+                                int prefabIndex = Plugin.Instance.PhysicPrefabs.FindIndex(prefab => prefab.name == poName);
+                                if (prefabIndex >= 0)
+                                {
+                                    Plugin.Instance.SpawnPhysicObject(Plugin.Instance.PhysicPrefabs[prefabIndex], child.position, Quaternion.identity);
+                                }
+                                break;
+                            case "PhysGun":
+                                Plugin.Instance.SpawnPhysGun(child.position, Quaternion.identity);
+                                break;
+                            case "Bomb":
+                                Plugin.Instance.SpawnBomb(child.position, Quaternion.identity);
+                                break;
+                            case "HeadCrab":
+                                Plugin.Instance.SpawnHeadcrab(child.position, Quaternion.identity);
+                                break;
+                            case "Houndeye":
+                                Plugin.Instance.SpawnHoundeye(child.position, Quaternion.identity);
+                                break;
+                            case "BullSquid":
+                                Plugin.Instance.SpawnBullSquid(child.position, Quaternion.identity);
+                                break;
+                            case "Airboat":
+                                Plugin.Instance.SpawnAirboat(child.position, Quaternion.identity);
+                                break;
+                            case "PetRock":
+                                Plugin.Instance.SpawnPetRock(child.position, Quaternion.identity);
+                                break;
+                            case "ScoutCar":
+                                Plugin.Instance.SpawnScoutCar(child.position, Quaternion.identity);
+                                break;
+                            case "Pistol":
+                                Plugin.Instance.SpawnPistol(child.position, Quaternion.identity);
+                                break;
+                            case "SCP173":
+                                Plugin.Instance.SpawnSCP173(child.position, Quaternion.identity);
+                                break;
+                            case "SCP096":
+                                Plugin.Instance.SpawnSCP096(child.position, Quaternion.identity);
+                                break;
+                            case "Magnet":
+                                Plugin.Instance.SpawnMagnet(child.position, Quaternion.identity);
+                                break;
                         }
-                        break;
-                    case "PhysGun":
-                        Plugin.Instance.SpawnPhysGun(child.position, Quaternion.identity);
-                        break;
-                    case "Bomb":
-                        Plugin.Instance.SpawnBomb(child.position, Quaternion.identity);
-                        break;
-                    case "HeadCrab":
-                        Plugin.Instance.SpawnHeadcrab(child.position, Quaternion.identity);
-                        break;
-                    case "Houndeye":
-                        Plugin.Instance.SpawnHoundeye(child.position, Quaternion.identity);
-                        break;
-                    case "BullSquid":
-                        Plugin.Instance.SpawnBullSquid(child.position, Quaternion.identity);
-                        break;
-                    case "Airboat":
-                        Plugin.Instance.SpawnAirboat(child.position, Quaternion.identity);
-                        break;
-                    case "PetRock":
-                        Plugin.Instance.SpawnPetRock(child.position, Quaternion.identity);
-                        break;
-                    case "ScoutCar":
-                        Plugin.Instance.SpawnScoutCar(child.position, Quaternion.identity);
-                        break;
-                    case "Pistol":
-                        Plugin.Instance.SpawnPistol(child.position, Quaternion.identity);
-                        break;
-                    case "SCP173":
-                        Plugin.Instance.SpawnSCP173(child.position, Quaternion.identity);
-                        break;
-                    case "SCP096":
-                        Plugin.Instance.SpawnSCP096(child.position, Quaternion.identity);
-                        break;
-                    case "Magnet":
-                        Plugin.Instance.SpawnMagnet(child.position, Quaternion.identity);
-                        break;
+                    }
                 }
             }
+
+            LoadingScreen.StopLoadingScreen();
 
             OnRoomLoad();
         }
@@ -158,16 +176,20 @@ namespace GPhys.Types.Abstracts
         /// <param name="destroy">Deletes the room</param>
         public void UnloadRoom(PlayerPosition playerPosition, bool destroy = false)
         {
-            if (!_loadedPrefab) return;
+            if (!_loadedScene.HasValue || !_loadedScene.Value.isLoaded) return;
             OnRoomUnload();
             TeleportPatch.TeleportGTPlayer(playerPosition.position);
             if (destroy)
             {
-                _loadedPrefab.Destroy();
+                SceneManager.UnloadSceneAsync(_loadedScene.Value);
+                _loadedScene = null;
                 return;
             }
-
-            _loadedPrefab.SetActive(false);
+            // Optionally deactivate root objects if not destroying
+            foreach (GameObject rootObj in _loadedScene.Value.GetRootGameObjects())
+            {
+                rootObj.SetActive(false);
+            }
         }
         /// <summary>
         /// Unloads the room.
@@ -175,15 +197,18 @@ namespace GPhys.Types.Abstracts
         /// <param name="destroy">Deletes the room</param>
         public void UnloadRoom(bool destroy = false)
         {
-            if (!_loadedPrefab) return;
+            if (!_loadedScene.HasValue || !_loadedScene.Value.isLoaded) return;
             OnRoomUnload();
             if (destroy)
             {
-                _loadedPrefab.Destroy();
+                SceneManager.UnloadSceneAsync(_loadedScene.Value);
+                _loadedScene = null;
                 return;
             }
-
-            _loadedPrefab.SetActive(false);
+            foreach (GameObject rootObj in _loadedScene.Value.GetRootGameObjects())
+            {
+                rootObj.SetActive(false);
+            }
         }
     }
 }

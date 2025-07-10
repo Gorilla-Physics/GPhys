@@ -15,11 +15,13 @@ public static class LoadingScreen
     public static AudioSource loadingAudioSource;
     public static LayerMask originalLayerMask;
     private static MonoBehaviour coroutineHost;
+    public static int locoEnabledLayersOld;
+    private static AssetBundle cachedBundle;
 
     public static void StartLoadingScreen()
     {
         Console.WriteLine("[LoadingScreen] Starting loading screen...");
-        AssetBundle bundle = LoadAssetBundle("GPhys.LocalRes.gpls", Assembly.GetExecutingAssembly());
+        AssetBundle bundle = LoadOrGetCachedAssetBundle("GPhys.LocalRes.gpls", Assembly.GetExecutingAssembly());
         loadingScreen = GameObject.Instantiate(bundle.LoadAsset<GameObject>("loadScreen"), GorillaTagger.Instance.bodyCollider.gameObject.transform);
         loadingScreen.transform.localPosition = new Vector3(0, 0, 0);
         loadingScreen.transform.localRotation = Quaternion.identity;
@@ -28,16 +30,28 @@ public static class LoadingScreen
         loadingAudioSource.clip = bundle.LoadAsset<AudioClip>("hl2_intro");
         loadingAudioSource.loop = true;
         loadingAudioSource.Play();
-        originalLayerMask = Camera.main.cullingMask;     
-        Camera.main.cullingMask = 1 << LayerMask.NameToLayer("MetaReportScreen");          
+        originalLayerMask = Camera.main.cullingMask;
+        Camera.main.cullingMask = 1 << LayerMask.NameToLayer("MetaReportScreen");
 
-        loadingScreen.layer = LayerMask.NameToLayer("MetaReportScreen");            
+        loadingScreen.layer = LayerMask.NameToLayer("MetaReportScreen");
         loadingScreen.transform.GetComponentsInChildren<Transform>().ForEach(t => t.gameObject.layer = LayerMask.NameToLayer("MetaReportScreen"));
         loadingScreen.transform.GetComponentsInChildren<RectTransform>().ForEach(t => t.gameObject.layer = LayerMask.NameToLayer("MetaReportScreen"));
 
         coroutineHost = GorillaTagger.Instance;
 
-        GTPlayer.Instance.disableMovement = true; // Disable player movement during loading
+        GTPlayer.Instance.disableMovement = true;
+        locoEnabledLayersOld = GTPlayer.Instance.locomotionEnabledLayers;
+        GTPlayer.Instance.locomotionEnabledLayers = 0;
+    }
+
+    private static AssetBundle LoadOrGetCachedAssetBundle(string path, Assembly assembly)
+    {
+        if (cachedBundle != null)
+        {
+            return cachedBundle;
+        }
+        cachedBundle = LoadAssetBundle(path, assembly);
+        return cachedBundle;
     }
 
     public static void UpdateLoadingText(string text)
@@ -137,6 +151,7 @@ public static class LoadingScreen
         loadingText = null;
 
         GTPlayer.Instance.disableMovement = false; // Re-enable player movement after loading
+        GTPlayer.Instance.locomotionEnabledLayers = locoEnabledLayersOld; // Restore locomotion layers
 
         Console.WriteLine("[LoadingScreen] Loading screen stopped and destroyed.");
     }
