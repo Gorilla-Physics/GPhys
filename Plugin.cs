@@ -134,6 +134,11 @@ namespace GPhys
         public GameObject MagnetPrefab { get; private set; } = null;
 
         #endregion
+
+        #region Campaign Assets & Prefabs
+        public GameObject TestRoom1Prefab { get; private set; } = null;
+        #endregion
+
         #region Varibles & Enums
         public enum ObjectType
         {
@@ -141,10 +146,6 @@ namespace GPhys
             PhysGun,
         }
         public Version currentVersion => new Version(PluginInfo.Version);
-        public static string[] developers = new string[]
-        {
-            "42A345031EAA52FE" // steve add userid
-        };
         public static bool isDeveloper;
         #endregion
         #region Tests
@@ -184,7 +185,6 @@ namespace GPhys
         {
             Debug.Log("GPhys plugin initializing...");
             Instance = this;
-            isDeveloper = developers.Contains(NetworkSystem.Instance.LocalPlayer.UserId);
             _ = Init_Async();
         }
 
@@ -486,11 +486,17 @@ namespace GPhys
             #region Setup Campaign Managers
             CampaignManager managerCamp = new GameObject("CampaignManager").AddComponent<CampaignManager>();
             managerCamp.Init();
+
+            TestRoom1Prefab = AssetBundle.LoadAsset<GameObject>("Camp_TestRoom");
             #endregion
 
             LoadingScreen.UpdateLoadingText("initializing, this may take a second...");
 
             await Task.Delay(4200);
+
+            isDeveloper = await GPhys_Server.IsDeveloperAsync(NetworkSystem.Instance.LocalPlayer.UserId);
+            Debug.Log(NetworkSystem.Instance.LocalPlayer.UserId);
+            Debug.Log($"Is developer: {isDeveloper}");
 
             LoadingScreen.StopLoadingScreen();
         }
@@ -1269,14 +1275,13 @@ namespace GPhys
                     Debug.LogWarning("Cannot kill player: GTHealth.Instance is null");
                 }
             }
+            if (GUILayout.Button("Test Campaign"))
+            {
+                CampaignManager.EnterCampaignMode();
+            }
             if (GUILayout.Button("Cleanup"))
             {
                 createdObjects.ForEach(GameObject.Destroy);
-            }
-            GUILayout.Space(10);
-            if (GUILayout.Button("Test Campaign")) 
-            {
-                CampaignManager.EnterCampaignMode();
             }
             GUILayout.EndArea();
         }

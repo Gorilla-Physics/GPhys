@@ -27,8 +27,6 @@ namespace GPhys.Types.Campaign
                 Debug.LogWarning("[CampaignManager] Instance already exists, destroying duplicate.");
                 Destroy(gameObject);
             }
-
-            // TODO: Add init code
         }
 
         /// <summary>

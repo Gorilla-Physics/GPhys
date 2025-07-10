@@ -1,4 +1,5 @@
 ﻿using GPhys.Types.Abstracts;
+using GPhys.Types.Campaign.ABScripts;
 using System;
 using System.Collections.Generic;
 using System.Text;
@@ -15,11 +16,11 @@ namespace GPhys.Types.Campaign.Test.Maps.Rooms
         {
         }
 
-        public override GameObject RoomPrefab => GameObject.CreatePrimitive(PrimitiveType.Plane);
+        public override GameObject RoomPrefab => Plugin.Instance.TestRoom1Prefab ?? new GameObject("EmptyCampaignRoom");
 
         protected override void OnRoomLoad()
         {
-            Plugin.Instance.SpawnPistol(this.spawnPos, Quaternion.identity);
+           
         }
 
         protected override void OnRoomUnload()

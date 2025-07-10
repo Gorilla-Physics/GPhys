@@ -1,4 +1,5 @@
-﻿using GPhys.Types.Patches;
+﻿using GPhys.Types.Campaign.ABScripts;
+using GPhys.Types.Patches;
 using System;
 using System.Collections.Generic;
 using System.Text;
@@ -76,12 +77,63 @@ namespace GPhys.Types.Abstracts
         {
             if (!_loadedPrefab)
             {
-                _loadedPrefab = GameObject.Instantiate(RoomPrefab, Vector3.one * 30, Quaternion.identity);
+                _loadedPrefab = GameObject.Instantiate(RoomPrefab, Vector3.zero, Quaternion.identity);
             }
             else
             {
                 _loadedPrefab.SetActive(true);
             }
+
+            foreach (ActorData actor in _loadedPrefab.GetComponentsInChildren<ActorData>())
+            {
+                switch(actor.actorType)
+                {
+                    case ActorData.ActorType.PhysicObject:
+                        int prefabIndex = Plugin.Instance.PhysicPrefabs.FindIndex(prefab => prefab.name == actor.poName);
+                        if (prefabIndex >= 0)
+                        {
+                            Plugin.Instance.SpawnPhysicObject(Plugin.Instance.PhysicPrefabs[prefabIndex], actor.transform.position, Quaternion.identity);
+                        }
+                        break;
+                    case ActorData.ActorType.PhysGun:
+                        Plugin.Instance.SpawnPhysGun(actor.transform.position, Quaternion.identity);
+                        break;
+                    case ActorData.ActorType.Bomb:
+                        Plugin.Instance.SpawnBomb(actor.transform.position, Quaternion.identity);
+                        break;
+                    case ActorData.ActorType.HeadCrab:
+                        Plugin.Instance.SpawnHeadcrab(actor.transform.position, Quaternion.identity);
+                        break;
+                    case ActorData.ActorType.Houndeye:
+                        Plugin.Instance.SpawnHoundeye(actor.transform.position, Quaternion.identity);
+                        break;
+                    case ActorData.ActorType.BullSquid:
+                        Plugin.Instance.SpawnBullSquid(actor.transform.position, Quaternion.identity);
+                        break;
+                    case ActorData.ActorType.Airboat:
+                        Plugin.Instance.SpawnAirboat(actor.transform.position, Quaternion.identity);
+                        break;
+                    case ActorData.ActorType.PetRock:
+                        Plugin.Instance.SpawnPetRock(actor.transform.position, Quaternion.identity);
+                        break;
+                    case ActorData.ActorType.ScoutCar:
+                        Plugin.Instance.SpawnScoutCar(actor.transform.position, Quaternion.identity);
+                        break;
+                    case ActorData.ActorType.Pistol:
+                        Plugin.Instance.SpawnPistol(actor.transform.position, Quaternion.identity);
+                        break;
+                    case ActorData.ActorType.SCP173:
+                        Plugin.Instance.SpawnSCP173(actor.transform.position, Quaternion.identity);
+                        break;
+                    case ActorData.ActorType.SCP096:
+                        Plugin.Instance.SpawnSCP096(actor.transform.position, Quaternion.identity);
+                        break;
+                    case ActorData.ActorType.Magnet:
+                        Plugin.Instance.SpawnMagnet(actor.transform.position, Quaternion.identity);
+                        break;
+                }
+            }
+
             await Task.Delay(100);
             TeleportPatch.TeleportGTPlayer(spawnPos, true);
 
