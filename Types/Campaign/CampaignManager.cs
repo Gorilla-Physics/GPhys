@@ -46,9 +46,6 @@ namespace GPhys.Types.Campaign
                 if (zone != null)
                 {
                     zone.SetActive(!zone.activeSelf);
-                } else
-                {
-                    Application.Quit();
                 }
             }
         }
