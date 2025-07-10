@@ -160,7 +160,7 @@ namespace GPhys.Types.Abstracts
         {
             if (!_loadedPrefab) return;
             OnRoomUnload();
-            TeleportPatch.TeleportGTPlayer(playerPosition);
+            TeleportPatch.TeleportGTPlayer(playerPosition.position);
             if (destroy)
             {
                 _loadedPrefab.Destroy();
