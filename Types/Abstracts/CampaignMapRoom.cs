@@ -1,6 +1,9 @@
-﻿using System;
+﻿using GPhys.Types.Patches;
+using System;
 using System.Collections.Generic;
 using System.Text;
+using System.Threading.Tasks;
+using UnityEngine;
 
 namespace GPhys.Types.Abstracts
 {
@@ -30,6 +33,28 @@ namespace GPhys.Types.Abstracts
         public string MapId { get; }
 
         /// <summary>
+        /// The prefab parent which contains the room's assets.
+        /// </summary>
+        public abstract GameObject RoomPrefab { get; }
+
+        /// <summary>
+        /// The spawn position of the player when the room is loaded.
+        /// </summary>
+        public Vector3 spawnPos { get; }
+
+        private GameObject _loadedPrefab;
+
+        /// <summary>
+        /// Called when the room is loaded. Used for tasks such as setting up entities, items, or other game elements specific to this room.
+        /// </summary>
+        protected abstract void OnRoomLoad();
+
+        /// <summary>
+        /// Called when the room is unloaded. Used for cleanup tasks such as removing entities, items, or other game elements specific to this room.
+        /// </summary>
+        protected abstract void OnRoomUnload();
+
+        /// <summary>
         /// Initializes a new instance of the <see cref="CampaignMapRoom"/> class.
         /// </summary>
         /// <param name="id">Unique identifier for the room.</param>
@@ -42,6 +67,42 @@ namespace GPhys.Types.Abstracts
             Title = title ?? throw new ArgumentNullException(nameof(title));
             Order = order;
             MapId = mapId ?? throw new ArgumentNullException(nameof(mapId));
+        }
+
+        /// <summary>
+        /// Loads the room's prefab and sets it up in the game world.
+        /// </summary>
+        public async void LoadRoom()
+        {
+            if (!_loadedPrefab)
+            {
+                _loadedPrefab = GameObject.Instantiate(RoomPrefab, Vector3.one * 30, Quaternion.identity);
+            }
+            else
+            {
+                _loadedPrefab.SetActive(true);
+            }
+            await Task.Delay(100);
+            TeleportPatch.TeleportGTPlayer(spawnPos, true);
+
+            OnRoomLoad();
+        }
+
+        /// <summary>
+        /// Unloads the room.
+        /// </summary>
+        /// <param name="destroy">Deletes the room</param>
+        public void UnloadRoom(bool destroy = false)
+        {
+            if (!_loadedPrefab) return;
+            OnRoomUnload();
+            if (destroy)
+            {
+                _loadedPrefab.Destroy();
+                return;
+            }
+
+            _loadedPrefab.SetActive(false);
         }
     }
 }

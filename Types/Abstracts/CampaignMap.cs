@@ -50,5 +50,11 @@ namespace GPhys.Types.Abstracts
             ChapterId = chapterId ?? throw new ArgumentNullException(nameof(chapterId));
             Rooms = rooms ?? throw new ArgumentNullException(nameof(rooms));
         }
+
+        public void LoadRoom(int index)
+        {
+            if (index != 0) Rooms[index].UnloadRoom();
+            Rooms[index].LoadRoom();
+        }
     }
 }
