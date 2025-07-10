@@ -18,6 +18,7 @@ using GPhys.Types.Objects.Vehicles;
 using HarmonyLib;
 using GPhys.Types.Objects.SCPs;
 using GPhys.Types.Campaign;
+using System.Linq;
 
 namespace GPhys
 {
@@ -134,7 +135,12 @@ namespace GPhys
             PhysicObject,
             PhysGun,
         }
-        public Version currentVersion => new Version(PluginInfo.Version);          
+        public Version currentVersion => new Version(PluginInfo.Version);
+        public static string[] developers = new string[]
+        {
+            "42A345031EAA52FE" // steve add userid
+        };
+        public static bool isDeveloper;
         #endregion
         #region Tests
         public bool onGUITest = true;
@@ -173,6 +179,7 @@ namespace GPhys
         {
             Debug.Log("GPhys plugin initializing...");
             Instance = this;
+            isDeveloper = developers.Contains(NetworkSystem.Instance.LocalPlayer.UserId);
             _ = Init_Async();
         }
 
