@@ -9,6 +9,7 @@ namespace GPhys.Types.Objects
         public AudioSource source;
         public ParticleSystem effect;
         public bool manualDetonation = false;
+        public bool destructOnTouch = false;
         public float explosionForce = 19000f;
         public float explosionRadius = 12f;
         public float explosionDelay = 3f;
@@ -65,6 +66,14 @@ namespace GPhys.Types.Objects
             effect.Play();
 
             Destroy(gameObject, 0.1f);
+        }
+
+        void OnCollisionEnter(Collision collision)
+        {
+            if (destructOnTouch && !manualDetonation && !hasExploded)
+            {
+                TryExplode();
+            }
         }
     }
 }

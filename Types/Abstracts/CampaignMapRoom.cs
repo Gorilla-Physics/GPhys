@@ -57,6 +57,8 @@ namespace GPhys.Types.Abstracts
         /// </summary>
         protected abstract void OnRoomLoad();
 
+        private List<GameObject> _roomObjects = new List<GameObject>();
+
         /// <summary>
         /// Called when the room is unloaded. Used for cleanup tasks such as removing entities, items, or other game elements specific to this room.
         /// </summary>
@@ -141,6 +143,7 @@ namespace GPhys.Types.Abstracts
 
         void ProcessSceneObjects(Scene scene)
         {
+            _roomObjects = scene.GetRootGameObjects() != null ? new List<GameObject>(scene.GetRootGameObjects()) : new List<GameObject>();
             foreach (GameObject rootObj in scene.GetRootGameObjects())
             {
                 foreach (Transform child in rootObj.GetComponentsInChildren<Transform>(false))
@@ -192,8 +195,7 @@ namespace GPhys.Types.Abstracts
                 _loadedScene = null;
                 return;
             }
-            // Optionally deactivate root objects if not destroying
-            foreach (GameObject rootObj in _loadedScene.Value.GetRootGameObjects())
+            foreach (GameObject rootObj in _roomObjects)
             {
                 rootObj.SetActive(false);
             }
@@ -212,7 +214,7 @@ namespace GPhys.Types.Abstracts
                 _loadedScene = null;
                 return;
             }
-            foreach (GameObject rootObj in _loadedScene.Value.GetRootGameObjects())
+            foreach (GameObject rootObj in _roomObjects)
             {
                 rootObj.SetActive(false);
             }

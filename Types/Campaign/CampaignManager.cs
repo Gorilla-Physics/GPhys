@@ -85,7 +85,7 @@ namespace GPhys.Types.Campaign
 
             ToggleZones();
 
-            Instance.CurrentRoom.UnloadRoom(Instance.playerPosition);
+            Instance.CurrentRoom.UnloadRoom(Instance.playerPosition, true); // we are completely exiting the campaign, of course we want to deload the entire scene.
             Instance.CurrentRoom = null;
             Instance.CurrentMap = null;
             Instance.CurrentChapter = null;

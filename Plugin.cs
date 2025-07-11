@@ -134,6 +134,13 @@ namespace GPhys
 
         public GameObject MagnetPrefab { get; private set; } = null;
 
+        public GameObject RocketLauncherPrefab { get; private set; } = null;
+        public AudioClip[] RocketLauncherSounds { get; private set; } = new AudioClip[2] {
+            null, // 0 - launch sound
+            null  // 1 - explode sound
+        };
+        public GameObject RocketProjectilePrefab { get; private set; } = null;
+ 
         #endregion
 
         #region Campaign Assets & Prefabs
@@ -385,6 +392,8 @@ namespace GPhys
             horrorSFX[19] = AssetBundle.LoadAsset<AudioClip>("horror19");
             horrorSFX[20] = AssetBundle.LoadAsset<AudioClip>("horror20");
 
+            RocketLauncherSounds[0] = AssetBundle.LoadAsset<AudioClip>("rocketfire1");
+
             Stasis_Freeze = AssetBundle.LoadAsset<AudioClip>("statiscan_freeze");
             Stasis_Unfreeze = AssetBundle.LoadAsset<AudioClip>("statiscan_unfreeze");
             Stasis_Grab = AssetBundle.LoadAsset<AudioClip>("statiscan_grab");
@@ -394,6 +403,7 @@ namespace GPhys
 
             SpawnSFX = AssetBundle.LoadAsset<AudioClip>("airboat_gun_lastshot2");
             boomSFX = AssetBundle.LoadAsset<AudioClip>("explosion-42132");
+            RocketLauncherSounds[1] = boomSFX;
             Debug.Log("Loaded audio clips successfully.");
             #endregion
 
@@ -418,6 +428,8 @@ namespace GPhys
             SCP096Prefab = AssetBundle.LoadAsset<GameObject>("SCP096_P");
             MagnetPrefab = AssetBundle.LoadAsset<GameObject>("Magnet_P");
             StasisCannonPrefab = AssetBundle.LoadAsset<GameObject>("StasisCannonGun_P");
+            RocketLauncherPrefab = AssetBundle.LoadAsset<GameObject>("RocketLauncher_P");
+            RocketProjectilePrefab = AssetBundle.LoadAsset<GameObject>("RocketProjectile_P");
 
             allPrefabs.AddRange(PhysicPrefabs);
             allPrefabs.Add(PhysGunPrefab);
@@ -433,6 +445,7 @@ namespace GPhys
             allPrefabs.Add(SCP096Prefab);
             allPrefabs.Add(MagnetPrefab);
             allPrefabs.Add(StasisCannonPrefab);
+            allPrefabs.Add(RocketLauncherPrefab);
             Debug.Log($"Loaded {PhysicPrefabs.Count} physic prefabs and Phys Gun prefab successfully.");
             #endregion
 
@@ -616,6 +629,36 @@ namespace GPhys
             Debug.Log("Spawned Stasis Cannon");
 
             createdObjects.Add(stasisCann);
+        }
+
+        public void SpawnRocketLauncher(Vector3 position, Quaternion rotation)
+        {
+            if (RocketLauncherPrefab == null)
+            {
+                Debug.LogError("Rocket Launcher prefab is null. Cannot spawn Rocket Launcher.");
+                return;
+            }
+            GameObject rocketLauncher = Instantiate(RocketLauncherPrefab, position, rotation);
+            if (rocketLauncher == null)
+            {
+                Debug.LogError("Failed to instantiate Rocket Launcher.");
+                return;
+            }
+            rocketLauncher.AddComponent<RocketLauncher>();
+            rocketLauncher.GetComponent<RocketLauncher>().launchPoint = rocketLauncher.transform.GetChild(1);
+            rocketLauncher.GetComponent<RocketLauncher>().rocketPrefab = RocketProjectilePrefab;
+            rocketLauncher.AddComponent<DevHoldable>();
+            rocketLauncher.GetComponent<RocketLauncher>().sfxSource = rocketLauncher.GetComponent<AudioSource>();
+            rocketLauncher.GetComponent<RocketLauncher>().launchParticles = rocketLauncher.transform.GetChild(1).GetChild(0).GetComponent<ParticleSystem>();
+            rocketLauncher.GetComponent<RocketLauncher>().launchFireClip = RocketLauncherSounds[0];
+            rocketLauncher.GetComponent<RocketLauncher>().rocketExplode = RocketLauncherSounds[1];
+
+            rocketLauncher.layer = 18;
+            IgnoreObject(rocketLauncher.GetComponents<Collider>()[0]);
+            IgnoreObject(rocketLauncher.GetComponents<Collider>()[1]);
+            Debug.Log("Spawned Rocket Launcher");
+
+            createdObjects.Add(rocketLauncher);
         }
 
         public void SpawnMagnet(Vector3 position, Quaternion rotation)
@@ -1265,6 +1308,10 @@ namespace GPhys
             if (GUILayout.Button("Spawn Pistol"))
             {
                 SpawnPistol(GorillaTagger.Instance.bodyCollider.transform.position + new Vector3(0, 0.4f, 0), Quaternion.identity);
+            }
+            if (GUILayout.Button("Spawn Rocket Launcher"))
+            {
+                SpawnRocketLauncher(GorillaTagger.Instance.bodyCollider.transform.position + new Vector3(0, 0.4f, 0), Quaternion.identity);
             }
             if (GUILayout.Button("Spawn SCP-173"))
             {
