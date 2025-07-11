@@ -322,6 +322,12 @@ namespace GPhys.Types.Objects
                         case var _ when Plugin.Instance.MagnetPrefab == prefab:
                             Plugin.Instance.SpawnMagnet(point + new Vector3(0, 9, 0), Quaternion.identity);
                             break;
+                        case var _ when Plugin.Instance.StasisCannonPrefab == prefab:
+                            Plugin.Instance.SpawnStasisCannon(point, Quaternion.identity);
+                            break;
+                        case var _ when Plugin.Instance.RocketLauncherPrefab == prefab:
+                            Plugin.Instance.SpawnRocketLauncher(point, Quaternion.identity);
+                            break;
                         default:
                             Debug.LogError($"Prefab {prefab.name} is not registered in either PhysicPrefabs or NonPhysicPrefabs.");
                             return;
