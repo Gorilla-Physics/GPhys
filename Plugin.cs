@@ -525,9 +525,14 @@ namespace GPhys
             }
 
             #region Setup GUI
-            placeHolder = AssetBundle.LoadAsset<Texture2D>("placeholder_icon");
-            InitializeStyles();
-            MapIconsToPrefabs();
+            try
+            {
+                MapIconsToPrefabs();
+            }
+            catch (Exception e)
+            {
+                Debug.LogError($"Failed to initialize GUI: {e.Message}");
+            }
             #endregion
 
             #region Setup Damage Sounds
@@ -1188,7 +1193,7 @@ namespace GPhys
             createdObjects.Add(houndeye);
         }
 
-        public void SpawnBarnacle(Vector3 position, Quaternion rotation)
+        public void SpawnBarnacle(Vector3 position, Quaternion rotation, BarnacleType type)
         {
             if (BarnaclePrefab == null)
             {
@@ -1202,6 +1207,7 @@ namespace GPhys
                 return;
             }
             Barnacle barnacleAI = barnacle.AddComponent<Barnacle>();
+            barnacleAI.BarnacleType = type;
             barnacleAI.Init();
 
             IgnoreObject(barnacle.GetComponent<Collider>());
@@ -1370,7 +1376,7 @@ namespace GPhys
 
         #region GUI
         public bool menuEnabled = false;
-        public KeyCode menuKey = KeyCode.Q;
+        public KeyCode menuKey = KeyCode.R;
         public Texture2D[] objectIcons;
         private Dictionary<string, Texture2D> iconDictionary = new Dictionary<string, Texture2D>();
 
@@ -1396,7 +1402,7 @@ namespace GPhys
                 if (i < objectIcons.Length)
                     iconDictionary[objectNames[i]] = objectIcons[i];
                 else
-                    iconDictionary[objectNames[i]] = placeHolder;
+                    iconDictionary[objectNames[i]] = null;
             }
         }
 
@@ -1451,6 +1457,11 @@ namespace GPhys
         public void OnGUI()
         {
             if (!menuEnabled) return;
+
+            if(infoStyle == null || headerStyle == null || categoryStyle == null || itemButtonStyle == null || utilityButtonStyle == null)
+            {
+                InitializeStyles();
+            }
 
             // Darken the background
             GUI.Box(new Rect(0, 0, Screen.width, Screen.height), "", new GUIStyle()
@@ -1535,7 +1546,22 @@ namespace GPhys
                 int layerMask = LayerMask.GetMask("Gorilla Object", "Default", "NoMirror");
                 if (Physics.Raycast(origin, direction, out RaycastHit hit, maxDistance, layerMask))
                 {
-                    SpawnBarnacle(hit.point, Quaternion.identity);
+                    SpawnBarnacle(hit.point, Quaternion.identity, BarnacleType.Default);
+                }
+                else
+                {
+                    Debug.LogWarning("No valid surface found above player to spawn Barnacle.");
+                }
+            });
+            DrawImageButton("Fast Barnacle", 18, 0, () =>
+            {
+                Vector3 origin = basePos + new Vector3(0, 0, 2);
+                Vector3 direction = Vector3.up;
+                float maxDistance = 100f;
+                int layerMask = LayerMask.GetMask("Gorilla Object", "Default", "NoMirror");
+                if (Physics.Raycast(origin, direction, out RaycastHit hit, maxDistance, layerMask))
+                {
+                    SpawnBarnacle(hit.point, Quaternion.identity, BarnacleType.FastBarnacle);
                 }
                 else
                 {

@@ -85,7 +85,7 @@ namespace GPhys.Types.Objects
 
         private void Log(string message)
         {
-            Debug.Log($"[Barnacle][{Time.time:F2}] {message}", this);
+            //Debug.Log($"[Barnacle][{Time.time:F2}] {message}", this);
         }
 
         public void Init()
@@ -152,6 +152,19 @@ namespace GPhys.Types.Objects
                     detectionRange = 8f;
                     health = 25f;
                     animator.speed = 2f;
+                    digestionDuration = 20f;
+                    var smr = GetComponentInChildren<SkinnedMeshRenderer>();
+                    if (smr != null && smr.materials != null)
+                    {
+                        foreach (var mat in smr.materials)
+                        {
+                            if (mat != null)
+                            {
+                                mat.color = new Color(0.8f, 0.2f, 0.2f, 0.7f);
+                                mat.SetColor("_EmissionColor", new Color(0.8f, 0.2f, 0.2f, 0.7f) * 2f);
+                            }
+                        }
+                    }
                     Log("Barnacle type set to FastBarnacle.");
                     break;
             }
@@ -670,6 +683,7 @@ namespace GPhys.Types.Objects
         }
 
         private float digestingStartTime;
+        public float digestionDuration = 90f;
 
         void HandleDigesting()
         {
@@ -682,7 +696,7 @@ namespace GPhys.Types.Objects
                 Log("Starting digesting phase - 90 seconds.");
             }
 
-            float digestingDuration = 90f;
+            float digestingDuration = digestionDuration;
             if (Time.time - digestingStartTime >= digestingDuration)
             {
                 Log("Digesting complete. Switching to Scat state.");

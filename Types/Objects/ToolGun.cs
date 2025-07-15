@@ -333,7 +333,7 @@ namespace GPhys.Types.Objects
                             int layerMask = LayerMask.GetMask("Gorilla Object", "Default", "NoMirror");
                             if (Physics.Raycast(origin, direction, out RaycastHit hit2, maxDistance, layerMask))
                             {
-                                Plugin.Instance.SpawnBarnacle(hit2.point, Quaternion.identity);
+                                Plugin.Instance.SpawnBarnacle(hit2.point, Quaternion.identity, BarnacleType.Default);
                             }
                             else
                             {

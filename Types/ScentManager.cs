@@ -13,7 +13,7 @@ namespace GPhys.Types
             Meat, Garbage, HumanBlood, AlienBlood, Sweat, DeadBody, Fear,
             SmellFood, SmellCover, SmellEnemy, SmellDanger, SmellSnark, SmellCombine,
             Baby, Toxic, Acid, BloodHuman, BloodAlien, Thumper, DogPheromone,
-            Rollermine, Antlion, Zombie, Headcrab, Barnacle, Xen, Gunfire, Explosion
+            Rollermine, Antlion, Zombie, Headcrab, Barnacle, Xen, Gunfire, Explosion, Gib
         }
 
         public enum ScentType

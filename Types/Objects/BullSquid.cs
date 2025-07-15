@@ -116,6 +116,7 @@ namespace GPhys.Types.Objects
             Collider[] targets = Physics.OverlapSphere(transform.position, detectionRange);
 
             int bestScore = int.MinValue;
+            bool foundNonZeroScore = false;
             foreach (Collider target in targets)
             {
                 if (target.transform == transform) continue;
@@ -131,6 +132,32 @@ namespace GPhys.Types.Objects
                     bestScore = score;
                     closestDistance = distance;
                     bestTarget = target.transform;
+                    foundNonZeroScore = true;
+                }
+            }
+
+            if (!foundNonZeroScore && (bestTarget == null || bestScore <= 0))
+            {
+                ScentManager.Scent strongestScent = null;
+                float maxScentScore = float.MinValue;
+                foreach (var scent in ScentManager.cachedScents)
+                {
+                    if (scent == null) continue;
+                    float scentScore = GetScentScore(scent);
+                    if (scentScore > maxScentScore)
+                    {
+                        maxScentScore = scentScore;
+                        strongestScent = scent;
+                    }
+                }
+                if (strongestScent != null && maxScentScore > 0)
+                {
+                    lastKnownTargetPosition = strongestScent.transform.position;
+                    if (currentState != AIState.Chase && currentState != AIState.RangedAttack && currentState != AIState.MeleeAttack)
+                    {
+                        currentState = AIState.Searching;
+                        searchTimer = 5f;
+                    }
                 }
             }
 
@@ -179,25 +206,34 @@ namespace GPhys.Types.Objects
             }
         }
 
+        private float _lastScentCheckTime = -10f;
+        private ScentManager.Scent _lastCheckedScent = null;
+
         int getPositionScore(Vector3 position)
         {
-            ScentManager.Scent scent = default;
-            try
+            if (_lastCheckedScent != null && (Time.time - _lastScentCheckTime < 0.1f))
             {
-                ScentManager.GetScentFromPosition(position, 10f, out scent);
+                return GetScentScore(_lastCheckedScent);
             }
-            catch (Exception e)
-            {
-                Debug.LogError($"BullSquid: Error getting scent from position: {e.Message}");
-                return 0;
-            }
+
+            ScentManager.Scent scent = null;
+            ScentManager.GetScentFromPosition(position, 10f, out scent);
 
             if (scent == null)
             {
-                Debug.LogWarning("BullSquid: Scent is null.");
+                if (Time.frameCount % 60 == 0)
+                    Debug.LogWarning("BullSquid: Scent is null.");
                 return 0;
             }
 
+            _lastScentCheckTime = Time.time;
+            _lastCheckedScent = scent;
+
+            return GetScentScore(scent);
+        }
+
+        private int GetScentScore(ScentManager.Scent scent)
+        {
             float strength = scent.Strength;
             ScentManager.Scents scentType = scent.ScentKind;
 
@@ -259,6 +295,8 @@ namespace GPhys.Types.Objects
                     return (int)(150 * strength);
                 case ScentManager.Scents.Explosion:
                     return (int)(120 * strength);
+                case ScentManager.Scents.Gib:
+                    return (int)(600 * strength);
                 default:
                     return 0;
             }

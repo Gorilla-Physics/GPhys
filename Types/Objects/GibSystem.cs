@@ -89,6 +89,8 @@ namespace GPhys.Types.Objects
             };
             activeGibs.Add(data);
 
+            ScentManager.CreateScent(ScentManager.ScentType.Position, ScentManager.Scents.Gib, Vector3.zero, 15f, lifetime > 0 ? lifetime : defaultGibLifetime * 40, true, gibObj.transform);
+
             return gibObj;
         }
 
