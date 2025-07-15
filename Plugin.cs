@@ -1616,7 +1616,12 @@ namespace GPhys
                 HorrorSoundManager.PlayHorror(UnityEngine.Random.Range(0, horrorSFX.Length));
             }
 
-            if (GUI.Button(new Rect(startX + (buttonWidth + 10) * 6, y, buttonWidth, 30), "Cleanup", utilityButtonStyle))
+            if (GUI.Button(new Rect(startX + (buttonWidth + 10) * 6, y, buttonWidth, 30), "Spooky Map", utilityButtonStyle))
+            {
+                MapEffects.SetTime(-2500);
+            }
+
+            if (GUI.Button(new Rect(startX + (buttonWidth + 10) * 7, y, buttonWidth, 30), "Cleanup", utilityButtonStyle))
             {
                 Cleanup();
             }

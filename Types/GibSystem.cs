@@ -5,7 +5,7 @@ using UnityEngine;
 using Object = UnityEngine.Object;
 using Random = UnityEngine.Random;
 
-namespace GPhys.Types.Objects
+namespace GPhys.Types
 {
     public static class GibSystem
     {
@@ -15,9 +15,9 @@ namespace GPhys.Types.Objects
         private static Transform containerTransform;
 
         private static Dictionary<string, List<GameObject>> gibPrefabs = new Dictionary<string, List<GameObject>>();
-        private static List<GibData> activeGibs = new List<GibData>();
+        public static List<GibData> activeGibs = new List<GibData>();
 
-        private struct GibData
+        public struct GibData
         {
             public GameObject instance;
             public float expireTime;
