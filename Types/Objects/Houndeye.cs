@@ -187,49 +187,99 @@ namespace GPhys.Types.Objects
         {
             State newState = currentState;
 
+            bool isAlone = allHoundeyes.Count == 1;
+
             switch (currentState)
             {
                 case State.Idle:
-                    if (CanSeePlayer() && distanceToPlayer <= 10f && UnityEngine.Random.Range(0f, 1f) < 0.2f)
+                    if (isAlone)
                     {
-                        newState = State.Chasing;
+                        if (CanSeePlayer() && distanceToPlayer <= 8f)
+                        {
+                            newState = State.Chasing;
+                        }
                     }
-                    else if (Time.time - lastStateChangeTime > patrolStateChangeInterval && UnityEngine.Random.Range(0f, 1f) < 0.4f)
+                    else
                     {
-                        newState = State.Patrol;
+                        if (CanSeePlayer() && distanceToPlayer <= 13f && UnityEngine.Random.Range(0f, 1f) < 0.5f)
+                        {
+                            newState = State.Chasing;
+                        }
+                        else if (Time.time - lastStateChangeTime > patrolStateChangeInterval && UnityEngine.Random.Range(0f, 1f) < 0.4f)
+                        {
+                            newState = State.Patrol;
+                        }
                     }
                     break;
 
                 case State.Patrol:
-                    if (CanSeePlayer() && distanceToPlayer <= 10f && UnityEngine.Random.Range(0f, 1f) < 0.2f)
+                    if (isAlone)
                     {
-                        newState = State.Chasing;
+                        if (CanSeePlayer() && distanceToPlayer <= 8f)
+                        {
+                            newState = State.Chasing;
+                        }
                     }
-                    else if (Time.time - lastStateChangeTime > patrolStateChangeInterval && UnityEngine.Random.Range(0f, 1f) < 0.3f)
+                    else
                     {
-                        newState = State.Idle;
+                        if (CanSeePlayer() && distanceToPlayer <= 13f && UnityEngine.Random.Range(0f, 1f) < 0.5f)
+                        {
+                            newState = State.Chasing;
+                        }
+                        else if (Time.time - lastStateChangeTime > patrolStateChangeInterval && UnityEngine.Random.Range(0f, 1f) < 0.3f)
+                        {
+                            newState = State.Idle;
+                        }
                     }
                     break;
 
                 case State.Alert:
-                    if (distanceToPlayer <= 10f && UnityEngine.Random.Range(0f, 1f) < 0.2f)
+                    if (isAlone)
                     {
-                        newState = State.Chasing;
+                        if (distanceToPlayer <= 8f)
+                        {
+                            newState = State.Chasing;
+                        }
+                        else if (distanceToPlayer > loseTargetRange)
+                        {
+                            newState = State.Idle;
+                        }
                     }
-                    else if (distanceToPlayer > loseTargetRange)
+                    else
                     {
-                        newState = State.Idle;
+                        if (distanceToPlayer <= 13f && UnityEngine.Random.Range(0f, 1f) < 0.5f)
+                        {
+                            newState = State.Chasing;
+                        }
+                        else if (distanceToPlayer > loseTargetRange)
+                        {
+                            newState = State.Idle;
+                        }
                     }
                     break;
 
                 case State.Chasing:
-                    if (distanceToPlayer > 15f)
+                    if (isAlone)
                     {
-                        newState = State.Idle;
+                        if (distanceToPlayer > 18f)
+                        {
+                            newState = State.Idle;
+                        }
+                        else if (distanceToPlayer <= 3f && canAttack && isGrounded)
+                        {
+                            newState = State.Charging;
+                        }
                     }
-                    else if (distanceToPlayer <= 10f && canAttack && isGrounded)
+                    else
                     {
-                        newState = State.Charging;
+                        if (distanceToPlayer > 22f)
+                        {
+                            newState = State.Idle;
+                        }
+                        else if (distanceToPlayer <= 3f && canAttack && isGrounded)
+                        {
+                            newState = State.Charging;
+                        }
                     }
                     break;
 
@@ -301,6 +351,15 @@ namespace GPhys.Types.Objects
 
         private bool ShouldInitiatePackAttack()
         {
+            if (allHoundeyes.Count == 1)
+            {
+                if (this.currentState == State.Charging || this.currentState == State.SonicAttack)
+                {
+                    return false;
+                }
+                return true;
+            }
+
             if (isPackLeader)
             {
                 nearbyPack.RemoveAll(h => h == null || h.currentState == State.Dead);

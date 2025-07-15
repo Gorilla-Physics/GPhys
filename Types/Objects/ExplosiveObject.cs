@@ -65,6 +65,8 @@ namespace GPhys.Types.Objects
             effect.transform.SetParent(null, worldPositionStays: true);
             effect.Play();
 
+            ScentManager.CreateScent(ScentManager.ScentType.Position, ScentManager.Scents.Explosion, pos, 13f, 900f, true);
+
             Destroy(gameObject, 0.1f);
         }
 

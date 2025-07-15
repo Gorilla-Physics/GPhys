@@ -1,13 +1,9 @@
 ﻿using System;
 using BepInEx;
-using Photon.Pun;
 using UnityEngine;
 using System.Threading.Tasks;
 using System.Collections.Generic;
 using TMPro;
-using GPhys.Types.Networking;
-using CSCore;
-using Valve.VR.InteractionSystem;
 using GorillaLocomotion.Swimming;
 using UnityEngine.SceneManagement;
 using GorillaLocomotion;
@@ -18,11 +14,16 @@ using GPhys.Types.Objects.Vehicles;
 using HarmonyLib;
 using GPhys.Types.Objects.SCPs;
 using GPhys.Types.Campaign;
-using System.Linq;
-using System.IO;
+using Valve.VR;
+using UnityEngine.InputSystem;
 
 namespace GPhys
 {
+    /// <summary>
+    /// BEWARE!!! The code is absolutely terrifying and you should only try reading this
+    /// in a horror story
+    /// </summary>
+
     [BepInPlugin(PluginInfo.GUID, PluginInfo.Name, PluginInfo.Version)]
     public class Plugin : BaseUnityPlugin
     {
@@ -140,7 +141,16 @@ namespace GPhys
             null  // 1 - explode sound
         };
         public GameObject RocketProjectilePrefab { get; private set; } = null;
- 
+
+        public GameObject BarnaclePrefab { get; private set; } = null;
+        public AudioClip[] BarnacleidleSounds;
+        public AudioClip[] BarnaclealertSounds;
+        public AudioClip[] BarnaclechewSounds;
+        public AudioClip[] BarnacledeathSounds;
+
+        public Texture2D placeHolder;
+
+
         #endregion
 
         #region Campaign Assets & Prefabs
@@ -156,6 +166,7 @@ namespace GPhys
         }
         public Version currentVersion => new Version(PluginInfo.Version);
         public static bool isDeveloper;
+        private static bool playerOnSteam;
         #endregion
         #region Tests
         public bool onGUITest = true;
@@ -339,8 +350,8 @@ namespace GPhys
                 AssetBundle.LoadAsset<AudioClip>("bc_attackgrowl3"),
             };
 
-            BullSquidspitSound = AssetBundle.LoadAsset<AudioClip>("bc_acid1");
-            BullSquidbiteSound = AssetBundle.LoadAsset<AudioClip>("bc_spithit3");
+            BullSquidspitSound = AssetBundle.LoadAsset<AudioClip>("bc_attack3");
+            BullSquidbiteSound = AssetBundle.LoadAsset<AudioClip>("Damage4");
 
             MusicClips = new AudioClip[]
             {
@@ -398,6 +409,31 @@ namespace GPhys
             Stasis_Unfreeze = AssetBundle.LoadAsset<AudioClip>("statiscan_unfreeze");
             Stasis_Grab = AssetBundle.LoadAsset<AudioClip>("statiscan_grab");
 
+            BarnacleidleSounds = new AudioClip[]
+            {
+                AssetBundle.LoadAsset<AudioClip>("barnacle_pull1"),
+                AssetBundle.LoadAsset<AudioClip>("barnacle_pull2"),
+                AssetBundle.LoadAsset<AudioClip>("barnacle_pull3"),
+            };
+
+            BarnaclealertSounds = new AudioClip[]
+            {
+                AssetBundle.LoadAsset<AudioClip>("barnacle_bark1"),
+                AssetBundle.LoadAsset<AudioClip>("barnacle_bark2"),
+            };
+
+            BarnaclechewSounds = new AudioClip[]
+            {
+                AssetBundle.LoadAsset<AudioClip>("barnacle_crunch2"),
+                AssetBundle.LoadAsset<AudioClip>("barnacle_crunch3"),
+            };
+
+            BarnacledeathSounds = new AudioClip[]
+            {
+                AssetBundle.LoadAsset<AudioClip>("barnacle_die1"),
+                AssetBundle.LoadAsset<AudioClip>("barnacle_die2"),
+            };
+
             Music2D = new GameObject("GPhys Music Player").AddComponent<AudioSource>();
             Horror2D = new GameObject("GPhys Horror Player").AddComponent<AudioSource>();
 
@@ -430,6 +466,7 @@ namespace GPhys
             StasisCannonPrefab = AssetBundle.LoadAsset<GameObject>("StasisCannonGun_P");
             RocketLauncherPrefab = AssetBundle.LoadAsset<GameObject>("RocketLauncher_P");
             RocketProjectilePrefab = AssetBundle.LoadAsset<GameObject>("RocketProjectile_P");
+            BarnaclePrefab = AssetBundle.LoadAsset<GameObject>("Barnacle_P");
 
             allPrefabs.AddRange(PhysicPrefabs);
             allPrefabs.Add(PhysGunPrefab);
@@ -446,7 +483,19 @@ namespace GPhys
             allPrefabs.Add(MagnetPrefab);
             allPrefabs.Add(StasisCannonPrefab);
             allPrefabs.Add(RocketLauncherPrefab);
+            allPrefabs.Add(BarnaclePrefab);
             Debug.Log($"Loaded {PhysicPrefabs.Count} physic prefabs and Phys Gun prefab successfully.");
+
+            #region Setup Gibs
+            GibSystem.Init();
+            GibSystem.RegisterGibTypes("GorillaGib", new List<GameObject>(4) {
+                AssetBundle.LoadAsset<GameObject>("Gib1_P"),
+                AssetBundle.LoadAsset<GameObject>("Gib2_P"),
+                AssetBundle.LoadAsset<GameObject>("Gib3_P"),
+                AssetBundle.LoadAsset<GameObject>("Gib4_P")
+            });
+            #endregion
+
             #endregion
 
             #region Setup Pipe
@@ -465,6 +514,21 @@ namespace GPhys
 
             GPhysGorTag.GameObject = GorillaTagger.Instance.gameObject;
             GPhysGorTag.Transform = GorillaTagger.Instance.transform;
+
+            try
+            {
+                ScentManager.CreateScent(ScentManager.ScentType.Position, ScentManager.Scents.Meat, Vector3.zero, 6, int.MaxValue, false, GorillaTagger.Instance.offlineVRRig.bodyTransform);
+            }
+            catch (Exception e)
+            {
+                Debug.LogError($"Failed to create initial scent: {e.Message}");
+            }
+
+            #region Setup GUI
+            placeHolder = AssetBundle.LoadAsset<Texture2D>("placeholder_icon");
+            InitializeStyles();
+            MapIconsToPrefabs();
+            #endregion
 
             #region Setup Damage Sounds
             GTHealth.Instance.deathSound = AssetBundle.LoadAsset<AudioClip>("plyrdeath1");
@@ -528,6 +592,7 @@ namespace GPhys
             await Task.Delay(4200);
 
             isDeveloper = await GPhys_Server.IsDeveloperAsync(NetworkSystem.Instance.LocalPlayer.UserId);
+            playerOnSteam = Traverse.Create(PlayFabAuthenticator.instance).Field("platform").GetValue().ToString().ToLower() == "steam";
             Debug.Log(NetworkSystem.Instance.LocalPlayer.UserId);
             Debug.Log($"Is developer: {isDeveloper}");
 
@@ -545,6 +610,18 @@ namespace GPhys
                     allWaterVolumes.Add(water.gameObject.GetComponent<GPhysWaterVolume>());
                 }
             });
+
+        public void Update()
+        {
+            if (UnityInput.Current.GetKey(menuKey))
+            {
+                menuEnabled = true;
+            }
+            else
+            {
+                menuEnabled = false;
+            }
+        }
 
         public void SpawnPhysicObject(GameObject prefab, Vector3 position, Quaternion rotation)
         {
@@ -1111,6 +1188,42 @@ namespace GPhys
             createdObjects.Add(houndeye);
         }
 
+        public void SpawnBarnacle(Vector3 position, Quaternion rotation)
+        {
+            if (BarnaclePrefab == null)
+            {
+                Debug.LogError("Barnacle prefab is null. Cannot spawn Barnacle.");
+                return;
+            }
+            GameObject barnacle = Instantiate(BarnaclePrefab, position, rotation);
+            if (barnacle == null)
+            {
+                Debug.LogError("Failed to instantiate Barnacle.");
+                return;
+            }
+            Barnacle barnacleAI = barnacle.AddComponent<Barnacle>();
+            barnacleAI.Init();
+
+            IgnoreObject(barnacle.GetComponent<Collider>());
+            IgnoreAllPlayerColliders(GTPlayer.Instance.gameObject, barnacle.GetComponent<Collider>());
+            IgnoreAllPlayerColliders(GameObject.Find("Local Gorilla Player"), barnacle.GetComponent<Collider>());
+            IgnoreAllPlayerColliders(GorillaTagger.Instance.bodyCollider.gameObject, barnacle.GetComponent<Collider>());
+            IgnoreObject(barnacle.GetComponent<Collider>(), null, barnacle.transform);
+
+            barnacleAI.alertSounds = BarnaclealertSounds != null ? (AudioClip[])BarnaclealertSounds.Clone() : new AudioClip[0];
+            barnacleAI.chewSounds = BarnaclechewSounds != null ? (AudioClip[])BarnaclechewSounds.Clone() : new AudioClip[0];
+            barnacleAI.idleSounds = BarnacleidleSounds != null ? (AudioClip[])BarnacleidleSounds.Clone() : new AudioClip[0];
+            barnacleAI.deathSounds = BarnacledeathSounds != null ? (AudioClip[])BarnacledeathSounds.Clone() : new AudioClip[0];
+
+            barnacle.layer = 18;
+
+            if (barnacleAI.audioSource == null)
+                barnacleAI.audioSource = barnacle.AddComponent<AudioSource>();
+            Debug.Log($"Spawned Barnacle: {barnacle.name} at {position}");
+
+            createdObjects.Add(barnacle);
+        }
+
         public void SpawnBullSquid(Vector3 position, Quaternion rotation)
         {
             if (BullsquidPrefab == null)
@@ -1255,111 +1368,284 @@ namespace GPhys
 
         #endregion
 
-        #region Tests
+        #region GUI
+        public bool menuEnabled = false;
+        public KeyCode menuKey = KeyCode.Q;
+        public Texture2D[] objectIcons;
+        private Dictionary<string, Texture2D> iconDictionary = new Dictionary<string, Texture2D>();
+
+        private GUIStyle headerStyle;
+        private GUIStyle categoryStyle;
+        private GUIStyle itemButtonStyle;
+        private GUIStyle utilityButtonStyle;
+        private GUIStyle infoStyle;
+
+        private Vector2 spawnablesScrollPosition;
+
+        private void MapIconsToPrefabs()
+        {
+            string[] objectNames = new string[]
+            {
+            "Template", "Barrel", "PhysGun", "Bomb", "ToolGun", "Headcrab", "Houndeye",
+            "BullSquid", "Airboat", "PetRock", "ScoutCar", "Pistol", "RocketLauncher",
+            "SCP173", "SCP096", "Magnet", "StasisCannon", "Barnacle"
+            };
+
+            for (int i = 0; i < objectNames.Length; i++)
+            {
+                if (i < objectIcons.Length)
+                    iconDictionary[objectNames[i]] = objectIcons[i];
+                else
+                    iconDictionary[objectNames[i]] = placeHolder;
+            }
+        }
+
+        private void InitializeStyles()
+        {
+            headerStyle = new GUIStyle()
+            {
+                fontSize = 22,
+                fontStyle = FontStyle.Bold,
+                alignment = TextAnchor.MiddleCenter,
+                normal = { textColor = Color.white },
+                margin = new RectOffset(0, 0, 10, 15)
+            };
+
+            categoryStyle = new GUIStyle()
+            {
+                fontSize = 18,
+                fontStyle = FontStyle.Bold,
+                alignment = TextAnchor.MiddleLeft,
+                normal = { textColor = Color.white },
+                margin = new RectOffset(5, 0, 5, 10)
+            };
+
+            itemButtonStyle = new GUIStyle(GUI.skin.button)
+            {
+                fontSize = 12,
+                alignment = TextAnchor.LowerCenter,
+                imagePosition = ImagePosition.ImageAbove,
+                fixedWidth = 100,
+                fixedHeight = 100,
+                margin = new RectOffset(5, 5, 5, 5),
+                padding = new RectOffset(5, 5, 5, 25)
+            };
+
+            utilityButtonStyle = new GUIStyle(GUI.skin.button)
+            {
+                fontSize = 14,
+                alignment = TextAnchor.MiddleCenter,
+                fixedHeight = 30,
+                margin = new RectOffset(5, 5, 5, 5)
+            };
+
+            infoStyle = new GUIStyle(GUI.skin.box)
+            {
+                fontSize = 12,
+                alignment = TextAnchor.UpperLeft,
+                padding = new RectOffset(6, 6, 6, 6),
+                richText = true
+            };
+        }
+
         public void OnGUI()
         {
-            if (!onGUITest) return;
-            GUILayout.BeginArea(new Rect(10, 10, 200, 700));
-            GUILayout.Label("GPhys Test Menu");
-            if (GUILayout.Button("Spawn Template PhysObj"))
+            if (!menuEnabled) return;
+
+            // Darken the background
+            GUI.Box(new Rect(0, 0, Screen.width, Screen.height), "", new GUIStyle()
             {
-                SpawnPhysicObject(PhysicPrefabs[0], GorillaTagger.Instance.bodyCollider.transform.position + new Vector3(0, 0.4f, 0), Quaternion.identity);
-            }
-            if (GUILayout.Button("Spawn Barrel PhysObj"))
+                normal = { background = MakeTexture(new Color(0, 0, 0, 0.8f)) }
+            });
+
+            // Main container
+            GUI.Box(new Rect(20, 20, Screen.width - 40, Screen.height - 40), "", new GUIStyle(GUI.skin.box));
+
+            // Header
+            GUI.Label(new Rect(20, 30, Screen.width - 40, 30), "GPhys Spawn Menu", headerStyle);
+
+            // Spawnables section
+            GUI.Box(new Rect(40, 70, Screen.width - 80, Screen.height - 180), "", new GUIStyle(GUI.skin.box));
+            GUI.Label(new Rect(50, 75, 200, 25), "Spawnables", categoryStyle);
+
+            // Scrollable area for spawnables
+            Rect viewRect = new Rect(50, 110, Screen.width - 100, Screen.height - 200);
+            Rect contentRect = new Rect(0, 0, Screen.width - 120, 400); // Height will adjust automatically
+
+            spawnablesScrollPosition = GUI.BeginScrollView(viewRect, spawnablesScrollPosition, contentRect);
+
+            DrawSpawnableButtons();
+
+            GUI.EndScrollView();
+
+            // Utilities section
+            GUI.Box(new Rect(40, Screen.height - 100, Screen.width - 80, 60), "", new GUIStyle(GUI.skin.box));
+            GUI.Label(new Rect(50, Screen.height - 95, 200, 25), "Utilities", categoryStyle);
+
+            DrawUtilityButtons();
+
+            // Display scent information
+            Vector3 scentPos = GorillaTagger.Instance.offlineVRRig.bodyTransform.position;
+            ScentManager.GetScentFromPosition(scentPos, int.MaxValue, out ScentManager.Scent scent);
+            ScentManager.GetScentFromPosition(scentPos, 15f, out ScentManager.Scent scentc);
+
+            string scentText = scent != null
+                ? $"<b>Strongest Scent:</b> {scent.ScentKind}\n<b>Strength:</b> {scent.Strength}"
+                : "No scent found";
+
+            if (scentc != null)
             {
-                SpawnPhysicObject(PhysicPrefabs[1], GorillaTagger.Instance.bodyCollider.transform.position + new Vector3(0, 0.4f, 0), Quaternion.identity);
+                scentText += $"\n<b>Closest Scent:</b> {scentc.ScentKind}\n<b>Strength:</b> {scentc.Strength}";
             }
-            if (GUILayout.Button("Spawn Phys Gun"))
+
+            GUI.Label(new Rect(Screen.width - 250, Screen.height - 100, 200, 60), scentText, infoStyle);
+        }
+
+        private void DrawSpawnableButtons()
+        {
+            Vector3 basePos = GorillaTagger.Instance.bodyCollider.transform.position + new Vector3(0, 0.4f, 0);
+
+            int buttonWidth = 100;
+            int buttonHeight = 100;
+            int buttonsPerRow = Mathf.FloorToInt((Screen.width - 120) / (buttonWidth + 10));
+
+            // Objects with spawn functions
+            DrawImageButton("Template", 0, 0, () => SpawnPhysicObject(PhysicPrefabs[0], basePos, Quaternion.identity));
+            DrawImageButton("Barrel", 1, 0, () => SpawnPhysicObject(PhysicPrefabs[1], basePos, Quaternion.identity));
+            DrawImageButton("PhysGun", 2, 0, () => SpawnPhysGun(basePos, Quaternion.identity));
+            DrawImageButton("Bomb", 3, 0, () => SpawnBomb(basePos, Quaternion.identity));
+            DrawImageButton("ToolGun", 4, 0, () => SpawnToolGun(basePos, Quaternion.identity));
+            DrawImageButton("Headcrab", 5, 0, () => SpawnHeadcrab(basePos, Quaternion.identity));
+            DrawImageButton("Houndeye", 6, 0, () => SpawnHoundeye(basePos, Quaternion.identity));
+            DrawImageButton("BullSquid", 7, 0, () => SpawnBullSquid(basePos, Quaternion.identity));
+            DrawImageButton("Airboat", 8, 0, () => SpawnAirboat(basePos, Quaternion.identity));
+            DrawImageButton("PetRock", 9, 0, () => SpawnPetRock(basePos, Quaternion.identity));
+            DrawImageButton("ScoutCar", 10, 0, () => SpawnScoutCar(basePos, Quaternion.identity));
+            DrawImageButton("Pistol", 11, 0, () => SpawnPistol(basePos, Quaternion.identity));
+            DrawImageButton("RocketLauncher", 12, 0, () => SpawnRocketLauncher(basePos, Quaternion.identity));
+            DrawImageButton("SCP173", 13, 0, () => SpawnSCP173(basePos + new Vector3(0, 0, 3), Quaternion.identity));
+            DrawImageButton("SCP096", 14, 0, () => SpawnSCP096(basePos + new Vector3(0, 0, 3), Quaternion.identity));
+            DrawImageButton("Magnet", 15, 0, () => SpawnMagnet(basePos + new Vector3(0, 8.6f, 0), Quaternion.identity));
+            DrawImageButton("StasisCannon", 16, 0, () => SpawnStasisCannon(basePos, Quaternion.identity));
+            DrawImageButton("Barnacle", 17, 0, () =>
             {
-                SpawnPhysGun(GorillaTagger.Instance.bodyCollider.transform.position + new Vector3(0, 0.4f, 0), Quaternion.identity);
-            }
-            if (GUILayout.Button("Spawn Bomb"))
-            {
-                SpawnBomb(GorillaTagger.Instance.bodyCollider.transform.position + new Vector3(0, 0.4f, 0), Quaternion.identity);
-            }
-            if (GUILayout.Button("Spawn Tool Gun"))
-            {
-                SpawnToolGun(GorillaTagger.Instance.bodyCollider.transform.position + new Vector3(0, 0.4f, 0), Quaternion.identity);
-            }
-            if (GUILayout.Button("Spawn Headcrab"))
-            {
-                SpawnHeadcrab(GorillaTagger.Instance.bodyCollider.transform.position + new Vector3(0, 0.4f, 0), Quaternion.identity);
-            }
-            if (GUILayout.Button("Spawn Houndeye"))
-            {
-                SpawnHoundeye(GorillaTagger.Instance.bodyCollider.transform.position + new Vector3(0, 0.4f, 0), Quaternion.identity);
-            }
-            if (GUILayout.Button("Spawn BullSquid"))
-            {
-                SpawnBullSquid(GorillaTagger.Instance.bodyCollider.transform.position + new Vector3(0, 0.4f, 0), Quaternion.identity);
-            }
-            if (GUILayout.Button("Spawn Airboat"))
-            {
-                SpawnAirboat(GorillaTagger.Instance.bodyCollider.transform.position + new Vector3(0, 0.4f, 0), Quaternion.identity);
-            }
-            if (GUILayout.Button("Spawn Pet Rock"))
-            {
-                SpawnPetRock(GorillaTagger.Instance.bodyCollider.transform.position + new Vector3(0, 0.4f, 0), Quaternion.identity);
-            }
-            if (GUILayout.Button("Spawn Scout Car"))
-            {
-                SpawnScoutCar(GorillaTagger.Instance.bodyCollider.transform.position + new Vector3(0, 0.4f, 0), Quaternion.identity);
-            }
-            if (GUILayout.Button("Spawn Pistol"))
-            {
-                SpawnPistol(GorillaTagger.Instance.bodyCollider.transform.position + new Vector3(0, 0.4f, 0), Quaternion.identity);
-            }
-            if (GUILayout.Button("Spawn Rocket Launcher"))
-            {
-                SpawnRocketLauncher(GorillaTagger.Instance.bodyCollider.transform.position + new Vector3(0, 0.4f, 0), Quaternion.identity);
-            }
-            if (GUILayout.Button("Spawn SCP-173"))
-            {
-                SpawnSCP173(GorillaTagger.Instance.bodyCollider.transform.position + new Vector3(0, 0.4f, 3), Quaternion.identity);
-            }
-            if (GUILayout.Button("Spawn SCP-096"))
-            {
-                SpawnSCP096(GorillaTagger.Instance.bodyCollider.transform.position + new Vector3(0, 0.4f, 3), Quaternion.identity);
-            }
-            if (GUILayout.Button("Spawn Magnet"))
-            {
-                SpawnMagnet(GorillaTagger.Instance.bodyCollider.transform.position + new Vector3(0, 9f, 0), Quaternion.identity);
-            }
-            if(GUILayout.Button("Spawn Stasis Cannon"))
-            {
-                SpawnStasisCannon(GorillaTagger.Instance.bodyCollider.transform.position + new Vector3(0, 0.4f, 0), Quaternion.identity);
-            }
-            if (GUILayout.Button("Kill Player"))
+                Vector3 origin = basePos + new Vector3(0, 0, 2);
+                Vector3 direction = Vector3.up;
+                float maxDistance = 100f;
+                int layerMask = LayerMask.GetMask("Gorilla Object", "Default", "NoMirror");
+                if (Physics.Raycast(origin, direction, out RaycastHit hit, maxDistance, layerMask))
+                {
+                    SpawnBarnacle(hit.point, Quaternion.identity);
+                }
+                else
+                {
+                    Debug.LogWarning("No valid surface found above player to spawn Barnacle.");
+                }
+            });
+        }
+
+        private void DrawUtilityButtons()
+        {
+            int buttonWidth = 150;
+            int buttonCount = 7;
+            int totalWidth = buttonWidth * buttonCount + 10 * (buttonCount - 1);
+            int startX = (Screen.width - totalWidth) / 2;
+            int y = Screen.height - 80;
+
+            if (GUI.Button(new Rect(startX, y, buttonWidth, 30), "Kill Player", utilityButtonStyle))
             {
                 if (GTHealth.Instance != null)
                 {
-                    try
-                    {
-                        GTHealth.Instance.Damage(1000f);
-                    }
-                    catch (Exception e)
-                    {
-                        Debug.LogError($"Failed to kill player: {e.Message}");
-                    }
+                    try { GTHealth.Instance.Damage(1000f); }
+                    catch (Exception e) { Debug.LogError($"Failed to kill player: {e.Message}"); }
                 }
                 else
                 {
                     Debug.LogWarning("Cannot kill player: GTHealth.Instance is null");
                 }
             }
-            if (GUILayout.Button("Test Campaign"))
+
+            if (GUI.Button(new Rect(startX + buttonWidth + 10, y, buttonWidth, 30), "Test Campaign", utilityButtonStyle))
             {
                 CampaignManager.EnterCampaignMode();
             }
-            if (GUILayout.Button("Exit Campaign")) 
+
+            if (GUI.Button(new Rect(startX + (buttonWidth + 10) * 2, y, buttonWidth, 30), "Exit Campaign", utilityButtonStyle))
             {
                 CampaignManager.ExitCampaignMode();
             }
-            if (GUILayout.Button("Cleanup"))
+
+            if (GUI.Button(new Rect(startX + (buttonWidth + 10) * 3, y, buttonWidth, 30), "Spawn Gibs", utilityButtonStyle))
+            {
+                GibSystem.SpawnGib("GorillaGib", GorillaTagger.Instance.offlineVRRig.bodyTransform.position, Quaternion.identity);
+            }
+
+            if (GUI.Button(new Rect(startX + (buttonWidth + 10) * 4, y, buttonWidth, 30), "Explosion Gibs", utilityButtonStyle))
+            {
+                GibSystem.SpawnGibExplosion("GorillaGib", GorillaTagger.Instance.offlineVRRig.bodyTransform.position, 5, 15, 10);
+            }
+
+            if (GUI.Button(new Rect(startX + (buttonWidth + 10) * 5, y, buttonWidth, 30), "Play Horror Sound", utilityButtonStyle))
+            {
+                HorrorSoundManager.PlayHorror(UnityEngine.Random.Range(0, horrorSFX.Length));
+            }
+
+            if (GUI.Button(new Rect(startX + (buttonWidth + 10) * 6, y, buttonWidth, 30), "Cleanup", utilityButtonStyle))
             {
                 Cleanup();
             }
-            GUILayout.EndArea();
+        }
+
+        private void DrawImageButton(string name, int index, int row, Action action)
+        {
+            int buttonWidth = 100;
+            int buttonHeight = 100;
+            int margin = 10;
+            int buttonsPerRow = Mathf.FloorToInt((Screen.width - 120) / (buttonWidth + margin));
+
+            int column = index % buttonsPerRow;
+            row = index / buttonsPerRow;
+
+            int x = column * (buttonWidth + margin);
+            int y = row * (buttonHeight + margin);
+
+            Texture2D icon = null;
+            if (iconDictionary.TryGetValue(name, out icon) && icon == null)
+            {
+                // If we don't have an icon, use default
+                icon = MakeTexture(Color.gray);
+            }
+
+            GUIContent content = new GUIContent(name, icon);
+
+            if (GUI.Button(new Rect(x, y, buttonWidth, buttonHeight), content, itemButtonStyle))
+            {
+                action();
+            }
+        }
+        private Texture2D MakeTexture(Color color)
+        {
+            Texture2D texture = new Texture2D(1, 1);
+            texture.SetPixel(0, 0, color);
+            texture.Apply();
+            return texture;
+        }
+
+        #endregion
+
+        #region Helpers
+        public static Vector2 GetJoystickAxis(bool left)
+        {
+            if (playerOnSteam)
+            {
+                return left ? SteamVR_Actions.gorillaTag_LeftJoystick2DAxis.GetAxis(left ? SteamVR_Input_Sources.LeftHand : SteamVR_Input_Sources.RightHand) : SteamVR_Actions.gorillaTag_RightJoystick2DAxis.GetAxis(left ? SteamVR_Input_Sources.LeftHand : SteamVR_Input_Sources.RightHand);
+            }
+            Vector2 Joystick = default;
+            if(left)
+                ControllerInputPoller.instance.leftControllerDevice.TryGetFeatureValue(UnityEngine.XR.CommonUsages.primary2DAxis, out Joystick);
+            else
+                ControllerInputPoller.instance.rightControllerDevice.TryGetFeatureValue(UnityEngine.XR.CommonUsages.primary2DAxis, out Joystick);
+            return Joystick;
         }
         #endregion
 

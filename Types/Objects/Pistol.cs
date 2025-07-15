@@ -171,6 +171,10 @@ namespace GPhys.Types.Objects
             shootEffect?.Play();
             PlayRandomSound(shootSounds);
 
+            // create scents for both the gunshot in general and the specific shoot point
+            ScentManager.CreateScent(ScentManager.ScentType.Position, ScentManager.Scents.Gunfire, shootPoint.position, 2.5f, 0.9f, true, shootPoint);
+            ScentManager.CreateScent(ScentManager.ScentType.Position, ScentManager.Scents.Gunfire, shootPoint.position, 0.5f, 120f, true);
+
             Transform handTransform = leftHand ? GorillaTagger.Instance.leftHandTransform : GorillaTagger.Instance.rightHandTransform;
             DoRecoil(handTransform);
 
@@ -204,6 +208,14 @@ namespace GPhys.Types.Objects
             {
                 explosive.Explode();
                 Debug.Log("Hit Explosive Object");
+                return;
+            }
+
+            if(hitObject.TryGetComponent<Barnacle>(out var barnacle))
+            {
+                barnacle.TakeDamage(damage);
+                Debug.Log($"Hit Barnacle for {damage} damage");
+                CreateBulletHole(hit, true);
                 return;
             }
 

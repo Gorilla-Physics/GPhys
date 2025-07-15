@@ -40,8 +40,6 @@ public static class LoadingScreen
         coroutineHost = GorillaTagger.Instance;
 
         GTPlayer.Instance.disableMovement = true;
-        locoEnabledLayersOld = GTPlayer.Instance.locomotionEnabledLayers;
-        GTPlayer.Instance.locomotionEnabledLayers = 0;
     }
 
     private static AssetBundle LoadOrGetCachedAssetBundle(string path, Assembly assembly)
@@ -151,7 +149,6 @@ public static class LoadingScreen
         loadingText = null;
 
         GTPlayer.Instance.disableMovement = false; // Re-enable player movement after loading
-        GTPlayer.Instance.locomotionEnabledLayers = locoEnabledLayersOld; // Restore locomotion layers
 
         Console.WriteLine("[LoadingScreen] Loading screen stopped and destroyed.");
     }

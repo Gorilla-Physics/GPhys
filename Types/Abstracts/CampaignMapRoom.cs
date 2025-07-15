@@ -1,4 +1,5 @@
 ﻿
+using BuildSafe;
 using GPhys.Types.Campaign;
 using GPhys.Types.Patches;
 using System;
@@ -6,7 +7,9 @@ using System.Collections.Generic;
 using System.Text;
 using System.Threading.Tasks;
 using UnityEngine;
+using UnityEngine.Experimental.GlobalIllumination;
 using UnityEngine.SceneManagement;
+using RenderSettings = UnityEngine.RenderSettings;
 
 namespace GPhys.Types.Abstracts
 {
@@ -110,6 +113,11 @@ namespace GPhys.Types.Abstracts
                             }
 
                             SceneManager.SetActiveScene(_loadedScene.Value);
+
+                            RenderSettings.skybox = FindSceneSkyboxMaterial(_loadedScene.Value);
+                            LightProbes.Tetrahedralize();
+                            DynamicGI.UpdateEnvironment();
+
                             ProcessSceneObjects(_loadedScene.Value);
                             return;
                         }
@@ -139,6 +147,22 @@ namespace GPhys.Types.Abstracts
             Debug.Log($"Loaded Scene: {_loadedScene.Value.name}, Root Count: {_loadedScene.Value.GetRootGameObjects().Length}");
 
             OnRoomLoad();
+        }
+
+        /// <summary>
+        /// Attempts to find a Skybox material in the given scene's root objects.
+        /// </summary>
+        /// <param name="scene">The scene to search.</param>
+        /// <returns>The found Skybox material, or the current RenderSettings.skybox if not found.</returns>
+        private Material FindSceneSkyboxMaterial(Scene scene)
+        {
+            foreach (var go in scene.GetRootGameObjects())
+            {
+                var skybox = go.GetComponent<Skybox>();
+                if (skybox != null && skybox.material != null)
+                    return skybox.material;
+            }
+            return RenderSettings.skybox;
         }
 
         void ProcessSceneObjects(Scene scene)

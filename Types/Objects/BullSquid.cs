@@ -175,7 +175,92 @@ namespace GPhys.Types.Objects
                 case Collider c when c.gameObject.TryGetComponent<BullSquid>(out _):
                     return 450;
                 default:
-                    return 10;
+                    return target != null ? getPositionScore(target.transform.position) : 0;
+            }
+        }
+
+        int getPositionScore(Vector3 position)
+        {
+            ScentManager.Scent scent = default;
+            try
+            {
+                ScentManager.GetScentFromPosition(position, 10f, out scent);
+            }
+            catch (Exception e)
+            {
+                Debug.LogError($"BullSquid: Error getting scent from position: {e.Message}");
+                return 0;
+            }
+
+            if (scent == null)
+            {
+                Debug.LogWarning("BullSquid: Scent is null.");
+                return 0;
+            }
+
+            float strength = scent.Strength;
+            ScentManager.Scents scentType = scent.ScentKind;
+
+            switch (scentType)
+            {
+                case ScentManager.Scents.Meat:
+                    return (int)(900 * strength);
+                case ScentManager.Scents.Garbage:
+                    return (int)(50 * strength);
+                case ScentManager.Scents.HumanBlood:
+                    return (int)(200 * strength);
+                case ScentManager.Scents.AlienBlood:
+                    return (int)(300 * strength);
+                case ScentManager.Scents.Sweat:
+                    return (int)(150 * strength);
+                case ScentManager.Scents.DeadBody:
+                    return (int)(400 * strength);
+                case ScentManager.Scents.Fear:
+                    return (int)(350 * strength);
+                case ScentManager.Scents.SmellFood:
+                    return (int)(80 * strength);
+                case ScentManager.Scents.SmellCover:
+                    return (int)(60 * strength);
+                case ScentManager.Scents.SmellEnemy:
+                    return (int)(500 * strength);
+                case ScentManager.Scents.SmellDanger:
+                    return (int)(450 * strength);
+                case ScentManager.Scents.SmellSnark:
+                    return (int)(300 * strength);
+                case ScentManager.Scents.SmellCombine:
+                    return (int)(400 * strength);
+                case ScentManager.Scents.Baby:
+                    return (int)(200 * strength);
+                case ScentManager.Scents.Toxic:
+                    return (int)(20 * strength);
+                case ScentManager.Scents.Acid:
+                    return (int)(30 * strength);
+                case ScentManager.Scents.BloodHuman:
+                    return (int)(250 * strength);
+                case ScentManager.Scents.BloodAlien:
+                    return (int)(350 * strength);
+                case ScentManager.Scents.Thumper:
+                    return (int)(100 * strength);
+                case ScentManager.Scents.DogPheromone:
+                    return (int)(150 * strength);
+                case ScentManager.Scents.Rollermine:
+                    return (int)(80 * strength);
+                case ScentManager.Scents.Antlion:
+                    return (int)(90 * strength);
+                case ScentManager.Scents.Zombie:
+                    return (int)(400 * strength);
+                case ScentManager.Scents.Headcrab:
+                    return (int)(300 * strength);
+                case ScentManager.Scents.Barnacle:
+                    return (int)(200 * strength);
+                case ScentManager.Scents.Xen:
+                    return (int)(100 * strength);
+                case ScentManager.Scents.Gunfire:
+                    return (int)(150 * strength);
+                case ScentManager.Scents.Explosion:
+                    return (int)(120 * strength);
+                default:
+                    return 0;
             }
         }
 

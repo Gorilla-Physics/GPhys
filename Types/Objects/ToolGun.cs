@@ -120,9 +120,7 @@ namespace GPhys.Types.Objects
         {
             thumbstickTimer -= Time.deltaTime;
             float thumbstickY = !Keyboard.current.jKey.wasPressedThisFrame
-                ? inLeftHand
-                    ? SteamVR_Actions.gorillaTag_LeftJoystick2DAxis.GetAxis(inLeftHand ? SteamVR_Input_Sources.LeftHand : SteamVR_Input_Sources.RightHand).x
-                    : SteamVR_Actions.gorillaTag_RightJoystick2DAxis.GetAxis(inLeftHand ? SteamVR_Input_Sources.LeftHand : SteamVR_Input_Sources.RightHand).x
+                ? Plugin.GetJoystickAxis(inLeftHand).x
                 : 1f;
 
             if (thumbstickY != 0 && thumbstickTimer <= 0f)
@@ -327,6 +325,20 @@ namespace GPhys.Types.Objects
                             break;
                         case var _ when Plugin.Instance.RocketLauncherPrefab == prefab:
                             Plugin.Instance.SpawnRocketLauncher(point, Quaternion.identity);
+                            break;
+                        case var _ when Plugin.Instance.BarnaclePrefab == prefab:
+                            Vector3 origin = hit.point;
+                            Vector3 direction = Vector3.up;
+                            float maxDistance = 100f;
+                            int layerMask = LayerMask.GetMask("Gorilla Object", "Default", "NoMirror");
+                            if (Physics.Raycast(origin, direction, out RaycastHit hit2, maxDistance, layerMask))
+                            {
+                                Plugin.Instance.SpawnBarnacle(hit2.point, Quaternion.identity);
+                            }
+                            else
+                            {
+                                Debug.LogWarning("No valid surface found above player to spawn Barnacle.");
+                            }
                             break;
                         default:
                             Debug.LogError($"Prefab {prefab.name} is not registered in either PhysicPrefabs or NonPhysicPrefabs.");
