@@ -1966,7 +1966,6 @@ namespace GPhys
             Vector3 basePos = GorillaTagger.Instance.bodyCollider.transform.position + new Vector3(0, 0.4f, 0);
 
             int buttonWidth = 100;
-            int buttonHeight = 100;
             int buttonsPerRow = Mathf.FloorToInt((Screen.width - 120) / (buttonWidth + 10));
 
             int currentIndex = 0;
