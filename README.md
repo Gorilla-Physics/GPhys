@@ -1,1 +1,1 @@
-# ![GPhys](https://raw.githubusercontent.com/Gorilla-Physics/GPhys/master/Media/GPhysBanner.png)
+# ![GPhys](https://raw.githubusercontent.com/Gorilla-Physics/GPhys/refs/heads/master/Media/GPhysBanner.png?raw=true)
