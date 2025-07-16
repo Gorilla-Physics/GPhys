@@ -1,2 +1,1 @@
-# New dev?
-Check out <a href="https://github.com/Gorilla-Physics/GPhys/blob/master/DevInfo/creatingAChapter.md">this</a>
+# ![GPhys](https://raw.githubusercontent.com/Gorilla-Physics/RaySharp/master/Media/GPhysBanner.png)
