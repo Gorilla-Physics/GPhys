@@ -1,4 +1,5 @@
 ﻿using ExitGames.Client.Photon.StructWrapping;
+using GPhys.Types.Abstracts;
 using GPhys.Types.Util;
 using System;
 using System.Collections.Generic;
@@ -187,6 +188,14 @@ namespace GPhys.Types.Objects
         private void ProcessHit(RaycastHit hit)
         {
             GameObject hitObject = hit.collider.gameObject;
+
+            if(hitObject.TryGetComponent<GNPC>(out var npc))
+            {
+                npc.TakeDamage(damage);
+                Debug.Log($"Hit NPC {npc.name} for {damage} damage");
+                CreateBulletHole(hit, true);
+                return;
+            }
 
             if (hitObject.TryGetComponent<HeadcrabAI>(out var headcrab))
             {

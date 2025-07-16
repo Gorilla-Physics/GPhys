@@ -1,5 +1,6 @@
 ﻿using BoingKit;
 using GorillaLocomotion;
+using GPhys.Types.Abstracts;
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -641,6 +642,23 @@ namespace GPhys.Types.Objects
                 }
             }
 
+            var gnpcs = GameObject.FindObjectsOfType<GNPC>();
+            for (int i = 0, len = gnpcs.Length; i < len; ++i)
+            {
+                var npc = gnpcs[i];
+                if (npc == null || !npc.enabled) continue;
+                var go = npc.gameObject;
+                if (go == null || !go.activeInHierarchy) continue;
+                var npcRb = npc.GetComponent<Rigidbody>();
+                if (npcRb == null || npcRb.isKinematic) continue;
+                float distSqr = (myPos - npc.transform.position).sqrMagnitude;
+                if (distSqr <= closestDistanceSqr)
+                {
+                    closestTarget = npc.transform;
+                    closestDistanceSqr = distSqr;
+                }
+            }
+
             var allRigidbodies = GameObject.FindObjectsOfType<Rigidbody>();
             for (int i = 0, len = allRigidbodies.Length; i < len; ++i)
             {
@@ -1005,7 +1023,10 @@ namespace GPhys.Types.Objects
                     {
                         lastGibSpawnTime = Time.time;
 
-                        GibSystem.SpawnGib("GorillaGib", mouthTransform.position, mouthTransform.rotation);
+                        if (!noGibsOnEat) // gorilla tag VORE update adds VORE 
+                        {
+                            GibSystem.SpawnGib("GorillaGib", mouthTransform.position, mouthTransform.rotation);
+                        }
                         Log("Gib spawned.");
                     }
                 }

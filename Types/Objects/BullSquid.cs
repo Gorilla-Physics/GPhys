@@ -3,10 +3,11 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Text;
 using UnityEngine;
+using GPhys.Types.Abstracts;
 
 namespace GPhys.Types.Objects
 {
-    public class BullSquid : MonoBehaviour
+    public class BullSquid : GNPC
     {
         public const string AnimIdle = "bullsquid_reference_skeleton_idle";
         public const string AnimWalk = "bullsquid_reference_skeleton_walk";
@@ -59,8 +60,11 @@ namespace GPhys.Types.Objects
         private Vector3 lastKnownTargetPosition;
 
         private float yVelocity = 0f;
+        private Vector3 _randomPatrolTarget = Vector3.zero;
+        private float _lastScentCheckTime = -10f;
+        private ScentManager.Scent _lastCheckedScent = null;
 
-        void Start()
+        protected override void Start()
         {
             rb = GetComponent<Rigidbody>();
             if (rb == null)
@@ -72,40 +76,63 @@ namespace GPhys.Types.Objects
             if (audioSource == null)
                 audioSource = gameObject.AddComponent<AudioSource>();
 
-            StartCoroutine(AIUpdate());
-            StartCoroutine(IdleAnimationRoutine());
+            base.Start();
+
+            StartNamedCoroutine("IdleAnimationRoutine", IdleAnimationRoutine());
         }
 
-        IEnumerator AIUpdate()
+        protected override void Think()
         {
-            while (true)
+            if (isDead) return;
+
+            UpdateTargetDetection();
+
+            switch (currentState)
             {
-                UpdateTargetDetection();
-
-                switch (currentState)
-                {
-                    case AIState.Idle:
-                        HandleIdle();
-                        break;
-                    case AIState.Patrol:
-                        HandlePatrol();
-                        break;
-                    case AIState.Chase:
-                        HandleChase();
-                        break;
-                    case AIState.MeleeAttack:
-                        HandleMeleeAttack();
-                        break;
-                    case AIState.RangedAttack:
-                        HandleRangedAttack();
-                        break;
-                    case AIState.Searching:
-                        HandleSearching();
-                        break;
-                }
-
-                yield return new WaitForSeconds(0.1f);
+                case AIState.Idle:
+                    HandleIdle();
+                    break;
+                case AIState.Patrol:
+                    HandlePatrol();
+                    break;
+                case AIState.Chase:
+                    HandleChase();
+                    break;
+                case AIState.MeleeAttack:
+                    HandleMeleeAttack();
+                    break;
+                case AIState.RangedAttack:
+                    HandleRangedAttack();
+                    break;
+                case AIState.Searching:
+                    HandleSearching();
+                    break;
             }
+        }
+
+        protected override void OnDie()
+        {
+            currentState = AIState.Idle;
+            StopNamedCoroutine("IdleAnimationRoutine");
+
+            if (rb != null)
+                rb.velocity = Vector3.zero;
+        }
+
+        protected override void HandleStateChange()
+        {
+        }
+
+        public override string GetCurrentState()
+        {
+            return currentState.ToString();
+        }
+
+        public override void TakeDamage(float damage)
+        {
+            isAggressive = true;
+            PlaySound(roarSounds);
+            base.TakeDamage(damage);
         }
 
         void UpdateTargetDetection()
@@ -205,9 +232,6 @@ namespace GPhys.Types.Objects
                     return target != null ? getPositionScore(target.transform.position) : 0;
             }
         }
-
-        private float _lastScentCheckTime = -10f;
-        private ScentManager.Scent _lastCheckedScent = null;
 
         int getPositionScore(Vector3 position)
         {
@@ -312,11 +336,9 @@ namespace GPhys.Types.Objects
                 float patrolRadius = 8f;
                 Vector2 randomCircle = UnityEngine.Random.insideUnitCircle * patrolRadius;
                 _randomPatrolTarget = transform.position + new Vector3(randomCircle.x, 0, randomCircle.y);
-                StartCoroutine(WaitAtPatrolPoint());
+                ScheduleTask(() => WaitAtPatrolPointTask());
             }
         }
-
-        private Vector3 _randomPatrolTarget = Vector3.zero;
 
         void HandleChase()
         {
@@ -360,7 +382,7 @@ namespace GPhys.Types.Objects
 
             if (!isAttacking)
             {
-                StartCoroutine(PerformMeleeAttack());
+                StartNamedCoroutine("MeleeAttack", PerformMeleeAttack());
             }
 
             float distanceToTarget = Vector3.Distance(transform.position, currentTarget.position);
@@ -384,7 +406,7 @@ namespace GPhys.Types.Objects
 
             if (!isAttacking)
             {
-                StartCoroutine(PerformRangedAttack());
+                StartNamedCoroutine("RangedAttack", PerformRangedAttack());
             }
 
             float distanceToTarget = Vector3.Distance(transform.position, currentTarget.position);
@@ -442,12 +464,13 @@ namespace GPhys.Types.Objects
             }
         }
 
-        IEnumerator WaitAtPatrolPoint()
+        void WaitAtPatrolPointTask()
         {
             currentState = AIState.Idle;
-            yield return new WaitForSeconds(patrolWaitTime);
-            if (currentTarget == null)
-                currentState = AIState.Patrol;
+            ScheduleTask(() => {
+                if (currentTarget == null)
+                    currentState = AIState.Patrol;
+            }, patrolWaitTime);
         }
 
         IEnumerator PerformMeleeAttack()
@@ -463,7 +486,7 @@ namespace GPhys.Types.Objects
             if (currentTarget != null && Vector3.Distance(transform.position, currentTarget.position) <= meleeRange)
             {
                 Debug.Log($"{gameObject.name} bites {currentTarget.name} for {meleeDamage} damage!");
-                if(currentTarget.TryGetComponent(out HeadcrabAI headcrab))
+                if (currentTarget.TryGetComponent(out HeadcrabAI headcrab))
                 {
                     headcrab.TakeDamage(meleeDamage);
                 }
@@ -475,7 +498,7 @@ namespace GPhys.Types.Objects
                 {
                     bullSquid.TakeDamage(meleeDamage);
                 }
-                else if(currentTarget == GorillaTagger.Instance.headCollider || currentTarget == GorillaTagger.Instance.bodyCollider || currentTarget == Camera.main.gameObject.GetComponent<Collider>())
+                else if (currentTarget == GorillaTagger.Instance.headCollider || currentTarget == GorillaTagger.Instance.bodyCollider || currentTarget == Camera.main.gameObject.GetComponent<Collider>())
                 {
                     GTHealth.Instance.Damage(meleeDamage);
                 }
@@ -529,11 +552,11 @@ namespace GPhys.Types.Objects
 
         IEnumerator IdleAnimationRoutine()
         {
-            while (true)
+            while (!isDead)
             {
                 yield return new WaitForSeconds(idleAnimationInterval + UnityEngine.Random.Range(-1f, 2f));
 
-                if (currentState == AIState.Idle && !isAttacking)
+                if (currentState == AIState.Idle && !isAttacking && !isDead)
                 {
                     string[] idleAnims = { AnimIdleLook, AnimIdleGrowl, AnimIdleScratch };
                     animator?.Play(idleAnims[UnityEngine.Random.Range(0, idleAnims.Length)]);
@@ -550,12 +573,6 @@ namespace GPhys.Types.Objects
                 if (clip != null)
                     audioSource.PlayOneShot(clip);
             }
-        }
-
-        public void TakeDamage(float damage)
-        {
-            isAggressive = true;
-            PlaySound(roarSounds);
         }
     }
 }

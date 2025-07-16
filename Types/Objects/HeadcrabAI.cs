@@ -2,6 +2,7 @@
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
+using GPhys.Types.Abstracts;
 
 namespace GPhys.Types.Objects
 {
@@ -12,7 +13,7 @@ namespace GPhys.Types.Objects
         Poison
     }
 
-    public class HeadcrabAI : MonoBehaviour
+    public class HeadcrabAI : GNPC
     {
         public Transform player;
 
@@ -38,20 +39,12 @@ namespace GPhys.Types.Objects
         public float attackRange = 1.2f;
         public float attackCooldown = 1.5f;
 
-        public LayerMask groundLayer = LayerMask.GetMask("Gorilla Object", "Default", "NoMirror");
-        public float groundCheckDistance = 0.1f;
-        public Transform groundCheckPoint;
-
         public AudioSource audioSource;
 
         public Animator animator;
         public Rigidbody rb;
         public Collider bodyCollider;
 
-        public float maxHealth = 25f;
-
-        private float currentHealth;
-        private bool isGrounded;
         private bool canJump = true;
         private bool canAttack = true;
         private Vector3 lastKnownPlayerPosition;
@@ -70,28 +63,54 @@ namespace GPhys.Types.Objects
         private Coroutine preparingCoroutine;
         private Coroutine attackingCoroutine;
 
-        private void Start()
+        protected override void InitializeGNPC()
         {
-            currentHealth = maxHealth;
+            maxHealth = 25f;
+            base.InitializeGNPC();
+
             rb = GetComponent<Rigidbody>();
             audioSource = gameObject.GetComponent<AudioSource>();
-            if (groundCheckPoint == null)
-                groundCheckPoint = transform;
             lastStateChangeTime = Time.time;
             lastChaseDecisionTime = Time.time;
         }
 
-        private void Update()
+        protected override void Update()
         {
-            if (player == null) return;
-            if (currentState == State.Dead) return;
+            base.Update();
 
-            CheckGrounded();
+            if (player == null) return;
+            if (isDead) return;
+
             float distanceToPlayer = GetDistanceToPlayer();
 
             UpdateState(distanceToPlayer);
             HandleState(distanceToPlayer);
             PlayRandomSounds();
+        }
+
+        protected override void Think()
+        {
+        }
+
+        protected override void OnDie()
+        {
+            currentState = State.Dead;
+            SetAnimation("headcrab_reference_skeleton_ragdoll");
+            PlaySound(Plugin.Instance.HeadcrabdeathSounds);
+
+            if (bodyCollider != null) bodyCollider.enabled = false;
+            if (rb != null) rb.isKinematic = true;
+
+            Destroy(gameObject, 3f);
+        }
+
+        protected override void HandleStateChange()
+        {
+        }
+
+        public override string GetCurrentState()
+        {
+            return currentState.ToString();
         }
 
         public void ApplyHeadcrab()
@@ -116,11 +135,9 @@ namespace GPhys.Types.Objects
                     break;
                 case HeadcrabType.Normal:
                 default:
-                    // Use default inspector values
                     break;
             }
         }
-
 
         private void UpdateState(float distanceToPlayer)
         {
@@ -322,8 +339,9 @@ namespace GPhys.Types.Objects
             PlaySound(Plugin.Instance.HeadcrabattackSounds);
             StartCoroutine(JumpCooldownCoroutine());
 
-            jumpStartTime = Time.time;        
+            jumpStartTime = Time.time;
         }
+
         private Vector3 CalculateJumpTrajectory(Vector3 targetPosition)
         {
             Vector3 direction = targetPosition - transform.position;
@@ -391,11 +409,6 @@ namespace GPhys.Types.Objects
             return player != null ? Vector3.Distance(transform.position, player.position) : float.MaxValue;
         }
 
-        private void CheckGrounded()
-        {
-            isGrounded = Physics.Raycast(groundCheckPoint.position, Vector3.down, groundCheckDistance, groundLayer);
-        }
-
         private void SetAnimation(string animationName)
         {
             if (animator != null)
@@ -421,28 +434,8 @@ namespace GPhys.Types.Objects
             }
         }
 
-        public void TakeDamage(float damage)
+        protected override void OnTakeDamage(float damage)
         {
-            if (currentState == State.Dead) return;
-
-            currentHealth -= damage;
-
-            if (currentHealth <= 0)
-            {
-                Die();
-            }
-        }
-
-        private void Die()
-        {
-            currentState = State.Dead;
-            SetAnimation("headcrab_reference_skeleton_ragdoll");
-            PlaySound(Plugin.Instance.HeadcrabdeathSounds);
-
-            if (bodyCollider != null) bodyCollider.enabled = false;
-            if (rb != null) rb.isKinematic = true;
-
-            Destroy(gameObject, 3f);
         }
     }
 }

@@ -1,4 +1,5 @@
 ﻿using GorillaLocomotion;
+using GPhys.Types.Abstracts;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -42,6 +43,9 @@ namespace GPhys.Types.Objects
                 Rigidbody otherRb = hit.attachedRigidbody;
                 if (otherRb != null)
                     otherRb.AddExplosionForce(explosionForce, pos, explosionRadius);
+
+                if(hit.TryGetComponent(out GNPC npc))
+                    npc.TakeDamage(1000f);
 
                 if (hit.TryGetComponent(out HeadcrabAI hc))
                     hc.TakeDamage(1000f);

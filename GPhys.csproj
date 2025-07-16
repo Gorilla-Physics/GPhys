@@ -308,4 +308,12 @@
     <Folder Include="Types\Campaign\Maps\Rooms\" />
     <Folder Include="Types\Objects\Nextbots\" />
   </ItemGroup>
+
+<ItemGroup>
+  <Content Include="DevInfo\**\*" CopyToOutputDirectory="Never" />
+</ItemGroup>
+
+<ItemGroup>
+  <Compile Remove="DevInfo\Templates\MyCustomPlugin.cs" />
+</ItemGroup>
 </Project>

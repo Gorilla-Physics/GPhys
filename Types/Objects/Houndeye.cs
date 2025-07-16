@@ -4,10 +4,11 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Text;
 using UnityEngine;
+using GPhys.Types.Abstracts;
 
 namespace GPhys.Types.Objects
 {
-    public class Houndeye : MonoBehaviour
+    public class Houndeye : GNPC
     {
         public Transform player;
 
@@ -27,10 +28,6 @@ namespace GPhys.Types.Objects
         public float packCoordinationRange = 12f;
         public float packAttackDelay = 0.5f;
 
-        public LayerMask groundLayer = LayerMask.GetMask("Gorilla Object", "Default", "NoMirror");
-        public float groundCheckDistance = 0.1f;
-        public Transform groundCheckPoint;
-
         public AudioSource audioSource;
         public ParticleSystem sonicChargeEffect;
         public Light sonicChargeLight;
@@ -39,10 +36,6 @@ namespace GPhys.Types.Objects
         public Rigidbody rb;
         public Collider bodyCollider;
 
-        public float maxHealth = 35f;
-
-        private float currentHealth;
-        private bool isGrounded;
         private bool canAttack = true;
         private Vector3 lastKnownPlayerPosition;
         private float lastSoundTime;
@@ -63,21 +56,16 @@ namespace GPhys.Types.Objects
         private State currentState = State.Idle;
         private State previousState;
 
-        private Coroutine chargingCoroutine;
-        private Coroutine attackingCoroutine;
         private Vector3 patrolDirection;
         private float patrolDirectionChangeTime;
 
-        private void Start()
+        protected override void Start()
         {
-            currentHealth = maxHealth;
+            maxHealth = 35f;
+            base.Start();
+
             rb = GetComponent<Rigidbody>();
             audioSource = GetComponent<AudioSource>();
-
-            if (groundCheckPoint == null)
-            {
-                groundCheckPoint = transform;
-            }
 
             lastStateChangeTime = Time.time;
             patrolDirection = transform.forward;
@@ -98,17 +86,17 @@ namespace GPhys.Types.Objects
             }
         }
 
-        private void OnDestroy()
+        protected override void OnDestroy()
         {
-            CleanupState();
             allHoundeyes.Remove(this);
+            base.OnDestroy();
         }
 
-        private void Update()
+        protected override void Update()
         {
-            if (player == null || currentState == State.Dead) return;
+            if (player == null || isDead) return;
 
-            CheckGrounded();
+            base.Update();
 
             if (Time.time - lastExpensiveUpdate >= expensiveUpdateInterval)
             {
@@ -117,10 +105,48 @@ namespace GPhys.Types.Objects
             }
 
             float distanceToPlayer = GetDistanceToPlayer();
-
             UpdateState(distanceToPlayer);
             HandleState(distanceToPlayer);
             PlayRandomSounds();
+        }
+
+        protected override void Think()
+        {
+            if (isDead) return;
+
+        }
+
+        protected override void HandleStateChange()
+        {
+        }
+
+        public override string GetCurrentState()
+        {
+            return currentState.ToString();
+        }
+
+        protected override void OnTakeDamage(float damage)
+        {
+        }
+
+        protected override void OnDie()
+        {
+            ChangeState(State.Dead);
+            SetAnimation("houndeye_death");
+            PlaySound(Plugin.Instance.HoundeyedeathSounds);
+
+            if (bodyCollider != null)
+            {
+                bodyCollider.enabled = false;
+            }
+
+            if (rb != null)
+            {
+                rb.isKinematic = true;
+                rb.velocity = Vector3.zero;
+            }
+
+            Destroy(gameObject, 3f);
         }
 
         private void UpdatePackBehavior()
@@ -128,15 +154,12 @@ namespace GPhys.Types.Objects
             if (Time.time - lastPackUpdate < packUpdateInterval) return;
             lastPackUpdate = Time.time;
 
-            int previousPackSize = nearbyPack.Count;
-            bool wasPackLeader = isPackLeader;
-
-            allHoundeyes.RemoveAll(h => h == null || h.currentState == State.Dead);
+            allHoundeyes.RemoveAll(h => h == null || h.isDead);
             nearbyPack.Clear();
 
             foreach (var houndeye in allHoundeyes)
             {
-                if (houndeye != this && houndeye != null && houndeye.currentState != State.Dead)
+                if (houndeye != this && houndeye != null && !houndeye.isDead)
                 {
                     float distance = Vector3.Distance(transform.position, houndeye.transform.position);
                     if (distance <= packCoordinationRange)
@@ -186,7 +209,6 @@ namespace GPhys.Types.Objects
         private void UpdateState(float distanceToPlayer)
         {
             State newState = currentState;
-
             bool isAlone = allHoundeyes.Count == 1;
 
             switch (currentState)
@@ -298,7 +320,19 @@ namespace GPhys.Types.Objects
 
         private void ChangeState(State newState)
         {
-            CleanupState();
+            StopNamedCoroutine("ChargeAttack");
+            StopNamedCoroutine("SonicAttack");
+
+            if (sonicChargeEffect != null && sonicChargeEffect.isPlaying)
+            {
+                sonicChargeEffect.Stop();
+            }
+
+            if (sonicChargeLight != null)
+            {
+                sonicChargeLight.enabled = false;
+            }
+
             previousState = currentState;
             currentState = newState;
             lastStateChangeTime = Time.time;
@@ -310,42 +344,11 @@ namespace GPhys.Types.Objects
                     patrolDirectionChangeTime = Time.time + UnityEngine.Random.Range(3f, 8f);
                     break;
                 case State.Charging:
-                    if (chargingCoroutine == null)
-                    {
-                        chargingCoroutine = StartCoroutine(ChargeAttack());
-                    }
+                    StartNamedCoroutine("ChargeAttack", ChargeAttack());
                     break;
                 case State.SonicAttack:
-                    if (attackingCoroutine == null)
-                    {
-                        attackingCoroutine = StartCoroutine(PerformSonicAttack());
-                    }
+                    StartNamedCoroutine("SonicAttack", PerformSonicAttack());
                     break;
-            }
-        }
-
-        private void CleanupState()
-        {
-            if (chargingCoroutine != null)
-            {
-                StopCoroutine(chargingCoroutine);
-                chargingCoroutine = null;
-            }
-
-            if (attackingCoroutine != null)
-            {
-                StopCoroutine(attackingCoroutine);
-                attackingCoroutine = null;
-            }
-
-            if (sonicChargeEffect != null && sonicChargeEffect.isPlaying)
-            {
-                sonicChargeEffect.Stop();
-            }
-
-            if (sonicChargeLight != null)
-            {
-                sonicChargeLight.enabled = false;
             }
         }
 
@@ -362,7 +365,7 @@ namespace GPhys.Types.Objects
 
             if (isPackLeader)
             {
-                nearbyPack.RemoveAll(h => h == null || h.currentState == State.Dead);
+                nearbyPack.RemoveAll(h => h == null || h.isDead);
 
                 foreach (var houndeye in nearbyPack)
                 {
@@ -375,7 +378,7 @@ namespace GPhys.Types.Objects
             }
             else
             {
-                nearbyPack.RemoveAll(h => h == null || h.currentState == State.Dead);
+                nearbyPack.RemoveAll(h => h == null || h.isDead);
 
                 foreach (var houndeye in nearbyPack)
                 {
@@ -404,7 +407,7 @@ namespace GPhys.Types.Objects
 
                 case State.Alert:
                     SetAnimation("houndeye_skeleton_idle2");
-                    LookAtPlayer();
+                    LookAt(player.position, turnSpeed);
                     if (rb != null) rb.velocity = new Vector3(0, rb.velocity.y, 0);
                     break;
 
@@ -415,7 +418,7 @@ namespace GPhys.Types.Objects
 
                 case State.Charging:
                     SetAnimation("houndeye_skeleton_attack");
-                    LookAtPlayer();
+                    LookAt(player.position, turnSpeed);
                     if (rb != null) rb.velocity = new Vector3(0, rb.velocity.y, 0);
                     break;
 
@@ -436,7 +439,6 @@ namespace GPhys.Types.Objects
             if (nearbyPack.Count > 0)
             {
                 Vector3 separationForce = Vector3.zero;
-                int separationCount = 0;
 
                 foreach (var houndeye in nearbyPack)
                 {
@@ -446,7 +448,6 @@ namespace GPhys.Types.Objects
                     if (diff.magnitude < 3f && diff.magnitude > 0f)
                     {
                         separationForce += diff.normalized / diff.magnitude;
-                        separationCount++;
                     }
                 }
 
@@ -502,20 +503,6 @@ namespace GPhys.Types.Objects
             }
         }
 
-        private void LookAtPlayer()
-        {
-            if (player == null) return;
-
-            Vector3 direction = (player.position - transform.position).normalized;
-            direction.y = 0;
-
-            if (direction != Vector3.zero)
-            {
-                Quaternion targetRotation = Quaternion.LookRotation(direction);
-                transform.rotation = Quaternion.Slerp(transform.rotation, targetRotation, turnSpeed * Time.deltaTime);
-            }
-        }
-
         private IEnumerator ChargeAttack()
         {
             chargeStartTime = Time.time;
@@ -531,8 +518,6 @@ namespace GPhys.Types.Objects
             {
                 ChangeState(State.SonicAttack);
             }
-
-            chargingCoroutine = null;
         }
 
         private IEnumerator PerformSonicAttack()
@@ -540,7 +525,6 @@ namespace GPhys.Types.Objects
             if (!canAttack || player == null)
             {
                 ChangeState(State.Chasing);
-                attackingCoroutine = null;
                 yield break;
             }
 
@@ -576,7 +560,6 @@ namespace GPhys.Types.Objects
 
             canAttack = true;
             ChangeState(State.Chasing);
-            attackingCoroutine = null;
         }
 
         private void DealDamageToPlayer(float damage)
@@ -605,12 +588,6 @@ namespace GPhys.Types.Objects
             return player != null ? Vector3.Distance(transform.position, player.position) : float.MaxValue;
         }
 
-        private void CheckGrounded()
-        {
-            bool wasGrounded = isGrounded;
-            isGrounded = Physics.Raycast(groundCheckPoint.position, Vector3.down, groundCheckDistance, groundLayer);
-        }
-
         private void SetAnimation(string animationName)
         {
             if (animator != null)
@@ -635,41 +612,6 @@ namespace GPhys.Types.Objects
                 PlaySound(Plugin.Instance.HoundeyeidleSounds);
                 lastSoundTime = Time.time;
             }
-        }
-
-        public void TakeDamage(float damage)
-        {
-            if (currentState == State.Dead)
-            {
-                return;
-            }
-
-            currentHealth -= damage;
-
-            if (currentHealth <= 0)
-            {
-                Die();
-            }
-        }
-
-        private void Die()
-        {
-            ChangeState(State.Dead);
-            SetAnimation("houndeye_death");
-            PlaySound(Plugin.Instance.HoundeyedeathSounds);
-
-            if (bodyCollider != null)
-            {
-                bodyCollider.enabled = false;
-            }
-
-            if (rb != null)
-            {
-                rb.isKinematic = true;
-                rb.velocity = Vector3.zero;
-            }
-
-            Destroy(gameObject, 3f);
         }
     }
 }

@@ -47,6 +47,58 @@ namespace GPhys.Types.Objects
         public ToolGunMode currentMode = ToolGunMode.Spawning;
         private static readonly string[] modeNames = { "Spawning", "Removing", "Clearing All", "Teleporting" };
 
+        private List<string> allSpawnableNames = new List<string>();
+        private bool isCustomSpawnable = false;
+
+        private void Start()
+        {
+            RefreshSpawnablesList();
+        }
+
+        private void RefreshSpawnablesList()
+        {
+            allSpawnableNames.Clear();
+
+            if (Plugin.Instance?.allPrefabs != null)
+            {
+                foreach (var prefab in Plugin.Instance.allPrefabs)
+                {
+                    if (prefab != null)
+                        allSpawnableNames.Add(prefab.name);
+                }
+            }
+
+            if (Plugin.Instance?.customSpawnables != null)
+            {
+                foreach (var customSpawnable in Plugin.Instance.customSpawnables)
+                {
+                    allSpawnableNames.Add($"[Custom] {customSpawnable.Key}");
+                }
+            }
+        }
+
+        private string GetCurrentSpawnableName()
+        {
+            if (currentOTPrefabIndex < 0 || currentOTPrefabIndex >= allSpawnableNames.Count)
+                return "Invalid Index";
+
+            return allSpawnableNames[currentOTPrefabIndex];
+        }
+
+        private bool IsCurrentSpawnableCustom()
+        {
+            string spawnableName = GetCurrentSpawnableName();
+            return spawnableName.StartsWith("[Custom]");
+        }
+
+        private string GetCustomSpawnableKey()
+        {
+            string spawnableName = GetCurrentSpawnableName();
+            if (spawnableName.StartsWith("[Custom] "))
+                return spawnableName.Substring(9);     
+            return null;
+        }
+
         public void Update()
         {
             if (spawnCooldownActive)
@@ -125,25 +177,29 @@ namespace GPhys.Types.Objects
 
             if (thumbstickY != 0 && thumbstickTimer <= 0f)
             {
-                int prefabCount = Plugin.Instance.allPrefabs.Count;
+                RefreshSpawnablesList();
+
+                int spawnableCount = allSpawnableNames.Count;
                 if (thumbstickY > 0)
                 {
                     currentOTPrefabIndex++;
-                    if (currentOTPrefabIndex >= prefabCount)
+                    if (currentOTPrefabIndex >= spawnableCount)
                         currentOTPrefabIndex = 0;
                 }
                 else
                 {
                     currentOTPrefabIndex--;
                     if (currentOTPrefabIndex < 0)
-                        currentOTPrefabIndex = prefabCount - 1;
+                        currentOTPrefabIndex = spawnableCount - 1;
                 }
                 thumbstickTimer = thumbstickDelay;
             }
 
-            var prefab = Plugin.Instance.GetPrefab(currentOTPrefabIndex);
             if (objectTypeText != null)
-                objectTypeText.text = prefab != null ? prefab.name : $"Invalid prefab: {currentOTPrefabIndex}";
+            {
+                string spawnableName = GetCurrentSpawnableName();
+                objectTypeText.text = spawnableName != "Invalid Index" ? spawnableName : $"Invalid index: {currentOTPrefabIndex}";
+            }
 
             if (triggerValue > 0.7f && !spawnCooldownActive)
             {
@@ -196,6 +252,7 @@ namespace GPhys.Types.Objects
                     var obj = hit.collider.gameObject;
                     if (obj != null && Plugin.Instance.createdObjects.Contains(obj))
                     {
+                        Plugin.Instance.createdObjects.Remove(obj);
                         Destroy(obj);
                         if (spawnParticle != null)
                             spawnParticle.Play();
@@ -230,7 +287,9 @@ namespace GPhys.Types.Objects
 
             if (triggerValue > 0.7f && !spawnCooldownActive)
             {
-                Plugin.Instance.createdObjects.ForEach(GameObject.Destroy);
+                Plugin.Instance.Cleanup();
+                spawnCooldownActive = true;
+                spawnCooldownTimer = spawnCooldownTime;
             }
             lineRenderer.enabled = false;
         }
@@ -275,86 +334,142 @@ namespace GPhys.Types.Objects
             Ray ray = new Ray(gunPoint.position, gunPoint.forward);
             if (Physics.Raycast(ray, out RaycastHit hit, maxDistance))
             {
-                GameObject prefab = Plugin.Instance.GetPrefab(currentOTPrefabIndex);
-                if (prefab != null)
+                Vector3 point = hit.point + new Vector3(0, 0.6f, 0);
+
+                if (IsCurrentSpawnableCustom())
                 {
-                    Vector3 point = hit.point + new Vector3(0, 0.6f, 0);
-                    switch (prefab)
+                    string customKey = GetCustomSpawnableKey();
+                    if (!string.IsNullOrEmpty(customKey))
                     {
-                        case var _ when Plugin.Instance.PhysicPrefabs.Contains(prefab):
-                            Plugin.Instance.SpawnPhysicObject(prefab, point, Quaternion.LookRotation(hit.normal));
-                            break;
-                        case var _ when Plugin.Instance.PhysGunPrefab == prefab:
-                            Plugin.Instance.SpawnPhysGun(point, Quaternion.LookRotation(hit.normal));
-                            break;
-                        case var _ when Plugin.Instance.BombPrefab == prefab:
-                            Plugin.Instance.SpawnBomb(point, Quaternion.LookRotation(hit.normal));
-                            break;
-                        case var _ when Plugin.Instance.HeadcrabPrefab == prefab:
-                            Plugin.Instance.SpawnHeadcrab(point, Quaternion.identity);
-                            break;
-                        case var _ when Plugin.Instance.HoundeyePrefab == prefab:
-                            Plugin.Instance.SpawnHoundeye(point, Quaternion.identity);
-                            break;
-                        case var _ when Plugin.Instance.BullsquidPrefab == prefab:
-                            Plugin.Instance.SpawnBullSquid(point, Quaternion.identity);
-                            break;
-                        case var _ when Plugin.Instance.AirboatPrefab == prefab:
-                            Plugin.Instance.SpawnAirboat(point, Quaternion.identity);
-                            break;
-                        case var _ when Plugin.Instance.petRockPrefab == prefab:
-                            Plugin.Instance.SpawnPetRock(point, Quaternion.identity);
-                            break;
-                        case var _ when Plugin.Instance.ScoutCarPrefab == prefab:
-                            Plugin.Instance.SpawnScoutCar(point, Quaternion.identity);
-                            break;
-                        case var _ when Plugin.Instance.PistolPrefab == prefab:
-                            Plugin.Instance.SpawnPistol(point, Quaternion.identity);
-                            break;
-                        case var _ when Plugin.Instance.SCP173Prefab == prefab:
-                            Plugin.Instance.SpawnSCP173(point, Quaternion.identity);
-                            break;
-                        case var _ when Plugin.Instance.SCP096Prefab == prefab:
-                            Plugin.Instance.SpawnSCP096(point, Quaternion.identity);
-                            break;
-                        case var _ when Plugin.Instance.MagnetPrefab == prefab:
-                            Plugin.Instance.SpawnMagnet(point + new Vector3(0, 9, 0), Quaternion.identity);
-                            break;
-                        case var _ when Plugin.Instance.StasisCannonPrefab == prefab:
-                            Plugin.Instance.SpawnStasisCannon(point, Quaternion.identity);
-                            break;
-                        case var _ when Plugin.Instance.RocketLauncherPrefab == prefab:
-                            Plugin.Instance.SpawnRocketLauncher(point, Quaternion.identity);
-                            break;
-                        case var _ when Plugin.Instance.BarnaclePrefab == prefab:
-                            Vector3 origin = hit.point;
-                            Vector3 direction = Vector3.up;
-                            float maxDistance = 100f;
-                            int layerMask = LayerMask.GetMask("Gorilla Object", "Default", "NoMirror");
-                            if (Physics.Raycast(origin, direction, out RaycastHit hit2, maxDistance, layerMask))
-                            {
-                                Plugin.Instance.SpawnBarnacle(hit2.point, Quaternion.identity, BarnacleType.Default);
-                            }
-                            else
-                            {
-                                Debug.LogWarning("No valid surface found above player to spawn Barnacle.");
-                            }
-                            break;
-                        default:
-                            Debug.LogError($"Prefab {prefab.name} is not registered in either PhysicPrefabs or NonPhysicPrefabs.");
+                        GameObject spawnedObj = Plugin.Instance.SpawnCustomObject(customKey, point, Quaternion.LookRotation(hit.normal));
+                        if (spawnedObj != null)
+                        {
+                            PlaySpawnEffects();
                             return;
+                        }
+                        else
+                        {
+                            Debug.LogError($"Failed to spawn custom object: {customKey}");
+                            return;
+                        }
                     }
-                    if (spawnParticle != null)
-                        spawnParticle.Play();
-                    if (sfxSource != null)
+                }
+
+                int builtInIndex = GetBuiltInPrefabIndex();
+                if (builtInIndex >= 0 && builtInIndex < Plugin.Instance.allPrefabs.Count)
+                {
+                    GameObject prefab = Plugin.Instance.allPrefabs[builtInIndex];
+                    if (prefab != null)
                     {
-                        sfxSource.clip = Plugin.Instance.SpawnSFX;
-                        sfxSource.PlayOneShot(Plugin.Instance.SpawnSFX);
+                        SpawnBuiltInPrefab(prefab, point, hit);
+                        return;
                     }
-                    spawnCooldownActive = true;
-                    spawnCooldownTimer = spawnCooldownTime;
+                }
+
+                Debug.LogError($"Unable to spawn object at index {currentOTPrefabIndex}");
+            }
+        }
+
+        private int GetBuiltInPrefabIndex()
+        {
+            if (IsCurrentSpawnableCustom())
+                return -1;
+
+            int builtInCount = 0;
+            for (int i = 0; i <= currentOTPrefabIndex && i < allSpawnableNames.Count; i++)
+            {
+                if (!allSpawnableNames[i].StartsWith("[Custom]"))
+                {
+                    if (i == currentOTPrefabIndex)
+                        return builtInCount;
+                    builtInCount++;
                 }
             }
+            return -1;
+        }
+
+        private void SpawnBuiltInPrefab(GameObject prefab, Vector3 point, RaycastHit hit)
+        {
+            switch (prefab)
+            {
+                case var _ when Plugin.Instance.PhysicPrefabs.Contains(prefab):
+                    Plugin.Instance.SpawnPhysicObject(prefab, point, Quaternion.LookRotation(hit.normal));
+                    break;
+                case var _ when Plugin.Instance.PhysGunPrefab == prefab:
+                    Plugin.Instance.SpawnPhysGun(point, Quaternion.LookRotation(hit.normal));
+                    break;
+                case var _ when Plugin.Instance.BombPrefab == prefab:
+                    Plugin.Instance.SpawnBomb(point, Quaternion.LookRotation(hit.normal));
+                    break;
+                case var _ when Plugin.Instance.HeadcrabPrefab == prefab:
+                    Plugin.Instance.SpawnHeadcrab(point, Quaternion.identity);
+                    break;
+                case var _ when Plugin.Instance.HoundeyePrefab == prefab:
+                    Plugin.Instance.SpawnHoundeye(point, Quaternion.identity);
+                    break;
+                case var _ when Plugin.Instance.BullsquidPrefab == prefab:
+                    Plugin.Instance.SpawnBullSquid(point, Quaternion.identity);
+                    break;
+                case var _ when Plugin.Instance.AirboatPrefab == prefab:
+                    Plugin.Instance.SpawnAirboat(point, Quaternion.identity);
+                    break;
+                case var _ when Plugin.Instance.petRockPrefab == prefab:
+                    Plugin.Instance.SpawnPetRock(point, Quaternion.identity);
+                    break;
+                case var _ when Plugin.Instance.ScoutCarPrefab == prefab:
+                    Plugin.Instance.SpawnScoutCar(point, Quaternion.identity);
+                    break;
+                case var _ when Plugin.Instance.PistolPrefab == prefab:
+                    Plugin.Instance.SpawnPistol(point, Quaternion.identity);
+                    break;
+                case var _ when Plugin.Instance.SCP173Prefab == prefab:
+                    Plugin.Instance.SpawnSCP173(point, Quaternion.identity);
+                    break;
+                case var _ when Plugin.Instance.SCP096Prefab == prefab:
+                    Plugin.Instance.SpawnSCP096(point, Quaternion.identity);
+                    break;
+                case var _ when Plugin.Instance.MagnetPrefab == prefab:
+                    Plugin.Instance.SpawnMagnet(point + new Vector3(0, 9, 0), Quaternion.identity);
+                    break;
+                case var _ when Plugin.Instance.StasisCannonPrefab == prefab:
+                    Plugin.Instance.SpawnStasisCannon(point, Quaternion.identity);
+                    break;
+                case var _ when Plugin.Instance.RocketLauncherPrefab == prefab:
+                    Plugin.Instance.SpawnRocketLauncher(point, Quaternion.identity);
+                    break;
+                case var _ when Plugin.Instance.BarnaclePrefab == prefab:
+                    Vector3 origin = hit.point;
+                    Vector3 direction = Vector3.up;
+                    float maxDistance = 100f;
+                    int layerMask = LayerMask.GetMask("Gorilla Object", "Default", "NoMirror");
+                    if (Physics.Raycast(origin, direction, out RaycastHit hit2, maxDistance, layerMask))
+                    {
+                        Plugin.Instance.SpawnBarnacle(hit2.point, Quaternion.identity, BarnacleType.Default);
+                    }
+                    else
+                    {
+                        Debug.LogWarning("No valid surface found above player to spawn Barnacle.");
+                    }
+                    break;
+                default:
+                    Debug.LogError($"Prefab {prefab.name} is not registered in the spawn system.");
+                    return;
+            }
+
+            PlaySpawnEffects();
+        }
+
+        private void PlaySpawnEffects()
+        {
+            if (spawnParticle != null)
+                spawnParticle.Play();
+            if (sfxSource != null)
+            {
+                sfxSource.clip = Plugin.Instance.SpawnSFX;
+                sfxSource.PlayOneShot(Plugin.Instance.SpawnSFX);
+            }
+            spawnCooldownActive = true;
+            spawnCooldownTimer = spawnCooldownTime;
         }
     }
 }

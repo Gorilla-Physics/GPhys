@@ -16,12 +16,16 @@ using GPhys.Types.Objects.SCPs;
 using GPhys.Types.Campaign;
 using Valve.VR;
 using UnityEngine.InputSystem;
+using GPhys.Types.Abstracts;
+using System.IO;
+using System.Reflection;
+using System.Collections;
+using UnityEngine.Networking;
 
 namespace GPhys
 {
     /// <summary>
-    /// BEWARE!!! The code is absolutely terrifying and you should only try reading this
-    /// in a horror story
+    /// BEWARE!!! The source code is perhaps more horrifying than the mod itself!
     /// </summary>
 
     [BepInPlugin(PluginInfo.GUID, PluginInfo.Name, PluginInfo.Version)]
@@ -181,6 +185,12 @@ namespace GPhys
         public const byte VEHICLE_UPDATE_EVENT = 77;
         public const byte EXPLOSION_EVENT = 78;
         public const byte ACID_SPIT_EVENT = 79;
+
+
+        // 100% networking related trust me bro
+        public List<IGPhysPlugin> customPlugins = new List<IGPhysPlugin>();
+        public Dictionary<string, Func<Vector3, Quaternion, GameObject>> customSpawnables = new Dictionary<string, Func<Vector3, Quaternion, GameObject>>();
+
         public enum NetworkedObjectType
         {
             PhysicObject = 0,
@@ -601,6 +611,11 @@ namespace GPhys
             Debug.Log(NetworkSystem.Instance.LocalPlayer.UserId);
             Debug.Log($"Is developer: {isDeveloper}");
 
+            LoadingScreen.UpdateLoadingText("Loading custom plugins...");
+
+            string pluginsPath = Path.Combine(Paths.PluginPath, "GPhysPlugins"); // insert half life 2 combine joke here
+            PluginLoader.LoadPluginsFromDirectory(pluginsPath, this);
+
             LoadingScreen.StopLoadingScreen();
         }
 
@@ -626,6 +641,20 @@ namespace GPhys
             {
                 menuEnabled = false;
             }
+
+           /* foreach (var plugin in customPlugins) // this might lag, optimize later with either customPlugins.ForEach or for i in customPlugins
+            {
+                try
+                {
+                    plugin.Update();
+                }
+                catch (Exception e)
+                {
+                    Debug.LogError($"Error updating plugin {plugin.PluginName}: {e.Message}");
+                }
+            }*/
+
+            customPlugins.ForEach(plugin => plugin.Update());
         }
 
         public void SpawnPhysicObject(GameObject prefab, Vector3 position, Quaternion rotation)
@@ -1066,6 +1095,46 @@ namespace GPhys
             Debug.Log($"Spawned Pet Rock: {petRock.name} at {position}");
             createdObjects.Add(petRock);
         }
+        public void RegisterCustomPlugin(IGPhysPlugin plugin)
+        {
+            if (plugin == null)
+            {
+                Debug.LogError("Cannot register null plugin");
+                return;
+            }
+
+            customPlugins.Add(plugin);
+            plugin.Initialize(this);
+            plugin.RegisterSpawnables();
+            Debug.Log($"Registered custom plugin: {plugin.PluginName} v{plugin.Version}");
+        }
+
+        public void RegisterCustomSpawnable(string name, Func<Vector3, Quaternion, GameObject> spawnFunction)
+        {
+            if (string.IsNullOrEmpty(name) || spawnFunction == null)
+            {
+                Debug.LogError("Invalid spawnable registration");
+                return;
+            }
+
+            customSpawnables[name] = spawnFunction;
+            Debug.Log($"Registered custom spawnable: {name}");
+        }
+
+        public GameObject SpawnCustomObject(string name, Vector3 position, Quaternion rotation)
+        {
+            if (customSpawnables.TryGetValue(name, out var spawnFunction))
+            {
+                GameObject obj = spawnFunction(position, rotation);
+                if (obj != null)
+                {
+                    createdObjects.Add(obj);
+                    return obj;
+                }
+            }
+            Debug.LogError($"Custom spawnable '{name}' not found");
+            return null;
+        }
 
         public void SpawnSCP096(Vector3 position, Quaternion rotation)
         {
@@ -1374,6 +1443,7 @@ namespace GPhys
 
         #endregion
 
+        // Worst code ever, mostly AI generated, just terrible, dont even try looking at it.
         #region GUI
         public bool menuEnabled = false;
         public KeyCode menuKey = KeyCode.R;
@@ -1385,8 +1455,34 @@ namespace GPhys
         private GUIStyle itemButtonStyle;
         private GUIStyle utilityButtonStyle;
         private GUIStyle infoStyle;
+        private enum MenuTab { Spawnables, Addons }
+        private MenuTab currentTab = MenuTab.Spawnables;
+        private Vector2 addonsScrollPosition;
+        private List<AddonInfo> availableAddons = new List<AddonInfo>();
+        private GUIStyle tabButtonStyle;
+        private GUIStyle addonButtonStyle;
+
+        [System.Serializable]
+        public class AddonInfo
+        {
+            public string name;
+            public string author;
+            public float[] iconColor;
+            public bool isInstalled;
+            public string description;
+            public string downloadPath;
+            public Texture2D icon;
+        }
+
+        [System.Serializable]
+        public class AddonList
+        {
+            public AddonInfo[] addons;
+        }
 
         private Vector2 spawnablesScrollPosition;
+
+        public string jsonUrl = "https://quantumleapstudios.org/gphys_serv/adns/addons.json.php";
 
         private void MapIconsToPrefabs()
         {
@@ -1408,6 +1504,8 @@ namespace GPhys
 
         private void InitializeStyles()
         {
+            LoadSampleAddons();
+
             headerStyle = new GUIStyle()
             {
                 fontSize = 22,
@@ -1452,13 +1550,206 @@ namespace GPhys
                 padding = new RectOffset(6, 6, 6, 6),
                 richText = true
             };
+
+            tabButtonStyle = new GUIStyle(GUI.skin.button)
+            {
+                fontSize = 16,
+                alignment = TextAnchor.MiddleCenter,
+                fixedHeight = 30,
+                margin = new RectOffset(2, 2, 0, 5),
+                padding = new RectOffset(10, 10, 5, 5)
+            };
+
+            addonButtonStyle = new GUIStyle(itemButtonStyle)
+            {
+                fontSize = 14,
+                alignment = TextAnchor.LowerCenter,
+                fixedWidth = 150,
+                fixedHeight = 150
+            };
         }
+
+        private void LoadSampleAddons()
+        {
+            StartCoroutine(LoadAddons());
+            /*availableAddons.Add(new AddonInfo
+            {
+                name = "Enhanced Physics",
+                author = "PhysicsDev",
+                icon = MakeTexture(new Color(0.3f, 0.6f, 0.9f)),
+                isInstalled = true,
+                description = "Improves physics interactions with more realistic behavior.",
+                downloadPath = "https://example.com/enhanced-physics"
+            });
+
+            availableAddons.Add(new AddonInfo
+            {
+                name = "Extra Weapons",
+                author = "WeaponMaster",
+                icon = MakeTexture(new Color(0.8f, 0.3f, 0.3f)),
+                isInstalled = false,
+                description = "Adds 10 new weapon types with unique effects.",
+                downloadPath = "https://example.com/extra-weapons"
+            });
+
+            availableAddons.Add(new AddonInfo
+            {
+                name = "Creature Pack",
+                author = "CreatureCrafter",
+                icon = MakeTexture(new Color(0.4f, 0.8f, 0.4f)),
+                isInstalled = true,
+                description = "Includes 15 new creatures with AI behaviors.",
+                downloadPath = "https://example.com/creature-pack"
+            });
+
+            availableAddons.Add(new AddonInfo
+            {
+                name = "Map Extensions",
+                author = "MapMaker",
+                icon = MakeTexture(new Color(0.7f, 0.7f, 0.3f)),
+                isInstalled = false,
+                description = "Extends existing maps with new areas and terrain types.",
+                downloadPath = "https://example.com/map-extensions"
+            });*/
+        }
+
+        // Add this field to the Plugin class (preferably near other GUI/addon fields)
+        private bool loadAddonsFailed = false;
+
+        IEnumerator LoadAddons()
+        {
+            // Prevent re-running if it failed before
+            if (loadAddonsFailed)
+            {
+                Debug.LogWarning("LoadAddons previously failed. Skipping further attempts.");
+                yield break;
+            }
+
+            UnityWebRequest www = UnityWebRequest.Get(jsonUrl);
+            yield return www.SendWebRequest();
+
+            if (www.result == UnityWebRequest.Result.Success)
+            {
+                string raw = www.downloadHandler.text;
+                Debug.Log("Raw JSON response: " + raw);
+
+                if (string.IsNullOrWhiteSpace(raw) || raw.Trim() == "[]")
+                {
+                    Debug.LogError("Failed to load addons: Received no data in response");
+                    loadAddonsFailed = true;
+                    yield break;
+                }
+
+                try
+                {
+                    string json;
+                    if (raw.TrimStart().StartsWith("["))
+                    {
+                        json = "{\"addons\":" + raw + "}";
+                        Debug.Log("Received JSON array, wrapping in object: " + json);
+                    }
+                    else
+                    {
+                        json = raw;
+                    }
+
+                    AddonList list = JsonUtility.FromJson<AddonList>(json);
+                    Debug.Log($"Parsed list: {(list != null ? "Success" : "Null")}, Addons count: {(list?.addons?.Length ?? -1)}");
+
+                    if (list == null || list.addons == null)
+                    {
+                        Debug.LogError("Failed to load addons: Parsed list is null - trying alternative parsing");
+
+                        // Try parsing as direct array
+                        if (raw.TrimStart().StartsWith("["))
+                        {
+                            // Parse each addon individually
+                            string arrayContent = raw.Trim().Substring(1, raw.Trim().Length - 2); // Remove [ and ]
+                            if (!string.IsNullOrEmpty(arrayContent))
+                            {
+                                // Split by },{ pattern and parse each addon
+                                string[] addonStrings = arrayContent.Split(new string[] { "},{" }, System.StringSplitOptions.RemoveEmptyEntries);
+
+                                for (int i = 0; i < addonStrings.Length; i++)
+                                {
+                                    string addonJson = addonStrings[i];
+                                    if (!addonJson.StartsWith("{")) addonJson = "{" + addonJson;
+                                    if (!addonJson.EndsWith("}")) addonJson = addonJson + "}";
+
+                                    try
+                                    {
+                                        AddonInfo addon = JsonUtility.FromJson<AddonInfo>(addonJson);
+                                        if (addon != null)
+                                        {
+                                            if (addon.iconColor != null && addon.iconColor.Length >= 3)
+                                            {
+                                                float r = addon.iconColor[0] / 255f;
+                                                float g = addon.iconColor[1] / 255f;
+                                                float b = addon.iconColor[2] / 255f;
+                                                addon.icon = MakeTexture(new Color(r, g, b));
+                                            }
+                                            else
+                                            {
+                                                addon.icon = MakeTexture(Color.gray);
+                                            }
+                                            availableAddons.Add(addon);
+                                        }
+                                    }
+                                    catch (System.Exception e)
+                                    {
+                                        Debug.LogError($"Failed to parse individual addon: {e.Message}");
+                                    }
+                                }
+
+                                if (availableAddons.Count > 0)
+                                {
+                                    Debug.Log($"Successfully loaded {availableAddons.Count} addons using alternative parsing");
+                                    yield break;
+                                }
+                            }
+                        }
+
+                        loadAddonsFailed = true;
+                        yield break;
+                    }
+
+                    foreach (var addon in list.addons)
+                    {
+                        if (addon.iconColor != null && addon.iconColor.Length >= 3)
+                        {
+                            float r = addon.iconColor[0] / 255f;
+                            float g = addon.iconColor[1] / 255f;
+                            float b = addon.iconColor[2] / 255f;
+                            addon.icon = MakeTexture(new Color(r, g, b));
+                        }
+                        else
+                        {
+                            addon.icon = MakeTexture(Color.gray);
+                        }
+                        availableAddons.Add(addon);
+                    }
+
+                    Debug.Log($"Successfully loaded {availableAddons.Count} addons");
+                }
+                catch (System.Exception e)
+                {
+                    Debug.LogError($"Exception while parsing addons: {e.Message}");
+                    loadAddonsFailed = true;
+                }
+            }
+            else
+            {
+                Debug.LogError("Failed to load addons: " + www.error);
+                loadAddonsFailed = true;
+            }
+        }
+
 
         public void OnGUI()
         {
             if (!menuEnabled) return;
 
-            if(infoStyle == null || headerStyle == null || categoryStyle == null || itemButtonStyle == null || utilityButtonStyle == null)
+            if (infoStyle == null || headerStyle == null || categoryStyle == null || itemButtonStyle == null || utilityButtonStyle == null || tabButtonStyle == null)
             {
                 InitializeStyles();
             }
@@ -1475,21 +1766,25 @@ namespace GPhys
             // Header
             GUI.Label(new Rect(20, 30, Screen.width - 40, 30), "GPhys Spawn Menu", headerStyle);
 
-            // Spawnables section
+            // Tab buttons
+            DrawTabButtons();
+
+            // Main content area
             GUI.Box(new Rect(40, 70, Screen.width - 80, Screen.height - 180), "", new GUIStyle(GUI.skin.box));
-            GUI.Label(new Rect(50, 75, 200, 25), "Spawnables", categoryStyle);
 
-            // Scrollable area for spawnables
-            Rect viewRect = new Rect(50, 110, Screen.width - 100, Screen.height - 200);
-            Rect contentRect = new Rect(0, 0, Screen.width - 120, 400); // Height will adjust automatically
+            // Display the current tab content
+            if (currentTab == MenuTab.Spawnables)
+            {
+                GUI.Label(new Rect(50, 75, 200, 25), "Spawnables", categoryStyle);
+                DrawSpawnablesContent();
+            }
+            else
+            {
+                GUI.Label(new Rect(50, 75, 200, 25), "Addons", categoryStyle);
+                DrawAddonsContent();
+            }
 
-            spawnablesScrollPosition = GUI.BeginScrollView(viewRect, spawnablesScrollPosition, contentRect);
-
-            DrawSpawnableButtons();
-
-            GUI.EndScrollView();
-
-            // Utilities section
+            // Utilities section (always visible)
             GUI.Box(new Rect(40, Screen.height - 100, Screen.width - 80, 60), "", new GUIStyle(GUI.skin.box));
             GUI.Label(new Rect(50, Screen.height - 95, 200, 25), "Utilities", categoryStyle);
 
@@ -1510,8 +1805,162 @@ namespace GPhys
             }
 
             GUI.Label(new Rect(Screen.width - 250, Screen.height - 100, 200, 60), scentText, infoStyle);
+
+            // Run plugin GUI methods
+            customPlugins.ForEach(plugin => plugin.OnGUI());
         }
 
+        private void DrawTabButtons()
+        {
+            int tabWidth = 150;
+            int tabsAreaWidth = tabWidth * 2 + 10;
+            int startX = (Screen.width - tabsAreaWidth) / 2;
+
+            GUIStyle activeTabStyle = new GUIStyle(tabButtonStyle);
+            activeTabStyle.normal.background = MakeTexture(new Color(0.6f, 0.6f, 0.6f));
+
+            if (GUI.Button(new Rect(startX, 65, tabWidth, 30), "Spawnables",
+                currentTab == MenuTab.Spawnables ? activeTabStyle : tabButtonStyle))
+            {
+                currentTab = MenuTab.Spawnables;
+            }
+
+            if (GUI.Button(new Rect(startX + tabWidth + 10, 65, tabWidth, 30), "Addons",
+                currentTab == MenuTab.Addons ? activeTabStyle : tabButtonStyle))
+            {
+                currentTab = MenuTab.Addons;
+            }
+        }
+
+        private void DrawSpawnablesContent()
+        {
+            // Scrollable area for spawnables
+            Rect viewRect = new Rect(50, 110, Screen.width - 100, Screen.height - 200);
+            Rect contentRect = new Rect(0, 0, Screen.width - 120, 400);
+
+            spawnablesScrollPosition = GUI.BeginScrollView(viewRect, spawnablesScrollPosition, contentRect);
+
+            DrawSpawnableButtons();
+
+            GUI.EndScrollView();
+        }
+
+        private void DrawAddonsContent()
+        {
+            // Scrollable area for addons
+            Rect viewRect = new Rect(50, 110, Screen.width - 100, Screen.height - 200);
+            Rect contentRect = new Rect(0, 0, Screen.width - 120, 800);
+
+            addonsScrollPosition = GUI.BeginScrollView(viewRect, addonsScrollPosition, contentRect);
+
+            DrawAddonListAsync();
+
+            GUI.EndScrollView();
+        }
+
+        private async Task DrawAddonListAsync()
+        {
+            int buttonWidth = 150;
+            int buttonHeight = 150;
+            int margin = 20;
+            int buttonsPerRow = Mathf.FloorToInt((Screen.width - 120) / (buttonWidth + margin));
+
+            // Ensure we have sample addons
+            if (availableAddons.Count == 0)
+            {
+                LoadSampleAddons();
+            }
+
+            for (int i = 0; i < availableAddons.Count; i++)
+            {
+                AddonInfo addon = availableAddons[i];
+                int column = i % buttonsPerRow;
+                int row = i / buttonsPerRow;
+
+                int x = column * (buttonWidth + margin);
+                int y = row * (buttonHeight + margin);
+
+                // Draw addon button with icon
+                if (GUI.Button(new Rect(x, y, buttonWidth, buttonHeight),
+                    new GUIContent(addon.icon), addonButtonStyle))
+                {
+                    // Show addon details or install/uninstall
+                    Debug.Log($"Selected addon: {addon.name}");
+                    if (addon.isInstalled)
+                    {
+                        Debug.Log($"Addon {addon.name} is already installed.");
+                    }
+                    else
+                    {
+                        Debug.Log($"Installing addon: {addon.name}");
+                        // Here you would implement the installation logic
+                        try
+                        {
+                            // Download the addon file (assuming downloadPath is a direct link to a .dll or .zip)
+                            string downloadUrl = addon.downloadPath;
+                            string pluginsDir = Path.Combine(Paths.PluginPath, "GPhysPlugins");
+                            if (!Directory.Exists(pluginsDir))
+                                Directory.CreateDirectory(pluginsDir);
+
+                            string fileName = Path.GetFileName(new Uri(downloadUrl).LocalPath);
+                            string destPath = Path.Combine(pluginsDir, fileName);
+
+                            Debug.Log(addon.downloadPath);
+
+                            using (UnityWebRequest req = UnityWebRequest.Get(downloadUrl))
+                            {
+                                var op = req.SendWebRequest();
+                                while (!op.isDone)
+                                    await Task.Yield();
+
+                                if (req.result == UnityWebRequest.Result.Success)
+                                {
+                                    File.WriteAllBytes(destPath, req.downloadHandler.data);
+                                    Debug.Log($"Downloaded addon to {destPath}");
+
+                                    // Optionally, reload plugins (or prompt user to restart)
+                                    PluginLoader.LoadPluginsFromDirectory(pluginsDir, this);
+                                    addon.isInstalled = true;
+                                }
+                                else
+                                {
+                                    Debug.LogError($"Failed to download addon: {req.error}");
+                                }
+                            }
+                        }
+                        catch (Exception ex)
+                        {
+                            Debug.LogError($"Addon installation failed: {ex.Message}");
+                        }
+                    }
+                }
+
+                // Draw addon name and author below the button
+                Rect labelRect = new Rect(x, y + buttonHeight - 40, buttonWidth, 20);
+                GUI.Label(labelRect, $"{addon.name}", new GUIStyle(GUI.skin.label)
+                {
+                    alignment = TextAnchor.MiddleCenter,
+                    fontSize = 14,
+                    fontStyle = FontStyle.Bold,
+                    normal = { textColor = Color.white }
+                });
+
+                Rect authorRect = new Rect(x, y + buttonHeight - 20, buttonWidth, 20);
+                GUI.Label(authorRect, $"by {addon.author}", new GUIStyle(GUI.skin.label)
+                {
+                    alignment = TextAnchor.MiddleCenter,
+                    fontSize = 12,
+                    normal = { textColor = Color.white }
+                });
+
+                // Status indicator (installed or not)
+                Color statusColor = addon.isInstalled ? Color.green : Color.gray;
+                GUI.Box(new Rect(x + buttonWidth - 20, y + 5, 15, 15), "", new GUIStyle(GUI.skin.box)
+                {
+                    normal = { background = MakeTexture(statusColor) }
+                });
+            }
+        }
         private void DrawSpawnableButtons()
         {
             Vector3 basePos = GorillaTagger.Instance.bodyCollider.transform.position + new Vector3(0, 0.4f, 0);
@@ -1520,25 +1969,27 @@ namespace GPhys
             int buttonHeight = 100;
             int buttonsPerRow = Mathf.FloorToInt((Screen.width - 120) / (buttonWidth + 10));
 
+            int currentIndex = 0;
+
             // Objects with spawn functions
-            DrawImageButton("Template", 0, 0, () => SpawnPhysicObject(PhysicPrefabs[0], basePos, Quaternion.identity));
-            DrawImageButton("Barrel", 1, 0, () => SpawnPhysicObject(PhysicPrefabs[1], basePos, Quaternion.identity));
-            DrawImageButton("PhysGun", 2, 0, () => SpawnPhysGun(basePos, Quaternion.identity));
-            DrawImageButton("Bomb", 3, 0, () => SpawnBomb(basePos, Quaternion.identity));
-            DrawImageButton("ToolGun", 4, 0, () => SpawnToolGun(basePos, Quaternion.identity));
-            DrawImageButton("Headcrab", 5, 0, () => SpawnHeadcrab(basePos, Quaternion.identity));
-            DrawImageButton("Houndeye", 6, 0, () => SpawnHoundeye(basePos, Quaternion.identity));
-            DrawImageButton("BullSquid", 7, 0, () => SpawnBullSquid(basePos, Quaternion.identity));
-            DrawImageButton("Airboat", 8, 0, () => SpawnAirboat(basePos, Quaternion.identity));
-            DrawImageButton("PetRock", 9, 0, () => SpawnPetRock(basePos, Quaternion.identity));
-            DrawImageButton("ScoutCar", 10, 0, () => SpawnScoutCar(basePos, Quaternion.identity));
-            DrawImageButton("Pistol", 11, 0, () => SpawnPistol(basePos, Quaternion.identity));
-            DrawImageButton("RocketLauncher", 12, 0, () => SpawnRocketLauncher(basePos, Quaternion.identity));
-            DrawImageButton("SCP173", 13, 0, () => SpawnSCP173(basePos + new Vector3(0, 0, 3), Quaternion.identity));
-            DrawImageButton("SCP096", 14, 0, () => SpawnSCP096(basePos + new Vector3(0, 0, 3), Quaternion.identity));
-            DrawImageButton("Magnet", 15, 0, () => SpawnMagnet(basePos + new Vector3(0, 8.6f, 0), Quaternion.identity));
-            DrawImageButton("StasisCannon", 16, 0, () => SpawnStasisCannon(basePos, Quaternion.identity));
-            DrawImageButton("Barnacle", 17, 0, () =>
+            DrawImageButton("Template", currentIndex++, 0, () => SpawnPhysicObject(PhysicPrefabs[0], basePos, Quaternion.identity));
+            DrawImageButton("Barrel", currentIndex++, 0, () => SpawnPhysicObject(PhysicPrefabs[1], basePos, Quaternion.identity));
+            DrawImageButton("PhysGun", currentIndex++, 0, () => SpawnPhysGun(basePos, Quaternion.identity));
+            DrawImageButton("Bomb", currentIndex++, 0, () => SpawnBomb(basePos, Quaternion.identity));
+            DrawImageButton("ToolGun", currentIndex++, 0, () => SpawnToolGun(basePos, Quaternion.identity));
+            DrawImageButton("Headcrab", currentIndex++, 0, () => SpawnHeadcrab(basePos, Quaternion.identity));
+            DrawImageButton("Houndeye", currentIndex++, 0, () => SpawnHoundeye(basePos, Quaternion.identity));
+            DrawImageButton("BullSquid", currentIndex++, 0, () => SpawnBullSquid(basePos, Quaternion.identity));
+            DrawImageButton("Airboat", currentIndex++, 0, () => SpawnAirboat(basePos, Quaternion.identity));
+            DrawImageButton("PetRock", currentIndex++, 0, () => SpawnPetRock(basePos, Quaternion.identity));
+            DrawImageButton("ScoutCar", currentIndex++, 0, () => SpawnScoutCar(basePos, Quaternion.identity));
+            DrawImageButton("Pistol", currentIndex++, 0, () => SpawnPistol(basePos, Quaternion.identity));
+            DrawImageButton("RocketLauncher", currentIndex++, 0, () => SpawnRocketLauncher(basePos, Quaternion.identity));
+            DrawImageButton("SCP173", currentIndex++, 0, () => SpawnSCP173(basePos + new Vector3(0, 0, 3), Quaternion.identity));
+            DrawImageButton("SCP096", currentIndex++, 0, () => SpawnSCP096(basePos + new Vector3(0, 0, 3), Quaternion.identity));
+            DrawImageButton("Magnet", currentIndex++, 0, () => SpawnMagnet(basePos + new Vector3(0, 8.6f, 0), Quaternion.identity));
+            DrawImageButton("StasisCannon", currentIndex++, 0, () => SpawnStasisCannon(basePos, Quaternion.identity));
+            DrawImageButton("Barnacle", currentIndex++, 0, () =>
             {
                 Vector3 origin = basePos + new Vector3(0, 0, 2);
                 Vector3 direction = Vector3.up;
@@ -1553,7 +2004,7 @@ namespace GPhys
                     Debug.LogWarning("No valid surface found above player to spawn Barnacle.");
                 }
             });
-            DrawImageButton("Fast Barnacle", 18, 0, () =>
+            /*DrawImageButton("Fast Barnacle", 18, 0, () =>
             {
                 Vector3 origin = basePos + new Vector3(0, 0, 2);
                 Vector3 direction = Vector3.up;
@@ -1567,7 +2018,12 @@ namespace GPhys
                 {
                     Debug.LogWarning("No valid surface found above player to spawn Barnacle.");
                 }
-            });
+            });*/
+            foreach (var customSpawnable in customSpawnables)
+            {
+                string spawnableName = customSpawnable.Key;
+                DrawImageButton(spawnableName, currentIndex++, 0, () => SpawnCustomObject(spawnableName, basePos, Quaternion.identity));
+            }
         }
 
         private void DrawUtilityButtons()
@@ -1663,6 +2119,7 @@ namespace GPhys
         }
 
         #endregion
+        // You survived.
 
         #region Helpers
         public static Vector2 GetJoystickAxis(bool left)
