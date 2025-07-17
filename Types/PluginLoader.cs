@@ -49,6 +49,39 @@ namespace GPhys.Types
             return false;
         }
 
+        public static bool isCleanupImplemented(string directoryPath, string addonName) // check if the cleanup function has any content, if it doesnt, return false
+        {
+            string[] pluginFiles = Directory.GetFiles(directoryPath, "*.dll", SearchOption.AllDirectories);
+            foreach (string pluginFile in pluginFiles)
+            {
+                if (Path.GetFileNameWithoutExtension(pluginFile).Equals(addonName, StringComparison.OrdinalIgnoreCase))
+                {
+                    try
+                    {
+                        PluginLoadContext loadContext = new PluginLoadContext(pluginFile);
+                        Assembly assembly = loadContext.LoadAssembly();
+                        foreach (Type type in assembly.GetTypes())
+                        {
+                            if (typeof(IGPhysPlugin).IsAssignableFrom(type) && !type.IsInterface && !type.IsAbstract)
+                            {
+                                MethodInfo cleanupMethod = type.GetMethod("Cleanup");
+                                if (cleanupMethod != null && cleanupMethod.GetMethodBody() != null)
+                                {
+                                    byte[] ilBytes = cleanupMethod.GetMethodBody().GetILAsByteArray();
+                                    return ilBytes != null && ilBytes.Length > 1;
+                                }
+                            }
+                        }
+                    }
+                    catch (Exception e)
+                    {
+                        Debug.LogError($"Failed to check cleanup implementation for {addonName}: {e.Message}");
+                    }
+                }
+            }
+            return false;
+        }
+
         private static void LoadPluginFromFile(string filePath, Plugin gphysInstance)
         {
             if (_loadContexts.ContainsKey(filePath))

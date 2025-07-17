@@ -68,11 +68,11 @@ public static class LoadingScreen
     {
         if (loadingText != null)
         {
-            loadingText.text = $"[GPhys] Downloading AssetBundle... {percent * 100f:F0}% | Est. time left: {estimatedSeconds:F1}s";
+            loadingText.text = $"Downloading AssetBundle... {percent * 100f:F0}%";
         }
         else
         {
-            Debug.LogError($"[{PluginInfo.Name}] Loading text is null. Make sure the loading screen is initialized.");
+            Debug.LogError($"Loading text is null. Make sure the loading screen is initialized.");
         }
     }
 
@@ -148,7 +148,7 @@ public static class LoadingScreen
         loadingScreen = null;
         loadingText = null;
 
-        GTPlayer.Instance.disableMovement = false; // Re-enable player movement after loading
+        GTPlayer.Instance.disableMovement = false; 
 
         Console.WriteLine("[LoadingScreen] Loading screen stopped and destroyed.");
     }

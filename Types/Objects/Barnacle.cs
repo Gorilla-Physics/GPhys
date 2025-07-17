@@ -617,6 +617,7 @@ namespace GPhys.Types.Objects
                 if (go == null || !go.activeInHierarchy) continue;
                 var hRb = h.GetComponent<Rigidbody>();
                 if (hRb == null || hRb.isKinematic) continue;
+                if (GibSystem.activeGibs.Any(g => g.instance == go)) continue;    
                 float distSqr = (myPos - h.transform.position).sqrMagnitude;
                 if (distSqr <= closestDistanceSqr)
                 {
@@ -634,6 +635,7 @@ namespace GPhys.Types.Objects
                 if (go == null || !go.activeInHierarchy) continue;
                 var hRb = h.GetComponent<Rigidbody>();
                 if (hRb == null || hRb.isKinematic) continue;
+                if (GibSystem.activeGibs.Any(g => g.instance == go)) continue;    
                 float distSqr = (myPos - h.transform.position).sqrMagnitude;
                 if (distSqr <= closestDistanceSqr)
                 {
@@ -651,6 +653,7 @@ namespace GPhys.Types.Objects
                 if (go == null || !go.activeInHierarchy) continue;
                 var npcRb = npc.GetComponent<Rigidbody>();
                 if (npcRb == null || npcRb.isKinematic) continue;
+                if (GibSystem.activeGibs.Any(g => g.instance == go)) continue;    
                 float distSqr = (myPos - npc.transform.position).sqrMagnitude;
                 if (distSqr <= closestDistanceSqr)
                 {
@@ -669,7 +672,7 @@ namespace GPhys.Types.Objects
                 if (rb.GetComponent<GorillaTagger>() != null) continue;
                 if (rb.GetComponent<GPhys.Types.Objects.Houndeye>() != null) continue;
                 if (rb.GetComponent<GPhys.Types.Objects.HeadcrabAI>() != null) continue;
-                if (GibSystem.activeGibs.Any(g => g.instance == go)) continue;
+                if (GibSystem.activeGibs.Any(g => g.instance == go)) continue;    
                 float distSqr = (myPos - rb.transform.position).sqrMagnitude;
                 if (distSqr <= closestDistanceSqr)
                 {
@@ -1023,7 +1026,7 @@ namespace GPhys.Types.Objects
                     {
                         lastGibSpawnTime = Time.time;
 
-                        if (!noGibsOnEat) // gorilla tag VORE update adds VORE 
+                        if (!noGibsOnEat)        
                         {
                             GibSystem.SpawnGib("GorillaGib", mouthTransform.position, mouthTransform.rotation);
                         }

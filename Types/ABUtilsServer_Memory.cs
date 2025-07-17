@@ -13,12 +13,9 @@ namespace GPhys.Types
         {
             if (string.IsNullOrEmpty(url))
             {
-                Debug.LogError("[ABUtils] URL is null or empty.");
                 progressCallback?.Invoke(0f, 0f);
                 return (null, 0f);
             }
-
-            Debug.Log($"[ABUtils] Downloading AssetBundle from: {url}");
 
             using (UnityWebRequest webRequest = UnityWebRequestAssetBundle.GetAssetBundle(url))
             {
@@ -32,7 +29,6 @@ namespace GPhys.Types
                     float progress = webRequest.downloadProgress;
                     float elapsed = Time.realtimeSinceStartup - startTime;
 
-                    Debug.Log($"[ABUtils] Download progress: {progress:P0}");
                     progressCallback?.Invoke(progress, 0f);
 
                     await Task.Delay(50);
@@ -42,8 +38,6 @@ namespace GPhys.Types
 
                 if (webRequest.result != UnityWebRequest.Result.Success)
                 {
-                    Debug.LogError($"[ABUtils] Web request error: {webRequest.error}");
-                    Debug.LogError($"[ABUtils] Response code: {webRequest.responseCode}");
                     progressCallback?.Invoke(webRequest.downloadProgress, totalTime);
                     return (null, totalTime);
                 }
@@ -53,12 +47,10 @@ namespace GPhys.Types
 
                 if (bundle == null)
                 {
-                    Debug.LogError("[ABUtils] Loaded AssetBundle is null. File may be corrupted or invalid.");
                     progressCallback?.Invoke(webRequest.downloadProgress, totalTime);
                     return (null, totalTime);
                 }
 
-                Debug.Log($"[ABUtils] AssetBundle loaded successfully in {totalTime:F2}s.");
                 progressCallback?.Invoke(1f, 0f);
                 return (bundle, totalTime);
             }
