@@ -22,6 +22,8 @@ using System.Reflection;
 using System.Collections;
 using UnityEngine.Networking;
 using Newtonsoft.Json;
+using GPhys.Types.Objects.FlyingNPCs;
+using Photon.Pun;
 
 namespace GPhys
 {
@@ -157,6 +159,11 @@ namespace GPhys
 
         public GameObject ErrorPrefab;
         public Material ErrorMaterial;
+
+        public GameObject GunShipPrefab;
+        public AudioClip[] GSengineSounds;
+        public AudioClip[] GSmachineGunSounds;
+        public AudioClip[] GSalertSounds;
 
         #endregion
 
@@ -374,6 +381,7 @@ namespace GPhys
             MusicClips = new AudioClip[]
             {
                 AssetBundle.LoadAsset<AudioClip>("hl1_song11"), // plays when getting the toolgun from the pipe
+                AssetBundle.LoadAsset<AudioClip>("CP Violation"), // plays when fighting the gunship
             };
 
             PistolshootSounds = new AudioClip[]
@@ -387,6 +395,26 @@ namespace GPhys
             PistolemptyClickSounds = new AudioClip[]
             {
                 AssetBundle.LoadAsset<AudioClip>("pistol_empty"),
+            };
+
+            GSalertSounds = new AudioClip[]
+            {
+                AssetBundle.LoadAsset<AudioClip>("see_enemy"),
+                AssetBundle.LoadAsset<AudioClip>("gunship_pain"),
+                AssetBundle.LoadAsset<AudioClip>("ping_patrol"),
+            };
+
+            GSengineSounds = new AudioClip[]
+            {
+                AssetBundle.LoadAsset<AudioClip>("dropship_dropping_pod_loop1"),
+                AssetBundle.LoadAsset<AudioClip>("dropship_engine_distant_loop1"),
+                AssetBundle.LoadAsset<AudioClip>("dropship_onground_loop1"),
+            };
+
+            GSmachineGunSounds = new AudioClip[]
+            {
+                AssetBundle.LoadAsset<AudioClip>("attack_start2"),
+                AssetBundle.LoadAsset<AudioClip>("attack_stop2"),
             };
 
             scp096Sounds[0] = AssetBundle.LoadAsset<AudioClip>("SCP-096 Ambience");
@@ -464,6 +492,7 @@ namespace GPhys
             #region Load Prefabs
             PhysicPrefabs.Add(AssetBundle.LoadAsset<GameObject>("Template"));
             PhysicPrefabs.Add(AssetBundle.LoadAsset<GameObject>("Barrel_P"));
+            PhysicPrefabs.Add(AssetBundle.LoadAsset<GameObject>("TungstenCube"));
             PhysGunPrefab = AssetBundle.LoadAsset<GameObject>("PhysGun_P");
             BombPrefab = AssetBundle.LoadAsset<GameObject>("Bomb_P");
             ToolGunPrefab = AssetBundle.LoadAsset<GameObject>("ToolGun_P");
@@ -485,6 +514,7 @@ namespace GPhys
             RocketLauncherPrefab = AssetBundle.LoadAsset<GameObject>("RocketLauncher_P");
             RocketProjectilePrefab = AssetBundle.LoadAsset<GameObject>("RocketProjectile_P");
             BarnaclePrefab = AssetBundle.LoadAsset<GameObject>("Barnacle_P");
+            GunShipPrefab = AssetBundle.LoadAsset<GameObject>("Gunship_P");
 
             allPrefabs.AddRange(PhysicPrefabs);
             allPrefabs.Add(PhysGunPrefab);
@@ -502,6 +532,7 @@ namespace GPhys
             allPrefabs.Add(StasisCannonPrefab);
             allPrefabs.Add(RocketLauncherPrefab);
             allPrefabs.Add(BarnaclePrefab);
+            allPrefabs.Add(GunShipPrefab);
             Debug.Log($"Loaded {PhysicPrefabs.Count} physic prefabs and Phys Gun prefab successfully.");
 
             #region Setup Gibs
@@ -614,10 +645,13 @@ namespace GPhys
 
             await Task.Delay(4200);
 
-            isDeveloper = await GPhys_Server.IsDeveloperAsync(NetworkSystem.Instance.LocalPlayer.UserId);
-            playerOnSteam = Traverse.Create(PlayFabAuthenticator.instance).Field("platform").GetValue().ToString().ToLower() == "steam";
-            Debug.Log(NetworkSystem.Instance.LocalPlayer.UserId);
-            Debug.Log($"Is developer: {isDeveloper}");
+            if (PhotonNetwork.IsConnectedAndReady)
+            {
+                isDeveloper = await GPhys_Server.IsDeveloperAsync(NetworkSystem.Instance.LocalPlayer.UserId);
+                playerOnSteam = Traverse.Create(PlayFabAuthenticator.instance).Field("platform").GetValue().ToString().ToLower() == "steam";
+                Debug.Log(NetworkSystem.Instance.LocalPlayer.UserId);
+                Debug.Log($"Is developer: {isDeveloper}");
+            }
 
             LoadingScreen.UpdateLoadingText("Loading custom plugins...");
 
@@ -1203,7 +1237,26 @@ namespace GPhys
 
             createdObjects.Add(scp173);
         }
-
+        public void SpawnGunship(Vector3 position, Quaternion rotation)
+        {
+            if(GunShipPrefab == null)
+            {
+                Debug.LogError("Gunship prefab is null. Cannot spawn Gunship.");
+                return;
+            }
+            GameObject gunship = Instantiate(GunShipPrefab, position, rotation);
+            if (gunship == null)
+            {
+                Debug.LogError("Failed to instantiate Gunship.");
+                return;
+            }
+            GunShip gunshipAI = gunship.AddComponent<GunShip>();
+            gunshipAI.engineSounds = GSengineSounds != null ? (AudioClip[])GSengineSounds.Clone() : new AudioClip[0];
+            gunshipAI.machineGunSounds = GSmachineGunSounds != null ? (AudioClip[])GSmachineGunSounds.Clone() : new AudioClip[0];
+            gunshipAI.alertSounds = GSalertSounds != null ? (AudioClip[])GSalertSounds.Clone() : new AudioClip[0];
+            
+            createdObjects.Add(gunship);
+        }
         public void SpawnHeadcrab(Vector3 position, Quaternion rotation, HeadcrabType type = HeadcrabType.Normal)
         {
             if (HeadcrabPrefab == null)
@@ -1825,7 +1878,8 @@ namespace GPhys
 
         public Dictionary<string, string> spawnableNames = new Dictionary<string, string>() {
             { "Template", "Template" },
-            { "Barrel_P", "Barrel" }
+            { "Barrel_P", "Barrel" },
+            { "TungstenCube", "Tungsten Cube" }
         };
 
         private void DrawSpawnableButtons()
@@ -1891,6 +1945,7 @@ namespace GPhys
             });
             Draw("SCP173", () => SpawnSCP173(basePos + new Vector3(0, 0, 3), Quaternion.identity));
             Draw("SCP096", () => SpawnSCP096(basePos + new Vector3(0, 0, 3), Quaternion.identity));
+            Draw("GunShip", () => SpawnGunship(basePos + new Vector3(0, 12, 0), Quaternion.identity));
 
             sectionY += (7 + buttonsPerRow - 1) / buttonsPerRow * (buttonWidth + margin);
 
