@@ -451,6 +451,18 @@ namespace GPhys.Types.Objects
                         Debug.LogWarning("No valid surface found above player to spawn Barnacle.");
                     }
                     break;
+                case var _ when Plugin.Instance.GunShipPrefab == prefab:
+                    Plugin.Instance.SpawnGunship(point + new Vector3(0, 12, 0), Quaternion.identity);
+                    break;
+                case var _ when Plugin.Instance.StriderPrefab == prefab:
+                    Plugin.Instance.SpawnStrider(point + new Vector3(0, 64, 0), Quaternion.identity);
+                    break;
+                case var _ when Plugin.Instance.GonarchPrefab == prefab:
+                    Plugin.Instance.SpawnGonarch(point, Quaternion.identity);
+                    break;
+                case var _ when Plugin.Instance.JalopyPrefab == prefab:
+                    Plugin.Instance.SpawnJalopy(point, Quaternion.identity);
+                    break;
                 default:
                     Debug.LogError($"Prefab {prefab.name} is not registered in the spawn system.");
                     return;
