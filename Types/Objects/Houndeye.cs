@@ -19,10 +19,10 @@ namespace GPhys.Types.Objects
         public float runSpeed = 4f;
         public float turnSpeed = 8f;
 
-        public float sonicAttackDamage = 50f;
-        public float sonicAttackRange = 8f;
-        public float sonicAttackCooldown = 3f;
-        public float chargeTime = 2f;
+        public float sonicAttackDamage = 20f;     
+        public float sonicAttackRange = 192f;       
+        public float sonicAttackCooldown = 2.5f;    
+        public float chargeTime = 2f;   
         public AnimationCurve sonicChargeCurve = AnimationCurve.EaseInOut(0, 0, 1, 1);
 
         public float packCoordinationRange = 12f;
@@ -113,7 +113,6 @@ namespace GPhys.Types.Objects
         protected override void Think()
         {
             if (isDead) return;
-
         }
 
         protected override void HandleStateChange()
@@ -127,6 +126,7 @@ namespace GPhys.Types.Objects
 
         protected override void OnTakeDamage(float damage)
         {
+            PlaySound(Plugin.Instance.HoundeyedeathSounds);
         }
 
         protected override void OnDie()
@@ -216,14 +216,14 @@ namespace GPhys.Types.Objects
                 case State.Idle:
                     if (isAlone)
                     {
-                        if (CanSeePlayer() && distanceToPlayer <= 8f)
+                        if (CanSeePlayer() && distanceToPlayer <= 96f)
                         {
                             newState = State.Chasing;
                         }
                     }
                     else
                     {
-                        if (CanSeePlayer() && distanceToPlayer <= 13f && UnityEngine.Random.Range(0f, 1f) < 0.5f)
+                        if (CanSeePlayer() && distanceToPlayer <= 160f && UnityEngine.Random.Range(0f, 1f) < 0.5f)
                         {
                             newState = State.Chasing;
                         }
@@ -237,14 +237,14 @@ namespace GPhys.Types.Objects
                 case State.Patrol:
                     if (isAlone)
                     {
-                        if (CanSeePlayer() && distanceToPlayer <= 8f)
+                        if (CanSeePlayer() && distanceToPlayer <= 96f)
                         {
                             newState = State.Chasing;
                         }
                     }
                     else
                     {
-                        if (CanSeePlayer() && distanceToPlayer <= 13f && UnityEngine.Random.Range(0f, 1f) < 0.5f)
+                        if (CanSeePlayer() && distanceToPlayer <= 160f && UnityEngine.Random.Range(0f, 1f) < 0.5f)
                         {
                             newState = State.Chasing;
                         }
@@ -258,7 +258,7 @@ namespace GPhys.Types.Objects
                 case State.Alert:
                     if (isAlone)
                     {
-                        if (distanceToPlayer <= 8f)
+                        if (distanceToPlayer <= 96f)
                         {
                             newState = State.Chasing;
                         }
@@ -269,7 +269,7 @@ namespace GPhys.Types.Objects
                     }
                     else
                     {
-                        if (distanceToPlayer <= 13f && UnityEngine.Random.Range(0f, 1f) < 0.5f)
+                        if (distanceToPlayer <= 160f && UnityEngine.Random.Range(0f, 1f) < 0.5f)
                         {
                             newState = State.Chasing;
                         }
@@ -283,22 +283,22 @@ namespace GPhys.Types.Objects
                 case State.Chasing:
                     if (isAlone)
                     {
-                        if (distanceToPlayer > 18f)
+                        if (distanceToPlayer > 360f)
                         {
                             newState = State.Idle;
                         }
-                        else if (distanceToPlayer <= 3f && canAttack && isGrounded)
+                        else if (distanceToPlayer <= 48f && canAttack && isGrounded)
                         {
                             newState = State.Charging;
                         }
                     }
                     else
                     {
-                        if (distanceToPlayer > 22f)
+                        if (distanceToPlayer > 440f)
                         {
                             newState = State.Idle;
                         }
-                        else if (distanceToPlayer <= 3f && canAttack && isGrounded)
+                        else if (distanceToPlayer <= 48f && canAttack && isGrounded)
                         {
                             newState = State.Charging;
                         }
@@ -549,10 +549,14 @@ namespace GPhys.Types.Objects
 
             float distanceToPlayer = GetDistanceToPlayer();
 
+            int squadCount = 1 + nearbyPack.Count;
+            float squadBonus = 1f + (Mathf.Max(0, squadCount - 1) * 1.1f);
+            float baseDamage = sonicAttackDamage * squadBonus;
+
             if (distanceToPlayer <= sonicAttackRange)
             {
                 float proximityMultiplier = 1f - Mathf.Clamp01(distanceToPlayer / sonicAttackRange);
-                float damage = sonicAttackDamage * (0.5f + proximityMultiplier * 0.5f);
+                float damage = baseDamage * (0.5f + proximityMultiplier * 0.5f);
                 DealDamageToPlayer(damage);
             }
 

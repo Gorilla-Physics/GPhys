@@ -1,6 +1,7 @@
 ﻿using GorillaLocomotion;
 using GPhys.Types.Abstracts;
 using System.Collections.Generic;
+using System.Linq;
 using UnityEngine;
 
 namespace GPhys.Types.Objects
@@ -16,6 +17,9 @@ namespace GPhys.Types.Objects
         public float explosionDelay = 3f;
 
         private bool hasExploded = false;
+        public bool dontDestroy = false;
+
+        public List<Collider> ignoreColliders = new List<Collider>();
 
         void Start()
         {
@@ -41,7 +45,7 @@ namespace GPhys.Types.Objects
             foreach (var hit in hits)
             {
                 Rigidbody otherRb = hit.attachedRigidbody;
-                if (otherRb != null)
+                if (otherRb != null && !ignoreColliders.Contains(hit))
                     otherRb.AddExplosionForce(explosionForce, pos, explosionRadius);
 
                 if(hit.TryGetComponent(out GNPC npc))
@@ -63,15 +67,32 @@ namespace GPhys.Types.Objects
             if (Vector3.Distance(GTPlayer.Instance.transform.position, pos) < explosionRadius)
                 GorillaTagger.Instance.rigidbody.AddExplosionForce(explosionForce * 15, pos, explosionRadius);
 
-            source.clip = Plugin.Instance.boomSFX;
-            source.Play();
+            if (source == null || Plugin.Instance.boomSFX == null)
+            {
+                Debug.LogError("ExplosiveObject: AudioSource or boomSFX is not assigned.");
+            }
+            else
+            {
+                source.clip = Plugin.Instance.boomSFX;
+                source.Play();
+            }
 
-            effect.transform.SetParent(null, worldPositionStays: true);
-            effect.Play();
+            if (effect == null)
+            {
+                Debug.LogError("ExplosiveObject: Particle effect is not assigned.");
+            }
+            else
+            {
+                effect.transform.SetParent(null, worldPositionStays: true);
+                effect.Play();
+            }
 
             ScentManager.CreateScent(ScentManager.ScentType.Position, ScentManager.Scents.Explosion, pos, 13f, 900f, true);
 
-            Destroy(gameObject, 0.1f);
+            if (!dontDestroy)
+            {
+                Destroy(gameObject, 0.1f);
+            }
         }
 
         void OnCollisionEnter(Collision collision)

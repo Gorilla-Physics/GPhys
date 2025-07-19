@@ -8,6 +8,8 @@ namespace GPhys.Types.Objects.FlyingNPCs
 {
     public class GunShip : GNPC
     {
+        public static GunShip onlyOneGunShipInstance;
+
         public float maxSpeed = 25f;
         public float acceleration = 6f;
         public float turnSpeed = 2f;
@@ -24,7 +26,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
         public ParticleSystem muzzleFlashParticleSystem;
         public Transform[] gunMounts;
         public LineRenderer gunLineRenderer;
-        public float lineDisplayTime = 0.1f;
+        public float lineDisplayTime = 0.07f;
 
         public AudioClip[] engineSounds;
         public AudioClip[] machineGunSounds;
@@ -84,9 +86,21 @@ namespace GPhys.Types.Objects.FlyingNPCs
         public Vector3 boundaryMax = new Vector3(9000f, 9000f, 9000f);
         public float boundaryForce = 10f;
 
+        private float patrolWaitTime = 2.5f;
+        private float patrolWaitTimer = 0f;
+        private bool waitingAtPatrol = false;
+        private Vector3 patrolDriftOffset;
+
+        public float minFlightHeight = 30f;
+        public float maxFlightHeight = 250f;
+        public float flightVerticalOscillation = 20f;
+
+        private bool isIn2DMode = false;
+        private float lockedYPosition = 0f;
+
         protected override void Start()
         {
-            maxHealth = 200f;
+            maxHealth = 400f;
             base.Start();
 
             InitializeGunShip();
@@ -94,6 +108,13 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
         void InitializeGunShip()
         {
+            if (onlyOneGunShipInstance != null)
+            {
+                Debug.LogWarning("Multiple GunShip instances detected, only one will be used.");
+                Destroy(gameObject);
+                return;
+            }
+
             MusicPlayer.PlayMusic(1, true);
 
             detectionRangeSqr = detectionRange * detectionRange;
@@ -130,7 +151,6 @@ namespace GPhys.Types.Objects.FlyingNPCs
                 searchLight.enabled = true;
 
             InitializeLineRenderer();
-            InitializeMuzzleFlash();
 
             if (ActiveTargets == null)
                 ActiveTargets = new List<GameObject>();
@@ -221,31 +241,6 @@ namespace GPhys.Types.Objects.FlyingNPCs
             }
         }
 
-        void InitializeMuzzleFlash()
-        {
-            if (muzzleFlashParticleSystem == null && gunMounts != null && gunMounts.Length > 0 && gunMounts[0] != null)
-            {
-                GameObject muzzleObj = new GameObject("MuzzleFlash");
-                muzzleObj.transform.SetParent(gunMounts[0]);
-                muzzleObj.transform.localPosition = Vector3.zero;
-                muzzleFlashParticleSystem = muzzleObj.AddComponent<ParticleSystem>();
-
-                var main = muzzleFlashParticleSystem.main;
-                main.startLifetime = 0.1f;
-                main.startSpeed = 5f;
-                main.startSize = 0.5f;
-                main.startColor = Color.yellow;
-                main.maxParticles = 10;
-
-                var emission = muzzleFlashParticleSystem.emission;
-                emission.enabled = false;
-
-                var shape = muzzleFlashParticleSystem.shape;
-                shape.shapeType = ParticleSystemShapeType.Cone;
-                shape.angle = 25f;
-            }
-        }
-
         Transform findBone(string name)
         {
             var stack = new Stack<Transform>();
@@ -293,36 +288,53 @@ namespace GPhys.Types.Objects.FlyingNPCs
             cachedPosition = transform.position;
             UpdateTargetDetectionThrottled();
 
-            switch (currentState)
-            {
-                case AIState.Patrol:
-                    HandlePatrol();
-                    break;
-                case AIState.Hunt:
-                    HandleHunt();
-                    break;
-                case AIState.Attack:
-                    HandleAttack();
-                    break;
-                case AIState.Evade:
-                    HandleEvade();
-                    break;
-            }
+                switch (currentState)
+                {
+                    case AIState.Patrol:
+                        HandlePatrol();
+                        break;
+                    case AIState.Hunt:
+                        HandleHunt();
+                        break;
+                    case AIState.Attack:
+                        HandleAttack();
+                        break;
+                    case AIState.Evade:
+                        HandleEvade();
+                        break;
+                }
         }
 
         void Update()
         {
+            if (isDead)
+            {
+                SetTargetMovement(transform.position + Vector3.down * 5f, maxSpeed * 2f);
+                rb.AddForce(Vector3.down * boundaryForce, ForceMode.Force);
+                return;
+            }
             UpdateArmTracking();
             UpdatePropeller();
         }
 
         void FixedUpdate()
         {
+            transform.GetChild(0).localPosition = Vector3.zero;
+            transform.GetChild(0).localRotation = Quaternion.identity;
             if (isDead || !isInitialized || rb == null) return;
 
-            ApplyMovementForces();
-            transform.GetChild(0).localPosition = Vector3.zero;           
-            transform.GetChild(0).localRotation = Quaternion.identity;        
+            if (isIn2DMode)
+            {
+                Vector3 pos = transform.position;
+                pos.y = lockedYPosition;
+                transform.position = pos;
+
+                Vector3 vel = rb.velocity;
+                vel.y = 0f;
+                rb.velocity = vel;
+            }
+
+            ApplyMovementForces();     
             ApplyStabilizationForces();         
         }
 
@@ -357,12 +369,20 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
             MusicPlayer.StopMusic();
 
+            Transform fallBone = findBone("Falling");
+            if (fallBone != null)
+            {
+                fallBone.gameObject.GetComponent<ParticleSystem>()?.Play();
+            }
+
             var explosive = gameObject.AddComponent<ExplosiveObject>();
             explosive.manualDetonation = true;
             explosive.destructOnTouch = true;
             explosive.explosionForce = 19000f;
             explosive.explosionRadius = 12f;
             explosive.explosionDelay = 0f;
+            explosive.dontDestroy = true;
+            explosive.ignoreColliders.Add(this.gameObject.GetComponent<Collider>());
             if (audioSource != null) explosive.source = audioSource;
             if (engineEffect != null) explosive.effect = engineEffect;
         }
@@ -448,6 +468,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
                 if (currentState == AIState.Patrol)
                 {
                     currentState = AIState.Hunt;
+                    isIn2DMode = false;
                     PlaySound(alertSounds);
                 }
             }
@@ -496,12 +517,42 @@ namespace GPhys.Types.Objects.FlyingNPCs
         {
             float distanceToPatrol = Vector3.Distance(cachedPosition, patrolTarget);
 
-            if (distanceToPatrol < 15f)
+            if (waitingAtPatrol)
             {
-                SetRandomPatrolTarget();
+                patrolWaitTimer -= Time.deltaTime;
+
+                patrolDriftOffset = new Vector3(
+                    Mathf.Sin(Time.time * 0.4f) * 2f,
+                    0f,    
+                    Mathf.Cos(Time.time * 0.3f) * 2f
+                );
+
+                if (patrolWaitTimer <= 0f)
+                {
+                    waitingAtPatrol = false;
+                    SetRandomPatrolTarget();
+                }
+                return;
             }
 
-            SetTargetMovement(patrolTarget, maxSpeed * 0.6f);
+            if (distanceToPatrol < 12f)
+            {
+                waitingAtPatrol = true;
+                patrolWaitTimer = patrolWaitTime;
+                patrolDriftOffset = Vector3.zero;
+                return;
+            }
+
+            Vector3 targetWithDrift = patrolTarget + new Vector3(
+                Mathf.Sin(Time.time * 0.3f) * 5f,
+                0f,    
+                Mathf.Cos(Time.time * 0.3f) * 5f
+            );
+
+            Vector3 flatTarget = new Vector3(targetWithDrift.x, cachedPosition.y, targetWithDrift.z);
+            SetTargetMovement(flatTarget, maxSpeed * 0.6f);
+
+            SetTargetRotation(flatTarget + Vector3.up * 10f);
         }
 
         void HandleHunt()
@@ -517,22 +568,30 @@ namespace GPhys.Types.Objects.FlyingNPCs
                     {
                         currentState = AIState.Patrol;
                         hasLostTarget = false;
+                        isIn2DMode = true;
+                        lockedYPosition = transform.position.y;
                         SetRandomPatrolTarget();
                     }
                 }
                 else
                 {
                     currentState = AIState.Patrol;
+                    isIn2DMode = true;
+                    lockedYPosition = transform.position.y;
                     SetRandomPatrolTarget();
                 }
                 return;
             }
+
+            isIn2DMode = true;
+            lockedYPosition = transform.position.y;
 
             float distanceToTarget = Vector3.Distance(cachedPosition, currentTarget.position);
 
             if (distanceToTarget <= attackRange)
             {
                 currentState = AIState.Attack;
+                isIn2DMode = false;
             }
             else
             {
@@ -612,8 +671,16 @@ namespace GPhys.Types.Objects.FlyingNPCs
         void SetTargetMovement(Vector3 targetPosition, float speed)
         {
             Vector3 direction = (targetPosition - cachedPosition).normalized;
+
+            if (isIn2DMode)
+            {
+                targetPosition.y = lockedYPosition;
+                direction = (targetPosition - cachedPosition);
+                direction.y = 0f;
+                direction.Normalize();
+            }
+
             targetVelocity = direction * Mathf.Min(speed, maxSpeed);
-            Debug.Log($"GunShip targetVelocity: {targetVelocity}");
         }
 
         void SetTargetRotation(Vector3 lookPosition)
@@ -622,6 +689,103 @@ namespace GPhys.Types.Objects.FlyingNPCs
             if (direction != Vector3.zero)
             {
                 targetRotation = Quaternion.LookRotation(direction);
+            }
+        }
+
+        void OnCollisionEnter()
+        {
+            if (IsDead)
+            {
+                this.gameObject.GetComponent<ExplosiveObject>()?.Explode();
+                Transform exp = findBone("HittingGround");
+                exp.SetParent(null, true);
+                exp.gameObject.GetComponent<ParticleSystem>()?.Play();
+
+                var audioSources = this.gameObject.GetComponents<AudioSource>();
+                var aSChildren = this.gameObject.GetComponentsInChildren<AudioSource>();
+                var animators = this.gameObject.GetComponentsInChildren<Animator>();
+
+                StartNamedCoroutine("SlowAndDestroyAudioAnim", SlowAndDestroyAudioAnim(audioSources, aSChildren, animators));
+            }
+        }
+
+        IEnumerator SlowAndDestroyAudioAnim(AudioSource[] audioSources, AudioSource[] aSChildren, Animator[] animators)
+        {
+            float duration = 10f;
+            float elapsed = 0f;
+
+            float[] origPitches = new float[audioSources.Length];
+            for (int i = 0; i < audioSources.Length; i++)
+                origPitches[i] = audioSources[i] != null ? audioSources[i].pitch : 1f;
+
+            float[] origChildPitches = new float[aSChildren.Length];
+            for (int i = 0; i < aSChildren.Length; i++)
+                origChildPitches[i] = aSChildren[i] != null ? aSChildren[i].pitch : 1f;
+
+            float[] origAnimSpeeds = new float[animators.Length];
+            for (int i = 0; i < animators.Length; i++)
+                origAnimSpeeds[i] = animators[i] != null ? animators[i].speed : 1f;
+
+            while (elapsed < duration)
+            {
+                float t = 1f - (elapsed / duration);
+                for (int i = 0; i < audioSources.Length; i++)
+                {
+                    if (audioSources[i] != null)
+                        audioSources[i].pitch = Mathf.Lerp(0f, origPitches[i], t);
+                }
+                for (int i = 0; i < aSChildren.Length; i++)
+                {
+                    if (aSChildren[i] != null)
+                        aSChildren[i].pitch = Mathf.Lerp(0f, origChildPitches[i], t);
+                }
+                for (int i = 0; i < animators.Length; i++)
+                {
+                    if (animators[i] != null)
+                        animators[i].speed = Mathf.Lerp(0f, origAnimSpeeds[i], t);
+                }
+                elapsed += Time.deltaTime;
+                yield return null;
+            }
+
+            for (int i = 0; i < audioSources.Length; i++)
+            {
+                if (audioSources[i] != null)
+                    audioSources[i].pitch = 0f;
+            }
+            for (int i = 0; i < aSChildren.Length; i++)
+            {
+                if (aSChildren[i] != null)
+                    aSChildren[i].pitch = 0f;
+            }
+            for (int i = 0; i < animators.Length; i++)
+            {
+                if (animators[i] != null)
+                    animators[i].speed = 0f;
+            }
+
+            for (int i = 0; i < audioSources.Length; i++)
+            {
+                if (audioSources[i] != null)
+                {
+                    Destroy(audioSources[i]);
+                }
+            }
+
+            for (int i = 0; i < aSChildren.Length; i++)
+            {
+                if (aSChildren[i] != null)
+                {
+                    Destroy(aSChildren[i]);
+                }
+            }
+
+            for (int i = 0; i < animators.Length; i++)
+            {
+                if (animators[i] != null)
+                {
+                    Destroy(animators[i]);
+                }
             }
         }
 
@@ -639,6 +803,11 @@ namespace GPhys.Types.Objects.FlyingNPCs
             if (thrustForce.magnitude > maxThrustForce)
             {
                 thrustForce = thrustForce.normalized * maxThrustForce;
+            }
+
+            if (isIn2DMode)
+            {
+                targetVelocity.y = 0f;
             }
 
             rb.AddForce(thrustForce, ForceMode.Force);
@@ -696,7 +865,12 @@ namespace GPhys.Types.Objects.FlyingNPCs
             if (currentState == AIState.Attack || currentState == AIState.Patrol)
             {
                 Vector3 stabilityForce = -rb.velocity * 0.5f;
-                stabilityForce.y *= 0.1f;      
+
+                if (isIn2DMode)
+                    stabilityForce.y = 0f;
+                else
+                    stabilityForce.y *= 0.1f;
+
                 rb.AddForce(stabilityForce, ForceMode.Force);
             }
         }
@@ -813,9 +987,13 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
         void SetRandomPatrolTarget()
         {
-            float patrolRadius = 30f;
-            Vector2 randomCircle = UnityEngine.Random.insideUnitCircle * patrolRadius;
-            patrolTarget = cachedPosition + new Vector3(randomCircle.x, UnityEngine.Random.Range(-5f, 5f), randomCircle.y);
+            float patrolRadius = 180f;
+            Vector2 randCircle = UnityEngine.Random.insideUnitCircle * patrolRadius;
+
+            float newX = Mathf.Clamp(transform.position.x + randCircle.x, boundaryMin.x + 50f, boundaryMax.x - 50f);
+            float newZ = Mathf.Clamp(transform.position.z + randCircle.y, boundaryMin.z + 50f, boundaryMax.z - 50f);
+
+            patrolTarget = new Vector3(newX, transform.position.y, newZ);
         }
 
         IEnumerator FireMachineGunBurst()

@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Text;
 using UnityEngine;
 using GPhys.Types.Abstracts;
+using GorillaLocomotion;
 
 namespace GPhys.Types.Objects
 {
@@ -42,6 +43,9 @@ namespace GPhys.Types.Objects
         public AudioClip spitSound;
         public AudioClip biteSound;
 
+        private float lastHurtTime = -100f;
+        private float nextSpitTime = 0f;
+
         private enum AIState { Idle, Patrol, Chase, MeleeAttack, RangedAttack, Searching }
         private AIState currentState = AIState.Patrol;
 
@@ -79,6 +83,34 @@ namespace GPhys.Types.Objects
             base.Start();
 
             StartNamedCoroutine("IdleAnimationRoutine", IdleAnimationRoutine());
+        }
+        private bool IgnoreScent()
+        {
+            if (Time.time - lastHurtTime <= 20f)
+                return true;
+
+            if (currentTarget != null && currentTarget.TryGetComponent<HeadcrabAI>(out _))
+                return false;
+
+            return false;
+        }
+        Transform findBone(string name)
+        {
+            var stack = new Stack<Transform>();
+            stack.Push(transform);
+
+            while (stack.Count > 0)
+            {
+                var current = stack.Pop();
+                if (current.name == name)
+                    return current;
+
+                for (int i = 0; i < current.childCount; i++)
+                {
+                    stack.Push(current.GetChild(i));
+                }
+            }
+            return null;
         }
 
         protected override void Think()
@@ -132,6 +164,12 @@ namespace GPhys.Types.Objects
         {
             isAggressive = true;
             PlaySound(roarSounds);
+
+            if (currentTarget == null || !currentTarget.TryGetComponent<HeadcrabAI>(out _))
+            {
+                lastHurtTime = Time.time;
+            }
+
             base.TakeDamage(damage);
         }
 
@@ -235,6 +273,11 @@ namespace GPhys.Types.Objects
 
         int getPositionScore(Vector3 position)
         {
+            if(IgnoreScent())
+            {
+                return 0;
+            }
+
             if (_lastCheckedScent != null && (Time.time - _lastScentCheckTime < 0.1f))
             {
                 return GetScentScore(_lastCheckedScent);
@@ -328,17 +371,35 @@ namespace GPhys.Types.Objects
 
         void HandlePatrol()
         {
+            float distance = Vector3.Distance(transform.position, _randomPatrolTarget);
+
+            if (_randomPatrolTarget == Vector3.zero || distance < 1f)
+            {
+                if (UnityEngine.Random.value < 0.3f)
+                {
+                    currentState = AIState.Idle;
+                    ScheduleTask(() =>
+                    {
+                        if (currentTarget == null)
+                            currentState = AIState.Patrol;
+                    }, UnityEngine.Random.Range(2f, 5f));
+                    return;
+                }
+
+                float wanderRadius = 6f;
+                Vector3 forwardBias = transform.forward * UnityEngine.Random.Range(2f, 4f);
+                Vector2 randomOffset = UnityEngine.Random.insideUnitCircle * wanderRadius;
+                _randomPatrolTarget = transform.position + forwardBias + new Vector3(randomOffset.x, 0, randomOffset.y);
+            }
+
             MoveTowards(_randomPatrolTarget, moveSpeed);
+            LookAt(_randomPatrolTarget);
             animator?.Play(AnimWalk);
 
-            if (_randomPatrolTarget == Vector3.zero || Vector3.Distance(transform.position, _randomPatrolTarget) < 1f)
-            {
-                float patrolRadius = 8f;
-                Vector2 randomCircle = UnityEngine.Random.insideUnitCircle * patrolRadius;
-                _randomPatrolTarget = transform.position + new Vector3(randomCircle.x, 0, randomCircle.y);
-                ScheduleTask(() => WaitAtPatrolPointTask());
-            }
+            if (UnityEngine.Random.value < 0.03f)
+                PlaySound(movementSounds);
         }
+
 
         void HandleChase()
         {
@@ -354,8 +415,11 @@ namespace GPhys.Types.Objects
             {
                 currentState = AIState.MeleeAttack;
             }
-            else if (distanceToTarget <= spitRange && distanceToTarget > meleeRange &&
-                     Time.time - lastSpitTime >= spitCooldown)
+            else if (
+                distanceToTarget > meleeRange &&
+                distanceToTarget <= spitRange &&
+                Time.time >= nextSpitTime
+            )
             {
                 currentState = AIState.RangedAttack;
             }
@@ -369,7 +433,6 @@ namespace GPhys.Types.Objects
                     PlaySound(growlSounds);
             }
         }
-
         void HandleMeleeAttack()
         {
             if (currentTarget == null)
@@ -469,8 +532,10 @@ namespace GPhys.Types.Objects
             currentState = AIState.Idle;
             ScheduleTask(() => {
                 if (currentTarget == null)
+                {
                     currentState = AIState.Patrol;
-            }, patrolWaitTime);
+                }
+            }, UnityEngine.Random.Range(2f, 4f));
         }
 
         IEnumerator PerformMeleeAttack()
@@ -479,9 +544,10 @@ namespace GPhys.Types.Objects
             lastMeleeTime = Time.time;
 
             animator?.Play(AnimBite);
-            PlaySound(new AudioClip[] { biteSound });
 
             yield return new WaitForSeconds(0.3f);
+
+            PlaySound(new AudioClip[] { biteSound });
 
             if (currentTarget != null && Vector3.Distance(transform.position, currentTarget.position) <= meleeRange)
             {
@@ -498,10 +564,21 @@ namespace GPhys.Types.Objects
                 {
                     bullSquid.TakeDamage(meleeDamage);
                 }
-                else if (currentTarget == GorillaTagger.Instance.headCollider || currentTarget == GorillaTagger.Instance.bodyCollider || currentTarget == Camera.main.gameObject.GetComponent<Collider>())
+                else if(currentTarget.TryGetComponent(out GNPC npc))
+                {
+                    npc.TakeDamage(meleeDamage);
+                }
+                else if (currentTarget.root == GorillaTagger.Instance.transform.root)
                 {
                     GTHealth.Instance.Damage(meleeDamage);
                 }
+            }
+
+            if (currentTarget != null && currentTarget.root == GorillaTagger.Instance.transform.root)
+            {
+                Vector3 knockbackDirection = (currentTarget.position - transform.position).normalized;
+                knockbackDirection.y = 0.5f;
+                GTPlayer.Instance.DoLaunch(knockbackDirection * 10f);
             }
 
             yield return new WaitForSeconds(0.4f);
@@ -518,32 +595,67 @@ namespace GPhys.Types.Objects
 
             yield return new WaitForSeconds(0.2f);
 
-            Debug.Log($"{gameObject.name} spits acid at {currentTarget.name} for {spitDamage} damage!");
+            Debug.Log($"{gameObject.name} spits acid at {currentTarget?.name} for {spitDamage} damage!");
 
             try
             {
-                if (acidSpitPrefab != null && spitOrigin != null && currentTarget != null)
+                if (spitOrigin != null && findBone("Spit1") != null && currentTarget != null)
                 {
-                    Vector3 direction = (currentTarget.position - spitOrigin.position).normalized;
-                    GameObject spit = Instantiate(acidSpitPrefab, spitOrigin.position, Quaternion.LookRotation(direction));
-
-                    var projectile = spit.AddComponent<AcidSpit>();
-                    if (projectile != null)
+                    var spitParticle = findBone("Spit1").GetComponent<ParticleSystem>();
+                    if (spitParticle != null)
                     {
-                        projectile.Initialize(direction, spitDamage);
-                    }
+                        spitParticle.Play();
+                        PlaySound(new AudioClip[] { spitSound });
 
-                    PlaySound(new AudioClip[] { spitSound });
+                        Bounds spitBounds = spitParticle.shape.enabled
+                            ? new Bounds(spitOrigin.position, Vector3.one * spitRange)
+                            : spitParticle.GetComponent<Renderer>()?.bounds ?? new Bounds(spitOrigin.position, Vector3.one * spitRange);
+
+                        Vector3 toTarget = (currentTarget.position - spitOrigin.position);
+                        float distance = toTarget.magnitude;
+                        float angle = Vector3.Angle(-spitOrigin.right, toTarget);
+
+                        Debug.Log($"BullSquid: Spit angle: {angle}, distance: {distance}, contains: {spitBounds.Contains(currentTarget.position)}");
+
+                        if (distance <= spitRange && spitBounds.Contains(currentTarget.position))
+                        {
+                            Debug.Log($"{gameObject.name} acid spit hits {currentTarget.name} for {spitDamage} damage!");
+
+                            if (currentTarget.TryGetComponent(out HeadcrabAI headcrab))
+                            {
+                                headcrab.TakeDamage(spitDamage);
+                            }
+                            else if (currentTarget.TryGetComponent(out Houndeye houndeye))
+                            {
+                                houndeye.TakeDamage(spitDamage);
+                            }
+                            else if (currentTarget.TryGetComponent(out BullSquid bullSquid))
+                            {
+                                bullSquid.TakeDamage(spitDamage);
+                            }
+                            else if (currentTarget.root == GorillaTagger.Instance.transform.root)
+                            {
+                                GTHealth.Instance.Damage(spitDamage);
+                            }
+                        }
+                    }
+                    else
+                    {
+                        Debug.LogWarning("BullSquid: No ParticleSystem found on spit origin's first child.");
+                    }
                 }
                 else
                 {
-                    Debug.LogWarning("BullSquid: Acid spit prefab or spit origin not set.");
+                    Debug.LogWarning("BullSquid: Spit origin or target not set, or no child for particle system.");
                 }
             }
             catch (Exception e)
             {
                 Debug.LogError($"BullSquid: Error performing ranged attack: {e.Message}");
             }
+
+            bool isMoving = rb != null && rb.velocity.sqrMagnitude > 0.1f;
+            nextSpitTime = Time.time + (isMoving ? 5f : 0.5f);
 
             yield return new WaitForSeconds(0.5f);
             isAttacking = false;

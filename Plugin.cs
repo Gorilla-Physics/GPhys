@@ -24,6 +24,7 @@ using UnityEngine.Networking;
 using Newtonsoft.Json;
 using GPhys.Types.Objects.FlyingNPCs;
 using Photon.Pun;
+using GPhys.Types.Patches;
 
 namespace GPhys
 {
@@ -164,6 +165,14 @@ namespace GPhys
         public AudioClip[] GSengineSounds;
         public AudioClip[] GSmachineGunSounds;
         public AudioClip[] GSalertSounds;
+
+        public GameObject StriderPrefab;
+        public AudioClip[] StriderwalkSounds;
+        public AudioClip[] StrideralertSounds;
+        public AudioClip[] StridercannonSounds;
+        public AudioClip[] StriderdamageSounds;
+        public AudioClip[] StriderdeathSounds;
+
 
         #endregion
 
@@ -376,7 +385,7 @@ namespace GPhys
             };
 
             BullSquidspitSound = AssetBundle.LoadAsset<AudioClip>("bc_attack3");
-            BullSquidbiteSound = AssetBundle.LoadAsset<AudioClip>("Damage4");
+            BullSquidbiteSound = AssetBundle.LoadAsset<AudioClip>("bc_attackgrowl3");
 
             MusicClips = new AudioClip[]
             {
@@ -449,6 +458,43 @@ namespace GPhys
             horrorSFX[19] = AssetBundle.LoadAsset<AudioClip>("horror19");
             horrorSFX[20] = AssetBundle.LoadAsset<AudioClip>("horror20");
 
+            StrideralertSounds = new AudioClip[]
+            {
+                AssetBundle.LoadAsset<AudioClip>("striderx_alert2"),
+                AssetBundle.LoadAsset<AudioClip>("striderx_alert4"),
+                AssetBundle.LoadAsset<AudioClip>("dry_01"),
+                AssetBundle.LoadAsset<AudioClip>("dry_02"),
+                AssetBundle.LoadAsset<AudioClip>("dry_03"),
+            };
+
+            StriderwalkSounds = new AudioClip[]
+            {
+                AssetBundle.LoadAsset<AudioClip>("combat_step_01"),
+                AssetBundle.LoadAsset<AudioClip>("combat_step_02"),
+                AssetBundle.LoadAsset<AudioClip>("combat_step_03"),
+                AssetBundle.LoadAsset<AudioClip>("combat_step_04"),
+                AssetBundle.LoadAsset<AudioClip>("combat_step_05"),
+            };
+
+            StridercannonSounds = new AudioClip[]
+            {
+                AssetBundle.LoadAsset<AudioClip>("strider_minigun"),
+                AssetBundle.LoadAsset<AudioClip>("strider_minigun2"),
+            };
+
+            StriderdamageSounds = new AudioClip[]
+            {
+                AssetBundle.LoadAsset<AudioClip>("striderx_pain2"),
+                AssetBundle.LoadAsset<AudioClip>("striderx_pain5"),
+                AssetBundle.LoadAsset<AudioClip>("striderx_pain7"),
+                AssetBundle.LoadAsset<AudioClip>("striderx_pain8"),
+            };
+
+            StriderdeathSounds = new AudioClip[]
+            {
+                AssetBundle.LoadAsset<AudioClip>("striderx_die1"),
+            };
+
             RocketLauncherSounds[0] = AssetBundle.LoadAsset<AudioClip>("rocketfire1");
 
             Stasis_Freeze = AssetBundle.LoadAsset<AudioClip>("statiscan_freeze");
@@ -515,6 +561,7 @@ namespace GPhys
             RocketProjectilePrefab = AssetBundle.LoadAsset<GameObject>("RocketProjectile_P");
             BarnaclePrefab = AssetBundle.LoadAsset<GameObject>("Barnacle_P");
             GunShipPrefab = AssetBundle.LoadAsset<GameObject>("Gunship_P");
+            StriderPrefab = AssetBundle.LoadAsset<GameObject>("Strider_P");
 
             allPrefabs.AddRange(PhysicPrefabs);
             allPrefabs.Add(PhysGunPrefab);
@@ -533,6 +580,7 @@ namespace GPhys
             allPrefabs.Add(RocketLauncherPrefab);
             allPrefabs.Add(BarnaclePrefab);
             allPrefabs.Add(GunShipPrefab);
+            allPrefabs.Add(StriderPrefab);
             Debug.Log($"Loaded {PhysicPrefabs.Count} physic prefabs and Phys Gun prefab successfully.");
 
             #region Setup Gibs
@@ -1257,6 +1305,30 @@ namespace GPhys
             
             createdObjects.Add(gunship);
         }
+
+        public void SpawnStrider(Vector3 position, Quaternion rotation)
+        {
+            if (StriderPrefab == null)
+            {
+                Debug.LogError("Strider prefab is null. Cannot spawn Strider.");
+                return;
+            }
+            GameObject strider = Instantiate(StriderPrefab, position, rotation);
+            if (strider == null)
+            {
+                Debug.LogError("Failed to instantiate Strider.");
+                return;
+            }
+            Strider striderAI = strider.AddComponent<Strider>();
+            striderAI.walkSounds = StriderwalkSounds;
+            striderAI.alertSounds = StrideralertSounds;
+            striderAI.cannonSounds = StridercannonSounds;
+            striderAI.damageSounds = StriderdamageSounds;
+            striderAI.deathSounds = StriderdeathSounds;
+            striderAI.animator = strider.GetComponentInChildren<Animator>();
+
+            createdObjects.Add(strider);
+        }
         public void SpawnHeadcrab(Vector3 position, Quaternion rotation, HeadcrabType type = HeadcrabType.Normal)
         {
             if (HeadcrabPrefab == null)
@@ -1879,7 +1951,7 @@ namespace GPhys
         public Dictionary<string, string> spawnableNames = new Dictionary<string, string>() {
             { "Template", "Template" },
             { "Barrel_P", "Barrel" },
-            { "TungstenCube", "Tungsten Cube" }
+            { "TungstenCube", "Tungsten Cube" },
         };
 
         private void DrawSpawnableButtons()
@@ -1946,6 +2018,7 @@ namespace GPhys
             Draw("SCP173", () => SpawnSCP173(basePos + new Vector3(0, 0, 3), Quaternion.identity));
             Draw("SCP096", () => SpawnSCP096(basePos + new Vector3(0, 0, 3), Quaternion.identity));
             Draw("GunShip", () => SpawnGunship(basePos + new Vector3(0, 12, 0), Quaternion.identity));
+            Draw("Strider", () => SpawnStrider(basePos + new Vector3(0, 64, 0), Quaternion.identity));
 
             sectionY += (7 + buttonsPerRow - 1) / buttonsPerRow * (buttonWidth + margin);
 
@@ -1966,19 +2039,75 @@ namespace GPhys
             }
         }
 
+        public Dictionary<string, Action> utilityButtons = new Dictionary<string, Action>
+        {
+            { "Kill Player", () =>
+                {
+                    if (GTHealth.Instance != null)
+                    {
+                        try { GTHealth.Instance.Damage(1000f); }
+                        catch (Exception e) { Debug.LogError($"Failed to kill player: {e.Message}"); }
+                    }
+                    else
+                    {
+                        Debug.LogWarning("Cannot kill player: GTHealth.Instance is null");
+                    }
+                }
+            },
+            { "Test Campaign", () => CampaignManager.EnterCampaignMode() },
+            { "Exit Campaign", () => CampaignManager.ExitCampaignMode() },
+            { "Spawn Gibs", () => GibSystem.SpawnGib("GorillaGib", GorillaTagger.Instance.offlineVRRig.bodyTransform.position, Quaternion.identity) },
+            { "Explosion Gibs", () => GibSystem.SpawnGibExplosion("GorillaGib", GorillaTagger.Instance.offlineVRRig.bodyTransform.position, 5, 15, 10) },
+            { "Play Horror Sound", () => HorrorSoundManager.PlayHorror(UnityEngine.Random.Range(0, Plugin.Instance.horrorSFX.Length)) },
+            { "Spooky Map", () => MapEffects.SetTime(-2500) },
+            { "Kill All GNPCs", () =>
+                {
+                    var gnpcs = FindObjectsOfType<GNPC>();
+                    for (int i = 0, len = gnpcs.Length; i < len; i++)
+                    {
+                        var npc = gnpcs[i];
+                        if (npc != null && npc.gameObject != null)
+                        {
+                            try { npc.TakeDamage(float.MaxValue); }
+                            catch (Exception e) { Debug.LogError($"Failed to kill GNPC {npc.name}: {e.Message}"); }
+                        }
+                    }
+                    var barnacles = FindObjectsOfType<Barnacle>();
+                    for (int i = 0, len = barnacles.Length; i < len; i++)
+                    {
+                        var barnacle = barnacles[i];
+                        if (barnacle != null && barnacle.gameObject != null)
+                        {
+                            try { barnacle.TakeDamage(float.MaxValue); }
+                            catch (Exception e) { Debug.LogError($"Failed to kill Barnacle {barnacle.name}: {e.Message}"); }
+                        }
+                    }
+                }
+            },
+            { "Debug View", () => DebugView.enableDebug = !DebugView.enableDebug },
+            { "Cleanup", () => Plugin.Instance.Cleanup() }
+        };
+
         private void DrawUtilityButtons()
         {
-            int buttonWidth = 150, buttonCount = 7, totalWidth = buttonWidth * buttonCount + 10 * (buttonCount - 1), startX = (Screen.width - totalWidth) / 2, y = Screen.height - 80;
-            if (GUI.Button(new Rect(startX, y, buttonWidth, 30), "Kill Player", utilityButtonStyle))
-                if (GTHealth.Instance != null) try { GTHealth.Instance.Damage(1000f); } catch (Exception e) { Debug.LogError($"Failed to kill player: {e.Message}"); }
-                else Debug.LogWarning("Cannot kill player: GTHealth.Instance is null");
-            if (GUI.Button(new Rect(startX + buttonWidth + 10, y, buttonWidth, 30), "Test Campaign", utilityButtonStyle)) CampaignManager.EnterCampaignMode();
-            if (GUI.Button(new Rect(startX + (buttonWidth + 10) * 2, y, buttonWidth, 30), "Exit Campaign", utilityButtonStyle)) CampaignManager.ExitCampaignMode();
-            if (GUI.Button(new Rect(startX + (buttonWidth + 10) * 3, y, buttonWidth, 30), "Spawn Gibs", utilityButtonStyle)) GibSystem.SpawnGib("GorillaGib", GorillaTagger.Instance.offlineVRRig.bodyTransform.position, Quaternion.identity);
-            if (GUI.Button(new Rect(startX + (buttonWidth + 10) * 4, y, buttonWidth, 30), "Explosion Gibs", utilityButtonStyle)) GibSystem.SpawnGibExplosion("GorillaGib", GorillaTagger.Instance.offlineVRRig.bodyTransform.position, 5, 15, 10);
-            if (GUI.Button(new Rect(startX + (buttonWidth + 10) * 5, y, buttonWidth, 30), "Play Horror Sound", utilityButtonStyle)) HorrorSoundManager.PlayHorror(UnityEngine.Random.Range(0, horrorSFX.Length));
-            if (GUI.Button(new Rect(startX + (buttonWidth + 10) * 6, y, buttonWidth, 30), "Spooky Map", utilityButtonStyle)) MapEffects.SetTime(-2500);
-            if (GUI.Button(new Rect(startX + (buttonWidth + 10) * 7, y, buttonWidth, 30), "Cleanup", utilityButtonStyle)) Cleanup();
+            int buttonWidth = 150, margin = 10;
+            int buttonCount = utilityButtons.Count;
+            int totalWidth = buttonWidth * buttonCount + margin * (buttonCount - 1);
+            int startX = (Screen.width - totalWidth) / 2;
+            int y = Screen.height - 80;
+
+            int i = 0;
+            foreach (var kvp in utilityButtons)
+            {
+                int x = startX + i * (buttonWidth + margin);
+                int buttonY = y;
+                if (GUI.Button(new Rect(x, buttonY, buttonWidth, 30), kvp.Key, utilityButtonStyle))
+                {
+                    try { kvp.Value?.Invoke(); }
+                    catch (Exception e) { Debug.LogError($"Utility button '{kvp.Key}' failed: {e.Message}"); }
+                }
+                i++;
+            }
         }
 
         private void DrawImageButton(string name, int index, int row, Action action)
@@ -1996,7 +2125,6 @@ namespace GPhys
             return texture;
         }
         #endregion
-        // You survived.
 
         #region Helpers
         public static Vector2 GetJoystickAxis(bool left)
