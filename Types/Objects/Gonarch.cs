@@ -1,0 +1,491 @@
+﻿using GorillaLocomotion;
+using GPhys.Types.Abstracts;
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Text;
+using UnityEngine;
+
+namespace GPhys.Types.Objects
+{
+    public class Gonarch : GNPC
+    {
+        private const int AE_STEP1 = 1;
+        private const int AE_STEP2 = 2;
+        private const int AE_STEP3 = 3;
+        private const int AE_STEP4 = 4;
+        private const int AE_SACK = 5;
+        private const int AE_DEATHSOUND = 6;
+        private const int AE_MELEE_ATTACKBR = 8;
+        private const int AE_MELEE_ATTACKBL = 9;
+        private const int AE_MELEE_ATTACK1 = 10;
+        private const int AE_MORTAR_ATTACK1 = 11;
+        private const int AE_LAY_CRAB = 12;
+        private const int AE_JUMP_FORWARD = 13;
+        private const int AE_SCREAM = 14;
+        private const int AE_PAIN_SOUND = 15;
+        private const int AE_ATTACK_SOUND = 16;
+        private const int AE_BIRTH_SOUND = 17;
+
+        private enum State
+        {
+            Idle,
+            Patrol,
+            Hunt,
+            Attack,
+            MortarAttack,
+            LayCrab,
+            Damaged,
+            Dead
+        }
+        private State currentState = State.Idle;
+        private State previousState;
+
+        public float walkSpeed = 14f;
+        public float runSpeed = 14f;
+        public float turnSpeed = 11f;
+        public float attackRange = 7f;
+        public float mortarRange = 30f;
+        public float meleeDamage = 60f;
+        public float mortarDamage = 80f;
+        public float mortarCooldown = 18f;     
+        public float layCrabCooldown = 2.5f;      
+        public float crabSpawnRadius = 2.5f;
+        public int maxChildren = 20;
+        public float healthPerNode = 400f;
+        public float nodeWaitTime = 3f;
+
+        public AudioClip[] footstepSounds;
+        public AudioClip[] sackSounds;
+        public AudioClip[] deathSounds;
+        public AudioClip[] attackSounds;
+        public AudioClip[] attackHitSounds;
+        public AudioClip[] birthSounds;
+        public AudioClip[] alertSounds;
+        public AudioClip[] painSounds;
+
+        public GameObject mortarPrefab;
+        public Transform[] crabSpawnPoints;
+        public Transform mortarSpawnPoint;
+        public Animator animator;
+        public AudioSource audioSource;
+        public Rigidbody rb;
+        public Collider bodyCollider;
+
+        private Transform playerTransform;
+        private float lastMortarTime = -100f;
+        private float lastLayCrabTime = -100f;
+        private int crabCount = 0;
+        private Vector3 patrolTarget;
+        private Vector3 lastKnownTargetPosition;
+        private float nodeWaitTimer = 0f;
+        private bool waitingAtNode = false;
+        private bool isAttacking = false;
+        private bool isLayingCrab = false;
+        private bool isMortaring = false;
+        private float nextStateChangeTime = 0f;
+
+        public string idleAnimString = "gonarch_reference_skeleton_idle";
+        public string walkAnimString = "Run";
+        public string runAnimString = "Run";
+        public string attackAnimString = "gonarch_reference_skeleton_SACK_WHACK_ATTACK";
+        public string mortarAnimString = "gonarch_reference_skeleton_MortarSpit";
+        public string layCrabAnimString = "gonarch_reference_skeleton_BebcrabSpawn";
+        public string painAnimString = "gonarch_reference_skeleton_a_FlinchLight_Ball_3";
+        public string deathAnimString = "gonarch_reference_skeleton_death";
+
+        public string currentAnimation = string.Empty;
+
+        protected override void Start()
+        {
+            maxHealth = 15000f;
+            base.Start();
+
+            rb = GetComponent<Rigidbody>();
+            if (rb == null) rb = gameObject.AddComponent<Rigidbody>();
+            audioSource = GetComponent<AudioSource>();
+            if (audioSource == null) audioSource = gameObject.AddComponent<AudioSource>();
+            animator = GetComponentInChildren<Animator>();
+
+            mortarPrefab = Plugin.Instance.mortarPrefab;
+            mortarSpawnPoint = findBone("Mortar");
+            crabSpawnPoints = new Transform[3];
+            crabSpawnPoints[0] = findBone("Birther1");
+            crabSpawnPoints[1] = findBone("Birther2");
+            crabSpawnPoints[2] = findBone("Birther3");
+
+            if (GorillaTagger.Instance != null)
+                playerTransform = GorillaTagger.Instance.transform;
+
+            SetRandomPatrolTarget();
+        }
+        Transform findBone(string name)
+        {
+            var stack = new Stack<Transform>();
+            stack.Push(transform);
+
+            while (stack.Count > 0)
+            {
+                var current = stack.Pop();
+                if (current.name == name)
+                    return current;
+
+                for (int i = 0; i < current.childCount; i++)
+                {
+                    stack.Push(current.GetChild(i));
+                }
+            }
+            return null;
+        }
+
+        protected override void Think()
+        {
+            if (isDead) return;
+
+            UpdateTargetDetection();
+            UpdateState();
+            HandleCurrentState();
+        }
+
+        private void UpdateTargetDetection()
+        {
+            if (playerTransform == null && GorillaTagger.Instance != null)
+                playerTransform = GorillaTagger.Instance.transform;
+
+            if (playerTransform == null) return;
+
+            float dist = Vector3.Distance(transform.position, playerTransform.position);
+            if (dist < 40f)
+            {
+                lastKnownTargetPosition = playerTransform.position;
+                if (currentState == State.Idle || currentState == State.Patrol)
+                    ChangeState(State.Hunt);
+            }
+            else if (currentState == State.Hunt || currentState == State.Attack)
+            {
+                ChangeState(State.Patrol);
+            }
+        }
+
+        private void UpdateState()
+        {
+            previousState = currentState;
+            float dist = playerTransform != null ? Vector3.Distance(transform.position, playerTransform.position) : float.MaxValue;
+
+            switch (currentState)
+            {
+                case State.Idle:
+                    if (playerTransform != null && dist < 40f)
+                        ChangeState(State.Hunt);
+                    break;
+                case State.Patrol:
+                    if (playerTransform != null && dist < 40f)
+                        ChangeState(State.Hunt);
+                    break;
+                case State.Hunt:
+                    if (playerTransform == null || dist > 50f)
+                    {
+                        ChangeState(State.Patrol);
+                    }
+                    else if (dist < attackRange)
+                    {
+                        ChangeState(State.Attack);
+                    }
+                    else if (Time.time - lastLayCrabTime > layCrabCooldown && crabCount < maxChildren)
+                    {
+                        ChangeState(State.LayCrab);
+                    }
+                    else if (dist < mortarRange && Time.time - lastMortarTime > mortarCooldown)
+                    {
+                        ChangeState(State.MortarAttack);
+                    }
+                    break;
+                case State.Attack:
+                    if (playerTransform == null || dist > attackRange * 1.5f)
+                        ChangeState(State.Hunt);
+                    break;
+                case State.MortarAttack:
+                    if (playerTransform == null || dist > mortarRange * 1.5f)
+                        ChangeState(State.Hunt);
+                    break;
+                case State.LayCrab:
+                    if (Time.time - lastLayCrabTime > layCrabCooldown && crabCount < maxChildren)
+                        ChangeState(State.LayCrab);
+                    else
+                        ChangeState(State.Hunt);
+                    break;
+                case State.Damaged:
+                    if (Time.time > nextStateChangeTime)
+                        ChangeState(State.Hunt);
+                    break;
+            }
+        }
+
+        private void ChangeState(State newState)
+        {
+            if (currentState == newState) return;
+            previousState = currentState;
+            currentState = newState;
+            HandleStateChange();
+        }
+
+        protected override void HandleStateChange()
+        {
+            switch (currentState)
+            {
+                case State.Patrol:
+                    SetRandomPatrolTarget();
+                    break;
+                case State.Hunt:
+                    break;
+                case State.Attack:
+                    isAttacking = false;
+                    break;
+                case State.MortarAttack:
+                    isMortaring = false;
+                    break;
+                case State.LayCrab:
+                    isLayingCrab = false;
+                    break;
+                case State.Damaged:
+                    nextStateChangeTime = Time.time + 2f;
+                    break;
+                case State.Dead:
+                    break;
+            }
+        }
+
+        private void HandleCurrentState()
+        {
+            switch (currentState)
+            {
+                case State.Idle:
+                    HandleIdle();
+                    break;
+                case State.Patrol:
+                    HandlePatrol();
+                    break;
+                case State.Hunt:
+                    HandleHunt();
+                    break;
+                case State.Attack:
+                    HandleAttack();
+                    break;
+                case State.MortarAttack:
+                    HandleMortarAttack();
+                    break;
+                case State.LayCrab:
+                    HandleLayCrab();
+                    break;
+                case State.Damaged:
+                    HandleDamaged();
+                    break;
+            }
+        }
+
+        private void HandleIdle()
+        {
+            rb.velocity = Vector3.zero;
+            PlayAnim(idleAnimString);
+        }
+
+        private void HandlePatrol()
+        {
+            if (waitingAtNode)
+            {
+                nodeWaitTimer -= Time.deltaTime;
+                if (nodeWaitTimer <= 0f)
+                {
+                    waitingAtNode = false;
+                    SetRandomPatrolTarget();
+                }
+                PlayAnim(idleAnimString);
+                return;
+            }
+
+            Vector3 dir = (patrolTarget - transform.position);
+            dir.y = 0;
+            float dist = dir.magnitude;
+            if (dist < 3f)
+            {
+                waitingAtNode = true;
+                nodeWaitTimer = nodeWaitTime;
+                PlayAnim(idleAnimString);
+                return;
+            }
+            dir.Normalize();
+            rb.velocity = dir * walkSpeed;
+            SmoothLookAt(patrolTarget, turnSpeed);
+            PlayAnim(walkAnimString);
+        }
+
+        private void HandleHunt()
+        {
+            if (playerTransform == null) return;
+            Vector3 dir = (playerTransform.position - transform.position);
+            dir.y = 0;
+            float dist = dir.magnitude;
+            if (dist < attackRange)
+            {
+                ChangeState(State.Attack);
+                return;
+            }
+            else if (dist < mortarRange && Time.time - lastMortarTime > mortarCooldown)
+            {
+                ChangeState(State.MortarAttack);
+                return;
+            }
+            dir.Normalize();
+            rb.velocity = dir * runSpeed;
+            SmoothLookAt(playerTransform.position, turnSpeed);
+            PlayAnim(runAnimString);
+        }
+
+        private void HandleAttack()
+        {
+            if (isAttacking || playerTransform == null) return;
+            StartNamedCoroutine("GonarchAttack", PerformMeleeAttack());
+        }
+
+        private void HandleMortarAttack()
+        {
+            if (isMortaring || playerTransform == null) return;
+            StartNamedCoroutine("GonarchMortar", PerformMortarAttack());
+        }
+
+        private void HandleLayCrab()
+        {
+            if (isLayingCrab) return;
+            StartNamedCoroutine("GonarchLayCrab", PerformLayCrab());
+        }
+
+        private void HandleDamaged()
+        {
+            rb.velocity = Vector3.zero;
+            PlayAnim(painAnimString);
+        }
+
+        private void SetRandomPatrolTarget()
+        {
+            Vector2 rand = UnityEngine.Random.insideUnitCircle.normalized * 15f;
+            patrolTarget = transform.position + new Vector3(rand.x, 0, rand.y);
+        }
+
+        private void PlayAnim(string animName)
+        {
+            if (animator != null && !string.IsNullOrEmpty(animName))
+            {
+                if(currentAnimation == animName) return;
+                animator.CrossFade(animName, 0.2f);
+                currentAnimation = animName;
+            }
+        }
+
+        private void PlaySound(AudioClip[] clips)
+        {
+            if (clips == null || clips.Length == 0 || audioSource == null) return;
+            AudioClip clip = clips[UnityEngine.Random.Range(0, clips.Length)];
+            if (clip != null) audioSource.PlayOneShot(clip);
+        }
+
+        private IEnumerator PerformMeleeAttack()
+        {
+            isAttacking = true;
+            PlayAnim(attackAnimString);
+            PlaySound(attackSounds);
+            yield return new WaitForSeconds(0.5f);
+            if (playerTransform != null && Vector3.Distance(transform.position, playerTransform.position) < attackRange + 1f)
+            {
+                GTHealth.Instance.Damage(meleeDamage);
+                PlaySound(attackHitSounds);
+
+                Vector3 knockbackDir = (playerTransform.position - transform.position).normalized;
+                GTPlayer.Instance.DoLaunch(knockbackDir * 2f);
+            }
+            yield return new WaitForSeconds(1.2f);
+            isAttacking = false;
+            ChangeState(State.Hunt);
+        }
+
+        private IEnumerator PerformMortarAttack()
+        {
+            isMortaring = true;
+            PlayAnim(mortarAnimString);
+            PlaySound(sackSounds);
+            yield return new WaitForSeconds(0.7f);
+            if (playerTransform != null && mortarPrefab != null && mortarSpawnPoint != null)
+            {
+                Instantiate(mortarPrefab, Vector3.zero, Quaternion.identity, mortarSpawnPoint);
+            }
+            lastMortarTime = Time.time;
+            yield return new WaitForSeconds(1.5f);
+            isMortaring = false;
+            ChangeState(State.Hunt);
+        }
+
+        private IEnumerator PerformLayCrab()
+        {
+            isLayingCrab = true;
+            PlayAnim(layCrabAnimString);
+            PlaySound(birthSounds);
+            yield return new WaitForSeconds(0.6f);
+            if (crabSpawnPoints != null && crabSpawnPoints.Length > 0 && crabCount < maxChildren)
+            {
+                Transform spawnPoint = crabSpawnPoints[UnityEngine.Random.Range(0, crabSpawnPoints.Length)];
+                Plugin.Instance.SpawnHeadcrab(spawnPoint.position, Quaternion.identity);
+                crabCount++;
+            }
+            lastLayCrabTime = Time.time;
+            yield return new WaitForSeconds(1.2f);
+            isLayingCrab = false;
+            ChangeState(State.Hunt);
+        }
+
+        private Vector3 CalculateMortarVelocity(Vector3 start, Vector3 target, float arcHeight)
+        {
+            Vector3 toTarget = target - start;
+            Vector3 toTargetXZ = new Vector3(toTarget.x, 0, toTarget.z);
+            float y = toTarget.y;
+            float xz = toTargetXZ.magnitude;
+            float t = Mathf.Sqrt(-2 * arcHeight / Physics.gravity.y) + Mathf.Sqrt(2 * (y - arcHeight) / Physics.gravity.y);
+            Vector3 velocityY = Vector3.up * Mathf.Sqrt(-2 * Physics.gravity.y * arcHeight);
+            Vector3 velocityXZ = toTargetXZ / t;
+            return velocityXZ + velocityY;
+        }
+        private void SmoothLookAt(Vector3 targetPosition, float turnSpeed)
+        {
+            Vector3 direction = (targetPosition - transform.position).normalized;
+            direction.y = 0f;
+            if (direction.sqrMagnitude < 0.01f) return;
+
+            Quaternion targetRotation = Quaternion.LookRotation(direction);
+            transform.rotation = Quaternion.RotateTowards(
+                transform.rotation,
+                targetRotation,
+                turnSpeed * Time.deltaTime * 100f     
+            );
+        }
+
+        public override string GetCurrentState()
+        {
+            return currentState.ToString();
+        }
+
+        protected override void OnDie()
+        {
+            currentState = State.Dead;
+            PlayAnim(deathAnimString);
+            PlaySound(deathSounds);
+            if (rb != null) rb.isKinematic = true;
+            if (bodyCollider != null) bodyCollider.enabled = false;
+            Destroy(gameObject, 8f);
+        }
+
+        protected override void OnTakeDamage(float damage)
+        {
+            PlaySound(painSounds);
+            if (currentState != State.Damaged && UnityEngine.Random.value < 0.3f)
+                ChangeState(State.Damaged);
+        }
+    }
+}

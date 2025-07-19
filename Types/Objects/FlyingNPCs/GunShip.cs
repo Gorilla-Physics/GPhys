@@ -100,7 +100,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
         protected override void Start()
         {
-            maxHealth = 400f;
+            maxHealth = 750f;
             base.Start();
 
             InitializeGunShip();

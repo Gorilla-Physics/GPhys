@@ -9,8 +9,8 @@ namespace GPhys.Types.Objects
 {
     public class Strider : GNPC
     {
-        public float walkSpeed = 0f;
-        public float runSpeed = 0f;
+        public float walkSpeed = 3f;
+        public float runSpeed = 8f;
         public float turnSpeed = 4f;
         public float scaleMultiplier = 64.4f;
         public Vector3 headToBodyOffset = new Vector3(0f, 8f, 12f);
@@ -73,7 +73,7 @@ namespace GPhys.Types.Objects
 
         protected override void Start()
         {
-            maxHealth = 500f;
+            maxHealth = 1500f;
             base.Start();
 
             cachedTransform = transform;
@@ -361,7 +361,9 @@ namespace GPhys.Types.Objects
             Vector3 bodyPos = GetBodyPosition();
             Vector3 direction = (patrolTarget - bodyPos).normalized;
             direction.y = 0f;
-            targetVelocity = direction * (currentMoveSpeed * 0.5f);    
+            targetVelocity = direction * (currentMoveSpeed * 0.5f);
+
+            this.rb.AddForce(direction * 3, ForceMode.Acceleration);
 
             isMoving = true;
 
@@ -532,6 +534,8 @@ namespace GPhys.Types.Objects
             Vector3 direction = new Vector3(randomDir.x, 0f, randomDir.y);
             patrolTarget = bodyPos + direction * patrolDistance;
             patrolTarget.y = bodyPos.y;
+
+            this.rb.AddForce(direction * 3, ForceMode.Acceleration);
 
             LogInfo($"New patrol direction set: {direction}, target: {patrolTarget}");
             waitingAtPatrol = false;

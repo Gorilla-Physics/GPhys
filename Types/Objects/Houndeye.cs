@@ -19,10 +19,10 @@ namespace GPhys.Types.Objects
         public float runSpeed = 4f;
         public float turnSpeed = 8f;
 
-        public float sonicAttackDamage = 20f;     
-        public float sonicAttackRange = 192f;       
-        public float sonicAttackCooldown = 2.5f;    
-        public float chargeTime = 2f;   
+        public float sonicAttackDamage = 50f;
+        public float sonicAttackRange = 8f;
+        public float sonicAttackCooldown = 3f;
+        public float chargeTime = 2f;
         public AnimationCurve sonicChargeCurve = AnimationCurve.EaseInOut(0, 0, 1, 1);
 
         public float packCoordinationRange = 12f;

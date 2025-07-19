@@ -173,6 +173,20 @@ namespace GPhys
         public AudioClip[] StriderdamageSounds;
         public AudioClip[] StriderdeathSounds;
 
+        public GameObject JalopyPrefab;
+
+        public GameObject GonarchPrefab;
+        public AudioClip[] GonarchfootstepSounds;
+        public AudioClip[] GonarchsackSounds;
+        public AudioClip[] GonarchdeathSounds;
+        public AudioClip[] GonarchattackSounds;
+        public AudioClip[] GonarchattackHitSounds;
+        public AudioClip[] GonarchbirthSounds;
+        public AudioClip[] GonarchalertSounds;
+        public AudioClip[] GonarchpainSounds;
+
+        public GameObject mortarPrefab;
+
 
         #endregion
 
@@ -526,6 +540,69 @@ namespace GPhys
                 AssetBundle.LoadAsset<AudioClip>("barnacle_die2"),
             };
 
+            GonarchalertSounds = new AudioClip[]
+            {
+                AssetBundle.LoadAsset<AudioClip>("gon_roar_hiss1"),
+                AssetBundle.LoadAsset<AudioClip>("gon_roar_hiss2"),
+                AssetBundle.LoadAsset<AudioClip>("gon_roar_hiss3"),
+            };
+
+            GonarchfootstepSounds = new AudioClip[]
+            {
+                AssetBundle.LoadAsset<AudioClip>("gon_step1"),
+                AssetBundle.LoadAsset<AudioClip>("gon_step2"),
+                AssetBundle.LoadAsset<AudioClip>("gon_step3"),
+                AssetBundle.LoadAsset<AudioClip>("gon_step4"),
+                AssetBundle.LoadAsset<AudioClip>("gon_step5"),
+                AssetBundle.LoadAsset<AudioClip>("gon_step6"),
+            };
+
+            GonarchsackSounds = new AudioClip[]
+            {
+                AssetBundle.LoadAsset<AudioClip>("gon_impact1"),
+            };
+
+            GonarchdeathSounds = new AudioClip[]
+            {
+                AssetBundle.LoadAsset<AudioClip>("gon_death"),
+                AssetBundle.LoadAsset<AudioClip>("gon_die1"),
+                AssetBundle.LoadAsset<AudioClip>("gon_die2"),
+            };
+
+            GonarchattackSounds = new AudioClip[]
+            {
+                AssetBundle.LoadAsset<AudioClip>("gon_attack1"),
+                AssetBundle.LoadAsset<AudioClip>("gon_attack2"),
+                AssetBundle.LoadAsset<AudioClip>("gon_attack3"),
+                AssetBundle.LoadAsset<AudioClip>("gon_attack4"),
+                AssetBundle.LoadAsset<AudioClip>("gon_attack5"),
+            };
+
+            GonarchattackHitSounds = new AudioClip[]
+            {
+                AssetBundle.LoadAsset<AudioClip>("gon_swish1"),
+                AssetBundle.LoadAsset<AudioClip>("gon_thump1"),
+            };
+
+            GonarchbirthSounds = new AudioClip[]
+            {
+                AssetBundle.LoadAsset<AudioClip>("gon_birth1"),
+                AssetBundle.LoadAsset<AudioClip>("gon_birth2"),
+                AssetBundle.LoadAsset<AudioClip>("gon_birth3"),
+            };
+
+            GonarchpainSounds = new AudioClip[]
+            {
+                AssetBundle.LoadAsset<AudioClip>("gon_pain1"),
+                AssetBundle.LoadAsset<AudioClip>("gon_pain2"),
+                AssetBundle.LoadAsset<AudioClip>("gon_pain3"),
+                AssetBundle.LoadAsset<AudioClip>("gon_pain4"),
+                AssetBundle.LoadAsset<AudioClip>("gon_pain5"),
+                AssetBundle.LoadAsset<AudioClip>("gon_pain6"),
+                AssetBundle.LoadAsset<AudioClip>("gon_pain7"),
+                AssetBundle.LoadAsset<AudioClip>("gon_pain8"),
+            };
+
             Music2D = new GameObject("GPhys Music Player").AddComponent<AudioSource>();
             Horror2D = new GameObject("GPhys Horror Player").AddComponent<AudioSource>();
 
@@ -562,6 +639,9 @@ namespace GPhys
             BarnaclePrefab = AssetBundle.LoadAsset<GameObject>("Barnacle_P");
             GunShipPrefab = AssetBundle.LoadAsset<GameObject>("Gunship_P");
             StriderPrefab = AssetBundle.LoadAsset<GameObject>("Strider_P");
+            JalopyPrefab = AssetBundle.LoadAsset<GameObject>("Jalopy_P");
+            GonarchPrefab = AssetBundle.LoadAsset<GameObject>("Gonarch_P");
+            mortarPrefab = AssetBundle.LoadAsset<GameObject>("Mortar_P");
 
             allPrefabs.AddRange(PhysicPrefabs);
             allPrefabs.Add(PhysGunPrefab);
@@ -581,6 +661,8 @@ namespace GPhys
             allPrefabs.Add(BarnaclePrefab);
             allPrefabs.Add(GunShipPrefab);
             allPrefabs.Add(StriderPrefab);
+            allPrefabs.Add(JalopyPrefab);
+            allPrefabs.Add(GonarchPrefab);
             Debug.Log($"Loaded {PhysicPrefabs.Count} physic prefabs and Phys Gun prefab successfully.");
 
             #region Setup Gibs
@@ -1141,7 +1223,136 @@ namespace GPhys
             Debug.Log($"Spawned scoutcar at {position}");
             createdObjects.Add(scoutcar);
         }
+        public void SpawnJalopy(Vector3 position, Quaternion rotation)
+        {
+            if (JalopyPrefab == null)
+            {
+                Debug.LogError("JalopyPrefab prefab is null. Cannot spawn jalopy.");
+                return;
+            }
 
+            GameObject jalopy = Instantiate(JalopyPrefab, position, rotation);
+            if (jalopy == null)
+            {
+                Debug.LogError("Failed to instantiate JalopyPrefab.");
+                return;
+            }
+
+            var jalopyController = jalopy.AddComponent<Jalopy>();
+
+            jalopy.layer = 18;
+
+            jalopy.GetComponent<Collider>().includeLayers = LayerMask.GetMask("Gorilla Object", "Default", "NoMirror");
+            jalopy.GetComponent<Collider>().excludeLayers = LayerMask.GetMask("Gorilla Head", "GorillaEquipmentContainer");
+
+            jalopyController.frontLeftWheel = jalopyController.findBone("LColF").GetComponent<WheelCollider>();
+            jalopyController.frontRightWheel = jalopyController.findBone("RColF").GetComponent<WheelCollider>();
+            jalopyController.rearLeftWheel = jalopyController.findBone("LCol").GetComponent<WheelCollider>();
+            jalopyController.rearRightWheel = jalopyController.findBone("RCol").GetComponent<WheelCollider>();
+
+            jalopyController.frontLeftWheel.includeLayers = LayerMask.GetMask("Gorilla Object", "Default", "NoMirror");
+            jalopyController.frontRightWheel.includeLayers = LayerMask.GetMask("Gorilla Object", "Default", "NoMirror");
+            jalopyController.rearLeftWheel.includeLayers = LayerMask.GetMask("Gorilla Object", "Default", "NoMirror");
+            jalopyController.rearRightWheel.includeLayers = LayerMask.GetMask("Gorilla Object", "Default", "NoMirror");
+            jalopyController.frontLeftWheel.excludeLayers = LayerMask.GetMask("Gorilla Head", "GorillaEquipmentContainer");
+            jalopyController.frontRightWheel.excludeLayers = LayerMask.GetMask("Gorilla Head", "GorillaEquipmentContainer");
+            jalopyController.rearLeftWheel.excludeLayers = LayerMask.GetMask("Gorilla Head", "GorillaEquipmentContainer");
+            jalopyController.rearRightWheel.excludeLayers = LayerMask.GetMask("Gorilla Head", "GorillaEquipmentContainer");
+
+
+            var boostEffects = new List<ParticleSystem>();
+            void FindBoostEffects(Transform parent, HashSet<Transform> foundParents)
+            {
+                foreach (Transform child in parent)
+                {
+                    if (child.name == "BoostEffect_P" && !foundParents.Contains(child.parent))
+                    {
+                        var ps = child.GetComponentInChildren<ParticleSystem>();
+                        if (ps != null)
+                        {
+                            boostEffects.Add(ps);
+                            foundParents.Add(child.parent);
+                            if (boostEffects.Count == 2) return;
+                        }
+                    }
+                    if (boostEffects.Count < 2)
+                        FindBoostEffects(child, foundParents);
+                    if (boostEffects.Count == 2) return;
+                }
+            }
+            boostEffects.Clear();
+            FindBoostEffects(jalopy.transform, new HashSet<Transform>());
+            jalopyController.boostParticles = boostEffects.ToArray();
+
+            jalopyController.frontLeftWheelTransform = jalopyController.frontLeftWheel.transform.GetChild(0);
+            jalopyController.frontRightWheelTransform = jalopyController.frontRightWheel.transform.GetChild(0);
+            jalopyController.rearLeftWheelTransform = jalopyController.rearLeftWheel.transform.GetChild(0);
+            jalopyController.rearRightWheelTransform = jalopyController.rearRightWheel.transform.GetChild(0);
+
+            jalopyController.engineAudio = jalopy.GetComponent<AudioSource>();
+
+            jalopyController.seatTransform = jalopy.transform.GetChild(0);
+
+            IgnoreObject(jalopy.GetComponent<Collider>(), jalopyController.frontLeftWheel);
+            IgnoreObject(jalopy.GetComponent<Collider>(), jalopyController.frontRightWheel);
+            IgnoreObject(jalopy.GetComponent<Collider>(), jalopyController.rearLeftWheel);
+            IgnoreObject(jalopy.GetComponent<Collider>(), jalopyController.rearRightWheel);
+
+            jalopyController.SetupWheelCollider(jalopyController.frontLeftWheel);
+            jalopyController.SetupWheelCollider(jalopyController.frontRightWheel);
+            jalopyController.SetupWheelCollider(jalopyController.rearLeftWheel);
+            jalopyController.SetupWheelCollider(jalopyController.rearRightWheel);
+
+            try
+            {
+                IgnoreObject(jalopy.GetComponent<Collider>(), null, jalopy.transform);
+                IgnoreObject(VRRig.LocalRig.gameObject.GetComponent<Collider>(), jalopy.GetComponent<Collider>(), jalopy.transform);
+                IgnoreObject(jalopy.gameObject.GetComponent<Collider>(), jalopy.GetComponent<Collider>(), jalopy.transform);
+                try
+                {
+                    IgnoreObject(GameObject.Find("Local Gorilla Player").gameObject.GetComponent<Collider>(), jalopy.GetComponent<Collider>(), jalopy.transform);
+                }
+                catch (Exception ex)
+                {
+                    Debug.LogWarning($"Failed to ignore Local Gorilla Player collider: {ex.Message}");
+                }
+
+                Collider jalopyCol = jalopy.GetComponent<Collider>();
+                if (jalopyCol != null) IgnoreObject(jalopyCol, jalopy.GetComponent<Collider>(), jalopy.transform);
+
+                if (VRRig.LocalRig != null)
+                {
+                    Collider rigCol = VRRig.LocalRig.gameObject.GetComponent<Collider>();
+                    if (rigCol != null) IgnoreObject(rigCol, null, jalopy.transform);
+
+                    foreach (Transform child in VRRig.LocalRig.transform)
+                    {
+                        Collider childCol = child.GetComponent<Collider>();
+                        if (childCol != null) IgnoreObject(childCol, jalopy.GetComponent<Collider>(), jalopy.transform);
+                    }
+                }
+
+                if (GTPlayer.Instance != null)
+                {
+                    foreach (Transform child in GTPlayer.Instance.transform)
+                    {
+                        Collider childCol = child.GetComponent<Collider>();
+                        if (childCol != null) IgnoreObject(childCol, jalopy.GetComponent<Collider>(), jalopy.transform);
+                    }
+                }
+            }
+            catch (Exception e)
+            {
+                Debug.LogException(e, this);
+                Debug.LogWarning($"Failed to ignore Local Gorilla Player collider: {e.Message}");
+            }
+
+            IgnoreAllPlayerColliders(GameObject.Find("Local Gorilla Player"), jalopy.GetComponent<Collider>(), jalopy.transform);
+            IgnoreAllPlayerColliders(GTPlayer.Instance.gameObject, jalopy.GetComponent<Collider>(), jalopy.transform);
+
+            Debug.Log($"Spawned jalopy at {position}");
+            createdObjects.Add(jalopy);
+        }
         public void SpawnBomb(Vector3 position, Quaternion rotation)
         {
             GameObject bomb = Instantiate(BombPrefab, position, rotation);
@@ -1450,6 +1661,32 @@ namespace GPhys
             Debug.Log($"Spawned Barnacle: {barnacle.name} at {position}");
 
             createdObjects.Add(barnacle);
+        }
+
+        public void SpawnGonarch(Vector3 position, Quaternion rotation)
+        {
+            if (GonarchPrefab == null)
+            {
+                Debug.LogError("Gonarch prefab is null. Cannot spawn Gonarch.");
+                return;
+            }
+            GameObject gonarch = Instantiate(GonarchPrefab, position, rotation);
+            if (gonarch == null)
+            {
+                Debug.LogError("Failed to instantiate Gonarch.");
+                return;
+            }
+            Gonarch ai = gonarch.AddComponent<Gonarch>();
+            ai.footstepSounds = GonarchfootstepSounds != null ? (AudioClip[])GonarchfootstepSounds.Clone() : new AudioClip[0];
+            ai.sackSounds = GonarchsackSounds != null ? (AudioClip[])GonarchsackSounds.Clone() : new AudioClip[0];
+            ai.deathSounds = GonarchdeathSounds != null ? (AudioClip[])GonarchdeathSounds.Clone() : new AudioClip[0];
+            ai.attackSounds = GonarchattackSounds != null ? (AudioClip[])GonarchattackSounds.Clone() : new AudioClip[0];
+            ai.attackHitSounds = GonarchattackHitSounds != null ? (AudioClip[])GonarchattackHitSounds.Clone() : new AudioClip[0];
+            ai.birthSounds = GonarchbirthSounds != null ? (AudioClip[])GonarchbirthSounds.Clone() : new AudioClip[0];
+            ai.alertSounds = GonarchalertSounds != null ? (AudioClip[])GonarchalertSounds.Clone() : new AudioClip[0];
+            ai.painSounds = GonarchpainSounds != null ? (AudioClip[])GonarchpainSounds.Clone() : new AudioClip[0];
+            Debug.Log($"Spawned Gonarch: {gonarch.name} at {position}");
+            createdObjects.Add(gonarch);
         }
 
         public void SpawnBullSquid(Vector3 position, Quaternion rotation)
@@ -2019,6 +2256,7 @@ namespace GPhys
             Draw("SCP096", () => SpawnSCP096(basePos + new Vector3(0, 0, 3), Quaternion.identity));
             Draw("GunShip", () => SpawnGunship(basePos + new Vector3(0, 12, 0), Quaternion.identity));
             Draw("Strider", () => SpawnStrider(basePos + new Vector3(0, 64, 0), Quaternion.identity));
+            Draw("Gonarch", () => SpawnGonarch(basePos + new Vector3(0, 0, 3), Quaternion.identity));
 
             sectionY += (7 + buttonsPerRow - 1) / buttonsPerRow * (buttonWidth + margin);
 
@@ -2026,6 +2264,7 @@ namespace GPhys
             DrawSectionHeader("Vehicles");
             Draw("Airboat", () => SpawnAirboat(basePos, Quaternion.identity));
             Draw("ScoutCar", () => SpawnScoutCar(basePos, Quaternion.identity));
+            Draw("Jalopy", () => SpawnJalopy(basePos, Quaternion.identity));
 
             sectionY += (2 + buttonsPerRow - 1) / buttonsPerRow * (buttonWidth + margin);
 
