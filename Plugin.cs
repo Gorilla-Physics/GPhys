@@ -25,6 +25,9 @@ using Newtonsoft.Json;
 using GPhys.Types.Objects.FlyingNPCs;
 using Photon.Pun;
 using GPhys.Types.Patches;
+using System.Drawing;
+using Color = UnityEngine.Color;
+using GPhys.Types.Objects.Extensions;
 
 namespace GPhys
 {
@@ -732,6 +735,44 @@ namespace GPhys
             };
             #endregion
 
+            #region Setup HPI
+            // Implement Later
+
+            /*HandPhysicsInteractor.Instance = GorillaTagger.Instance.gameObject.AddComponent<HandPhysicsInteractor>();
+            HandPhysicsInteractor.Instance.LeftHandCollider = GorillaTagger.Instance.offlineVRRig.leftHandTransform.AddComponent<SphereCollider>();
+            HandPhysicsInteractor.Instance.RightHandCollider = GorillaTagger.Instance.offlineVRRig.rightHandTransform.AddComponent<SphereCollider>();
+            HandPhysicsInteractor.Instance.LeftHandCollider.radius = 0.1f;
+            HandPhysicsInteractor.Instance.RightHandCollider.radius = 0.1f;
+
+            HandPhysicsInteractor.Instance.LeftFingerColliders = new CapsuleCollider[3];
+            HandPhysicsInteractor.Instance.RightFingerColliders = new CapsuleCollider[3];
+
+            HandPhysicsInteractor.Instance.LeftFingerColliders[0] = GorillaTagger.Instance.offlineVRRig.leftIndex.fingerBone1.gameObject.AddComponent<CapsuleCollider>();
+            HandPhysicsInteractor.Instance.LeftFingerColliders[1] = GorillaTagger.Instance.offlineVRRig.leftMiddle.fingerBone1.gameObject.AddComponent<CapsuleCollider>();
+            HandPhysicsInteractor.Instance.LeftFingerColliders[2] = GorillaTagger.Instance.offlineVRRig.leftThumb.fingerBone1.gameObject.AddComponent<CapsuleCollider>();
+
+            // adjust left finger colliders
+            HandPhysicsInteractor.Instance.LeftFingerColliders[0].radius = 0.05f;
+            HandPhysicsInteractor.Instance.LeftFingerColliders[0].height = 0.1f;
+            HandPhysicsInteractor.Instance.LeftFingerColliders[1].radius = 0.05f;
+            HandPhysicsInteractor.Instance.LeftFingerColliders[1].height = 0.1f;
+            HandPhysicsInteractor.Instance.LeftFingerColliders[2].radius = 0.05f;
+            HandPhysicsInteractor.Instance.LeftFingerColliders[2].height = 0.1f;
+
+            HandPhysicsInteractor.Instance.RightFingerColliders[0] = GorillaTagger.Instance.offlineVRRig.rightIndex.fingerBone1.gameObject.AddComponent<CapsuleCollider>();
+            HandPhysicsInteractor.Instance.RightFingerColliders[1] = GorillaTagger.Instance.offlineVRRig.rightMiddle.fingerBone1.gameObject.AddComponent<CapsuleCollider>();
+            HandPhysicsInteractor.Instance.RightFingerColliders[2] = GorillaTagger.Instance.offlineVRRig.rightThumb.fingerBone1.gameObject.AddComponent<CapsuleCollider>();
+
+            HandPhysicsInteractor.IgnoreColliders(new Collider[] { HandPhysicsInteractor.Instance.LeftHandCollider, HandPhysicsInteractor.Instance.RightHandCollider });
+            HandPhysicsInteractor.IgnoreColliders(HandPhysicsInteractor.Instance.LeftFingerColliders);
+            HandPhysicsInteractor.IgnoreColliders(HandPhysicsInteractor.Instance.RightFingerColliders);
+
+            IgnoreAllPlayerColliders(GTPlayer.Instance.gameObject, HandPhysicsInteractor.Instance.LeftHandCollider);
+            IgnoreAllPlayerColliders(GTPlayer.Instance.gameObject, HandPhysicsInteractor.Instance.RightHandCollider);
+            IgnoreAllPlayerColliders(GTPlayer.Instance.gameObject, HandPhysicsInteractor.Instance.LeftFingerColliders);
+            IgnoreAllPlayerColliders(GTPlayer.Instance.gameObject, HandPhysicsInteractor.Instance.RightFingerColliders);*/
+            #endregion
+
             UpdateWaterVols();
             SceneManager.sceneLoaded += OnSceneLoaded;
 
@@ -813,17 +854,24 @@ namespace GPhys
                 menuEnabled = false;
             }
 
-           /* foreach (var plugin in customPlugins) // this might lag, optimize later with either customPlugins.ForEach or for i in customPlugins
+            if (UnityInput.Current.GetKeyDown(KeyCode.BackQuote) || UnityInput.Current.GetKeyDown(KeyCode.Tilde))
             {
-                try
-                {
-                    plugin.Update();
-                }
-                catch (Exception e)
-                {
-                    Debug.LogError($"Error updating plugin {plugin.PluginName}: {e.Message}");
-                }
-            }*/
+                commandLineOpen = !commandLineOpen;
+                if (commandLineOpen)
+                    GUI.FocusControl("CommandInputField");
+            }
+
+            /* foreach (var plugin in customPlugins) // this might lag, optimize later with either customPlugins.ForEach or for i in customPlugins
+             {
+                 try
+                 {
+                     plugin.Update();
+                 }
+                 catch (Exception e)
+                 {
+                     Debug.LogError($"Error updating plugin {plugin.PluginName}: {e.Message}");
+                 }
+             }*/
 
             customPlugins.ForEach(plugin => plugin.Update());
         }
@@ -1777,7 +1825,21 @@ namespace GPhys
                 }
             }
         }
+        public void IgnoreAllPlayerColliders(GameObject playerObject, Collider[] collidersToIgnore)
+        {
+            if (playerObject == null || collidersToIgnore == null || collidersToIgnore.Length == 0)
+                return;
 
+            Collider[] playerColliders = playerObject.GetComponentsInChildren<Collider>(true);
+
+            foreach (var playerCollider in playerColliders)
+            {
+                foreach (var colliderToIgnore in collidersToIgnore)
+                {
+                    Physics.IgnoreCollision(playerCollider, colliderToIgnore, true);
+                }
+            }
+        }
         public void IgnoreObject(Collider col, Collider col2 = null, Transform parent = null)
         {
             if (col == null)
@@ -2042,9 +2104,75 @@ namespace GPhys
 
             PluginLoader.LoadPluginsFromDirectory(pluginsPath, this);
         }
-
+        bool focusInputField = false;
         public void OnGUI()
         {
+            if (commandLineOpen)
+            {
+                GUI.SetNextControlName("CommandInputField");
+
+                if (focusInputField)
+                {
+                    GUI.FocusControl("CommandInputField");
+                    focusInputField = false;
+                }
+
+                int width = 600, height = 160;
+                int x = (Screen.width - width) / 2, y = Screen.height - height - 40;
+                GUI.Box(new Rect(x, y, width, height), "", new GUIStyle(GUI.skin.box) { normal = { background = MakeTexture(new Color(0, 0, 0, 0.95f)) } });
+                if (headerStyle != null)
+                    GUI.Label(new Rect(x + 10, y + 8, width - 20, 22), "GPhys Command Line", headerStyle);
+                else
+                    GUI.Label(new Rect(x + 10, y + 8, width - 20, 22), "GPhys Command Line");
+                GUI.SetNextControlName("CommandInputField");
+                commandInput = GUI.TextField(new Rect(x + 10, y + 40, width - 20, 28), commandInput, 256);
+
+                // Replace Event.current with Keyboard.current
+                // Only process input if the command input field is focused
+                if (GUI.GetNameOfFocusedControl() == "CommandInputField" && UnityEngine.InputSystem.Keyboard.current != null)
+                {
+                    var keyboard = UnityEngine.InputSystem.Keyboard.current;
+                    if (keyboard.enterKey.wasPressedThisFrame || keyboard.numpadEnterKey.wasPressedThisFrame)
+                    {
+                        ExecuteCommand(commandInput);
+                        commandHistory.Add(commandInput);
+                        commandHistoryIndex = commandHistory.Count;
+                        commandInput = "";
+                    }
+                    else if (keyboard.upArrowKey.wasPressedThisFrame)
+                    {
+                        if (commandHistory.Count > 0 && commandHistoryIndex > 0)
+                        {
+                            commandHistoryIndex--;
+                            commandInput = commandHistory[commandHistoryIndex];
+                        }
+                    }
+                    else if (keyboard.downArrowKey.wasPressedThisFrame)
+                    {
+                        if (commandHistory.Count > 0 && commandHistoryIndex < commandHistory.Count - 1)
+                        {
+                            commandHistoryIndex++;
+                            commandInput = commandHistory[commandHistoryIndex];
+                        }
+                        else if (commandHistoryIndex == commandHistory.Count - 1)
+                        {
+                            commandHistoryIndex++;
+                            commandInput = "";
+                        }
+                    }
+                    else if (keyboard.escapeKey.wasPressedThisFrame)
+                    {
+                        commandLineOpen = false;
+                    }
+                }
+
+                commandScroll = GUI.BeginScrollView(new Rect(x + 10, y + 75, width - 20, height - 85), commandScroll, new Rect(0, 0, width - 40, 1000));
+                if (infoStyle != null)
+                    GUI.Label(new Rect(0, 0, width - 40, 1000), commandOutput, infoStyle);
+                else
+                    GUI.Label(new Rect(0, 0, width - 40, 1000), commandOutput);
+                GUI.EndScrollView();
+            }
             if (!menuEnabled) return;
             if (infoStyle == null || headerStyle == null || categoryStyle == null || itemButtonStyle == null || utilityButtonStyle == null || tabButtonStyle == null)
                 InitializeStyles();
@@ -2326,6 +2454,13 @@ namespace GPhys
             { "Debug View", () => DebugView.enableDebug = !DebugView.enableDebug },
             { "Cleanup", () => Plugin.Instance.Cleanup() }
         };
+        // Add these fields to the Plugin class (inside the class, near other GUI fields)
+        private bool commandLineOpen = false;
+        private string commandInput = "";
+        private string commandOutput = "";
+        private Vector2 commandScroll = Vector2.zero;
+        private List<string> commandHistory = new List<string>();
+        private int commandHistoryIndex = -1;
 
         private void DrawUtilityButtons()
         {
@@ -2363,6 +2498,120 @@ namespace GPhys
             texture.Apply();
             return texture;
         }
+
+        public void SpawnObjectWithName(string name, Vector3 point, Quaternion rotation)
+        {
+            GameObject prefab = allPrefabs.Find(p => p != null && (p.name == name || p.name.Replace("_P", "") == name || p.name.Replace("Prefab", "") == name));
+            if (prefab == null)
+            {
+                if (customSpawnables.ContainsKey(name))
+                {
+                    SpawnCustomObject(name, point, rotation);
+                    return;
+                }
+                Debug.LogError($"Prefab or custom spawnable '{name}' is not registered in the spawn system.");
+                return;
+            }
+
+            if (prefab == BarnaclePrefab)
+            {
+                Vector3 origin = point;
+                Vector3 direction = Vector3.up;
+                float maxDistance = 100f;
+                int layerMask = LayerMask.GetMask("Gorilla Object", "Default", "NoMirror");
+                if (Physics.Raycast(origin, direction, out RaycastHit hit2, maxDistance, layerMask))
+                {
+                    SpawnBarnacle(hit2.point, Quaternion.identity, BarnacleType.Default);
+                }
+                else
+                {
+                    Debug.LogWarning("No valid surface found above player to spawn Barnacle.");
+                }
+                return;
+            }
+
+            if (PhysicPrefabs.Contains(prefab))
+            {
+                SpawnPhysicObject(prefab, point, rotation);
+            }
+            else if (prefab == PhysGunPrefab)
+            {
+                SpawnPhysGun(point, rotation);
+            }
+            else if (prefab == BombPrefab)
+            {
+                SpawnBomb(point, rotation);
+            }
+            else if (prefab == HeadcrabPrefab)
+            {
+                SpawnHeadcrab(point, rotation);
+            }
+            else if (prefab == HoundeyePrefab)
+            {
+                SpawnHoundeye(point, rotation);
+            }
+            else if (prefab == BullsquidPrefab)
+            {
+                SpawnBullSquid(point, rotation);
+            }
+            else if (prefab == AirboatPrefab)
+            {
+                SpawnAirboat(point, rotation);
+            }
+            else if (prefab == petRockPrefab)
+            {
+                SpawnPetRock(point, rotation);
+            }
+            else if (prefab == ScoutCarPrefab)
+            {
+                SpawnScoutCar(point, rotation);
+            }
+            else if (prefab == PistolPrefab)
+            {
+                SpawnPistol(point, rotation);
+            }
+            else if (prefab == SCP173Prefab)
+            {
+                SpawnSCP173(point, rotation);
+            }
+            else if (prefab == SCP096Prefab)
+            {
+                SpawnSCP096(point, rotation);
+            }
+            else if (prefab == MagnetPrefab)
+            {
+                SpawnMagnet(point + new Vector3(0, 9, 0), rotation);
+            }
+            else if (prefab == StasisCannonPrefab)
+            {
+                SpawnStasisCannon(point, rotation);
+            }
+            else if (prefab == RocketLauncherPrefab)
+            {
+                SpawnRocketLauncher(point, rotation);
+            }
+            else if (prefab == GunShipPrefab)
+            {
+                SpawnGunship(point + new Vector3(0, 12, 0), rotation);
+            }
+            else if (prefab == StriderPrefab)
+            {
+                SpawnStrider(point + new Vector3(0, 64, 0), rotation);
+            }
+            else if (prefab == GonarchPrefab)
+            {
+                SpawnGonarch(point, rotation);
+            }
+            else if (prefab == JalopyPrefab)
+            {
+                SpawnJalopy(point, rotation);
+            }
+            else
+            {
+                Debug.LogError($"Prefab '{prefab.name}' is not registered in the spawn system.");
+            }
+        }
+
         #endregion
 
         #region Helpers
@@ -2383,6 +2632,95 @@ namespace GPhys
 
         #region Callbacks
         public void OnSceneLoaded(Scene scene, LoadSceneMode mode) => UpdateWaterVols(); 
+
+        private void ExecuteCommand(string input)
+        {
+            if (string.IsNullOrWhiteSpace(input))
+                return;
+
+            string[] parts = input.Trim().Split(' ');
+            string cmd = parts[0].ToLowerInvariant();
+            string[] args = parts.Length > 1 ? parts[1..] : Array.Empty<string>();
+
+            try
+            {
+                switch (cmd)
+                {
+                    case "help":
+                        commandOutput += "\nCommands:\nhelp\nspawn <object>\nkill\ncleanup\nlist\n";
+                        break;
+                    case "spawn":
+                        if (args.Length == 0)
+                        {
+                            commandOutput += "\nUsage: spawn <object> <vector3> <rotation>";
+                        }
+                        else
+                        {
+                            string objName = args[0];
+                            Vector3 spawnPoint = args.Length > 1 ? ParseVector3(args[1]) : GorillaTagger.Instance.bodyCollider.transform.position + new Vector3(0, 0.4f, 0);
+                            Quaternion spawnRotation = args.Length > 2 ? Quaternion.Euler(ParseVector3(args[2])) : Quaternion.identity;
+                            SpawnObjectWithName(objName, spawnPoint, spawnRotation);
+                        }
+                        break;
+                    case "kill":
+                        if (GTHealth.Instance != null)
+                        {
+                            GTHealth.Instance.Damage(1000f);
+                            commandOutput += "\nPlayer killed.";
+                        }
+                        else
+                        {
+                            commandOutput += "\nGTHealth.Instance is null.";
+                        }
+                        break;
+                    case "cleanup":
+                        Cleanup();
+                        commandOutput += "\nCleaned up spawned objects.";
+                        break;
+                    case "list":
+                        commandOutput += "\nAvailable objects:";
+                        foreach (var p in allPrefabs)
+                        {
+                            if (p != null)
+                                commandOutput += $"\n- {p.name}";
+                        }
+                        foreach (var k in customSpawnables.Keys)
+                        {
+                            commandOutput += $"\n- {k} (custom)";
+                        }
+                        break;
+                    default:
+                        commandOutput += $"\nUnknown command: {cmd}";
+                        break;
+                }
+            }
+            catch (Exception ex)
+            {
+                commandOutput += $"\nError: {ex.Message}";
+            }
+            if (commandOutput.Length > 4000)
+                commandOutput = commandOutput.Substring(commandOutput.Length - 4000);
+        }
+
+        private Vector3 ParseVector3(string input)
+        {
+            try
+            {
+                string[] components = input.Trim('(', ')').Split(',');
+                if (components.Length == 3 &&
+                    float.TryParse(components[0], out float x) &&
+                    float.TryParse(components[1], out float y) &&
+                    float.TryParse(components[2], out float z))
+                {
+                    return new Vector3(x, y, z);
+                }
+            }
+            catch
+            {
+                // Ignore parsing errors  
+            }
+            return Vector3.zero; // Default fallback  
+        }
         #endregion
     }
 
