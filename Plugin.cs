@@ -28,6 +28,8 @@ using GPhys.Types.Patches;
 using System.Drawing;
 using Color = UnityEngine.Color;
 using GPhys.Types.Objects.Extensions;
+using System.Linq;
+using GPhys.Types.GameModes;
 
 namespace GPhys
 {
@@ -136,7 +138,7 @@ namespace GPhys
         };
 
         public GameObject StasisCannonPrefab { get; private set; } = null;
-        public AudioClip Stasis_Grab {  get; private set; } = null;
+        public AudioClip Stasis_Grab { get; private set; } = null;
         public AudioClip Stasis_Freeze { get; private set; } = null;
         public AudioClip Stasis_Unfreeze { get; private set; } = null;
 
@@ -717,6 +719,10 @@ namespace GPhys
             }
             #endregion
 
+            #region Setup Blood
+            GPBDecal.BloodMaterial = AssetBundle.LoadAsset<Material>("BloodMat");
+            #endregion
+
             #region Setup Damage Sounds
             GTHealth.Instance.deathSound = AssetBundle.LoadAsset<AudioClip>("plyrdeath1");
             GTHealth.Instance.weakDamage = new AudioClip[]
@@ -772,6 +778,8 @@ namespace GPhys
             IgnoreAllPlayerColliders(GTPlayer.Instance.gameObject, HandPhysicsInteractor.Instance.LeftFingerColliders);
             IgnoreAllPlayerColliders(GTPlayer.Instance.gameObject, HandPhysicsInteractor.Instance.RightFingerColliders);*/
             #endregion
+
+
 
             UpdateWaterVols();
             SceneManager.sceneLoaded += OnSceneLoaded;
@@ -922,7 +930,7 @@ namespace GPhys
             physGun.AddComponent<DevHoldable>();
             physGun.GetComponent<PhysGun>().sfxSource = physGun.GetComponent<AudioSource>();
             AudioSource source = physGun.GetComponent<PhysGun>().loopsfxSource = physGun.AddComponent<AudioSource>();
-            source.clip = PhysGunSFX[8];        
+            source.clip = PhysGunSFX[8];
             source.loop = true;
             physGun.GetComponent<PhysGun>().launchParticles = physGun.transform.GetChild(1).GetChild(0).GetChild(0).gameObject.GetComponent<ParticleSystem>();
             physGun.layer = 18;
@@ -1128,7 +1136,7 @@ namespace GPhys
                     }
                 }
             }
-            catch(Exception e)
+            catch (Exception e)
             {
                 Debug.LogException(e, this);
                 Debug.LogWarning($"Failed to ignore Local Gorilla Player collider: {e.Message}");
@@ -1177,7 +1185,7 @@ namespace GPhys
             scoutcarController.rearLeftWheel.excludeLayers = LayerMask.GetMask("Gorilla Head", "GorillaEquipmentContainer");
             scoutcarController.rearRightWheel.excludeLayers = LayerMask.GetMask("Gorilla Head", "GorillaEquipmentContainer");
 
-    
+
             var boostEffects = new List<ParticleSystem>();
             void FindBoostEffects(Transform parent, HashSet<Transform> foundParents)
             {
@@ -1528,7 +1536,7 @@ namespace GPhys
 
         public void SpawnSCP173(Vector3 position, Quaternion rotation)
         {
-            if(SCP173Prefab == null)
+            if (SCP173Prefab == null)
             {
                 Debug.LogError("SCP-173 prefab is null. Cannot spawn SCP-173.");
                 return;
@@ -1544,39 +1552,42 @@ namespace GPhys
 
             createdObjects.Add(scp173);
         }
-        public void SpawnGunship(Vector3 position, Quaternion rotation)
+        public GNPC SpawnGunship(Vector3 position, Quaternion rotation, bool noMusic = false)
         {
-            if(GunShipPrefab == null)
+            if (GunShipPrefab == null)
             {
                 Debug.LogError("Gunship prefab is null. Cannot spawn Gunship.");
-                return;
+                return null;
             }
             GameObject gunship = Instantiate(GunShipPrefab, position, rotation);
             if (gunship == null)
             {
                 Debug.LogError("Failed to instantiate Gunship.");
-                return;
+                return null;
             }
             GunShip gunshipAI = gunship.AddComponent<GunShip>();
+            gunshipAI.dontPlayMusic = noMusic;
             gunshipAI.engineSounds = GSengineSounds != null ? (AudioClip[])GSengineSounds.Clone() : new AudioClip[0];
             gunshipAI.machineGunSounds = GSmachineGunSounds != null ? (AudioClip[])GSmachineGunSounds.Clone() : new AudioClip[0];
             gunshipAI.alertSounds = GSalertSounds != null ? (AudioClip[])GSalertSounds.Clone() : new AudioClip[0];
-            
+
             createdObjects.Add(gunship);
+
+            return gunshipAI;
         }
 
-        public void SpawnStrider(Vector3 position, Quaternion rotation)
+        public GNPC SpawnStrider(Vector3 position, Quaternion rotation)
         {
             if (StriderPrefab == null)
             {
                 Debug.LogError("Strider prefab is null. Cannot spawn Strider.");
-                return;
+                return null;
             }
             GameObject strider = Instantiate(StriderPrefab, position, rotation);
             if (strider == null)
             {
                 Debug.LogError("Failed to instantiate Strider.");
-                return;
+                return null;
             }
             Strider striderAI = strider.AddComponent<Strider>();
             striderAI.walkSounds = StriderwalkSounds;
@@ -1587,25 +1598,57 @@ namespace GPhys
             striderAI.animator = strider.GetComponentInChildren<Animator>();
 
             createdObjects.Add(strider);
+
+            return striderAI;
         }
-        public void SpawnHeadcrab(Vector3 position, Quaternion rotation, HeadcrabType type = HeadcrabType.Normal)
+
+        public GNPC spawnRandomNPC(Vector3 position, Quaternion rotation, Type[] ignoreNPCs)
+        {
+            var npcPrefabs = new List<(GameObject prefab, Func<Vector3, Quaternion, GNPC> spawner)>
+            {
+                (HeadcrabPrefab, (pos, rot) => SpawnHeadcrab(pos, rot)),
+                (HoundeyePrefab, (pos, rot) => SpawnHoundeye(pos, rot)),
+                (GunShipPrefab, (pos, rot) => SpawnGunship(pos, rot, true)),
+                (StriderPrefab, (pos, rot) => SpawnStrider(pos, rot)),
+                (BullsquidPrefab, (pos, rot) => SpawnBullSquid(pos, rot)),
+                (GonarchPrefab, (pos, rot) => SpawnGonarch(pos, rot))
+            };
+
+            const int maxTries = 10;
+            for (int i = 0; i < maxTries; i++)
+            {
+                int idx = UnityEngine.Random.Range(0, npcPrefabs.Count);
+                var (prefab, spawner) = npcPrefabs[idx];
+                if (prefab != null)
+                {
+                    return spawner(position, rotation);
+                }
+            }
+
+            Debug.LogWarning("No valid NPC prefab found to spawn after multiple attempts.");
+            return null;
+        }
+
+        public GNPC SpawnHeadcrab(Vector3 position, Quaternion rotation, HeadcrabType type = HeadcrabType.Normal)
         {
             if (HeadcrabPrefab == null)
             {
                 Debug.LogError("Headcrab prefab is null. Cannot spawn headcrab.");
-                return;
+                return null;
             }
 
             GameObject headcrab = Instantiate(HeadcrabPrefab, position, rotation);
             if (headcrab == null)
             {
                 Debug.LogError("Failed to instantiate Headcrab.");
-                return;
+                return null;
             }
 
             HeadcrabAI ai = headcrab.AddComponent<HeadcrabAI>();
 
             ai.player = GorillaTagger.Instance.bodyCollider.transform;
+
+            //ai.ragdoll = SetupRagdoll(headcrab, false, new string[] { "HCfast.whole_L", "HCfast.whole_R", "HCfast.wiggle_back", "HCfast.wiggle_front", "HCfast.wiggle_L", "HCfast.wiggle_R", "HCfast.chest", "HCfast.hips" });
 
             ai.rb = headcrab.GetComponent<Rigidbody>();
             ai.bodyCollider = headcrab.GetComponent<Collider>();
@@ -1626,21 +1669,23 @@ namespace GPhys
             Debug.Log($"Spawned Headcrab: {headcrab.name} at {position}");
 
             createdObjects.Add(headcrab);
+
+            return ai;
         }
 
-        public void SpawnHoundeye(Vector3 position, Quaternion rotation)
+        public GNPC SpawnHoundeye(Vector3 position, Quaternion rotation)
         {
-            if(HoundeyePrefab == null)
+            if (HoundeyePrefab == null)
             {
                 Debug.LogError("Houndeye prefab is null. Cannot spawn Houndeye.");
-                return;
+                return null;
             }
 
             GameObject houndeye = Instantiate(HoundeyePrefab, position, rotation);
             if (houndeye == null)
             {
                 Debug.LogError("Failed to instantiate Houndeye.");
-                return;
+                return null;
             }
 
             Houndeye ai = houndeye.AddComponent<Houndeye>();
@@ -1672,6 +1717,8 @@ namespace GPhys
                 ai.sonicChargeCurve = AnimationCurve.EaseInOut(0, 0, 1, 1);
 
             createdObjects.Add(houndeye);
+
+            return ai;
         }
 
         public void SpawnBarnacle(Vector3 position, Quaternion rotation, BarnacleType type)
@@ -1711,18 +1758,18 @@ namespace GPhys
             createdObjects.Add(barnacle);
         }
 
-        public void SpawnGonarch(Vector3 position, Quaternion rotation)
+        public GNPC SpawnGonarch(Vector3 position, Quaternion rotation)
         {
             if (GonarchPrefab == null)
             {
                 Debug.LogError("Gonarch prefab is null. Cannot spawn Gonarch.");
-                return;
+                return null;
             }
             GameObject gonarch = Instantiate(GonarchPrefab, position, rotation);
             if (gonarch == null)
             {
                 Debug.LogError("Failed to instantiate Gonarch.");
-                return;
+                return null;
             }
             Gonarch ai = gonarch.AddComponent<Gonarch>();
             ai.footstepSounds = GonarchfootstepSounds != null ? (AudioClip[])GonarchfootstepSounds.Clone() : new AudioClip[0];
@@ -1735,21 +1782,22 @@ namespace GPhys
             ai.painSounds = GonarchpainSounds != null ? (AudioClip[])GonarchpainSounds.Clone() : new AudioClip[0];
             Debug.Log($"Spawned Gonarch: {gonarch.name} at {position}");
             createdObjects.Add(gonarch);
+            return ai;
         }
 
-        public void SpawnBullSquid(Vector3 position, Quaternion rotation)
+        public GNPC SpawnBullSquid(Vector3 position, Quaternion rotation)
         {
             if (BullsquidPrefab == null)
             {
                 Debug.LogError("Bullsquid prefab is null. Cannot spawn BullSquid.");
-                return;
+                return null;
             }
 
             GameObject bullSquid = Instantiate(BullsquidPrefab, position, rotation);
             if (bullSquid == null)
             {
                 Debug.LogError("Failed to instantiate BullSquid.");
-                return;
+                return null;
             }
 
             BullSquid ai = bullSquid.AddComponent<BullSquid>();
@@ -1779,6 +1827,7 @@ namespace GPhys
             Debug.Log($"Spawned BullSquid: {bullSquid.name} at {position}");
 
             createdObjects.Add(bullSquid);
+            return ai;
         }
 
         public GameObject GetPrefab(int index)
@@ -1892,6 +1941,33 @@ namespace GPhys
             }
         }
 
+        public Ragdoll SetupRagdoll(Transform target, bool autoRagdoll = false, string[] boneNamesIgnore = null)
+        {
+            if (target == null)
+            {
+                Debug.LogError("Target transform is null. Cannot setup ragdoll.");
+                return null;
+            }
+            Ragdoll rag = target.AddComponent<Ragdoll>();
+            rag.startAsRagdoll = autoRagdoll;
+            rag.GenerateRagdollFromRoot(target, boneNamesIgnore);
+
+            return rag;
+        }
+
+        public Ragdoll SetupRagdoll(GameObject target, bool autoRagdoll = false, string[] boneNamesIgnore = null)
+        {
+            if (target == null)
+            {
+                Debug.LogError("Target transform is null. Cannot setup ragdoll.");
+                return null;
+            }
+            Ragdoll rag = target.AddComponent<Ragdoll>();
+            rag.startAsRagdoll = autoRagdoll;
+            rag.GenerateRagdollFromRoot(target.transform, boneNamesIgnore);
+
+            return rag;
+        }
 
         #endregion
 
@@ -1902,7 +1978,7 @@ namespace GPhys
         private Dictionary<string, Texture2D> iconDictionary = new Dictionary<string, Texture2D>();
 
         private GUIStyle headerStyle, categoryStyle, itemButtonStyle, utilityButtonStyle, infoStyle, tabButtonStyle, addonButtonStyle;
-        private enum MenuTab { Spawnables, Addons }
+        private enum MenuTab { Spawnables, Addons, GameModes }
         private MenuTab currentTab = MenuTab.Spawnables;
         private Vector2 addonsScrollPosition, spawnablesScrollPosition;
         private List<AddonInfo> availableAddons = new List<AddonInfo>();
@@ -1960,7 +2036,7 @@ namespace GPhys
 
         IEnumerator LoadAddons()
         {
-            if(alreadyLoaded)
+            if (alreadyLoaded)
             {
                 Debug.Log("[GPhys][LoadAddons] Addons already loaded, skipping.");
                 yield break;
@@ -2187,10 +2263,15 @@ namespace GPhys
                 GUI.Label(new Rect(50, 75, 200, 25), "Spawnables", categoryStyle);
                 DrawSpawnablesContent();
             }
-            else
+            else if (currentTab == MenuTab.Addons)
             {
                 GUI.Label(new Rect(50, 75, 200, 25), "Addons", categoryStyle);
                 DrawAddonsContent();
+            }
+            else if (currentTab == MenuTab.GameModes)
+            {
+                GUI.Label(new Rect(50, 75, 200, 25), "GameModes", categoryStyle);
+                DrawGameModesContent();
             }
             GUI.Box(new Rect(40, Screen.height - 100, Screen.width - 80, 60), "", new GUIStyle(GUI.skin.box));
             GUI.Label(new Rect(50, Screen.height - 95, 200, 25), "Utilities", categoryStyle);
@@ -2208,12 +2289,40 @@ namespace GPhys
 
         private void DrawTabButtons()
         {
-            int tabWidth = 150, tabsAreaWidth = tabWidth * 2 + 10, startX = (Screen.width - tabsAreaWidth) / 2;
-            var activeTabStyle = new GUIStyle(tabButtonStyle) { normal = { background = MakeTexture(new Color(0.6f, 0.6f, 0.6f)) } };
-            if (GUI.Button(new Rect(startX, 65, tabWidth, 30), "Spawnables", currentTab == MenuTab.Spawnables ? activeTabStyle : tabButtonStyle))
+            int tabCount = 3;
+            int tabWidth = 160;
+            int tabHeight = 36;
+            int spacing = 12;
+            int totalWidth = tabCount * tabWidth + (tabCount - 1) * spacing;
+            int startX = (Screen.width - totalWidth) / 2;
+            int startY = 65;
+
+            GUIStyle activeTabStyle = new GUIStyle(tabButtonStyle)
+            {
+                normal = { background = MakeTexture(new Color(0.3f, 0.5f, 0.8f)) },
+                fontStyle = FontStyle.Bold,
+                alignment = TextAnchor.MiddleCenter,
+                border = new RectOffset(6, 6, 6, 6),
+                padding = new RectOffset(10, 10, 5, 5)
+            };
+
+            GUIStyle inactiveTabStyle = new GUIStyle(tabButtonStyle)
+            {
+                normal = { background = MakeTexture(new Color(0.2f, 0.2f, 0.2f)) },
+                fontStyle = FontStyle.Normal,
+                alignment = TextAnchor.MiddleCenter,
+                border = new RectOffset(6, 6, 6, 6),
+                padding = new RectOffset(10, 10, 5, 5)
+            };
+
+            if (GUI.Button(new Rect(startX, startY, tabWidth, tabHeight), "Spawnables", currentTab == MenuTab.Spawnables ? activeTabStyle : inactiveTabStyle))
                 currentTab = MenuTab.Spawnables;
-            if (GUI.Button(new Rect(startX + tabWidth + 10, 65, tabWidth, 30), "Addons", currentTab == MenuTab.Addons ? activeTabStyle : tabButtonStyle))
+
+            if (GUI.Button(new Rect(startX + (tabWidth + spacing), startY, tabWidth, tabHeight), "Addons", currentTab == MenuTab.Addons ? activeTabStyle : inactiveTabStyle))
                 currentTab = MenuTab.Addons;
+
+            if (GUI.Button(new Rect(startX + 2 * (tabWidth + spacing), startY, tabWidth, tabHeight), "GameModes", currentTab == MenuTab.GameModes ? activeTabStyle : inactiveTabStyle))
+                currentTab = MenuTab.GameModes;
         }
 
         private void DrawSpawnablesContent()
@@ -2230,6 +2339,45 @@ namespace GPhys
             addonsScrollPosition = GUI.BeginScrollView(viewRect, addonsScrollPosition, contentRect);
             DrawAddonList();
             GUI.EndScrollView();
+        }
+
+        public void DrawGameModesContent()
+        {
+            Rect viewRect = new Rect(50, 110, Screen.width - 100, Screen.height - 200), contentRect = new Rect(0, 0, Screen.width - 120, 800);
+            GUI.BeginScrollView(viewRect, spawnablesScrollPosition, contentRect);
+            //GUI.Label(new Rect(10, 10, contentRect.width - 20, contentRect.height - 20), "Game modes will be implemented soon!", infoStyle);
+            GUI.EndScrollView();
+        }
+
+        public string currentGameMode = "Default";
+        public CGPhysGameMode[] cGPhysGameModes = new CGPhysGameMode[1] { new Cascade() };
+
+        public void DrawGameModesList()
+        {
+            var gameModes = new List<(string Name, string Description, Action spawnAction)>
+            {
+                ("Default", "Your current non-modded gamemode", null), // spawnAction
+                ("Cascade", "You are stuck in a residence cascade, do you have what it takes to survive?", () => cGPhysGameModes[0].SetGameMode())
+            };
+
+            int buttonWidth = 300, buttonHeight = 60, margin = 20;
+            int startX = 60, startY = 120;
+            int i = 0;
+
+            for (; i < gameModes.Count; i++)
+            {
+                int y = startY + i * (buttonHeight + margin);
+                var mode = gameModes[i];
+                if (GUI.Button(new Rect(startX, y, buttonWidth, buttonHeight), mode.Name, utilityButtonStyle))
+                {
+
+                }
+                GUI.Label(
+                    new Rect(startX + buttonWidth + 10, y, 500, buttonHeight),
+                    mode.Description,
+                    new GUIStyle(GUI.skin.label) { fontSize = 14, alignment = TextAnchor.MiddleLeft, normal = { textColor = Color.white } }
+                );
+            }
         }
 
         private void DrawAddonList()
@@ -2451,7 +2599,7 @@ namespace GPhys
                     }
                 }
             },
-            { "Debug View", () => DebugView.enableDebug = !DebugView.enableDebug },
+            { "Blood Burst", () => throw new NotImplementedException() },
             { "Cleanup", () => Plugin.Instance.Cleanup() }
         };
         // Add these fields to the Plugin class (inside the class, near other GUI fields)
@@ -2627,6 +2775,22 @@ namespace GPhys
             else
                 ControllerInputPoller.instance.rightControllerDevice.TryGetFeatureValue(UnityEngine.XR.CommonUsages.primary2DAxis, out Joystick);
             return Joystick;
+        }
+
+        public static bool GetJoystickDown(bool left)
+        {
+            if (playerOnSteam)
+            {
+                return left
+                    ? SteamVR_Actions.gorillaTag_LeftJoystickClick.stateDown
+                    : SteamVR_Actions.gorillaTag_RightJoystickClick.stateDown;
+            }
+            bool isPressed = false;
+            if (left)
+                ControllerInputPoller.instance.leftControllerDevice.TryGetFeatureValue(UnityEngine.XR.CommonUsages.primary2DAxisClick, out isPressed);
+            else
+                ControllerInputPoller.instance.rightControllerDevice.TryGetFeatureValue(UnityEngine.XR.CommonUsages.primary2DAxisClick, out isPressed);
+            return isPressed;
         }
         #endregion
 

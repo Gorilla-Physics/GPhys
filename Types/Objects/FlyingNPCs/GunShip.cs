@@ -98,6 +98,8 @@ namespace GPhys.Types.Objects.FlyingNPCs
         private bool isIn2DMode = false;
         private float lockedYPosition = 0f;
 
+        public bool dontPlayMusic = false;
+
         protected override void Start()
         {
             maxHealth = 750f;
@@ -115,7 +117,10 @@ namespace GPhys.Types.Objects.FlyingNPCs
                 return;
             }
 
-            MusicPlayer.PlayMusic(1, true);
+            if (!dontPlayMusic)
+            {
+                MusicPlayer.PlayMusic(1, true);
+            }
 
             detectionRangeSqr = detectionRange * detectionRange;
             loseTargetRangeSqr = loseTargetRange * loseTargetRange;
@@ -262,7 +267,10 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
         void OnDestroy()
         {
-            MusicPlayer.StopMusic();
+            if (!dontPlayMusic)
+            {
+                MusicPlayer.StopMusic();
+            }
             base.OnDestroy();
         }
 
@@ -367,7 +375,10 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
             PlaySound(alertSounds);
 
-            MusicPlayer.StopMusic();
+            if (!dontPlayMusic)
+            {
+                MusicPlayer.StopMusic();
+            }
 
             Transform fallBone = findBone("Falling");
             if (fallBone != null)

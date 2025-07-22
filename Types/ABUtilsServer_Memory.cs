@@ -19,19 +19,23 @@ namespace GPhys.Types
 
             using (UnityWebRequest webRequest = UnityWebRequestAssetBundle.GetAssetBundle(url))
             {
-                webRequest.timeout = 60;
-                var operation = webRequest.SendWebRequest();
+                webRequest.timeout = 300;      
 
                 float startTime = Time.realtimeSinceStartup;
+                var operation = webRequest.SendWebRequest();
+
+                float lastProgress = 0f;
+                int delayMs = 5;       
 
                 while (!operation.isDone)
                 {
                     float progress = webRequest.downloadProgress;
-                    float elapsed = Time.realtimeSinceStartup - startTime;
-
-                    progressCallback?.Invoke(progress, 0f);
-
-                    await Task.Delay(50);
+                    if (progressCallback != null && progress > lastProgress)
+                    {
+                        progressCallback(progress, 0f);
+                        lastProgress = progress;
+                    }
+                    await Task.Delay(delayMs).ConfigureAwait(false);
                 }
 
                 float totalTime = Time.realtimeSinceStartup - startTime;
@@ -42,8 +46,8 @@ namespace GPhys.Types
                     return (null, totalTime);
                 }
 
-                var downloadHandler = (DownloadHandlerAssetBundle)webRequest.downloadHandler;
-                AssetBundle bundle = downloadHandler.assetBundle;
+                var downloadHandler = webRequest.downloadHandler as DownloadHandlerAssetBundle;
+                AssetBundle bundle = downloadHandler?.assetBundle;
 
                 if (bundle == null)
                 {

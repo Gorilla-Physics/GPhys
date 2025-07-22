@@ -1,4 +1,5 @@
-﻿using System;
+﻿using GorillaNetworking;
+using System;
 using System.Collections.Generic;
 using System.Text;
 using UnityEngine;
@@ -24,6 +25,11 @@ namespace GPhys.Types.Abstracts
 
         public virtual void GameUpdate()
         {
+        }
+
+        public void SetGameMode()
+        {
+            GorillaComputer.instance.currentGameMode.Value = $"GPHYS_{Name}";
         }
 
         public virtual void IntermissionUpdate()
