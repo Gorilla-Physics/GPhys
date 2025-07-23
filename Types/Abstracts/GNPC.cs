@@ -1,4 +1,5 @@
-﻿using System;
+﻿using HarmonyLib;
+using System;
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
@@ -88,6 +89,9 @@ namespace GPhys.Types.Abstracts
         {
             InitializeGNPC();
             StartThinking();
+
+            Plugin.SpawnedGNPCs.Add(this.gameObject.name);
+            Plugin.Instance.OnNetworkEventHappened();
         }
 
         /// <summary>
@@ -108,6 +112,9 @@ namespace GPhys.Types.Abstracts
         {
             StopThinking();
             CleanupCoroutines();
+
+            Plugin.SpawnedGNPCs.Remove(this.gameObject.name);
+            Plugin.Instance.OnNetworkEventHappened();
         }
 
         #region Initialization
@@ -347,6 +354,8 @@ namespace GPhys.Types.Abstracts
             isDead = true;
             OnDeath?.Invoke(this);
             StopThinking();
+
+            Plugin.SpawnedGNPCs.Remove(this.gameObject.name);
 
             OnDie();
         }

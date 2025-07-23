@@ -30,6 +30,10 @@ using Color = UnityEngine.Color;
 using GPhys.Types.Objects.Extensions;
 using System.Linq;
 using GPhys.Types.GameModes;
+using GPhys.Types.Objects.BossNPCs;
+using ExitGames.Client.Photon;
+using Hashtable = ExitGames.Client.Photon.Hashtable;
+using BepInEx.Configuration;
 
 namespace GPhys
 {
@@ -192,6 +196,15 @@ namespace GPhys
 
         public GameObject mortarPrefab;
 
+        public GameObject NihilanthPrefab;
+        public AudioClip[] NihilanthattackSounds;
+        public AudioClip[] NihilanthzapSounds;
+        public AudioClip[] NihilanthrechargeSounds;
+        public AudioClip[] NihilanthlaughSounds;
+        public AudioClip[] NihilanthpainSounds;
+        public AudioClip[] NihilanthdeathSounds;
+        public AudioClip[] NihilanthballSounds;
+        public GameObject energyBallPrefab;
 
         #endregion
 
@@ -246,6 +259,22 @@ namespace GPhys
         private int nextNetworkId = 0;
         #endregion
         #endregion
+        #region Config Values
+        public static ConfigEntry<bool> HavePropKey { get; private set; } // If disabled, it will not have the Photon Custom Prop for GPhys.
+        public static Hashtable Hashtable { get; private set; } = new Hashtable
+        {
+            { "GPhysVersion", PluginInfo.Version },
+            { "UsingGPhys", true },
+            { "SpawnedObjects", 0 },
+            { "SpawnedGNPCs", 0 },
+            { "MySpawnedGNPCs", new string[] { } }
+        };
+        public static List<string> SpawnedGNPCs = new List<string>()
+        {
+
+        };
+        #endregion
+
         #region Initialization
         public void Start() => GorillaTagger.OnPlayerSpawned(Init);
 
@@ -608,6 +637,43 @@ namespace GPhys
                 AssetBundle.LoadAsset<AudioClip>("gon_pain8"),
             };
 
+            NihilanthattackSounds = new AudioClip[]
+            {
+                AssetBundle.LoadAsset<AudioClip>("x_attack1"),
+                AssetBundle.LoadAsset<AudioClip>("x_attack2"),
+                AssetBundle.LoadAsset<AudioClip>("x_attack3"),
+            };
+            NihilanthballSounds = new AudioClip[]
+            {
+                AssetBundle.LoadAsset<AudioClip>("x_ballattack1"),
+            };
+            NihilanthdeathSounds = new AudioClip[]
+            {
+                AssetBundle.LoadAsset<AudioClip>("x_die1"),
+            };
+            NihilanthlaughSounds = new AudioClip[]
+            {
+                AssetBundle.LoadAsset<AudioClip>("x_laugh1"),
+                AssetBundle.LoadAsset<AudioClip>("x_laugh2"),
+                AssetBundle.LoadAsset<AudioClip>("x_laugh3"),
+            };
+            NihilanthpainSounds = new AudioClip[]
+            {
+                AssetBundle.LoadAsset<AudioClip>("x_pain1"),
+                AssetBundle.LoadAsset<AudioClip>("x_pain2"),
+                AssetBundle.LoadAsset<AudioClip>("x_pain3"),
+            };
+            NihilanthrechargeSounds = new AudioClip[]
+            {
+                AssetBundle.LoadAsset<AudioClip>("x_recharge1"),
+                AssetBundle.LoadAsset<AudioClip>("x_recharge2"),
+                AssetBundle.LoadAsset<AudioClip>("x_recharge3"),
+            };
+            NihilanthzapSounds = new AudioClip[]
+            {
+                AssetBundle.LoadAsset<AudioClip>("x_shoot1"),
+            };
+
             Music2D = new GameObject("GPhys Music Player").AddComponent<AudioSource>();
             Horror2D = new GameObject("GPhys Horror Player").AddComponent<AudioSource>();
 
@@ -647,6 +713,8 @@ namespace GPhys
             JalopyPrefab = AssetBundle.LoadAsset<GameObject>("Jalopy_P");
             GonarchPrefab = AssetBundle.LoadAsset<GameObject>("Gonarch_P");
             mortarPrefab = AssetBundle.LoadAsset<GameObject>("Mortar_P");
+            NihilanthPrefab = AssetBundle.LoadAsset<GameObject>("Nihilanth_P");
+            energyBallPrefab = AssetBundle.LoadAsset<GameObject>("EnergyBall_P");
 
             allPrefabs.AddRange(PhysicPrefabs);
             allPrefabs.Add(PhysGunPrefab);
@@ -668,6 +736,7 @@ namespace GPhys
             allPrefabs.Add(StriderPrefab);
             allPrefabs.Add(JalopyPrefab);
             allPrefabs.Add(GonarchPrefab);
+            allPrefabs.Add(NihilanthPrefab);
             Debug.Log($"Loaded {PhysicPrefabs.Count} physic prefabs and Phys Gun prefab successfully.");
 
             #region Setup Gibs
@@ -835,6 +904,23 @@ namespace GPhys
             LoadingScreen.UpdateLoadingText("Loading custom plugins...");
 
             LoadSampleAddons();
+
+            HavePropKey = Config.Bind("GPhys", "HavePropKey", true, "If true, GPhys will use the Photon Custom Prop for GPhys. If false, it will not use it.");
+
+            NetworkSystem.Instance.OnPlayerJoined += (player) =>
+            {
+                OnNetworkEventHappened();
+            };
+
+            NetworkSystem.Instance.OnPlayerLeft += (player) =>
+            {
+                OnNetworkEventHappened();
+            };
+
+            NetworkSystem.Instance.OnJoinedRoomEvent += () =>
+            {
+                OnNetworkEventHappened();
+            };
 
             LoadingScreen.StopLoadingScreen();
         }
@@ -1785,6 +1871,33 @@ namespace GPhys
             return ai;
         }
 
+        public GNPC SpawnNihilanth(Vector3 position, Quaternion rotation)
+        {
+            if(NihilanthPrefab == null)
+            {
+                Debug.LogError("Nihilanth prefab is null. Cannot spawn Nihilanth.");
+                return null;
+            }
+            GameObject nihilanth = Instantiate(NihilanthPrefab, position, rotation);
+            if (nihilanth == null)
+            {
+                Debug.LogError("Failed to instantiate Nihilanth.");
+                return null;
+            }
+            Nihilanth ai = nihilanth.AddComponent<Nihilanth>();
+            ai.deathSounds = NihilanthdeathSounds != null ? (AudioClip[])NihilanthdeathSounds.Clone() : new AudioClip[0];
+            ai.attackSounds = NihilanthattackSounds != null ? (AudioClip[])NihilanthattackSounds.Clone() : new AudioClip[0];
+            ai.ballSounds = NihilanthballSounds != null ? (AudioClip[])NihilanthballSounds.Clone() : new AudioClip[0];
+            ai.zapSounds = NihilanthzapSounds != null ? (AudioClip[])NihilanthzapSounds.Clone() : new AudioClip[0];
+            ai.laughSounds = NihilanthlaughSounds != null ? (AudioClip[])NihilanthlaughSounds.Clone() : new AudioClip[0];
+            ai.painSounds = NihilanthpainSounds != null ? (AudioClip[])NihilanthpainSounds.Clone() : new AudioClip[0];
+            ai.rechargeSounds = NihilanthrechargeSounds != null ? (AudioClip[])NihilanthrechargeSounds.Clone() : new AudioClip[0];
+            ai.energyBallPrefab = energyBallPrefab;
+
+            createdObjects.Add(nihilanth);
+            return ai;
+        }
+
         public GNPC SpawnBullSquid(Vector3 position, Quaternion rotation)
         {
             if (BullsquidPrefab == null)
@@ -2487,7 +2600,7 @@ namespace GPhys
                 int x = column * (buttonWidth + margin);
                 int y = sectionY + (currentIndex / buttonsPerRow) * (buttonWidth + margin);
                 if (!iconDictionary.TryGetValue(name, out Texture2D icon) || icon == null) icon = MakeTexture(Color.gray);
-                if (GUI.Button(new Rect(x, y, buttonWidth, buttonWidth), new GUIContent(name, icon), itemButtonStyle)) action();
+                if (GUI.Button(new Rect(x, y, buttonWidth, buttonWidth), new GUIContent(name, icon), itemButtonStyle)) { action(); OnNetworkEventHappened(); };
                 currentIndex++;
             }
 
@@ -2533,6 +2646,7 @@ namespace GPhys
             Draw("GunShip", () => SpawnGunship(basePos + new Vector3(0, 12, 0), Quaternion.identity));
             Draw("Strider", () => SpawnStrider(basePos + new Vector3(0, 64, 0), Quaternion.identity));
             Draw("Gonarch", () => SpawnGonarch(basePos + new Vector3(0, 0, 3), Quaternion.identity));
+            Draw("Nihilanth", () => SpawnNihilanth(basePos + new Vector3(0, 34, 0), Quaternion.identity));
 
             sectionY += (7 + buttonsPerRow - 1) / buttonsPerRow * (buttonWidth + margin);
 
@@ -2754,6 +2868,10 @@ namespace GPhys
             {
                 SpawnJalopy(point, rotation);
             }
+            else if(prefab == NihilanthPrefab)
+            {
+                SpawnNihilanth(point + new Vector3(0, 34, 0), rotation);
+            }
             else
             {
                 Debug.LogError($"Prefab '{prefab.name}' is not registered in the spawn system.");
@@ -2795,8 +2913,21 @@ namespace GPhys
         #endregion
 
         #region Callbacks
-        public void OnSceneLoaded(Scene scene, LoadSceneMode mode) => UpdateWaterVols(); 
+        public void OnSceneLoaded(Scene scene, LoadSceneMode mode) => UpdateWaterVols();
+        public void OnNetworkEventHappened() => UpdateProps();
 
+        public void UpdateProps()
+        {
+            if(!HavePropKey.Value) return;
+
+            Hashtable[2] = createdObjects.Count;
+            Hashtable[3] = SpawnedGNPCs.Count;
+            Hashtable[4] = SpawnedGNPCs.ToArray();
+            PhotonNetwork.SetPlayerCustomProperties(Hashtable);
+
+            Debug.Log($"[GPhys] Updated props: {Hashtable[2]} objects, {Hashtable[3]} GNPCs");
+            Debug.Log($"[GPhys] Current Props: {PhotonNetwork.LocalPlayer.CustomProperties.ToString()}");
+        }
         private void ExecuteCommand(string input)
         {
             if (string.IsNullOrWhiteSpace(input))

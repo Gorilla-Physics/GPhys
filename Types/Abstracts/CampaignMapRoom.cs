@@ -178,28 +178,8 @@ namespace GPhys.Types.Abstracts
                     if (string.IsNullOrEmpty(parts[0])) continue;
 
                     string typeStr = parts[0];
-                    string poName = parts.Length > 1 ? parts[1] : "Template";
 
-                    switch (typeStr)
-                    {
-                        case "PhysicObject":
-                            int prefabIndex = Plugin.Instance.PhysicPrefabs.FindIndex(prefab => prefab.name == poName);
-                            if (prefabIndex >= 0)
-                                Plugin.Instance.SpawnPhysicObject(Plugin.Instance.PhysicPrefabs[prefabIndex], child.position, Quaternion.identity);
-                            break;
-                        case "PhysGun": Plugin.Instance.SpawnPhysGun(child.position, Quaternion.identity); break;
-                        case "Bomb": Plugin.Instance.SpawnBomb(child.position, Quaternion.identity); break;
-                        case "HeadCrab": Plugin.Instance.SpawnHeadcrab(child.position, Quaternion.identity); break;
-                        case "Houndeye": Plugin.Instance.SpawnHoundeye(child.position, Quaternion.identity); break;
-                        case "BullSquid": Plugin.Instance.SpawnBullSquid(child.position, Quaternion.identity); break;
-                        case "Airboat": Plugin.Instance.SpawnAirboat(child.position, Quaternion.identity); break;
-                        case "PetRock": Plugin.Instance.SpawnPetRock(child.position, Quaternion.identity); break;
-                        case "ScoutCar": Plugin.Instance.SpawnScoutCar(child.position, Quaternion.identity); break;
-                        case "Pistol": Plugin.Instance.SpawnPistol(child.position, Quaternion.identity); break;
-                        case "SCP173": Plugin.Instance.SpawnSCP173(child.position, Quaternion.identity); break;
-                        case "SCP096": Plugin.Instance.SpawnSCP096(child.position, Quaternion.identity); break;
-                        case "Magnet": Plugin.Instance.SpawnMagnet(child.position, Quaternion.identity); break;
-                    }
+                    Plugin.Instance.SpawnObjectWithName(typeStr, child.position, child.rotation);
                 }
             }
         }
