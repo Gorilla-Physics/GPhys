@@ -618,7 +618,7 @@ namespace GPhys
                 AssetBundle.LoadAsset<AudioClip>("gon_thump1"),
             };
 
-            GonarchbirthSounds = new AudioClip[]
+            GonarchbirthSounds = new AudioClip[] // so sexy :drooling_face: (I have a pregnancy fetish)
             {
                 AssetBundle.LoadAsset<AudioClip>("gon_birth1"),
                 AssetBundle.LoadAsset<AudioClip>("gon_birth2"),
@@ -893,13 +893,11 @@ namespace GPhys
 
             await Task.Delay(4200);
 
-            if (PhotonNetwork.IsConnectedAndReady)
-            {
-                isDeveloper = await GPhys_Server.IsDeveloperAsync(NetworkSystem.Instance.LocalPlayer.UserId);
-                playerOnSteam = Traverse.Create(PlayFabAuthenticator.instance).Field("platform").GetValue().ToString().ToLower() == "steam";
-                Debug.Log(NetworkSystem.Instance.LocalPlayer.UserId);
-                Debug.Log($"Is developer: {isDeveloper}");
-            }
+            isDeveloper = await GPhys_Server.IsDeveloperAsync(NetworkSystem.Instance.LocalPlayer.UserId);
+            playerOnSteam = Traverse.Create(PlayFabAuthenticator.instance).Field("platform").GetValue().ToString().ToLower() == "steam";
+            Debug.Log(NetworkSystem.Instance.LocalPlayer.UserId);
+            Debug.Log($"Is developer: {isDeveloper}");
+            Debug.Log($"Is player on Steam: {playerOnSteam}");
 
             LoadingScreen.UpdateLoadingText("Loading custom plugins...");
 

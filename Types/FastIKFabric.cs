@@ -65,6 +65,10 @@ namespace GPhys.Types
         }
         void LateUpdate()
         {
+            if (Bones == null || BonesLength == null || Positions == null)
+            {
+                Init();
+            }
             ResolveIK();
         }
         private void ResolveIK()
@@ -72,11 +76,17 @@ namespace GPhys.Types
             if (Target == null)
                 return;
 
-            if (BonesLength.Length != ChainLength)
+            if (Bones == null || BonesLength == null || Positions == null || BonesLength.Length != ChainLength)
+            {
                 Init();
+            }
 
             for (int i = 0; i < Bones.Length; i++)
+            {
+                if (Bones[i] == null)
+                    return;
                 Positions[i] = GetPositionRootSpace(Bones[i]);
+            }
 
             var targetPosition = GetPositionRootSpace(Target);
             var targetRotation = GetRotationRootSpace(Target);
@@ -97,9 +107,9 @@ namespace GPhys.Types
                     for (int i = Positions.Length - 1; i > 0; i--)
                     {
                         if (i == Positions.Length - 1)
-                            Positions[i] = targetPosition;    
+                            Positions[i] = targetPosition;
                         else
-                            Positions[i] = Positions[i + 1] + (Positions[i] - Positions[i + 1]).normalized * BonesLength[i];     
+                            Positions[i] = Positions[i + 1] + (Positions[i] - Positions[i + 1]).normalized * BonesLength[i];
                     }
 
                     for (int i = 1; i < Positions.Length; i++)
@@ -125,6 +135,8 @@ namespace GPhys.Types
 
             for (int i = 0; i < Positions.Length; i++)
             {
+                if (Bones[i] == null)
+                    continue;
                 if (i == Positions.Length - 1)
                     SetRotationRootSpace(Bones[i], Quaternion.Inverse(targetRotation) * StartRotationTarget * Quaternion.Inverse(StartRotationBone[i]));
                 else
@@ -160,6 +172,13 @@ namespace GPhys.Types
                 current.rotation = rotation;
             else
                 current.rotation = Root.rotation * rotation;
+        }
+        protected void Awake()
+        {
+            if (Bones == null || BonesLength == null || Positions == null)
+            {
+                Init();
+            }
         }
     }
 }
