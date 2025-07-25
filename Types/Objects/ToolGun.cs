@@ -463,6 +463,9 @@ namespace GPhys.Types.Objects
                 case var _ when Plugin.Instance.JalopyPrefab == prefab:
                     Plugin.Instance.SpawnJalopy(point, Quaternion.identity);
                     break;
+                case var _ when Plugin.Instance.NihilanthPrefab == prefab:
+                    Plugin.Instance.SpawnNihilanth(point + new Vector3(0, 64, 0), Quaternion.identity);
+                    break;
                 default:
                     Debug.LogError($"Prefab {prefab.name} is not registered in the spawn system.");
                     return;
