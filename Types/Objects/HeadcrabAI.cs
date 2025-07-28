@@ -3,6 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 using GPhys.Types.Abstracts;
+using GorillaLocomotion;
 
 namespace GPhys.Types.Objects
 {
@@ -26,7 +27,7 @@ namespace GPhys.Types.Objects
 
         public float jumpForce = 6f;
         public float jumpDistance = 3f;
-        public float jumpCooldown = 2f;
+        public float jumpCooldown = 1.2f;
         public float jumpHeight = 1f;
         public AnimationCurve jumpCurve = AnimationCurve.EaseInOut(0, 0, 1, 1);
 
@@ -36,7 +37,7 @@ namespace GPhys.Types.Objects
         public float chaseDecisionInterval = 1.5f;
 
         public float attackDamage = 23f;
-        public float attackRange = 1.2f;
+        public float attackRange = 1.6f;
         public float attackCooldown = 1.5f;
 
         public AudioSource audioSource;
@@ -63,6 +64,81 @@ namespace GPhys.Types.Objects
         private Coroutine preparingCoroutine;
         private Coroutine attackingCoroutine;
 
+        private float detectRangeSqr;
+        private float loseTargetRangeSqr;
+        private float attackRangeSqr;
+        private float jumpDistanceSqr;
+
+        private static readonly List<Transform> sharedPotentialTargets = new List<Transform>(32);
+        private static float lastGlobalTargetScanTime = -100f;
+        private static readonly float globalTargetScanInterval = 2.0f;    
+        private static readonly List<GNPC> cachedNPCs = new List<GNPC>(64);
+        private static float lastNPCCacheTime = -100f;
+        private static readonly float npcCacheInterval = 5.0f;     
+
+        private float individualTargetCheckTime;
+        private readonly float individualTargetCheckInterval = 0.5f;    
+
+        private string currentAnimationState = "";
+
+        private Vector3 cachedPlayerPosition;
+        private float cachedDistanceToPlayer = float.MaxValue;
+        private float lastDistanceCalculationTime;
+        private readonly float distanceCalculationInterval = 0.1f;
+
+        private static void UpdateGlobalTargetCache()
+        {
+            if (Time.time - lastGlobalTargetScanTime < globalTargetScanInterval) return;
+
+            sharedPotentialTargets.Clear();
+
+            if (GTPlayer.Instance != null && GTPlayer.Instance.transform != null)
+            {
+                sharedPotentialTargets.Add(GTPlayer.Instance.transform);
+            }
+
+            if (Time.time - lastNPCCacheTime > npcCacheInterval)
+            {
+                cachedNPCs.Clear();
+                var npcs = FindObjectsOfType<GNPC>();
+                cachedNPCs.AddRange(npcs);
+                lastNPCCacheTime = Time.time;
+            }
+
+            for (int i = 0; i < cachedNPCs.Count; i++)
+            {
+                var npc = cachedNPCs[i];
+                if (npc == null || npc.IsDead) continue;
+                if (npc is Scientist sci && !sci.IsDead)
+                {
+                    sharedPotentialTargets.Add(sci.transform);
+                }
+            }
+
+            lastGlobalTargetScanTime = Time.time;
+        }
+
+        private Transform FindNearestTarget()
+        {
+            Vector3 selfPos = transform.position;
+            Transform nearest = null;
+            float minDistSqr = float.MaxValue;
+
+            for (int i = 0; i < sharedPotentialTargets.Count; i++)
+            {
+                var target = sharedPotentialTargets[i];
+                if (target == null) continue;
+
+                float distSqr = (target.position - selfPos).sqrMagnitude;
+                if (distSqr < minDistSqr && distSqr < detectRangeSqr)
+                {
+                    minDistSqr = distSqr;
+                    nearest = target;
+                }
+            }
+            return nearest;
+        }
+
         protected override void InitializeGNPC()
         {
             maxHealth = 25f;
@@ -72,20 +148,65 @@ namespace GPhys.Types.Objects
             audioSource = gameObject.GetComponent<AudioSource>();
             lastStateChangeTime = Time.time;
             lastChaseDecisionTime = Time.time;
+
+            detectRangeSqr = detectRange * detectRange;
+            loseTargetRangeSqr = loseTargetRange * loseTargetRange;
+            attackRangeSqr = attackRange * attackRange;
+            jumpDistanceSqr = jumpDistance * jumpDistance;
+
+            individualTargetCheckTime = Time.time + UnityEngine.Random.Range(0f, individualTargetCheckInterval);
         }
 
         protected override void Update()
         {
             base.Update();
 
-            if (player == null) return;
             if (isDead) return;
 
-            float distanceToPlayer = GetDistanceToPlayer();
+            UpdateGlobalTargetCache();
 
-            UpdateState(distanceToPlayer);
-            HandleState(distanceToPlayer);
-            PlayRandomSounds();
+            if (Time.time >= individualTargetCheckTime)
+            {
+                player = FindNearestTarget();
+                individualTargetCheckTime = Time.time + individualTargetCheckInterval;
+            }
+
+            if (player == null) return;
+
+            float distanceToPlayerSqr = GetDistanceToPlayerSquared();
+
+            if (distanceToPlayerSqr <= attackRangeSqr)
+            {
+                currentState = State.Attacking;
+            }
+
+            UpdateState(distanceToPlayerSqr);
+            HandleState(distanceToPlayerSqr);
+
+            if (UnityEngine.Random.Range(0f, 1f) < 0.02f)   
+            {
+                PlayRandomSounds();
+            }
+        }
+
+        private float GetDistanceToPlayerSquared()
+        {
+            if (player == null) return float.MaxValue;
+
+            if (Time.time - lastDistanceCalculationTime > distanceCalculationInterval)
+            {
+                cachedPlayerPosition = player.position;
+                Vector3 diff = cachedPlayerPosition - transform.position;
+                cachedDistanceToPlayer = diff.sqrMagnitude;
+                lastDistanceCalculationTime = Time.time;
+            }
+
+            return cachedDistanceToPlayer;
+        }
+
+        private float GetDistanceToPlayer()
+        {
+            return Mathf.Sqrt(GetDistanceToPlayerSquared());
         }
 
         protected override void Think()
@@ -137,17 +258,20 @@ namespace GPhys.Types.Objects
                 default:
                     break;
             }
+
+            jumpDistanceSqr = jumpDistance * jumpDistance;
         }
 
-        private void UpdateState(float distanceToPlayer)
+        private void UpdateState(float distanceToPlayerSqr)
         {
             previousState = currentState;
+            float distanceToPlayer = Mathf.Sqrt(distanceToPlayerSqr);
 
             switch (currentState)
             {
                 case State.Idle:
                     if (player == null) return;
-                    if (CanSeePlayer() && distanceToPlayer <= detectRange)
+                    if (CanSeePlayer() && distanceToPlayerSqr <= detectRangeSqr)
                         currentState = State.Chasing;
                     else if (Time.time - lastStateChangeTime > patrolStateChangeInterval && UnityEngine.Random.Range(0f, 1f) < 0.3f)
                     {
@@ -158,7 +282,7 @@ namespace GPhys.Types.Objects
 
                 case State.Patrol:
                     if (player == null) return;
-                    if (CanSeePlayer() && distanceToPlayer <= detectRange)
+                    if (CanSeePlayer() && distanceToPlayerSqr <= detectRangeSqr)
                         currentState = State.Chasing;
                     else if (Time.time - lastStateChangeTime > patrolStateChangeInterval && UnityEngine.Random.Range(0f, 1f) < 0.2f)
                     {
@@ -169,17 +293,17 @@ namespace GPhys.Types.Objects
 
                 case State.Alert:
                     if (player == null) return;
-                    if (distanceToPlayer <= detectRange)
+                    if (distanceToPlayerSqr <= detectRangeSqr)
                         currentState = State.Chasing;
-                    else if (distanceToPlayer > loseTargetRange)
+                    else if (distanceToPlayerSqr > loseTargetRangeSqr)
                         currentState = State.Idle;
                     break;
 
                 case State.Chasing:
                     if (player == null) return;
-                    if (distanceToPlayer > loseTargetRange)
+                    if (distanceToPlayerSqr > loseTargetRangeSqr)
                         currentState = State.Idle;
-                    else if (distanceToPlayer <= jumpDistance && canJump && isGrounded)
+                    else if (distanceToPlayerSqr <= jumpDistanceSqr && canJump && isGrounded)
                         currentState = State.Preparing;
                     else if (canJump && isGrounded && Time.time - lastChaseDecisionTime > chaseDecisionInterval)
                     {
@@ -197,10 +321,14 @@ namespace GPhys.Types.Objects
                     break;
 
                 case State.Jumping:
-                    if (Time.time - jumpStartTime > 10f)
+                    if (Time.time - jumpStartTime > CalculateJumpDuration(lastJumpTraj))
                     {
                         currentState = State.Idle;
                         break;
+                    }
+                    if (player != null && distanceToPlayerSqr <= attackRangeSqr)
+                    {
+                        currentState = State.Attacking;
                     }
                     if (isGrounded)
                         currentState = State.Landing;
@@ -208,9 +336,9 @@ namespace GPhys.Types.Objects
 
                 case State.Landing:
                     if (player == null) return;
-                    if (GetDistanceToPlayer() <= attackRange && canAttack)
+                    if (distanceToPlayerSqr <= attackRangeSqr && canAttack)
                         currentState = State.Attacking;
-                    else if (GetDistanceToPlayer() > attackRange)
+                    else if (distanceToPlayerSqr > attackRangeSqr)
                         currentState = State.Chasing;
                     break;
 
@@ -221,7 +349,22 @@ namespace GPhys.Types.Objects
             }
         }
 
-        private void HandleState(float distanceToPlayer)
+        private float CalculateJumpDuration(Vector3 targetPosition)
+        {
+            Vector3 direction = targetPosition - transform.position;
+            float horizontalDistance = new Vector2(direction.x, direction.z).magnitude;
+
+            float gravity = Mathf.Abs(Physics.gravity.y);
+            float verticalVelocity = jumpHeight * jumpForce;
+            float timeVertical = verticalVelocity > 0 ? (2f * verticalVelocity) / gravity : 0.5f;
+
+            float horizontalSpeed = runSpeed > 0 ? runSpeed : 1f;
+            float timeHorizontal = horizontalSpeed > 0 ? horizontalDistance / horizontalSpeed : 0.5f;
+
+            return Mathf.Clamp(Mathf.Max(timeVertical, timeHorizontal), 0.5f, 6f);
+        }
+
+        private void HandleState(float distanceToPlayerSqr)
         {
             if (player == null) return;
 
@@ -270,19 +413,22 @@ namespace GPhys.Types.Objects
             if (player == null) return;
             if (currentState == State.Jumping) return;
 
-            Vector3 direction = (player.position - transform.position).normalized;
+            Vector3 targetPos = Time.time - lastDistanceCalculationTime < distanceCalculationInterval ?
+                cachedPlayerPosition : player.position;
+
+            Vector3 direction = (targetPos - transform.position).normalized;
             direction.y = 0;
 
             Vector3 movement = direction * runSpeed * Time.deltaTime;
             transform.position += movement;
 
-            if (direction != Vector3.zero)
+            if (direction.sqrMagnitude > 0.01f)     
             {
                 Quaternion targetRotation = Quaternion.LookRotation(direction);
                 transform.rotation = Quaternion.Slerp(transform.rotation, targetRotation, turnSpeed * Time.deltaTime);
             }
 
-            lastKnownPlayerPosition = player.position;
+            lastKnownPlayerPosition = targetPos;
         }
 
         private void Patrol()
@@ -290,7 +436,7 @@ namespace GPhys.Types.Objects
             if (currentState == State.Jumping) return;
             transform.Translate(Vector3.forward * walkSpeed * Time.deltaTime);
 
-            if (UnityEngine.Random.Range(0f, 1f) < 0.01f)
+            if (UnityEngine.Random.Range(0f, 1f) < 0.005f)   
             {
                 transform.Rotate(0, UnityEngine.Random.Range(-90f, 90f), 0);
             }
@@ -300,10 +446,13 @@ namespace GPhys.Types.Objects
         {
             if (player == null) return;
 
-            Vector3 direction = (player.position - transform.position).normalized;
+            Vector3 targetPos = Time.time - lastDistanceCalculationTime < distanceCalculationInterval ?
+                cachedPlayerPosition : player.position;
+
+            Vector3 direction = (targetPos - transform.position).normalized;
             direction.y = 0;
 
-            if (direction != Vector3.zero)
+            if (direction.sqrMagnitude > 0.01f)
             {
                 Quaternion targetRotation = Quaternion.LookRotation(direction);
                 transform.rotation = Quaternion.Slerp(transform.rotation, targetRotation, turnSpeed * Time.deltaTime);
@@ -326,12 +475,15 @@ namespace GPhys.Types.Objects
             preparingCoroutine = null;
         }
 
+        Vector3 lastJumpTraj;
+
         private void JumpAtPlayer()
         {
             if (!canJump || !isGrounded || player == null) return;
 
             Vector3 targetPosition = player.position;
             Vector3 jumpDirection = CalculateJumpTrajectory(targetPosition);
+            lastJumpTraj = targetPosition;
 
             rb.AddForce(jumpDirection, ForceMode.Impulse);
             canJump = false;
@@ -344,17 +496,40 @@ namespace GPhys.Types.Objects
 
         private Vector3 CalculateJumpTrajectory(Vector3 targetPosition)
         {
-            Vector3 direction = targetPosition - transform.position;
-            direction.y = 0;
-            direction = direction.normalized;
+            Vector3 startPos = transform.position;
+            Vector3 endPos = targetPosition;
 
-            float distance = Vector3.Distance(transform.position, targetPosition);
-            float jumpForceMultiplier = Mathf.Clamp(distance / jumpDistance, 0.5f, 1.5f);
+            Vector3 displacement = endPos - startPos;
+            Vector3 displacementXZ = new Vector3(displacement.x, 0, displacement.z);
+            float distanceXZ = displacementXZ.magnitude;
 
-            Vector3 jumpVector = direction * jumpForce * jumpForceMultiplier;
-            jumpVector.y = jumpHeight * jumpForce;
+            float gravity = Mathf.Abs(Physics.gravity.y);
+            float heightDifference = endPos.y - startPos.y;
 
-            return jumpVector;
+            float safeJumpHeight = Mathf.Max(jumpHeight, 0.1f);
+
+            float timeToApex = Mathf.Sqrt((2 * safeJumpHeight) / gravity);
+            float descentHeight = Mathf.Max(safeJumpHeight - heightDifference, 0.1f);
+            float timeFromApex = Mathf.Sqrt((2 * descentHeight) / gravity);
+
+            float totalFlightTime = timeToApex + timeFromApex;
+            if (totalFlightTime <= 0.01f || float.IsNaN(totalFlightTime))
+                totalFlightTime = 0.5f;
+
+            Vector3 velocityY = Vector3.up * Mathf.Sqrt(2 * gravity * safeJumpHeight);
+            Vector3 velocityXZ = displacementXZ / totalFlightTime;
+
+            Vector3 finalVelocity = velocityXZ + velocityY;
+
+            if (float.IsNaN(finalVelocity.x) || float.IsNaN(finalVelocity.y) || float.IsNaN(finalVelocity.z))
+            {
+                Vector3 direction = displacementXZ.normalized;
+                float fallbackMultiplier = Mathf.Clamp(distanceXZ / jumpDistance, 0.5f, 1.5f);
+                finalVelocity = direction * jumpForce * fallbackMultiplier;
+                finalVelocity.y = jumpHeight * jumpForce;
+            }
+
+            return finalVelocity;
         }
 
         private IEnumerator JumpCooldownCoroutine()
@@ -378,9 +553,9 @@ namespace GPhys.Types.Objects
 
             yield return new WaitForSeconds(0.2f);
 
-            if (player != null && GetDistanceToPlayer() <= attackRange)
+            if (player != null && GetDistanceToPlayerSquared() <= attackRangeSqr)
             {
-                DealDamageToPlayer();
+                DealDamageToTarget();
             }
 
             yield return new WaitForSeconds(attackCooldown);
@@ -391,28 +566,35 @@ namespace GPhys.Types.Objects
             attackingCoroutine = null;
         }
 
-        private void DealDamageToPlayer()
+        private void DealDamageToTarget()
         {
-            Debug.Log($"Headcrab [{name}] dealing {attackDamage} damage to player.");
-            GTHealth.Instance.Damage(attackDamage);
+            if (player == null) return;
+            if (player.transform.root == GorillaTagger.Instance.transform.root)
+            {
+                Debug.Log($"Headcrab [{name}] dealing {attackDamage} damage to player.");
+                GTHealth.Instance.Damage(attackDamage);
+            }
+            else if (player.GetComponent<Scientist>() != null)
+            {
+                var sci = player.GetComponent<Scientist>();
+                Debug.Log($"Headcrab [{name}] dealing {attackDamage} damage to Scientist [{sci.name}].");
+                sci.TakeDamage(attackDamage);
+            }
         }
 
         private bool CanSeePlayer()
         {
             if (player == null) return false;
-            float distanceToPlayer = Vector3.Distance(transform.position, player.position);
-            return distanceToPlayer <= detectRange;
-        }
-
-        private float GetDistanceToPlayer()
-        {
-            return player != null ? Vector3.Distance(transform.position, player.position) : float.MaxValue;
+            return GetDistanceToPlayerSquared() <= detectRangeSqr;
         }
 
         private void SetAnimation(string animationName)
         {
-            if (animator != null)
+            if (animator != null && currentAnimationState != animationName)
+            {
                 animator.Play(animationName);
+                currentAnimationState = animationName;
+            }
         }
 
         private void PlaySound(AudioClip[] sounds)
@@ -427,7 +609,7 @@ namespace GPhys.Types.Objects
         private void PlayRandomSounds()
         {
             if (player == null) return;
-            if (Time.time - lastSoundTime > soundInterval && UnityEngine.Random.Range(0f, 1f) < 0.1f)
+            if (Time.time - lastSoundTime > soundInterval)
             {
                 PlaySound(Plugin.Instance.HeadcrabidleSounds);
                 lastSoundTime = Time.time;

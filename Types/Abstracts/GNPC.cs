@@ -48,6 +48,11 @@ namespace GPhys.Types.Abstracts
         /// </summary>
         protected bool isDead = false;
 
+        /// <summary>
+        /// Indicates whether the NPC is dangerous (can attack without reason).
+        /// </summary>
+        protected bool isDangerous = true;
+
         // Thinking system
 
         /// <summary>
@@ -425,6 +430,11 @@ namespace GPhys.Types.Abstracts
         /// Gets whether the NPC is grounded.
         /// </summary>
         public bool IsGrounded => isGrounded;
+
+        /// <summary>
+        /// the evil stuff
+        /// </summary>
+        public bool IsDangerous => isDangerous;
         #endregion
     }
 }

@@ -47,6 +47,8 @@ namespace GPhys
         public static Plugin Instance { get; private set; }
 
         #region Fields
+
+        // this causes huge file size, too bad!
         #region Assets & Prefabs
         public AssetBundle AssetBundle { get; private set; }
         public AudioClip[] HitSFX { get; private set; } = new AudioClip[4];
@@ -206,6 +208,15 @@ namespace GPhys
         public AudioClip[] NihilanthballSounds;
         public GameObject energyBallPrefab;
 
+        public GameObject ScientistPrefab;
+        public AudioClip[] ScientistidleSounds;
+        public AudioClip[] ScientistpainSounds;
+        public AudioClip[] ScientistdeathSounds;
+        public AudioClip[] ScientisthealSounds;
+        public AudioClip[] ScientistpanicSounds;
+        public AudioClip[] ScientistfollowSounds;
+        public AudioClip[] ScientiststaySounds;
+
         #endregion
 
         #region Campaign Assets & Prefabs
@@ -227,6 +238,8 @@ namespace GPhys
         public bool onGUITest = true;
         #endregion
         #region Networking
+
+        // never gonna use this lmao
         public const byte SPAWN_OBJECT_EVENT = 71;
         public const byte DESTROY_OBJECT_EVENT = 72;
         public const byte UPDATE_TRANSFORM_EVENT = 73;
@@ -269,6 +282,8 @@ namespace GPhys
             { "SpawnedGNPCs", 0 },
             { "MySpawnedGNPCs", new string[] { } }
         };
+
+        // this sucks, but I don't care
         public static List<string> SpawnedGNPCs = new List<string>()
         {
 
@@ -276,11 +291,11 @@ namespace GPhys
         #endregion
 
         #region Initialization
-        public void Start() => GorillaTagger.OnPlayerSpawned(Init);
+        public void Start() => GorillaTagger.OnPlayerSpawned(Init); // this is the first method called when the player spawns, idk why gtag made it a method and not an event
 
         public void Init()
         {
-            Debug.Log("GPhys plugin initializing...");
+            Debug.Log("GPhys plugin initializing..."); // initializing my ass
             Instance = this;
             _ = Init_Async();
         }
@@ -326,17 +341,15 @@ namespace GPhys
             Debug.Log("GPhys asset bundle loaded successfully.");
 
 
-            var allAssets = AssetBundle.LoadAllAssets();
-            foreach (var asset in allAssets)
-            {
-                Debug.Log("Asset in bundle: " + asset.name);
-            }
+            //var allAssets = AssetBundle.LoadAllAssets();
 
             #region Load Error Prefab And Material (VERY IMPORTANT!!!)
             ErrorPrefab = AssetBundle.LoadAsset<GameObject>("ERROR_P");
             ErrorMaterial = AssetBundle.LoadAsset<Material>("Mat_null");
             #endregion
 
+
+            // oh dear
             #region Load Audio
             HitSFX[0] = AssetBundle.LoadAsset<AudioClip>("Hollywoodedge,_Bullet_Hits_Glass_Med_FS026201");
             HitSFX[1] = AssetBundle.LoadAsset<AudioClip>("Hollywoodedge,_Bullet_Hits_Glass_Med_FS026202");
@@ -674,12 +687,97 @@ namespace GPhys
                 AssetBundle.LoadAsset<AudioClip>("x_shoot1"),
             };
 
+            #region Scientist Sounds
+            // lowk dr kleiner is hot asf
+            ScientistidleSounds = new AudioClip[]
+            {
+                AssetBundle.LoadAsset<AudioClip>("donuteater"), // Do you know who ate all the donuts?
+                AssetBundle.LoadAsset<AudioClip>("weartie"), // Why do we all have to wear these ridiculous ties?
+                AssetBundle.LoadAsset<AudioClip>("purereadings"), // Wouldn't it be fantastic if we could get pure readings?
+                AssetBundle.LoadAsset<AudioClip>("noidea"), // You have no idea what is going on, do you?
+                AssetBundle.LoadAsset<AudioClip>("nogrant"), // Well, there goes our grant money.
+                AssetBundle.LoadAsset<AudioClip>("newsample"), // Any idea what this new sample is?
+                AssetBundle.LoadAsset<AudioClip>("neverseen"), // Facinating. I've never seen anything like it.
+                AssetBundle.LoadAsset<AudioClip>("hungryyet"), // Is anyone else getting hungry?
+                AssetBundle.LoadAsset<AudioClip>("howinteresting"), // How interesting, just look at that!
+                AssetBundle.LoadAsset<AudioClip>("fascinating"), // Don't you find this fascinating?
+            };
+            ScientistpanicSounds = new AudioClip[]
+            {
+                AssetBundle.LoadAsset<AudioClip>("scream01"),
+                AssetBundle.LoadAsset<AudioClip>("scream02"),
+                AssetBundle.LoadAsset<AudioClip>("scream03"),
+                AssetBundle.LoadAsset<AudioClip>("scream04"),
+                AssetBundle.LoadAsset<AudioClip>("scream05"),
+                AssetBundle.LoadAsset<AudioClip>("scream06"),
+                AssetBundle.LoadAsset<AudioClip>("scream07"),
+                AssetBundle.LoadAsset<AudioClip>("scream08"),
+                AssetBundle.LoadAsset<AudioClip>("scream09"),
+                AssetBundle.LoadAsset<AudioClip>("scream10"),
+                AssetBundle.LoadAsset<AudioClip>("scream11"),
+                AssetBundle.LoadAsset<AudioClip>("scream12"),
+                AssetBundle.LoadAsset<AudioClip>("scream13"),
+                AssetBundle.LoadAsset<AudioClip>("scream14"),
+                AssetBundle.LoadAsset<AudioClip>("scream15"),
+                AssetBundle.LoadAsset<AudioClip>("scream16"),
+                AssetBundle.LoadAsset<AudioClip>("scream17"),
+                AssetBundle.LoadAsset<AudioClip>("scream18"),
+                AssetBundle.LoadAsset<AudioClip>("scream19"),
+                AssetBundle.LoadAsset<AudioClip>("scream20"),
+                AssetBundle.LoadAsset<AudioClip>("scream21"),
+                AssetBundle.LoadAsset<AudioClip>("scream22"),
+                AssetBundle.LoadAsset<AudioClip>("scream23"),
+                AssetBundle.LoadAsset<AudioClip>("scream24"),
+                AssetBundle.LoadAsset<AudioClip>("scream25"),
+            };
+            ScientistpainSounds = new AudioClip[]
+            {
+                AssetBundle.LoadAsset<AudioClip>("pain1s"),
+                AssetBundle.LoadAsset<AudioClip>("pain2s"),
+                AssetBundle.LoadAsset<AudioClip>("pain3s"),
+                AssetBundle.LoadAsset<AudioClip>("pain4s"),
+                AssetBundle.LoadAsset<AudioClip>("pain5s"),
+                AssetBundle.LoadAsset<AudioClip>("pain6s"),
+                AssetBundle.LoadAsset<AudioClip>("pain7s"),
+                AssetBundle.LoadAsset<AudioClip>("pain8s"),
+                AssetBundle.LoadAsset<AudioClip>("pain9s"),
+                AssetBundle.LoadAsset<AudioClip>("pain10s"),
+            };
+            ScientisthealSounds = new AudioClip[]
+            {
+                AssetBundle.LoadAsset<AudioClip>("heal1"),
+                AssetBundle.LoadAsset<AudioClip>("heal2"),
+                AssetBundle.LoadAsset<AudioClip>("heal3"),
+                AssetBundle.LoadAsset<AudioClip>("heal4"),
+                AssetBundle.LoadAsset<AudioClip>("heal5"),
+            };
+            ScientistdeathSounds = new AudioClip[]
+            {
+                AssetBundle.LoadAsset<AudioClip>("die1"),
+                AssetBundle.LoadAsset<AudioClip>("die2"),
+                AssetBundle.LoadAsset<AudioClip>("die3"),
+                AssetBundle.LoadAsset<AudioClip>("die4"),
+            };
+            ScientistfollowSounds = new AudioClip[]
+            {
+                AssetBundle.LoadAsset<AudioClip>("yesletsgo"), // "Yes, let's go!" shut the fuck up.
+            };
+            ScientiststaySounds = new AudioClip[]
+            {
+                AssetBundle.LoadAsset<AudioClip>("stop1"),
+                AssetBundle.LoadAsset<AudioClip>("stop2"),
+                AssetBundle.LoadAsset<AudioClip>("stop3"),
+                AssetBundle.LoadAsset<AudioClip>("stop4"),
+                AssetBundle.LoadAsset<AudioClip>("stop5"),
+            };  
+            #endregion
+
             Music2D = new GameObject("GPhys Music Player").AddComponent<AudioSource>();
             Horror2D = new GameObject("GPhys Horror Player").AddComponent<AudioSource>();
 
             SpawnSFX = AssetBundle.LoadAsset<AudioClip>("airboat_gun_lastshot2");
             boomSFX = AssetBundle.LoadAsset<AudioClip>("explosion-42132");
-            RocketLauncherSounds[1] = boomSFX;
+            RocketLauncherSounds[1] = boomSFX; // ???? why???
             Debug.Log("Loaded audio clips successfully.");
             #endregion
 
@@ -712,9 +810,10 @@ namespace GPhys
             StriderPrefab = AssetBundle.LoadAsset<GameObject>("Strider_P");
             JalopyPrefab = AssetBundle.LoadAsset<GameObject>("Jalopy_P");
             GonarchPrefab = AssetBundle.LoadAsset<GameObject>("Gonarch_P");
-            mortarPrefab = AssetBundle.LoadAsset<GameObject>("Mortar_P");
+            mortarPrefab = AssetBundle.LoadAsset<GameObject>("Mortar_P"); // looks ass tbh
             NihilanthPrefab = AssetBundle.LoadAsset<GameObject>("Nihilanth_P");
             energyBallPrefab = AssetBundle.LoadAsset<GameObject>("EnergyBall_P");
+            ScientistPrefab = AssetBundle.LoadAsset<GameObject>("Scientist_P");
 
             allPrefabs.AddRange(PhysicPrefabs);
             allPrefabs.Add(PhysGunPrefab);
@@ -737,11 +836,12 @@ namespace GPhys
             allPrefabs.Add(JalopyPrefab);
             allPrefabs.Add(GonarchPrefab);
             allPrefabs.Add(NihilanthPrefab);
-            Debug.Log($"Loaded {PhysicPrefabs.Count} physic prefabs and Phys Gun prefab successfully.");
+            allPrefabs.Add(ScientistPrefab);
+            Debug.Log($"Loaded {PhysicPrefabs.Count} physic prefabs and Phys Gun prefab successfully."); // this is a lie
 
             #region Setup Gibs
             GibSystem.Init();
-            GibSystem.RegisterGibTypes("GorillaGib", new List<GameObject>(4) {
+            GibSystem.RegisterGibTypes("GorillaGib", new List<GameObject>(4) { // im gibbing it!!!! ohhhgh godd!!! i'm gibbing itt!!!!
                 AssetBundle.LoadAsset<GameObject>("Gib1_P"),
                 AssetBundle.LoadAsset<GameObject>("Gib2_P"),
                 AssetBundle.LoadAsset<GameObject>("Gib3_P"),
@@ -762,6 +862,7 @@ namespace GPhys
 
             LoadingScreen.UpdateLoadingText("Setting up other systems, please wait...");
 
+            // i fucking hate you i fucking hate you i fucking hate you
             GTHealth.SetInstance(GorillaTagger.Instance.AddComponent<GTHealth>());
             GTHealth.Instance.soundPlayer = GorillaTagger.Instance.AddComponent<AudioSource>();
 
@@ -789,11 +890,13 @@ namespace GPhys
             #endregion
 
             #region Setup Blood
+
+            // ohhh~ right there~!
             GPBDecal.BloodMaterial = AssetBundle.LoadAsset<Material>("BloodMat");
             #endregion
 
             #region Setup Damage Sounds
-            GTHealth.Instance.deathSound = AssetBundle.LoadAsset<AudioClip>("plyrdeath1");
+            GTHealth.Instance.deathSound = AssetBundle.LoadAsset<AudioClip>("plyrdeath1"); // this is loud as FUCKKKK
             GTHealth.Instance.weakDamage = new AudioClip[]
             {
                 AssetBundle.LoadAsset<AudioClip>("pl_pain7"),
@@ -811,7 +914,7 @@ namespace GPhys
             #endregion
 
             #region Setup HPI
-            // Implement Later
+            // Implement Later, later as in never!! hehehe >:3
 
             /*HandPhysicsInteractor.Instance = GorillaTagger.Instance.gameObject.AddComponent<HandPhysicsInteractor>();
             HandPhysicsInteractor.Instance.LeftHandCollider = GorillaTagger.Instance.offlineVRRig.leftHandTransform.AddComponent<SphereCollider>();
@@ -850,7 +953,7 @@ namespace GPhys
 
 
 
-            UpdateWaterVols();
+            UpdateWaterVols(); // yummy water :water_wave:
             SceneManager.sceneLoaded += OnSceneLoaded;
 
             Debug.Log("GPhys plugin initialized successfully.");
@@ -889,9 +992,7 @@ namespace GPhys
 
             #endregion
 
-            LoadingScreen.UpdateLoadingText("initializing, this may take a second...");
-
-            await Task.Delay(4200);
+            LoadingScreen.UpdateLoadingText("Loading custom plugins...");
 
             isDeveloper = await GPhys_Server.IsDeveloperAsync(NetworkSystem.Instance.LocalPlayer.UserId);
             playerOnSteam = Traverse.Create(PlayFabAuthenticator.instance).Field("platform").GetValue().ToString().ToLower() == "steam";
@@ -899,26 +1000,17 @@ namespace GPhys
             Debug.Log($"Is developer: {isDeveloper}");
             Debug.Log($"Is player on Steam: {playerOnSteam}");
 
-            LoadingScreen.UpdateLoadingText("Loading custom plugins...");
+            LoadingScreen.UpdateLoadingText("initializing, this may take a second...");
 
             LoadSampleAddons();
 
             HavePropKey = Config.Bind("GPhys", "HavePropKey", true, "If true, GPhys will use the Photon Custom Prop for GPhys. If false, it will not use it.");
 
-            NetworkSystem.Instance.OnPlayerJoined += (player) =>
-            {
-                OnNetworkEventHappened();
-            };
+            GPCallbacks.Instance.AddCallback(CallBackType.OnJoinedRoom, () => OnNetworkEventHappened());
+            GPCallbacks.Instance.AddCallback(CallBackType.OnLeftRoom, () => OnNetworkEventHappened());
+            GPCallbacks.Instance.AddCallback(CallBackType.OnPlayerEnteredRoom, () => OnNetworkEventHappened());
 
-            NetworkSystem.Instance.OnPlayerLeft += (player) =>
-            {
-                OnNetworkEventHappened();
-            };
-
-            NetworkSystem.Instance.OnJoinedRoomEvent += () =>
-            {
-                OnNetworkEventHappened();
-            };
+            // holy shit I gotta piss so badly
 
             LoadingScreen.StopLoadingScreen();
         }
@@ -966,6 +1058,7 @@ namespace GPhys
              }*/
 
             customPlugins.ForEach(plugin => plugin.Update());
+            PluginLoader.UpdateScriptedPlugins();
         }
 
         public void SpawnPhysicObject(GameObject prefab, Vector3 position, Quaternion rotation)
@@ -1757,6 +1850,30 @@ namespace GPhys
             return ai;
         }
 
+        public GNPC SpawnScientist(Vector3 position, Quaternion rotation)
+        {
+            if (ScientistPrefab == null)
+            {
+                Debug.LogError("Scientist prefab is null. Cannot spawn Scientist.");
+                return null;
+            }
+            GameObject scientist = Instantiate(ScientistPrefab, position, rotation);
+            if (scientist == null)
+            {
+                Debug.LogError("Failed to instantiate Scientist.");
+                return null;
+            }
+            Scientist ai = scientist.AddComponent<Scientist>();
+            ai.idleSounds = ScientistidleSounds;
+            ai.painSounds = ScientistpainSounds;
+            ai.deathSounds = ScientistdeathSounds;
+            ai.healSounds = ScientisthealSounds;    
+            ai.panicSounds = ScientistpanicSounds;
+            ai.staySounds = ScientiststaySounds;
+            ai.followSounds = ScientistfollowSounds;
+            return ai;
+        }
+
         public GNPC SpawnHoundeye(Vector3 position, Quaternion rotation)
         {
             if (HoundeyePrefab == null)
@@ -2086,17 +2203,16 @@ namespace GPhys
         public bool menuEnabled = false;
         public KeyCode menuKey = KeyCode.R;
         public Texture2D[] objectIcons;
-        private Dictionary<string, Texture2D> iconDictionary = new Dictionary<string, Texture2D>();
+        private readonly Dictionary<string, Texture2D> iconDictionary = new Dictionary<string, Texture2D>(32);
 
         private GUIStyle headerStyle, categoryStyle, itemButtonStyle, utilityButtonStyle, infoStyle, tabButtonStyle, addonButtonStyle;
         private enum MenuTab { Spawnables, Addons, GameModes }
         private MenuTab currentTab = MenuTab.Spawnables;
         private Vector2 addonsScrollPosition, spawnablesScrollPosition;
-        private List<AddonInfo> availableAddons = new List<AddonInfo>();
+        private readonly List<AddonInfo> availableAddons = new List<AddonInfo>(16);
         public string jsonUrl = "https://quantumleapstudios.org/gphys_serv/adns/addons.json.php";
         private bool loadAddonsFailed = false;
         public bool alreadyLoaded = false;
-
 
         public class AddonInfo
         {
@@ -2113,7 +2229,6 @@ namespace GPhys
             public bool hasCleanupIssues = false;
         }
 
-
         [Serializable]
         public class AddonList
         {
@@ -2123,12 +2238,13 @@ namespace GPhys
         private void MapIconsToPrefabs()
         {
             string[] objectNames = {
-        "Template", "Barrel", "PhysGun", "Bomb", "ToolGun", "Headcrab", "Houndeye",
-        "BullSquid", "Airboat", "PetRock", "ScoutCar", "Pistol", "RocketLauncher",
-        "SCP173", "SCP096", "Magnet", "StasisCannon", "Barnacle"
-    };
+                "Template", "Barrel", "PhysGun", "Bomb", "ToolGun", "Headcrab", "Houndeye",
+                "BullSquid", "Airboat", "PetRock", "ScoutCar", "Pistol", "RocketLauncher",
+                "SCP173", "SCP096", "Magnet", "StasisCannon", "Barnacle"
+            };
+            int len = Math.Min(objectNames.Length, objectIcons?.Length ?? 0);
             for (int i = 0; i < objectNames.Length; i++)
-                iconDictionary[objectNames[i]] = i < objectIcons.Length ? objectIcons[i] : null;
+                iconDictionary[objectNames[i]] = i < len ? objectIcons[i] : null;
         }
 
         private void InitializeStyles()
@@ -2147,18 +2263,10 @@ namespace GPhys
 
         IEnumerator LoadAddons()
         {
-            if (alreadyLoaded)
-            {
-                Debug.Log("[GPhys][LoadAddons] Addons already loaded, skipping.");
+            if (alreadyLoaded || loadAddonsFailed)
                 yield break;
-            }
 
             Debug.Log("[GPhys][LoadAddons] Starting addon loading process.");
-            if (loadAddonsFailed)
-            {
-                Debug.LogWarning("[GPhys][LoadAddons] Previous load failed, aborting.");
-                yield break;
-            }
             var www = UnityWebRequest.Get(jsonUrl);
             Debug.Log($"[GPhys][LoadAddons] Sending web request to: {jsonUrl}");
             yield return www.SendWebRequest();
@@ -2190,11 +2298,9 @@ namespace GPhys
                     yield break;
                 }
 
+                string pluginsPath = Path.Combine(Paths.PluginPath, "GPhysPlugins");
                 foreach (var addon in addonsArray)
                 {
-
-                    string pluginsPath = Path.Combine(Paths.PluginPath, "GPhysPlugins"); // insert half life 2 combine joke here, again.
-
                     string dllFileName = null;
                     string path = addon.downloadPath.Replace('/', Path.DirectorySeparatorChar);
                     int dllIndex = path.LastIndexOf(".dll", StringComparison.OrdinalIgnoreCase);
@@ -2205,20 +2311,12 @@ namespace GPhys
                         dllFileName = path.Substring(startIndex + 1, dllIndex - (startIndex + 1));
                     }
 
-
                     addon.isInstalled = dllFileName != null && PluginLoader.isAddonInstalled(pluginsPath, dllFileName);
                     addon.hasCleanupIssues = PluginLoader.isCleanupImplemented(pluginsPath, dllFileName);
 
                     Debug.Log($"[GPhys][LoadAddons] Processing addon: {addon.name}, Installed: {addon.isInstalled}, DLL: {dllFileName}");
 
-                    if (addon.isInstalled)
-                    {
-                        addon.icon = MakeTexture(Color.green);
-                    }
-                    else
-                    {
-                        addon.icon = MakeTexture(Color.gray);
-                    }
+                    addon.icon = MakeTexture(addon.isInstalled ? Color.green : Color.gray);
                     availableAddons.Add(addon);
                     Debug.Log($"[GPhys][LoadAddons] Added addon: {addon.name}");
                 }
@@ -2369,20 +2467,20 @@ namespace GPhys
             GUI.Label(new Rect(20, 30, Screen.width - 40, 30), "GPhys Spawn Menu", headerStyle);
             DrawTabButtons();
             GUI.Box(new Rect(40, 70, Screen.width - 80, Screen.height - 180), "", new GUIStyle(GUI.skin.box));
-            if (currentTab == MenuTab.Spawnables)
+            switch (currentTab)
             {
-                GUI.Label(new Rect(50, 75, 200, 25), "Spawnables", categoryStyle);
-                DrawSpawnablesContent();
-            }
-            else if (currentTab == MenuTab.Addons)
-            {
-                GUI.Label(new Rect(50, 75, 200, 25), "Addons", categoryStyle);
-                DrawAddonsContent();
-            }
-            else if (currentTab == MenuTab.GameModes)
-            {
-                GUI.Label(new Rect(50, 75, 200, 25), "GameModes", categoryStyle);
-                DrawGameModesContent();
+                case MenuTab.Spawnables:
+                    GUI.Label(new Rect(50, 75, 200, 25), "Spawnables", categoryStyle);
+                    DrawSpawnablesContent();
+                    break;
+                case MenuTab.Addons:
+                    GUI.Label(new Rect(50, 75, 200, 25), "Addons", categoryStyle);
+                    DrawAddonsContent();
+                    break;
+                case MenuTab.GameModes:
+                    GUI.Label(new Rect(50, 75, 200, 25), "GameModes", categoryStyle);
+                    DrawGameModesContent();
+                    break;
             }
             GUI.Box(new Rect(40, Screen.height - 100, Screen.width - 80, 60), "", new GUIStyle(GUI.skin.box));
             GUI.Label(new Rect(50, Screen.height - 95, 200, 25), "Utilities", categoryStyle);
@@ -2395,15 +2493,13 @@ namespace GPhys
             if (scentc != null) scentText += $"\n<b>Closest Scent:</b> {scentc.ScentKind}\n<b>Strength:</b> {scentc.Strength}";
             GUI.Label(new Rect(Screen.width - 250, Screen.height - 100, 200, 60), scentText, infoStyle);
 
-            customPlugins.ForEach(plugin => plugin.OnGUI());
+            for (int i = 0, count = customPlugins.Count; i < count; i++)
+                customPlugins[i].OnGUI();
         }
 
         private void DrawTabButtons()
         {
-            int tabCount = 3;
-            int tabWidth = 160;
-            int tabHeight = 36;
-            int spacing = 12;
+            const int tabCount = 3, tabWidth = 160, tabHeight = 36, spacing = 12;
             int totalWidth = tabCount * tabWidth + (tabCount - 1) * spacing;
             int startX = (Screen.width - totalWidth) / 2;
             int startY = 65;
@@ -2467,21 +2563,20 @@ namespace GPhys
         {
             var gameModes = new List<(string Name, string Description, Action spawnAction)>
             {
-                ("Default", "Your current non-modded gamemode", null), // spawnAction
+                ("Default", "Your current non-modded gamemode", null),
                 ("Cascade", "You are stuck in a residence cascade, do you have what it takes to survive?", () => cGPhysGameModes[0].SetGameMode())
             };
 
-            int buttonWidth = 300, buttonHeight = 60, margin = 20;
+            const int buttonWidth = 300, buttonHeight = 60, margin = 20;
             int startX = 60, startY = 120;
-            int i = 0;
 
-            for (; i < gameModes.Count; i++)
+            for (int i = 0; i < gameModes.Count; i++)
             {
                 int y = startY + i * (buttonHeight + margin);
                 var mode = gameModes[i];
                 if (GUI.Button(new Rect(startX, y, buttonWidth, buttonHeight), mode.Name, utilityButtonStyle))
                 {
-
+                    // Optionally call mode.spawnAction
                 }
                 GUI.Label(
                     new Rect(startX + buttonWidth + 10, y, 500, buttonHeight),
@@ -2493,7 +2588,8 @@ namespace GPhys
 
         private void DrawAddonList()
         {
-            int buttonWidth = 150, buttonHeight = 150, margin = 20, buttonsPerRow = Mathf.FloorToInt((Screen.width - 120) / (buttonWidth + margin));
+            const int buttonWidth = 150, buttonHeight = 150, margin = 20;
+            int buttonsPerRow = Mathf.FloorToInt((Screen.width - 120) / (buttonWidth + margin));
             if (availableAddons.Count == 0) LoadSampleAddons();
             for (int i = 0; i < availableAddons.Count; i++)
             {
@@ -2528,7 +2624,6 @@ namespace GPhys
                     }
                     else
                     {
-                        // uninstall
                         try
                         {
                             string pluginsDir = Path.Combine(Paths.PluginPath, "GPhysPlugins");
@@ -2572,21 +2667,27 @@ namespace GPhys
             }
         }
 
-        public Dictionary<string, string> spawnableNames = new Dictionary<string, string>() {
+        public Dictionary<string, string> spawnableNames = new Dictionary<string, string>(8) {
             { "Template", "Template" },
             { "Barrel_P", "Barrel" },
             { "TungstenCube", "Tungsten Cube" },
         };
 
+        public GameObject TPC;
+
         private void DrawSpawnableButtons()
         {
-            Vector3 basePos = GorillaTagger.Instance.bodyCollider.transform.position + new Vector3(0, 0.4f, 0);
-            int buttonWidth = 100, margin = 10, buttonsPerRow = Mathf.FloorToInt((Screen.width - 120) / (buttonWidth + margin));
+            if (TPC == null)
+                TPC = GameObject.Find("Shoulder Camera");
+
+            Vector3 basePos = !Keyboard.current.uKey.isPressed ? GorillaTagger.Instance.bodyCollider.transform.position + new Vector3(0, 0.4f, 0) : TPC.transform.position;
+            const int buttonWidth = 100, margin = 10;
+            int buttonsPerRow = Mathf.FloorToInt((Screen.width - 120) / (buttonWidth + margin));
             int currentIndex = 0, sectionY = 0;
 
             void DrawSectionHeader(string title)
             {
-                int headerHeight = 30;
+                const int headerHeight = 30;
                 GUI.Label(new Rect(0, sectionY, Screen.width - 120, headerHeight), $"<b>{title}</b>", new GUIStyle(GUI.skin.label) { fontSize = 18, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleLeft, richText = true, normal = { textColor = Color.white } });
                 sectionY += headerHeight;
                 currentIndex = 0;
@@ -2598,16 +2699,17 @@ namespace GPhys
                 int x = column * (buttonWidth + margin);
                 int y = sectionY + (currentIndex / buttonsPerRow) * (buttonWidth + margin);
                 if (!iconDictionary.TryGetValue(name, out Texture2D icon) || icon == null) icon = MakeTexture(Color.gray);
-                if (GUI.Button(new Rect(x, y, buttonWidth, buttonWidth), new GUIContent(name, icon), itemButtonStyle)) { action(); OnNetworkEventHappened(); };
+                if (GUI.Button(new Rect(x, y, buttonWidth, buttonWidth), new GUIContent(name, icon), itemButtonStyle)) { action(); OnNetworkEventHappened(); }
                 currentIndex++;
             }
 
             DrawSectionHeader("Phys Objects");
             if (PhysicPrefabs != null && PhysicPrefabs.Count > 0)
             {
-                foreach (var prefab in PhysicPrefabs)
+                for (int i = 0, count = PhysicPrefabs.Count; i < count; i++)
                 {
-                    string prefabName = prefab != null ? spawnableNames[prefab.name] : "Unknown";
+                    var prefab = PhysicPrefabs[i];
+                    string prefabName = prefab != null && spawnableNames.TryGetValue(prefab.name, out var n) ? n : (prefab != null ? prefab.name : "Unknown");
                     Draw(prefabName, () => SpawnPhysicObject(prefab, basePos, Quaternion.identity));
                 }
             }
@@ -2656,6 +2758,12 @@ namespace GPhys
 
             sectionY += (2 + buttonsPerRow - 1) / buttonsPerRow * (buttonWidth + margin);
 
+            // Allies Section
+            DrawSectionHeader("Allies");
+            Draw("Scientist", () => SpawnScientist(basePos + new Vector3(0, 2, 0), Quaternion.identity));
+
+            sectionY += (1 + buttonsPerRow - 1) / buttonsPerRow * (buttonWidth + margin);
+
             // Addons Section
             if (customSpawnables.Count > 0)
             {
@@ -2666,7 +2774,7 @@ namespace GPhys
             }
         }
 
-        public Dictionary<string, Action> utilityButtons = new Dictionary<string, Action>
+        public Dictionary<string, Action> utilityButtons = new Dictionary<string, Action>(8)
         {
             { "Kill Player", () =>
                 {
@@ -2719,12 +2827,14 @@ namespace GPhys
         private string commandInput = "";
         private string commandOutput = "";
         private Vector2 commandScroll = Vector2.zero;
-        private List<string> commandHistory = new List<string>();
+        private readonly List<string> commandHistory = new List<string>(32);
         private int commandHistoryIndex = -1;
+
+        // my bf is asking me to sleep so im going to finish this tomorrow
 
         private void DrawUtilityButtons()
         {
-            int buttonWidth = 150, margin = 10;
+            const int buttonWidth = 150, margin = 10;
             int buttonCount = utilityButtons.Count;
             int totalWidth = buttonWidth * buttonCount + margin * (buttonCount - 1);
             int startX = (Screen.width - totalWidth) / 2;
@@ -2746,7 +2856,8 @@ namespace GPhys
 
         private void DrawImageButton(string name, int index, int row, Action action)
         {
-            int buttonWidth = 100, buttonHeight = 100, margin = 10, buttonsPerRow = Mathf.FloorToInt((Screen.width - 120) / (buttonWidth + margin));
+            const int buttonWidth = 100, buttonHeight = 100, margin = 10;
+            int buttonsPerRow = Mathf.FloorToInt((Screen.width - 120) / (buttonWidth + margin));
             int column = index % buttonsPerRow, y = (index / buttonsPerRow) * (buttonHeight + margin), x = column * (buttonWidth + margin);
             if (!iconDictionary.TryGetValue(name, out Texture2D icon) || icon == null) icon = MakeTexture(Color.gray);
             if (GUI.Button(new Rect(x, y, buttonWidth, buttonHeight), new GUIContent(name, icon), itemButtonStyle)) action();
@@ -2866,7 +2977,7 @@ namespace GPhys
             {
                 SpawnJalopy(point, rotation);
             }
-            else if(prefab == NihilanthPrefab)
+            else if (prefab == NihilanthPrefab)
             {
                 SpawnNihilanth(point + new Vector3(0, 34, 0), rotation);
             }

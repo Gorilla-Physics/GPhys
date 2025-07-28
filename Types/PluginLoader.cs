@@ -11,6 +11,7 @@ namespace GPhys.Types
     {
         private static readonly Dictionary<string, PluginLoadContext> _loadContexts = new Dictionary<string, PluginLoadContext>();
         private static readonly Dictionary<string, IGPhysPlugin> _loadedPlugins = new Dictionary<string, IGPhysPlugin>();
+        private static readonly List<IGPhysPlugin> _scriptedPlugins = new List<IGPhysPlugin>();
 
         public static void LoadPluginsFromDirectory(string directoryPath, Plugin gphysInstance)
         {
@@ -21,35 +22,49 @@ namespace GPhys.Types
                 return;
             }
 
-            string[] pluginFiles = Directory.GetFiles(directoryPath, "*.dll", SearchOption.AllDirectories);
+            string[] pluginFiles = Directory.GetFiles(directoryPath, "*.*", SearchOption.AllDirectories);
 
-            foreach (string pluginFile in pluginFiles)
+            foreach (string file in pluginFiles)
             {
                 try
                 {
-                    LoadPluginFromFile(pluginFile, gphysInstance);
+                    if (_loadedPlugins.ContainsKey(file))
+                        continue; 
+
+                    string ext = Path.GetExtension(file).ToLowerInvariant();
+                    switch (ext)
+                    {
+                        case ".dll":
+                            if (!_loadContexts.ContainsKey(file))
+                                LoadPluginFromFile(file, gphysInstance);
+                            break;
+                        case ".gphys":
+                            LoadScriptedPlugin(file, gphysInstance);
+                            break;
+                        default:
+                            break;
+                    }
                 }
                 catch (Exception e)
                 {
-                    Debug.LogError($"Failed to load plugin from {pluginFile}: {e.Message}");
+                    Debug.LogError($"Failed to load plugin from {file}: {e.Message}");
                 }
             }
         }
 
         public static bool isAddonInstalled(string directoryPath, string addonName)
         {
-            string[] pluginFiles = Directory.GetFiles(directoryPath, "*.dll", SearchOption.AllDirectories);
-            foreach (string pluginFile in pluginFiles)
+            string[] pluginFiles = Directory.GetFiles(directoryPath, "*.*", SearchOption.AllDirectories);
+            foreach (string file in pluginFiles)
             {
-                if (Path.GetFileNameWithoutExtension(pluginFile).Equals(addonName, StringComparison.OrdinalIgnoreCase))
-                {
+                string name = Path.GetFileNameWithoutExtension(file);
+                if (name.Equals(addonName, StringComparison.OrdinalIgnoreCase))
                     return true;
-                }
             }
             return false;
         }
 
-        public static bool isCleanupImplemented(string directoryPath, string addonName) // check if the cleanup function has any content, if it doesnt, return false
+        public static bool isCleanupImplemented(string directoryPath, string addonName)
         {
             string[] pluginFiles = Directory.GetFiles(directoryPath, "*.dll", SearchOption.AllDirectories);
             foreach (string pluginFile in pluginFiles)
@@ -84,7 +99,7 @@ namespace GPhys.Types
 
         private static void LoadPluginFromFile(string filePath, Plugin gphysInstance)
         {
-            if (_loadContexts.ContainsKey(filePath))
+            if (_loadContexts.ContainsKey(filePath) || _loadedPlugins.ContainsKey(filePath))
             {
                 Debug.LogWarning($"Plugin already loaded: {filePath}");
                 return;
@@ -102,7 +117,7 @@ namespace GPhys.Types
                     _loadedPlugins[filePath] = plugin;
                     _loadContexts[filePath] = loadContext;
                     Debug.Log($"Loaded plugin: {plugin.PluginName}");
-                    return;        
+                    return;
                 }
                 else if (type.IsClass && !type.IsAbstract && type.GetConstructor(Type.EmptyTypes) != null)
                 {
@@ -117,18 +132,56 @@ namespace GPhys.Types
             Debug.LogWarning($"No valid plugin found in {filePath}");
         }
 
+        private static void LoadScriptedPlugin(string filePath, Plugin gphysInstance)
+        {
+            if (_loadedPlugins.ContainsKey(filePath))
+            {
+                Debug.LogWarning($"Script plugin already loaded: {filePath}");
+                return;
+            }
+
+            try
+            {
+                string scriptSource = File.ReadAllText(filePath);
+                var lexer = new GPLang.Lexer(scriptSource);
+                var tokens = lexer.Tokenize();
+
+                var parser = new GPLang.Parser(tokens);
+                var ast = parser.ParsePlugin();
+
+                var plugin = new GPLang.GPhysAddonInterpreter(ast);
+
+                gphysInstance.RegisterCustomPlugin(plugin);
+
+                _loadedPlugins[filePath] = plugin;
+                _scriptedPlugins.Add(plugin);
+
+                Debug.Log($"Loaded scripted plugin: {plugin.PluginName}");
+            }
+            catch (Exception ex)
+            {
+                Debug.LogError($"Error loading scripted plugin: {filePath}\n{ex}");
+            }
+        }
+
+        public static void UpdateScriptedPlugins() => _scriptedPlugins.ForEach(plugin => { try { plugin.Update(); } catch(Exception e) { Debug.LogException(e); } });
+
         public static void UnloadPlugin(string filePath, Plugin gphysInstance)
         {
-            if (!_loadContexts.TryGetValue(filePath, out var loadContext) || !_loadedPlugins.TryGetValue(filePath, out var plugin))
+            if (!_loadedPlugins.TryGetValue(filePath, out var plugin))
             {
                 Debug.LogWarning($"Plugin not loaded or already unloaded: {filePath}");
                 return;
             }
 
             gphysInstance.UnregisterCustomPlugin(plugin);
-
             _loadedPlugins.Remove(filePath);
-            _loadContexts.Remove(filePath);
+
+            if (_loadContexts.ContainsKey(filePath))
+                _loadContexts.Remove(filePath);
+
+            if (_scriptedPlugins.Contains(plugin))
+                _scriptedPlugins.Remove(plugin);
 
             GC.Collect();
             GC.WaitForPendingFinalizers();

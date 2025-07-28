@@ -34,6 +34,15 @@ namespace GPhys.Types
             }
         }
 
+        public float GetHealthPercentage(float min, float max)
+        {
+            if (max == min)
+                return 0f; 
+
+            float normalized = (currentHealth - 0f) / (maxHealth - 0f);
+            return Mathf.Lerp(min, max, Mathf.Clamp01(normalized));
+        }
+
         public void Damage(float amount)
         {
             Debug.Log($"GTHealth: Current health before damage: {currentHealth}");
@@ -72,7 +81,6 @@ namespace GPhys.Types
             if (currentHealth > maxHealth)
             {
                 currentHealth = maxHealth;
-            
             }
         }
         private AudioClip GetDamageSound(float amount)
