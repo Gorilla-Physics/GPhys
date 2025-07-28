@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.Text;
 using UnityEngine;
 using GPhys.Types.Abstracts;
+using Random = UnityEngine.Random;
 
 namespace GPhys.Types.Objects
 {
@@ -15,7 +16,7 @@ namespace GPhys.Types.Objects
         public float detectRange = 15f;
         public float loseTargetRange = 20f;
 
-        public float walkSpeed = 1.5f;
+        public float walkSpeed = 0.8f;
         public float runSpeed = 4f;
         public float turnSpeed = 8f;
 
@@ -59,6 +60,15 @@ namespace GPhys.Types.Objects
         private Vector3 patrolDirection;
         private float patrolDirectionChangeTime;
 
+        private static readonly List<Transform> sharedPotentialTargets = new List<Transform>(32);
+        private static float lastGlobalTargetScanTime = -100f;
+        private static readonly float globalTargetScanInterval = 2.0f;
+        private static readonly List<GNPC> cachedNPCs = new List<GNPC>(64);
+        private static float lastNPCCacheTime = -100f;
+        private static readonly float npcCacheInterval = 5.0f;
+        private float individualTargetCheckTime;
+        private readonly float individualTargetCheckInterval = 0.5f;
+
         protected override void Start()
         {
             maxHealth = 35f;
@@ -84,6 +94,8 @@ namespace GPhys.Types.Objects
                 rb.freezeRotation = true;
                 rb.useGravity = true;
             }
+
+            individualTargetCheckTime = Time.time + UnityEngine.Random.Range(0f, individualTargetCheckInterval);
         }
 
         protected override void OnDestroy()
@@ -94,9 +106,34 @@ namespace GPhys.Types.Objects
 
         protected override void Update()
         {
-            if (player == null || isDead) return;
+            if (isDead) return;
 
             base.Update();
+
+            UpdateGlobalTargetCache();
+
+            if (Time.time >= individualTargetCheckTime)
+            {
+                player = FindNearestTarget();
+                individualTargetCheckTime = Time.time + individualTargetCheckInterval;
+            }
+            if (player == null)
+            {
+                if (currentState != State.Idle && currentState != State.Patrol)
+                {
+                    ChangeState(State.Idle);
+                }
+                else if (currentState == State.Idle && Time.time - lastStateChangeTime > patrolStateChangeInterval)
+                {
+                    ChangeState(State.Patrol);
+                }
+                else if (currentState == State.Patrol && Time.time - lastStateChangeTime > patrolStateChangeInterval)
+                {
+                    ChangeState(State.Idle);
+                }
+                HandleState(0f);
+                return;
+            }
 
             if (Time.time - lastExpensiveUpdate >= expensiveUpdateInterval)
             {
@@ -454,15 +491,16 @@ namespace GPhys.Types.Objects
                 direction = (direction + separationForce * 0.3f).normalized;
             }
 
-            if (Vector3.Distance(transform.position, player.position) > loseTargetRange)
+            if (Vector3.Distance(transform.position, player.position) > loseTargetRange * 20f)
             {
                 ChangeState(State.Idle);
                 return;
             }
 
-            if (Vector3.Distance(transform.position, player.position) < sonicAttackRange && canAttack)
+            float distance = Vector3.Distance(transform.position, player.position);
+            if (distance < sonicAttackRange && canAttack)
             {
-                if (ShouldInitiatePackAttack())
+                if (distance <= sonicAttackRange * 0.8f && ShouldInitiatePackAttack())
                 {
                     ChangeState(State.Charging);
                     return;
@@ -507,10 +545,12 @@ namespace GPhys.Types.Objects
         {
             chargeStartTime = Time.time;
 
-            PlaySound(Plugin.Instance.HoundeyechargeSounds);
+            var sound = Plugin.Instance.HoundeyechargeSounds[Random.Range(0, Plugin.Instance.HoundeyechargeSounds.Length)];
+
+            PlaySound(new AudioClip[] { sound });
 
             float packMultiplier = isPackLeader ? 0f : packAttackDelay;
-            float totalChargeTime = chargeTime + packMultiplier;
+            float totalChargeTime = sound.length;
 
             yield return new WaitForSeconds(totalChargeTime);
 
@@ -529,11 +569,6 @@ namespace GPhys.Types.Objects
             }
 
             canAttack = false;
-
-            if (Vector3.Distance(GTPlayer.Instance.transform.position, transform.position) < sonicAttackRange)
-            {
-                GorillaTagger.Instance.rigidbody.AddExplosionForce(19000f * 9, transform.position, sonicAttackRange);
-            }
 
             if (sonicChargeEffect != null)
             {
@@ -557,7 +592,16 @@ namespace GPhys.Types.Objects
             {
                 float proximityMultiplier = 1f - Mathf.Clamp01(distanceToPlayer / sonicAttackRange);
                 float damage = baseDamage * (0.5f + proximityMultiplier * 0.5f);
-                DealDamageToPlayer(damage);
+
+                if (player.transform.root == GorillaTagger.Instance.transform.root)
+                {
+                    GTHealth.Instance.Damage(damage);
+                }
+                else if (player.GetComponent<Scientist>() != null)
+                {
+                    var sci = player.GetComponent<Scientist>();
+                    sci.TakeDamage(damage);
+                }
             }
 
             yield return new WaitForSeconds(sonicAttackCooldown);
@@ -616,6 +660,75 @@ namespace GPhys.Types.Objects
                 PlaySound(Plugin.Instance.HoundeyeidleSounds);
                 lastSoundTime = Time.time;
             }
+        }
+        private void DealDamageToTarget()
+        {
+            if (player == null) return;
+
+            if (player.transform.root == GorillaTagger.Instance.transform.root)
+            {
+                Debug.Log($"Houndeye [{name}] dealing {sonicAttackDamage} damage to player.");
+                GTHealth.Instance.Damage(sonicAttackDamage);
+            }
+            else if (player.GetComponent<Scientist>() != null)
+            {
+                var sci = player.GetComponent<Scientist>();
+                Debug.Log($"Houndeye [{name}] dealing {sonicAttackDamage} damage to Scientist [{sci.name}].");
+                sci.TakeDamage(sonicAttackDamage);
+            }
+        }
+
+        private static void UpdateGlobalTargetCache()
+        {
+            if (Time.time - lastGlobalTargetScanTime < globalTargetScanInterval) return;
+
+            sharedPotentialTargets.Clear();
+
+            if (GTPlayer.Instance != null && GTPlayer.Instance.transform != null)
+            {
+                sharedPotentialTargets.Add(GTPlayer.Instance.transform);
+            }
+
+            if (Time.time - lastNPCCacheTime > npcCacheInterval)
+            {
+                cachedNPCs.Clear();
+                var npcs = GameObject.FindObjectsOfType<GNPC>();
+                cachedNPCs.AddRange(npcs);
+                lastNPCCacheTime = Time.time;
+            }
+
+            for (int i = 0; i < cachedNPCs.Count; i++)
+            {
+                var npc = cachedNPCs[i];
+                if (npc == null || npc.IsDead) continue;
+                if (npc is Scientist sci && !sci.IsDead)
+                {
+                    sharedPotentialTargets.Add(sci.transform);
+                }
+            }
+
+            lastGlobalTargetScanTime = Time.time;
+        }
+
+        private Transform FindNearestTarget()
+        {
+            Vector3 selfPos = transform.position;
+            Transform nearest = null;
+            float minDistSqr = float.MaxValue;
+
+            for (int i = 0; i < sharedPotentialTargets.Count; i++)
+            {
+                var target = sharedPotentialTargets[i];
+                if (target == null) continue;
+
+                float distSqr = (target.position - selfPos).sqrMagnitude;
+                if (distSqr < minDistSqr && distSqr < detectRange * detectRange)
+                {
+                    minDistSqr = distSqr;
+                    nearest = target;
+                }
+            }
+            return nearest;
         }
     }
 }
