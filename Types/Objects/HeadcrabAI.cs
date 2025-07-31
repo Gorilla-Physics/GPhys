@@ -55,6 +55,10 @@ namespace GPhys.Types.Objects
         private float patrolStateChangeInterval = 5f;
         private float lastChaseDecisionTime = 0f;
 
+        public AudioClip[] HeadcrabidleSounds;
+        public AudioClip[] HeadcrabattackSounds;
+        public AudioClip[] HeadcrabdeathSounds;
+
         private enum State { Idle, Patrol, Alert, Chasing, Preparing, Jumping, Landing, Attacking, Dead }
         private State currentState = State.Idle;
         private State previousState;
@@ -85,6 +89,19 @@ namespace GPhys.Types.Objects
         private float cachedDistanceToPlayer = float.MaxValue;
         private float lastDistanceCalculationTime;
         private readonly float distanceCalculationInterval = 0.1f;
+
+        public string idleAnimation = "headcrab_reference_skeleton_Idle01";
+        public string runAnimation = "headcrab_reference_skeleton_Run1";
+        public string attackAnimation = "headcrab_reference_skeleton_attack";
+        public string deathAnimation = "headcrab_reference_skeleton_ragdoll";
+
+        public string idleAnimation_s = "Idle";
+        public string walkAnimation_s = "Walk";
+        public string runAnimation_s = "Run";
+        public string attackAnimation_s = "Jump";
+        public string deathAnimation_s = "ragdoll";
+
+        private Transform fallbackTarget;
 
         private static void UpdateGlobalTargetCache()
         {
@@ -136,13 +153,23 @@ namespace GPhys.Types.Objects
                     nearest = target;
                 }
             }
-            return nearest;
+            if (nearest != null)
+            {
+                return nearest;
+            }
+            else
+            {
+                return fallbackTarget; // Fallback to a distant target if no valid targets found
+            }
         }
 
         protected override void InitializeGNPC()
         {
             maxHealth = 25f;
             base.InitializeGNPC();
+
+            fallbackTarget = new GameObject("HeadcrabFallbackTarget").transform;
+            fallbackTarget.position = new Vector3(9999f, -999f, 9999f); // Somewhere unreachable
 
             rb = GetComponent<Rigidbody>();
             audioSource = gameObject.GetComponent<AudioSource>();
@@ -171,7 +198,10 @@ namespace GPhys.Types.Objects
                 individualTargetCheckTime = Time.time + individualTargetCheckInterval;
             }
 
-            if (player == null) return;
+            if (player == null && currentState != State.Idle && currentState != State.Patrol)
+            {
+                currentState = State.Idle;
+            }
 
             float distanceToPlayerSqr = GetDistanceToPlayerSquared();
 
@@ -183,7 +213,7 @@ namespace GPhys.Types.Objects
             UpdateState(distanceToPlayerSqr);
             HandleState(distanceToPlayerSqr);
 
-            if (UnityEngine.Random.Range(0f, 1f) < 0.02f)   
+            if (UnityEngine.Random.Range(0f, 1f) < 0.02f)
             {
                 PlayRandomSounds();
             }
@@ -216,15 +246,14 @@ namespace GPhys.Types.Objects
         protected override void OnDie()
         {
             currentState = State.Dead;
-            SetAnimation("headcrab_reference_skeleton_ragdoll");
-            PlaySound(Plugin.Instance.HeadcrabdeathSounds);
+            SetAnimation(deathAnimation);
+            PlaySound(HeadcrabdeathSounds);
 
             if (bodyCollider != null) bodyCollider.enabled = false;
             if (rb != null) rb.isKinematic = true;
 
             Destroy(gameObject, 3f);
         }
-
         protected override void HandleStateChange()
         {
         }
@@ -238,24 +267,26 @@ namespace GPhys.Types.Objects
         {
             switch (headcrabType)
             {
-                case HeadcrabType.Fast:
-                    runSpeed = 8f;
-                    walkSpeed = 4f;
-                    jumpForce = 8f;
-                    jumpCooldown = 1f;
-                    attackCooldown = 1f;
-                    attackDamage = 7f;
-                    break;
-                case HeadcrabType.Poison:
-                    runSpeed = 4f;
-                    walkSpeed = 1.5f;
-                    jumpForce = 7f;
-                    jumpCooldown = 2.5f;
-                    attackCooldown = 2.5f;
-                    attackDamage = 5f;
+                case HeadcrabType.Fast:                   
                     break;
                 case HeadcrabType.Normal:
-                default:
+                    walkSpeed = 1f;
+                    runSpeed = 1.9f;
+                    jumpForce = 9f;
+                    jumpHeight = 1.4f;
+                    attackDamage = 23f;
+                    maxHealth = 50;
+                    currentHealth = maxHealth;
+                    break;
+                case HeadcrabType.Poison:
+                    walkSpeed = 0.7f;
+                    runSpeed = 1.2f;
+                    jumpForce = 7f;
+                    jumpHeight = 1.8f;
+                    attackDamage = 1f; // Poison headcrab doesn't deal direct HP, but poisons
+                    maxHealth = 80;
+                    currentHealth = maxHealth;
+                    attackCooldown = 3.5f;
                     break;
             }
 
@@ -371,41 +402,45 @@ namespace GPhys.Types.Objects
             switch (currentState)
             {
                 case State.Idle:
-                    SetAnimation("headcrab_reference_skeleton_Idle01");
+                    SetAnimation(headcrabType == HeadcrabType.Fast ? idleAnimation : idleAnimation_s);
                     break;
-
                 case State.Patrol:
-                    SetAnimation("headcrab_reference_skeleton_Run1");
+                    SetAnimation(headcrabType == HeadcrabType.Fast ? runAnimation : headcrabType == HeadcrabType.Poison ? walkAnimation_s : runAnimation_s);
                     Patrol();
                     break;
-
                 case State.Alert:
-                    SetAnimation("headcrab_reference_skeleton_Idle01");
+                    SetAnimation(headcrabType == HeadcrabType.Fast ? idleAnimation : idleAnimation_s);
                     LookAtPlayer();
                     break;
-
                 case State.Chasing:
-                    SetAnimation("headcrab_reference_skeleton_Run1");
+                    SetAnimation(headcrabType == HeadcrabType.Fast ? runAnimation :  runAnimation_s);
                     ChasePlayer();
                     break;
-
                 case State.Preparing:
-                    SetAnimation("headcrab_reference_skeleton_Idle01");
+                    SetAnimation(headcrabType == HeadcrabType.Fast ? idleAnimation : idleAnimation_s);
                     LookAtPlayer();
                     break;
-
                 case State.Jumping:
-                    SetAnimation("headcrab_reference_skeleton_attack");
+                    SetAnimation(headcrabType == HeadcrabType.Fast ? attackAnimation : attackAnimation_s);
                     break;
-
                 case State.Landing:
-                    SetAnimation("headcrab_reference_skeleton_Idle01");
+                    SetAnimation(headcrabType == HeadcrabType.Fast ? idleAnimation : idleAnimation_s);
                     break;
-
                 case State.Attacking:
-                    SetAnimation("headcrab_reference_skeleton_attack");
+                    SetAnimation(headcrabType == HeadcrabType.Fast ? attackAnimation : attackAnimation_s);
                     break;
             }
+        }
+
+        private Vector3 GetGroundNormal()
+        {
+            RaycastHit hit;
+            Vector3 origin = groundCheckPoint != null ? groundCheckPoint.position : transform.position;
+            if (Physics.Raycast(origin, Vector3.down, out hit, groundCheckDistance + 0.5f, groundLayer))
+            {
+                return hit.normal;
+            }
+            return Vector3.up;
         }
 
         private void ChasePlayer()
@@ -422,9 +457,10 @@ namespace GPhys.Types.Objects
             Vector3 movement = direction * runSpeed * Time.deltaTime;
             transform.position += movement;
 
-            if (direction.sqrMagnitude > 0.01f)     
+            Vector3 groundNormal = GetGroundNormal();
+            if (direction.sqrMagnitude > 0.01f)
             {
-                Quaternion targetRotation = Quaternion.LookRotation(direction);
+                Quaternion targetRotation = Quaternion.LookRotation(direction, groundNormal);
                 transform.rotation = Quaternion.Slerp(transform.rotation, targetRotation, turnSpeed * Time.deltaTime);
             }
 
@@ -452,9 +488,10 @@ namespace GPhys.Types.Objects
             Vector3 direction = (targetPos - transform.position).normalized;
             direction.y = 0;
 
+            Vector3 groundNormal = GetGroundNormal();
             if (direction.sqrMagnitude > 0.01f)
             {
-                Quaternion targetRotation = Quaternion.LookRotation(direction);
+                Quaternion targetRotation = Quaternion.LookRotation(direction, groundNormal);
                 transform.rotation = Quaternion.Slerp(transform.rotation, targetRotation, turnSpeed * Time.deltaTime);
             }
         }
@@ -486,9 +523,16 @@ namespace GPhys.Types.Objects
             lastJumpTraj = targetPosition;
 
             rb.AddForce(jumpDirection, ForceMode.Impulse);
+            Vector3 jumpDirectionFlat = (player.position - transform.position);
+            jumpDirectionFlat.y = 0;
+            if (jumpDirectionFlat.sqrMagnitude > 0.01f)
+            {
+                Quaternion uprightRotation = Quaternion.LookRotation(jumpDirectionFlat.normalized, Vector3.up);
+                transform.rotation = uprightRotation;
+            }
             canJump = false;
 
-            PlaySound(Plugin.Instance.HeadcrabattackSounds);
+            PlaySound(HeadcrabattackSounds);
             StartCoroutine(JumpCooldownCoroutine());
 
             jumpStartTime = Time.time;
@@ -549,7 +593,7 @@ namespace GPhys.Types.Objects
             canAttack = false;
             currentState = State.Attacking;
 
-            PlaySound(Plugin.Instance.HeadcrabattackSounds);
+            PlaySound(HeadcrabattackSounds);
 
             yield return new WaitForSeconds(0.2f);
 
@@ -571,14 +615,30 @@ namespace GPhys.Types.Objects
             if (player == null) return;
             if (player.transform.root == GorillaTagger.Instance.transform.root)
             {
-                Debug.Log($"Headcrab [{name}] dealing {attackDamage} damage to player.");
-                GTHealth.Instance.Damage(attackDamage);
+                if (headcrabType == HeadcrabType.Poison)
+                {
+                    Debug.Log($"Poison Headcrab [{name}] poisoning player.");
+                    GTHealth.Instance.SetHealth(1f); // Reduce HP to 1
+                }
+                else
+                {
+                    Debug.Log($"Headcrab [{name}] dealing {attackDamage} damage to player.");
+                    GTHealth.Instance.Damage(attackDamage);
+                }
             }
             else if (player.GetComponent<Scientist>() != null)
             {
                 var sci = player.GetComponent<Scientist>();
-                Debug.Log($"Headcrab [{name}] dealing {attackDamage} damage to Scientist [{sci.name}].");
-                sci.TakeDamage(attackDamage);
+                if (headcrabType == HeadcrabType.Poison)
+                {
+                    Debug.Log($"Poison Headcrab [{name}] poisoning Scientist [{sci.name}].");
+                    sci.SetHealth(1f);
+                }
+                else
+                {
+                    Debug.Log($"Headcrab [{name}] dealing {attackDamage} damage to Scientist [{sci.name}].");
+                    sci.TakeDamage(attackDamage);
+                }
             }
         }
 
@@ -592,7 +652,7 @@ namespace GPhys.Types.Objects
         {
             if (animator != null && currentAnimationState != animationName)
             {
-                animator.Play(animationName);
+                animator.CrossFade(animationName, 0.2f);
                 currentAnimationState = animationName;
             }
         }
@@ -611,11 +671,10 @@ namespace GPhys.Types.Objects
             if (player == null) return;
             if (Time.time - lastSoundTime > soundInterval)
             {
-                PlaySound(Plugin.Instance.HeadcrabidleSounds);
+                PlaySound(HeadcrabidleSounds);
                 lastSoundTime = Time.time;
             }
         }
-
         protected override void OnTakeDamage(float damage)
         {
         }

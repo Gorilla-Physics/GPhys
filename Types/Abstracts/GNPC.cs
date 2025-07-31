@@ -53,6 +53,11 @@ namespace GPhys.Types.Abstracts
         /// </summary>
         protected bool isDangerous = true;
 
+        /// <summary>
+        /// Indicates whether the NPC is combined with others (e.g., ManHacks, CityScanners, Striders, etc).
+        /// </summary>
+        protected bool isCombine = false;
+
         // Thinking system
 
         /// <summary>
@@ -321,6 +326,20 @@ namespace GPhys.Types.Abstracts
         }
 
         /// <summary>
+        /// Sets the NPC's health to a specific value, clamping it between 0 and maxHealth.
+        /// </summary>
+        /// <param name="health"></param>
+        public virtual void SetHealth(float health)
+        {
+            if (isDead) return;
+            currentHealth = Mathf.Clamp(health, 0, maxHealth);
+            if (currentHealth <= 0)
+            {
+                Die();
+            }
+        }
+
+        /// <summary>
         /// Heals the NPC by a specified amount, up to maxHealth.
         /// </summary>
         /// <param name="amount">Amount to heal.</param>
@@ -359,6 +378,8 @@ namespace GPhys.Types.Abstracts
             isDead = true;
             OnDeath?.Invoke(this);
             StopThinking();
+
+            ScentManager.CreateScent(ScentManager.ScentType.Position, ScentManager.Scents.Gib, this.transform.position, 2f, 17, true);
 
             Plugin.SpawnedGNPCs.Remove(this.gameObject.name);
 
@@ -435,6 +456,11 @@ namespace GPhys.Types.Abstracts
         /// the evil stuff
         /// </summary>
         public bool IsDangerous => isDangerous;
+
+        /// <summary>
+        /// combine yeah
+        /// 
+        public bool IsCombine => isCombine;
         #endregion
     }
 }

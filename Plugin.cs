@@ -59,10 +59,18 @@ namespace GPhys
         public GameObject PhysGunPrefab { get; private set; }
         public GameObject ToolGunPrefab { get; private set; }
         public GameObject BombPrefab { get; private set; }
-        public GameObject HeadcrabPrefab { get; private set; } = null;
+        public GameObject HeadcrabPrefab = null;
+        public GameObject HeadcrabSlowPrefab = null; // for the slow headcrab, yuh
+        public GameObject HeadcrabPoisionPrefab = null; // for the poison headcrab, spooky ass headcrab
         public AudioClip[] HeadcrabidleSounds;
         public AudioClip[] HeadcrabattackSounds;
         public AudioClip[] HeadcrabdeathSounds;
+        public AudioClip[] HeadcrabSlowidleSounds;
+        public AudioClip[] HeadcrabSlowattackSounds;
+        public AudioClip[] HeadcrabSlowdeathSounds;
+        public AudioClip[] HeadcrabPoisonidleSounds;
+        public AudioClip[] HeadcrabPoisonattackSounds;
+        public AudioClip[] HeadcrabPoisondeathSounds;
         public GameObject HoundeyePrefab;
         public AudioClip[] HoundeyeidleSounds;
         public AudioClip[] HoundeyeattackSounds;
@@ -217,6 +225,18 @@ namespace GPhys
         public AudioClip[] ScientistfollowSounds;
         public AudioClip[] ScientiststaySounds;
 
+        public GameObject CityScannerPrefab { get; private set; } = null;
+        public AudioClip[] CityScanneridleSounds;
+        public AudioClip[] CityScanneralertSounds;
+        public AudioClip[] CityScannerflashSounds;
+        public AudioClip[] CityScannerdeathSounds;
+
+        public GameObject ManHackPrefab {  get; private set; } = null;
+        public AudioClip[] ManHackidleSounds;
+        public AudioClip[] ManHackalertSounds;
+        public AudioClip[] ManHackattackSounds;
+        public AudioClip[] ManHackdeathSounds;
+
         #endregion
 
         #region Campaign Assets & Prefabs
@@ -229,6 +249,14 @@ namespace GPhys
         {
             PhysicObject,
             PhysGun,
+        }
+        public enum HealthType
+        {
+            NeverShowHealth,
+            OnlyShowHealthOnHarm,
+            OnlyShowHealthWhenRequested,
+            ShowHealthOnHarmAndRequest,
+            AlwaysShowHealth
         }
         public Version currentVersion => new Version(PluginInfo.Version);
         public static bool isDeveloper;
@@ -274,6 +302,7 @@ namespace GPhys
         #endregion
         #region Config Values
         public static ConfigEntry<bool> HavePropKey { get; private set; } // If disabled, it will not have the Photon Custom Prop for GPhys.
+        public static ConfigEntry<HealthType> HealthDisplayType { get; private set; } // How the health is displayed on the HUD.
         public static Hashtable Hashtable { get; private set; } = new Hashtable
         {
             { "GPhysVersion", PluginInfo.Version },
@@ -374,20 +403,80 @@ namespace GPhys
             PhysGunSFX[16] = AssetBundle.LoadAsset<AudioClip>("superphys_small_zap4");
             HeadcrabidleSounds = new AudioClip[]
             {
-                AssetBundle.LoadAsset<AudioClip>("idle1"),
-                AssetBundle.LoadAsset<AudioClip>("idle2"),
-                AssetBundle.LoadAsset<AudioClip>("idle3"),
+                AssetBundle.LoadAsset<AudioClip>("hc_idle1"),
+                AssetBundle.LoadAsset<AudioClip>("hc_idle2"),
+                AssetBundle.LoadAsset<AudioClip>("hc_idle3"),
+                AssetBundle.LoadAsset<AudioClip>("hc_idle4"),
+                AssetBundle.LoadAsset<AudioClip>("hc_idle5"),
             };
             HeadcrabattackSounds = new AudioClip[]
             {
-                AssetBundle.LoadAsset<AudioClip>("attack1"),
-                AssetBundle.LoadAsset<AudioClip>("attack2"),
-                AssetBundle.LoadAsset<AudioClip>("attack3"),
+                AssetBundle.LoadAsset<AudioClip>("hc_headbite"),
+                AssetBundle.LoadAsset<AudioClip>("hc_attack2"),
+                AssetBundle.LoadAsset<AudioClip>("hc_attack3"),
             };
             HeadcrabdeathSounds = new AudioClip[]
             {
-                AssetBundle.LoadAsset<AudioClip>("die1"),
-                AssetBundle.LoadAsset<AudioClip>("die2"),
+                AssetBundle.LoadAsset<AudioClip>("hc_die1"),
+                AssetBundle.LoadAsset<AudioClip>("hc_die2"),
+            };
+            HeadcrabSlowidleSounds = new AudioClip[]
+            {
+                AssetBundle.LoadAsset<AudioClip>("idle_chirp_01"),
+                AssetBundle.LoadAsset<AudioClip>("idle_chirp_02"),
+                AssetBundle.LoadAsset<AudioClip>("idle_chirp_03"),
+                AssetBundle.LoadAsset<AudioClip>("idle_chirp_04"),
+                AssetBundle.LoadAsset<AudioClip>("idle_chirp_05"),
+                AssetBundle.LoadAsset<AudioClip>("idle_chirp_06"),
+                AssetBundle.LoadAsset<AudioClip>("idle_chirp_07"),
+                AssetBundle.LoadAsset<AudioClip>("idle_chirp_08"),
+                AssetBundle.LoadAsset<AudioClip>("idle_chirp_09"),
+                AssetBundle.LoadAsset<AudioClip>("idle_chirp_10"),
+                AssetBundle.LoadAsset<AudioClip>("idle_chirp_11"),
+                AssetBundle.LoadAsset<AudioClip>("idle_chirp_12"),
+                AssetBundle.LoadAsset<AudioClip>("idle_chirp_13"),
+                AssetBundle.LoadAsset<AudioClip>("idle_chirp_14"),
+                AssetBundle.LoadAsset<AudioClip>("idle_chirp_15"),
+                AssetBundle.LoadAsset<AudioClip>("attack_warning_growl_01"),
+                AssetBundle.LoadAsset<AudioClip>("attack_warning_growl_02"),
+                AssetBundle.LoadAsset<AudioClip>("attack_warning_growl_03"),
+                AssetBundle.LoadAsset<AudioClip>("burrow_in_grunt"),
+            };
+            HeadcrabSlowattackSounds = new AudioClip[]
+            {
+                AssetBundle.LoadAsset<AudioClip>("bold_hiss_01"),
+                AssetBundle.LoadAsset<AudioClip>("bold_hiss_02"),
+                AssetBundle.LoadAsset<AudioClip>("alerted_01"),
+                AssetBundle.LoadAsset<AudioClip>("alerted_02"),
+                AssetBundle.LoadAsset<AudioClip>("attack_grunt_01"),
+            };
+            HeadcrabSlowdeathSounds = new AudioClip[]
+            {
+                AssetBundle.LoadAsset<AudioClip>("elevator_drown_gargle"),
+            };
+            HeadcrabPoisonidleSounds = new AudioClip[]
+            {
+                AssetBundle.LoadAsset<AudioClip>("ph_idle1"),
+                AssetBundle.LoadAsset<AudioClip>("ph_idle2"),
+                AssetBundle.LoadAsset<AudioClip>("ph_idle3"),
+                AssetBundle.LoadAsset<AudioClip>("ph_talk1"),
+                AssetBundle.LoadAsset<AudioClip>("ph_talk2"),
+                AssetBundle.LoadAsset<AudioClip>("ph_talk3"),
+                AssetBundle.LoadAsset<AudioClip>("ph_warning1"),
+                AssetBundle.LoadAsset<AudioClip>("ph_warning2"),
+                AssetBundle.LoadAsset<AudioClip>("ph_warning3"),
+            };
+            HeadcrabPoisonattackSounds = new AudioClip[]
+            {
+                AssetBundle.LoadAsset<AudioClip>("ph_scream1"),
+                AssetBundle.LoadAsset<AudioClip>("ph_scream2"),
+                AssetBundle.LoadAsset<AudioClip>("ph_scream3"),
+            };
+            HeadcrabPoisondeathSounds = new AudioClip[]
+            {
+                AssetBundle.LoadAsset<AudioClip>("ph_pain1"),
+                AssetBundle.LoadAsset<AudioClip>("ph_pain2"),
+                AssetBundle.LoadAsset<AudioClip>("ph_pain3"),
             };
             HoundeyeidleSounds = new AudioClip[]
             {
@@ -452,6 +541,7 @@ namespace GPhys
             {
                 AssetBundle.LoadAsset<AudioClip>("hl1_song11"), // plays when getting the toolgun from the pipe
                 AssetBundle.LoadAsset<AudioClip>("CP Violation"), // plays when fighting the gunship
+                AssetBundle.LoadAsset<AudioClip>("Jungle Drums") // plays when fighting the gonarch
             };
 
             PistolshootSounds = new AudioClip[]
@@ -518,6 +608,59 @@ namespace GPhys
             horrorSFX[18] = AssetBundle.LoadAsset<AudioClip>("horror18");
             horrorSFX[19] = AssetBundle.LoadAsset<AudioClip>("horror19");
             horrorSFX[20] = AssetBundle.LoadAsset<AudioClip>("horror20");
+
+            CityScanneralertSounds = new AudioClip[]
+            {
+                AssetBundle.LoadAsset<AudioClip>("scanner_siren1"),
+                AssetBundle.LoadAsset<AudioClip>("scanner_siren2"),
+                AssetBundle.LoadAsset<AudioClip>("scanner_alert1"),
+                AssetBundle.LoadAsset<AudioClip>("cbot_servoscared"),
+            };
+            CityScannerflashSounds = new AudioClip[]
+            {
+                AssetBundle.LoadAsset<AudioClip>("scanner_photo1"),
+            };
+            CityScanneridleSounds = new AudioClip[]
+            {
+                AssetBundle.LoadAsset<AudioClip>("scanner_blip1"),
+                AssetBundle.LoadAsset<AudioClip>("combat_scan1"),
+                AssetBundle.LoadAsset<AudioClip>("combat_scan2"),
+                AssetBundle.LoadAsset<AudioClip>("combat_scan3"),
+                AssetBundle.LoadAsset<AudioClip>("combat_scan4"),
+                AssetBundle.LoadAsset<AudioClip>("scanner_talk1"),
+                AssetBundle.LoadAsset<AudioClip>("scanner_talk2"),
+            };
+            CityScannerdeathSounds = new AudioClip[]
+            {
+                AssetBundle.LoadAsset<AudioClip>("cbot_discharge1"),
+                AssetBundle.LoadAsset<AudioClip>("cbot_energyexplosion1"),
+            };
+
+            // you know whats next, im adding the city scanner so i gotta add the manhack too
+            // gotta fucking love the manhack
+
+            ManHackalertSounds = new AudioClip[]
+            {
+                AssetBundle.LoadAsset<AudioClip>("mh_blade_snick1"),
+            };
+
+            ManHackattackSounds = new AudioClip[]
+            {
+                AssetBundle.LoadAsset<AudioClip>("grind_flesh1"),
+                AssetBundle.LoadAsset<AudioClip>("grind_flesh2"),
+                AssetBundle.LoadAsset<AudioClip>("grind_flesh3"),
+            };
+
+            ManHackdeathSounds = new AudioClip[]
+            {
+                AssetBundle.LoadAsset<AudioClip>("bat_away"),
+                AssetBundle.LoadAsset<AudioClip>("gib"),
+            };
+
+            ManHackidleSounds = new AudioClip[]
+            {
+                AssetBundle.LoadAsset<AudioClip>("mh_engine_loop2"),
+            };
 
             StrideralertSounds = new AudioClip[]
             {
@@ -789,6 +932,8 @@ namespace GPhys
             BombPrefab = AssetBundle.LoadAsset<GameObject>("Bomb_P");
             ToolGunPrefab = AssetBundle.LoadAsset<GameObject>("ToolGun_P");
             HeadcrabPrefab = AssetBundle.LoadAsset<GameObject>("Headcrab_P");
+            HeadcrabSlowPrefab = AssetBundle.LoadAsset<GameObject>("SlowHeadcrab_P");
+            HeadcrabPoisionPrefab = AssetBundle.LoadAsset<GameObject>("PoisonHeadcrab_P");
             HoundeyePrefab = AssetBundle.LoadAsset<GameObject>("Houndeye_P");
             BullsquidPrefab = AssetBundle.LoadAsset<GameObject>("Bullsquid_P");
             HawkTuahPrefab = AssetBundle.LoadAsset<GameObject>("HawkTuah_P"); // used by bullsquid for acid spit, not for toolgun or all prefabs
@@ -814,11 +959,15 @@ namespace GPhys
             NihilanthPrefab = AssetBundle.LoadAsset<GameObject>("Nihilanth_P");
             energyBallPrefab = AssetBundle.LoadAsset<GameObject>("EnergyBall_P");
             ScientistPrefab = AssetBundle.LoadAsset<GameObject>("Scientist_P");
+            CityScannerPrefab = AssetBundle.LoadAsset<GameObject>("CityScanner_P");
+            ManHackPrefab = AssetBundle.LoadAsset<GameObject>("ManHack_P");
 
             allPrefabs.AddRange(PhysicPrefabs);
             allPrefabs.Add(PhysGunPrefab);
             allPrefabs.Add(BombPrefab);
             allPrefabs.Add(HeadcrabPrefab);
+            allPrefabs.Add(HeadcrabSlowPrefab);
+            allPrefabs.Add(HeadcrabPoisionPrefab);
             allPrefabs.Add(HoundeyePrefab);
             allPrefabs.Add(BullsquidPrefab);
             allPrefabs.Add(AirboatPrefab);
@@ -837,6 +986,8 @@ namespace GPhys
             allPrefabs.Add(GonarchPrefab);
             allPrefabs.Add(NihilanthPrefab);
             allPrefabs.Add(ScientistPrefab);
+            allPrefabs.Add(CityScannerPrefab);
+            allPrefabs.Add(ManHackPrefab);
             Debug.Log($"Loaded {PhysicPrefabs.Count} physic prefabs and Phys Gun prefab successfully."); // this is a lie
 
             #region Setup Gibs
@@ -911,6 +1062,18 @@ namespace GPhys
                 AssetBundle.LoadAsset<AudioClip>("pl_fallpain1"),
                 AssetBundle.LoadAsset<AudioClip>("pl_fallpain3"),
             };
+            #endregion
+
+            #region VR GUI Setup
+            VRGUI.Instance = new GameObject("GPhys VR GUI").AddComponent<VRGUI>();
+            VRGUI.Instance.vrGuiObject = Instantiate(AssetBundle.LoadAsset<GameObject>("VRGUI_P"));
+            VRGUI.Instance.healthMeter = VRGUI.Instance.findBone("HealthAmount").GetComponent<TextMeshProUGUI>();
+            VRGUI.Instance.vrGuiCanvas = VRGUI.Instance.vrGuiObject.GetComponentInChildren<Canvas>();
+
+            // todo: something with HealthType idk
+            // setup HealthType with bepinex config (HealthDisplayType)
+            HealthDisplayType = Config.Bind("VR GUI", "HealthDisplayType", Plugin.HealthType.ShowHealthOnHarmAndRequest, "How the health will be displayed");
+
             #endregion
 
             #region Setup HPI
@@ -1805,16 +1968,31 @@ namespace GPhys
             Debug.LogWarning("No valid NPC prefab found to spawn after multiple attempts.");
             return null;
         }
-
-        public GNPC SpawnHeadcrab(Vector3 position, Quaternion rotation, HeadcrabType type = HeadcrabType.Normal)
+        ref GameObject GetHeadcrabPrefab(HeadcrabType type)
         {
-            if (HeadcrabPrefab == null)
+            switch (type)
+            {
+                case HeadcrabType.Fast:
+                    return ref HeadcrabPrefab;
+                case HeadcrabType.Normal:
+                    return ref HeadcrabSlowPrefab;
+                case HeadcrabType.Poison:
+                    return ref HeadcrabPoisionPrefab;
+                default:
+                    throw new NotImplementedException();
+            }
+        }
+        public GNPC SpawnHeadcrab(Vector3 position, Quaternion rotation, HeadcrabType type = HeadcrabType.Fast)
+        {
+            ref GameObject HCPref = ref GetHeadcrabPrefab(type);
+
+            if (HCPref == null)
             {
                 Debug.LogError("Headcrab prefab is null. Cannot spawn headcrab.");
                 return null;
             }
 
-            GameObject headcrab = Instantiate(HeadcrabPrefab, position, rotation);
+            GameObject headcrab = Instantiate(HCPref, position, rotation);
             if (headcrab == null)
             {
                 Debug.LogError("Failed to instantiate Headcrab.");
@@ -1823,7 +2001,28 @@ namespace GPhys
 
             HeadcrabAI ai = headcrab.AddComponent<HeadcrabAI>();
 
+            switch(type)
+            {
+                case HeadcrabType.Normal:
+                    ai.HeadcrabattackSounds = HeadcrabSlowattackSounds != null ? (AudioClip[])HeadcrabSlowattackSounds.Clone() : new AudioClip[0];
+                    ai.HeadcrabdeathSounds = HeadcrabSlowdeathSounds != null ? (AudioClip[])HeadcrabSlowdeathSounds.Clone() : new AudioClip[0];
+                    ai.HeadcrabidleSounds = HeadcrabSlowidleSounds != null ? (AudioClip[])HeadcrabSlowidleSounds.Clone() : new AudioClip[0];
+                    break;
+                case HeadcrabType.Fast:
+                    ai.HeadcrabattackSounds = HeadcrabattackSounds != null ? (AudioClip[])HeadcrabattackSounds.Clone() : new AudioClip[0];
+                    ai.HeadcrabdeathSounds = HeadcrabdeathSounds != null ? (AudioClip[])HeadcrabdeathSounds.Clone() : new AudioClip[0];
+                    ai.HeadcrabidleSounds = HeadcrabidleSounds != null ? (AudioClip[])HeadcrabidleSounds.Clone() : new AudioClip[0];
+                    break;
+                case HeadcrabType.Poison:
+                    ai.HeadcrabattackSounds = HeadcrabPoisonattackSounds != null ? (AudioClip[])HeadcrabPoisonattackSounds.Clone() : new AudioClip[0];
+                    ai.HeadcrabdeathSounds = HeadcrabPoisondeathSounds != null ? (AudioClip[])HeadcrabPoisondeathSounds.Clone() : new AudioClip[0];
+                    ai.HeadcrabidleSounds = HeadcrabPoisonidleSounds != null ? (AudioClip[])HeadcrabPoisonidleSounds.Clone() : new AudioClip[0];
+                    break;
+            }
+
             ai.player = GorillaTagger.Instance.bodyCollider.transform;
+
+            ScentManager.CreateScent(ScentManager.ScentType.Position, ScentManager.Scents.Headcrab, position, 3f, int.MaxValue, false, headcrab.transform);
 
             //ai.ragdoll = SetupRagdoll(headcrab, false, new string[] { "HCfast.whole_L", "HCfast.whole_R", "HCfast.wiggle_back", "HCfast.wiggle_front", "HCfast.wiggle_L", "HCfast.wiggle_R", "HCfast.chest", "HCfast.hips" });
 
@@ -1871,6 +2070,8 @@ namespace GPhys
             ai.panicSounds = ScientistpanicSounds;
             ai.staySounds = ScientiststaySounds;
             ai.followSounds = ScientistfollowSounds;
+
+            createdObjects.Add(scientist);
             return ai;
         }
 
@@ -1939,6 +2140,8 @@ namespace GPhys
             barnacleAI.BarnacleType = type;
             barnacleAI.Init();
 
+            ScentManager.CreateScent(ScentManager.ScentType.Position, ScentManager.Scents.Barnacle, position, 3f, int.MaxValue, false, barnacle.transform);
+
             IgnoreObject(barnacle.GetComponent<Collider>());
             IgnoreAllPlayerColliders(GTPlayer.Instance.gameObject, barnacle.GetComponent<Collider>());
             IgnoreAllPlayerColliders(GameObject.Find("Local Gorilla Player"), barnacle.GetComponent<Collider>());
@@ -1983,6 +2186,52 @@ namespace GPhys
             ai.painSounds = GonarchpainSounds != null ? (AudioClip[])GonarchpainSounds.Clone() : new AudioClip[0];
             Debug.Log($"Spawned Gonarch: {gonarch.name} at {position}");
             createdObjects.Add(gonarch);
+            return ai;
+        }
+
+        public GNPC SpawnCityScanner(Vector3 position, Quaternion rotation)
+        {
+            if(CityScannerPrefab == null)
+            {
+                Debug.LogError("CityScanner prefab is null. Cannot spawn City Scanner.");
+                return null;
+            }
+            GameObject cityScanner = Instantiate(CityScannerPrefab, position, rotation);
+            if (cityScanner == null)
+            {
+                Debug.LogError("Failed to instantiate City Scanner.");
+                return null;
+            }
+            CityScanner ai = cityScanner.AddComponent<CityScanner>();
+            ai.alertSounds = CityScanneralertSounds != null ? (AudioClip[])CityScanneralertSounds.Clone() : new AudioClip[0];
+            ai.deathSounds = CityScannerdeathSounds != null ? (AudioClip[])CityScannerdeathSounds.Clone() : new AudioClip[0];
+            ai.idleSounds = CityScanneridleSounds != null ? (AudioClip[])CityScanneridleSounds.Clone() : new AudioClip[0];
+            ai.flashSounds = CityScannerflashSounds != null ? (AudioClip[])CityScannerflashSounds.Clone() : new AudioClip[0];
+
+            createdObjects.Add(cityScanner);
+            return ai;
+        }
+
+        public GNPC SpawnManHack(Vector3 position, Quaternion rotation)
+        {
+            if(ManHackPrefab == null)
+            {
+                Debug.LogError("ManHack prefab is null. Cannot spawn ManHack.");
+                return null;
+            }
+            GameObject manHack = Instantiate(ManHackPrefab, position, rotation);
+            if (manHack == null)
+            {
+                Debug.LogError("Failed to instantiate ManHack.");
+                return null;
+            }
+            ManHack ai = manHack.AddComponent<ManHack>();
+            ai.alertSounds = ManHackalertSounds != null ? (AudioClip[])ManHackalertSounds.Clone() : new AudioClip[0];
+            ai.deathSounds = ManHackdeathSounds != null ? (AudioClip[])ManHackdeathSounds.Clone() : new AudioClip[0];
+            ai.idleSounds = ManHackidleSounds != null ? (AudioClip[])ManHackidleSounds.Clone() : new AudioClip[0];
+            ai.attackSounds = ManHackattackSounds != null ? (AudioClip[])ManHackattackSounds.Clone() : new AudioClip[0];
+
+            createdObjects.Add(manHack);
             return ai;
         }
 
@@ -2073,9 +2322,22 @@ namespace GPhys
             return allPrefabs[index];
         }
 
-        public void Cleanup()
+        public void Cleanup(GameObject[] exclude = null)
         {
-            createdObjects.ForEach(GameObject.Destroy);
+            if (exclude == null || exclude.Length == 0)
+            {
+                createdObjects.ForEach(GameObject.Destroy);
+            }
+            else
+            {
+                foreach (var obj in createdObjects)
+                {
+                    if (Array.IndexOf(exclude, obj) < 0)
+                    {
+                        GameObject.Destroy(obj);
+                    }
+                }
+            }
         }
 
         public void IgnoreAllPlayerColliders(GameObject playerObject, Collider airboatCollider, Transform parent = null)
@@ -2730,7 +2992,9 @@ namespace GPhys
 
             // Entities Section
             DrawSectionHeader("Entities");
-            Draw("Headcrab", () => SpawnHeadcrab(basePos, Quaternion.identity));
+            Draw("Fast Headcrab", () => SpawnHeadcrab(basePos, Quaternion.identity));
+            Draw("Headcrab", () => SpawnHeadcrab(basePos, Quaternion.identity, HeadcrabType.Normal));
+            Draw("Poison Headcrab", () => SpawnHeadcrab(basePos, Quaternion.identity, HeadcrabType.Poison));
             Draw("Houndeye", () => SpawnHoundeye(basePos, Quaternion.identity));
             Draw("BullSquid", () => SpawnBullSquid(basePos, Quaternion.identity));
             Draw("PetRock", () => SpawnPetRock(basePos, Quaternion.identity));
@@ -2747,6 +3011,8 @@ namespace GPhys
             Draw("Strider", () => SpawnStrider(basePos + new Vector3(0, 64, 0), Quaternion.identity));
             Draw("Gonarch", () => SpawnGonarch(basePos + new Vector3(0, 0, 3), Quaternion.identity));
             Draw("Nihilanth", () => SpawnNihilanth(basePos + new Vector3(0, 34, 0), Quaternion.identity));
+            Draw("City Scanner", () => SpawnCityScanner(basePos + new Vector3(0, 2, 0), Quaternion.identity));
+            Draw("ManHack", () => SpawnManHack(basePos + new Vector3(0, 2, 0), Quaternion.identity));
 
             sectionY += (7 + buttonsPerRow - 1) / buttonsPerRow * (buttonWidth + margin);
 
@@ -3011,6 +3277,26 @@ namespace GPhys
                 return left
                     ? SteamVR_Actions.gorillaTag_LeftJoystickClick.stateDown
                     : SteamVR_Actions.gorillaTag_RightJoystickClick.stateDown;
+            }
+            bool isPressed = false;
+            if (left)
+                ControllerInputPoller.instance.leftControllerDevice.TryGetFeatureValue(UnityEngine.XR.CommonUsages.primary2DAxisClick, out isPressed);
+            else
+                ControllerInputPoller.instance.rightControllerDevice.TryGetFeatureValue(UnityEngine.XR.CommonUsages.primary2DAxisClick, out isPressed);
+            return isPressed;
+        }
+        /// <summary>
+        /// NTS = Not this frame
+        /// </summary>
+        /// <param name="left"></param>
+        /// <returns></returns>
+        public static bool GetJoystickDown_NTS(bool left)
+        {
+            if (playerOnSteam)
+            {
+                return left
+                    ? SteamVR_Actions.gorillaTag_LeftJoystickClick.state
+                    : SteamVR_Actions.gorillaTag_RightJoystickClick.state;
             }
             bool isPressed = false;
             if (left)

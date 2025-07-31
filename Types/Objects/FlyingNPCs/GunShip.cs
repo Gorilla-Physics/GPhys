@@ -102,6 +102,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
         protected override void Start()
         {
+            isCombine = true;
             maxHealth = 750f;
             base.Start();
 

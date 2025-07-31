@@ -1,37 +1,124 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.Text;
 using UnityEngine;
 using UnityEngine.UI;
+using GPhys.Types.Objects.FlyingNPCs;
 
 namespace GPhys.Types.Objects
 {
     public class DroneController : MonoBehaviour
     {
         public Image droneCamera;
-        public Renderer droneRenderer; // same thing as droneCamera, but if I decide not to use a image then I use a renderer.
+        public Renderer droneRenderer;
         public Material droneCameraMaterial;
 
         public Drone attachedDrone;
+        public ManHack attachedManhack;
 
-        public void Update()
+        public Texture2D PairingTexture;
+        public Texture2D NoSignalTexture;
+
+        private Drone[] cachedDrones;
+        private float lastCacheTime = -10f;
+        private const float cacheInterval = 10f;
+
+        public void Init()
+        {
+            droneCameraMaterial = new Material(Shader.Find("GorillaTag/UberShader"));
+            droneCamera = GetComponentInChildren<Image>();
+        }
+
+        private void Update()
         {
             Vector3 leftJoystick = Plugin.GetJoystickAxis(true);
             Vector3 rightJoystick = Plugin.GetJoystickAxis(false);
 
-            if (attachedDrone == null)
+            if (attachedDrone == null && attachedManhack == null)
             {
-                Debug.LogWarning("You forgot to attach the drone dummy");
-                Debug.LogWarning("You heard me steve, you forgot to attach the drone fatass");
-                Debug.LogWarning("Im out of ideas, so I will just keep repeating myself until you attach the drone you Bumbling fucking idiot");
+                if (ControllerInputPoller.instance.rightControllerTriggerButton)
+                {
+                    if (Time.time - lastCacheTime > cacheInterval || cachedDrones == null)
+                    {
+                        cachedDrones = FindObjectsOfType<Drone>();
+                        lastCacheTime = Time.time;
+                    }
+
+                    Transform controllerT = ControllerInputPoller.instance.transform;
+                    Drone closestDrone = null;
+                    float minDist = float.MaxValue;
+
+                    foreach (var drone in cachedDrones)
+                    {
+                        float d = Vector3.Distance(controllerT.position, drone.transform.position);
+                        if (d < minDist)
+                        {
+                            minDist = d;
+                            closestDrone = drone;
+                        }
+                    }
+
+                    if (closestDrone != null)
+                    {
+                        attachedDrone = closestDrone;
+                        return;
+                    }
+
+                    var manhacks = FindObjectsOfType<ManHack>();
+                    ManHack closestManhack = null;
+
+                    foreach (var m in manhacks)
+                    {
+                        float d = Vector3.Distance(controllerT.position, m.transform.position);
+                        if (d < minDist)
+                        {
+                            minDist = d;
+                            closestManhack = m;
+                        }
+                    }
+
+                    if (closestManhack != null)
+                    {
+                        attachedManhack = closestManhack;
+                        attachedManhack.isRemoteControlled = true;
+                        // do camera stuff
+                        Camera cam = attachedDrone.droneCamera;
+                        if (cam != null)
+                        {
+                            cam.targetTexture = new RenderTexture(540, 540, 16);
+                            droneCameraMaterial.mainTexture = cam.targetTexture;
+                            droneCamera.enabled = true;
+                            droneCamera.material = droneCameraMaterial;
+                        }
+                        else
+                        {
+                            Debug.LogError("[DroneController] Drone camera is not assigned.");
+                        }
+                        return;
+                    }
+                }
                 return;
             }
 
             Vector3 moveDirection = new Vector3(leftJoystick.x, 0, leftJoystick.y);
-            Quaternion rotationDirection = Quaternion.Euler(0, rightJoystick.x * 180, 0);
+            Quaternion rotation = Quaternion.Euler(0, rightJoystick.x * 180, 0);
 
-            attachedDrone.Move(moveDirection);
-            attachedDrone.Rotate(rotationDirection);
+            if (attachedDrone != null)
+            {
+                attachedDrone.Move(moveDirection);
+                attachedDrone.Rotate(rotation);
+            }
+            else if (attachedManhack != null)
+            {
+                Rigidbody rb = attachedManhack.GetComponent<Rigidbody>();
+                if (rb != null)
+                {
+                    Vector3 forward = rotation * Vector3.forward;
+                    Vector3 control = (forward * moveDirection.z + transform.right * moveDirection.x) * attachedManhack.patrolSpeed;
+
+                    rb.velocity = new Vector3(control.x, Mathf.Clamp(rb.velocity.y, -2f, 2f), control.z);
+                    attachedManhack.transform.rotation = Quaternion.Slerp(attachedManhack.transform.rotation, rotation, Time.deltaTime * 5f);
+                }
+            }
         }
     }
 }

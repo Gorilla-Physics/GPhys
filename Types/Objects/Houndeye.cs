@@ -132,6 +132,7 @@ namespace GPhys.Types.Objects
                     ChangeState(State.Idle);
                 }
                 HandleState(0f);
+                canAttack = true; // Reset attack state if no player is found
                 return;
             }
 
@@ -325,6 +326,10 @@ namespace GPhys.Types.Objects
                             newState = State.Idle;
                         }
                         else if (distanceToPlayer <= 48f && canAttack && isGrounded)
+                        {
+                            newState = State.Charging;
+                        }
+                        else if(distanceToPlayer <= 10 && canAttack)
                         {
                             newState = State.Charging;
                         }

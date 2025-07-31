@@ -287,7 +287,7 @@ namespace GPhys.Types.Objects
 
             if (triggerValue > 0.7f && !spawnCooldownActive)
             {
-                Plugin.Instance.Cleanup();
+                Plugin.Instance.Cleanup(new GameObject[] { this.gameObject });
                 spawnCooldownActive = true;
                 spawnCooldownTimer = spawnCooldownTime;
             }
@@ -403,6 +403,12 @@ namespace GPhys.Types.Objects
                     break;
                 case var _ when Plugin.Instance.HeadcrabPrefab == prefab:
                     Plugin.Instance.SpawnHeadcrab(point, Quaternion.identity);
+                    break;
+                case var _ when Plugin.Instance.HeadcrabSlowPrefab == prefab:
+                    Plugin.Instance.SpawnHeadcrab(point, Quaternion.identity, HeadcrabType.Normal);
+                    break;
+                case var _ when Plugin.Instance.HeadcrabPoisionPrefab == prefab:
+                    Plugin.Instance.SpawnHeadcrab(point, Quaternion.identity, HeadcrabType.Poison);
                     break;
                 case var _ when Plugin.Instance.HoundeyePrefab == prefab:
                     Plugin.Instance.SpawnHoundeye(point, Quaternion.identity);

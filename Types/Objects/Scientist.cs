@@ -527,6 +527,7 @@ namespace GPhys.Types.Objects
                 lastPainTime = Time.time;
                 PlaySound(painSounds);
             }
+            ScentManager.CreateScent(ScentManager.ScentType.Position, ScentManager.Scents.HumanBlood, this.transform.position, damage * 0.5f, 15, true);
             currentState = ScientistState.Panic;
         }
 

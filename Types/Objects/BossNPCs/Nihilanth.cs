@@ -1,163 +1,114 @@
-﻿using GorillaLocomotion;
+﻿// Optimized version - performance-focused
+using GorillaLocomotion;
 using GPhys.Types.Abstracts;
-using System;
 using System.Collections.Generic;
-using System.Text;
 using UnityEngine;
 
 namespace GPhys.Types.Objects.BossNPCs
 {
     public class Nihilanth : GNPC
     {
-        private enum State
-        {
-            Idle,
-            Startup,
-            Hunt,
-            Recharge,
-            Attack,
-            Teleport,
-            Dying,
-            Dead
-        }
+        private enum State { Idle, Startup, Hunt, Recharge, Attack, Teleport, Dying, Dead }
 
         private State currentState = State.Idle;
         private State previousState;
 
-        public float maxZ = 900f;
-        public float minZ = -900f;
+        public float maxZ = 900f, minZ = -900f;
         public float floatForce = 40f;
         public float irritation = 0f;
-        public int level = 1;
-        public int teleportStage = 1;
-        public int maxSpheres = 20;
+        public int level = 1, teleportStage = 1, maxSpheres = 20;
         public float rechargeHealthThreshold = 0.5f;
         public float attackRange = 60f;
-        public float zapDamage = 80f;
-        public float zapCooldown = 2.5f;
-        public float teleportCooldown = 8f;
-        public float rechargeCooldown = 12f;
-        public float deathRiseSpeed = 8f;
+        public float zapDamage = 80f, zapCooldown = 2.5f, teleportCooldown = 8f, rechargeCooldown = 12f, deathRiseSpeed = 8f;
 
         public GameObject energyBallPrefab;
         public Transform[] handAttachments;
         public Transform headAttachment;
-        public AudioClip[] attackSounds;
-        public AudioClip[] zapSounds;
-        public AudioClip[] rechargeSounds;
-        public AudioClip[] laughSounds;
-        public AudioClip[] painSounds;
-        public AudioClip[] deathSounds;
-        public AudioClip[] ballSounds;
+        public AudioClip[] attackSounds, zapSounds, rechargeSounds, laughSounds, painSounds, deathSounds, ballSounds;
         public AudioSource audioSource;
         public Animator animator;
         public Rigidbody rb;
         public Collider bodyCollider;
 
         private Transform playerTransform;
-        private float lastZapTime = -100f;
-        private float lastTeleportTime = -100f;
-        private float lastRechargeTime = -100f;
-        private float lastPainSoundTime = -100f;
-        private float nextStateChangeTime = 0f;
-        private float nextAttackTime = 0f;
-        private float nextRechargeCheck = 0f;
+        private float lastZapTime = -100f, lastTeleportTime = -100f, lastRechargeTime = -100f;
+        private float lastPainSoundTime = -100f, nextStateChangeTime = 0f, nextAttackTime = 0f, nextRechargeCheck = 0f;
         private float deathStartTime = 0f;
         private bool isDying = false;
-        private Vector3 desiredPosition;
-        private Vector3 desiredDirection;
-        private Vector3 targetPosition;
-        private Vector3 velocity;
-        private Vector3 avelocity;
-        private List<GameObject> activeSpheres = new List<GameObject>();
+
+        private Vector3 desiredPosition, desiredDirection;
+        private readonly List<GameObject> activeSpheres = new List<GameObject>();
         private int activeSphereCount = 0;
+
+        private static readonly float minDist = 1f;
 
         protected override void Start()
         {
             maxHealth = 12000f;
             base.Start();
 
-            rb = GetComponent<Rigidbody>();
-            bodyCollider = this.GetComponent<Collider>();
-            if (rb == null) rb = gameObject.AddComponent<Rigidbody>();
-            audioSource = GetComponent<AudioSource>();
-            if (audioSource == null) audioSource = gameObject.AddComponent<AudioSource>();
+            rb = TryGetComponent(out Rigidbody rigid) ? rigid : gameObject.AddComponent<Rigidbody>();
+            bodyCollider = TryGetComponent(out Collider col) ? col : gameObject.AddComponent<BoxCollider>();
+            audioSource = TryGetComponent(out AudioSource aud) ? aud : gameObject.AddComponent<AudioSource>();
             animator = GetComponentInChildren<Animator>();
 
-            if (GorillaTagger.Instance != null)
-                playerTransform = GorillaTagger.Instance.transform;
+            playerTransform = GorillaTagger.Instance ? GorillaTagger.Instance.transform : null;
 
             desiredDirection = Vector3.right;
             desiredPosition = transform.position + Vector3.up * 60f;
+
             currentState = State.Startup;
             nextStateChangeTime = Time.time + 0.1f;
 
-            handAttachments = findBones(new string[] { "Hand_L", "Hand_R" });
-            headAttachment = findBone("Head_1");
+            handAttachments = FindBones(new[] { "Hand_L", "Hand_R" });
+            headAttachment = FindBone("Head_1");
 
-            if (Physics.Raycast(transform.position, Vector3.down, out RaycastHit hit, 200f, groundLayer))
-            {
-                minZ = hit.point.y + 40f;
-            }
+            if (Physics.Raycast(transform.position, Vector3.down, out RaycastHit downHit, 200f, groundLayer))
+                minZ = downHit.point.y + 40f;
             else
-            {
                 minZ = transform.position.y - 100f;
-            }
 
-            if (Physics.Raycast(transform.position, Vector3.up, out hit, 300f, groundLayer))
-            {
-                maxZ = hit.point.y - 40f;
-            }
+            if (Physics.Raycast(transform.position, Vector3.up, out RaycastHit upHit, 300f, groundLayer))
+                maxZ = upHit.point.y - 40f;
             else
-            {
                 maxZ = transform.position.y + 200f;
-            }
         }
 
         protected override void Think()
         {
             if (isDead) return;
 
-            UpdateTargetDetection();
+            if (playerTransform == null && GorillaTagger.Instance != null)
+                playerTransform = GorillaTagger.Instance.transform;
+
             UpdateState();
             HandleCurrentState();
         }
-        Transform findBone(string name)
+
+        Transform FindBone(string name)
         {
             var stack = new Stack<Transform>();
             stack.Push(transform);
-
             while (stack.Count > 0)
             {
                 var current = stack.Pop();
-                if (current.name == name)
-                    return current;
-
-                for (int i = 0; i < current.childCount; i++)
-                {
+                if (current.name == name) return current;
+                for (int i = 0, c = current.childCount; i < c; i++)
                     stack.Push(current.GetChild(i));
-                }
             }
             return null;
         }
-        Transform[] findBones(string[] names)
+
+        Transform[] FindBones(string[] names)
         {
-            List<Transform> foundBones = new List<Transform>();
+            List<Transform> found = new List<Transform>();
             foreach (var name in names)
             {
-                var bone = findBone(name);
+                var bone = FindBone(name);
                 if (bone != null)
-                    foundBones.Add(bone);
+                    found.Add(bone);
             }
-            if (foundBones.Count > 0)
-                return foundBones.ToArray();
-            else
-                return null;
-        }
-        private void UpdateTargetDetection()
-        {
-            if (playerTransform == null && GorillaTagger.Instance != null)
-                playerTransform = GorillaTagger.Instance.transform;
+            return found.Count > 0 ? found.ToArray() : null;
         }
 
         private void UpdateState()
@@ -170,30 +121,35 @@ namespace GPhys.Types.Objects.BossNPCs
                     if (Time.time > nextStateChangeTime)
                         ChangeState(State.Hunt);
                     break;
+
                 case State.Hunt:
                     if (currentHealth < maxHealth * rechargeHealthThreshold && Time.time > nextRechargeCheck)
                     {
                         nextRechargeCheck = Time.time + rechargeCooldown;
                         ChangeState(State.Recharge);
                     }
-                    else if (playerTransform != null && Vector3.Distance(transform.position, playerTransform.position) < attackRange)
+                    else if (playerTransform && Vector3.SqrMagnitude(transform.position - playerTransform.position) < attackRange * attackRange)
                     {
                         if (Time.time > nextAttackTime)
                             ChangeState(State.Attack);
                     }
                     break;
+
                 case State.Recharge:
                     if (currentHealth >= maxHealth * rechargeHealthThreshold)
                         ChangeState(State.Hunt);
                     break;
+
                 case State.Attack:
                     if (Time.time > nextAttackTime)
                         ChangeState(State.Hunt);
                     break;
+
                 case State.Teleport:
                     if (Time.time > lastTeleportTime + teleportCooldown)
                         ChangeState(State.Hunt);
                     break;
+
                 case State.Dying:
                     if (!isDying)
                     {
@@ -220,29 +176,32 @@ namespace GPhys.Types.Objects.BossNPCs
                     PlayAnim("nihilanth_idle");
                     nextStateChangeTime = Time.time + 1.5f;
                     break;
+
                 case State.Hunt:
                     PlayAnim("nihilanth_float");
                     break;
+
                 case State.Recharge:
                     PlayAnim("nihilanth_recharge");
                     PlaySound(rechargeSounds);
                     nextRechargeCheck = Time.time + rechargeCooldown;
                     break;
+
                 case State.Attack:
                     PlayAnim("nihilanth_attack");
                     PlaySound(attackSounds);
                     nextAttackTime = Time.time + zapCooldown;
                     break;
+
                 case State.Teleport:
                     PlayAnim("nihilanth_teleport");
                     PlaySound(ballSounds);
                     lastTeleportTime = Time.time;
                     break;
+
                 case State.Dying:
                     PlayAnim("nihilanth_death");
                     PlaySound(deathSounds);
-                    break;
-                case State.Dead:
                     break;
             }
         }
@@ -252,126 +211,101 @@ namespace GPhys.Types.Objects.BossNPCs
             switch (currentState)
             {
                 case State.Startup:
-                    FloatSequence();
+                    rb.velocity = Vector3.zero;
                     break;
+
                 case State.Hunt:
-                    HuntBehavior();
+                    if (playerTransform)
+                    {
+                        Vector3 toPlayer = playerTransform.position - transform.position;
+                        desiredDirection = toPlayer.normalized;
+                        desiredPosition = new Vector3(playerTransform.position.x, Mathf.Clamp(playerTransform.position.y + 60f, minZ, maxZ), playerTransform.position.z);
+                        MoveTowards(desiredPosition, floatForce);
+                        LookAt(playerTransform.position, 1.5f);
+                    }
                     break;
+
                 case State.Recharge:
-                    RechargeBehavior();
+                    Heal(maxHealth * 0.01f * Time.deltaTime);
+                    rb.velocity = Vector3.zero;
                     break;
+
                 case State.Attack:
-                    AttackBehavior();
+                    if (playerTransform && Time.time - lastZapTime > zapCooldown)
+                    {
+                        lastZapTime = Time.time;
+                        ShootZapAt(playerTransform.position);
+                    }
                     break;
+
                 case State.Teleport:
-                    TeleportBehavior();
+                    rb.velocity = Vector3.zero;
                     break;
+
                 case State.Dying:
-                    DyingBehavior();
+                    rb.velocity = Vector3.up * deathRiseSpeed;
+                    if (Time.time - deathStartTime > 5f)
+                    {
+                        ChangeState(State.Dead);
+                        Destroy(gameObject, 2f);
+                    }
                     break;
-            }
-        }
-
-        private void FloatSequence()
-        {
-            rb.velocity = Vector3.zero;
-        }
-
-        private void HuntBehavior()
-        {
-            if (playerTransform == null) return;
-            Vector3 toPlayer = playerTransform.position - transform.position;
-            desiredDirection = toPlayer.normalized;
-            desiredPosition = new Vector3(playerTransform.position.x, Mathf.Clamp(playerTransform.position.y + 60f, minZ, maxZ), playerTransform.position.z);
-            MoveTowards(desiredPosition, floatForce);
-            LookAt(playerTransform.position, 1.5f);
-        }
-
-        private void RechargeBehavior()
-        {
-            Heal(maxHealth * 0.01f * Time.deltaTime);
-            rb.velocity = Vector3.zero;
-        }
-
-        private void AttackBehavior()
-        {
-            if (playerTransform == null) return;
-            if (Time.time - lastZapTime > zapCooldown)
-            {
-                lastZapTime = Time.time;
-                ShootZapAt(playerTransform.position);
-            }
-        }
-
-        private void TeleportBehavior()
-        {
-            rb.velocity = Vector3.zero;
-        }
-
-        private void DyingBehavior()
-        {
-            rb.velocity = Vector3.up * deathRiseSpeed;
-            if (Time.time - deathStartTime > 5f)
-            {
-                ChangeState(State.Dead);
-                Destroy(gameObject, 2f);
             }
         }
 
         private void MoveTowards(Vector3 target, float force)
         {
-            Vector3 dir = (target - transform.position);
+            Vector3 dir = target - transform.position;
             float dist = dir.magnitude;
-            if (dist < 1f)
+            if (dist < minDist)
             {
                 rb.velocity = Vector3.zero;
                 return;
             }
-            dir.Normalize();
-            rb.velocity = dir * Mathf.Min(force, dist * 0.5f);
+            rb.velocity = dir.normalized * Mathf.Min(force, dist * 0.5f);
         }
 
         private void PlayAnim(string animName)
         {
-            if (animator != null && !string.IsNullOrEmpty(animName))
-            {
+            if (animator && !string.IsNullOrEmpty(animName))
                 animator.CrossFade(animName, 0.2f);
-            }
         }
 
         private void PlaySound(AudioClip[] clips)
         {
-            if (clips == null || clips.Length == 0 || audioSource == null) return;
-            AudioClip clip = clips[UnityEngine.Random.Range(0, clips.Length)];
-            if (clip != null) audioSource.PlayOneShot(clip);
+            if (clips == null || clips.Length == 0 || !audioSource) return;
+            var clip = clips[Random.Range(0, clips.Length)];
+            if (clip) audioSource.PlayOneShot(clip);
         }
 
         private void ShootZapAt(Vector3 target)
         {
-            if (energyBallPrefab == null || handAttachments == null || handAttachments.Length == 0 || bodyCollider == null)
+            if (energyBallPrefab == null || handAttachments == null || bodyCollider == null)
                 return;
-            foreach (var hand in handAttachments)
+
+            for (int i = 0; i < handAttachments.Length; i++)
             {
-                if (hand == null) continue;
+                var hand = handAttachments[i];
+                if (!hand) continue;
+
                 GameObject zap = Instantiate(energyBallPrefab, hand.position, Quaternion.identity);
-                var zapCollider = zap.GetComponent<Collider>();
-                if (zapCollider != null && bodyCollider != null)
-                    Physics.IgnoreCollision(zapCollider, bodyCollider);
-                var rbZap = zap.GetComponent<Rigidbody>();
+                var zapCol = zap.GetComponent<Collider>();
+                if (zapCol)
+                    Physics.IgnoreCollision(zapCol, bodyCollider);
+
+                var zapRb = zap.GetComponent<Rigidbody>();
                 var energyBall = zap.AddComponent<EnergyBall>();
-                if (energyBall != null)
+                if (energyBall)
                 {
                     energyBall.damage = zapDamage;
                     energyBall.transform.LookAt(target);
                 }
+
                 PlaySound(zapSounds);
             }
         }
 
-        public override string GetCurrentState()
-        {
-            return currentState.ToString();
-        }
+        public override string GetCurrentState() => currentState.ToString();
 
         protected override void OnDie()
         {
@@ -379,8 +313,8 @@ namespace GPhys.Types.Objects.BossNPCs
             isDead = true;
             PlayAnim("nihilanth_death");
             PlaySound(deathSounds);
-            if (rb != null) rb.isKinematic = true;
-            if (bodyCollider != null) bodyCollider.enabled = false;
+            rb.isKinematic = true;
+            bodyCollider.enabled = false;
             Destroy(gameObject, 8f);
         }
 
@@ -389,27 +323,20 @@ namespace GPhys.Types.Objects.BossNPCs
             if (Time.time - lastPainSoundTime > 2f)
             {
                 lastPainSoundTime = Time.time;
-                if (currentHealth > maxHealth * 0.5f)
-                    PlaySound(laughSounds);
-                else
-                    PlaySound(painSounds);
+                PlaySound(currentHealth > maxHealth * 0.5f ? laughSounds : painSounds);
             }
+
             irritation += damage * 0.001f;
+
             if (currentHealth <= maxHealth * 0.2f && currentState != State.Dying)
-            {
                 ChangeState(State.Dying);
-            }
         }
 
         public class EnergyBall : MonoBehaviour
         {
-            public float speed = 60f;
-            public float lifeTime = 12f;
-            public float damage = 50f;
-
+            public float speed = 60f, lifeTime = 12f, damage = 50f;
             public GameObject impactVFX;
-            public AudioClip humSound;
-            public AudioClip impactSound;
+            public AudioClip humSound, impactSound;
 
             private AudioSource audioSource;
             private Rigidbody rb;
@@ -417,8 +344,7 @@ namespace GPhys.Types.Objects.BossNPCs
             void Start()
             {
                 rb = GetComponent<Rigidbody>();
-
-                if (humSound != null)
+                if (humSound)
                 {
                     audioSource = gameObject.AddComponent<AudioSource>();
                     audioSource.clip = humSound;
@@ -432,25 +358,19 @@ namespace GPhys.Types.Objects.BossNPCs
 
             void Update()
             {
-                if (rb != null)
-                {
+                if (rb)
                     rb.velocity = transform.forward * speed;
-                }
             }
 
             void OnCollisionEnter(Collision collision)
             {
                 if (impactVFX)
                     Instantiate(impactVFX, transform.position, Quaternion.identity);
-
                 if (impactSound)
                     AudioSource.PlayClipAtPoint(impactSound, transform.position);
 
-                var health = collision.collider.transform.root == GTPlayer.Instance.transform.root;
-                if (health)
-                {
+                if (collision.collider.transform.root == GTPlayer.Instance.transform.root)
                     GTHealth.Instance.Damage(damage);
-                }
 
                 Destroy(gameObject);
             }

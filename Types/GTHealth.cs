@@ -43,6 +43,18 @@ namespace GPhys.Types
             return Mathf.Lerp(min, max, Mathf.Clamp01(normalized));
         }
 
+        public void SetHealth(float amount)
+        {
+            if (amount < 0f || amount > maxHealth)
+            {
+                Debug.LogError("GTHealth: Attempted to set health to an invalid value: " + amount);
+                return;
+            }
+            currentHealth = amount;
+            VRGUI.Instance.UpdateHealth(currentHealth);
+            Debug.Log($"GTHealth: Health set to {currentHealth}");
+        }
+
         public void Damage(float amount)
         {
             Debug.Log($"GTHealth: Current health before damage: {currentHealth}");
@@ -73,6 +85,8 @@ namespace GPhys.Types
             {
                 DeathMGR.KillPlayer();
             }
+
+            VRGUI.Instance.UpdateHealth(currentHealth);
         }
 
         public void Heal(float amount)
@@ -82,6 +96,7 @@ namespace GPhys.Types
             {
                 currentHealth = maxHealth;
             }
+            VRGUI.Instance.UpdateHealth(currentHealth);
         }
         private AudioClip GetDamageSound(float amount)
         {

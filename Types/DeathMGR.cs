@@ -5,12 +5,15 @@ using System;
 using System.Collections;
 using UnityEngine;
 using UnityEngine.SceneManagement;
+using UnityEngine.XR;
 
 namespace GPhys.Types
 {
     public static class DeathMGR
     {
         public static LayerMask ogLayer;
+        private static GameObject deathCameraObj;
+        private static Rigidbody deathCameraRb;
 
         public static void KillPlayer()
         {
@@ -24,8 +27,15 @@ namespace GPhys.Types
                     Debug.LogError("DeathMGR: GTPlayer or GorillaTagger instance is null.");
                     return;
                 }
+                if(GorillaTagger.Instance.mainCamera.GetComponent<Camera>() == null)
+                {
+                    Debug.LogError("DeathMGR: Main camera component is null.");
+                    return;
+                }
 
-                TeleportPatch.TeleportGTPlayer(new Vector3(0, 300, 0), true);
+                CreateDeathCamera(player, GorillaTagger.Instance.rigidbody.velocity * 2, GorillaTagger.Instance.mainCamera.GetComponent<Camera>());
+
+                TeleportPatch.TeleportGTPlayer(new Vector3(0, 300, 0), false);
 
                 GTHealth.Instance.soundPlayer.PlayOneShot(GTHealth.Instance.deathSound);
 
@@ -37,6 +47,56 @@ namespace GPhys.Types
             catch (Exception e)
             {
                 Debug.LogError($"DeathMGR: An error occurred while killing the player: {e.Message}");
+            }
+        }
+
+        private static void CreateDeathCamera(GTPlayer player, Vector3 vel, Camera camOg)
+        {
+            try
+            {
+                if (deathCameraObj != null)
+                {
+                    GameObject.Destroy(deathCameraObj);
+                }
+
+                deathCameraObj = new GameObject("DeathCameraPhysics");
+                deathCameraObj.transform.position = camOg.transform.position;
+                deathCameraObj.transform.rotation = camOg.transform.rotation;
+
+                // Rigidbody setup
+                deathCameraRb = deathCameraObj.AddComponent<Rigidbody>();
+                deathCameraRb.mass = 1f;
+                deathCameraRb.useGravity = true;
+                deathCameraRb.collisionDetectionMode = CollisionDetectionMode.Continuous;
+                deathCameraRb.AddForce(vel * 2, ForceMode.Impulse);
+
+                // BoxCollider as before
+                var boxCollider = deathCameraObj.AddComponent<BoxCollider>();
+                boxCollider.includeLayers = -1;
+                boxCollider.size = new Vector3(0.5f, 0.5f, 0.5f);
+
+                deathCameraObj.AddComponent<UprightAligner>();
+
+                // Create child camera object
+                GameObject vrCameraObj = new GameObject("DeathCameraVR");
+                vrCameraObj.transform.SetParent(deathCameraObj.transform);
+                vrCameraObj.transform.localPosition = Vector3.zero;
+                vrCameraObj.transform.localRotation = Quaternion.identity;
+
+                var cam = vrCameraObj.AddComponent<Camera>();
+                cam.stereoTargetEye = StereoTargetEyeMask.Both;
+                cam.clearFlags = CameraClearFlags.Skybox;
+                cam.depth = 100;
+                cam.fieldOfView = camOg.fieldOfView;
+                cam.nearClipPlane = camOg.nearClipPlane;
+                cam.farClipPlane = camOg.farClipPlane;
+
+                // Add VR look script to child camera ONLY
+                vrCameraObj.AddComponent<DeathCamVRLook>().oldCamera = camOg;
+            }
+            catch (Exception e)
+            {
+                Debug.LogError($"DeathMGR: An error occurred while creating the death camera: {e.Message}");
             }
         }
 
@@ -55,11 +115,18 @@ namespace GPhys.Types
 
             while (!InputHelpers.anyButtonPressed())
             {
-                player.DoLaunch(Vector3.zero);    
-                yield return null;     
+                player.DoLaunch(Vector3.zero);
+                yield return null;
             }
 
             Camera.main.cullingMask = ogLayer;
+
+            if (deathCameraObj != null)
+            {
+                GameObject.Destroy(deathCameraObj);
+                deathCameraObj = null;
+                deathCameraRb = null;
+            }
 
             if (!Campaign.CampaignManager.Instance.isInCampaignMode)
             {
@@ -82,6 +149,49 @@ namespace GPhys.Types
             }
 
             GTHealth.Instance.currentHealth = GTHealth.Instance.maxHealth;
+            VRGUI.Instance.UpdateHealth(GTHealth.Instance.currentHealth);
+        }
+    }
+
+    public class DeathCamVRLook : MonoBehaviour
+    {
+        public Camera oldCamera;
+
+        void LateUpdate()
+        {
+            transform.localRotation = oldCamera.transform.rotation;
+        }
+    }
+
+    public class UprightAligner : MonoBehaviour
+    {
+        public float torqueStrength = 500f;
+        public float damping = 20f;
+
+        private Rigidbody rb;
+
+        void Start()
+        {
+            rb = GetComponent<Rigidbody>();
+            rb.maxAngularVelocity = 100f;
+        }
+
+        void FixedUpdate()
+        {
+            Vector3 currentUp = transform.up;
+            Vector3 targetUp = -Vector3.forward;
+
+            Vector3 axis = Vector3.Cross(currentUp, targetUp);
+            float angle = Vector3.Angle(currentUp, targetUp);
+
+            if (angle > 0.01f)
+            {
+                axis.Normalize();
+                Vector3 torque = axis * angle * Mathf.Deg2Rad * torqueStrength;
+
+                rb.angularVelocity *= (1f - Time.fixedDeltaTime * damping);
+                rb.AddTorque(torque, ForceMode.Acceleration);
+            }
         }
     }
 }

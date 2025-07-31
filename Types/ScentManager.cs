@@ -82,7 +82,8 @@ namespace GPhys.Types
             if (parent != null)
                 obj.transform.SetParent(parent);
 
-            obj.transform.position = position;
+            if(obj.transform.parent == null)
+                obj.transform.position = position;
 
             scentObject.Init(scent, strength, duration, destroyOnExpire);
             cachedScents.Add(scentObject);

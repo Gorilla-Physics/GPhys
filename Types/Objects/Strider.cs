@@ -73,6 +73,7 @@ namespace GPhys.Types.Objects
 
         protected override void Start()
         {
+            isCombine = true;
             maxHealth = 1500f;
             base.Start();
 
