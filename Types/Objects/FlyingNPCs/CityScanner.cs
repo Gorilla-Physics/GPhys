@@ -3,6 +3,7 @@ using GPhys.Types.Abstracts;
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Threading.Tasks;
 using UnityEngine;
 
 namespace GPhys.Types.Objects.FlyingNPCs
@@ -53,6 +54,15 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
         private readonly Dictionary<Transform, float> ignoredTargets = new Dictionary<Transform, float>(32);
         private bool obstacleFront, obstacleLeft, obstacleRight, obstacleUp, obstacleDown;
+        private bool obstacleBack, obstacleUpLeft, obstacleUpRight, obstacleDownLeft, obstacleDownRight;
+        private bool obstacleForwardLeft, obstacleForwardRight, obstacleBackLeft, obstacleBackRight;
+        private bool obstacleUpForward, obstacleUpBack, obstacleDownForward, obstacleDownBack;
+        private bool obstacleUpForwardLeft, obstacleUpForwardRight, obstacleUpBackLeft, obstacleUpBackRight;
+        private bool obstacleDownForwardLeft, obstacleDownForwardRight, obstacleDownBackLeft, obstacleDownBackRight;
+        private bool isEscapingAfterFlash = false;
+        private float escapeStartTime;
+        private float escapeDuration = 2.5f;
+        private Vector3 escapeDirection;
 
         private enum PatrolDirection
         {
@@ -76,7 +86,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
         private Vector3 swingStartDir;
         private Vector3 swingEndDir;
         private float swingStartTime;
-        private float swingDuration = 1.2f;     
+        private float swingDuration = 1.2f;
         private bool isSwingingTurn;
 
         protected override void Start()
@@ -89,6 +99,11 @@ namespace GPhys.Types.Objects.FlyingNPCs
             audioSource = GetComponent<AudioSource>();
             animator = GetComponentInChildren<Animator>();
             bodyCollider = GetComponent<Collider>();
+
+            if (rb != null)
+            {
+                rb.freezeRotation = true;
+            }
 
             lastStateChangeTime = Time.time;
             SetRandomPatrolTarget();
@@ -106,7 +121,10 @@ namespace GPhys.Types.Objects.FlyingNPCs
             base.Update();
             if (isDead) return;
 
-            ScanForObstacles();     
+            if (rb != null && !rb.freezeRotation)
+                rb.freezeRotation = true;
+
+            ScanForObstacles();
 
             UpdateGlobalTargetCache();
 
@@ -132,12 +150,39 @@ namespace GPhys.Types.Objects.FlyingNPCs
             Vector3 right = transform.right;
             Vector3 up = Vector3.up;
             Vector3 down = Vector3.down;
+            Vector3 back = -transform.forward;
 
             obstacleFront = Physics.Raycast(origin, forward, rayLength, groundLayer);
             obstacleLeft = Physics.Raycast(origin, left, rayLength * 0.75f, groundLayer);
             obstacleRight = Physics.Raycast(origin, right, rayLength * 0.75f, groundLayer);
             obstacleUp = Physics.Raycast(origin, up, rayLength * 0.75f, groundLayer);
             obstacleDown = Physics.Raycast(origin, down, rayLength * 0.75f, groundLayer);
+            obstacleBack = Physics.Raycast(origin, back, rayLength * 0.75f, groundLayer);
+
+            obstacleUpLeft = Physics.Raycast(origin, (up + left).normalized, rayLength * 0.6f, groundLayer);
+            obstacleUpRight = Physics.Raycast(origin, (up + right).normalized, rayLength * 0.6f, groundLayer);
+            obstacleDownLeft = Physics.Raycast(origin, (down + left).normalized, rayLength * 0.6f, groundLayer);
+            obstacleDownRight = Physics.Raycast(origin, (down + right).normalized, rayLength * 0.6f, groundLayer);
+
+            obstacleForwardLeft = Physics.Raycast(origin, (forward + left).normalized, rayLength * 0.8f, groundLayer);
+            obstacleForwardRight = Physics.Raycast(origin, (forward + right).normalized, rayLength * 0.8f, groundLayer);
+            obstacleBackLeft = Physics.Raycast(origin, (back + left).normalized, rayLength * 0.8f, groundLayer);
+            obstacleBackRight = Physics.Raycast(origin, (back + right).normalized, rayLength * 0.8f, groundLayer);
+
+            obstacleUpForward = Physics.Raycast(origin, (up + forward).normalized, rayLength * 0.7f, groundLayer);
+            obstacleUpBack = Physics.Raycast(origin, (up + back).normalized, rayLength * 0.7f, groundLayer);
+            obstacleDownForward = Physics.Raycast(origin, (down + forward).normalized, rayLength * 0.7f, groundLayer);
+            obstacleDownBack = Physics.Raycast(origin, (down + back).normalized, rayLength * 0.7f, groundLayer);
+
+            obstacleUpForwardLeft = Physics.Raycast(origin, (up + forward + left).normalized, rayLength * 0.5f, groundLayer);
+            obstacleUpForwardRight = Physics.Raycast(origin, (up + forward + right).normalized, rayLength * 0.5f, groundLayer);
+            obstacleUpBackLeft = Physics.Raycast(origin, (up + back + left).normalized, rayLength * 0.5f, groundLayer);
+            obstacleUpBackRight = Physics.Raycast(origin, (up + back + right).normalized, rayLength * 0.5f, groundLayer);
+
+            obstacleDownForwardLeft = Physics.Raycast(origin, (down + forward + left).normalized, rayLength * 0.5f, groundLayer);
+            obstacleDownForwardRight = Physics.Raycast(origin, (down + forward + right).normalized, rayLength * 0.5f, groundLayer);
+            obstacleDownBackLeft = Physics.Raycast(origin, (down + back + left).normalized, rayLength * 0.5f, groundLayer);
+            obstacleDownBackRight = Physics.Raycast(origin, (down + back + right).normalized, rayLength * 0.5f, groundLayer);
         }
 
         private static void UpdateGlobalTargetCache()
@@ -250,6 +295,12 @@ namespace GPhys.Types.Objects.FlyingNPCs
             previousState = currentState;
             currentState = newState;
             lastStateChangeTime = Time.time;
+
+            if (isDoingFlashAttack)
+            {
+                return;       
+            }
+
             HandleStateChange();
         }
 
@@ -276,7 +327,10 @@ namespace GPhys.Types.Objects.FlyingNPCs
                     break;
                 case State.Patrol:
                     SetAnimation("Patrol");
-                    Patrol();
+                    if (isEscapingAfterFlash)
+                        EscapeFromTarget();
+                    else
+                        Patrol();
                     break;
                 case State.Alert:
                     SetAnimation("Alert");
@@ -294,6 +348,63 @@ namespace GPhys.Types.Objects.FlyingNPCs
                     SetAnimation("Dead");
                     break;
             }
+        }
+
+        private void EscapeFromTarget()
+        {
+            if (player == null)
+            {
+                isEscapingAfterFlash = false;
+                return;
+            }
+
+            if (Time.time - escapeStartTime < escapeDuration)
+            {
+                Vector3 awayDir = (transform.position - player.position).normalized;
+                Vector3 bestDir = FindBestEscapeDirection(awayDir);
+
+                SmoothMoveTowards(bestDir, patrolSpeed * 1.2f);
+                ManualLookAt(transform.position + bestDir * 2f, turnSpeed);
+
+                if (IsDirectionBlocked(bestDir))
+                {
+                    bestDir = FindBestEscapeDirection(Vector3.up);
+                    SmoothMoveTowards(bestDir, patrolSpeed);
+                }
+            }
+            else
+            {
+                isEscapingAfterFlash = false;
+                SetRandomPatrolTarget();
+                lastStateChangeTime = Time.time;
+            }
+        }
+
+        private Vector3 FindBestEscapeDirection(Vector3 desiredDir)
+        {
+            Vector3[] testDirs = new Vector3[]
+            {
+        desiredDir,
+        Vector3.up,
+        Vector3.down,
+        transform.right,
+        -transform.right,
+        transform.forward,
+        -transform.forward
+            };
+
+            foreach (var dir in testDirs)
+            {
+                if (!IsDirectionBlocked(dir))
+                    return dir.normalized;
+            }
+            return Vector3.up;
+        }
+
+        private bool IsDirectionBlocked(Vector3 dir)
+        {
+            float rayLen = 2.5f;
+            return Physics.Raycast(transform.position, dir.normalized, rayLen, groundLayer);
         }
 
         private void SetRandomPatrolTarget()
@@ -328,18 +439,11 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
             moveDir = patrolDirectionVector;
 
-            bool blocked = false;
-            if (obstacleFront && Vector3.Dot(moveDir, transform.forward) > 0.5f) blocked = true;
-            if (obstacleLeft && Vector3.Dot(moveDir, -transform.right) > 0.5f) blocked = true;
-            if (obstacleRight && Vector3.Dot(moveDir, transform.right) > 0.5f) blocked = true;
-            if (obstacleUp && Vector3.Dot(moveDir, Vector3.up) > 0.5f) blocked = true;
-            if (obstacleDown && Vector3.Dot(moveDir, Vector3.down) > 0.5f) blocked = true;
-
-            if (blocked)
+            if (IsDirectionBlocked(moveDir))
             {
+                moveDir = FindBestEscapeDirection(moveDir);
                 SetRandomPatrolTarget();
                 lastStateChangeTime = Time.time;
-                return;
             }
 
             SmoothMoveTowards(moveDir, patrolSpeed);
@@ -350,7 +454,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
                 lastStateChangeTime = Time.time;
             }
 
-            LookAt(transform.position + moveDir * 2f, turnSpeed * 0.5f);
+            ManualLookAt(transform.position + moveDir * 2f, turnSpeed * 0.5f);
         }
 
         private void HoverInPlace()
@@ -380,12 +484,30 @@ namespace GPhys.Types.Objects.FlyingNPCs
         {
             if (obstacleFront)
             {
-                if (!obstacleLeft)
-                    direction += -transform.right * 0.5f;
-                else if (!obstacleRight)
-                    direction += transform.right * 0.5f;
+                if (!obstacleLeft && !obstacleUpLeft)
+                {
+                    direction = -transform.right * 0.7f + -transform.forward * 0.5f;     
+                }
+                else if (!obstacleRight && !obstacleUpRight)
+                {
+                    direction = transform.right * 0.7f + -transform.forward * 0.5f;     
+                }
                 else
-                    direction = Vector3.up * 0.5f;    
+                {
+                    direction = -transform.forward * 1.0f;   
+                }
+            }
+            if (obstacleUp)
+            {
+                direction += Vector3.down * 0.5f;
+            }
+            if (obstacleDown)
+            {
+                direction += Vector3.up * 0.5f;
+            }
+            if (obstacleBack)
+            {
+                direction += transform.forward * 0.5f;
             }
 
             Vector3 desiredVelocity = direction.normalized * speed;
@@ -399,13 +521,36 @@ namespace GPhys.Types.Objects.FlyingNPCs
             float distance = Vector3.Distance(transform.position, player.position);
             Vector3 directionToPlayer = (player.position - transform.position).normalized;
             float angle = Vector3.Angle(transform.forward, directionToPlayer);
+            if (Physics.Raycast(transform.position, directionToPlayer, distance, groundLayer))
+                return false;
             return distance <= detectRange && angle < 120f;
         }
+
+        public bool isDoingFlashAttack = false;
 
         private IEnumerator PerformFlashAttack()
         {
             lastFlashTime = Time.time;
+            isDoingFlashAttack = true;
+            Camera cam = this.gameObject.GetComponentInChildren<Camera>();
             yield return new WaitForSeconds(2f);
+            cam.enabled = true;
+            bool isGP = player.transform.root == GorillaTagger.Instance.transform.root;
+            bool canSeeName = isGP && Vector3.Dot(transform.forward, -GorillaTagger.Instance.bodyCollider.transform.forward) > 0.5f;
+
+            string visibleName = canSeeName
+                ? TextVisibilityUtil.GetVisibleText(cam, GorillaTagger.Instance.offlineVRRig.playerText1)
+                : string.Empty;
+
+            Task photoTask = Plugin.TakePhotoAsync(
+                cam,
+                BepInEx.Paths.BepInExRootPath + "/Photos/CityScannerPhoto_" + DateTime.Now.ToString("yyyyMMdd_HHmmss") + ".png",
+                true,
+                visibleName
+            );
+
+            yield return new WaitUntil(() => photoTask.IsCompleted);
+            cam.enabled = false;
             StartCoroutine(FlashAllCameras(0.8f));
             flashEffect.Play();
             PlaySound(flashSounds);
@@ -421,6 +566,17 @@ namespace GPhys.Types.Objects.FlyingNPCs
                 {
                     var sci = player.GetComponent<Scientist>();
                 }
+            }
+
+            isDoingFlashAttack = false;
+
+            if (player != null)
+            {
+                isEscapingAfterFlash = true;
+                escapeStartTime = Time.time;
+                escapeDirection = (transform.position - player.position).normalized;
+                currentState = State.Patrol;
+                lastStateChangeTime = Time.time;
             }
 
             yield return new WaitForSeconds(0.8f);
@@ -441,6 +597,8 @@ namespace GPhys.Types.Objects.FlyingNPCs
                 overlay.transform.localPosition = new Vector3(0, 0, 0.5f);
                 overlay.transform.localRotation = Quaternion.identity;
                 overlay.transform.localScale = new Vector3(3f, 3f, 1f);
+
+                Destroy(overlay.GetComponent<Collider>());   
 
                 var mat = new Material(Shader.Find("GUI/Text Shader"));
                 mat.color = new Color(1f, 1f, 1f, 1f);
@@ -513,6 +671,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
             {
                 rb.isKinematic = true;
                 rb.velocity = Vector3.zero;
+                rb.freezeRotation = true;
             }
             Destroy(gameObject, 3f);
         }
@@ -527,7 +686,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
             if (player == null) return;
 
             bool isGP = player.transform.root == GorillaTagger.Instance.transform.root;
-            Vector3 baseOffset = !isGP ? player.forward : GorillaTagger.Instance.bodyCollider.transform.forward * 1.2f + Vector3.up * 0.2f;
+            Vector3 baseOffset = !isGP ? player.forward : GorillaTagger.Instance.bodyCollider.transform.forward * 1.2f;
             Vector3 targetPos = player.position + baseOffset;
             float lerpSpeed = isChasing ? 3.0f : 1.5f;
             float lookSpeed = isChasing ? turnSpeed * 0.8f : turnSpeed * 0.5f;
@@ -535,7 +694,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
             Vector3 newPos = Vector3.Lerp(transform.position, targetPos, Time.deltaTime * lerpSpeed);
             transform.position = newPos;
 
-            LookAt(player.position + Vector3.up * 1.5f, lookSpeed);
+            ManualLookAt(player.position, lookSpeed);
         }
         private Vector3 patrolDirectionVector = Vector3.forward;
 
@@ -559,6 +718,35 @@ namespace GPhys.Types.Objects.FlyingNPCs
                 case PatrolDirection.RightDown: return (transform.right + Vector3.down).normalized;
                 default: return Vector3.forward;
             }
+        }
+
+        public void OnCollisionEnter(Collision collision)
+        {
+            if (isDead)
+                return;
+
+            // if it is stuck, we can try to escape
+            if (collision == null) return;
+            if (collision.gameObject.layer == groundLayer)
+            {
+                if (currentState == State.Patrol || currentState == State.Chasing)
+                {
+                    Vector3 escapeDirection = (transform.position - collision.transform.position).normalized;
+                    SmoothMoveTowards(escapeDirection, patrolSpeed * 1.5f);
+                    ManualLookAt(transform.position + escapeDirection * 2f, turnSpeed);
+                    SetRandomPatrolTarget();
+                    lastStateChangeTime = Time.time;
+                }
+            }
+        }
+
+        private void ManualLookAt(Vector3 targetPosition, float turnSpeed = 5f)
+        {
+            Vector3 direction = (targetPosition - transform.position).normalized;
+            if (direction.sqrMagnitude < 0.001f) return;
+
+            Quaternion targetRotation = Quaternion.LookRotation(direction, Vector3.up);
+            transform.rotation = Quaternion.Slerp(transform.rotation, targetRotation, Time.deltaTime * turnSpeed);
         }
     }
 }

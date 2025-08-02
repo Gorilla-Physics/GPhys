@@ -11,7 +11,8 @@ namespace GPhys.Types.Objects
     {
         Normal,
         Fast,
-        Poison
+        Poison,
+        Baby
     }
 
     public class HeadcrabAI : GNPC
@@ -278,6 +279,17 @@ namespace GPhys.Types.Objects
                     maxHealth = 50;
                     currentHealth = maxHealth;
                     break;
+                case HeadcrabType.Baby:
+                    walkSpeed = 0.5f;
+                    runSpeed = 1f;
+                    jumpForce = 4f;
+                    jumpHeight = 1f;
+                    attackDamage = 5f; // Baby headcrab deals less damage
+                    maxHealth = 20;
+                    currentHealth = maxHealth;
+                    attackCooldown = 2f; // Faster attack rate
+                    break;
+
                 case HeadcrabType.Poison:
                     walkSpeed = 0.7f;
                     runSpeed = 1.2f;

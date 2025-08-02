@@ -72,6 +72,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
             remoteControlCamera = GetComponentInChildren<Camera>(true);
             remoteControlCamera.enabled = isRemoteControlled;
             individualTargetCheckTime = Time.time + UnityEngine.Random.Range(0f, individualTargetCheckInterval);
+            rb.freezeRotation = true; // Prevent physics rotation interference
         }
 
         protected override void Update()

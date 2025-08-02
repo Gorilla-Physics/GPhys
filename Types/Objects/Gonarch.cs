@@ -43,7 +43,7 @@ namespace GPhys.Types.Objects
 
         public float walkSpeed = 14f;
         public float runSpeed = 14f;
-        public float turnSpeed = 11f;
+        public float turnSpeed = 61f;
         public float attackRange = 7f;
         public float mortarRange = 30f;
         public float meleeDamage = 60f;
@@ -100,6 +100,8 @@ namespace GPhys.Types.Objects
         {
             maxHealth = 15000f;
             base.Start();
+
+            MusicPlayer.PlayMusic(2, true);
 
             rb = GetComponent<Rigidbody>();
             if (rb == null) rb = gameObject.AddComponent<Rigidbody>();
@@ -322,9 +324,10 @@ namespace GPhys.Types.Objects
         private void HandleHunt()
         {
             if (playerTransform == null) return;
+
             Vector3 dir = (playerTransform.position - transform.position);
-            dir.y = 0;
             float dist = dir.magnitude;
+
             if (dist < attackRange)
             {
                 ChangeState(State.Attack);
@@ -335,8 +338,12 @@ namespace GPhys.Types.Objects
                 ChangeState(State.MortarAttack);
                 return;
             }
+
             dir.Normalize();
-            rb.velocity = dir * runSpeed;
+
+            Vector3 horizontalVelocity = new Vector3(dir.x * runSpeed, rb.velocity.y, dir.z * runSpeed);
+            rb.velocity = horizontalVelocity;
+
             SmoothLookAt(playerTransform.position, turnSpeed);
             PlayAnim(runAnimString);
         }
@@ -432,7 +439,7 @@ namespace GPhys.Types.Objects
             if (crabSpawnPoints != null && crabSpawnPoints.Length > 0 && crabCount < maxChildren)
             {
                 Transform spawnPoint = crabSpawnPoints[UnityEngine.Random.Range(0, crabSpawnPoints.Length)];
-                Plugin.Instance.SpawnHeadcrab(spawnPoint.position, Quaternion.identity);
+                Plugin.Instance.SpawnHeadcrab(spawnPoint.position, Quaternion.identity, HeadcrabType.Baby);
                 crabCount++;
             }
             lastLayCrabTime = Time.time;
@@ -478,7 +485,13 @@ namespace GPhys.Types.Objects
             PlaySound(deathSounds);
             if (rb != null) rb.isKinematic = true;
             if (bodyCollider != null) bodyCollider.enabled = false;
+            MusicPlayer.StopMusic();
             Destroy(gameObject, 8f);
+        }
+
+        public void OnDestroy()
+        {
+            MusicPlayer.StopMusic();
         }
 
         protected override void OnTakeDamage(float damage)

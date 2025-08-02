@@ -315,5 +315,10 @@
 
 <ItemGroup>
   <Compile Remove="DevInfo\Templates\MyCustomPlugin.cs" />
+  <Compile Remove="DevInfo\TextVisibilityUtil.cs" />
+</ItemGroup>
+
+<ItemGroup>
+  <Content Include="Types\TextVisibilityUtil.cs" />
 </ItemGroup>
 </Project>

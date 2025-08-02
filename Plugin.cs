@@ -1,39 +1,34 @@
-﻿using System;
-using BepInEx;
-using UnityEngine;
-using System.Threading.Tasks;
-using System.Collections.Generic;
-using TMPro;
-using GorillaLocomotion.Swimming;
-using UnityEngine.SceneManagement;
+﻿using BepInEx;
+using BepInEx.Configuration;
 using GorillaLocomotion;
-using GPhys.Types.Objects;
-using GPhys.Types;
+using GorillaLocomotion.Swimming;
 using GorillaNetworking;
+using GPhys.Types;
+using GPhys.Types.Abstracts;
+using GPhys.Types.Campaign;
+using GPhys.Types.GameModes;
+using GPhys.Types.Objects;
+using GPhys.Types.Objects.BossNPCs;
+using GPhys.Types.Objects.FlyingNPCs;
+using GPhys.Types.Objects.SCPs;
 using GPhys.Types.Objects.Vehicles;
 using HarmonyLib;
-using GPhys.Types.Objects.SCPs;
-using GPhys.Types.Campaign;
-using Valve.VR;
-using UnityEngine.InputSystem;
-using GPhys.Types.Abstracts;
-using System.IO;
-using System.Reflection;
-using System.Collections;
-using UnityEngine.Networking;
 using Newtonsoft.Json;
-using GPhys.Types.Objects.FlyingNPCs;
 using Photon.Pun;
-using GPhys.Types.Patches;
-using System.Drawing;
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.IO;
+using System.Net.Http;
+using System.Threading.Tasks;
+using TMPro;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.Networking;
+using UnityEngine.SceneManagement;
+using Valve.VR;
 using Color = UnityEngine.Color;
-using GPhys.Types.Objects.Extensions;
-using System.Linq;
-using GPhys.Types.GameModes;
-using GPhys.Types.Objects.BossNPCs;
-using ExitGames.Client.Photon;
 using Hashtable = ExitGames.Client.Photon.Hashtable;
-using BepInEx.Configuration;
 
 namespace GPhys
 {
@@ -62,6 +57,7 @@ namespace GPhys
         public GameObject HeadcrabPrefab = null;
         public GameObject HeadcrabSlowPrefab = null; // for the slow headcrab, yuh
         public GameObject HeadcrabPoisionPrefab = null; // for the poison headcrab, spooky ass headcrab
+        public GameObject HeadcrabBabyPrefab = null;
         public AudioClip[] HeadcrabidleSounds;
         public AudioClip[] HeadcrabattackSounds;
         public AudioClip[] HeadcrabdeathSounds;
@@ -176,6 +172,7 @@ namespace GPhys
         public AudioClip[] BarnacledeathSounds;
 
         public Texture2D placeHolder;
+        public Texture2D Combinelogo;
 
         public GameObject ErrorPrefab;
         public Material ErrorMaterial;
@@ -231,11 +228,20 @@ namespace GPhys
         public AudioClip[] CityScannerflashSounds;
         public AudioClip[] CityScannerdeathSounds;
 
-        public GameObject ManHackPrefab {  get; private set; } = null;
+        public GameObject ManHackPrefab { get; private set; } = null;
         public AudioClip[] ManHackidleSounds;
         public AudioClip[] ManHackalertSounds;
         public AudioClip[] ManHackattackSounds;
         public AudioClip[] ManHackdeathSounds;
+
+        public GameObject AntlionPrefab { get; private set; } = null;
+        public AudioClip[] AntlionidleSounds;
+        public AudioClip[] AntlionattackSounds;
+        public AudioClip[] AntlionchargeSounds;
+        public AudioClip[] AntlionemergeSounds;
+        public AudioClip[] AntlionburrowSounds;
+        public AudioClip[] AntliondeathSounds;
+        public AudioClip[] AntlionfootstepSounds;
 
         #endregion
 
@@ -303,6 +309,8 @@ namespace GPhys
         #region Config Values
         public static ConfigEntry<bool> HavePropKey { get; private set; } // If disabled, it will not have the Photon Custom Prop for GPhys.
         public static ConfigEntry<HealthType> HealthDisplayType { get; private set; } // How the health is displayed on the HUD.
+        public static ConfigEntry<bool> CityScannerTakePhoto { get; private set; } // If enabled, when the city scanner takes a photo, it will actually save it to the player's CityScanner folder in the bepinex folder.
+        public static ConfigEntry<string> CityScannerWebhook { get; private set; } // If set, the city scanner will send a webhook to the specified URL when it takes a photo. (discord normally)
         public static Hashtable Hashtable { get; private set; } = new Hashtable
         {
             { "GPhysVersion", PluginInfo.Version },
@@ -377,6 +385,7 @@ namespace GPhys
             ErrorMaterial = AssetBundle.LoadAsset<Material>("Mat_null");
             #endregion
 
+            Combinelogo = AssetBundle.LoadAsset<Texture2D>("Combine_main_symbol");
 
             // oh dear
             #region Load Audio
@@ -705,6 +714,48 @@ namespace GPhys
             Stasis_Unfreeze = AssetBundle.LoadAsset<AudioClip>("statiscan_unfreeze");
             Stasis_Grab = AssetBundle.LoadAsset<AudioClip>("statiscan_grab");
 
+            AntlionidleSounds = new AudioClip[]
+            {
+                AssetBundle.LoadAsset<AudioClip>("antlion_idle1"),
+                AssetBundle.LoadAsset<AudioClip>("antlion_idle2"),
+                AssetBundle.LoadAsset<AudioClip>("antlion_idle3"),
+                AssetBundle.LoadAsset<AudioClip>("antlion_idle4"),
+                AssetBundle.LoadAsset<AudioClip>("antlion_idle5"),
+            };
+            AntlionattackSounds = new AudioClip[]
+            {
+                AssetBundle.LoadAsset<AudioClip>("antlion_attack_double1"),
+                AssetBundle.LoadAsset<AudioClip>("antlion_attack_double2"),
+                AssetBundle.LoadAsset<AudioClip>("antlion_attack_double3"),
+                AssetBundle.LoadAsset<AudioClip>("antlion_attack_single1"),
+                AssetBundle.LoadAsset<AudioClip>("antlion_attack_single2"),
+                AssetBundle.LoadAsset<AudioClip>("antlion_attack_single3"),
+            };
+            AntlionburrowSounds = new AudioClip[]
+            {
+                AssetBundle.LoadAsset<AudioClip>("antlion_digdown1"),
+            };
+            AntlionemergeSounds = new AudioClip[]
+            {
+                AssetBundle.LoadAsset<AudioClip>("antlion_digup1"),
+            };
+            AntlionchargeSounds = new AudioClip[]
+            {
+                AssetBundle.LoadAsset<AudioClip>("antlion_distract1"),
+            };
+            AntliondeathSounds = new AudioClip[]
+            {
+                AssetBundle.LoadAsset<AudioClip>("antlion_pain1"),
+                AssetBundle.LoadAsset<AudioClip>("antlion_pain2"),
+            };
+            AntlionfootstepSounds = new AudioClip[]
+            {
+                AssetBundle.LoadAsset<AudioClip>("antlion_foot1"),
+                AssetBundle.LoadAsset<AudioClip>("antlion_foot2"),
+                AssetBundle.LoadAsset<AudioClip>("antlion_foot3"),
+                AssetBundle.LoadAsset<AudioClip>("antlion_foot4"),
+            };
+
             BarnacleidleSounds = new AudioClip[]
             {
                 AssetBundle.LoadAsset<AudioClip>("barnacle_pull1"),
@@ -912,7 +963,7 @@ namespace GPhys
                 AssetBundle.LoadAsset<AudioClip>("stop3"),
                 AssetBundle.LoadAsset<AudioClip>("stop4"),
                 AssetBundle.LoadAsset<AudioClip>("stop5"),
-            };  
+            };
             #endregion
 
             Music2D = new GameObject("GPhys Music Player").AddComponent<AudioSource>();
@@ -934,6 +985,7 @@ namespace GPhys
             HeadcrabPrefab = AssetBundle.LoadAsset<GameObject>("Headcrab_P");
             HeadcrabSlowPrefab = AssetBundle.LoadAsset<GameObject>("SlowHeadcrab_P");
             HeadcrabPoisionPrefab = AssetBundle.LoadAsset<GameObject>("PoisonHeadcrab_P");
+            HeadcrabBabyPrefab = AssetBundle.LoadAsset<GameObject>("BabyHeadcrab_P"); // used by gonarch but is spawnable by toolgun
             HoundeyePrefab = AssetBundle.LoadAsset<GameObject>("Houndeye_P");
             BullsquidPrefab = AssetBundle.LoadAsset<GameObject>("Bullsquid_P");
             HawkTuahPrefab = AssetBundle.LoadAsset<GameObject>("HawkTuah_P"); // used by bullsquid for acid spit, not for toolgun or all prefabs
@@ -961,6 +1013,7 @@ namespace GPhys
             ScientistPrefab = AssetBundle.LoadAsset<GameObject>("Scientist_P");
             CityScannerPrefab = AssetBundle.LoadAsset<GameObject>("CityScanner_P");
             ManHackPrefab = AssetBundle.LoadAsset<GameObject>("ManHack_P");
+            AntlionPrefab = AssetBundle.LoadAsset<GameObject>("Antlion_P");
 
             allPrefabs.AddRange(PhysicPrefabs);
             allPrefabs.Add(PhysGunPrefab);
@@ -968,6 +1021,7 @@ namespace GPhys
             allPrefabs.Add(HeadcrabPrefab);
             allPrefabs.Add(HeadcrabSlowPrefab);
             allPrefabs.Add(HeadcrabPoisionPrefab);
+            allPrefabs.Add(HeadcrabBabyPrefab);
             allPrefabs.Add(HoundeyePrefab);
             allPrefabs.Add(BullsquidPrefab);
             allPrefabs.Add(AirboatPrefab);
@@ -988,6 +1042,7 @@ namespace GPhys
             allPrefabs.Add(ScientistPrefab);
             allPrefabs.Add(CityScannerPrefab);
             allPrefabs.Add(ManHackPrefab);
+            allPrefabs.Add(AntlionPrefab);
             Debug.Log($"Loaded {PhysicPrefabs.Count} physic prefabs and Phys Gun prefab successfully."); // this is a lie
 
             #region Setup Gibs
@@ -1073,7 +1128,8 @@ namespace GPhys
             // todo: something with HealthType idk
             // setup HealthType with bepinex config (HealthDisplayType)
             HealthDisplayType = Config.Bind("VR GUI", "HealthDisplayType", Plugin.HealthType.ShowHealthOnHarmAndRequest, "How the health will be displayed");
-
+            CityScannerTakePhoto = Config.Bind("Misc", "CityScannerTakePhoto", false, "If true, it will save the city scanner's photos.");
+            CityScannerWebhook = Config.Bind("Misc", "CityScannerWebhook", "", "If set, the city scanner will send a webhook (discord) to this URL when it takes a photo instead of the GPhys server. (set to x if you don't want to send to gphys serv)");
             #endregion
 
             #region Setup HPI
@@ -1978,6 +2034,8 @@ namespace GPhys
                     return ref HeadcrabSlowPrefab;
                 case HeadcrabType.Poison:
                     return ref HeadcrabPoisionPrefab;
+                case HeadcrabType.Baby:
+                    return ref HeadcrabBabyPrefab;
                 default:
                     throw new NotImplementedException();
             }
@@ -2001,9 +2059,14 @@ namespace GPhys
 
             HeadcrabAI ai = headcrab.AddComponent<HeadcrabAI>();
 
-            switch(type)
+            switch (type)
             {
                 case HeadcrabType.Normal:
+                    ai.HeadcrabattackSounds = HeadcrabSlowattackSounds != null ? (AudioClip[])HeadcrabSlowattackSounds.Clone() : new AudioClip[0];
+                    ai.HeadcrabdeathSounds = HeadcrabSlowdeathSounds != null ? (AudioClip[])HeadcrabSlowdeathSounds.Clone() : new AudioClip[0];
+                    ai.HeadcrabidleSounds = HeadcrabSlowidleSounds != null ? (AudioClip[])HeadcrabSlowidleSounds.Clone() : new AudioClip[0];
+                    break;
+                case HeadcrabType.Baby:
                     ai.HeadcrabattackSounds = HeadcrabSlowattackSounds != null ? (AudioClip[])HeadcrabSlowattackSounds.Clone() : new AudioClip[0];
                     ai.HeadcrabdeathSounds = HeadcrabSlowdeathSounds != null ? (AudioClip[])HeadcrabSlowdeathSounds.Clone() : new AudioClip[0];
                     ai.HeadcrabidleSounds = HeadcrabSlowidleSounds != null ? (AudioClip[])HeadcrabSlowidleSounds.Clone() : new AudioClip[0];
@@ -2066,7 +2129,7 @@ namespace GPhys
             ai.idleSounds = ScientistidleSounds;
             ai.painSounds = ScientistpainSounds;
             ai.deathSounds = ScientistdeathSounds;
-            ai.healSounds = ScientisthealSounds;    
+            ai.healSounds = ScientisthealSounds;
             ai.panicSounds = ScientistpanicSounds;
             ai.staySounds = ScientiststaySounds;
             ai.followSounds = ScientistfollowSounds;
@@ -2189,9 +2252,34 @@ namespace GPhys
             return ai;
         }
 
+        public GNPC SpawnAntlion(Vector3 position, Quaternion rotation)
+        {
+            if (AntlionPrefab == null)
+            {
+                Debug.LogError("Antlion prefab is null. Cannot spawn Antlion.");
+                return null;
+            }
+            GameObject antlion = Instantiate(AntlionPrefab, position, rotation);
+            if (antlion == null)
+            {
+                Debug.LogError("Failed to instantiate Antlion.");
+                return null;
+            }
+            Antlion ai = antlion.AddComponent<Antlion>();
+            ai.idleSounds = AntlionidleSounds != null ? (AudioClip[])AntlionidleSounds.Clone() : new AudioClip[0];
+            ai.attackSounds = AntlionattackSounds != null ? (AudioClip[])AntlionattackSounds.Clone() : new AudioClip[0];
+            ai.chargeSounds = AntlionchargeSounds != null ? (AudioClip[])AntlionchargeSounds.Clone() : new AudioClip[0];
+            ai.emergeSounds = AntlionemergeSounds != null ? (AudioClip[])AntlionemergeSounds.Clone() : new AudioClip[0];
+            ai.burrowSounds = AntlionburrowSounds != null ? (AudioClip[])AntlionburrowSounds.Clone() : new AudioClip[0];
+            ai.deathSounds = AntliondeathSounds != null ? (AudioClip[])AntliondeathSounds.Clone() : new AudioClip[0];
+            ai.footstepSounds = AntlionfootstepSounds != null ? (AudioClip[])AntlionfootstepSounds.Clone() : new AudioClip[0];
+            createdObjects.Add(antlion);
+            return ai;
+        }
+
         public GNPC SpawnCityScanner(Vector3 position, Quaternion rotation)
         {
-            if(CityScannerPrefab == null)
+            if (CityScannerPrefab == null)
             {
                 Debug.LogError("CityScanner prefab is null. Cannot spawn City Scanner.");
                 return null;
@@ -2214,7 +2302,7 @@ namespace GPhys
 
         public GNPC SpawnManHack(Vector3 position, Quaternion rotation)
         {
-            if(ManHackPrefab == null)
+            if (ManHackPrefab == null)
             {
                 Debug.LogError("ManHack prefab is null. Cannot spawn ManHack.");
                 return null;
@@ -2237,7 +2325,7 @@ namespace GPhys
 
         public GNPC SpawnNihilanth(Vector3 position, Quaternion rotation)
         {
-            if(NihilanthPrefab == null)
+            if (NihilanthPrefab == null)
             {
                 Debug.LogError("Nihilanth prefab is null. Cannot spawn Nihilanth.");
                 return null;
@@ -2796,7 +2884,14 @@ namespace GPhys
 
         private void DrawSpawnablesContent()
         {
-            Rect viewRect = new Rect(50, 110, Screen.width - 100, Screen.height - 200), contentRect = new Rect(0, 0, Screen.width - 120, 400);
+            // Calculate the height for the scroll view so it doesn't overlap the utility section
+            int utilSectionHeight = 100; // Height of the utility section at the bottom
+            int topMargin = 110;
+            int bottomMargin = 40; // Extra margin above the utility section
+            int scrollViewHeight = Screen.height - topMargin - utilSectionHeight - bottomMargin;
+
+            Rect viewRect = new Rect(50, topMargin, Screen.width - 100, scrollViewHeight);
+            Rect contentRect = new Rect(0, 0, Screen.width - 120, 400);
             spawnablesScrollPosition = GUI.BeginScrollView(viewRect, spawnablesScrollPosition, contentRect);
             DrawSpawnableButtons();
             GUI.EndScrollView();
@@ -2936,49 +3031,73 @@ namespace GPhys
         };
 
         public GameObject TPC;
-
         private void DrawSpawnableButtons()
         {
             if (TPC == null)
                 TPC = GameObject.Find("Shoulder Camera");
 
-            Vector3 basePos = !Keyboard.current.uKey.isPressed ? GorillaTagger.Instance.bodyCollider.transform.position + new Vector3(0, 0.4f, 0) : TPC.transform.position;
+            Vector3 basePos = !Keyboard.current.uKey.isPressed
+                ? GorillaTagger.Instance.bodyCollider.transform.position + new Vector3(0, 0.4f, 0)
+                : TPC.transform.position;
+
             const int buttonWidth = 100, margin = 10;
             int buttonsPerRow = Mathf.FloorToInt((Screen.width - 120) / (buttonWidth + margin));
-            int currentIndex = 0, sectionY = 0;
+            int sectionY = 0;
+            int currentIndex = 0;
 
             void DrawSectionHeader(string title)
             {
                 const int headerHeight = 30;
-                GUI.Label(new Rect(0, sectionY, Screen.width - 120, headerHeight), $"<b>{title}</b>", new GUIStyle(GUI.skin.label) { fontSize = 18, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleLeft, richText = true, normal = { textColor = Color.white } });
+                GUI.Label(new Rect(0, sectionY, Screen.width - 120, headerHeight), $"<b>{title}</b>", new GUIStyle(GUI.skin.label)
+                {
+                    fontSize = 18,
+                    fontStyle = FontStyle.Bold,
+                    alignment = TextAnchor.MiddleLeft,
+                    richText = true,
+                    normal = { textColor = Color.white }
+                });
                 sectionY += headerHeight;
                 currentIndex = 0;
+            }
+
+            void EndSection()
+            {
+                int rowsUsed = (currentIndex + buttonsPerRow - 1) / buttonsPerRow;
+                sectionY += rowsUsed * (buttonWidth + margin);
             }
 
             void Draw(string name, Action action)
             {
                 int column = currentIndex % buttonsPerRow;
+                int row = currentIndex / buttonsPerRow;
                 int x = column * (buttonWidth + margin);
-                int y = sectionY + (currentIndex / buttonsPerRow) * (buttonWidth + margin);
-                if (!iconDictionary.TryGetValue(name, out Texture2D icon) || icon == null) icon = MakeTexture(Color.gray);
-                if (GUI.Button(new Rect(x, y, buttonWidth, buttonWidth), new GUIContent(name, icon), itemButtonStyle)) { action(); OnNetworkEventHappened(); }
+                int y = sectionY + row * (buttonWidth + margin);
+
+                if (!iconDictionary.TryGetValue(name, out Texture2D icon) || icon == null)
+                    icon = MakeTexture(Color.gray);
+
+                if (GUI.Button(new Rect(x, y, buttonWidth, buttonWidth), new GUIContent(name, icon), itemButtonStyle))
+                {
+                    action();
+                    OnNetworkEventHappened();
+                }
+
                 currentIndex++;
             }
 
             DrawSectionHeader("Phys Objects");
             if (PhysicPrefabs != null && PhysicPrefabs.Count > 0)
             {
-                for (int i = 0, count = PhysicPrefabs.Count; i < count; i++)
+                foreach (var prefab in PhysicPrefabs)
                 {
-                    var prefab = PhysicPrefabs[i];
-                    string prefabName = prefab != null && spawnableNames.TryGetValue(prefab.name, out var n) ? n : (prefab != null ? prefab.name : "Unknown");
+                    string prefabName = prefab != null && spawnableNames.TryGetValue(prefab.name, out var n)
+                        ? n
+                        : (prefab != null ? prefab.name : "Unknown");
                     Draw(prefabName, () => SpawnPhysicObject(prefab, basePos, Quaternion.identity));
                 }
             }
+            EndSection();
 
-            sectionY += ((PhysicPrefabs?.Count ?? 0) + buttonsPerRow - 1) / buttonsPerRow * (buttonWidth + margin);
-
-            // Weapons Section
             DrawSectionHeader("Weapons");
             Draw("PhysGun", () => SpawnPhysGun(basePos, Quaternion.identity));
             Draw("ToolGun", () => SpawnToolGun(basePos, Quaternion.identity));
@@ -2987,14 +3106,13 @@ namespace GPhys
             Draw("RocketLauncher", () => SpawnRocketLauncher(basePos, Quaternion.identity));
             Draw("StasisCannon", () => SpawnStasisCannon(basePos, Quaternion.identity));
             Draw("Magnet", () => SpawnMagnet(basePos + new Vector3(0, 8.6f, 0), Quaternion.identity));
+            EndSection();
 
-            sectionY += (8 + buttonsPerRow - 1) / buttonsPerRow * (buttonWidth + margin);
-
-            // Entities Section
             DrawSectionHeader("Entities");
             Draw("Fast Headcrab", () => SpawnHeadcrab(basePos, Quaternion.identity));
             Draw("Headcrab", () => SpawnHeadcrab(basePos, Quaternion.identity, HeadcrabType.Normal));
             Draw("Poison Headcrab", () => SpawnHeadcrab(basePos, Quaternion.identity, HeadcrabType.Poison));
+            Draw("Baby Headcrab", () => SpawnHeadcrab(basePos, Quaternion.identity, HeadcrabType.Baby));
             Draw("Houndeye", () => SpawnHoundeye(basePos, Quaternion.identity));
             Draw("BullSquid", () => SpawnBullSquid(basePos, Quaternion.identity));
             Draw("PetRock", () => SpawnPetRock(basePos, Quaternion.identity));
@@ -3003,7 +3121,8 @@ namespace GPhys
                 Vector3 origin = basePos + new Vector3(0, 0, 2);
                 if (Physics.Raycast(origin, Vector3.up, out RaycastHit hit, 100f, LayerMask.GetMask("Gorilla Object", "Default", "NoMirror")))
                     SpawnBarnacle(hit.point, Quaternion.identity, BarnacleType.Default);
-                else Debug.LogWarning("No valid surface found above player to spawn Barnacle.");
+                else
+                    Debug.LogWarning("No valid surface found above player to spawn Barnacle.");
             });
             Draw("SCP173", () => SpawnSCP173(basePos + new Vector3(0, 0, 3), Quaternion.identity));
             Draw("SCP096", () => SpawnSCP096(basePos + new Vector3(0, 0, 3), Quaternion.identity));
@@ -3013,30 +3132,25 @@ namespace GPhys
             Draw("Nihilanth", () => SpawnNihilanth(basePos + new Vector3(0, 34, 0), Quaternion.identity));
             Draw("City Scanner", () => SpawnCityScanner(basePos + new Vector3(0, 2, 0), Quaternion.identity));
             Draw("ManHack", () => SpawnManHack(basePos + new Vector3(0, 2, 0), Quaternion.identity));
+            Draw("Antlion", () => SpawnAntlion(basePos + new Vector3(0, 2, 0), Quaternion.identity));
+            EndSection();
 
-            sectionY += (7 + buttonsPerRow - 1) / buttonsPerRow * (buttonWidth + margin);
-
-            // Vehicles Section
             DrawSectionHeader("Vehicles");
             Draw("Airboat", () => SpawnAirboat(basePos, Quaternion.identity));
             Draw("ScoutCar", () => SpawnScoutCar(basePos, Quaternion.identity));
             Draw("Jalopy", () => SpawnJalopy(basePos, Quaternion.identity));
+            EndSection();
 
-            sectionY += (2 + buttonsPerRow - 1) / buttonsPerRow * (buttonWidth + margin);
-
-            // Allies Section
             DrawSectionHeader("Allies");
             Draw("Scientist", () => SpawnScientist(basePos + new Vector3(0, 2, 0), Quaternion.identity));
+            EndSection();
 
-            sectionY += (1 + buttonsPerRow - 1) / buttonsPerRow * (buttonWidth + margin);
-
-            // Addons Section
             if (customSpawnables.Count > 0)
             {
                 DrawSectionHeader("Addons");
                 foreach (var customSpawnable in customSpawnables)
                     Draw(customSpawnable.Key, () => SpawnCustomObject(customSpawnable.Key, basePos, Quaternion.identity));
-                sectionY += (customSpawnables.Count + buttonsPerRow - 1) / buttonsPerRow * (buttonWidth + margin);
+                EndSection();
             }
         }
 
@@ -3253,9 +3367,192 @@ namespace GPhys
             }
         }
 
-        #endregion
+        public static async Task TakePhotoAsync(Camera camera, string outputPath = "", bool hasCombineEffects = false, string name = "")
+        {
+            if (camera == null)
+            {
+                Debug.LogError("Camera is null.");
+                return;
+            }
 
-        #region Helpers
+            if (string.IsNullOrWhiteSpace(outputPath))
+            {
+                Debug.LogError("Output path is invalid or empty.");
+                return;
+            }
+
+            int width = 400;
+            int height = 300;
+
+            RenderTexture rt = null;
+            try
+            {
+                rt = RenderTexture.GetTemporary(width, height, 24, RenderTextureFormat.ARGB32);
+                if (rt == null)
+                {
+                    Debug.LogError("failed to create text.");
+                    return;
+                }
+
+                camera.targetTexture = rt;
+                camera.Render();
+
+                var request = UnityEngine.Rendering.AsyncGPUReadback.Request(rt, 0, TextureFormat.RGBA32);
+                while (!request.done)
+                    await Task.Yield();
+
+                camera.targetTexture = null;
+                RenderTexture.ReleaseTemporary(rt);
+                rt = null;
+
+                if (request.hasError)
+                {
+                    Debug.LogError("GPU readback error.");
+                    return;
+                }
+
+                var data = request.GetData<byte>();
+                if (data.Length == 0)
+                {
+                    Debug.LogError("GPU readback returned empty data.");
+                    return;
+                }
+
+                Texture2D photo = new Texture2D(width, height, TextureFormat.RGBA32, false);
+                photo.LoadRawTextureData(data);
+                photo.Apply();
+
+                if (hasCombineEffects)
+                {
+                    Color[] pixels = photo.GetPixels();
+                    int stride = width;
+
+                    float centerX = width * 0.5f;
+                    float centerY = height * 0.5f;
+                    float maxDistance = Mathf.Sqrt(centerX * centerX + centerY * centerY);
+
+                    for (int y = 0; y < height; y++)
+                    {
+                        float dy = y - centerY;
+                        int row = y * stride;
+
+                        float lineDarken = (y % 2 == 0) ? 0.6f : 1f;
+
+                        for (int x = 0; x < width; x++)
+                        {
+                            float dx = x - centerX;
+                            float dist = Mathf.Sqrt(dx * dx + dy * dy) / maxDistance;
+                            float vignette = Mathf.Clamp01(1.0f - dist * dist * 1.7f);
+
+                            int idx = row + x;
+                            Color original = pixels[idx] * lineDarken;
+                            Color toned = Color.Lerp(original, new Color(0.6f, 0.65f, 0.75f), 0.15f);
+                            Color darkened = toned * vignette;
+
+                            darkened = Color.Lerp(Color.black, darkened, vignette);
+                            darkened.a = 1.0f;
+
+                            pixels[idx] = darkened;
+                        }
+                    }
+
+                    photo.SetPixels(pixels);
+                    photo.Apply();
+                }
+
+                byte[] bytes = photo.EncodeToPNG();
+
+                await Task.Run(() =>
+                {
+                    try
+                    {
+                        if (CityScannerTakePhoto.Value)
+                        {
+                            string dir = Path.GetDirectoryName(outputPath);
+                            if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir))
+                            {
+                                Directory.CreateDirectory(dir);
+                                Debug.Log($"Created directory: {dir}");
+                            }
+                        }
+
+                        File.WriteAllBytes(outputPath, bytes);
+
+                        string message = "_UNIDENTIFIED **CITIZEN**_";
+                        if (!string.IsNullOrWhiteSpace(name))
+                        {
+                            string safeName = name.Replace("\"", "").Replace("\\", "");
+                            message += $" \"{safeName}\"";
+                        }
+
+                        if (CityScannerWebhook.Value.Length != 0 && CityScannerWebhook.Value.ToLower() != "x")
+                        {
+                            using (var client = new HttpClient())
+                            using (var content = new MultipartFormDataContent())
+                            {
+                                var imageContent = new ByteArrayContent(bytes);
+                                imageContent.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("image/png");
+                                content.Add(imageContent, "file", "cityscan.png");
+
+                                var payloadJson = new StringContent(
+                                    "{\"content\": \"" + message + "\"}",
+                                    System.Text.Encoding.UTF8,
+                                    "application/json"
+                                );
+                                content.Add(payloadJson, "payload_json");
+
+                                var response = client.PostAsync(CityScannerWebhook.Value.Trim().Replace("\"", ""), content).GetAwaiter().GetResult();
+
+                                if (!response.IsSuccessStatusCode)
+                                    Debug.LogError($"Failed to send photo to webhook: {response.ReasonPhrase}");
+                                else
+                                    Debug.Log("Photo sent to City Scanner webhook successfully.");
+                            }
+                        }
+                        else if (CityScannerWebhook.Value.ToLower() != "x")
+                        {
+                            using (var client = new HttpClient())
+                            using (var content = new MultipartFormDataContent())
+                            {
+                                var imageContent = new ByteArrayContent(bytes);
+                                imageContent.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("image/png");
+                                content.Add(imageContent, "file", "cityscan.png");
+
+                                var json = "{\"username\":\"" + name.Replace("\"", "").Replace("\\", "") + "\"}";
+                                var payload = new StringContent(json, System.Text.Encoding.UTF8, "application/json");
+                                content.Add(payload, "payload");
+
+                                var response = client.PostAsync("https://quantumleapstudios.org/gphys_serv/cityscanner.php", content).GetAwaiter().GetResult();
+
+                                if (!response.IsSuccessStatusCode)
+                                    Debug.LogError($"Failed to send to PHP server: {response.ReasonPhrase}");
+                                else
+                                    Debug.Log("Photo sent to PHP server.");
+                            }
+                        }
+
+                        Debug.Log($"Photo saved to: {outputPath}");
+                    }
+                    catch (Exception e)
+                    {
+                        Debug.LogError($"Failed to save photo: {e}");
+                    }
+                });
+            }
+            catch (Exception ex)
+            {
+                Debug.LogError($"Unexpected error during TakePhotoAsync: {ex}");
+            }
+            finally
+            {
+                if (camera != null)
+                    camera.targetTexture = null;
+
+                if (rt != null)
+                    RenderTexture.ReleaseTemporary(rt);
+            }
+        }
+
         public static Vector2 GetJoystickAxis(bool left)
         {
             if (playerOnSteam)
@@ -3263,7 +3560,7 @@ namespace GPhys
                 return left ? SteamVR_Actions.gorillaTag_LeftJoystick2DAxis.GetAxis(left ? SteamVR_Input_Sources.LeftHand : SteamVR_Input_Sources.RightHand) : SteamVR_Actions.gorillaTag_RightJoystick2DAxis.GetAxis(left ? SteamVR_Input_Sources.LeftHand : SteamVR_Input_Sources.RightHand);
             }
             Vector2 Joystick = default;
-            if(left)
+            if (left)
                 ControllerInputPoller.instance.leftControllerDevice.TryGetFeatureValue(UnityEngine.XR.CommonUsages.primary2DAxis, out Joystick);
             else
                 ControllerInputPoller.instance.rightControllerDevice.TryGetFeatureValue(UnityEngine.XR.CommonUsages.primary2DAxis, out Joystick);
@@ -3313,7 +3610,7 @@ namespace GPhys
 
         public void UpdateProps()
         {
-            if(!HavePropKey.Value) return;
+            if (!HavePropKey.Value) return;
 
             Hashtable[2] = createdObjects.Count;
             Hashtable[3] = SpawnedGNPCs.Count;
@@ -3417,8 +3714,8 @@ namespace GPhys
     public class PluginInfo
     {
         internal const string
-            GUID = "Steve.GPhys",      
-            Name = "GPhys",      
-            Version = "0.1";      
+            GUID = "Steve.GPhys",
+            Name = "GPhys",
+            Version = "0.1";
     }
 }
