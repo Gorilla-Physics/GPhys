@@ -475,6 +475,15 @@ namespace GPhys.Types.Objects
                 case var _ when Plugin.Instance.ScientistPrefab == prefab:
                     Plugin.Instance.SpawnScientist(point, Quaternion.identity);
                     break;
+                case var _ when Plugin.Instance.CityScannerPrefab == prefab:
+                    Plugin.Instance.SpawnCityScanner(point + new Vector3(0, 2, 0), Quaternion.identity);
+                    break;
+                case var _ when Plugin.Instance.ManHackPrefab == prefab:
+                    Plugin.Instance.SpawnManHack(point + new Vector3(0, 2, 0), Quaternion.identity);
+                    break;
+                case var _ when Plugin.Instance.AntlionPrefab == prefab:
+                    Plugin.Instance.SpawnAntlion(point + new Vector3(0, 2, 0), Quaternion.identity);
+                    break;
                 default:
                     Debug.LogError($"Prefab {prefab.name} is not registered in the spawn system.");
                     return;
