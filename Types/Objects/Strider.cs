@@ -48,7 +48,7 @@ namespace GPhys.Types.Objects
         private const float NPC_CACHE_REFRESH = 2f;
         private float nextUpdateTime = 0f;
         private float nextTargetDetectionTime = 0f;
-        private enum StriderState { Patrol, Hunt, Attack, Damaged, Dead }
+        private enum StriderState { Patrol, Hunt, Attack, Damaged, Dead, Search }
         private StriderState currentState = StriderState.Patrol;
         private StriderState previousState;
         private Transform currentTarget;
@@ -70,6 +70,9 @@ namespace GPhys.Types.Objects
         private bool isShooting = false;
         public bool isMoving = false;
         public bool finishedWalkTransiton = false;
+        private float searchTimer = 0f;
+        private const float SEARCH_DURATION = 5f;    
+
 
         protected override void Start()
         {
@@ -83,6 +86,8 @@ namespace GPhys.Types.Objects
             {
                 DetectScale();
             }
+
+            MusicPlayer.PlayMusic(3, true);
 
             cannonMuzzleFlash = findBone("GunPoint").GetChild(0).gameObject.GetComponent<ParticleSystem>();
 
@@ -188,6 +193,7 @@ namespace GPhys.Types.Objects
             rb.freezeRotation = true;
 
             bodyCollider = GetComponent<CapsuleCollider>();
+            bodyCollider.radius = 0.02f;
             if (bodyCollider == null && cachedBodyTransform != null)
             {
                 bodyCollider = cachedBodyTransform.GetComponent<CapsuleCollider>();
@@ -232,7 +238,7 @@ namespace GPhys.Types.Objects
         void UpdateTargetDetection()
         {
             Transform bestTarget = null;
-            float closestDistance = float.MaxValue;
+            float highestThreat = 0f;
             Vector3 bodyPos = GetBodyPosition();
 
             if (playerTransform != null)
@@ -241,21 +247,8 @@ namespace GPhys.Types.Objects
                 if (distance <= ScaledDetectRange)
                 {
                     bestTarget = playerTransform;
-                    closestDistance = distance;
-
-                    LogInfo($"Player detected at distance {distance}/{ScaledDetectRange}");
+                    highestThreat = 100f;
                 }
-            }
-            else if (GorillaTagger.Instance != null)
-            {
-                playerTransform = GorillaTagger.Instance.transform;
-                LogInfo("Reconnected to player transform");
-            }
-
-            if (Time.time > npcCacheTime)
-            {
-                cachedNPCs = FindObjectsOfType<GNPC>();
-                npcCacheTime = Time.time + NPC_CACHE_REFRESH;
             }
 
             if (cachedNPCs != null)
@@ -263,22 +256,22 @@ namespace GPhys.Types.Objects
                 foreach (var npc in cachedNPCs)
                 {
                     if (npc == this || npc == null || npc.IsDead) continue;
-
                     float distance = Vector3.Distance(bodyPos, npc.transform.position);
-                    if (distance <= ScaledDetectRange && distance < closestDistance)
+                    float threat = 10f;   
+
+                    if (npc.IsDangerous) threat += 20f;
+                    if (npc.IsCombine) threat -= 300;     
+                    if (distance < ScaledDetectRange && threat > highestThreat)
                     {
                         bestTarget = npc.transform;
-                        closestDistance = distance;
-                        LogInfo($"NPC target detected: {npc.name} at distance {distance}");
+                        highestThreat = threat;
                     }
                 }
             }
 
             if (bestTarget != currentTarget)
             {
-                LogInfo($"Target changed from {(currentTarget != null ? currentTarget.name : "null")} to {(bestTarget != null ? bestTarget.name : "null")}");
                 currentTarget = bestTarget;
-
                 nextUpdateTime = 0;
             }
         }
@@ -306,8 +299,8 @@ namespace GPhys.Types.Objects
                 case StriderState.Hunt:
                     if (currentTarget == null)
                     {
-                        LogInfo("Hunt -> Patrol: Lost target");
-                        newState = StriderState.Patrol;
+                        LogInfo("Hunt -> Search: Lost target");
+                        newState = StriderState.Search;
                     }
                     else if (distanceToTarget <= ScaledAttackRange)
                     {
@@ -319,14 +312,17 @@ namespace GPhys.Types.Objects
                 case StriderState.Attack:
                     if (currentTarget == null)
                     {
-                        LogInfo("Attack -> Hunt: Lost target");
-                        newState = StriderState.Hunt;
+                        LogInfo("Attack -> Search: Lost target");
+                        newState = StriderState.Search;
                     }
                     else if (distanceToTarget > ScaledAttackRange * 1.2f)
                     {
                         LogInfo("Attack -> Hunt: Target out of range");
                         newState = StriderState.Hunt;
                     }
+                    break;
+
+                case StriderState.Search:
                     break;
 
                 case StriderState.Damaged:
@@ -362,10 +358,22 @@ namespace GPhys.Types.Objects
             Vector3 bodyPos = GetBodyPosition();
             Vector3 direction = (patrolTarget - bodyPos).normalized;
             direction.y = 0f;
+
+            if (Physics.Raycast(bodyPos, direction, out RaycastHit hit, 5f * scaleMultiplier, groundLayerMask))
+            {
+                if (hit.distance < 2f * scaleMultiplier && hit.point.y - bodyPos.y < 1.5f * scaleMultiplier)
+                {
+                    patrolTarget.y += 2f * scaleMultiplier;
+                }
+                else
+                {
+                    SetRandomPatrolDirection();
+                    return;
+                }
+            }
+
             targetVelocity = direction * (currentMoveSpeed * 0.5f);
-
-            this.rb.AddForce(direction * 3, ForceMode.Acceleration);
-
+            rb.AddForce(direction * 3, ForceMode.Acceleration);
             isMoving = true;
 
             if (direction != Vector3.zero)
@@ -488,8 +496,20 @@ namespace GPhys.Types.Objects
 
         void HandleDamaged()
         {
-            targetVelocity = Vector3.zero;
-            isMoving = false;
+            if (currentTarget != null)
+            {
+                Vector3 bodyPos = GetBodyPosition();
+                Vector3 retreatDir = (bodyPos - currentTarget.position).normalized;
+                retreatDir.y = 0f;
+                targetVelocity = retreatDir * (runSpeed * scaleMultiplier * 0.5f);
+                rb.AddForce(retreatDir * 5, ForceMode.Acceleration);
+                isMoving = true;
+            }
+            else
+            {
+                targetVelocity = Vector3.zero;
+                isMoving = false;
+            }
         }
 
         bool CanSeeTarget()
@@ -605,6 +625,11 @@ namespace GPhys.Types.Objects
                     damageRecoveryTime = Time.time + 2f;
                     currentMoveSpeed = 0f;
                     break;
+
+                case StriderState.Search:
+                    searchTimer = SEARCH_DURATION;
+                    currentMoveSpeed = walkSpeed * scaleMultiplier;
+                    break;
             }
         }
 
@@ -623,6 +648,9 @@ namespace GPhys.Types.Objects
                     break;
                 case StriderState.Damaged:
                     HandleDamaged();
+                    break;
+                case StriderState.Search:
+                    HandleSearch();
                     break;
             }
         }
@@ -770,6 +798,28 @@ namespace GPhys.Types.Objects
                 npc.TakeDamage(damage);
             }
         }
+        void HandleSearch()
+        {
+            Vector3 bodyPos = GetBodyPosition();
+            Vector3 direction = (lastKnownTargetPosition - bodyPos).normalized;
+            direction.y = 0f;
+            targetVelocity = direction * (walkSpeed * scaleMultiplier * 0.5f);
+            isMoving = true;
+
+            LookAtWithBody(lastKnownTargetPosition, turnSpeed);
+
+            if (Vector3.Distance(bodyPos, lastKnownTargetPosition) < (5f * scaleMultiplier))
+            {
+                targetVelocity = Vector3.zero;
+                isMoving = false;
+            }
+
+            searchTimer -= Time.deltaTime;
+            if (searchTimer <= 0f)
+            {
+                ChangeState(StriderState.Patrol);
+            }
+        }
 
         protected override void OnDie()
         {
@@ -777,17 +827,18 @@ namespace GPhys.Types.Objects
             ChangeState(StriderState.Dead);
             PlaySound(deathSounds);
 
+            MusicPlayer.StopMusic();
+
             if (rb != null)
             {
                 rb.isKinematic = false;
                 rb.useGravity = true;
             }
 
-            var colliders = GetComponentsInChildren<Collider>();
-            foreach (var col in colliders)
+            var transforms = GetComponentsInChildren<Transform>();
+            foreach (var t in transforms)
             {
-                if (col != bodyCollider)
-                    col.enabled = false;
+                t.gameObject.AddComponent<Rigidbody>();
             }
 
             foreach (var coroutine in activeCoroutines.Values)
@@ -843,6 +894,16 @@ namespace GPhys.Types.Objects
                 Debug.LogError($"[Strider {gameObject.name}] {message}");
         }
 
-
+        public void OnDestroy()
+        {
+            LogInfo("Strider destroyed");
+            MusicPlayer.StopMusic();
+            foreach (var coroutine in activeCoroutines.Values)
+            {
+                if (coroutine != null)
+                    StopCoroutine(coroutine);
+            }
+            activeCoroutines.Clear();
+        }
     }
 }

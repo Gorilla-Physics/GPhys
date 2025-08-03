@@ -128,6 +128,7 @@ namespace GPhys.Types.Objects
         private static readonly float npcCacheInterval = 5.0f;
         private float individualTargetCheckTime;
         private readonly float individualTargetCheckInterval = 0.5f;
+        public static bool isPlayingMusic = false;
 
         protected override void Start()
         {
@@ -143,6 +144,12 @@ namespace GPhys.Types.Objects
             flankingDistanceSqr = flankingDistance * flankingDistance;
             packCoordinationRangeSqr = packCoordinationRange * packCoordinationRange;
             forceAttackRangeSqr = forceAttackRange * forceAttackRange;
+
+            if(!isPlayingMusic && allAntlions.Count > 30)
+            {
+                isPlayingMusic = true;
+                MusicPlayer.PlayMusic(3, true);
+            }
 
             rb = GetComponent<Rigidbody>();
             if (rb == null) rb = gameObject.AddComponent<Rigidbody>();
@@ -167,6 +174,11 @@ namespace GPhys.Types.Objects
 
         protected override void OnDestroy()
         {
+            if (isPlayingMusic && allAntlions.Count <= 1)
+            {
+                isPlayingMusic = false;
+                MusicPlayer.StopMusic();
+            }
             allAntlions.Remove(this);
             base.OnDestroy();
         }
@@ -438,6 +450,8 @@ namespace GPhys.Types.Objects
             }
         }
 
+        private float attackStateStartTime = 0f;
+
         private void UpdateState()
         {
             if (playerTransform == null)
@@ -454,7 +468,11 @@ namespace GPhys.Types.Objects
             float distance = Mathf.Sqrt(distSqr);
             State newState = currentState;
 
-            if (distSqr <= forceAttackRangeSqr &&
+            if (currentState == State.Attack && Time.time - attackStateStartTime > 3f)
+            {
+                newState = State.Hunt;
+            }
+            else if (distSqr <= forceAttackRangeSqr &&
                 currentState != State.CombatBurrowed &&
                 currentState != State.Emerging &&
                 currentState != State.Burrowed &&
@@ -621,6 +639,13 @@ namespace GPhys.Types.Objects
             currentState = newState;
             stateChangeTime = Time.time;
 
+            if (newState == State.Attack)
+            {
+                attackStateStartTime = Time.time;
+            }
+
+            Debug.Log($"Antlion {name} changing state from {previousState} to {currentState}");
+
             HandleStateChange();
         }
 
@@ -681,6 +706,11 @@ namespace GPhys.Types.Objects
 
         private void HandleCurrentState()
         {
+            if(currentState != State.Attack && isAttacking)
+            {
+                isAttacking = false;
+                StopNamedCoroutine("AttackSequence");
+            }
             switch (currentState)
             {
                 case State.Burrowed:
@@ -706,14 +736,17 @@ namespace GPhys.Types.Objects
                         float distSqr = (transform.position - playerTransform.position).sqrMagnitude;
                         if (distSqr > attackRangeSqr)
                         {
-                            ChaseTarget();
-                            PlayMovementSounds();
+                            // go as fast as possible to the player
+                            if (rb != null)
+                            {
+                                Vector3 direction = (playerTransform.position - transform.position).normalized;
+                                MoveAlongSurface(direction, runSpeed);
+                                LookAt(playerTransform.position, turnSpeed);
+                            }
                         }
-                        else
-                        {
-                            if (!isAttacking)
-                                StartNamedCoroutine("AttackSequence", AttackSequence());
-                        }
+
+                        if (!isAttacking)
+                            StartNamedCoroutine("AttackSequence", AttackSequence());
                     }
                     break;
 
@@ -1220,6 +1253,12 @@ namespace GPhys.Types.Objects
 
             if (bodyCollider != null) bodyCollider.enabled = false;
             if (rb != null) rb.isKinematic = true;
+
+            if(isPlayingMusic && allAntlions.Count <= 1)
+            {
+                isPlayingMusic = false;
+                MusicPlayer.StopMusic();
+            }
 
             allAntlions.Remove(this);
             Destroy(gameObject, 5f);

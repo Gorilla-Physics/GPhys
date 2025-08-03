@@ -18,6 +18,7 @@ namespace GPhys.Types
         protected Quaternion[] StartRotationBone;
         protected Quaternion StartRotationTarget;
         protected Transform Root;
+        public float IKBlendStrength = 1f;         
 
         public void Init()
         {
@@ -137,11 +138,15 @@ namespace GPhys.Types
             {
                 if (Bones[i] == null)
                     continue;
-                if (i == Positions.Length - 1)
-                    SetRotationRootSpace(Bones[i], Quaternion.Inverse(targetRotation) * StartRotationTarget * Quaternion.Inverse(StartRotationBone[i]));
-                else
-                    SetRotationRootSpace(Bones[i], Quaternion.FromToRotation(StartDirectionSucc[i], Positions[i + 1] - Positions[i]) * Quaternion.Inverse(StartRotationBone[i]));
-                SetPositionRootSpace(Bones[i], Positions[i]);
+
+                Vector3 animatorPos = Bones[i].position;
+                Quaternion animatorRot = Bones[i].rotation;
+
+                Vector3 blendedPos = Vector3.Lerp(animatorPos, Positions[i], IKBlendStrength);
+                Quaternion blendedRot = Quaternion.Slerp(animatorRot, Bones[i].rotation, IKBlendStrength);
+
+                SetPositionRootSpace(Bones[i], blendedPos);
+                SetRotationRootSpace(Bones[i], blendedRot);
             }
         }
         private Vector3 GetPositionRootSpace(Transform current)

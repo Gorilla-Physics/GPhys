@@ -68,6 +68,7 @@ namespace GPhys
         public AudioClip[] HeadcrabPoisonattackSounds;
         public AudioClip[] HeadcrabPoisondeathSounds;
         public GameObject HoundeyePrefab;
+        public GameObject StarvedHoundeyePrefab;
         public AudioClip[] HoundeyeidleSounds;
         public AudioClip[] HoundeyeattackSounds;
         public AudioClip[] HoundeyedeathSounds;
@@ -550,7 +551,8 @@ namespace GPhys
             {
                 AssetBundle.LoadAsset<AudioClip>("hl1_song11"), // plays when getting the toolgun from the pipe
                 AssetBundle.LoadAsset<AudioClip>("CP Violation"), // plays when fighting the gunship
-                AssetBundle.LoadAsset<AudioClip>("Jungle Drums") // plays when fighting the gonarch
+                AssetBundle.LoadAsset<AudioClip>("Jungle Drums"), // plays when fighting the gonarch
+                AssetBundle.LoadAsset<AudioClip>("Vortal Combat") // plays when fighting the strider OR when there are more than 30 antlions alive
             };
 
             PistolshootSounds = new AudioClip[]
@@ -987,6 +989,7 @@ namespace GPhys
             HeadcrabPoisionPrefab = AssetBundle.LoadAsset<GameObject>("PoisonHeadcrab_P");
             HeadcrabBabyPrefab = AssetBundle.LoadAsset<GameObject>("BabyHeadcrab_P"); // used by gonarch but is spawnable by toolgun
             HoundeyePrefab = AssetBundle.LoadAsset<GameObject>("Houndeye_P");
+            StarvedHoundeyePrefab = AssetBundle.LoadAsset<GameObject>("StarvedHoundeye_P"); // skinny houndeye, someone should've fed him, he looks like he needs food badly
             BullsquidPrefab = AssetBundle.LoadAsset<GameObject>("Bullsquid_P");
             HawkTuahPrefab = AssetBundle.LoadAsset<GameObject>("HawkTuah_P"); // used by bullsquid for acid spit, not for toolgun or all prefabs
             AirboatPrefab = AssetBundle.LoadAsset<GameObject>("Airboat_P");
@@ -1023,6 +1026,7 @@ namespace GPhys
             allPrefabs.Add(HeadcrabPoisionPrefab);
             allPrefabs.Add(HeadcrabBabyPrefab);
             allPrefabs.Add(HoundeyePrefab);
+            allPrefabs.Add(StarvedHoundeyePrefab);
             allPrefabs.Add(BullsquidPrefab);
             allPrefabs.Add(AirboatPrefab);
             allPrefabs.Add(petRockPrefab);
@@ -1221,6 +1225,10 @@ namespace GPhys
 
             LoadingScreen.UpdateLoadingText("initializing, this may take a second...");
 
+            // holy shit I gotta piss so badly
+
+            LoadingScreen.StopLoadingScreen();
+
             LoadSampleAddons();
 
             HavePropKey = Config.Bind("GPhys", "HavePropKey", true, "If true, GPhys will use the Photon Custom Prop for GPhys. If false, it will not use it.");
@@ -1228,10 +1236,6 @@ namespace GPhys
             GPCallbacks.Instance.AddCallback(CallBackType.OnJoinedRoom, () => OnNetworkEventHappened());
             GPCallbacks.Instance.AddCallback(CallBackType.OnLeftRoom, () => OnNetworkEventHappened());
             GPCallbacks.Instance.AddCallback(CallBackType.OnPlayerEnteredRoom, () => OnNetworkEventHappened());
-
-            // holy shit I gotta piss so badly
-
-            LoadingScreen.StopLoadingScreen();
         }
 
         #endregion
@@ -2138,15 +2142,22 @@ namespace GPhys
             return ai;
         }
 
-        public GNPC SpawnHoundeye(Vector3 position, Quaternion rotation)
+        public GNPC SpawnHoundeye(Vector3 position, Quaternion rotation, HoundeyeType type = HoundeyeType.Normal)
         {
-            if (HoundeyePrefab == null)
+            GameObject prefab = type switch
+            {
+                HoundeyeType.Normal => HoundeyePrefab,
+                HoundeyeType.Starved => StarvedHoundeyePrefab,
+                _ => throw new NotImplementedException($"Houndeye type {type} not implemented")
+            };
+
+            if (prefab == null)
             {
                 Debug.LogError("Houndeye prefab is null. Cannot spawn Houndeye.");
                 return null;
             }
 
-            GameObject houndeye = Instantiate(HoundeyePrefab, position, rotation);
+            GameObject houndeye = Instantiate(prefab, position, rotation);
             if (houndeye == null)
             {
                 Debug.LogError("Failed to instantiate Houndeye.");
@@ -2558,7 +2569,7 @@ namespace GPhys
         private GUIStyle headerStyle, categoryStyle, itemButtonStyle, utilityButtonStyle, infoStyle, tabButtonStyle, addonButtonStyle;
         private enum MenuTab { Spawnables, Addons, GameModes }
         private MenuTab currentTab = MenuTab.Spawnables;
-        private Vector2 addonsScrollPosition, spawnablesScrollPosition;
+        private Vector2 addonsScrollPosition = Vector2.zero, spawnablesScrollPosition = Vector2.zero;
         private readonly List<AddonInfo> availableAddons = new List<AddonInfo>(16);
         public string jsonUrl = "https://quantumleapstudios.org/gphys_serv/adns/addons.json.php";
         private bool loadAddonsFailed = false;
@@ -2588,18 +2599,20 @@ namespace GPhys
         private void MapIconsToPrefabs()
         {
             string[] objectNames = {
-                "Template", "Barrel", "PhysGun", "Bomb", "ToolGun", "Headcrab", "Houndeye",
-                "BullSquid", "Airboat", "PetRock", "ScoutCar", "Pistol", "RocketLauncher",
-                "SCP173", "SCP096", "Magnet", "StasisCannon", "Barnacle"
-            };
+        "Template", "Barrel", "PhysGun", "Bomb", "ToolGun", "Headcrab", "Houndeye",
+        "BullSquid", "Airboat", "PetRock", "ScoutCar", "Pistol", "RocketLauncher",
+        "SCP173", "SCP096", "Magnet", "StasisCannon", "Barnacle"
+    };
             int len = Math.Min(objectNames.Length, objectIcons?.Length ?? 0);
-            for (int i = 0; i < objectNames.Length; i++)
-                iconDictionary[objectNames[i]] = i < len ? objectIcons[i] : null;
+            for (int i = 0; i < len; i++)
+                iconDictionary[objectNames[i]] = objectIcons[i];
         }
 
         private void InitializeStyles()
         {
-            LoadSampleAddons();
+            if (!alreadyLoaded && !loadAddonsFailed)
+                StartCoroutine(LoadAddons());
+
             headerStyle = new GUIStyle { fontSize = 22, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter, normal = { textColor = Color.white }, margin = new RectOffset(0, 0, 10, 15) };
             categoryStyle = new GUIStyle { fontSize = 18, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleLeft, normal = { textColor = Color.white }, margin = new RectOffset(5, 0, 5, 10) };
             itemButtonStyle = new GUIStyle(GUI.skin.button) { fontSize = 12, alignment = TextAnchor.LowerCenter, imagePosition = ImagePosition.ImageAbove, fixedWidth = 100, fixedHeight = 100, margin = new RectOffset(5, 5, 5, 5), padding = new RectOffset(5, 5, 5, 25) };
@@ -2617,70 +2630,72 @@ namespace GPhys
                 yield break;
 
             Debug.Log("[GPhys][LoadAddons] Starting addon loading process.");
-            var www = UnityWebRequest.Get(jsonUrl);
-            Debug.Log($"[GPhys][LoadAddons] Sending web request to: {jsonUrl}");
-            yield return www.SendWebRequest();
-            Debug.Log($"[GPhys][LoadAddons] Web request completed. Result: {www.result}");
-
-            if (www.result != UnityWebRequest.Result.Success)
+            using (UnityWebRequest www = UnityWebRequest.Get(jsonUrl))
             {
-                Debug.LogError($"[GPhys][LoadAddons] Failed to load addons: {www.error}");
-                loadAddonsFailed = true;
-                yield break;
-            }
-            string raw = www.downloadHandler.text;
-            Debug.Log($"[GPhys][LoadAddons] Received raw data: {raw?.Substring(0, Math.Min(200, raw.Length))}");
+                yield return www.SendWebRequest();
+                Debug.Log($"[GPhys][LoadAddons] Web request completed. Result: {www.result}");
 
-            if (string.IsNullOrWhiteSpace(raw) || raw.Trim() == "[]")
-            {
-                Debug.LogError("[GPhys][LoadAddons] Failed to load addons: Received no data in response");
-                loadAddonsFailed = true;
-                yield break;
-            }
-            try
-            {
-                AddonInfo[] addonsArray = JsonConvert.DeserializeObject<AddonInfo[]>(raw);
-
-                if (addonsArray == null || addonsArray.Length == 0)
+                if (www.result != UnityWebRequest.Result.Success)
                 {
-                    Debug.LogError("[GPhys][LoadAddons] Parsed addon array is null or empty.");
+                    Debug.LogError($"[GPhys][LoadAddons] Failed to load addons: {www.error}");
                     loadAddonsFailed = true;
                     yield break;
                 }
 
-                string pluginsPath = Path.Combine(Paths.PluginPath, "GPhysPlugins");
-                foreach (var addon in addonsArray)
+                string raw = www.downloadHandler.text;
+                if (string.IsNullOrWhiteSpace(raw) || raw.Trim() == "[]")
                 {
-                    string dllFileName = null;
-                    string path = addon.downloadPath.Replace('/', Path.DirectorySeparatorChar);
-                    int dllIndex = path.LastIndexOf(".dll", StringComparison.OrdinalIgnoreCase);
-
-                    if (dllIndex != -1)
-                    {
-                        int startIndex = path.LastIndexOf(Path.DirectorySeparatorChar, dllIndex);
-                        dllFileName = path.Substring(startIndex + 1, dllIndex - (startIndex + 1));
-                    }
-
-                    addon.isInstalled = dllFileName != null && PluginLoader.isAddonInstalled(pluginsPath, dllFileName);
-                    addon.hasCleanupIssues = PluginLoader.isCleanupImplemented(pluginsPath, dllFileName);
-
-                    Debug.Log($"[GPhys][LoadAddons] Processing addon: {addon.name}, Installed: {addon.isInstalled}, DLL: {dllFileName}");
-
-                    addon.icon = MakeTexture(addon.isInstalled ? Color.green : Color.gray);
-                    availableAddons.Add(addon);
-                    Debug.Log($"[GPhys][LoadAddons] Added addon: {addon.name}");
+                    Debug.LogError("[GPhys][LoadAddons] Failed to load addons: Received no data in response");
+                    loadAddonsFailed = true;
+                    yield break;
                 }
 
-                Debug.Log("[GPhys][LoadAddons] Addon loading process completed successfully.");
-            }
-            catch (Exception e)
-            {
-                Debug.LogError($"[GPhys][LoadAddons] Exception while parsing addons: {e.Message}\n{e.StackTrace}");
-                loadAddonsFailed = true;
-            }
+                try
+                {
+                    AddonInfo[] addonsArray = JsonConvert.DeserializeObject<AddonInfo[]>(raw);
 
-            ReinstallAllAddons();
-            alreadyLoaded = true;
+                    if (addonsArray == null || addonsArray.Length == 0)
+                    {
+                        Debug.LogError("[GPhys][LoadAddons] Parsed addon array is null or empty.");
+                        loadAddonsFailed = true;
+                        yield break;
+                    }
+
+                    availableAddons.Clear();
+                    string pluginsPath = Path.Combine(Paths.PluginPath, "GPhysPlugins");
+                    foreach (var addon in addonsArray)
+                    {
+                        string dllFileName = ExtractDllFileName(addon.downloadPath);
+                        addon.isInstalled = dllFileName != null && PluginLoader.isAddonInstalled(pluginsPath, dllFileName);
+                        addon.hasCleanupIssues = PluginLoader.isCleanupImplemented(pluginsPath, dllFileName);
+                        addon.icon = MakeTexture(addon.isInstalled ? Color.green : Color.gray);
+                        availableAddons.Add(addon);
+                    }
+
+                    Debug.Log("[GPhys][LoadAddons] Addon loading process completed successfully.");
+
+                    ReinstallAllAddons();
+                    alreadyLoaded = true;
+                }
+                catch (Exception e)
+                {
+                    Debug.LogError($"[GPhys][LoadAddons] Exception while parsing addons: {e.Message}\n{e.StackTrace}");
+                    loadAddonsFailed = true;
+                }
+            }
+        }
+
+        private string ExtractDllFileName(string downloadPath)
+        {
+            string path = downloadPath.Replace('/', Path.DirectorySeparatorChar);
+            int dllIndex = path.LastIndexOf(".dll", StringComparison.OrdinalIgnoreCase);
+
+            if (dllIndex != -1)
+            {
+                int startIndex = path.LastIndexOf(Path.DirectorySeparatorChar, dllIndex);
+                return path.Substring(startIndex + 1, dllIndex - (startIndex + 1));
+            }
+            return null;
         }
 
         public void ReinstallAllAddons()
@@ -2688,134 +2703,78 @@ namespace GPhys
             string pluginsPath = Path.Combine(Paths.PluginPath, "GPhysPlugins");
             foreach (var addon in availableAddons)
             {
-                if (addon.isInstalled && !string.IsNullOrEmpty(addon.downloadPath))
+                if (!addon.isInstalled || string.IsNullOrEmpty(addon.downloadPath))
+                    continue;
+
+                try
                 {
-                    try
+                    string fileName = Path.GetFileName(new Uri(addon.downloadPath).LocalPath);
+                    string destPath = Path.Combine(pluginsPath, fileName);
+                    string tempPath = destPath + ".tmp";
+
+                    using (UnityWebRequest req = UnityWebRequest.Get(addon.downloadPath))
                     {
-                        string fileName = Path.GetFileName(new Uri(addon.downloadPath).LocalPath);
-                        string destPath = Path.Combine(pluginsPath, fileName);
-                        using (UnityWebRequest req = UnityWebRequest.Get(addon.downloadPath))
+                        var op = req.SendWebRequest();
+                        while (!op.isDone) { }
+
+                        if (req.result != UnityWebRequest.Result.Success)
                         {
-                            var op = req.SendWebRequest();
-                            string tempPath = destPath + ".tmp";
-                            while (!op.isDone) { }
-                            if (req.result == UnityWebRequest.Result.Success)
-                            {
-                                File.WriteAllBytes(tempPath, req.downloadHandler.data);
-                                try
-                                {
-                                    if (File.Exists(destPath))
-                                    {
-                                        File.Replace(tempPath, destPath, null);
-                                    }
-                                    else
-                                    {
-                                        File.Move(tempPath, destPath);
-                                    }
-                                }
-                                catch (IOException ioEx)
-                                {
-                                    Debug.LogError($"[GPhys][ReinstallAllAddons] File replace/move failed for {addon.name}: {ioEx.Message}");
-                                    if (File.Exists(tempPath))
-                                        File.Delete(tempPath);
-                                    continue;
-                                }
-                                addon.icon = MakeTexture(Color.green);
-                                addon.hasCleanupIssues = PluginLoader.isCleanupImplemented(pluginsPath, fileName);
-                                Debug.Log($"[GPhys][ReinstallAllAddons] Reinstalled addon: {addon.name}");
-                            }
+                            Debug.LogError($"[GPhys][ReinstallAllAddons] Failed to download addon: {req.error}");
+                            continue;
+                        }
+
+                        File.WriteAllBytes(tempPath, req.downloadHandler.data);
+
+                        try
+                        {
+                            if (File.Exists(destPath))
+                                File.Replace(tempPath, destPath, null);
                             else
-                            {
-                                Debug.LogError($"[GPhys][ReinstallAllAddons] Failed to download addon: {req.error}");
-                            }
+                                File.Move(tempPath, destPath);
+
+                            addon.icon = MakeTexture(Color.green);
+                            addon.hasCleanupIssues = PluginLoader.isCleanupImplemented(pluginsPath, fileName);
+                            Debug.Log($"[GPhys][ReinstallAllAddons] Reinstalled addon: {addon.name}");
+                        }
+                        catch (IOException ioEx)
+                        {
+                            Debug.LogError($"[GPhys][ReinstallAllAddons] File replace/move failed for {addon.name}: {ioEx.Message}");
+                            if (File.Exists(tempPath))
+                                File.Delete(tempPath);
                         }
                     }
-                    catch (Exception ex)
-                    {
-                        Debug.LogError($"[GPhys][ReinstallAllAddons] Exception for {addon.name}: {ex.Message}");
-                    }
+                }
+                catch (Exception ex)
+                {
+                    Debug.LogError($"[GPhys][ReinstallAllAddons] Exception for {addon.name}: {ex.Message}");
                 }
             }
 
             PluginLoader.LoadPluginsFromDirectory(pluginsPath, this);
         }
+
         bool focusInputField = false;
         public void OnGUI()
         {
             if (commandLineOpen)
-            {
-                GUI.SetNextControlName("CommandInputField");
+                DrawCommandLine();
 
-                if (focusInputField)
-                {
-                    GUI.FocusControl("CommandInputField");
-                    focusInputField = false;
-                }
+            if (!menuEnabled)
+                return;
 
-                int width = 600, height = 160;
-                int x = (Screen.width - width) / 2, y = Screen.height - height - 40;
-                GUI.Box(new Rect(x, y, width, height), "", new GUIStyle(GUI.skin.box) { normal = { background = MakeTexture(new Color(0, 0, 0, 0.95f)) } });
-                if (headerStyle != null)
-                    GUI.Label(new Rect(x + 10, y + 8, width - 20, 22), "GPhys Command Line", headerStyle);
-                else
-                    GUI.Label(new Rect(x + 10, y + 8, width - 20, 22), "GPhys Command Line");
-                GUI.SetNextControlName("CommandInputField");
-                commandInput = GUI.TextField(new Rect(x + 10, y + 40, width - 20, 28), commandInput, 256);
-
-                // Replace Event.current with Keyboard.current
-                // Only process input if the command input field is focused
-                if (GUI.GetNameOfFocusedControl() == "CommandInputField" && UnityEngine.InputSystem.Keyboard.current != null)
-                {
-                    var keyboard = UnityEngine.InputSystem.Keyboard.current;
-                    if (keyboard.enterKey.wasPressedThisFrame || keyboard.numpadEnterKey.wasPressedThisFrame)
-                    {
-                        ExecuteCommand(commandInput);
-                        commandHistory.Add(commandInput);
-                        commandHistoryIndex = commandHistory.Count;
-                        commandInput = "";
-                    }
-                    else if (keyboard.upArrowKey.wasPressedThisFrame)
-                    {
-                        if (commandHistory.Count > 0 && commandHistoryIndex > 0)
-                        {
-                            commandHistoryIndex--;
-                            commandInput = commandHistory[commandHistoryIndex];
-                        }
-                    }
-                    else if (keyboard.downArrowKey.wasPressedThisFrame)
-                    {
-                        if (commandHistory.Count > 0 && commandHistoryIndex < commandHistory.Count - 1)
-                        {
-                            commandHistoryIndex++;
-                            commandInput = commandHistory[commandHistoryIndex];
-                        }
-                        else if (commandHistoryIndex == commandHistory.Count - 1)
-                        {
-                            commandHistoryIndex++;
-                            commandInput = "";
-                        }
-                    }
-                    else if (keyboard.escapeKey.wasPressedThisFrame)
-                    {
-                        commandLineOpen = false;
-                    }
-                }
-
-                commandScroll = GUI.BeginScrollView(new Rect(x + 10, y + 75, width - 20, height - 85), commandScroll, new Rect(0, 0, width - 40, 1000));
-                if (infoStyle != null)
-                    GUI.Label(new Rect(0, 0, width - 40, 1000), commandOutput, infoStyle);
-                else
-                    GUI.Label(new Rect(0, 0, width - 40, 1000), commandOutput);
-                GUI.EndScrollView();
-            }
-            if (!menuEnabled) return;
-            if (infoStyle == null || headerStyle == null || categoryStyle == null || itemButtonStyle == null || utilityButtonStyle == null || tabButtonStyle == null)
+            if (infoStyle == null || headerStyle == null || categoryStyle == null ||
+                itemButtonStyle == null || utilityButtonStyle == null || tabButtonStyle == null)
                 InitializeStyles();
 
-            GUI.Box(new Rect(0, 0, Screen.width, Screen.height), "", new GUIStyle { normal = { background = MakeTexture(new Color(0, 0, 0, 0.8f)) } });
+            // Draw main menu frame
+            GUI.Box(new Rect(0, 0, Screen.width, Screen.height), "",
+                new GUIStyle { normal = { background = MakeTexture(new Color(0, 0, 0, 0.8f)) } });
             GUI.Box(new Rect(20, 20, Screen.width - 40, Screen.height - 40), "", new GUIStyle(GUI.skin.box));
             GUI.Label(new Rect(20, 30, Screen.width - 40, 30), "GPhys Spawn Menu", headerStyle);
+
             DrawTabButtons();
+
+            // Draw content area
             GUI.Box(new Rect(40, 70, Screen.width - 80, Screen.height - 180), "", new GUIStyle(GUI.skin.box));
             switch (currentTab)
             {
@@ -2832,19 +2791,92 @@ namespace GPhys
                     DrawGameModesContent();
                     break;
             }
+
+            // Draw utility buttons section
             GUI.Box(new Rect(40, Screen.height - 100, Screen.width - 80, 60), "", new GUIStyle(GUI.skin.box));
             GUI.Label(new Rect(50, Screen.height - 95, 200, 25), "Utilities", categoryStyle);
             DrawUtilityButtons();
 
-            Vector3 scentPos = GorillaTagger.Instance.offlineVRRig.bodyTransform.position;
-            ScentManager.GetScentFromPosition(scentPos, int.MaxValue, out ScentManager.Scent scent);
-            ScentManager.GetScentFromPosition(scentPos, 15f, out ScentManager.Scent scentc);
-            string scentText = scent != null ? $"<b>Strongest Scent:</b> {scent.ScentKind}\n<b>Strength:</b> {scent.Strength}" : "No scent found";
-            if (scentc != null) scentText += $"\n<b>Closest Scent:</b> {scentc.ScentKind}\n<b>Strength:</b> {scentc.Strength}";
-            GUI.Label(new Rect(Screen.width - 250, Screen.height - 100, 200, 60), scentText, infoStyle);
-
+            // Draw custom plugin UIs
             for (int i = 0, count = customPlugins.Count; i < count; i++)
                 customPlugins[i].OnGUI();
+        }
+
+        private void DrawCommandLine()
+        {
+            GUI.SetNextControlName("CommandInputField");
+
+            if (focusInputField)
+            {
+                GUI.FocusControl("CommandInputField");
+                focusInputField = false;
+            }
+
+            int width = 600, height = 160;
+            int x = (Screen.width - width) / 2, y = Screen.height - height - 40;
+
+            // Draw command line background
+            GUI.Box(new Rect(x, y, width, height), "",
+                new GUIStyle(GUI.skin.box) { normal = { background = MakeTexture(new Color(0, 0, 0, 0.95f)) } });
+
+            // Draw header
+            if (headerStyle != null)
+                GUI.Label(new Rect(x + 10, y + 8, width - 20, 22), "GPhys Command Line", headerStyle);
+            else
+                GUI.Label(new Rect(x + 10, y + 8, width - 20, 22), "GPhys Command Line");
+
+            // Command input field
+            GUI.SetNextControlName("CommandInputField");
+            commandInput = GUI.TextField(new Rect(x + 10, y + 40, width - 20, 28), commandInput, 256);
+
+            // Process keyboard input when command field is focused
+            if (GUI.GetNameOfFocusedControl() == "CommandInputField" && UnityEngine.InputSystem.Keyboard.current != null)
+            {
+                var keyboard = UnityEngine.InputSystem.Keyboard.current;
+
+                if (keyboard.enterKey.wasPressedThisFrame || keyboard.numpadEnterKey.wasPressedThisFrame)
+                {
+                    ExecuteCommand(commandInput);
+                    commandHistory.Add(commandInput);
+                    commandHistoryIndex = commandHistory.Count;
+                    commandInput = "";
+                }
+                else if (keyboard.upArrowKey.wasPressedThisFrame && commandHistory.Count > 0 && commandHistoryIndex > 0)
+                {
+                    commandHistoryIndex--;
+                    commandInput = commandHistory[commandHistoryIndex];
+                }
+                else if (keyboard.downArrowKey.wasPressedThisFrame && commandHistory.Count > 0)
+                {
+                    if (commandHistoryIndex < commandHistory.Count - 1)
+                    {
+                        commandHistoryIndex++;
+                        commandInput = commandHistory[commandHistoryIndex];
+                    }
+                    else if (commandHistoryIndex == commandHistory.Count - 1)
+                    {
+                        commandHistoryIndex++;
+                        commandInput = "";
+                    }
+                }
+                else if (keyboard.escapeKey.wasPressedThisFrame)
+                {
+                    commandLineOpen = false;
+                }
+            }
+
+            // Command output area with scrolling
+            commandScroll = GUI.BeginScrollView(
+                new Rect(x + 10, y + 75, width - 20, height - 85),
+                commandScroll,
+                new Rect(0, 0, width - 40, 1000));
+
+            if (infoStyle != null)
+                GUI.Label(new Rect(0, 0, width - 40, 1000), commandOutput, infoStyle);
+            else
+                GUI.Label(new Rect(0, 0, width - 40, 1000), commandOutput);
+
+            GUI.EndScrollView();
         }
 
         private void DrawTabButtons()
@@ -2854,6 +2886,7 @@ namespace GPhys
             int startX = (Screen.width - totalWidth) / 2;
             int startY = 65;
 
+            // Create active and inactive tab styles
             GUIStyle activeTabStyle = new GUIStyle(tabButtonStyle)
             {
                 normal = { background = MakeTexture(new Color(0.3f, 0.5f, 0.8f)) },
@@ -2872,26 +2905,39 @@ namespace GPhys
                 padding = new RectOffset(10, 10, 5, 5)
             };
 
-            if (GUI.Button(new Rect(startX, startY, tabWidth, tabHeight), "Spawnables", currentTab == MenuTab.Spawnables ? activeTabStyle : inactiveTabStyle))
+            // Draw tab buttons
+            if (GUI.Button(new Rect(startX, startY, tabWidth, tabHeight),
+                          "Spawnables",
+                          currentTab == MenuTab.Spawnables ? activeTabStyle : inactiveTabStyle))
                 currentTab = MenuTab.Spawnables;
 
-            if (GUI.Button(new Rect(startX + (tabWidth + spacing), startY, tabWidth, tabHeight), "Addons", currentTab == MenuTab.Addons ? activeTabStyle : inactiveTabStyle))
+            if (GUI.Button(new Rect(startX + (tabWidth + spacing), startY, tabWidth, tabHeight),
+                          "Addons",
+                          currentTab == MenuTab.Addons ? activeTabStyle : inactiveTabStyle))
                 currentTab = MenuTab.Addons;
 
-            if (GUI.Button(new Rect(startX + 2 * (tabWidth + spacing), startY, tabWidth, tabHeight), "GameModes", currentTab == MenuTab.GameModes ? activeTabStyle : inactiveTabStyle))
+            if (GUI.Button(new Rect(startX + 2 * (tabWidth + spacing), startY, tabWidth, tabHeight),
+                          "GameModes",
+                          currentTab == MenuTab.GameModes ? activeTabStyle : inactiveTabStyle))
                 currentTab = MenuTab.GameModes;
         }
 
+        private int lastCalculatedContentHeight = 600; // fallback value
+
         private void DrawSpawnablesContent()
         {
-            // Calculate the height for the scroll view so it doesn't overlap the utility section
+            // Calculate the height for the scroll view
             int utilSectionHeight = 100; // Height of the utility section at the bottom
             int topMargin = 110;
             int bottomMargin = 40; // Extra margin above the utility section
             int scrollViewHeight = Screen.height - topMargin - utilSectionHeight - bottomMargin;
+            int contentHeight = lastCalculatedContentHeight;
 
+            // Define scroll view areas
+            Rect contentRect = new Rect(0, 0, Screen.width - 120, contentHeight);
             Rect viewRect = new Rect(50, topMargin, Screen.width - 100, scrollViewHeight);
-            Rect contentRect = new Rect(0, 0, Screen.width - 120, 400);
+
+            // Draw scroll view with content
             spawnablesScrollPosition = GUI.BeginScrollView(viewRect, spawnablesScrollPosition, contentRect);
             DrawSpawnableButtons();
             GUI.EndScrollView();
@@ -2899,7 +2945,9 @@ namespace GPhys
 
         private void DrawAddonsContent()
         {
-            Rect viewRect = new Rect(50, 110, Screen.width - 100, Screen.height - 200), contentRect = new Rect(0, 0, Screen.width - 120, 800);
+            Rect viewRect = new Rect(50, 110, Screen.width - 100, Screen.height - 200);
+            Rect contentRect = new Rect(0, 0, Screen.width - 120, 800);
+
             addonsScrollPosition = GUI.BeginScrollView(viewRect, addonsScrollPosition, contentRect);
             DrawAddonList();
             GUI.EndScrollView();
@@ -2907,9 +2955,11 @@ namespace GPhys
 
         public void DrawGameModesContent()
         {
-            Rect viewRect = new Rect(50, 110, Screen.width - 100, Screen.height - 200), contentRect = new Rect(0, 0, Screen.width - 120, 800);
+            Rect viewRect = new Rect(50, 110, Screen.width - 100, Screen.height - 200);
+            Rect contentRect = new Rect(0, 0, Screen.width - 120, 800);
+
             GUI.BeginScrollView(viewRect, spawnablesScrollPosition, contentRect);
-            //GUI.Label(new Rect(10, 10, contentRect.width - 20, contentRect.height - 20), "Game modes will be implemented soon!", infoStyle);
+            // Game modes content will go here
             GUI.EndScrollView();
         }
 
@@ -2919,10 +2969,10 @@ namespace GPhys
         public void DrawGameModesList()
         {
             var gameModes = new List<(string Name, string Description, Action spawnAction)>
-            {
-                ("Default", "Your current non-modded gamemode", null),
-                ("Cascade", "You are stuck in a residence cascade, do you have what it takes to survive?", () => cGPhysGameModes[0].SetGameMode())
-            };
+    {
+        ("Default", "Your current non-modded gamemode", null),
+        ("Cascade", "You are stuck in a residence cascade, do you have what it takes to survive?", () => cGPhysGameModes[0].SetGameMode())
+    };
 
             const int buttonWidth = 300, buttonHeight = 60, margin = 20;
             int startX = 60, startY = 120;
@@ -2931,10 +2981,12 @@ namespace GPhys
             {
                 int y = startY + i * (buttonHeight + margin);
                 var mode = gameModes[i];
+
                 if (GUI.Button(new Rect(startX, y, buttonWidth, buttonHeight), mode.Name, utilityButtonStyle))
                 {
                     // Optionally call mode.spawnAction
                 }
+
                 GUI.Label(
                     new Rect(startX + buttonWidth + 10, y, 500, buttonHeight),
                     mode.Description,
@@ -2947,60 +2999,47 @@ namespace GPhys
         {
             const int buttonWidth = 150, buttonHeight = 150, margin = 20;
             int buttonsPerRow = Mathf.FloorToInt((Screen.width - 120) / (buttonWidth + margin));
-            if (availableAddons.Count == 0) LoadSampleAddons();
+
+            if (availableAddons.Count == 0)
+                LoadSampleAddons();
+
             for (int i = 0; i < availableAddons.Count; i++)
             {
                 AddonInfo addon = availableAddons[i];
-                int column = i % buttonsPerRow, row = i / buttonsPerRow, x = column * (buttonWidth + margin), y = row * (buttonHeight + margin);
+                int column = i % buttonsPerRow, row = i / buttonsPerRow;
+                int x = column * (buttonWidth + margin), y = row * (buttonHeight + margin);
+
                 if (GUI.Button(new Rect(x, y, buttonWidth, buttonHeight), new GUIContent(addon.icon), addonButtonStyle))
                 {
                     Debug.Log($"Selected addon: {addon.name}");
+
                     if (!addon.isInstalled)
-                    {
-                        try
-                        {
-                            string downloadUrl = addon.downloadPath, pluginsDir = Path.Combine(Paths.PluginPath, "GPhysPlugins");
-                            if (!Directory.Exists(pluginsDir)) Directory.CreateDirectory(pluginsDir);
-                            string fileName = Path.GetFileName(new Uri(downloadUrl).LocalPath), destPath = Path.Combine(pluginsDir, fileName);
-                            using (UnityWebRequest req = UnityWebRequest.Get(downloadUrl))
-                            {
-                                var op = req.SendWebRequest();
-                                while (!op.isDone) { }
-                                if (req.result == UnityWebRequest.Result.Success)
-                                {
-                                    File.WriteAllBytes(destPath, req.downloadHandler.data);
-                                    PluginLoader.LoadPluginsFromDirectory(pluginsDir, this);
-                                    addon.isInstalled = true;
-                                    addon.icon = MakeTexture(Color.green);
-                                    addon.hasCleanupIssues = PluginLoader.isCleanupImplemented(pluginsDir, fileName);
-                                }
-                                else Debug.LogError($"Failed to download addon: {req.error}");
-                            }
-                        }
-                        catch (Exception ex) { Debug.LogError($"Addon installation failed: {ex.Message}"); }
-                    }
+                        InstallAddon(addon);
                     else
-                    {
-                        try
-                        {
-                            string pluginsDir = Path.Combine(Paths.PluginPath, "GPhysPlugins");
-                            string fileName = Path.GetFileName(new Uri(addon.downloadPath).LocalPath);
-                            string filePath = Path.Combine(pluginsDir, fileName);
-                            if (File.Exists(filePath))
-                            {
-                                File.Delete(filePath);
-                                addon.isInstalled = false;
-                                addon.icon = MakeTexture(Color.gray);
-                                PluginLoader.UnloadPlugin(filePath, this);
-                                PluginLoader.LoadPluginsFromDirectory(pluginsDir, this);
-                            }
-                            else Debug.LogWarning($"Addon file not found: {filePath}");
-                        }
-                        catch (Exception ex) { Debug.LogError($"Addon uninstallation failed: {ex.Message}"); }
-                    }
+                        UninstallAddon(addon);
                 }
-                GUI.Label(new Rect(x, y + buttonHeight - 40, buttonWidth, 20), $"{addon.name}", new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, fontSize = 14, fontStyle = FontStyle.Bold, normal = { textColor = Color.white } });
-                GUI.Label(new Rect(x, y + buttonHeight - 20, buttonWidth, 20), $"by {addon.author}", new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, fontSize = 12, normal = { textColor = Color.white } });
+
+                // Draw addon name and author
+                GUI.Label(new Rect(x, y + buttonHeight - 40, buttonWidth, 20),
+                    $"{addon.name}",
+                    new GUIStyle(GUI.skin.label)
+                    {
+                        alignment = TextAnchor.MiddleCenter,
+                        fontSize = 14,
+                        fontStyle = FontStyle.Bold,
+                        normal = { textColor = Color.white }
+                    });
+
+                GUI.Label(new Rect(x, y + buttonHeight - 20, buttonWidth, 20),
+                    $"by {addon.author}",
+                    new GUIStyle(GUI.skin.label)
+                    {
+                        alignment = TextAnchor.MiddleCenter,
+                        fontSize = 12,
+                        normal = { textColor = Color.white }
+                    });
+
+                // Draw warning indicator if there are cleanup issues
                 if (addon.hasCleanupIssues)
                 {
                     int warningLabelHeight = 16;
@@ -3019,18 +3058,85 @@ namespace GPhys
                         }
                     );
                 }
+
+                // Draw status indicator
                 Color statusColor = addon.isInstalled ? Color.green : Color.gray;
-                GUI.Box(new Rect(x + buttonWidth - 20, y + 5, 15, 15), "", new GUIStyle(GUI.skin.box) { normal = { background = MakeTexture(statusColor) } });
+                GUI.Box(new Rect(x + buttonWidth - 20, y + 5, 15, 15), "",
+                    new GUIStyle(GUI.skin.box) { normal = { background = MakeTexture(statusColor) } });
+            }
+        }
+
+        private void InstallAddon(AddonInfo addon)
+        {
+            try
+            {
+                string pluginsDir = Path.Combine(Paths.PluginPath, "GPhysPlugins");
+                if (!Directory.Exists(pluginsDir))
+                    Directory.CreateDirectory(pluginsDir);
+
+                string fileName = Path.GetFileName(new Uri(addon.downloadPath).LocalPath);
+                string destPath = Path.Combine(pluginsDir, fileName);
+
+                using (UnityWebRequest req = UnityWebRequest.Get(addon.downloadPath))
+                {
+                    var op = req.SendWebRequest();
+                    while (!op.isDone) { }
+
+                    if (req.result == UnityWebRequest.Result.Success)
+                    {
+                        File.WriteAllBytes(destPath, req.downloadHandler.data);
+                        PluginLoader.LoadPluginsFromDirectory(pluginsDir, this);
+                        addon.isInstalled = true;
+                        addon.icon = MakeTexture(Color.green);
+                        addon.hasCleanupIssues = PluginLoader.isCleanupImplemented(pluginsDir, fileName);
+                    }
+                    else
+                    {
+                        Debug.LogError($"Failed to download addon: {req.error}");
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                Debug.LogError($"Addon installation failed: {ex.Message}");
+            }
+        }
+
+        private void UninstallAddon(AddonInfo addon)
+        {
+            try
+            {
+                string pluginsDir = Path.Combine(Paths.PluginPath, "GPhysPlugins");
+                string fileName = Path.GetFileName(new Uri(addon.downloadPath).LocalPath);
+                string filePath = Path.Combine(pluginsDir, fileName);
+
+                if (File.Exists(filePath))
+                {
+                    File.Delete(filePath);
+                    addon.isInstalled = false;
+                    addon.icon = MakeTexture(Color.gray);
+                    PluginLoader.UnloadPlugin(filePath, this);
+                    PluginLoader.LoadPluginsFromDirectory(pluginsDir, this);
+                }
+                else
+                {
+                    Debug.LogWarning($"Addon file not found: {filePath}");
+                }
+            }
+            catch (Exception ex)
+            {
+                Debug.LogError($"Addon uninstallation failed: {ex.Message}");
             }
         }
 
         public Dictionary<string, string> spawnableNames = new Dictionary<string, string>(8) {
-            { "Template", "Template" },
-            { "Barrel_P", "Barrel" },
-            { "TungstenCube", "Tungsten Cube" },
-        };
+    { "Template", "Template" },
+    { "Barrel_P", "Barrel" },
+    { "TungstenCube", "Tungsten Cube" },
+};
 
         public GameObject TPC;
+
         private void DrawSpawnableButtons()
         {
             if (TPC == null)
@@ -3048,14 +3154,16 @@ namespace GPhys
             void DrawSectionHeader(string title)
             {
                 const int headerHeight = 30;
-                GUI.Label(new Rect(0, sectionY, Screen.width - 120, headerHeight), $"<b>{title}</b>", new GUIStyle(GUI.skin.label)
-                {
-                    fontSize = 18,
-                    fontStyle = FontStyle.Bold,
-                    alignment = TextAnchor.MiddleLeft,
-                    richText = true,
-                    normal = { textColor = Color.white }
-                });
+                GUI.Label(new Rect(0, sectionY, Screen.width - 120, headerHeight),
+                    $"<b>{title}</b>",
+                    new GUIStyle(GUI.skin.label)
+                    {
+                        fontSize = 18,
+                        fontStyle = FontStyle.Bold,
+                        alignment = TextAnchor.MiddleLeft,
+                        richText = true,
+                        normal = { textColor = Color.white }
+                    });
                 sectionY += headerHeight;
                 currentIndex = 0;
             }
@@ -3064,6 +3172,7 @@ namespace GPhys
             {
                 int rowsUsed = (currentIndex + buttonsPerRow - 1) / buttonsPerRow;
                 sectionY += rowsUsed * (buttonWidth + margin);
+                lastCalculatedContentHeight = sectionY;
             }
 
             void Draw(string name, Action action)
@@ -3085,19 +3194,21 @@ namespace GPhys
                 currentIndex++;
             }
 
+            // Draw phys objects section
             DrawSectionHeader("Phys Objects");
             if (PhysicPrefabs != null && PhysicPrefabs.Count > 0)
             {
                 foreach (var prefab in PhysicPrefabs)
                 {
-                    string prefabName = prefab != null && spawnableNames.TryGetValue(prefab.name, out var n)
-                        ? n
-                        : (prefab != null ? prefab.name : "Unknown");
+                    if (prefab == null) continue;
+
+                    string prefabName = spawnableNames.TryGetValue(prefab.name, out var n) ? n : prefab.name;
                     Draw(prefabName, () => SpawnPhysicObject(prefab, basePos, Quaternion.identity));
                 }
             }
             EndSection();
 
+            // Draw weapons section
             DrawSectionHeader("Weapons");
             Draw("PhysGun", () => SpawnPhysGun(basePos, Quaternion.identity));
             Draw("ToolGun", () => SpawnToolGun(basePos, Quaternion.identity));
@@ -3108,22 +3219,17 @@ namespace GPhys
             Draw("Magnet", () => SpawnMagnet(basePos + new Vector3(0, 8.6f, 0), Quaternion.identity));
             EndSection();
 
+            // Draw entities section
             DrawSectionHeader("Entities");
             Draw("Fast Headcrab", () => SpawnHeadcrab(basePos, Quaternion.identity));
             Draw("Headcrab", () => SpawnHeadcrab(basePos, Quaternion.identity, HeadcrabType.Normal));
             Draw("Poison Headcrab", () => SpawnHeadcrab(basePos, Quaternion.identity, HeadcrabType.Poison));
             Draw("Baby Headcrab", () => SpawnHeadcrab(basePos, Quaternion.identity, HeadcrabType.Baby));
             Draw("Houndeye", () => SpawnHoundeye(basePos, Quaternion.identity));
+            Draw("Starved Houndeye", () => SpawnHoundeye(basePos, Quaternion.identity, HoundeyeType.Starved));
             Draw("BullSquid", () => SpawnBullSquid(basePos, Quaternion.identity));
             Draw("PetRock", () => SpawnPetRock(basePos, Quaternion.identity));
-            Draw("Barnacle", () =>
-            {
-                Vector3 origin = basePos + new Vector3(0, 0, 2);
-                if (Physics.Raycast(origin, Vector3.up, out RaycastHit hit, 100f, LayerMask.GetMask("Gorilla Object", "Default", "NoMirror")))
-                    SpawnBarnacle(hit.point, Quaternion.identity, BarnacleType.Default);
-                else
-                    Debug.LogWarning("No valid surface found above player to spawn Barnacle.");
-            });
+            Draw("Barnacle", () => TrySpawnBarnacle(basePos));
             Draw("SCP173", () => SpawnSCP173(basePos + new Vector3(0, 0, 3), Quaternion.identity));
             Draw("SCP096", () => SpawnSCP096(basePos + new Vector3(0, 0, 3), Quaternion.identity));
             Draw("GunShip", () => SpawnGunship(basePos + new Vector3(0, 12, 0), Quaternion.identity));
@@ -3135,16 +3241,19 @@ namespace GPhys
             Draw("Antlion", () => SpawnAntlion(basePos + new Vector3(0, 2, 0), Quaternion.identity));
             EndSection();
 
+            // Draw vehicles section
             DrawSectionHeader("Vehicles");
             Draw("Airboat", () => SpawnAirboat(basePos, Quaternion.identity));
             Draw("ScoutCar", () => SpawnScoutCar(basePos, Quaternion.identity));
             Draw("Jalopy", () => SpawnJalopy(basePos, Quaternion.identity));
             EndSection();
 
+            // Draw allies section
             DrawSectionHeader("Allies");
             Draw("Scientist", () => SpawnScientist(basePos + new Vector3(0, 2, 0), Quaternion.identity));
             EndSection();
 
+            // Draw custom spawnable section if any exist
             if (customSpawnables.Count > 0)
             {
                 DrawSectionHeader("Addons");
@@ -3154,63 +3263,71 @@ namespace GPhys
             }
         }
 
-        public Dictionary<string, Action> utilityButtons = new Dictionary<string, Action>(8)
+        private void TrySpawnBarnacle(Vector3 basePos)
         {
-            { "Kill Player", () =>
+            Vector3 origin = basePos + new Vector3(0, 0, 2);
+            if (Physics.Raycast(origin, Vector3.up, out RaycastHit hit, 100f, LayerMask.GetMask("Gorilla Object", "Default", "NoMirror")))
+                SpawnBarnacle(hit.point, Quaternion.identity, BarnacleType.Default);
+            else
+                Debug.LogWarning("No valid surface found above player to spawn Barnacle.");
+        }
+
+        public Dictionary<string, Action> utilityButtons = new Dictionary<string, Action>(8)
+{
+    { "Kill Player", () =>
+        {
+            if (GTHealth.Instance != null)
+            {
+                try { GTHealth.Instance.Damage(1000f); }
+                catch (Exception e) { Debug.LogError($"Failed to kill player: {e.Message}"); }
+            }
+            else
+            {
+                Debug.LogWarning("Cannot kill player: GTHealth.Instance is null");
+            }
+        }
+    },
+    { "Test Campaign", () => CampaignManager.EnterCampaignMode() },
+    { "Exit Campaign", () => CampaignManager.ExitCampaignMode() },
+    { "Spawn Gibs", () => GibSystem.SpawnGib("GorillaGib", GorillaTagger.Instance.offlineVRRig.bodyTransform.position, Quaternion.identity) },
+    { "Explosion Gibs", () => GibSystem.SpawnGibExplosion("GorillaGib", GorillaTagger.Instance.offlineVRRig.bodyTransform.position, 5, 15, 10) },
+    { "Play Horror Sound", () => HorrorSoundManager.PlayHorror(UnityEngine.Random.Range(0, Plugin.Instance.horrorSFX.Length)) },
+    { "Spooky Map", () => MapEffects.SetTime(-2500) },
+    { "Kill All GNPCs", () => KillAllNPCs() },
+    { "Cleanup", () => Plugin.Instance.Cleanup() }
+};
+
+        private static void KillAllNPCs()
+        {
+            var gnpcs = FindObjectsOfType<GNPC>();
+            for (int i = 0, len = gnpcs.Length; i < len; i++)
+            {
+                var npc = gnpcs[i];
+                if (npc != null && npc.gameObject != null)
                 {
-                    if (GTHealth.Instance != null)
-                    {
-                        try { GTHealth.Instance.Damage(1000f); }
-                        catch (Exception e) { Debug.LogError($"Failed to kill player: {e.Message}"); }
-                    }
-                    else
-                    {
-                        Debug.LogWarning("Cannot kill player: GTHealth.Instance is null");
-                    }
+                    try { npc.TakeDamage(float.MaxValue); }
+                    catch (Exception e) { Debug.LogError($"Failed to kill GNPC {npc.name}: {e.Message}"); }
                 }
-            },
-            { "Test Campaign", () => CampaignManager.EnterCampaignMode() },
-            { "Exit Campaign", () => CampaignManager.ExitCampaignMode() },
-            { "Spawn Gibs", () => GibSystem.SpawnGib("GorillaGib", GorillaTagger.Instance.offlineVRRig.bodyTransform.position, Quaternion.identity) },
-            { "Explosion Gibs", () => GibSystem.SpawnGibExplosion("GorillaGib", GorillaTagger.Instance.offlineVRRig.bodyTransform.position, 5, 15, 10) },
-            { "Play Horror Sound", () => HorrorSoundManager.PlayHorror(UnityEngine.Random.Range(0, Plugin.Instance.horrorSFX.Length)) },
-            { "Spooky Map", () => MapEffects.SetTime(-2500) },
-            { "Kill All GNPCs", () =>
+            }
+
+            var barnacles = FindObjectsOfType<Barnacle>();
+            for (int i = 0, len = barnacles.Length; i < len; i++)
+            {
+                var barnacle = barnacles[i];
+                if (barnacle != null && barnacle.gameObject != null)
                 {
-                    var gnpcs = FindObjectsOfType<GNPC>();
-                    for (int i = 0, len = gnpcs.Length; i < len; i++)
-                    {
-                        var npc = gnpcs[i];
-                        if (npc != null && npc.gameObject != null)
-                        {
-                            try { npc.TakeDamage(float.MaxValue); }
-                            catch (Exception e) { Debug.LogError($"Failed to kill GNPC {npc.name}: {e.Message}"); }
-                        }
-                    }
-                    var barnacles = FindObjectsOfType<Barnacle>();
-                    for (int i = 0, len = barnacles.Length; i < len; i++)
-                    {
-                        var barnacle = barnacles[i];
-                        if (barnacle != null && barnacle.gameObject != null)
-                        {
-                            try { barnacle.TakeDamage(float.MaxValue); }
-                            catch (Exception e) { Debug.LogError($"Failed to kill Barnacle {barnacle.name}: {e.Message}"); }
-                        }
-                    }
+                    try { barnacle.TakeDamage(float.MaxValue); }
+                    catch (Exception e) { Debug.LogError($"Failed to kill Barnacle {barnacle.name}: {e.Message}"); }
                 }
-            },
-            { "Blood Burst", () => throw new NotImplementedException() },
-            { "Cleanup", () => Plugin.Instance.Cleanup() }
-        };
-        // Add these fields to the Plugin class (inside the class, near other GUI fields)
+            }
+        }
+
         private bool commandLineOpen = false;
         private string commandInput = "";
         private string commandOutput = "";
         private Vector2 commandScroll = Vector2.zero;
         private readonly List<string> commandHistory = new List<string>(32);
         private int commandHistoryIndex = -1;
-
-        // my bf is asking me to sleep so im going to finish this tomorrow
 
         private void DrawUtilityButtons()
         {
@@ -3224,8 +3341,7 @@ namespace GPhys
             foreach (var kvp in utilityButtons)
             {
                 int x = startX + i * (buttonWidth + margin);
-                int buttonY = y;
-                if (GUI.Button(new Rect(x, buttonY, buttonWidth, 30), kvp.Key, utilityButtonStyle))
+                if (GUI.Button(new Rect(x, y, buttonWidth, 30), kvp.Key, utilityButtonStyle))
                 {
                     try { kvp.Value?.Invoke(); }
                     catch (Exception e) { Debug.LogError($"Utility button '{kvp.Key}' failed: {e.Message}"); }
@@ -3234,21 +3350,21 @@ namespace GPhys
             }
         }
 
-        private void DrawImageButton(string name, int index, int row, Action action)
-        {
-            const int buttonWidth = 100, buttonHeight = 100, margin = 10;
-            int buttonsPerRow = Mathf.FloorToInt((Screen.width - 120) / (buttonWidth + margin));
-            int column = index % buttonsPerRow, y = (index / buttonsPerRow) * (buttonHeight + margin), x = column * (buttonWidth + margin);
-            if (!iconDictionary.TryGetValue(name, out Texture2D icon) || icon == null) icon = MakeTexture(Color.gray);
-            if (GUI.Button(new Rect(x, y, buttonWidth, buttonHeight), new GUIContent(name, icon), itemButtonStyle)) action();
-        }
+        private Dictionary<Color, Texture2D> textureCache = new Dictionary<Color, Texture2D>();
         private Texture2D MakeTexture(Color color)
         {
-            var texture = new Texture2D(1, 1);
-            texture.SetPixel(0, 0, color);
-            texture.Apply();
-            return texture;
+            if (!textureCache.TryGetValue(color, out var tex))
+            {
+                tex = new Texture2D(1, 1);
+                tex.SetPixel(0, 0, color);
+                tex.Apply();
+                textureCache[color] = tex;
+            }
+            return tex;
         }
+
+        #endregion
+
 
         public void SpawnObjectWithName(string name, Vector3 point, Quaternion rotation)
         {
@@ -3485,7 +3601,7 @@ namespace GPhys
                             message += $" \"{safeName}\"";
                         }
 
-                        if (CityScannerWebhook.Value.Length != 0 && CityScannerWebhook.Value.ToLower() != "x")
+                        if (!CityScannerWebhook.Value.IsNullOrEmpty() && CityScannerWebhook.Value.ToLower() != "x")
                         {
                             using (var client = new HttpClient())
                             using (var content = new MultipartFormDataContent())
@@ -3602,7 +3718,6 @@ namespace GPhys
                 ControllerInputPoller.instance.rightControllerDevice.TryGetFeatureValue(UnityEngine.XR.CommonUsages.primary2DAxisClick, out isPressed);
             return isPressed;
         }
-        #endregion
 
         #region Callbacks
         public void OnSceneLoaded(Scene scene, LoadSceneMode mode) => UpdateWaterVols();

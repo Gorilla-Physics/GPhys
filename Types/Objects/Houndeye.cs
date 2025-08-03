@@ -7,6 +7,13 @@ using UnityEngine;
 using GPhys.Types.Abstracts;
 using Random = UnityEngine.Random;
 
+public enum HoundeyeType
+{
+    Normal,
+    Starved,
+    Combine
+}
+
 namespace GPhys.Types.Objects
 {
     public class Houndeye : GNPC
@@ -56,6 +63,7 @@ namespace GPhys.Types.Objects
         private enum State { Idle, Patrol, Alert, Chasing, Charging, SonicAttack, Dead }
         private State currentState = State.Idle;
         private State previousState;
+        public HoundeyeType houndeyeType = HoundeyeType.Normal;
 
         private Vector3 patrolDirection;
         private float patrolDirectionChangeTime;

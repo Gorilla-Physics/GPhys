@@ -52,6 +52,11 @@ namespace GPhys.Types.Objects.BossNPCs
             audioSource = TryGetComponent(out AudioSource aud) ? aud : gameObject.AddComponent<AudioSource>();
             animator = GetComponentInChildren<Animator>();
 
+            if (bodyCollider != null)
+            {
+                bodyCollider.enabled = false; // Or Destroy(bodyCollider);
+            }
+
             playerTransform = GorillaTagger.Instance ? GorillaTagger.Instance.transform : null;
 
             desiredDirection = Vector3.right;

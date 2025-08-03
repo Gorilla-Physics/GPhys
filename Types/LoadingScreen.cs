@@ -7,6 +7,8 @@ using GPhys;
 using System.Collections.Generic;
 using System.Collections;
 using GorillaLocomotion;
+using UnityEngine.UI;
+using UnityEngine.InputSystem;
 
 public static class LoadingScreen
 {
@@ -17,6 +19,9 @@ public static class LoadingScreen
     private static MonoBehaviour coroutineHost;
     public static int locoEnabledLayersOld;
     private static AssetBundle cachedBundle;
+
+    public static GameObject eulaScreen;
+    public static AudioSource eulaAudioSource;
 
     public static void StartLoadingScreen()
     {
@@ -40,6 +45,137 @@ public static class LoadingScreen
         coroutineHost = GorillaTagger.Instance;
 
         GTPlayer.Instance.disableMovement = true;
+    }
+
+    public static Slider eulaAcceptSlider;
+
+    public static void StartEulaScreen()
+    {
+        Console.WriteLine("[LoadingScreen] Starting EULA screen...");
+        AssetBundle bundle = LoadOrGetCachedAssetBundle("GPhys.LocalRes.gpls", Assembly.GetExecutingAssembly());
+        eulaScreen = GameObject.Instantiate(bundle.LoadAsset<GameObject>("eulaAcceptScreen"), GorillaTagger.Instance.bodyCollider.gameObject.transform);
+        eulaScreen.transform.localPosition = new Vector3(0, 0, 0);
+        eulaScreen.transform.localRotation = Quaternion.identity;
+
+        eulaAudioSource = new GameObject("EULA_Mus_GPhys").AddComponent<AudioSource>();
+        eulaAudioSource.clip = bundle.LoadAsset<AudioClip>("Vague Voices");
+        eulaAudioSource.loop = true;
+        eulaAudioSource.Play();
+
+        originalLayerMask = Camera.main.cullingMask;
+        Camera.main.cullingMask = 1 << LayerMask.NameToLayer("MetaReportScreen");
+
+        eulaScreen.layer = LayerMask.NameToLayer("MetaReportScreen");
+        eulaScreen.transform.GetComponentsInChildren<Transform>().ForEach(t => t.gameObject.layer = LayerMask.NameToLayer("MetaReportScreen"));
+        eulaScreen.transform.GetComponentsInChildren<RectTransform>().ForEach(t => t.gameObject.layer = LayerMask.NameToLayer("MetaReportScreen"));
+
+        coroutineHost = GorillaTagger.Instance;
+
+        GTPlayer.Instance.disableMovement = true;
+
+        eulaAcceptSlider = eulaScreen.GetComponentInChildren<Slider>();
+        coroutineHost.StartCoroutine(WaitForInputAndUpdateSlider());
+    }
+
+    public static IEnumerator WaitForInputAndUpdateSlider()
+    {
+        Console.WriteLine("[LoadingScreen] Waiting for input to update slider...");
+        while (true)
+        {
+            if(ControllerInputPoller.instance.rightControllerPrimaryButton || Keyboard.current.aKey.isPressed)
+            {
+                eulaAcceptSlider.value = Mathf.Clamp01(eulaAcceptSlider.value + Time.deltaTime);
+                // cache the fill image component to avoid repeated GetComponent calls, but were doing repeated GetComponent calls??? who the fuck wrote this code?
+                var fillImage = eulaAcceptSlider.fillRect.gameObject.GetComponent<Image>();
+                fillImage.enabled = eulaAcceptSlider.value >= 0f;
+                if (eulaAcceptSlider.value >= 1f)
+                {
+                    PlayerPrefs.SetInt("GPhys_EulaAccepted", 1);
+                    PlayerPrefs.Save();
+                    StopEulaScreen();
+                    Console.WriteLine("[LoadingScreen] EULA accepted, proceeding to cleanup.");
+                    break;
+                }
+            }
+            yield return null;
+        }
+        Console.WriteLine("[LoadingScreen] Input processing complete.");
+    }
+
+    public static void StopEulaScreen()
+    {
+        if (eulaScreen != null)
+        {
+            if (coroutineHost != null)
+            {
+                coroutineHost.StartCoroutine(FadeOutAndDestroyEula());
+            }
+            else
+            {
+                CleanupEulaScreen();
+            }
+        }
+        else
+        {
+            Debug.LogWarning($"[{PluginInfo.Name}] EULA screen is already null.");
+        }
+    }
+
+    private static IEnumerator FadeOutAndDestroyEula()
+    {
+        float duration = 1.0f;
+        float elapsed = 0f;
+
+        CanvasGroup[] groups = eulaScreen.GetComponentsInChildren<CanvasGroup>(true);
+        if (groups.Length == 0)
+        {
+            groups = new CanvasGroup[] { eulaScreen.AddComponent<CanvasGroup>() };
+        }
+
+        float audioStartVolume = eulaAudioSource != null ? eulaAudioSource.volume : 1f;
+
+        while (elapsed < duration)
+        {
+            float t = elapsed / duration;
+            float alpha = Mathf.Lerp(1f, 0f, t);
+            foreach (var group in groups)
+                group.alpha = alpha;
+
+            if (eulaAudioSource != null)
+                eulaAudioSource.volume = Mathf.Lerp(audioStartVolume, 0f, t);
+
+            elapsed += Time.deltaTime;
+            yield return null;
+        }
+
+        foreach (var group in groups)
+            group.alpha = 0f;
+
+        if (eulaAudioSource != null)
+            eulaAudioSource.volume = 0f;
+
+        CleanupEulaScreen();
+    }
+
+    private static void CleanupEulaScreen()
+    {
+        if (eulaAudioSource != null)
+        {
+            eulaAudioSource.Stop();
+            GameObject.Destroy(eulaAudioSource.gameObject);
+            eulaAudioSource = null;
+            Console.WriteLine("[LoadingScreen] EULA audio source stopped and destroyed.");
+        }
+
+        Camera.main.cullingMask = originalLayerMask;
+        eulaScreen.transform.GetComponentsInChildren<Transform>().ForEach(t => t.gameObject.layer = LayerMask.NameToLayer("Default"));
+
+        GameObject.Destroy(eulaScreen);
+        eulaScreen = null;
+
+        GTPlayer.Instance.disableMovement = false;
+
+        Console.WriteLine("[LoadingScreen] EULA screen stopped and destroyed.");
     }
 
     private static AssetBundle LoadOrGetCachedAssetBundle(string path, Assembly assembly)
@@ -82,6 +218,11 @@ public static class LoadingScreen
         {
             if (coroutineHost != null)
             {
+                if(!PlayerPrefs.HasKey("GPhys_EulaAccepted") || PlayerPrefs.GetInt("GPhys_EulaAccepted", 0) == 0)
+                {
+                    coroutineHost.StartCoroutine(waitForCleanupThenEula());
+                    return;
+                }
                 coroutineHost.StartCoroutine(FadeOutAndDestroy());
             }
             else
@@ -93,6 +234,13 @@ public static class LoadingScreen
         {
             Debug.LogWarning($"[{PluginInfo.Name}] Loading screen is already null.");
         }
+    }
+
+    public static IEnumerator waitForCleanupThenEula()
+    {
+        CleanupLoadingScreen();
+        yield return new WaitForEndOfFrame();
+        StartEulaScreen();
     }
 
     private static IEnumerator FadeOutAndDestroy()
@@ -141,14 +289,14 @@ public static class LoadingScreen
             Console.WriteLine("[LoadingScreen] Loading audio source stopped and destroyed.");
         }
 
-        Camera.main.cullingMask = originalLayerMask;     
-        loadingScreen.transform.GetComponentsInChildren<Transform>().ForEach(t => t.gameObject.layer = LayerMask.NameToLayer("Default"));      
+        Camera.main.cullingMask = originalLayerMask;
+        loadingScreen.transform.GetComponentsInChildren<Transform>().ForEach(t => t.gameObject.layer = LayerMask.NameToLayer("Default"));
 
         GameObject.Destroy(loadingScreen);
         loadingScreen = null;
         loadingText = null;
 
-        GTPlayer.Instance.disableMovement = false; 
+        GTPlayer.Instance.disableMovement = false;
 
         Console.WriteLine("[LoadingScreen] Loading screen stopped and destroyed.");
     }
