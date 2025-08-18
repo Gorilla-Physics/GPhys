@@ -413,6 +413,9 @@ namespace GPhys.Types.Objects
                 case var _ when Plugin.Instance.HoundeyePrefab == prefab:
                     Plugin.Instance.SpawnHoundeye(point, Quaternion.identity);
                     break;
+                case var _ when Plugin.Instance.StarvedHoundeyePrefab == prefab:
+                    Plugin.Instance.SpawnHoundeye(point, Quaternion.identity, HoundeyeType.Starved);
+                    break;
                 case var _ when Plugin.Instance.BullsquidPrefab == prefab:
                     Plugin.Instance.SpawnBullSquid(point, Quaternion.identity);
                     break;

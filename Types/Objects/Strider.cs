@@ -20,7 +20,7 @@ namespace GPhys.Types.Objects
         public float detectRange = 50f;
         public float loseTargetRange = 80f;
         public float attackRange = 40f;
-        public float cannonDamage = 75f;
+        public float cannonDamage = 15f;
         public float cannonFireRate = 0.2f;
         public float cannonRange = 60f;
         public Animator animator;
@@ -514,8 +514,19 @@ namespace GPhys.Types.Objects
 
         bool CanSeeTarget()
         {
+            if (currentTarget == null) return false;
+            Vector3 origin = cannonMount != null ? cannonMount.position : GetBodyPosition();
+            Vector3 direction = (currentTarget.position - origin).normalized;
+            float distance = Vector3.Distance(origin, currentTarget.position);
+
+            if (Physics.Raycast(origin, direction, out RaycastHit hit, distance, groundLayerMask))
+            {
+                if (hit.transform != currentTarget && hit.transform.root != currentTarget.root)
+                    return false;
+            }
             return true;
         }
+
 
         void UpdateAnimations()
         {
@@ -757,14 +768,14 @@ namespace GPhys.Types.Objects
 
             PlaySound(cannonSounds);
 
-            if (Physics.RaycastNonAlloc(cannonMount.position, direction, raycastHitCache, ScaledCannonRange) > 0)
+            if (Physics.Raycast(cannonMount.position, direction, out RaycastHit hit, Vector3.Distance(cannonBeam.GetPosition(0), cannonBeam.GetPosition(1)) - 0.05f, groundLayerMask))
             {
-                DealDamageToTarget(raycastHitCache[0].transform, cannonDamage);
-                LogInfo($"Cannon hit {raycastHitCache[0].transform.name} for {cannonDamage} damage");
+                LogWarning($"Cannon fire blocked by {hit.collider.name} at distance {hit.distance}");
             }
             else
             {
-                LogInfo("Cannon missed target");
+                LogInfo("Cannon fire hit nothing");
+                DealDamageToTarget(currentTarget, cannonDamage);
             }
 
             if (cannonChargeLight != null)

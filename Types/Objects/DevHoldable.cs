@@ -32,7 +32,7 @@ namespace GPhys.Types.Objects
                 InHand = false;
                 transform.SetParent(null);
 
-                gameObject.GetComponent<Rigidbody>().AddForce(GTPlayer.Instance.leftHandCenterVelocityTracker.GetAverageVelocity(true, 0f), ForceMode.Impulse);
+                gameObject.GetComponent<Rigidbody>().AddForce(GTPlayer.Instance.leftHandCenterVelocityTracker.GetLatestVelocity(true), ForceMode.Impulse);
 
                 EquipmentInteractor.instance.leftHandHeldEquipment = null;
             }
@@ -42,7 +42,7 @@ namespace GPhys.Types.Objects
                 InHand = false;
                 transform.SetParent(null);
 
-                gameObject.GetComponent<Rigidbody>().AddForce(GTPlayer.Instance.rightHandCenterVelocityTracker.GetAverageVelocity(true, 0f), ForceMode.Impulse);
+                gameObject.GetComponent<Rigidbody>().AddForce(GTPlayer.Instance.rightHandCenterVelocityTracker.GetLatestVelocity(true), ForceMode.Impulse);
 
                 EquipmentInteractor.instance.rightHandHeldEquipment = null;
             }

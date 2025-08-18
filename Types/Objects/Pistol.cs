@@ -127,12 +127,11 @@ namespace GPhys.Types.Objects
 
             float dampingFactor = Time.deltaTime / (recoilRotationSmoothTime * 3f);
             accumulatedRecoilRotation = Vector3.Slerp(accumulatedRecoilRotation, Vector3.zero, dampingFactor);
-            recoilRotation = (originalHandLocalRotation ?? Quaternion.identity) * Quaternion.Euler(accumulatedRecoilRotation);
 
             recoilHand.localPosition += recoilOffset;
 
             Quaternion recoilDelta = Quaternion.Euler(accumulatedRecoilRotation);
-            recoilHand.localRotation = (originalHandLocalRotation ?? recoilHand.localRotation) * recoilDelta;
+            recoilHand.localRotation = recoilHand.localRotation * recoilDelta;
 
             if (recoilOffset.sqrMagnitude < RECOIL_RESET_THRESHOLD_SQR &&
                 accumulatedRecoilRotation.sqrMagnitude < ROTATION_RESET_THRESHOLD_SQR)

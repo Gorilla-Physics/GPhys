@@ -1,4 +1,10 @@
-﻿using BepInEx;
+﻿using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.IO;
+using System.Net.Http;
+using System.Threading.Tasks;
+using BepInEx;
 using BepInEx.Configuration;
 using GorillaLocomotion;
 using GorillaLocomotion.Swimming;
@@ -15,17 +21,12 @@ using GPhys.Types.Objects.Vehicles;
 using HarmonyLib;
 using Newtonsoft.Json;
 using Photon.Pun;
-using System;
-using System.Collections;
-using System.Collections.Generic;
-using System.IO;
-using System.Net.Http;
-using System.Threading.Tasks;
 using TMPro;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.Networking;
 using UnityEngine.SceneManagement;
+using UnityEngine.XR.Interaction.Toolkit;
 using Valve.VR;
 using Color = UnityEngine.Color;
 using Hashtable = ExitGames.Client.Photon.Hashtable;
@@ -35,7 +36,6 @@ namespace GPhys
     /// <summary>
     /// BEWARE!!! The source code is perhaps more horrifying than the mod itself!
     /// </summary>
-
     [BepInPlugin(PluginInfo.GUID, PluginInfo.Name, PluginInfo.Version)]
     public class Plugin : BaseUnityPlugin
     {
@@ -93,7 +93,8 @@ namespace GPhys
 
         public List<GameObject> allPrefabs { get; private set; } = new List<GameObject>();
         public List<GameObject> createdObjects { get; private set; } = new List<GameObject>();
-        public List<GPhysWaterVolume> allWaterVolumes { get; private set; } = new List<GPhysWaterVolume>();
+        public List<GPhysWaterVolume> allWaterVolumes { get; private set; } =
+            new List<GPhysWaterVolume>();
 
         public GameObject petRockPrefab { get; private set; } = null;
         public GameObject evilPetRockPrefab { get; private set; } = null;
@@ -110,43 +111,43 @@ namespace GPhys
 
         public GameObject SCP096Prefab { get; private set; } = null;
 
-        public AudioClip[] scp096Sounds { get; private set; } = new AudioClip[3] {
-            null, // 0
-            null, // 1
-            null  // 2
-        };
+        public AudioClip[] scp096Sounds { get; private set; } =
+            new AudioClip[3]
+            {
+                null, // 0
+                null, // 1
+                null, // 2
+            };
 
-        public AudioClip[] scp173Sounds { get; private set; } = new AudioClip[5] {
-            null,
-            null,
-            null,
-            null,
-            null
-        };
+        public AudioClip[] scp173Sounds { get; private set; } =
+            new AudioClip[5] { null, null, null, null, null };
 
-        public AudioClip[] horrorSFX { get; private set; } = new AudioClip[21] {
-            null, // 0
-            null,  // 1
-            null,  // 2
-            null,  // 3
-            null,  // 4
-            null,  // 5
-            null,  // 6
-            null,  // 7
-            null,  // 8
-            null,  // 9
-            null,  // 10
-            null,  // 11
-            null,  // 12
-            null,  // 13
-            null,  // 14
-            null,  // 15
-            null,  // 16
-            null   // 17
-            , null, // 18
-            null, // 19
-            null, // 20
-        };
+        public AudioClip[] horrorSFX { get; private set; } =
+            new AudioClip[21]
+            {
+                null, // 0
+                null, // 1
+                null, // 2
+                null, // 3
+                null, // 4
+                null, // 5
+                null, // 6
+                null, // 7
+                null, // 8
+                null, // 9
+                null, // 10
+                null, // 11
+                null, // 12
+                null, // 13
+                null, // 14
+                null, // 15
+                null, // 16
+                null // 17
+                ,
+                null, // 18
+                null, // 19
+                null, // 20
+            };
 
         public GameObject StasisCannonPrefab { get; private set; } = null;
         public AudioClip Stasis_Grab { get; private set; } = null;
@@ -160,10 +161,12 @@ namespace GPhys
         public GameObject MagnetPrefab { get; private set; } = null;
 
         public GameObject RocketLauncherPrefab { get; private set; } = null;
-        public AudioClip[] RocketLauncherSounds { get; private set; } = new AudioClip[2] {
-            null, // 0 - launch sound
-            null  // 1 - explode sound
-        };
+        public AudioClip[] RocketLauncherSounds { get; private set; } =
+            new AudioClip[2]
+            {
+                null, // 0 - launch sound
+                null, // 1 - explode sound
+            };
         public GameObject RocketProjectilePrefab { get; private set; } = null;
 
         public GameObject BarnaclePrefab { get; private set; } = null;
@@ -244,6 +247,15 @@ namespace GPhys
         public AudioClip[] AntliondeathSounds;
         public AudioClip[] AntlionfootstepSounds;
 
+        public GameObject AntlionGuardPrefab { get; private set; } = null;
+
+        public AudioClip[] AntlionGuardidleSounds;
+        public AudioClip[] AntlionGuardroarSounds;
+        public AudioClip[] AntlionGuardchargeSounds;
+        public AudioClip[] AntlionGuardslamSounds;
+        public AudioClip[] AntlionGuardfootstepSounds;
+        public AudioClip[] AntlionGuarddeathSounds;
+
         #endregion
 
         #region Campaign Assets & Prefabs
@@ -257,17 +269,20 @@ namespace GPhys
             PhysicObject,
             PhysGun,
         }
+
         public enum HealthType
         {
             NeverShowHealth,
             OnlyShowHealthOnHarm,
             OnlyShowHealthWhenRequested,
             ShowHealthOnHarmAndRequest,
-            AlwaysShowHealth
+            AlwaysShowHealth,
         }
+
         public Version currentVersion => new Version(PluginInfo.Version);
         public static bool isDeveloper;
         private static bool playerOnSteam;
+        public bool didAcceptTOS = false;
         #endregion
         #region Tests
         public bool onGUITest = true;
@@ -285,10 +300,10 @@ namespace GPhys
         public const byte EXPLOSION_EVENT = 78;
         public const byte ACID_SPIT_EVENT = 79;
 
-
         // 100% networking related trust me bro
         public List<IGPhysPlugin> customPlugins = new List<IGPhysPlugin>();
-        public Dictionary<string, Func<Vector3, Quaternion, GameObject>> customSpawnables = new Dictionary<string, Func<Vector3, Quaternion, GameObject>>();
+        public Dictionary<string, Func<Vector3, Quaternion, GameObject>> customSpawnables =
+            new Dictionary<string, Func<Vector3, Quaternion, GameObject>>();
 
         public enum NetworkedObjectType
         {
@@ -300,7 +315,7 @@ namespace GPhys
             Houndeye = 5,
             BullSquid = 6,
             Airboat = 7,
-            AcidSpit = 8
+            AcidSpit = 8,
         }
 
         private Dictionary<int, GameObject> networkedObjects = new Dictionary<int, GameObject>();
@@ -312,20 +327,18 @@ namespace GPhys
         public static ConfigEntry<HealthType> HealthDisplayType { get; private set; } // How the health is displayed on the HUD.
         public static ConfigEntry<bool> CityScannerTakePhoto { get; private set; } // If enabled, when the city scanner takes a photo, it will actually save it to the player's CityScanner folder in the bepinex folder.
         public static ConfigEntry<string> CityScannerWebhook { get; private set; } // If set, the city scanner will send a webhook to the specified URL when it takes a photo. (discord normally)
-        public static Hashtable Hashtable { get; private set; } = new Hashtable
-        {
-            { "GPhysVersion", PluginInfo.Version },
-            { "UsingGPhys", true },
-            { "SpawnedObjects", 0 },
-            { "SpawnedGNPCs", 0 },
-            { "MySpawnedGNPCs", new string[] { } }
-        };
+        public static Hashtable Hashtable { get; private set; } =
+            new Hashtable
+            {
+                { "GPhysVersion", PluginInfo.Version },
+                { "UsingGPhys", true },
+                { "SpawnedObjects", 0 },
+                { "SpawnedGNPCs", 0 },
+                { "MySpawnedGNPCs", new string[] { } },
+            };
 
         // this sucks, but I don't care
-        public static List<string> SpawnedGNPCs = new List<string>()
-        {
-
-        };
+        public static List<string> SpawnedGNPCs = new List<string>() { };
         #endregion
 
         #region Initialization
@@ -341,914 +354,1019 @@ namespace GPhys
         public async Task Init_Async()
         {
             Debug.Log("Initializing GPhys plugin...");
-
-            try
             {
-                LoadingScreen.StartLoadingScreen();
-                LoadingScreen.UpdateLoadingText("Downloading AssetBundle...");
-                var result = await ABUtilsServer_Memory.LoadAssetBundleFromServerAsync(
-                    "https://quantumleapstudios.org/gt_bundles/gphys",
+                try
+                {
+                    LoadingScreen.StartLoadingScreen();
+                    LoadingScreen.UpdateLoadingText("Downloading AssetBundle...");
+                    var result = await ABUtilsServer_Memory.LoadAssetBundleFromServerAsync(
+                        "https://quantumleapstudios.org/gt_bundles/gphys",
+                        (progress, estimatedSeconds) =>
+                        {
+                            LoadingScreen.UpdateLoadingProgress(progress, estimatedSeconds);
+                        }
+                    );
+                    AssetBundle = result.bundle;
+                    if (AssetBundle != null)
+                    {
+                        LoadingScreen.UpdateLoadingText(
+                            $"AssetBundle loaded in {result.estimatedSeconds:F2}s."
+                        );
+                    }
+                    else
+                    {
+                        LoadingScreen.UpdateLoadingText("Failed to load AssetBundle.");
+                    }
+                    await Task.Delay(1000);
+                }
+                catch (Exception e)
+                {
+                    Debug.LogError($"Failed to load GPhys asset bundle: {e.Message}");
+                }
+
+                while (AssetBundle == null)
+                {
+                    Debug.Log("Waiting for GPhys asset bundle to load...");
+                    await Task.Delay(1000);
+                }
+
+                LoadingScreen.UpdateLoadingText("NChecking content, please wait...");
+
+                Debug.Log("GPhys asset bundle loaded successfully.");
+
+                //var allAssets = AssetBundle.LoadAllAssets();
+
+                #region Load Error Prefab And Material (VERY IMPORTANT!!!)
+                ErrorPrefab = AssetBundle.LoadAsset<GameObject>("ERROR_P");
+                ErrorMaterial = AssetBundle.LoadAsset<Material>("Mat_null");
+                #endregion
+
+                Combinelogo = AssetBundle.LoadAsset<Texture2D>("Combine_main_symbol");
+
+                // oh dear
+                #region Load Audio
+                HitSFX[0] = AssetBundle.LoadAsset<AudioClip>(
+                    "Hollywoodedge,_Bullet_Hits_Glass_Med_FS026201"
+                );
+                HitSFX[1] = AssetBundle.LoadAsset<AudioClip>(
+                    "Hollywoodedge,_Bullet_Hits_Glass_Med_FS026202"
+                );
+                HitSFX[2] = AssetBundle.LoadAsset<AudioClip>(
+                    "Hollywoodedge,_Bullet_Hits_Glass_Med_FS026203"
+                );
+                HitSFX[3] = AssetBundle.LoadAsset<AudioClip>(
+                    "Hollywoodedge,_Bullet_Hits_Glass_Med_FS026204"
+                );
+                PhysGunSFX[0] = AssetBundle.LoadAsset<AudioClip>("hold_loop");
+                PhysGunSFX[1] = AssetBundle.LoadAsset<AudioClip>("physcannon_charge");
+                PhysGunSFX[2] = AssetBundle.LoadAsset<AudioClip>("physcannon_claws_close");
+                PhysGunSFX[3] = AssetBundle.LoadAsset<AudioClip>("physcannon_claws_open");
+                PhysGunSFX[4] = AssetBundle.LoadAsset<AudioClip>("physcannon_drop");
+                PhysGunSFX[5] = AssetBundle.LoadAsset<AudioClip>("physcannon_dryfire");
+                PhysGunSFX[6] = AssetBundle.LoadAsset<AudioClip>("physcannon_pickup");
+                PhysGunSFX[7] = AssetBundle.LoadAsset<AudioClip>("physcannon_tooheavy");
+                PhysGunSFX[8] = AssetBundle.LoadAsset<AudioClip>("superphys_hold_loop");
+                PhysGunSFX[9] = AssetBundle.LoadAsset<AudioClip>("superphys_launch1");
+                PhysGunSFX[10] = AssetBundle.LoadAsset<AudioClip>("superphys_launch2");
+                PhysGunSFX[11] = AssetBundle.LoadAsset<AudioClip>("superphys_launch3");
+                PhysGunSFX[12] = AssetBundle.LoadAsset<AudioClip>("superphys_launch4");
+                PhysGunSFX[13] = AssetBundle.LoadAsset<AudioClip>("superphys_small_zap1");
+                PhysGunSFX[14] = AssetBundle.LoadAsset<AudioClip>("superphys_small_zap2");
+                PhysGunSFX[15] = AssetBundle.LoadAsset<AudioClip>("superphys_small_zap3");
+                PhysGunSFX[16] = AssetBundle.LoadAsset<AudioClip>("superphys_small_zap4");
+                HeadcrabidleSounds = new AudioClip[]
+                {
+                    AssetBundle.LoadAsset<AudioClip>("hc_idle1"),
+                    AssetBundle.LoadAsset<AudioClip>("hc_idle2"),
+                    AssetBundle.LoadAsset<AudioClip>("hc_idle3"),
+                    AssetBundle.LoadAsset<AudioClip>("hc_idle4"),
+                    AssetBundle.LoadAsset<AudioClip>("hc_idle5"),
+                };
+                HeadcrabattackSounds = new AudioClip[]
+                {
+                    AssetBundle.LoadAsset<AudioClip>("hc_headbite"),
+                    AssetBundle.LoadAsset<AudioClip>("hc_attack2"),
+                    AssetBundle.LoadAsset<AudioClip>("hc_attack3"),
+                };
+                HeadcrabdeathSounds = new AudioClip[]
+                {
+                    AssetBundle.LoadAsset<AudioClip>("hc_die1"),
+                    AssetBundle.LoadAsset<AudioClip>("hc_die2"),
+                };
+                HeadcrabSlowidleSounds = new AudioClip[]
+                {
+                    AssetBundle.LoadAsset<AudioClip>("idle_chirp_01"),
+                    AssetBundle.LoadAsset<AudioClip>("idle_chirp_02"),
+                    AssetBundle.LoadAsset<AudioClip>("idle_chirp_03"),
+                    AssetBundle.LoadAsset<AudioClip>("idle_chirp_04"),
+                    AssetBundle.LoadAsset<AudioClip>("idle_chirp_05"),
+                    AssetBundle.LoadAsset<AudioClip>("idle_chirp_06"),
+                    AssetBundle.LoadAsset<AudioClip>("idle_chirp_07"),
+                    AssetBundle.LoadAsset<AudioClip>("idle_chirp_08"),
+                    AssetBundle.LoadAsset<AudioClip>("idle_chirp_09"),
+                    AssetBundle.LoadAsset<AudioClip>("idle_chirp_10"),
+                    AssetBundle.LoadAsset<AudioClip>("idle_chirp_11"),
+                    AssetBundle.LoadAsset<AudioClip>("idle_chirp_12"),
+                    AssetBundle.LoadAsset<AudioClip>("idle_chirp_13"),
+                    AssetBundle.LoadAsset<AudioClip>("idle_chirp_14"),
+                    AssetBundle.LoadAsset<AudioClip>("idle_chirp_15"),
+                    AssetBundle.LoadAsset<AudioClip>("attack_warning_growl_01"),
+                    AssetBundle.LoadAsset<AudioClip>("attack_warning_growl_02"),
+                    AssetBundle.LoadAsset<AudioClip>("attack_warning_growl_03"),
+                    AssetBundle.LoadAsset<AudioClip>("burrow_in_grunt"),
+                };
+                HeadcrabSlowattackSounds = new AudioClip[]
+                {
+                    AssetBundle.LoadAsset<AudioClip>("bold_hiss_01"),
+                    AssetBundle.LoadAsset<AudioClip>("bold_hiss_02"),
+                    AssetBundle.LoadAsset<AudioClip>("alerted_01"),
+                    AssetBundle.LoadAsset<AudioClip>("alerted_02"),
+                    AssetBundle.LoadAsset<AudioClip>("attack_grunt_01"),
+                };
+                HeadcrabSlowdeathSounds = new AudioClip[]
+                {
+                    AssetBundle.LoadAsset<AudioClip>("elevator_drown_gargle"),
+                };
+                HeadcrabPoisonidleSounds = new AudioClip[]
+                {
+                    AssetBundle.LoadAsset<AudioClip>("ph_idle1"),
+                    AssetBundle.LoadAsset<AudioClip>("ph_idle2"),
+                    AssetBundle.LoadAsset<AudioClip>("ph_idle3"),
+                    AssetBundle.LoadAsset<AudioClip>("ph_talk1"),
+                    AssetBundle.LoadAsset<AudioClip>("ph_talk2"),
+                    AssetBundle.LoadAsset<AudioClip>("ph_talk3"),
+                    AssetBundle.LoadAsset<AudioClip>("ph_warning1"),
+                    AssetBundle.LoadAsset<AudioClip>("ph_warning2"),
+                    AssetBundle.LoadAsset<AudioClip>("ph_warning3"),
+                };
+                HeadcrabPoisonattackSounds = new AudioClip[]
+                {
+                    AssetBundle.LoadAsset<AudioClip>("ph_scream1"),
+                    AssetBundle.LoadAsset<AudioClip>("ph_scream2"),
+                    AssetBundle.LoadAsset<AudioClip>("ph_scream3"),
+                };
+                HeadcrabPoisondeathSounds = new AudioClip[]
+                {
+                    AssetBundle.LoadAsset<AudioClip>("ph_pain1"),
+                    AssetBundle.LoadAsset<AudioClip>("ph_pain2"),
+                    AssetBundle.LoadAsset<AudioClip>("ph_pain3"),
+                };
+                HoundeyeidleSounds = new AudioClip[]
+                {
+                    AssetBundle.LoadAsset<AudioClip>("he_idle1"),
+                    AssetBundle.LoadAsset<AudioClip>("he_idle2"),
+                    AssetBundle.LoadAsset<AudioClip>("he_idle3"),
+                    AssetBundle.LoadAsset<AudioClip>("he_idle4"),
+                    AssetBundle.LoadAsset<AudioClip>("he_pain1"),
+                    AssetBundle.LoadAsset<AudioClip>("he_pain2"),
+                    AssetBundle.LoadAsset<AudioClip>("he_pain3"),
+                    AssetBundle.LoadAsset<AudioClip>("he_hunt4"),
+                };
+                HoundeyeattackSounds = new AudioClip[]
+                {
+                    AssetBundle.LoadAsset<AudioClip>("he_attack3"),
+                    AssetBundle.LoadAsset<AudioClip>("he_attack2"),
+                    AssetBundle.LoadAsset<AudioClip>("he_attack1"),
+                };
+                HoundeyedeathSounds = new AudioClip[]
+                {
+                    AssetBundle.LoadAsset<AudioClip>("he_die1"),
+                    AssetBundle.LoadAsset<AudioClip>("he_die2"),
+                };
+                HoundeyechargeSounds = new AudioClip[]
+                {
+                    AssetBundle.LoadAsset<AudioClip>("he_attack3"),
+                    AssetBundle.LoadAsset<AudioClip>("he_attack2"),
+                    AssetBundle.LoadAsset<AudioClip>("he_attack1"),
+                };
+                HoundeyeboomSounds = new AudioClip[]
+                {
+                    AssetBundle.LoadAsset<AudioClip>("he_blast1"),
+                    AssetBundle.LoadAsset<AudioClip>("he_blast2"),
+                    AssetBundle.LoadAsset<AudioClip>("he_blast3"),
+                };
+
+                BullSquidgrowlSounds = new AudioClip[]
+                {
+                    AssetBundle.LoadAsset<AudioClip>("bc_idle1"),
+                    AssetBundle.LoadAsset<AudioClip>("bc_idle2"),
+                    AssetBundle.LoadAsset<AudioClip>("bc_idle3"),
+                };
+
+                BullSquidmovementSounds = new AudioClip[]
+                {
+                    AssetBundle.LoadAsset<AudioClip>("bc_idle4"),
+                    AssetBundle.LoadAsset<AudioClip>("bc_idle5"),
+                    AssetBundle.LoadAsset<AudioClip>("bc_idle4"),
+                };
+
+                BullSquidroarSounds = new AudioClip[]
+                {
+                    AssetBundle.LoadAsset<AudioClip>("bc_attackgrowl"),
+                    AssetBundle.LoadAsset<AudioClip>("bc_attackgrowl2"),
+                    AssetBundle.LoadAsset<AudioClip>("bc_attackgrowl3"),
+                };
+
+                BullSquidspitSound = AssetBundle.LoadAsset<AudioClip>("bc_attack3");
+                BullSquidbiteSound = AssetBundle.LoadAsset<AudioClip>("bc_attackgrowl3");
+
+                MusicClips = new AudioClip[]
+                {
+                    AssetBundle.LoadAsset<AudioClip>("hl1_song11"), // plays when getting the toolgun from the pipe
+                    AssetBundle.LoadAsset<AudioClip>("CP Violation"), // plays when fighting the gunship
+                    AssetBundle.LoadAsset<AudioClip>("Jungle Drums"), // plays when fighting the gonarch
+                    AssetBundle.LoadAsset<AudioClip>("Vortal Combat"), // plays when fighting the strider OR when there are more than 30 antlions alive
+                };
+
+                PistolshootSounds = new AudioClip[]
+                {
+                    AssetBundle.LoadAsset<AudioClip>("pistol_fire2"),
+                };
+                PistolreloadSounds = new AudioClip[]
+                {
+                    AssetBundle.LoadAsset<AudioClip>("pistol_reload1"),
+                };
+                PistolemptyClickSounds = new AudioClip[]
+                {
+                    AssetBundle.LoadAsset<AudioClip>("pistol_empty"),
+                };
+
+                GSalertSounds = new AudioClip[]
+                {
+                    AssetBundle.LoadAsset<AudioClip>("see_enemy"),
+                    AssetBundle.LoadAsset<AudioClip>("gunship_pain"),
+                    AssetBundle.LoadAsset<AudioClip>("ping_patrol"),
+                };
+
+                GSengineSounds = new AudioClip[]
+                {
+                    AssetBundle.LoadAsset<AudioClip>("dropship_dropping_pod_loop1"),
+                    AssetBundle.LoadAsset<AudioClip>("dropship_engine_distant_loop1"),
+                    AssetBundle.LoadAsset<AudioClip>("dropship_onground_loop1"),
+                };
+
+                GSmachineGunSounds = new AudioClip[]
+                {
+                    AssetBundle.LoadAsset<AudioClip>("attack_start2"),
+                    AssetBundle.LoadAsset<AudioClip>("attack_stop2"),
+                };
+
+                scp096Sounds[0] = AssetBundle.LoadAsset<AudioClip>("SCP-096 Ambience");
+                scp096Sounds[1] = AssetBundle.LoadAsset<AudioClip>("SCP-096 096_2 Edit");
+                scp096Sounds[2] = AssetBundle.LoadAsset<AudioClip>("096chase");
+
+                scp173Sounds[0] = AssetBundle.LoadAsset<AudioClip>("NeckSnap1");
+                scp173Sounds[1] = AssetBundle.LoadAsset<AudioClip>("NeckSnap2");
+                scp173Sounds[2] = AssetBundle.LoadAsset<AudioClip>("NeckSnap3");
+                scp173Sounds[3] = AssetBundle.LoadAsset<AudioClip>("NeckSnap4");
+                scp173Sounds[4] = AssetBundle.LoadAsset<AudioClip>("NeckSnap5");
+
+                horrorSFX[0] = AssetBundle.LoadAsset<AudioClip>("Horror0");
+                horrorSFX[1] = AssetBundle.LoadAsset<AudioClip>("Horror1");
+                horrorSFX[2] = AssetBundle.LoadAsset<AudioClip>("Horror2");
+                horrorSFX[3] = AssetBundle.LoadAsset<AudioClip>("Horror3");
+                horrorSFX[4] = AssetBundle.LoadAsset<AudioClip>("Horror4");
+                horrorSFX[5] = AssetBundle.LoadAsset<AudioClip>("Horror5");
+                horrorSFX[6] = AssetBundle.LoadAsset<AudioClip>("Horror6");
+                horrorSFX[7] = AssetBundle.LoadAsset<AudioClip>("Horror7");
+                horrorSFX[8] = AssetBundle.LoadAsset<AudioClip>("Horror8");
+                horrorSFX[9] = AssetBundle.LoadAsset<AudioClip>("Horror9");
+                horrorSFX[10] = AssetBundle.LoadAsset<AudioClip>("Horror10");
+                horrorSFX[11] = AssetBundle.LoadAsset<AudioClip>("Horror11");
+                horrorSFX[12] = AssetBundle.LoadAsset<AudioClip>("Horror12");
+                horrorSFX[13] = AssetBundle.LoadAsset<AudioClip>("Horror13");
+                horrorSFX[14] = AssetBundle.LoadAsset<AudioClip>("Horror14");
+                horrorSFX[15] = AssetBundle.LoadAsset<AudioClip>("Horror15");
+                horrorSFX[16] = AssetBundle.LoadAsset<AudioClip>("Horror16");
+                horrorSFX[17] = AssetBundle.LoadAsset<AudioClip>("Horror17");
+                horrorSFX[18] = AssetBundle.LoadAsset<AudioClip>("horror18");
+                horrorSFX[19] = AssetBundle.LoadAsset<AudioClip>("horror19");
+                horrorSFX[20] = AssetBundle.LoadAsset<AudioClip>("horror20");
+
+                CityScanneralertSounds = new AudioClip[]
+                {
+                    AssetBundle.LoadAsset<AudioClip>("scanner_siren1"),
+                    AssetBundle.LoadAsset<AudioClip>("scanner_siren2"),
+                    AssetBundle.LoadAsset<AudioClip>("scanner_alert1"),
+                    AssetBundle.LoadAsset<AudioClip>("cbot_servoscared"),
+                };
+                CityScannerflashSounds = new AudioClip[]
+                {
+                    AssetBundle.LoadAsset<AudioClip>("scanner_photo1"),
+                };
+                CityScanneridleSounds = new AudioClip[]
+                {
+                    AssetBundle.LoadAsset<AudioClip>("scanner_blip1"),
+                    AssetBundle.LoadAsset<AudioClip>("combat_scan1"),
+                    AssetBundle.LoadAsset<AudioClip>("combat_scan2"),
+                    AssetBundle.LoadAsset<AudioClip>("combat_scan3"),
+                    AssetBundle.LoadAsset<AudioClip>("combat_scan4"),
+                    AssetBundle.LoadAsset<AudioClip>("scanner_talk1"),
+                    AssetBundle.LoadAsset<AudioClip>("scanner_talk2"),
+                };
+                CityScannerdeathSounds = new AudioClip[]
+                {
+                    AssetBundle.LoadAsset<AudioClip>("cbot_discharge1"),
+                    AssetBundle.LoadAsset<AudioClip>("cbot_energyexplosion1"),
+                };
+
+                // you know whats next, im adding the city scanner so i gotta add the manhack too
+                // gotta fucking love the manhack
+
+                ManHackalertSounds = new AudioClip[]
+                {
+                    AssetBundle.LoadAsset<AudioClip>("mh_blade_snick1"),
+                };
+
+                ManHackattackSounds = new AudioClip[]
+                {
+                    AssetBundle.LoadAsset<AudioClip>("grind_flesh1"),
+                    AssetBundle.LoadAsset<AudioClip>("grind_flesh2"),
+                    AssetBundle.LoadAsset<AudioClip>("grind_flesh3"),
+                };
+
+                ManHackdeathSounds = new AudioClip[]
+                {
+                    AssetBundle.LoadAsset<AudioClip>("bat_away"),
+                    AssetBundle.LoadAsset<AudioClip>("gib"),
+                };
+
+                ManHackidleSounds = new AudioClip[]
+                {
+                    AssetBundle.LoadAsset<AudioClip>("mh_engine_loop2"),
+                };
+
+                StrideralertSounds = new AudioClip[]
+                {
+                    AssetBundle.LoadAsset<AudioClip>("striderx_alert2"),
+                    AssetBundle.LoadAsset<AudioClip>("striderx_alert4"),
+                    AssetBundle.LoadAsset<AudioClip>("dry_01"),
+                    AssetBundle.LoadAsset<AudioClip>("dry_02"),
+                    AssetBundle.LoadAsset<AudioClip>("dry_03"),
+                };
+
+                StriderwalkSounds = new AudioClip[]
+                {
+                    AssetBundle.LoadAsset<AudioClip>("combat_step_01"),
+                    AssetBundle.LoadAsset<AudioClip>("combat_step_02"),
+                    AssetBundle.LoadAsset<AudioClip>("combat_step_03"),
+                    AssetBundle.LoadAsset<AudioClip>("combat_step_04"),
+                    AssetBundle.LoadAsset<AudioClip>("combat_step_05"),
+                };
+
+                StridercannonSounds = new AudioClip[]
+                {
+                    AssetBundle.LoadAsset<AudioClip>("strider_minigun"),
+                    AssetBundle.LoadAsset<AudioClip>("strider_minigun2"),
+                };
+
+                StriderdamageSounds = new AudioClip[]
+                {
+                    AssetBundle.LoadAsset<AudioClip>("striderx_pain2"),
+                    AssetBundle.LoadAsset<AudioClip>("striderx_pain5"),
+                    AssetBundle.LoadAsset<AudioClip>("striderx_pain7"),
+                    AssetBundle.LoadAsset<AudioClip>("striderx_pain8"),
+                };
+
+                StriderdeathSounds = new AudioClip[]
+                {
+                    AssetBundle.LoadAsset<AudioClip>("striderx_die1"),
+                };
+
+                RocketLauncherSounds[0] = AssetBundle.LoadAsset<AudioClip>("rocketfire1");
+
+                Stasis_Freeze = AssetBundle.LoadAsset<AudioClip>("statiscan_freeze");
+                Stasis_Unfreeze = AssetBundle.LoadAsset<AudioClip>("statiscan_unfreeze");
+                Stasis_Grab = AssetBundle.LoadAsset<AudioClip>("statiscan_grab");
+
+                AntlionidleSounds = new AudioClip[]
+                {
+                    AssetBundle.LoadAsset<AudioClip>("antlion_idle1"),
+                    AssetBundle.LoadAsset<AudioClip>("antlion_idle2"),
+                    AssetBundle.LoadAsset<AudioClip>("antlion_idle3"),
+                    AssetBundle.LoadAsset<AudioClip>("antlion_idle4"),
+                    AssetBundle.LoadAsset<AudioClip>("antlion_idle5"),
+                };
+                AntlionattackSounds = new AudioClip[]
+                {
+                    AssetBundle.LoadAsset<AudioClip>("antlion_attack_double1"),
+                    AssetBundle.LoadAsset<AudioClip>("antlion_attack_double2"),
+                    AssetBundle.LoadAsset<AudioClip>("antlion_attack_double3"),
+                    AssetBundle.LoadAsset<AudioClip>("antlion_attack_single1"),
+                    AssetBundle.LoadAsset<AudioClip>("antlion_attack_single2"),
+                    AssetBundle.LoadAsset<AudioClip>("antlion_attack_single3"),
+                };
+                AntlionburrowSounds = new AudioClip[]
+                {
+                    AssetBundle.LoadAsset<AudioClip>("antlion_digdown1"),
+                };
+                AntlionemergeSounds = new AudioClip[]
+                {
+                    AssetBundle.LoadAsset<AudioClip>("antlion_digup1"),
+                };
+                AntlionchargeSounds = new AudioClip[]
+                {
+                    AssetBundle.LoadAsset<AudioClip>("antlion_distract1"),
+                };
+                AntliondeathSounds = new AudioClip[]
+                {
+                    AssetBundle.LoadAsset<AudioClip>("antlion_pain1"),
+                    AssetBundle.LoadAsset<AudioClip>("antlion_pain2"),
+                };
+                AntlionfootstepSounds = new AudioClip[]
+                {
+                    AssetBundle.LoadAsset<AudioClip>("antlion_foot1"),
+                    AssetBundle.LoadAsset<AudioClip>("antlion_foot2"),
+                    AssetBundle.LoadAsset<AudioClip>("antlion_foot3"),
+                    AssetBundle.LoadAsset<AudioClip>("antlion_foot4"),
+                };
+
+                AntlionGuardchargeSounds = new AudioClip[]
+                {
+                    AssetBundle.LoadAsset<AudioClip>("alg_shove1"),
+                };
+                AntlionGuarddeathSounds = new AudioClip[]
+                {
+                    AssetBundle.LoadAsset<AudioClip>("alg_antlion_guard_die1"),
+                    AssetBundle.LoadAsset<AudioClip>("alg_antlion_guard_die2"),
+                };
+                AntlionGuardfootstepSounds = new AudioClip[]
+                {
+                    AssetBundle.LoadAsset<AudioClip>("alg_foot_heavy1"),
+                    AssetBundle.LoadAsset<AudioClip>("alg_foot_heavy2"),
+                    AssetBundle.LoadAsset<AudioClip>("alg_foot_light1"),
+                    AssetBundle.LoadAsset<AudioClip>("alg_foot_light2"),
+                };
+
+                AntlionGuardidleSounds = new AudioClip[]
+                {
+                    AssetBundle.LoadAsset<AudioClip>("alg_growl_idle"),
+                };
+
+                AntlionGuardroarSounds = new AudioClip[]
+                {
+                    AssetBundle.LoadAsset<AudioClip>("alg_angry1"),
+                    AssetBundle.LoadAsset<AudioClip>("alg_angry2"),
+                    AssetBundle.LoadAsset<AudioClip>("alg_angry3"),
+                };
+
+                AntlionGuardslamSounds = new AudioClip[]
+                {
+                    AssetBundle.LoadAsset<AudioClip>("alg_shove1"),
+                };
+
+                BarnacleidleSounds = new AudioClip[]
+                {
+                    AssetBundle.LoadAsset<AudioClip>("barnacle_pull1"),
+                    AssetBundle.LoadAsset<AudioClip>("barnacle_pull2"),
+                    AssetBundle.LoadAsset<AudioClip>("barnacle_pull3"),
+                };
+
+                BarnaclealertSounds = new AudioClip[]
+                {
+                    AssetBundle.LoadAsset<AudioClip>("barnacle_bark1"),
+                    AssetBundle.LoadAsset<AudioClip>("barnacle_bark2"),
+                };
+
+                BarnaclechewSounds = new AudioClip[]
+                {
+                    AssetBundle.LoadAsset<AudioClip>("barnacle_crunch2"),
+                    AssetBundle.LoadAsset<AudioClip>("barnacle_crunch3"),
+                };
+
+                BarnacledeathSounds = new AudioClip[]
+                {
+                    AssetBundle.LoadAsset<AudioClip>("barnacle_die1"),
+                    AssetBundle.LoadAsset<AudioClip>("barnacle_die2"),
+                };
+
+                GonarchalertSounds = new AudioClip[]
+                {
+                    AssetBundle.LoadAsset<AudioClip>("gon_roar_hiss1"),
+                    AssetBundle.LoadAsset<AudioClip>("gon_roar_hiss2"),
+                    AssetBundle.LoadAsset<AudioClip>("gon_roar_hiss3"),
+                };
+
+                GonarchfootstepSounds = new AudioClip[]
+                {
+                    AssetBundle.LoadAsset<AudioClip>("gon_step1"),
+                    AssetBundle.LoadAsset<AudioClip>("gon_step2"),
+                    AssetBundle.LoadAsset<AudioClip>("gon_step3"),
+                    AssetBundle.LoadAsset<AudioClip>("gon_step4"),
+                    AssetBundle.LoadAsset<AudioClip>("gon_step5"),
+                    AssetBundle.LoadAsset<AudioClip>("gon_step6"),
+                };
+
+                GonarchsackSounds = new AudioClip[]
+                {
+                    AssetBundle.LoadAsset<AudioClip>("gon_impact1"),
+                };
+
+                GonarchdeathSounds = new AudioClip[]
+                {
+                    AssetBundle.LoadAsset<AudioClip>("gon_death"),
+                    AssetBundle.LoadAsset<AudioClip>("gon_die1"),
+                    AssetBundle.LoadAsset<AudioClip>("gon_die2"),
+                };
+
+                GonarchattackSounds = new AudioClip[]
+                {
+                    AssetBundle.LoadAsset<AudioClip>("gon_attack1"),
+                    AssetBundle.LoadAsset<AudioClip>("gon_attack2"),
+                    AssetBundle.LoadAsset<AudioClip>("gon_attack3"),
+                    AssetBundle.LoadAsset<AudioClip>("gon_attack4"),
+                    AssetBundle.LoadAsset<AudioClip>("gon_attack5"),
+                };
+
+                GonarchattackHitSounds = new AudioClip[]
+                {
+                    AssetBundle.LoadAsset<AudioClip>("gon_swish1"),
+                    AssetBundle.LoadAsset<AudioClip>("gon_thump1"),
+                };
+
+                GonarchbirthSounds = new AudioClip[] // so sexy :drooling_face: (I have a pregnancy fetish)
+                {
+                    AssetBundle.LoadAsset<AudioClip>("gon_birth1"),
+                    AssetBundle.LoadAsset<AudioClip>("gon_birth2"),
+                    AssetBundle.LoadAsset<AudioClip>("gon_birth3"),
+                };
+
+                GonarchpainSounds = new AudioClip[]
+                {
+                    AssetBundle.LoadAsset<AudioClip>("gon_pain1"),
+                    AssetBundle.LoadAsset<AudioClip>("gon_pain2"),
+                    AssetBundle.LoadAsset<AudioClip>("gon_pain3"),
+                    AssetBundle.LoadAsset<AudioClip>("gon_pain4"),
+                    AssetBundle.LoadAsset<AudioClip>("gon_pain5"),
+                    AssetBundle.LoadAsset<AudioClip>("gon_pain6"),
+                    AssetBundle.LoadAsset<AudioClip>("gon_pain7"),
+                    AssetBundle.LoadAsset<AudioClip>("gon_pain8"),
+                };
+
+                NihilanthattackSounds = new AudioClip[]
+                {
+                    AssetBundle.LoadAsset<AudioClip>("x_attack1"),
+                    AssetBundle.LoadAsset<AudioClip>("x_attack2"),
+                    AssetBundle.LoadAsset<AudioClip>("x_attack3"),
+                };
+                NihilanthballSounds = new AudioClip[]
+                {
+                    AssetBundle.LoadAsset<AudioClip>("x_ballattack1"),
+                };
+                NihilanthdeathSounds = new AudioClip[]
+                {
+                    AssetBundle.LoadAsset<AudioClip>("x_die1"),
+                };
+                NihilanthlaughSounds = new AudioClip[]
+                {
+                    AssetBundle.LoadAsset<AudioClip>("x_laugh1"),
+                    AssetBundle.LoadAsset<AudioClip>("x_laugh2"),
+                    AssetBundle.LoadAsset<AudioClip>("x_laugh3"),
+                };
+                NihilanthpainSounds = new AudioClip[]
+                {
+                    AssetBundle.LoadAsset<AudioClip>("x_pain1"),
+                    AssetBundle.LoadAsset<AudioClip>("x_pain2"),
+                    AssetBundle.LoadAsset<AudioClip>("x_pain3"),
+                };
+                NihilanthrechargeSounds = new AudioClip[]
+                {
+                    AssetBundle.LoadAsset<AudioClip>("x_recharge1"),
+                    AssetBundle.LoadAsset<AudioClip>("x_recharge2"),
+                    AssetBundle.LoadAsset<AudioClip>("x_recharge3"),
+                };
+                NihilanthzapSounds = new AudioClip[]
+                {
+                    AssetBundle.LoadAsset<AudioClip>("x_shoot1"),
+                };
+
+                #region Scientist Sounds
+                // lowk dr kleiner is hot asf
+                ScientistidleSounds = new AudioClip[]
+                {
+                    AssetBundle.LoadAsset<AudioClip>("donuteater"), // Do you know who ate all the donuts?
+                    AssetBundle.LoadAsset<AudioClip>("weartie"), // Why do we all have to wear these ridiculous ties?
+                    AssetBundle.LoadAsset<AudioClip>("purereadings"), // Wouldn't it be fantastic if we could get pure readings?
+                    AssetBundle.LoadAsset<AudioClip>("noidea"), // You have no idea what is going on, do you?
+                    AssetBundle.LoadAsset<AudioClip>("nogrant"), // Well, there goes our grant money.
+                    AssetBundle.LoadAsset<AudioClip>("newsample"), // Any idea what this new sample is?
+                    AssetBundle.LoadAsset<AudioClip>("neverseen"), // Facinating. I've never seen anything like it.
+                    AssetBundle.LoadAsset<AudioClip>("hungryyet"), // Is anyone else getting hungry?
+                    AssetBundle.LoadAsset<AudioClip>("howinteresting"), // How interesting, just look at that!
+                    AssetBundle.LoadAsset<AudioClip>("fascinating"), // Don't you find this fascinating?
+                };
+                ScientistpanicSounds = new AudioClip[]
+                {
+                    AssetBundle.LoadAsset<AudioClip>("scream01"),
+                    AssetBundle.LoadAsset<AudioClip>("scream02"),
+                    AssetBundle.LoadAsset<AudioClip>("scream03"),
+                    AssetBundle.LoadAsset<AudioClip>("scream04"),
+                    AssetBundle.LoadAsset<AudioClip>("scream05"),
+                    AssetBundle.LoadAsset<AudioClip>("scream06"),
+                    AssetBundle.LoadAsset<AudioClip>("scream07"),
+                    AssetBundle.LoadAsset<AudioClip>("scream08"),
+                    AssetBundle.LoadAsset<AudioClip>("scream09"),
+                    AssetBundle.LoadAsset<AudioClip>("scream10"),
+                    AssetBundle.LoadAsset<AudioClip>("scream11"),
+                    AssetBundle.LoadAsset<AudioClip>("scream12"),
+                    AssetBundle.LoadAsset<AudioClip>("scream13"),
+                    AssetBundle.LoadAsset<AudioClip>("scream14"),
+                    AssetBundle.LoadAsset<AudioClip>("scream15"),
+                    AssetBundle.LoadAsset<AudioClip>("scream16"),
+                    AssetBundle.LoadAsset<AudioClip>("scream17"),
+                    AssetBundle.LoadAsset<AudioClip>("scream18"),
+                    AssetBundle.LoadAsset<AudioClip>("scream19"),
+                    AssetBundle.LoadAsset<AudioClip>("scream20"),
+                    AssetBundle.LoadAsset<AudioClip>("scream21"),
+                    AssetBundle.LoadAsset<AudioClip>("scream22"),
+                    AssetBundle.LoadAsset<AudioClip>("scream23"),
+                    AssetBundle.LoadAsset<AudioClip>("scream24"),
+                    AssetBundle.LoadAsset<AudioClip>("scream25"),
+                };
+                ScientistpainSounds = new AudioClip[]
+                {
+                    AssetBundle.LoadAsset<AudioClip>("pain1s"),
+                    AssetBundle.LoadAsset<AudioClip>("pain2s"),
+                    AssetBundle.LoadAsset<AudioClip>("pain3s"),
+                    AssetBundle.LoadAsset<AudioClip>("pain4s"),
+                    AssetBundle.LoadAsset<AudioClip>("pain5s"),
+                    AssetBundle.LoadAsset<AudioClip>("pain6s"),
+                    AssetBundle.LoadAsset<AudioClip>("pain7s"),
+                    AssetBundle.LoadAsset<AudioClip>("pain8s"),
+                    AssetBundle.LoadAsset<AudioClip>("pain9s"),
+                    AssetBundle.LoadAsset<AudioClip>("pain10s"),
+                };
+                ScientisthealSounds = new AudioClip[]
+                {
+                    AssetBundle.LoadAsset<AudioClip>("heal1"),
+                    AssetBundle.LoadAsset<AudioClip>("heal2"),
+                    AssetBundle.LoadAsset<AudioClip>("heal3"),
+                    AssetBundle.LoadAsset<AudioClip>("heal4"),
+                    AssetBundle.LoadAsset<AudioClip>("heal5"),
+                };
+                ScientistdeathSounds = new AudioClip[]
+                {
+                    AssetBundle.LoadAsset<AudioClip>("die1"),
+                    AssetBundle.LoadAsset<AudioClip>("die2"),
+                    AssetBundle.LoadAsset<AudioClip>("die3"),
+                    AssetBundle.LoadAsset<AudioClip>("die4"),
+                };
+                ScientistfollowSounds = new AudioClip[]
+                {
+                    AssetBundle.LoadAsset<AudioClip>("yesletsgo"), // "Yes, let's go!" shut the fuck up.
+                };
+                ScientiststaySounds = new AudioClip[]
+                {
+                    AssetBundle.LoadAsset<AudioClip>("stop1"),
+                    AssetBundle.LoadAsset<AudioClip>("stop2"),
+                    AssetBundle.LoadAsset<AudioClip>("stop3"),
+                    AssetBundle.LoadAsset<AudioClip>("stop4"),
+                    AssetBundle.LoadAsset<AudioClip>("stop5"),
+                };
+                #endregion
+
+                Music2D = new GameObject("GPhys Music Player").AddComponent<AudioSource>();
+                Horror2D = new GameObject("GPhys Horror Player").AddComponent<AudioSource>();
+
+                SpawnSFX = AssetBundle.LoadAsset<AudioClip>("airboat_gun_lastshot2");
+                boomSFX = AssetBundle.LoadAsset<AudioClip>("explosion-42132");
+                RocketLauncherSounds[1] = boomSFX; // ???? why???
+                Debug.Log("Loaded audio clips successfully.");
+                #endregion
+                #region Load Prefabs
+                PhysicPrefabs.Add(AssetBundle.LoadAsset<GameObject>("Template"));
+                PhysicPrefabs.Add(AssetBundle.LoadAsset<GameObject>("Barrel_P"));
+                PhysicPrefabs.Add(AssetBundle.LoadAsset<GameObject>("TungstenCube"));
+                PhysGunPrefab = AssetBundle.LoadAsset<GameObject>("PhysGun_P");
+                BombPrefab = AssetBundle.LoadAsset<GameObject>("Bomb_P");
+                ToolGunPrefab = AssetBundle.LoadAsset<GameObject>("ToolGun_P");
+                HeadcrabPrefab = AssetBundle.LoadAsset<GameObject>("Headcrab_P");
+                HeadcrabSlowPrefab = AssetBundle.LoadAsset<GameObject>("SlowHeadcrab_P");
+                HeadcrabPoisionPrefab = AssetBundle.LoadAsset<GameObject>("PoisonHeadcrab_P");
+                HeadcrabBabyPrefab = AssetBundle.LoadAsset<GameObject>("BabyHeadcrab_P"); // used by gonarch but is spawnable by toolgun
+                HoundeyePrefab = AssetBundle.LoadAsset<GameObject>("Houndeye_P");
+                StarvedHoundeyePrefab = AssetBundle.LoadAsset<GameObject>("StarvedHoundeye_P"); // skinny houndeye, someone should've fed him, he looks like he needs food badly
+                BullsquidPrefab = AssetBundle.LoadAsset<GameObject>("Bullsquid_P");
+                HawkTuahPrefab = AssetBundle.LoadAsset<GameObject>("HawkTuah_P"); // used by bullsquid for acid spit, not for toolgun or all prefabs
+                AirboatPrefab = AssetBundle.LoadAsset<GameObject>("Airboat_P");
+                LavaPrefab = AssetBundle.LoadAsset<GameObject>("RisingLava_P");
+                petRockPrefab = AssetBundle.LoadAsset<GameObject>("PetRock_P");
+                ScoutCarPrefab = AssetBundle.LoadAsset<GameObject>("ScoutCar_P");
+                PistolPrefab = AssetBundle.LoadAsset<GameObject>("Pistol_P");
+                BulletHolePrefab = AssetBundle.LoadAsset<GameObject>("GunshotHole_P");
+                BulletHoleBloodPrefab = AssetBundle.LoadAsset<GameObject>("GunshotHole_P");
+                SCP173Prefab = AssetBundle.LoadAsset<GameObject>("SCP173_P");
+                SCP096Prefab = AssetBundle.LoadAsset<GameObject>("SCP096_P");
+                MagnetPrefab = AssetBundle.LoadAsset<GameObject>("Magnet_P");
+                StasisCannonPrefab = AssetBundle.LoadAsset<GameObject>("StasisCannonGun_P");
+                RocketLauncherPrefab = AssetBundle.LoadAsset<GameObject>("RocketLauncher_P");
+                RocketProjectilePrefab = AssetBundle.LoadAsset<GameObject>("RocketProjectile_P");
+                BarnaclePrefab = AssetBundle.LoadAsset<GameObject>("Barnacle_P");
+                GunShipPrefab = AssetBundle.LoadAsset<GameObject>("Gunship_P");
+                StriderPrefab = AssetBundle.LoadAsset<GameObject>("Strider_P");
+                JalopyPrefab = AssetBundle.LoadAsset<GameObject>("Jalopy_P");
+                GonarchPrefab = AssetBundle.LoadAsset<GameObject>("Gonarch_P");
+                mortarPrefab = AssetBundle.LoadAsset<GameObject>("Mortar_P"); // looks ass tbh
+                NihilanthPrefab = AssetBundle.LoadAsset<GameObject>("Nihilanth_P");
+                energyBallPrefab = AssetBundle.LoadAsset<GameObject>("EnergyBall_P");
+                ScientistPrefab = AssetBundle.LoadAsset<GameObject>("Scientist_P");
+                CityScannerPrefab = AssetBundle.LoadAsset<GameObject>("CityScanner_P");
+                ManHackPrefab = AssetBundle.LoadAsset<GameObject>("ManHack_P");
+                AntlionPrefab = AssetBundle.LoadAsset<GameObject>("Antlion_P");
+                AntlionGuardPrefab = AssetBundle.LoadAsset<GameObject>("AntlionGuard_P");
+
+                allPrefabs.AddRange(PhysicPrefabs);
+                allPrefabs.Add(PhysGunPrefab);
+                allPrefabs.Add(BombPrefab);
+                allPrefabs.Add(HeadcrabPrefab);
+                allPrefabs.Add(HeadcrabSlowPrefab);
+                allPrefabs.Add(HeadcrabPoisionPrefab);
+                allPrefabs.Add(HeadcrabBabyPrefab);
+                allPrefabs.Add(HoundeyePrefab);
+                allPrefabs.Add(StarvedHoundeyePrefab);
+                allPrefabs.Add(BullsquidPrefab);
+                allPrefabs.Add(AirboatPrefab);
+                allPrefabs.Add(petRockPrefab);
+                allPrefabs.Add(ScoutCarPrefab);
+                allPrefabs.Add(PistolPrefab);
+                allPrefabs.Add(SCP173Prefab);
+                allPrefabs.Add(SCP096Prefab);
+                allPrefabs.Add(MagnetPrefab);
+                allPrefabs.Add(StasisCannonPrefab);
+                allPrefabs.Add(RocketLauncherPrefab);
+                allPrefabs.Add(BarnaclePrefab);
+                allPrefabs.Add(GunShipPrefab);
+                allPrefabs.Add(StriderPrefab);
+                allPrefabs.Add(JalopyPrefab);
+                allPrefabs.Add(GonarchPrefab);
+                allPrefabs.Add(NihilanthPrefab);
+                allPrefabs.Add(ScientistPrefab);
+                allPrefabs.Add(CityScannerPrefab);
+                allPrefabs.Add(ManHackPrefab);
+                allPrefabs.Add(AntlionPrefab);
+                allPrefabs.Add(AntlionGuardPrefab);
+                Debug.Log(
+                    $"Loaded {PhysicPrefabs.Count} physic prefabs and Phys Gun prefab successfully."
+                ); // this is a lie
+                #region Setup Gibs
+                GibSystem.Init();
+                GibSystem.RegisterGibTypes(
+                    "GorillaGib",
+                    new List<GameObject>(4)
+                    { // im gibbing it!!!! ohhhgh godd!!! i'm gibbing itt!!!!
+                        AssetBundle.LoadAsset<GameObject>("Gib1_P"),
+                        AssetBundle.LoadAsset<GameObject>("Gib2_P"),
+                        AssetBundle.LoadAsset<GameObject>("Gib3_P"),
+                        AssetBundle.LoadAsset<GameObject>("Gib4_P"),
+                    }
+                );
+                #endregion
+
+                #endregion
+                #region Setup Pipe
+                PipeToolGun = Instantiate(
+                    AssetBundle.LoadAsset<GameObject>("ToolGunPipe_P"),
+                    new Vector3(-63.1053f, 12.912f, -83.4507f),
+                    Quaternion.Euler(0f, 90f, 0f)
+                );
+                ToolGunPipe pipe = PipeToolGun.AddComponent<ToolGunPipe>();
+                pipe.LeverTransform = PipeToolGun.transform.GetChild(1);
+                pipe.LeverAnimator = PipeToolGun.transform.GetChild(1).GetComponent<Animator>();
+                pipe.ToolGunSpawn = PipeToolGun.transform.GetChild(2);
+                PipeToolGun.transform.localScale = new Vector3(0.3f, 0.3f, 0.3f);
+                #endregion
+
+                LoadingScreen.UpdateLoadingText("Setting up other systems, please wait...");
+
+                // i fucking hate you i fucking hate you i fucking hate you
+                GTHealth.SetInstance(GorillaTagger.Instance.AddComponent<GTHealth>());
+                GTHealth.Instance.soundPlayer = GorillaTagger.Instance.AddComponent<AudioSource>();
+
+                GPhysGorTag.GameObject = GorillaTagger.Instance.gameObject;
+                GPhysGorTag.Transform = GorillaTagger.Instance.transform;
+
+                try
+                {
+                    ScentManager.CreateScent(
+                        ScentManager.ScentType.Position,
+                        ScentManager.Scents.Meat,
+                        Vector3.zero,
+                        6,
+                        int.MaxValue,
+                        false,
+                        GorillaTagger.Instance.offlineVRRig.bodyTransform
+                    );
+                }
+                catch (Exception e)
+                {
+                    Debug.LogError($"Failed to create initial scent: {e.Message}");
+                }
+
+                #region Setup GUI
+                try
+                {
+                    MapIconsToPrefabs();
+                }
+                catch (Exception e)
+                {
+                    Debug.LogError($"Failed to initialize GUI: {e.Message}");
+                }
+                #endregion
+                #region Setup Blood
+
+                // ohhh~ right there~!
+                GPBDecal.BloodMaterial = AssetBundle.LoadAsset<Material>("BloodMat");
+                #endregion
+                #region Setup Damage Sounds
+                GTHealth.Instance.deathSound = AssetBundle.LoadAsset<AudioClip>("plyrdeath1"); // this is loud as FUCKKKK
+                GTHealth.Instance.weakDamage = new AudioClip[]
+                {
+                    AssetBundle.LoadAsset<AudioClip>("pl_pain7"),
+                };
+                GTHealth.Instance.mediumDamage = new AudioClip[]
+                {
+                    AssetBundle.LoadAsset<AudioClip>("pl_pain6"),
+                    AssetBundle.LoadAsset<AudioClip>("pl_pain5"),
+                };
+                GTHealth.Instance.strongDamage = new AudioClip[]
+                {
+                    AssetBundle.LoadAsset<AudioClip>("pl_fallpain1"),
+                    AssetBundle.LoadAsset<AudioClip>("pl_fallpain3"),
+                };
+                #endregion
+                #region VR GUI Setup
+                VRGUI.Instance = new GameObject("GPhys VR GUI").AddComponent<VRGUI>();
+                VRGUI.Instance.vrGuiObject = Instantiate(
+                    AssetBundle.LoadAsset<GameObject>("VRGUI_P")
+                );
+                VRGUI.Instance.healthMeter = VRGUI
+                    .Instance.findBone("HealthAmount")
+                    .GetComponent<TextMeshProUGUI>();
+                VRGUI.Instance.vrGuiCanvas =
+                    VRGUI.Instance.vrGuiObject.GetComponentInChildren<Canvas>();
+
+                // todo: something with HealthType idk
+                // setup HealthType with bepinex config (HealthDisplayType)
+                HealthDisplayType = Config.Bind(
+                    "VR GUI",
+                    "HealthDisplayType",
+                    Plugin.HealthType.ShowHealthOnHarmAndRequest,
+                    "How the health will be displayed"
+                );
+                CityScannerTakePhoto = Config.Bind(
+                    "Misc",
+                    "CityScannerTakePhoto",
+                    false,
+                    "If true, it will save the city scanner's photos."
+                );
+                CityScannerWebhook = Config.Bind(
+                    "Misc",
+                    "CityScannerWebhook",
+                    "",
+                    "If set, the city scanner will send a webhook (discord) to this URL when it takes a photo instead of the GPhys server. (set to x if you don't want to send to gphys serv)"
+                );
+                #endregion
+                #region Setup HPI
+                // Implement Later, later as in never!! hehehe >:3
+
+                /*HandPhysicsInteractor.Instance = GorillaTagger.Instance.gameObject.AddComponent<HandPhysicsInteractor>();
+                HandPhysicsInteractor.Instance.LeftHandCollider = GorillaTagger.Instance.offlineVRRig.leftHandTransform.AddComponent<SphereCollider>();
+                HandPhysicsInteractor.Instance.RightHandCollider = GorillaTagger.Instance.offlineVRRig.rightHandTransform.AddComponent<SphereCollider>();
+                HandPhysicsInteractor.Instance.LeftHandCollider.radius = 0.1f;
+                HandPhysicsInteractor.Instance.RightHandCollider.radius = 0.1f;
+
+                HandPhysicsInteractor.Instance.LeftFingerColliders = new CapsuleCollider[3];
+                HandPhysicsInteractor.Instance.RightFingerColliders = new CapsuleCollider[3];
+
+                HandPhysicsInteractor.Instance.LeftFingerColliders[0] = GorillaTagger.Instance.offlineVRRig.leftIndex.fingerBone1.gameObject.AddComponent<CapsuleCollider>();
+                HandPhysicsInteractor.Instance.LeftFingerColliders[1] = GorillaTagger.Instance.offlineVRRig.leftMiddle.fingerBone1.gameObject.AddComponent<CapsuleCollider>();
+                HandPhysicsInteractor.Instance.LeftFingerColliders[2] = GorillaTagger.Instance.offlineVRRig.leftThumb.fingerBone1.gameObject.AddComponent<CapsuleCollider>();
+
+                // adjust left finger colliders
+                HandPhysicsInteractor.Instance.LeftFingerColliders[0].radius = 0.05f;
+                HandPhysicsInteractor.Instance.LeftFingerColliders[0].height = 0.1f;
+                HandPhysicsInteractor.Instance.LeftFingerColliders[1].radius = 0.05f;
+                HandPhysicsInteractor.Instance.LeftFingerColliders[1].height = 0.1f;
+                HandPhysicsInteractor.Instance.LeftFingerColliders[2].radius = 0.05f;
+                HandPhysicsInteractor.Instance.LeftFingerColliders[2].height = 0.1f;
+
+                HandPhysicsInteractor.Instance.RightFingerColliders[0] = GorillaTagger.Instance.offlineVRRig.rightIndex.fingerBone1.gameObject.AddComponent<CapsuleCollider>();
+                HandPhysicsInteractor.Instance.RightFingerColliders[1] = GorillaTagger.Instance.offlineVRRig.rightMiddle.fingerBone1.gameObject.AddComponent<CapsuleCollider>();
+                HandPhysicsInteractor.Instance.RightFingerColliders[2] = GorillaTagger.Instance.offlineVRRig.rightThumb.fingerBone1.gameObject.AddComponent<CapsuleCollider>();
+
+                HandPhysicsInteractor.IgnoreColliders(new Collider[] { HandPhysicsInteractor.Instance.LeftHandCollider, HandPhysicsInteractor.Instance.RightHandCollider });
+                HandPhysicsInteractor.IgnoreColliders(HandPhysicsInteractor.Instance.LeftFingerColliders);
+                HandPhysicsInteractor.IgnoreColliders(HandPhysicsInteractor.Instance.RightFingerColliders);
+
+                IgnoreAllPlayerColliders(GTPlayer.Instance.gameObject, HandPhysicsInteractor.Instance.LeftHandCollider);
+                IgnoreAllPlayerColliders(GTPlayer.Instance.gameObject, HandPhysicsInteractor.Instance.RightHandCollider);
+                IgnoreAllPlayerColliders(GTPlayer.Instance.gameObject, HandPhysicsInteractor.Instance.LeftFingerColliders);
+                IgnoreAllPlayerColliders(GTPlayer.Instance.gameObject, HandPhysicsInteractor.Instance.RightFingerColliders);*/
+                #endregion
+
+                UpdateWaterVols(); // yummy water :water_wave:
+                SceneManager.sceneLoaded += OnSceneLoaded;
+
+                Debug.Log("GPhys plugin initialized successfully.");
+
+                try
+                {
+                    HarmonyPatches.ApplyHarmonyPatches();
+                }
+                catch (Exception e)
+                {
+                    Debug.LogError($"Failed to apply Harmony patches: {e.Message}");
+                }
+
+                #region Setup Campaign Managers
+                CampaignManager managerCamp = new GameObject(
+                    "CampaignManager"
+                ).AddComponent<CampaignManager>();
+                managerCamp.Init();
+
+                #region Load Test Room
+                var result2 = await ABUtilsServer_Memory.LoadAssetBundleFromServerAsync(
+                    "https://quantumleapstudios.org/gt_bundles/camp_scenes",
                     (progress, estimatedSeconds) =>
                     {
                         LoadingScreen.UpdateLoadingProgress(progress, estimatedSeconds);
-                    });
-                AssetBundle = result.bundle;
+                    }
+                );
+                ScenesBundle = result2.bundle;
                 if (AssetBundle != null)
                 {
-                    LoadingScreen.UpdateLoadingText($"AssetBundle loaded in {result.estimatedSeconds:F2}s.");
+                    LoadingScreen.UpdateLoadingText(
+                        $"TestRoom1Bundle loaded in {result2.estimatedSeconds:F2}s."
+                    );
                 }
                 else
                 {
-                    LoadingScreen.UpdateLoadingText("Failed to load AssetBundle.");
+                    LoadingScreen.UpdateLoadingText("Failed to load TestRoom1Bundle.");
                 }
-                await Task.Delay(1000);
+                scenePaths = ScenesBundle.GetAllScenePaths();
+                #endregion
+
+                #endregion
+
+                LoadingScreen.UpdateLoadingText("Loading custom plugins...");
+
+                isDeveloper = await GPhys_Server.IsDeveloperAsync(
+                    NetworkSystem.Instance.LocalPlayer.UserId
+                );
+                playerOnSteam =
+                    Traverse
+                        .Create(PlayFabAuthenticator.instance)
+                        .Field("platform")
+                        .GetValue()
+                        .ToString()
+                        .ToLower() == "steam";
+                Debug.Log(NetworkSystem.Instance.LocalPlayer.UserId);
+                Debug.Log($"Is developer: {isDeveloper}");
+                Debug.Log($"Is player on Steam: {playerOnSteam}");
+
+                LoadingScreen.UpdateLoadingText("initializing, this may take a second...");
+
+                // holy shit I gotta piss so badly
+
+                LoadingScreen.StopLoadingScreen();
+
+                LoadSampleAddons();
+
+                HavePropKey = Config.Bind(
+                    "GPhys",
+                    "HavePropKey",
+                    true,
+                    "If true, GPhys will use the Photon Custom Prop for GPhys. If false, it will not use it."
+                );
+
+                GPCallbacks.Instance.AddCallback(
+                    CallBackType.OnJoinedRoom,
+                    () => OnNetworkEventHappened()
+                );
+                GPCallbacks.Instance.AddCallback(
+                    CallBackType.OnLeftRoom,
+                    () => OnNetworkEventHappened()
+                );
+                GPCallbacks.Instance.AddCallback(
+                    CallBackType.OnPlayerEnteredRoom,
+                    () => OnNetworkEventHappened()
+                );
             }
-            catch (Exception e)
-            {
-                Debug.LogError($"Failed to load GPhys asset bundle: {e.Message}");
-            }
-
-            while (AssetBundle == null)
-            {
-                Debug.Log("Waiting for GPhys asset bundle to load...");
-                await Task.Delay(1000);
-            }
-
-            LoadingScreen.UpdateLoadingText("NChecking content, please wait...");
-
-            Debug.Log("GPhys asset bundle loaded successfully.");
-
-
-            //var allAssets = AssetBundle.LoadAllAssets();
-
-            #region Load Error Prefab And Material (VERY IMPORTANT!!!)
-            ErrorPrefab = AssetBundle.LoadAsset<GameObject>("ERROR_P");
-            ErrorMaterial = AssetBundle.LoadAsset<Material>("Mat_null");
-            #endregion
-
-            Combinelogo = AssetBundle.LoadAsset<Texture2D>("Combine_main_symbol");
-
-            // oh dear
-            #region Load Audio
-            HitSFX[0] = AssetBundle.LoadAsset<AudioClip>("Hollywoodedge,_Bullet_Hits_Glass_Med_FS026201");
-            HitSFX[1] = AssetBundle.LoadAsset<AudioClip>("Hollywoodedge,_Bullet_Hits_Glass_Med_FS026202");
-            HitSFX[2] = AssetBundle.LoadAsset<AudioClip>("Hollywoodedge,_Bullet_Hits_Glass_Med_FS026203");
-            HitSFX[3] = AssetBundle.LoadAsset<AudioClip>("Hollywoodedge,_Bullet_Hits_Glass_Med_FS026204");
-            PhysGunSFX[0] = AssetBundle.LoadAsset<AudioClip>("hold_loop");
-            PhysGunSFX[1] = AssetBundle.LoadAsset<AudioClip>("physcannon_charge");
-            PhysGunSFX[2] = AssetBundle.LoadAsset<AudioClip>("physcannon_claws_close");
-            PhysGunSFX[3] = AssetBundle.LoadAsset<AudioClip>("physcannon_claws_open");
-            PhysGunSFX[4] = AssetBundle.LoadAsset<AudioClip>("physcannon_drop");
-            PhysGunSFX[5] = AssetBundle.LoadAsset<AudioClip>("physcannon_dryfire");
-            PhysGunSFX[6] = AssetBundle.LoadAsset<AudioClip>("physcannon_pickup");
-            PhysGunSFX[7] = AssetBundle.LoadAsset<AudioClip>("physcannon_tooheavy");
-            PhysGunSFX[8] = AssetBundle.LoadAsset<AudioClip>("superphys_hold_loop");
-            PhysGunSFX[9] = AssetBundle.LoadAsset<AudioClip>("superphys_launch1");
-            PhysGunSFX[10] = AssetBundle.LoadAsset<AudioClip>("superphys_launch2");
-            PhysGunSFX[11] = AssetBundle.LoadAsset<AudioClip>("superphys_launch3");
-            PhysGunSFX[12] = AssetBundle.LoadAsset<AudioClip>("superphys_launch4");
-            PhysGunSFX[13] = AssetBundle.LoadAsset<AudioClip>("superphys_small_zap1");
-            PhysGunSFX[14] = AssetBundle.LoadAsset<AudioClip>("superphys_small_zap2");
-            PhysGunSFX[15] = AssetBundle.LoadAsset<AudioClip>("superphys_small_zap3");
-            PhysGunSFX[16] = AssetBundle.LoadAsset<AudioClip>("superphys_small_zap4");
-            HeadcrabidleSounds = new AudioClip[]
-            {
-                AssetBundle.LoadAsset<AudioClip>("hc_idle1"),
-                AssetBundle.LoadAsset<AudioClip>("hc_idle2"),
-                AssetBundle.LoadAsset<AudioClip>("hc_idle3"),
-                AssetBundle.LoadAsset<AudioClip>("hc_idle4"),
-                AssetBundle.LoadAsset<AudioClip>("hc_idle5"),
-            };
-            HeadcrabattackSounds = new AudioClip[]
-            {
-                AssetBundle.LoadAsset<AudioClip>("hc_headbite"),
-                AssetBundle.LoadAsset<AudioClip>("hc_attack2"),
-                AssetBundle.LoadAsset<AudioClip>("hc_attack3"),
-            };
-            HeadcrabdeathSounds = new AudioClip[]
-            {
-                AssetBundle.LoadAsset<AudioClip>("hc_die1"),
-                AssetBundle.LoadAsset<AudioClip>("hc_die2"),
-            };
-            HeadcrabSlowidleSounds = new AudioClip[]
-            {
-                AssetBundle.LoadAsset<AudioClip>("idle_chirp_01"),
-                AssetBundle.LoadAsset<AudioClip>("idle_chirp_02"),
-                AssetBundle.LoadAsset<AudioClip>("idle_chirp_03"),
-                AssetBundle.LoadAsset<AudioClip>("idle_chirp_04"),
-                AssetBundle.LoadAsset<AudioClip>("idle_chirp_05"),
-                AssetBundle.LoadAsset<AudioClip>("idle_chirp_06"),
-                AssetBundle.LoadAsset<AudioClip>("idle_chirp_07"),
-                AssetBundle.LoadAsset<AudioClip>("idle_chirp_08"),
-                AssetBundle.LoadAsset<AudioClip>("idle_chirp_09"),
-                AssetBundle.LoadAsset<AudioClip>("idle_chirp_10"),
-                AssetBundle.LoadAsset<AudioClip>("idle_chirp_11"),
-                AssetBundle.LoadAsset<AudioClip>("idle_chirp_12"),
-                AssetBundle.LoadAsset<AudioClip>("idle_chirp_13"),
-                AssetBundle.LoadAsset<AudioClip>("idle_chirp_14"),
-                AssetBundle.LoadAsset<AudioClip>("idle_chirp_15"),
-                AssetBundle.LoadAsset<AudioClip>("attack_warning_growl_01"),
-                AssetBundle.LoadAsset<AudioClip>("attack_warning_growl_02"),
-                AssetBundle.LoadAsset<AudioClip>("attack_warning_growl_03"),
-                AssetBundle.LoadAsset<AudioClip>("burrow_in_grunt"),
-            };
-            HeadcrabSlowattackSounds = new AudioClip[]
-            {
-                AssetBundle.LoadAsset<AudioClip>("bold_hiss_01"),
-                AssetBundle.LoadAsset<AudioClip>("bold_hiss_02"),
-                AssetBundle.LoadAsset<AudioClip>("alerted_01"),
-                AssetBundle.LoadAsset<AudioClip>("alerted_02"),
-                AssetBundle.LoadAsset<AudioClip>("attack_grunt_01"),
-            };
-            HeadcrabSlowdeathSounds = new AudioClip[]
-            {
-                AssetBundle.LoadAsset<AudioClip>("elevator_drown_gargle"),
-            };
-            HeadcrabPoisonidleSounds = new AudioClip[]
-            {
-                AssetBundle.LoadAsset<AudioClip>("ph_idle1"),
-                AssetBundle.LoadAsset<AudioClip>("ph_idle2"),
-                AssetBundle.LoadAsset<AudioClip>("ph_idle3"),
-                AssetBundle.LoadAsset<AudioClip>("ph_talk1"),
-                AssetBundle.LoadAsset<AudioClip>("ph_talk2"),
-                AssetBundle.LoadAsset<AudioClip>("ph_talk3"),
-                AssetBundle.LoadAsset<AudioClip>("ph_warning1"),
-                AssetBundle.LoadAsset<AudioClip>("ph_warning2"),
-                AssetBundle.LoadAsset<AudioClip>("ph_warning3"),
-            };
-            HeadcrabPoisonattackSounds = new AudioClip[]
-            {
-                AssetBundle.LoadAsset<AudioClip>("ph_scream1"),
-                AssetBundle.LoadAsset<AudioClip>("ph_scream2"),
-                AssetBundle.LoadAsset<AudioClip>("ph_scream3"),
-            };
-            HeadcrabPoisondeathSounds = new AudioClip[]
-            {
-                AssetBundle.LoadAsset<AudioClip>("ph_pain1"),
-                AssetBundle.LoadAsset<AudioClip>("ph_pain2"),
-                AssetBundle.LoadAsset<AudioClip>("ph_pain3"),
-            };
-            HoundeyeidleSounds = new AudioClip[]
-            {
-                AssetBundle.LoadAsset<AudioClip>("he_idle1"),
-                AssetBundle.LoadAsset<AudioClip>("he_idle2"),
-                AssetBundle.LoadAsset<AudioClip>("he_idle3"),
-                AssetBundle.LoadAsset<AudioClip>("he_idle4"),
-                AssetBundle.LoadAsset<AudioClip>("he_pain1"),
-                AssetBundle.LoadAsset<AudioClip>("he_pain2"),
-                AssetBundle.LoadAsset<AudioClip>("he_pain3"),
-                AssetBundle.LoadAsset<AudioClip>("he_hunt4"),
-            };
-            HoundeyeattackSounds = new AudioClip[]
-            {
-                AssetBundle.LoadAsset<AudioClip>("he_attack3"),
-                AssetBundle.LoadAsset<AudioClip>("he_attack2"),
-                AssetBundle.LoadAsset<AudioClip>("he_attack1"),
-            };
-            HoundeyedeathSounds = new AudioClip[]
-            {
-                AssetBundle.LoadAsset<AudioClip>("he_die1"),
-                AssetBundle.LoadAsset<AudioClip>("he_die2"),
-            };
-            HoundeyechargeSounds = new AudioClip[]
-            {
-                AssetBundle.LoadAsset<AudioClip>("he_attack3"),
-                AssetBundle.LoadAsset<AudioClip>("he_attack2"),
-                AssetBundle.LoadAsset<AudioClip>("he_attack1"),
-            };
-            HoundeyeboomSounds = new AudioClip[]
-            {
-                AssetBundle.LoadAsset<AudioClip>("he_blast1"),
-                AssetBundle.LoadAsset<AudioClip>("he_blast2"),
-                AssetBundle.LoadAsset<AudioClip>("he_blast3"),
-            };
-
-            BullSquidgrowlSounds = new AudioClip[]
-            {
-                AssetBundle.LoadAsset<AudioClip>("bc_idle1"),
-                AssetBundle.LoadAsset<AudioClip>("bc_idle2"),
-                AssetBundle.LoadAsset<AudioClip>("bc_idle3"),
-            };
-
-            BullSquidmovementSounds = new AudioClip[]
-            {
-                AssetBundle.LoadAsset<AudioClip>("bc_idle4"),
-                AssetBundle.LoadAsset<AudioClip>("bc_idle5"),
-                AssetBundle.LoadAsset<AudioClip>("bc_idle4"),
-            };
-
-            BullSquidroarSounds = new AudioClip[]
-            {
-                AssetBundle.LoadAsset<AudioClip>("bc_attackgrowl"),
-                AssetBundle.LoadAsset<AudioClip>("bc_attackgrowl2"),
-                AssetBundle.LoadAsset<AudioClip>("bc_attackgrowl3"),
-            };
-
-            BullSquidspitSound = AssetBundle.LoadAsset<AudioClip>("bc_attack3");
-            BullSquidbiteSound = AssetBundle.LoadAsset<AudioClip>("bc_attackgrowl3");
-
-            MusicClips = new AudioClip[]
-            {
-                AssetBundle.LoadAsset<AudioClip>("hl1_song11"), // plays when getting the toolgun from the pipe
-                AssetBundle.LoadAsset<AudioClip>("CP Violation"), // plays when fighting the gunship
-                AssetBundle.LoadAsset<AudioClip>("Jungle Drums"), // plays when fighting the gonarch
-                AssetBundle.LoadAsset<AudioClip>("Vortal Combat") // plays when fighting the strider OR when there are more than 30 antlions alive
-            };
-
-            PistolshootSounds = new AudioClip[]
-            {
-                AssetBundle.LoadAsset<AudioClip>("pistol_fire2"),
-            };
-            PistolreloadSounds = new AudioClip[]
-            {
-                AssetBundle.LoadAsset<AudioClip>("pistol_reload1"),
-            };
-            PistolemptyClickSounds = new AudioClip[]
-            {
-                AssetBundle.LoadAsset<AudioClip>("pistol_empty"),
-            };
-
-            GSalertSounds = new AudioClip[]
-            {
-                AssetBundle.LoadAsset<AudioClip>("see_enemy"),
-                AssetBundle.LoadAsset<AudioClip>("gunship_pain"),
-                AssetBundle.LoadAsset<AudioClip>("ping_patrol"),
-            };
-
-            GSengineSounds = new AudioClip[]
-            {
-                AssetBundle.LoadAsset<AudioClip>("dropship_dropping_pod_loop1"),
-                AssetBundle.LoadAsset<AudioClip>("dropship_engine_distant_loop1"),
-                AssetBundle.LoadAsset<AudioClip>("dropship_onground_loop1"),
-            };
-
-            GSmachineGunSounds = new AudioClip[]
-            {
-                AssetBundle.LoadAsset<AudioClip>("attack_start2"),
-                AssetBundle.LoadAsset<AudioClip>("attack_stop2"),
-            };
-
-            scp096Sounds[0] = AssetBundle.LoadAsset<AudioClip>("SCP-096 Ambience");
-            scp096Sounds[1] = AssetBundle.LoadAsset<AudioClip>("SCP-096 096_2 Edit");
-            scp096Sounds[2] = AssetBundle.LoadAsset<AudioClip>("096chase");
-
-            scp173Sounds[0] = AssetBundle.LoadAsset<AudioClip>("NeckSnap1");
-            scp173Sounds[1] = AssetBundle.LoadAsset<AudioClip>("NeckSnap2");
-            scp173Sounds[2] = AssetBundle.LoadAsset<AudioClip>("NeckSnap3");
-            scp173Sounds[3] = AssetBundle.LoadAsset<AudioClip>("NeckSnap4");
-            scp173Sounds[4] = AssetBundle.LoadAsset<AudioClip>("NeckSnap5");
-
-            horrorSFX[0] = AssetBundle.LoadAsset<AudioClip>("Horror0");
-            horrorSFX[1] = AssetBundle.LoadAsset<AudioClip>("Horror1");
-            horrorSFX[2] = AssetBundle.LoadAsset<AudioClip>("Horror2");
-            horrorSFX[3] = AssetBundle.LoadAsset<AudioClip>("Horror3");
-            horrorSFX[4] = AssetBundle.LoadAsset<AudioClip>("Horror4");
-            horrorSFX[5] = AssetBundle.LoadAsset<AudioClip>("Horror5");
-            horrorSFX[6] = AssetBundle.LoadAsset<AudioClip>("Horror6");
-            horrorSFX[7] = AssetBundle.LoadAsset<AudioClip>("Horror7");
-            horrorSFX[8] = AssetBundle.LoadAsset<AudioClip>("Horror8");
-            horrorSFX[9] = AssetBundle.LoadAsset<AudioClip>("Horror9");
-            horrorSFX[10] = AssetBundle.LoadAsset<AudioClip>("Horror10");
-            horrorSFX[11] = AssetBundle.LoadAsset<AudioClip>("Horror11");
-            horrorSFX[12] = AssetBundle.LoadAsset<AudioClip>("Horror12");
-            horrorSFX[13] = AssetBundle.LoadAsset<AudioClip>("Horror13");
-            horrorSFX[14] = AssetBundle.LoadAsset<AudioClip>("Horror14");
-            horrorSFX[15] = AssetBundle.LoadAsset<AudioClip>("Horror15");
-            horrorSFX[16] = AssetBundle.LoadAsset<AudioClip>("Horror16");
-            horrorSFX[17] = AssetBundle.LoadAsset<AudioClip>("Horror17");
-            horrorSFX[18] = AssetBundle.LoadAsset<AudioClip>("horror18");
-            horrorSFX[19] = AssetBundle.LoadAsset<AudioClip>("horror19");
-            horrorSFX[20] = AssetBundle.LoadAsset<AudioClip>("horror20");
-
-            CityScanneralertSounds = new AudioClip[]
-            {
-                AssetBundle.LoadAsset<AudioClip>("scanner_siren1"),
-                AssetBundle.LoadAsset<AudioClip>("scanner_siren2"),
-                AssetBundle.LoadAsset<AudioClip>("scanner_alert1"),
-                AssetBundle.LoadAsset<AudioClip>("cbot_servoscared"),
-            };
-            CityScannerflashSounds = new AudioClip[]
-            {
-                AssetBundle.LoadAsset<AudioClip>("scanner_photo1"),
-            };
-            CityScanneridleSounds = new AudioClip[]
-            {
-                AssetBundle.LoadAsset<AudioClip>("scanner_blip1"),
-                AssetBundle.LoadAsset<AudioClip>("combat_scan1"),
-                AssetBundle.LoadAsset<AudioClip>("combat_scan2"),
-                AssetBundle.LoadAsset<AudioClip>("combat_scan3"),
-                AssetBundle.LoadAsset<AudioClip>("combat_scan4"),
-                AssetBundle.LoadAsset<AudioClip>("scanner_talk1"),
-                AssetBundle.LoadAsset<AudioClip>("scanner_talk2"),
-            };
-            CityScannerdeathSounds = new AudioClip[]
-            {
-                AssetBundle.LoadAsset<AudioClip>("cbot_discharge1"),
-                AssetBundle.LoadAsset<AudioClip>("cbot_energyexplosion1"),
-            };
-
-            // you know whats next, im adding the city scanner so i gotta add the manhack too
-            // gotta fucking love the manhack
-
-            ManHackalertSounds = new AudioClip[]
-            {
-                AssetBundle.LoadAsset<AudioClip>("mh_blade_snick1"),
-            };
-
-            ManHackattackSounds = new AudioClip[]
-            {
-                AssetBundle.LoadAsset<AudioClip>("grind_flesh1"),
-                AssetBundle.LoadAsset<AudioClip>("grind_flesh2"),
-                AssetBundle.LoadAsset<AudioClip>("grind_flesh3"),
-            };
-
-            ManHackdeathSounds = new AudioClip[]
-            {
-                AssetBundle.LoadAsset<AudioClip>("bat_away"),
-                AssetBundle.LoadAsset<AudioClip>("gib"),
-            };
-
-            ManHackidleSounds = new AudioClip[]
-            {
-                AssetBundle.LoadAsset<AudioClip>("mh_engine_loop2"),
-            };
-
-            StrideralertSounds = new AudioClip[]
-            {
-                AssetBundle.LoadAsset<AudioClip>("striderx_alert2"),
-                AssetBundle.LoadAsset<AudioClip>("striderx_alert4"),
-                AssetBundle.LoadAsset<AudioClip>("dry_01"),
-                AssetBundle.LoadAsset<AudioClip>("dry_02"),
-                AssetBundle.LoadAsset<AudioClip>("dry_03"),
-            };
-
-            StriderwalkSounds = new AudioClip[]
-            {
-                AssetBundle.LoadAsset<AudioClip>("combat_step_01"),
-                AssetBundle.LoadAsset<AudioClip>("combat_step_02"),
-                AssetBundle.LoadAsset<AudioClip>("combat_step_03"),
-                AssetBundle.LoadAsset<AudioClip>("combat_step_04"),
-                AssetBundle.LoadAsset<AudioClip>("combat_step_05"),
-            };
-
-            StridercannonSounds = new AudioClip[]
-            {
-                AssetBundle.LoadAsset<AudioClip>("strider_minigun"),
-                AssetBundle.LoadAsset<AudioClip>("strider_minigun2"),
-            };
-
-            StriderdamageSounds = new AudioClip[]
-            {
-                AssetBundle.LoadAsset<AudioClip>("striderx_pain2"),
-                AssetBundle.LoadAsset<AudioClip>("striderx_pain5"),
-                AssetBundle.LoadAsset<AudioClip>("striderx_pain7"),
-                AssetBundle.LoadAsset<AudioClip>("striderx_pain8"),
-            };
-
-            StriderdeathSounds = new AudioClip[]
-            {
-                AssetBundle.LoadAsset<AudioClip>("striderx_die1"),
-            };
-
-            RocketLauncherSounds[0] = AssetBundle.LoadAsset<AudioClip>("rocketfire1");
-
-            Stasis_Freeze = AssetBundle.LoadAsset<AudioClip>("statiscan_freeze");
-            Stasis_Unfreeze = AssetBundle.LoadAsset<AudioClip>("statiscan_unfreeze");
-            Stasis_Grab = AssetBundle.LoadAsset<AudioClip>("statiscan_grab");
-
-            AntlionidleSounds = new AudioClip[]
-            {
-                AssetBundle.LoadAsset<AudioClip>("antlion_idle1"),
-                AssetBundle.LoadAsset<AudioClip>("antlion_idle2"),
-                AssetBundle.LoadAsset<AudioClip>("antlion_idle3"),
-                AssetBundle.LoadAsset<AudioClip>("antlion_idle4"),
-                AssetBundle.LoadAsset<AudioClip>("antlion_idle5"),
-            };
-            AntlionattackSounds = new AudioClip[]
-            {
-                AssetBundle.LoadAsset<AudioClip>("antlion_attack_double1"),
-                AssetBundle.LoadAsset<AudioClip>("antlion_attack_double2"),
-                AssetBundle.LoadAsset<AudioClip>("antlion_attack_double3"),
-                AssetBundle.LoadAsset<AudioClip>("antlion_attack_single1"),
-                AssetBundle.LoadAsset<AudioClip>("antlion_attack_single2"),
-                AssetBundle.LoadAsset<AudioClip>("antlion_attack_single3"),
-            };
-            AntlionburrowSounds = new AudioClip[]
-            {
-                AssetBundle.LoadAsset<AudioClip>("antlion_digdown1"),
-            };
-            AntlionemergeSounds = new AudioClip[]
-            {
-                AssetBundle.LoadAsset<AudioClip>("antlion_digup1"),
-            };
-            AntlionchargeSounds = new AudioClip[]
-            {
-                AssetBundle.LoadAsset<AudioClip>("antlion_distract1"),
-            };
-            AntliondeathSounds = new AudioClip[]
-            {
-                AssetBundle.LoadAsset<AudioClip>("antlion_pain1"),
-                AssetBundle.LoadAsset<AudioClip>("antlion_pain2"),
-            };
-            AntlionfootstepSounds = new AudioClip[]
-            {
-                AssetBundle.LoadAsset<AudioClip>("antlion_foot1"),
-                AssetBundle.LoadAsset<AudioClip>("antlion_foot2"),
-                AssetBundle.LoadAsset<AudioClip>("antlion_foot3"),
-                AssetBundle.LoadAsset<AudioClip>("antlion_foot4"),
-            };
-
-            BarnacleidleSounds = new AudioClip[]
-            {
-                AssetBundle.LoadAsset<AudioClip>("barnacle_pull1"),
-                AssetBundle.LoadAsset<AudioClip>("barnacle_pull2"),
-                AssetBundle.LoadAsset<AudioClip>("barnacle_pull3"),
-            };
-
-            BarnaclealertSounds = new AudioClip[]
-            {
-                AssetBundle.LoadAsset<AudioClip>("barnacle_bark1"),
-                AssetBundle.LoadAsset<AudioClip>("barnacle_bark2"),
-            };
-
-            BarnaclechewSounds = new AudioClip[]
-            {
-                AssetBundle.LoadAsset<AudioClip>("barnacle_crunch2"),
-                AssetBundle.LoadAsset<AudioClip>("barnacle_crunch3"),
-            };
-
-            BarnacledeathSounds = new AudioClip[]
-            {
-                AssetBundle.LoadAsset<AudioClip>("barnacle_die1"),
-                AssetBundle.LoadAsset<AudioClip>("barnacle_die2"),
-            };
-
-            GonarchalertSounds = new AudioClip[]
-            {
-                AssetBundle.LoadAsset<AudioClip>("gon_roar_hiss1"),
-                AssetBundle.LoadAsset<AudioClip>("gon_roar_hiss2"),
-                AssetBundle.LoadAsset<AudioClip>("gon_roar_hiss3"),
-            };
-
-            GonarchfootstepSounds = new AudioClip[]
-            {
-                AssetBundle.LoadAsset<AudioClip>("gon_step1"),
-                AssetBundle.LoadAsset<AudioClip>("gon_step2"),
-                AssetBundle.LoadAsset<AudioClip>("gon_step3"),
-                AssetBundle.LoadAsset<AudioClip>("gon_step4"),
-                AssetBundle.LoadAsset<AudioClip>("gon_step5"),
-                AssetBundle.LoadAsset<AudioClip>("gon_step6"),
-            };
-
-            GonarchsackSounds = new AudioClip[]
-            {
-                AssetBundle.LoadAsset<AudioClip>("gon_impact1"),
-            };
-
-            GonarchdeathSounds = new AudioClip[]
-            {
-                AssetBundle.LoadAsset<AudioClip>("gon_death"),
-                AssetBundle.LoadAsset<AudioClip>("gon_die1"),
-                AssetBundle.LoadAsset<AudioClip>("gon_die2"),
-            };
-
-            GonarchattackSounds = new AudioClip[]
-            {
-                AssetBundle.LoadAsset<AudioClip>("gon_attack1"),
-                AssetBundle.LoadAsset<AudioClip>("gon_attack2"),
-                AssetBundle.LoadAsset<AudioClip>("gon_attack3"),
-                AssetBundle.LoadAsset<AudioClip>("gon_attack4"),
-                AssetBundle.LoadAsset<AudioClip>("gon_attack5"),
-            };
-
-            GonarchattackHitSounds = new AudioClip[]
-            {
-                AssetBundle.LoadAsset<AudioClip>("gon_swish1"),
-                AssetBundle.LoadAsset<AudioClip>("gon_thump1"),
-            };
-
-            GonarchbirthSounds = new AudioClip[] // so sexy :drooling_face: (I have a pregnancy fetish)
-            {
-                AssetBundle.LoadAsset<AudioClip>("gon_birth1"),
-                AssetBundle.LoadAsset<AudioClip>("gon_birth2"),
-                AssetBundle.LoadAsset<AudioClip>("gon_birth3"),
-            };
-
-            GonarchpainSounds = new AudioClip[]
-            {
-                AssetBundle.LoadAsset<AudioClip>("gon_pain1"),
-                AssetBundle.LoadAsset<AudioClip>("gon_pain2"),
-                AssetBundle.LoadAsset<AudioClip>("gon_pain3"),
-                AssetBundle.LoadAsset<AudioClip>("gon_pain4"),
-                AssetBundle.LoadAsset<AudioClip>("gon_pain5"),
-                AssetBundle.LoadAsset<AudioClip>("gon_pain6"),
-                AssetBundle.LoadAsset<AudioClip>("gon_pain7"),
-                AssetBundle.LoadAsset<AudioClip>("gon_pain8"),
-            };
-
-            NihilanthattackSounds = new AudioClip[]
-            {
-                AssetBundle.LoadAsset<AudioClip>("x_attack1"),
-                AssetBundle.LoadAsset<AudioClip>("x_attack2"),
-                AssetBundle.LoadAsset<AudioClip>("x_attack3"),
-            };
-            NihilanthballSounds = new AudioClip[]
-            {
-                AssetBundle.LoadAsset<AudioClip>("x_ballattack1"),
-            };
-            NihilanthdeathSounds = new AudioClip[]
-            {
-                AssetBundle.LoadAsset<AudioClip>("x_die1"),
-            };
-            NihilanthlaughSounds = new AudioClip[]
-            {
-                AssetBundle.LoadAsset<AudioClip>("x_laugh1"),
-                AssetBundle.LoadAsset<AudioClip>("x_laugh2"),
-                AssetBundle.LoadAsset<AudioClip>("x_laugh3"),
-            };
-            NihilanthpainSounds = new AudioClip[]
-            {
-                AssetBundle.LoadAsset<AudioClip>("x_pain1"),
-                AssetBundle.LoadAsset<AudioClip>("x_pain2"),
-                AssetBundle.LoadAsset<AudioClip>("x_pain3"),
-            };
-            NihilanthrechargeSounds = new AudioClip[]
-            {
-                AssetBundle.LoadAsset<AudioClip>("x_recharge1"),
-                AssetBundle.LoadAsset<AudioClip>("x_recharge2"),
-                AssetBundle.LoadAsset<AudioClip>("x_recharge3"),
-            };
-            NihilanthzapSounds = new AudioClip[]
-            {
-                AssetBundle.LoadAsset<AudioClip>("x_shoot1"),
-            };
-
-            #region Scientist Sounds
-            // lowk dr kleiner is hot asf
-            ScientistidleSounds = new AudioClip[]
-            {
-                AssetBundle.LoadAsset<AudioClip>("donuteater"), // Do you know who ate all the donuts?
-                AssetBundle.LoadAsset<AudioClip>("weartie"), // Why do we all have to wear these ridiculous ties?
-                AssetBundle.LoadAsset<AudioClip>("purereadings"), // Wouldn't it be fantastic if we could get pure readings?
-                AssetBundle.LoadAsset<AudioClip>("noidea"), // You have no idea what is going on, do you?
-                AssetBundle.LoadAsset<AudioClip>("nogrant"), // Well, there goes our grant money.
-                AssetBundle.LoadAsset<AudioClip>("newsample"), // Any idea what this new sample is?
-                AssetBundle.LoadAsset<AudioClip>("neverseen"), // Facinating. I've never seen anything like it.
-                AssetBundle.LoadAsset<AudioClip>("hungryyet"), // Is anyone else getting hungry?
-                AssetBundle.LoadAsset<AudioClip>("howinteresting"), // How interesting, just look at that!
-                AssetBundle.LoadAsset<AudioClip>("fascinating"), // Don't you find this fascinating?
-            };
-            ScientistpanicSounds = new AudioClip[]
-            {
-                AssetBundle.LoadAsset<AudioClip>("scream01"),
-                AssetBundle.LoadAsset<AudioClip>("scream02"),
-                AssetBundle.LoadAsset<AudioClip>("scream03"),
-                AssetBundle.LoadAsset<AudioClip>("scream04"),
-                AssetBundle.LoadAsset<AudioClip>("scream05"),
-                AssetBundle.LoadAsset<AudioClip>("scream06"),
-                AssetBundle.LoadAsset<AudioClip>("scream07"),
-                AssetBundle.LoadAsset<AudioClip>("scream08"),
-                AssetBundle.LoadAsset<AudioClip>("scream09"),
-                AssetBundle.LoadAsset<AudioClip>("scream10"),
-                AssetBundle.LoadAsset<AudioClip>("scream11"),
-                AssetBundle.LoadAsset<AudioClip>("scream12"),
-                AssetBundle.LoadAsset<AudioClip>("scream13"),
-                AssetBundle.LoadAsset<AudioClip>("scream14"),
-                AssetBundle.LoadAsset<AudioClip>("scream15"),
-                AssetBundle.LoadAsset<AudioClip>("scream16"),
-                AssetBundle.LoadAsset<AudioClip>("scream17"),
-                AssetBundle.LoadAsset<AudioClip>("scream18"),
-                AssetBundle.LoadAsset<AudioClip>("scream19"),
-                AssetBundle.LoadAsset<AudioClip>("scream20"),
-                AssetBundle.LoadAsset<AudioClip>("scream21"),
-                AssetBundle.LoadAsset<AudioClip>("scream22"),
-                AssetBundle.LoadAsset<AudioClip>("scream23"),
-                AssetBundle.LoadAsset<AudioClip>("scream24"),
-                AssetBundle.LoadAsset<AudioClip>("scream25"),
-            };
-            ScientistpainSounds = new AudioClip[]
-            {
-                AssetBundle.LoadAsset<AudioClip>("pain1s"),
-                AssetBundle.LoadAsset<AudioClip>("pain2s"),
-                AssetBundle.LoadAsset<AudioClip>("pain3s"),
-                AssetBundle.LoadAsset<AudioClip>("pain4s"),
-                AssetBundle.LoadAsset<AudioClip>("pain5s"),
-                AssetBundle.LoadAsset<AudioClip>("pain6s"),
-                AssetBundle.LoadAsset<AudioClip>("pain7s"),
-                AssetBundle.LoadAsset<AudioClip>("pain8s"),
-                AssetBundle.LoadAsset<AudioClip>("pain9s"),
-                AssetBundle.LoadAsset<AudioClip>("pain10s"),
-            };
-            ScientisthealSounds = new AudioClip[]
-            {
-                AssetBundle.LoadAsset<AudioClip>("heal1"),
-                AssetBundle.LoadAsset<AudioClip>("heal2"),
-                AssetBundle.LoadAsset<AudioClip>("heal3"),
-                AssetBundle.LoadAsset<AudioClip>("heal4"),
-                AssetBundle.LoadAsset<AudioClip>("heal5"),
-            };
-            ScientistdeathSounds = new AudioClip[]
-            {
-                AssetBundle.LoadAsset<AudioClip>("die1"),
-                AssetBundle.LoadAsset<AudioClip>("die2"),
-                AssetBundle.LoadAsset<AudioClip>("die3"),
-                AssetBundle.LoadAsset<AudioClip>("die4"),
-            };
-            ScientistfollowSounds = new AudioClip[]
-            {
-                AssetBundle.LoadAsset<AudioClip>("yesletsgo"), // "Yes, let's go!" shut the fuck up.
-            };
-            ScientiststaySounds = new AudioClip[]
-            {
-                AssetBundle.LoadAsset<AudioClip>("stop1"),
-                AssetBundle.LoadAsset<AudioClip>("stop2"),
-                AssetBundle.LoadAsset<AudioClip>("stop3"),
-                AssetBundle.LoadAsset<AudioClip>("stop4"),
-                AssetBundle.LoadAsset<AudioClip>("stop5"),
-            };
-            #endregion
-
-            Music2D = new GameObject("GPhys Music Player").AddComponent<AudioSource>();
-            Horror2D = new GameObject("GPhys Horror Player").AddComponent<AudioSource>();
-
-            SpawnSFX = AssetBundle.LoadAsset<AudioClip>("airboat_gun_lastshot2");
-            boomSFX = AssetBundle.LoadAsset<AudioClip>("explosion-42132");
-            RocketLauncherSounds[1] = boomSFX; // ???? why???
-            Debug.Log("Loaded audio clips successfully.");
-            #endregion
-
-            #region Load Prefabs
-            PhysicPrefabs.Add(AssetBundle.LoadAsset<GameObject>("Template"));
-            PhysicPrefabs.Add(AssetBundle.LoadAsset<GameObject>("Barrel_P"));
-            PhysicPrefabs.Add(AssetBundle.LoadAsset<GameObject>("TungstenCube"));
-            PhysGunPrefab = AssetBundle.LoadAsset<GameObject>("PhysGun_P");
-            BombPrefab = AssetBundle.LoadAsset<GameObject>("Bomb_P");
-            ToolGunPrefab = AssetBundle.LoadAsset<GameObject>("ToolGun_P");
-            HeadcrabPrefab = AssetBundle.LoadAsset<GameObject>("Headcrab_P");
-            HeadcrabSlowPrefab = AssetBundle.LoadAsset<GameObject>("SlowHeadcrab_P");
-            HeadcrabPoisionPrefab = AssetBundle.LoadAsset<GameObject>("PoisonHeadcrab_P");
-            HeadcrabBabyPrefab = AssetBundle.LoadAsset<GameObject>("BabyHeadcrab_P"); // used by gonarch but is spawnable by toolgun
-            HoundeyePrefab = AssetBundle.LoadAsset<GameObject>("Houndeye_P");
-            StarvedHoundeyePrefab = AssetBundle.LoadAsset<GameObject>("StarvedHoundeye_P"); // skinny houndeye, someone should've fed him, he looks like he needs food badly
-            BullsquidPrefab = AssetBundle.LoadAsset<GameObject>("Bullsquid_P");
-            HawkTuahPrefab = AssetBundle.LoadAsset<GameObject>("HawkTuah_P"); // used by bullsquid for acid spit, not for toolgun or all prefabs
-            AirboatPrefab = AssetBundle.LoadAsset<GameObject>("Airboat_P");
-            LavaPrefab = AssetBundle.LoadAsset<GameObject>("RisingLava_P");
-            petRockPrefab = AssetBundle.LoadAsset<GameObject>("PetRock_P");
-            ScoutCarPrefab = AssetBundle.LoadAsset<GameObject>("ScoutCar_P");
-            PistolPrefab = AssetBundle.LoadAsset<GameObject>("Pistol_P");
-            BulletHolePrefab = AssetBundle.LoadAsset<GameObject>("GunshotHole_P");
-            BulletHoleBloodPrefab = AssetBundle.LoadAsset<GameObject>("GunshotHole_P");
-            SCP173Prefab = AssetBundle.LoadAsset<GameObject>("SCP173_P");
-            SCP096Prefab = AssetBundle.LoadAsset<GameObject>("SCP096_P");
-            MagnetPrefab = AssetBundle.LoadAsset<GameObject>("Magnet_P");
-            StasisCannonPrefab = AssetBundle.LoadAsset<GameObject>("StasisCannonGun_P");
-            RocketLauncherPrefab = AssetBundle.LoadAsset<GameObject>("RocketLauncher_P");
-            RocketProjectilePrefab = AssetBundle.LoadAsset<GameObject>("RocketProjectile_P");
-            BarnaclePrefab = AssetBundle.LoadAsset<GameObject>("Barnacle_P");
-            GunShipPrefab = AssetBundle.LoadAsset<GameObject>("Gunship_P");
-            StriderPrefab = AssetBundle.LoadAsset<GameObject>("Strider_P");
-            JalopyPrefab = AssetBundle.LoadAsset<GameObject>("Jalopy_P");
-            GonarchPrefab = AssetBundle.LoadAsset<GameObject>("Gonarch_P");
-            mortarPrefab = AssetBundle.LoadAsset<GameObject>("Mortar_P"); // looks ass tbh
-            NihilanthPrefab = AssetBundle.LoadAsset<GameObject>("Nihilanth_P");
-            energyBallPrefab = AssetBundle.LoadAsset<GameObject>("EnergyBall_P");
-            ScientistPrefab = AssetBundle.LoadAsset<GameObject>("Scientist_P");
-            CityScannerPrefab = AssetBundle.LoadAsset<GameObject>("CityScanner_P");
-            ManHackPrefab = AssetBundle.LoadAsset<GameObject>("ManHack_P");
-            AntlionPrefab = AssetBundle.LoadAsset<GameObject>("Antlion_P");
-
-            allPrefabs.AddRange(PhysicPrefabs);
-            allPrefabs.Add(PhysGunPrefab);
-            allPrefabs.Add(BombPrefab);
-            allPrefabs.Add(HeadcrabPrefab);
-            allPrefabs.Add(HeadcrabSlowPrefab);
-            allPrefabs.Add(HeadcrabPoisionPrefab);
-            allPrefabs.Add(HeadcrabBabyPrefab);
-            allPrefabs.Add(HoundeyePrefab);
-            allPrefabs.Add(StarvedHoundeyePrefab);
-            allPrefabs.Add(BullsquidPrefab);
-            allPrefabs.Add(AirboatPrefab);
-            allPrefabs.Add(petRockPrefab);
-            allPrefabs.Add(ScoutCarPrefab);
-            allPrefabs.Add(PistolPrefab);
-            allPrefabs.Add(SCP173Prefab);
-            allPrefabs.Add(SCP096Prefab);
-            allPrefabs.Add(MagnetPrefab);
-            allPrefabs.Add(StasisCannonPrefab);
-            allPrefabs.Add(RocketLauncherPrefab);
-            allPrefabs.Add(BarnaclePrefab);
-            allPrefabs.Add(GunShipPrefab);
-            allPrefabs.Add(StriderPrefab);
-            allPrefabs.Add(JalopyPrefab);
-            allPrefabs.Add(GonarchPrefab);
-            allPrefabs.Add(NihilanthPrefab);
-            allPrefabs.Add(ScientistPrefab);
-            allPrefabs.Add(CityScannerPrefab);
-            allPrefabs.Add(ManHackPrefab);
-            allPrefabs.Add(AntlionPrefab);
-            Debug.Log($"Loaded {PhysicPrefabs.Count} physic prefabs and Phys Gun prefab successfully."); // this is a lie
-
-            #region Setup Gibs
-            GibSystem.Init();
-            GibSystem.RegisterGibTypes("GorillaGib", new List<GameObject>(4) { // im gibbing it!!!! ohhhgh godd!!! i'm gibbing itt!!!!
-                AssetBundle.LoadAsset<GameObject>("Gib1_P"),
-                AssetBundle.LoadAsset<GameObject>("Gib2_P"),
-                AssetBundle.LoadAsset<GameObject>("Gib3_P"),
-                AssetBundle.LoadAsset<GameObject>("Gib4_P")
-            });
-            #endregion
-
-            #endregion
-
-            #region Setup Pipe
-            PipeToolGun = Instantiate(AssetBundle.LoadAsset<GameObject>("ToolGunPipe_P"), new Vector3(-63.1053f, 12.912f, -83.4507f), Quaternion.Euler(0f, 90f, 0f));
-            ToolGunPipe pipe = PipeToolGun.AddComponent<ToolGunPipe>();
-            pipe.LeverTransform = PipeToolGun.transform.GetChild(1);
-            pipe.LeverAnimator = PipeToolGun.transform.GetChild(1).GetComponent<Animator>();
-            pipe.ToolGunSpawn = PipeToolGun.transform.GetChild(2);
-            PipeToolGun.transform.localScale = new Vector3(0.3f, 0.3f, 0.3f);
-            #endregion
-
-            LoadingScreen.UpdateLoadingText("Setting up other systems, please wait...");
-
-            // i fucking hate you i fucking hate you i fucking hate you
-            GTHealth.SetInstance(GorillaTagger.Instance.AddComponent<GTHealth>());
-            GTHealth.Instance.soundPlayer = GorillaTagger.Instance.AddComponent<AudioSource>();
-
-            GPhysGorTag.GameObject = GorillaTagger.Instance.gameObject;
-            GPhysGorTag.Transform = GorillaTagger.Instance.transform;
-
-            try
-            {
-                ScentManager.CreateScent(ScentManager.ScentType.Position, ScentManager.Scents.Meat, Vector3.zero, 6, int.MaxValue, false, GorillaTagger.Instance.offlineVRRig.bodyTransform);
-            }
-            catch (Exception e)
-            {
-                Debug.LogError($"Failed to create initial scent: {e.Message}");
-            }
-
-            #region Setup GUI
-            try
-            {
-                MapIconsToPrefabs();
-            }
-            catch (Exception e)
-            {
-                Debug.LogError($"Failed to initialize GUI: {e.Message}");
-            }
-            #endregion
-
-            #region Setup Blood
-
-            // ohhh~ right there~!
-            GPBDecal.BloodMaterial = AssetBundle.LoadAsset<Material>("BloodMat");
-            #endregion
-
-            #region Setup Damage Sounds
-            GTHealth.Instance.deathSound = AssetBundle.LoadAsset<AudioClip>("plyrdeath1"); // this is loud as FUCKKKK
-            GTHealth.Instance.weakDamage = new AudioClip[]
-            {
-                AssetBundle.LoadAsset<AudioClip>("pl_pain7"),
-            };
-            GTHealth.Instance.mediumDamage = new AudioClip[]
-            {
-                AssetBundle.LoadAsset<AudioClip>("pl_pain6"),
-                AssetBundle.LoadAsset<AudioClip>("pl_pain5"),
-            };
-            GTHealth.Instance.strongDamage = new AudioClip[]
-            {
-                AssetBundle.LoadAsset<AudioClip>("pl_fallpain1"),
-                AssetBundle.LoadAsset<AudioClip>("pl_fallpain3"),
-            };
-            #endregion
-
-            #region VR GUI Setup
-            VRGUI.Instance = new GameObject("GPhys VR GUI").AddComponent<VRGUI>();
-            VRGUI.Instance.vrGuiObject = Instantiate(AssetBundle.LoadAsset<GameObject>("VRGUI_P"));
-            VRGUI.Instance.healthMeter = VRGUI.Instance.findBone("HealthAmount").GetComponent<TextMeshProUGUI>();
-            VRGUI.Instance.vrGuiCanvas = VRGUI.Instance.vrGuiObject.GetComponentInChildren<Canvas>();
-
-            // todo: something with HealthType idk
-            // setup HealthType with bepinex config (HealthDisplayType)
-            HealthDisplayType = Config.Bind("VR GUI", "HealthDisplayType", Plugin.HealthType.ShowHealthOnHarmAndRequest, "How the health will be displayed");
-            CityScannerTakePhoto = Config.Bind("Misc", "CityScannerTakePhoto", false, "If true, it will save the city scanner's photos.");
-            CityScannerWebhook = Config.Bind("Misc", "CityScannerWebhook", "", "If set, the city scanner will send a webhook (discord) to this URL when it takes a photo instead of the GPhys server. (set to x if you don't want to send to gphys serv)");
-            #endregion
-
-            #region Setup HPI
-            // Implement Later, later as in never!! hehehe >:3
-
-            /*HandPhysicsInteractor.Instance = GorillaTagger.Instance.gameObject.AddComponent<HandPhysicsInteractor>();
-            HandPhysicsInteractor.Instance.LeftHandCollider = GorillaTagger.Instance.offlineVRRig.leftHandTransform.AddComponent<SphereCollider>();
-            HandPhysicsInteractor.Instance.RightHandCollider = GorillaTagger.Instance.offlineVRRig.rightHandTransform.AddComponent<SphereCollider>();
-            HandPhysicsInteractor.Instance.LeftHandCollider.radius = 0.1f;
-            HandPhysicsInteractor.Instance.RightHandCollider.radius = 0.1f;
-
-            HandPhysicsInteractor.Instance.LeftFingerColliders = new CapsuleCollider[3];
-            HandPhysicsInteractor.Instance.RightFingerColliders = new CapsuleCollider[3];
-
-            HandPhysicsInteractor.Instance.LeftFingerColliders[0] = GorillaTagger.Instance.offlineVRRig.leftIndex.fingerBone1.gameObject.AddComponent<CapsuleCollider>();
-            HandPhysicsInteractor.Instance.LeftFingerColliders[1] = GorillaTagger.Instance.offlineVRRig.leftMiddle.fingerBone1.gameObject.AddComponent<CapsuleCollider>();
-            HandPhysicsInteractor.Instance.LeftFingerColliders[2] = GorillaTagger.Instance.offlineVRRig.leftThumb.fingerBone1.gameObject.AddComponent<CapsuleCollider>();
-
-            // adjust left finger colliders
-            HandPhysicsInteractor.Instance.LeftFingerColliders[0].radius = 0.05f;
-            HandPhysicsInteractor.Instance.LeftFingerColliders[0].height = 0.1f;
-            HandPhysicsInteractor.Instance.LeftFingerColliders[1].radius = 0.05f;
-            HandPhysicsInteractor.Instance.LeftFingerColliders[1].height = 0.1f;
-            HandPhysicsInteractor.Instance.LeftFingerColliders[2].radius = 0.05f;
-            HandPhysicsInteractor.Instance.LeftFingerColliders[2].height = 0.1f;
-
-            HandPhysicsInteractor.Instance.RightFingerColliders[0] = GorillaTagger.Instance.offlineVRRig.rightIndex.fingerBone1.gameObject.AddComponent<CapsuleCollider>();
-            HandPhysicsInteractor.Instance.RightFingerColliders[1] = GorillaTagger.Instance.offlineVRRig.rightMiddle.fingerBone1.gameObject.AddComponent<CapsuleCollider>();
-            HandPhysicsInteractor.Instance.RightFingerColliders[2] = GorillaTagger.Instance.offlineVRRig.rightThumb.fingerBone1.gameObject.AddComponent<CapsuleCollider>();
-
-            HandPhysicsInteractor.IgnoreColliders(new Collider[] { HandPhysicsInteractor.Instance.LeftHandCollider, HandPhysicsInteractor.Instance.RightHandCollider });
-            HandPhysicsInteractor.IgnoreColliders(HandPhysicsInteractor.Instance.LeftFingerColliders);
-            HandPhysicsInteractor.IgnoreColliders(HandPhysicsInteractor.Instance.RightFingerColliders);
-
-            IgnoreAllPlayerColliders(GTPlayer.Instance.gameObject, HandPhysicsInteractor.Instance.LeftHandCollider);
-            IgnoreAllPlayerColliders(GTPlayer.Instance.gameObject, HandPhysicsInteractor.Instance.RightHandCollider);
-            IgnoreAllPlayerColliders(GTPlayer.Instance.gameObject, HandPhysicsInteractor.Instance.LeftFingerColliders);
-            IgnoreAllPlayerColliders(GTPlayer.Instance.gameObject, HandPhysicsInteractor.Instance.RightFingerColliders);*/
-            #endregion
-
-
-
-            UpdateWaterVols(); // yummy water :water_wave:
-            SceneManager.sceneLoaded += OnSceneLoaded;
-
-            Debug.Log("GPhys plugin initialized successfully.");
-
-            try
-            {
-                HarmonyPatches.ApplyHarmonyPatches();
-            }
-            catch (Exception e)
-            {
-                Debug.LogError($"Failed to apply Harmony patches: {e.Message}");
-            }
-
-            #region Setup Campaign Managers
-            CampaignManager managerCamp = new GameObject("CampaignManager").AddComponent<CampaignManager>();
-            managerCamp.Init();
-
-            #region Load Test Room
-            var result2 = await ABUtilsServer_Memory.LoadAssetBundleFromServerAsync(
-    "https://quantumleapstudios.org/gt_bundles/camp_scenes",
-    (progress, estimatedSeconds) =>
-    {
-        LoadingScreen.UpdateLoadingProgress(progress, estimatedSeconds);
-    });
-            ScenesBundle = result2.bundle;
-            if (AssetBundle != null)
-            {
-                LoadingScreen.UpdateLoadingText($"TestRoom1Bundle loaded in {result2.estimatedSeconds:F2}s.");
-            }
-            else
-            {
-                LoadingScreen.UpdateLoadingText("Failed to load TestRoom1Bundle.");
-            }
-            scenePaths = ScenesBundle.GetAllScenePaths();
-            #endregion
-
-            #endregion
-
-            LoadingScreen.UpdateLoadingText("Loading custom plugins...");
-
-            isDeveloper = await GPhys_Server.IsDeveloperAsync(NetworkSystem.Instance.LocalPlayer.UserId);
-            playerOnSteam = Traverse.Create(PlayFabAuthenticator.instance).Field("platform").GetValue().ToString().ToLower() == "steam";
-            Debug.Log(NetworkSystem.Instance.LocalPlayer.UserId);
-            Debug.Log($"Is developer: {isDeveloper}");
-            Debug.Log($"Is player on Steam: {playerOnSteam}");
-
-            LoadingScreen.UpdateLoadingText("initializing, this may take a second...");
-
-            // holy shit I gotta piss so badly
-
-            LoadingScreen.StopLoadingScreen();
-
-            LoadSampleAddons();
-
-            HavePropKey = Config.Bind("GPhys", "HavePropKey", true, "If true, GPhys will use the Photon Custom Prop for GPhys. If false, it will not use it.");
-
-            GPCallbacks.Instance.AddCallback(CallBackType.OnJoinedRoom, () => OnNetworkEventHappened());
-            GPCallbacks.Instance.AddCallback(CallBackType.OnLeftRoom, () => OnNetworkEventHappened());
-            GPCallbacks.Instance.AddCallback(CallBackType.OnPlayerEnteredRoom, () => OnNetworkEventHappened());
         }
 
         #endregion
         #region Functions
         public void UpdateWaterVols() =>
-            GameObject.FindObjectsOfType<WaterVolume>().ForEach(water =>
-            {
-                if (water.gameObject.GetComponent<GPhysWaterVolume>() == null)
+            GameObject
+                .FindObjectsOfType<WaterVolume>()
+                .ForEach(water =>
                 {
-                    water.gameObject.AddComponent<GPhysWaterVolume>().water = water;
-                    allWaterVolumes.Add(water.gameObject.GetComponent<GPhysWaterVolume>());
-                }
-            });
+                    if (water.gameObject.GetComponent<GPhysWaterVolume>() == null)
+                    {
+                        water.gameObject.AddComponent<GPhysWaterVolume>().water = water;
+                        allWaterVolumes.Add(water.gameObject.GetComponent<GPhysWaterVolume>());
+                    }
+                });
 
         public void Update()
         {
@@ -1261,7 +1379,10 @@ namespace GPhys
                 menuEnabled = false;
             }
 
-            if (UnityInput.Current.GetKeyDown(KeyCode.BackQuote) || UnityInput.Current.GetKeyDown(KeyCode.Tilde))
+            if (
+                UnityInput.Current.GetKeyDown(KeyCode.BackQuote)
+                || UnityInput.Current.GetKeyDown(KeyCode.Tilde)
+            )
             {
                 commandLineOpen = !commandLineOpen;
                 if (commandLineOpen)
@@ -1299,15 +1420,20 @@ namespace GPhys
             }
 
             physicObject.AddComponent<PhysicObject>();
-            physicObject.GetComponent<PhysicObject>().source = physicObject.GetComponent<AudioSource>();
+            physicObject.GetComponent<PhysicObject>().source =
+                physicObject.GetComponent<AudioSource>();
             physicObject.GetComponent<PhysicObject>().rb = physicObject.GetComponent<Rigidbody>();
 
             if (prefab == PhysicPrefabs[1])
             {
                 ExplosiveObject obj = physicObject.AddComponent<ExplosiveObject>();
                 obj.manualDetonation = true;
-                obj.source = physicObject.transform.GetChild(0).gameObject.GetComponent<AudioSource>();
-                obj.effect = physicObject.transform.GetChild(0).gameObject.GetComponent<ParticleSystem>();
+                obj.source = physicObject
+                    .transform.GetChild(0)
+                    .gameObject.GetComponent<AudioSource>();
+                obj.effect = physicObject
+                    .transform.GetChild(0)
+                    .gameObject.GetComponent<ParticleSystem>();
             }
 
             Collider col = physicObject.GetComponent<Collider>();
@@ -1326,13 +1452,19 @@ namespace GPhys
             }
             physGun.AddComponent<PhysGun>();
             physGun.GetComponent<PhysGun>().gunPoint = physGun.transform.GetChild(1);
-            physGun.GetComponent<PhysGun>().lineRenderer = physGun.GetComponentInChildren<LineRenderer>();
+            physGun.GetComponent<PhysGun>().lineRenderer =
+                physGun.GetComponentInChildren<LineRenderer>();
             physGun.AddComponent<DevHoldable>();
             physGun.GetComponent<PhysGun>().sfxSource = physGun.GetComponent<AudioSource>();
-            AudioSource source = physGun.GetComponent<PhysGun>().loopsfxSource = physGun.AddComponent<AudioSource>();
+            AudioSource source = physGun.GetComponent<PhysGun>().loopsfxSource =
+                physGun.AddComponent<AudioSource>();
             source.clip = PhysGunSFX[8];
             source.loop = true;
-            physGun.GetComponent<PhysGun>().launchParticles = physGun.transform.GetChild(1).GetChild(0).GetChild(0).gameObject.GetComponent<ParticleSystem>();
+            physGun.GetComponent<PhysGun>().launchParticles = physGun
+                .transform.GetChild(1)
+                .GetChild(0)
+                .GetChild(0)
+                .gameObject.GetComponent<ParticleSystem>();
             physGun.layer = 18;
             IgnoreObject(physGun.GetComponents<Collider>()[0]);
             IgnoreObject(physGun.GetComponents<Collider>()[1]);
@@ -1351,11 +1483,21 @@ namespace GPhys
             }
             stasisCann.AddComponent<StasisCannon>();
             stasisCann.GetComponent<StasisCannon>().gunPoint = stasisCann.transform.GetChild(1);
-            stasisCann.GetComponent<StasisCannon>().lineRenderer = stasisCann.GetComponentInChildren<LineRenderer>();
+            stasisCann.GetComponent<StasisCannon>().lineRenderer =
+                stasisCann.GetComponentInChildren<LineRenderer>();
             stasisCann.AddComponent<DevHoldable>();
-            stasisCann.GetComponent<StasisCannon>().sfxSource = stasisCann.GetComponent<AudioSource>();
-            stasisCann.GetComponent<StasisCannon>().freezeParticles = stasisCann.transform.GetChild(1).GetChild(0).GetChild(0).gameObject.GetComponent<ParticleSystem>();
-            stasisCann.GetComponent<StasisCannon>().unfreezeParticles = stasisCann.transform.GetChild(1).GetChild(0).GetChild(0).gameObject.GetComponent<ParticleSystem>();
+            stasisCann.GetComponent<StasisCannon>().sfxSource =
+                stasisCann.GetComponent<AudioSource>();
+            stasisCann.GetComponent<StasisCannon>().freezeParticles = stasisCann
+                .transform.GetChild(1)
+                .GetChild(0)
+                .GetChild(0)
+                .gameObject.GetComponent<ParticleSystem>();
+            stasisCann.GetComponent<StasisCannon>().unfreezeParticles = stasisCann
+                .transform.GetChild(1)
+                .GetChild(0)
+                .GetChild(0)
+                .gameObject.GetComponent<ParticleSystem>();
 
             stasisCann.GetComponent<StasisCannon>().freeze = Stasis_Freeze;
             stasisCann.GetComponent<StasisCannon>().unfreeze = Stasis_Unfreeze;
@@ -1383,11 +1525,16 @@ namespace GPhys
                 return;
             }
             rocketLauncher.AddComponent<RocketLauncher>();
-            rocketLauncher.GetComponent<RocketLauncher>().launchPoint = rocketLauncher.transform.GetChild(1);
+            rocketLauncher.GetComponent<RocketLauncher>().launchPoint =
+                rocketLauncher.transform.GetChild(1);
             rocketLauncher.GetComponent<RocketLauncher>().rocketPrefab = RocketProjectilePrefab;
             rocketLauncher.AddComponent<DevHoldable>();
-            rocketLauncher.GetComponent<RocketLauncher>().sfxSource = rocketLauncher.GetComponent<AudioSource>();
-            rocketLauncher.GetComponent<RocketLauncher>().launchParticles = rocketLauncher.transform.GetChild(1).GetChild(0).GetComponent<ParticleSystem>();
+            rocketLauncher.GetComponent<RocketLauncher>().sfxSource =
+                rocketLauncher.GetComponent<AudioSource>();
+            rocketLauncher.GetComponent<RocketLauncher>().launchParticles = rocketLauncher
+                .transform.GetChild(1)
+                .GetChild(0)
+                .GetComponent<ParticleSystem>();
             rocketLauncher.GetComponent<RocketLauncher>().launchFireClip = RocketLauncherSounds[0];
             rocketLauncher.GetComponent<RocketLauncher>().rocketExplode = RocketLauncherSounds[1];
 
@@ -1427,16 +1574,28 @@ namespace GPhys
             }
             toolGun.AddComponent<ToolGun>();
             toolGun.GetComponent<ToolGun>().gunPoint = toolGun.transform.GetChild(1);
-            toolGun.GetComponent<ToolGun>().lineRenderer = toolGun.GetComponentInChildren<LineRenderer>();
+            toolGun.GetComponent<ToolGun>().lineRenderer =
+                toolGun.GetComponentInChildren<LineRenderer>();
             toolGun.AddComponent<DevHoldable>();
             toolGun.GetComponent<ToolGun>().sfxSource = toolGun.GetComponent<AudioSource>();
-            toolGun.GetComponent<ToolGun>().spawnParticle = toolGun.transform.GetChild(1).GetChild(0).GetChild(0).gameObject.GetComponent<ParticleSystem>();
-            toolGun.GetComponent<ToolGun>().objectTypeText = toolGun.GetComponentInChildren<TextMeshProUGUI>();
+            toolGun.GetComponent<ToolGun>().spawnParticle = toolGun
+                .transform.GetChild(1)
+                .GetChild(0)
+                .GetChild(0)
+                .gameObject.GetComponent<ParticleSystem>();
+            toolGun.GetComponent<ToolGun>().objectTypeText =
+                toolGun.GetComponentInChildren<TextMeshProUGUI>();
             toolGun.layer = 18;
             IgnoreObject(toolGun.GetComponents<Collider>()[0]);
             IgnoreObject(toolGun.GetComponents<Collider>()[1]);
-            IgnoreObject(toolGun.GetComponents<Collider>()[0], PipeToolGun.transform.GetChild(0).GetComponent<MeshCollider>());
-            IgnoreObject(toolGun.GetComponents<Collider>()[1], PipeToolGun.transform.GetChild(0).GetComponent<MeshCollider>());
+            IgnoreObject(
+                toolGun.GetComponents<Collider>()[0],
+                PipeToolGun.transform.GetChild(0).GetComponent<MeshCollider>()
+            );
+            IgnoreObject(
+                toolGun.GetComponents<Collider>()[1],
+                PipeToolGun.transform.GetChild(0).GetComponent<MeshCollider>()
+            );
             Debug.Log("Spawned Tool Gun");
 
             createdObjects.Add(toolGun);
@@ -1454,17 +1613,28 @@ namespace GPhys
             pistol.GetComponent<Pistol>().shootPoint = pistol.transform.GetChild(0);
             pistol.AddComponent<DevHoldable>();
             pistol.GetComponent<Pistol>().audioSource = pistol.GetComponent<AudioSource>();
-            pistol.GetComponent<Pistol>().shootEffect = pistol.transform.GetChild(0).GetChild(0).GetChild(0).gameObject.GetComponent<ParticleSystem>();
+            pistol.GetComponent<Pistol>().shootEffect = pistol
+                .transform.GetChild(0)
+                .GetChild(0)
+                .GetChild(0)
+                .gameObject.GetComponent<ParticleSystem>();
             pistol.GetComponent<Pistol>().shootSounds = (AudioClip[])PistolshootSounds.Clone();
             pistol.GetComponent<Pistol>().reloadSounds = (AudioClip[])PistolreloadSounds.Clone();
-            pistol.GetComponent<Pistol>().emptyClickSounds = (AudioClip[])PistolemptyClickSounds.Clone();
+            pistol.GetComponent<Pistol>().emptyClickSounds = (AudioClip[])
+                PistolemptyClickSounds.Clone();
             pistol.GetComponent<Pistol>().bulletHolePrefab = BulletHolePrefab;
             pistol.GetComponent<Pistol>().bulletHoleBloodPrefab = BulletHoleBloodPrefab;
             pistol.layer = 18;
             IgnoreObject(pistol.GetComponents<Collider>()[0]);
             IgnoreObject(pistol.GetComponents<Collider>()[1]);
-            IgnoreObject(pistol.GetComponents<Collider>()[0], PipeToolGun.transform.GetChild(0).GetComponent<MeshCollider>());
-            IgnoreObject(pistol.GetComponents<Collider>()[1], PipeToolGun.transform.GetChild(0).GetComponent<MeshCollider>());
+            IgnoreObject(
+                pistol.GetComponents<Collider>()[0],
+                PipeToolGun.transform.GetChild(0).GetComponent<MeshCollider>()
+            );
+            IgnoreObject(
+                pistol.GetComponents<Collider>()[1],
+                PipeToolGun.transform.GetChild(0).GetComponent<MeshCollider>()
+            );
             Debug.Log("Spawned Pistol");
 
             createdObjects.Add(pistol);
@@ -1493,37 +1663,58 @@ namespace GPhys
 
             airboat.layer = 18;
 
-            airboat.GetComponent<Collider>().includeLayers = LayerMask.GetMask("Gorilla Object", "Default", "NoMirror");
-            airboat.GetComponent<Collider>().excludeLayers = LayerMask.GetMask("Gorilla Head", "GorillaEquipmentContainer");
+            airboat.GetComponent<Collider>().includeLayers = LayerMask.GetMask(
+                "Gorilla Object",
+                "Default",
+                "NoMirror"
+            );
+            airboat.GetComponent<Collider>().excludeLayers = LayerMask.GetMask(
+                "Gorilla Head",
+                "GorillaEquipmentContainer"
+            );
 
             airboatController.seat = airboat.transform.GetChild(1);
 
             try
             {
                 IgnoreObject(airboat.GetComponent<Collider>());
-                IgnoreObject(VRRig.LocalRig.gameObject.GetComponent<Collider>(), airboat.GetComponent<Collider>());
-                IgnoreObject(airboat.gameObject.GetComponent<Collider>(), airboat.GetComponent<Collider>());
+                IgnoreObject(
+                    VRRig.LocalRig.gameObject.GetComponent<Collider>(),
+                    airboat.GetComponent<Collider>()
+                );
+                IgnoreObject(
+                    airboat.gameObject.GetComponent<Collider>(),
+                    airboat.GetComponent<Collider>()
+                );
                 try
                 {
-                    IgnoreObject(GameObject.Find("Local Gorilla Player").gameObject.GetComponent<Collider>(), airboat.GetComponent<Collider>());
+                    IgnoreObject(
+                        GameObject.Find("Local Gorilla Player").gameObject.GetComponent<Collider>(),
+                        airboat.GetComponent<Collider>()
+                    );
                 }
                 catch (Exception ex)
                 {
-                    Debug.LogWarning($"Failed to ignore Local Gorilla Player collider: {ex.Message}");
+                    Debug.LogWarning(
+                        $"Failed to ignore Local Gorilla Player collider: {ex.Message}"
+                    );
                 }
 
                 Collider airboatCol = airboat.GetComponent<Collider>();
-                if (airboatCol != null) IgnoreObject(airboatCol, airboat.GetComponent<Collider>());
+                if (airboatCol != null)
+                    IgnoreObject(airboatCol, airboat.GetComponent<Collider>());
 
                 if (VRRig.LocalRig != null)
                 {
                     Collider rigCol = VRRig.LocalRig.gameObject.GetComponent<Collider>();
-                    if (rigCol != null) IgnoreObject(rigCol);
+                    if (rigCol != null)
+                        IgnoreObject(rigCol);
 
                     foreach (Transform child in VRRig.LocalRig.transform)
                     {
                         Collider childCol = child.GetComponent<Collider>();
-                        if (childCol != null) IgnoreObject(childCol, airboat.GetComponent<Collider>());
+                        if (childCol != null)
+                            IgnoreObject(childCol, airboat.GetComponent<Collider>());
                     }
                 }
 
@@ -1532,7 +1723,8 @@ namespace GPhys
                     foreach (Transform child in GTPlayer.Instance.transform)
                     {
                         Collider childCol = child.GetComponent<Collider>();
-                        if (childCol != null) IgnoreObject(childCol, airboat.GetComponent<Collider>());
+                        if (childCol != null)
+                            IgnoreObject(childCol, airboat.GetComponent<Collider>());
                     }
                 }
             }
@@ -1542,8 +1734,14 @@ namespace GPhys
                 Debug.LogWarning($"Failed to ignore Local Gorilla Player collider: {e.Message}");
             }
 
-            IgnoreAllPlayerColliders(GameObject.Find("Local Gorilla Player"), airboat.GetComponent<Collider>());
-            IgnoreAllPlayerColliders(GTPlayer.Instance.gameObject, airboat.GetComponent<Collider>());
+            IgnoreAllPlayerColliders(
+                GameObject.Find("Local Gorilla Player"),
+                airboat.GetComponent<Collider>()
+            );
+            IgnoreAllPlayerColliders(
+                GTPlayer.Instance.gameObject,
+                airboat.GetComponent<Collider>()
+            );
 
             Debug.Log($"Spawned Airboat at {position}");
             createdObjects.Add(airboat);
@@ -1568,23 +1766,79 @@ namespace GPhys
 
             scoutcar.layer = 18;
 
-            scoutcar.GetComponent<Collider>().includeLayers = LayerMask.GetMask("Gorilla Object", "Default", "NoMirror");
-            scoutcar.GetComponent<Collider>().excludeLayers = LayerMask.GetMask("Gorilla Head", "GorillaEquipmentContainer");
+            scoutcar.GetComponent<Collider>().includeLayers = LayerMask.GetMask(
+                "Gorilla Object",
+                "Default",
+                "NoMirror"
+            );
+            scoutcar.GetComponent<Collider>().excludeLayers = LayerMask.GetMask(
+                "Gorilla Head",
+                "GorillaEquipmentContainer"
+            );
 
-            scoutcarController.frontLeftWheel = scoutcar.transform.GetChild(0).GetChild(0).GetChild(0).GetChild(0).GetChild(0).GetComponent<WheelCollider>();
-            scoutcarController.frontRightWheel = scoutcar.transform.GetChild(0).GetChild(0).GetChild(1).GetChild(0).GetChild(0).GetComponent<WheelCollider>();
-            scoutcarController.rearLeftWheel = scoutcar.transform.GetChild(0).GetChild(0).GetChild(2).GetChild(1).GetComponent<WheelCollider>();
-            scoutcarController.rearRightWheel = scoutcar.transform.GetChild(0).GetChild(0).GetChild(3).GetChild(1).GetComponent<WheelCollider>();
+            scoutcarController.frontLeftWheel = scoutcar
+                .transform.GetChild(0)
+                .GetChild(0)
+                .GetChild(0)
+                .GetChild(0)
+                .GetChild(0)
+                .GetComponent<WheelCollider>();
+            scoutcarController.frontRightWheel = scoutcar
+                .transform.GetChild(0)
+                .GetChild(0)
+                .GetChild(1)
+                .GetChild(0)
+                .GetChild(0)
+                .GetComponent<WheelCollider>();
+            scoutcarController.rearLeftWheel = scoutcar
+                .transform.GetChild(0)
+                .GetChild(0)
+                .GetChild(2)
+                .GetChild(1)
+                .GetComponent<WheelCollider>();
+            scoutcarController.rearRightWheel = scoutcar
+                .transform.GetChild(0)
+                .GetChild(0)
+                .GetChild(3)
+                .GetChild(1)
+                .GetComponent<WheelCollider>();
 
-            scoutcarController.frontLeftWheel.includeLayers = LayerMask.GetMask("Gorilla Object", "Default", "NoMirror");
-            scoutcarController.frontRightWheel.includeLayers = LayerMask.GetMask("Gorilla Object", "Default", "NoMirror");
-            scoutcarController.rearLeftWheel.includeLayers = LayerMask.GetMask("Gorilla Object", "Default", "NoMirror");
-            scoutcarController.rearRightWheel.includeLayers = LayerMask.GetMask("Gorilla Object", "Default", "NoMirror");
-            scoutcarController.frontLeftWheel.excludeLayers = LayerMask.GetMask("Gorilla Head", "GorillaEquipmentContainer");
-            scoutcarController.frontRightWheel.excludeLayers = LayerMask.GetMask("Gorilla Head", "GorillaEquipmentContainer");
-            scoutcarController.rearLeftWheel.excludeLayers = LayerMask.GetMask("Gorilla Head", "GorillaEquipmentContainer");
-            scoutcarController.rearRightWheel.excludeLayers = LayerMask.GetMask("Gorilla Head", "GorillaEquipmentContainer");
-
+            scoutcarController.frontLeftWheel.includeLayers = LayerMask.GetMask(
+                "Gorilla Object",
+                "Default",
+                "NoMirror"
+            );
+            scoutcarController.frontRightWheel.includeLayers = LayerMask.GetMask(
+                "Gorilla Object",
+                "Default",
+                "NoMirror"
+            );
+            scoutcarController.rearLeftWheel.includeLayers = LayerMask.GetMask(
+                "Gorilla Object",
+                "Default",
+                "NoMirror"
+            );
+            scoutcarController.rearRightWheel.includeLayers = LayerMask.GetMask(
+                "Gorilla Object",
+                "Default",
+                "NoMirror"
+            );
+            scoutcarController.frontLeftWheel.excludeLayers = LayerMask.GetMask(
+                "Gorilla Head",
+                "GorillaEquipmentContainer"
+            );
+            scoutcarController.frontRightWheel.excludeLayers = LayerMask.GetMask(
+                "Gorilla Head",
+                "GorillaEquipmentContainer"
+            );
+            scoutcarController.rearLeftWheel.excludeLayers = LayerMask.GetMask(
+                "Gorilla Head",
+                "GorillaEquipmentContainer"
+            );
+            scoutcarController.rearRightWheel.excludeLayers = LayerMask.GetMask(
+                "Gorilla Head",
+                "GorillaEquipmentContainer"
+            );
 
             var boostEffects = new List<ParticleSystem>();
             void FindBoostEffects(Transform parent, HashSet<Transform> foundParents)
@@ -1598,22 +1852,30 @@ namespace GPhys
                         {
                             boostEffects.Add(ps);
                             foundParents.Add(child.parent);
-                            if (boostEffects.Count == 2) return;
+                            if (boostEffects.Count == 2)
+                                return;
                         }
                     }
                     if (boostEffects.Count < 2)
                         FindBoostEffects(child, foundParents);
-                    if (boostEffects.Count == 2) return;
+                    if (boostEffects.Count == 2)
+                        return;
                 }
             }
             boostEffects.Clear();
             FindBoostEffects(scoutcar.transform, new HashSet<Transform>());
             scoutcarController.boostParticles = boostEffects.ToArray();
 
-            scoutcarController.frontLeftWheelTransform = scoutcarController.frontLeftWheel.transform;
-            scoutcarController.frontRightWheelTransform = scoutcarController.frontRightWheel.transform;
+            scoutcarController.frontLeftWheelTransform = scoutcarController
+                .frontLeftWheel
+                .transform;
+            scoutcarController.frontRightWheelTransform = scoutcarController
+                .frontRightWheel
+                .transform;
             scoutcarController.rearLeftWheelTransform = scoutcarController.rearLeftWheel.transform;
-            scoutcarController.rearRightWheelTransform = scoutcarController.rearRightWheel.transform;
+            scoutcarController.rearRightWheelTransform = scoutcarController
+                .rearRightWheel
+                .transform;
 
             scoutcarController.engineAudio = scoutcar.GetComponent<AudioSource>();
 
@@ -1632,29 +1894,54 @@ namespace GPhys
             try
             {
                 IgnoreObject(scoutcar.GetComponent<Collider>(), null, scoutcar.transform);
-                IgnoreObject(VRRig.LocalRig.gameObject.GetComponent<Collider>(), scoutcar.GetComponent<Collider>(), scoutcar.transform);
-                IgnoreObject(scoutcar.gameObject.GetComponent<Collider>(), scoutcar.GetComponent<Collider>(), scoutcar.transform);
+                IgnoreObject(
+                    VRRig.LocalRig.gameObject.GetComponent<Collider>(),
+                    scoutcar.GetComponent<Collider>(),
+                    scoutcar.transform
+                );
+                IgnoreObject(
+                    scoutcar.gameObject.GetComponent<Collider>(),
+                    scoutcar.GetComponent<Collider>(),
+                    scoutcar.transform
+                );
                 try
                 {
-                    IgnoreObject(GameObject.Find("Local Gorilla Player").gameObject.GetComponent<Collider>(), scoutcar.GetComponent<Collider>(), scoutcar.transform);
+                    IgnoreObject(
+                        GameObject.Find("Local Gorilla Player").gameObject.GetComponent<Collider>(),
+                        scoutcar.GetComponent<Collider>(),
+                        scoutcar.transform
+                    );
                 }
                 catch (Exception ex)
                 {
-                    Debug.LogWarning($"Failed to ignore Local Gorilla Player collider: {ex.Message}");
+                    Debug.LogWarning(
+                        $"Failed to ignore Local Gorilla Player collider: {ex.Message}"
+                    );
                 }
 
                 Collider scoutcarCol = scoutcar.GetComponent<Collider>();
-                if (scoutcarCol != null) IgnoreObject(scoutcarCol, scoutcar.GetComponent<Collider>(), scoutcar.transform);
+                if (scoutcarCol != null)
+                    IgnoreObject(
+                        scoutcarCol,
+                        scoutcar.GetComponent<Collider>(),
+                        scoutcar.transform
+                    );
 
                 if (VRRig.LocalRig != null)
                 {
                     Collider rigCol = VRRig.LocalRig.gameObject.GetComponent<Collider>();
-                    if (rigCol != null) IgnoreObject(rigCol, null, scoutcar.transform);
+                    if (rigCol != null)
+                        IgnoreObject(rigCol, null, scoutcar.transform);
 
                     foreach (Transform child in VRRig.LocalRig.transform)
                     {
                         Collider childCol = child.GetComponent<Collider>();
-                        if (childCol != null) IgnoreObject(childCol, scoutcar.GetComponent<Collider>(), scoutcar.transform);
+                        if (childCol != null)
+                            IgnoreObject(
+                                childCol,
+                                scoutcar.GetComponent<Collider>(),
+                                scoutcar.transform
+                            );
                     }
                 }
 
@@ -1663,7 +1950,12 @@ namespace GPhys
                     foreach (Transform child in GTPlayer.Instance.transform)
                     {
                         Collider childCol = child.GetComponent<Collider>();
-                        if (childCol != null) IgnoreObject(childCol, scoutcar.GetComponent<Collider>(), scoutcar.transform);
+                        if (childCol != null)
+                            IgnoreObject(
+                                childCol,
+                                scoutcar.GetComponent<Collider>(),
+                                scoutcar.transform
+                            );
                     }
                 }
             }
@@ -1673,12 +1965,21 @@ namespace GPhys
                 Debug.LogWarning($"Failed to ignore Local Gorilla Player collider: {e.Message}");
             }
 
-            IgnoreAllPlayerColliders(GameObject.Find("Local Gorilla Player"), scoutcar.GetComponent<Collider>(), scoutcar.transform);
-            IgnoreAllPlayerColliders(GTPlayer.Instance.gameObject, scoutcar.GetComponent<Collider>(), scoutcar.transform);
+            IgnoreAllPlayerColliders(
+                GameObject.Find("Local Gorilla Player"),
+                scoutcar.GetComponent<Collider>(),
+                scoutcar.transform
+            );
+            IgnoreAllPlayerColliders(
+                GTPlayer.Instance.gameObject,
+                scoutcar.GetComponent<Collider>(),
+                scoutcar.transform
+            );
 
             Debug.Log($"Spawned scoutcar at {position}");
             createdObjects.Add(scoutcar);
         }
+
         public void SpawnJalopy(Vector3 position, Quaternion rotation)
         {
             if (JalopyPrefab == null)
@@ -1698,23 +1999,65 @@ namespace GPhys
 
             jalopy.layer = 18;
 
-            jalopy.GetComponent<Collider>().includeLayers = LayerMask.GetMask("Gorilla Object", "Default", "NoMirror");
-            jalopy.GetComponent<Collider>().excludeLayers = LayerMask.GetMask("Gorilla Head", "GorillaEquipmentContainer");
+            jalopy.GetComponent<Collider>().includeLayers = LayerMask.GetMask(
+                "Gorilla Object",
+                "Default",
+                "NoMirror"
+            );
+            jalopy.GetComponent<Collider>().excludeLayers = LayerMask.GetMask(
+                "Gorilla Head",
+                "GorillaEquipmentContainer"
+            );
 
-            jalopyController.frontLeftWheel = jalopyController.findBone("LColF").GetComponent<WheelCollider>();
-            jalopyController.frontRightWheel = jalopyController.findBone("RColF").GetComponent<WheelCollider>();
-            jalopyController.rearLeftWheel = jalopyController.findBone("LCol").GetComponent<WheelCollider>();
-            jalopyController.rearRightWheel = jalopyController.findBone("RCol").GetComponent<WheelCollider>();
+            jalopyController.frontLeftWheel = jalopyController
+                .findBone("LColF")
+                .GetComponent<WheelCollider>();
+            jalopyController.frontRightWheel = jalopyController
+                .findBone("RColF")
+                .GetComponent<WheelCollider>();
+            jalopyController.rearLeftWheel = jalopyController
+                .findBone("LCol")
+                .GetComponent<WheelCollider>();
+            jalopyController.rearRightWheel = jalopyController
+                .findBone("RCol")
+                .GetComponent<WheelCollider>();
 
-            jalopyController.frontLeftWheel.includeLayers = LayerMask.GetMask("Gorilla Object", "Default", "NoMirror");
-            jalopyController.frontRightWheel.includeLayers = LayerMask.GetMask("Gorilla Object", "Default", "NoMirror");
-            jalopyController.rearLeftWheel.includeLayers = LayerMask.GetMask("Gorilla Object", "Default", "NoMirror");
-            jalopyController.rearRightWheel.includeLayers = LayerMask.GetMask("Gorilla Object", "Default", "NoMirror");
-            jalopyController.frontLeftWheel.excludeLayers = LayerMask.GetMask("Gorilla Head", "GorillaEquipmentContainer");
-            jalopyController.frontRightWheel.excludeLayers = LayerMask.GetMask("Gorilla Head", "GorillaEquipmentContainer");
-            jalopyController.rearLeftWheel.excludeLayers = LayerMask.GetMask("Gorilla Head", "GorillaEquipmentContainer");
-            jalopyController.rearRightWheel.excludeLayers = LayerMask.GetMask("Gorilla Head", "GorillaEquipmentContainer");
-
+            jalopyController.frontLeftWheel.includeLayers = LayerMask.GetMask(
+                "Gorilla Object",
+                "Default",
+                "NoMirror"
+            );
+            jalopyController.frontRightWheel.includeLayers = LayerMask.GetMask(
+                "Gorilla Object",
+                "Default",
+                "NoMirror"
+            );
+            jalopyController.rearLeftWheel.includeLayers = LayerMask.GetMask(
+                "Gorilla Object",
+                "Default",
+                "NoMirror"
+            );
+            jalopyController.rearRightWheel.includeLayers = LayerMask.GetMask(
+                "Gorilla Object",
+                "Default",
+                "NoMirror"
+            );
+            jalopyController.frontLeftWheel.excludeLayers = LayerMask.GetMask(
+                "Gorilla Head",
+                "GorillaEquipmentContainer"
+            );
+            jalopyController.frontRightWheel.excludeLayers = LayerMask.GetMask(
+                "Gorilla Head",
+                "GorillaEquipmentContainer"
+            );
+            jalopyController.rearLeftWheel.excludeLayers = LayerMask.GetMask(
+                "Gorilla Head",
+                "GorillaEquipmentContainer"
+            );
+            jalopyController.rearRightWheel.excludeLayers = LayerMask.GetMask(
+                "Gorilla Head",
+                "GorillaEquipmentContainer"
+            );
 
             var boostEffects = new List<ParticleSystem>();
             void FindBoostEffects(Transform parent, HashSet<Transform> foundParents)
@@ -1728,22 +2071,28 @@ namespace GPhys
                         {
                             boostEffects.Add(ps);
                             foundParents.Add(child.parent);
-                            if (boostEffects.Count == 2) return;
+                            if (boostEffects.Count == 2)
+                                return;
                         }
                     }
                     if (boostEffects.Count < 2)
                         FindBoostEffects(child, foundParents);
-                    if (boostEffects.Count == 2) return;
+                    if (boostEffects.Count == 2)
+                        return;
                 }
             }
             boostEffects.Clear();
             FindBoostEffects(jalopy.transform, new HashSet<Transform>());
             jalopyController.boostParticles = boostEffects.ToArray();
 
-            jalopyController.frontLeftWheelTransform = jalopyController.frontLeftWheel.transform.GetChild(0);
-            jalopyController.frontRightWheelTransform = jalopyController.frontRightWheel.transform.GetChild(0);
-            jalopyController.rearLeftWheelTransform = jalopyController.rearLeftWheel.transform.GetChild(0);
-            jalopyController.rearRightWheelTransform = jalopyController.rearRightWheel.transform.GetChild(0);
+            jalopyController.frontLeftWheelTransform =
+                jalopyController.frontLeftWheel.transform.GetChild(0);
+            jalopyController.frontRightWheelTransform =
+                jalopyController.frontRightWheel.transform.GetChild(0);
+            jalopyController.rearLeftWheelTransform =
+                jalopyController.rearLeftWheel.transform.GetChild(0);
+            jalopyController.rearRightWheelTransform =
+                jalopyController.rearRightWheel.transform.GetChild(0);
 
             jalopyController.engineAudio = jalopy.GetComponent<AudioSource>();
 
@@ -1762,29 +2111,50 @@ namespace GPhys
             try
             {
                 IgnoreObject(jalopy.GetComponent<Collider>(), null, jalopy.transform);
-                IgnoreObject(VRRig.LocalRig.gameObject.GetComponent<Collider>(), jalopy.GetComponent<Collider>(), jalopy.transform);
-                IgnoreObject(jalopy.gameObject.GetComponent<Collider>(), jalopy.GetComponent<Collider>(), jalopy.transform);
+                IgnoreObject(
+                    VRRig.LocalRig.gameObject.GetComponent<Collider>(),
+                    jalopy.GetComponent<Collider>(),
+                    jalopy.transform
+                );
+                IgnoreObject(
+                    jalopy.gameObject.GetComponent<Collider>(),
+                    jalopy.GetComponent<Collider>(),
+                    jalopy.transform
+                );
                 try
                 {
-                    IgnoreObject(GameObject.Find("Local Gorilla Player").gameObject.GetComponent<Collider>(), jalopy.GetComponent<Collider>(), jalopy.transform);
+                    IgnoreObject(
+                        GameObject.Find("Local Gorilla Player").gameObject.GetComponent<Collider>(),
+                        jalopy.GetComponent<Collider>(),
+                        jalopy.transform
+                    );
                 }
                 catch (Exception ex)
                 {
-                    Debug.LogWarning($"Failed to ignore Local Gorilla Player collider: {ex.Message}");
+                    Debug.LogWarning(
+                        $"Failed to ignore Local Gorilla Player collider: {ex.Message}"
+                    );
                 }
 
                 Collider jalopyCol = jalopy.GetComponent<Collider>();
-                if (jalopyCol != null) IgnoreObject(jalopyCol, jalopy.GetComponent<Collider>(), jalopy.transform);
+                if (jalopyCol != null)
+                    IgnoreObject(jalopyCol, jalopy.GetComponent<Collider>(), jalopy.transform);
 
                 if (VRRig.LocalRig != null)
                 {
                     Collider rigCol = VRRig.LocalRig.gameObject.GetComponent<Collider>();
-                    if (rigCol != null) IgnoreObject(rigCol, null, jalopy.transform);
+                    if (rigCol != null)
+                        IgnoreObject(rigCol, null, jalopy.transform);
 
                     foreach (Transform child in VRRig.LocalRig.transform)
                     {
                         Collider childCol = child.GetComponent<Collider>();
-                        if (childCol != null) IgnoreObject(childCol, jalopy.GetComponent<Collider>(), jalopy.transform);
+                        if (childCol != null)
+                            IgnoreObject(
+                                childCol,
+                                jalopy.GetComponent<Collider>(),
+                                jalopy.transform
+                            );
                     }
                 }
 
@@ -1793,7 +2163,12 @@ namespace GPhys
                     foreach (Transform child in GTPlayer.Instance.transform)
                     {
                         Collider childCol = child.GetComponent<Collider>();
-                        if (childCol != null) IgnoreObject(childCol, jalopy.GetComponent<Collider>(), jalopy.transform);
+                        if (childCol != null)
+                            IgnoreObject(
+                                childCol,
+                                jalopy.GetComponent<Collider>(),
+                                jalopy.transform
+                            );
                     }
                 }
             }
@@ -1803,12 +2178,21 @@ namespace GPhys
                 Debug.LogWarning($"Failed to ignore Local Gorilla Player collider: {e.Message}");
             }
 
-            IgnoreAllPlayerColliders(GameObject.Find("Local Gorilla Player"), jalopy.GetComponent<Collider>(), jalopy.transform);
-            IgnoreAllPlayerColliders(GTPlayer.Instance.gameObject, jalopy.GetComponent<Collider>(), jalopy.transform);
+            IgnoreAllPlayerColliders(
+                GameObject.Find("Local Gorilla Player"),
+                jalopy.GetComponent<Collider>(),
+                jalopy.transform
+            );
+            IgnoreAllPlayerColliders(
+                GTPlayer.Instance.gameObject,
+                jalopy.GetComponent<Collider>(),
+                jalopy.transform
+            );
 
             Debug.Log($"Spawned jalopy at {position}");
             createdObjects.Add(jalopy);
         }
+
         public void SpawnBomb(Vector3 position, Quaternion rotation)
         {
             GameObject bomb = Instantiate(BombPrefab, position, rotation);
@@ -1819,8 +2203,12 @@ namespace GPhys
             }
             bomb.AddComponent<ExplosiveObject>();
             bomb.AddComponent<DevHoldable>();
-            bomb.GetComponent<ExplosiveObject>().source = bomb.transform.GetChild(0).gameObject.GetComponent<AudioSource>();
-            bomb.GetComponent<ExplosiveObject>().effect = bomb.transform.GetChild(0).gameObject.GetComponent<ParticleSystem>();
+            bomb.GetComponent<ExplosiveObject>().source = bomb
+                .transform.GetChild(0)
+                .gameObject.GetComponent<AudioSource>();
+            bomb.GetComponent<ExplosiveObject>().effect = bomb
+                .transform.GetChild(0)
+                .gameObject.GetComponent<ParticleSystem>();
             bomb.AddComponent<PhysicObject>();
             bomb.GetComponent<PhysicObject>().source = bomb.AddComponent<AudioSource>();
             bomb.GetComponent<PhysicObject>().rb = bomb.GetComponent<Rigidbody>();
@@ -1851,6 +2239,7 @@ namespace GPhys
             Debug.Log($"Spawned Pet Rock: {petRock.name} at {position}");
             createdObjects.Add(petRock);
         }
+
         public void RegisterCustomPlugin(IGPhysPlugin plugin)
         {
             if (plugin == null)
@@ -1885,8 +2274,10 @@ namespace GPhys
             }
         }
 
-
-        public void RegisterCustomSpawnable(string name, Func<Vector3, Quaternion, GameObject> spawnFunction)
+        public void RegisterCustomSpawnable(
+            string name,
+            Func<Vector3, Quaternion, GameObject> spawnFunction
+        )
         {
             if (string.IsNullOrEmpty(name) || spawnFunction == null)
             {
@@ -1952,6 +2343,7 @@ namespace GPhys
 
             createdObjects.Add(scp173);
         }
+
         public GNPC SpawnGunship(Vector3 position, Quaternion rotation, bool noMusic = false)
         {
             if (GunShipPrefab == null)
@@ -1967,9 +2359,14 @@ namespace GPhys
             }
             GunShip gunshipAI = gunship.AddComponent<GunShip>();
             gunshipAI.dontPlayMusic = noMusic;
-            gunshipAI.engineSounds = GSengineSounds != null ? (AudioClip[])GSengineSounds.Clone() : new AudioClip[0];
-            gunshipAI.machineGunSounds = GSmachineGunSounds != null ? (AudioClip[])GSmachineGunSounds.Clone() : new AudioClip[0];
-            gunshipAI.alertSounds = GSalertSounds != null ? (AudioClip[])GSalertSounds.Clone() : new AudioClip[0];
+            gunshipAI.engineSounds =
+                GSengineSounds != null ? (AudioClip[])GSengineSounds.Clone() : new AudioClip[0];
+            gunshipAI.machineGunSounds =
+                GSmachineGunSounds != null
+                    ? (AudioClip[])GSmachineGunSounds.Clone()
+                    : new AudioClip[0];
+            gunshipAI.alertSounds =
+                GSalertSounds != null ? (AudioClip[])GSalertSounds.Clone() : new AudioClip[0];
 
             createdObjects.Add(gunship);
 
@@ -2011,7 +2408,7 @@ namespace GPhys
                 (GunShipPrefab, (pos, rot) => SpawnGunship(pos, rot, true)),
                 (StriderPrefab, (pos, rot) => SpawnStrider(pos, rot)),
                 (BullsquidPrefab, (pos, rot) => SpawnBullSquid(pos, rot)),
-                (GonarchPrefab, (pos, rot) => SpawnGonarch(pos, rot))
+                (GonarchPrefab, (pos, rot) => SpawnGonarch(pos, rot)),
             };
 
             const int maxTries = 10;
@@ -2028,6 +2425,7 @@ namespace GPhys
             Debug.LogWarning("No valid NPC prefab found to spawn after multiple attempts.");
             return null;
         }
+
         ref GameObject GetHeadcrabPrefab(HeadcrabType type)
         {
             switch (type)
@@ -2044,7 +2442,12 @@ namespace GPhys
                     throw new NotImplementedException();
             }
         }
-        public GNPC SpawnHeadcrab(Vector3 position, Quaternion rotation, HeadcrabType type = HeadcrabType.Fast)
+
+        public GNPC SpawnHeadcrab(
+            Vector3 position,
+            Quaternion rotation,
+            HeadcrabType type = HeadcrabType.Fast
+        )
         {
             ref GameObject HCPref = ref GetHeadcrabPrefab(type);
 
@@ -2066,30 +2469,74 @@ namespace GPhys
             switch (type)
             {
                 case HeadcrabType.Normal:
-                    ai.HeadcrabattackSounds = HeadcrabSlowattackSounds != null ? (AudioClip[])HeadcrabSlowattackSounds.Clone() : new AudioClip[0];
-                    ai.HeadcrabdeathSounds = HeadcrabSlowdeathSounds != null ? (AudioClip[])HeadcrabSlowdeathSounds.Clone() : new AudioClip[0];
-                    ai.HeadcrabidleSounds = HeadcrabSlowidleSounds != null ? (AudioClip[])HeadcrabSlowidleSounds.Clone() : new AudioClip[0];
+                    ai.HeadcrabattackSounds =
+                        HeadcrabSlowattackSounds != null
+                            ? (AudioClip[])HeadcrabSlowattackSounds.Clone()
+                            : new AudioClip[0];
+                    ai.HeadcrabdeathSounds =
+                        HeadcrabSlowdeathSounds != null
+                            ? (AudioClip[])HeadcrabSlowdeathSounds.Clone()
+                            : new AudioClip[0];
+                    ai.HeadcrabidleSounds =
+                        HeadcrabSlowidleSounds != null
+                            ? (AudioClip[])HeadcrabSlowidleSounds.Clone()
+                            : new AudioClip[0];
                     break;
                 case HeadcrabType.Baby:
-                    ai.HeadcrabattackSounds = HeadcrabSlowattackSounds != null ? (AudioClip[])HeadcrabSlowattackSounds.Clone() : new AudioClip[0];
-                    ai.HeadcrabdeathSounds = HeadcrabSlowdeathSounds != null ? (AudioClip[])HeadcrabSlowdeathSounds.Clone() : new AudioClip[0];
-                    ai.HeadcrabidleSounds = HeadcrabSlowidleSounds != null ? (AudioClip[])HeadcrabSlowidleSounds.Clone() : new AudioClip[0];
+                    ai.HeadcrabattackSounds =
+                        HeadcrabSlowattackSounds != null
+                            ? (AudioClip[])HeadcrabSlowattackSounds.Clone()
+                            : new AudioClip[0];
+                    ai.HeadcrabdeathSounds =
+                        HeadcrabSlowdeathSounds != null
+                            ? (AudioClip[])HeadcrabSlowdeathSounds.Clone()
+                            : new AudioClip[0];
+                    ai.HeadcrabidleSounds =
+                        HeadcrabSlowidleSounds != null
+                            ? (AudioClip[])HeadcrabSlowidleSounds.Clone()
+                            : new AudioClip[0];
                     break;
                 case HeadcrabType.Fast:
-                    ai.HeadcrabattackSounds = HeadcrabattackSounds != null ? (AudioClip[])HeadcrabattackSounds.Clone() : new AudioClip[0];
-                    ai.HeadcrabdeathSounds = HeadcrabdeathSounds != null ? (AudioClip[])HeadcrabdeathSounds.Clone() : new AudioClip[0];
-                    ai.HeadcrabidleSounds = HeadcrabidleSounds != null ? (AudioClip[])HeadcrabidleSounds.Clone() : new AudioClip[0];
+                    ai.HeadcrabattackSounds =
+                        HeadcrabattackSounds != null
+                            ? (AudioClip[])HeadcrabattackSounds.Clone()
+                            : new AudioClip[0];
+                    ai.HeadcrabdeathSounds =
+                        HeadcrabdeathSounds != null
+                            ? (AudioClip[])HeadcrabdeathSounds.Clone()
+                            : new AudioClip[0];
+                    ai.HeadcrabidleSounds =
+                        HeadcrabidleSounds != null
+                            ? (AudioClip[])HeadcrabidleSounds.Clone()
+                            : new AudioClip[0];
                     break;
                 case HeadcrabType.Poison:
-                    ai.HeadcrabattackSounds = HeadcrabPoisonattackSounds != null ? (AudioClip[])HeadcrabPoisonattackSounds.Clone() : new AudioClip[0];
-                    ai.HeadcrabdeathSounds = HeadcrabPoisondeathSounds != null ? (AudioClip[])HeadcrabPoisondeathSounds.Clone() : new AudioClip[0];
-                    ai.HeadcrabidleSounds = HeadcrabPoisonidleSounds != null ? (AudioClip[])HeadcrabPoisonidleSounds.Clone() : new AudioClip[0];
+                    ai.HeadcrabattackSounds =
+                        HeadcrabPoisonattackSounds != null
+                            ? (AudioClip[])HeadcrabPoisonattackSounds.Clone()
+                            : new AudioClip[0];
+                    ai.HeadcrabdeathSounds =
+                        HeadcrabPoisondeathSounds != null
+                            ? (AudioClip[])HeadcrabPoisondeathSounds.Clone()
+                            : new AudioClip[0];
+                    ai.HeadcrabidleSounds =
+                        HeadcrabPoisonidleSounds != null
+                            ? (AudioClip[])HeadcrabPoisonidleSounds.Clone()
+                            : new AudioClip[0];
                     break;
             }
 
             ai.player = GorillaTagger.Instance.bodyCollider.transform;
 
-            ScentManager.CreateScent(ScentManager.ScentType.Position, ScentManager.Scents.Headcrab, position, 3f, int.MaxValue, false, headcrab.transform);
+            ScentManager.CreateScent(
+                ScentManager.ScentType.Position,
+                ScentManager.Scents.Headcrab,
+                position,
+                3f,
+                int.MaxValue,
+                false,
+                headcrab.transform
+            );
 
             //ai.ragdoll = SetupRagdoll(headcrab, false, new string[] { "HCfast.whole_L", "HCfast.whole_R", "HCfast.wiggle_back", "HCfast.wiggle_front", "HCfast.wiggle_L", "HCfast.wiggle_R", "HCfast.chest", "HCfast.hips" });
 
@@ -2142,13 +2589,17 @@ namespace GPhys
             return ai;
         }
 
-        public GNPC SpawnHoundeye(Vector3 position, Quaternion rotation, HoundeyeType type = HoundeyeType.Normal)
+        public GNPC SpawnHoundeye(
+            Vector3 position,
+            Quaternion rotation,
+            HoundeyeType type = HoundeyeType.Normal
+        )
         {
             GameObject prefab = type switch
             {
                 HoundeyeType.Normal => HoundeyePrefab,
                 HoundeyeType.Starved => StarvedHoundeyePrefab,
-                _ => throw new NotImplementedException($"Houndeye type {type} not implemented")
+                _ => throw new NotImplementedException($"Houndeye type {type} not implemented"),
             };
 
             if (prefab == null)
@@ -2214,18 +2665,47 @@ namespace GPhys
             barnacleAI.BarnacleType = type;
             barnacleAI.Init();
 
-            ScentManager.CreateScent(ScentManager.ScentType.Position, ScentManager.Scents.Barnacle, position, 3f, int.MaxValue, false, barnacle.transform);
+            ScentManager.CreateScent(
+                ScentManager.ScentType.Position,
+                ScentManager.Scents.Barnacle,
+                position,
+                3f,
+                int.MaxValue,
+                false,
+                barnacle.transform
+            );
 
             IgnoreObject(barnacle.GetComponent<Collider>());
-            IgnoreAllPlayerColliders(GTPlayer.Instance.gameObject, barnacle.GetComponent<Collider>());
-            IgnoreAllPlayerColliders(GameObject.Find("Local Gorilla Player"), barnacle.GetComponent<Collider>());
-            IgnoreAllPlayerColliders(GorillaTagger.Instance.bodyCollider.gameObject, barnacle.GetComponent<Collider>());
+            IgnoreAllPlayerColliders(
+                GTPlayer.Instance.gameObject,
+                barnacle.GetComponent<Collider>()
+            );
+            IgnoreAllPlayerColliders(
+                GameObject.Find("Local Gorilla Player"),
+                barnacle.GetComponent<Collider>()
+            );
+            IgnoreAllPlayerColliders(
+                GorillaTagger.Instance.bodyCollider.gameObject,
+                barnacle.GetComponent<Collider>()
+            );
             IgnoreObject(barnacle.GetComponent<Collider>(), null, barnacle.transform);
 
-            barnacleAI.alertSounds = BarnaclealertSounds != null ? (AudioClip[])BarnaclealertSounds.Clone() : new AudioClip[0];
-            barnacleAI.chewSounds = BarnaclechewSounds != null ? (AudioClip[])BarnaclechewSounds.Clone() : new AudioClip[0];
-            barnacleAI.idleSounds = BarnacleidleSounds != null ? (AudioClip[])BarnacleidleSounds.Clone() : new AudioClip[0];
-            barnacleAI.deathSounds = BarnacledeathSounds != null ? (AudioClip[])BarnacledeathSounds.Clone() : new AudioClip[0];
+            barnacleAI.alertSounds =
+                BarnaclealertSounds != null
+                    ? (AudioClip[])BarnaclealertSounds.Clone()
+                    : new AudioClip[0];
+            barnacleAI.chewSounds =
+                BarnaclechewSounds != null
+                    ? (AudioClip[])BarnaclechewSounds.Clone()
+                    : new AudioClip[0];
+            barnacleAI.idleSounds =
+                BarnacleidleSounds != null
+                    ? (AudioClip[])BarnacleidleSounds.Clone()
+                    : new AudioClip[0];
+            barnacleAI.deathSounds =
+                BarnacledeathSounds != null
+                    ? (AudioClip[])BarnacledeathSounds.Clone()
+                    : new AudioClip[0];
 
             barnacle.layer = 18;
 
@@ -2250,14 +2730,38 @@ namespace GPhys
                 return null;
             }
             Gonarch ai = gonarch.AddComponent<Gonarch>();
-            ai.footstepSounds = GonarchfootstepSounds != null ? (AudioClip[])GonarchfootstepSounds.Clone() : new AudioClip[0];
-            ai.sackSounds = GonarchsackSounds != null ? (AudioClip[])GonarchsackSounds.Clone() : new AudioClip[0];
-            ai.deathSounds = GonarchdeathSounds != null ? (AudioClip[])GonarchdeathSounds.Clone() : new AudioClip[0];
-            ai.attackSounds = GonarchattackSounds != null ? (AudioClip[])GonarchattackSounds.Clone() : new AudioClip[0];
-            ai.attackHitSounds = GonarchattackHitSounds != null ? (AudioClip[])GonarchattackHitSounds.Clone() : new AudioClip[0];
-            ai.birthSounds = GonarchbirthSounds != null ? (AudioClip[])GonarchbirthSounds.Clone() : new AudioClip[0];
-            ai.alertSounds = GonarchalertSounds != null ? (AudioClip[])GonarchalertSounds.Clone() : new AudioClip[0];
-            ai.painSounds = GonarchpainSounds != null ? (AudioClip[])GonarchpainSounds.Clone() : new AudioClip[0];
+            ai.footstepSounds =
+                GonarchfootstepSounds != null
+                    ? (AudioClip[])GonarchfootstepSounds.Clone()
+                    : new AudioClip[0];
+            ai.sackSounds =
+                GonarchsackSounds != null
+                    ? (AudioClip[])GonarchsackSounds.Clone()
+                    : new AudioClip[0];
+            ai.deathSounds =
+                GonarchdeathSounds != null
+                    ? (AudioClip[])GonarchdeathSounds.Clone()
+                    : new AudioClip[0];
+            ai.attackSounds =
+                GonarchattackSounds != null
+                    ? (AudioClip[])GonarchattackSounds.Clone()
+                    : new AudioClip[0];
+            ai.attackHitSounds =
+                GonarchattackHitSounds != null
+                    ? (AudioClip[])GonarchattackHitSounds.Clone()
+                    : new AudioClip[0];
+            ai.birthSounds =
+                GonarchbirthSounds != null
+                    ? (AudioClip[])GonarchbirthSounds.Clone()
+                    : new AudioClip[0];
+            ai.alertSounds =
+                GonarchalertSounds != null
+                    ? (AudioClip[])GonarchalertSounds.Clone()
+                    : new AudioClip[0];
+            ai.painSounds =
+                GonarchpainSounds != null
+                    ? (AudioClip[])GonarchpainSounds.Clone()
+                    : new AudioClip[0];
             Debug.Log($"Spawned Gonarch: {gonarch.name} at {position}");
             createdObjects.Add(gonarch);
             return ai;
@@ -2277,14 +2781,76 @@ namespace GPhys
                 return null;
             }
             Antlion ai = antlion.AddComponent<Antlion>();
-            ai.idleSounds = AntlionidleSounds != null ? (AudioClip[])AntlionidleSounds.Clone() : new AudioClip[0];
-            ai.attackSounds = AntlionattackSounds != null ? (AudioClip[])AntlionattackSounds.Clone() : new AudioClip[0];
-            ai.chargeSounds = AntlionchargeSounds != null ? (AudioClip[])AntlionchargeSounds.Clone() : new AudioClip[0];
-            ai.emergeSounds = AntlionemergeSounds != null ? (AudioClip[])AntlionemergeSounds.Clone() : new AudioClip[0];
-            ai.burrowSounds = AntlionburrowSounds != null ? (AudioClip[])AntlionburrowSounds.Clone() : new AudioClip[0];
-            ai.deathSounds = AntliondeathSounds != null ? (AudioClip[])AntliondeathSounds.Clone() : new AudioClip[0];
-            ai.footstepSounds = AntlionfootstepSounds != null ? (AudioClip[])AntlionfootstepSounds.Clone() : new AudioClip[0];
+            ai.idleSounds =
+                AntlionidleSounds != null
+                    ? (AudioClip[])AntlionidleSounds.Clone()
+                    : new AudioClip[0];
+            ai.attackSounds =
+                AntlionattackSounds != null
+                    ? (AudioClip[])AntlionattackSounds.Clone()
+                    : new AudioClip[0];
+            ai.chargeSounds =
+                AntlionchargeSounds != null
+                    ? (AudioClip[])AntlionchargeSounds.Clone()
+                    : new AudioClip[0];
+            ai.emergeSounds =
+                AntlionemergeSounds != null
+                    ? (AudioClip[])AntlionemergeSounds.Clone()
+                    : new AudioClip[0];
+            ai.burrowSounds =
+                AntlionburrowSounds != null
+                    ? (AudioClip[])AntlionburrowSounds.Clone()
+                    : new AudioClip[0];
+            ai.deathSounds =
+                AntliondeathSounds != null
+                    ? (AudioClip[])AntliondeathSounds.Clone()
+                    : new AudioClip[0];
+            ai.footstepSounds =
+                AntlionfootstepSounds != null
+                    ? (AudioClip[])AntlionfootstepSounds.Clone()
+                    : new AudioClip[0];
             createdObjects.Add(antlion);
+            return ai;
+        }
+
+        public GNPC SpawnAntlionGuard(Vector3 position, Quaternion rotation)
+        {
+            if (AntlionGuardPrefab == null)
+            {
+                Debug.LogError("Antlion Guard prefab is null. Cannot spawn Antlion Guard.");
+                return null;
+            }
+            GameObject antlionGuard = Instantiate(AntlionGuardPrefab, position, rotation);
+            if (antlionGuard == null)
+            {
+                Debug.LogError("Failed to instantiate Antlion Guard.");
+                return null;
+            }
+            AntlionGuard ai = antlionGuard.AddComponent<AntlionGuard>();
+            ai.idleSounds =
+                AntlionGuardidleSounds != null
+                    ? (AudioClip[])AntlionGuardidleSounds.Clone()
+                    : new AudioClip[0];
+            ai.roarSounds =
+                AntlionGuardroarSounds != null
+                    ? (AudioClip[])AntlionGuardroarSounds.Clone()
+                    : new AudioClip[0];
+            ai.chargeSounds =
+                AntlionGuardchargeSounds != null
+                    ? (AudioClip[])AntlionGuardchargeSounds.Clone()
+                    : new AudioClip[0];
+            ai.slamSounds =
+                AntlionGuardslamSounds != null
+                    ? (AudioClip[])AntlionGuardslamSounds.Clone()
+                    : new AudioClip[0];
+            ai.footstepSounds =
+                AntlionGuardfootstepSounds != null
+                    ? (AudioClip[])AntlionGuardfootstepSounds.Clone()
+                    : new AudioClip[0];
+            ai.deathSounds =
+                AntlionGuarddeathSounds != null
+                    ? (AudioClip[])AntlionGuarddeathSounds.Clone()
+                    : new AudioClip[0];
             return ai;
         }
 
@@ -2302,10 +2868,22 @@ namespace GPhys
                 return null;
             }
             CityScanner ai = cityScanner.AddComponent<CityScanner>();
-            ai.alertSounds = CityScanneralertSounds != null ? (AudioClip[])CityScanneralertSounds.Clone() : new AudioClip[0];
-            ai.deathSounds = CityScannerdeathSounds != null ? (AudioClip[])CityScannerdeathSounds.Clone() : new AudioClip[0];
-            ai.idleSounds = CityScanneridleSounds != null ? (AudioClip[])CityScanneridleSounds.Clone() : new AudioClip[0];
-            ai.flashSounds = CityScannerflashSounds != null ? (AudioClip[])CityScannerflashSounds.Clone() : new AudioClip[0];
+            ai.alertSounds =
+                CityScanneralertSounds != null
+                    ? (AudioClip[])CityScanneralertSounds.Clone()
+                    : new AudioClip[0];
+            ai.deathSounds =
+                CityScannerdeathSounds != null
+                    ? (AudioClip[])CityScannerdeathSounds.Clone()
+                    : new AudioClip[0];
+            ai.idleSounds =
+                CityScanneridleSounds != null
+                    ? (AudioClip[])CityScanneridleSounds.Clone()
+                    : new AudioClip[0];
+            ai.flashSounds =
+                CityScannerflashSounds != null
+                    ? (AudioClip[])CityScannerflashSounds.Clone()
+                    : new AudioClip[0];
 
             createdObjects.Add(cityScanner);
             return ai;
@@ -2325,10 +2903,22 @@ namespace GPhys
                 return null;
             }
             ManHack ai = manHack.AddComponent<ManHack>();
-            ai.alertSounds = ManHackalertSounds != null ? (AudioClip[])ManHackalertSounds.Clone() : new AudioClip[0];
-            ai.deathSounds = ManHackdeathSounds != null ? (AudioClip[])ManHackdeathSounds.Clone() : new AudioClip[0];
-            ai.idleSounds = ManHackidleSounds != null ? (AudioClip[])ManHackidleSounds.Clone() : new AudioClip[0];
-            ai.attackSounds = ManHackattackSounds != null ? (AudioClip[])ManHackattackSounds.Clone() : new AudioClip[0];
+            ai.alertSounds =
+                ManHackalertSounds != null
+                    ? (AudioClip[])ManHackalertSounds.Clone()
+                    : new AudioClip[0];
+            ai.deathSounds =
+                ManHackdeathSounds != null
+                    ? (AudioClip[])ManHackdeathSounds.Clone()
+                    : new AudioClip[0];
+            ai.idleSounds =
+                ManHackidleSounds != null
+                    ? (AudioClip[])ManHackidleSounds.Clone()
+                    : new AudioClip[0];
+            ai.attackSounds =
+                ManHackattackSounds != null
+                    ? (AudioClip[])ManHackattackSounds.Clone()
+                    : new AudioClip[0];
 
             createdObjects.Add(manHack);
             return ai;
@@ -2348,13 +2938,34 @@ namespace GPhys
                 return null;
             }
             Nihilanth ai = nihilanth.AddComponent<Nihilanth>();
-            ai.deathSounds = NihilanthdeathSounds != null ? (AudioClip[])NihilanthdeathSounds.Clone() : new AudioClip[0];
-            ai.attackSounds = NihilanthattackSounds != null ? (AudioClip[])NihilanthattackSounds.Clone() : new AudioClip[0];
-            ai.ballSounds = NihilanthballSounds != null ? (AudioClip[])NihilanthballSounds.Clone() : new AudioClip[0];
-            ai.zapSounds = NihilanthzapSounds != null ? (AudioClip[])NihilanthzapSounds.Clone() : new AudioClip[0];
-            ai.laughSounds = NihilanthlaughSounds != null ? (AudioClip[])NihilanthlaughSounds.Clone() : new AudioClip[0];
-            ai.painSounds = NihilanthpainSounds != null ? (AudioClip[])NihilanthpainSounds.Clone() : new AudioClip[0];
-            ai.rechargeSounds = NihilanthrechargeSounds != null ? (AudioClip[])NihilanthrechargeSounds.Clone() : new AudioClip[0];
+            ai.deathSounds =
+                NihilanthdeathSounds != null
+                    ? (AudioClip[])NihilanthdeathSounds.Clone()
+                    : new AudioClip[0];
+            ai.attackSounds =
+                NihilanthattackSounds != null
+                    ? (AudioClip[])NihilanthattackSounds.Clone()
+                    : new AudioClip[0];
+            ai.ballSounds =
+                NihilanthballSounds != null
+                    ? (AudioClip[])NihilanthballSounds.Clone()
+                    : new AudioClip[0];
+            ai.zapSounds =
+                NihilanthzapSounds != null
+                    ? (AudioClip[])NihilanthzapSounds.Clone()
+                    : new AudioClip[0];
+            ai.laughSounds =
+                NihilanthlaughSounds != null
+                    ? (AudioClip[])NihilanthlaughSounds.Clone()
+                    : new AudioClip[0];
+            ai.painSounds =
+                NihilanthpainSounds != null
+                    ? (AudioClip[])NihilanthpainSounds.Clone()
+                    : new AudioClip[0];
+            ai.rechargeSounds =
+                NihilanthrechargeSounds != null
+                    ? (AudioClip[])NihilanthrechargeSounds.Clone()
+                    : new AudioClip[0];
             ai.energyBallPrefab = energyBallPrefab;
 
             createdObjects.Add(nihilanth);
@@ -2387,9 +2998,18 @@ namespace GPhys
 
             ai.biteSound = BullSquidbiteSound;
             ai.spitSound = BullSquidspitSound;
-            ai.growlSounds = BullSquidgrowlSounds != null ? (AudioClip[])BullSquidgrowlSounds.Clone() : new AudioClip[0];
-            ai.movementSounds = BullSquidmovementSounds != null ? (AudioClip[])BullSquidmovementSounds.Clone() : new AudioClip[0];
-            ai.roarSounds = BullSquidroarSounds != null ? (AudioClip[])BullSquidroarSounds.Clone() : new AudioClip[0];
+            ai.growlSounds =
+                BullSquidgrowlSounds != null
+                    ? (AudioClip[])BullSquidgrowlSounds.Clone()
+                    : new AudioClip[0];
+            ai.movementSounds =
+                BullSquidmovementSounds != null
+                    ? (AudioClip[])BullSquidmovementSounds.Clone()
+                    : new AudioClip[0];
+            ai.roarSounds =
+                BullSquidroarSounds != null
+                    ? (AudioClip[])BullSquidroarSounds.Clone()
+                    : new AudioClip[0];
 
             Transform spitOrigin = bullSquid.transform;
             spitOrigin = spitOrigin.GetChild(0);
@@ -2415,7 +3035,9 @@ namespace GPhys
             }
             if (index < 0 || index >= allPrefabs.Count)
             {
-                Debug.LogError($"Index {index} is out of range. Valid range: 0 to {allPrefabs.Count - 1}.");
+                Debug.LogError(
+                    $"Index {index} is out of range. Valid range: 0 to {allPrefabs.Count - 1}."
+                );
                 return null;
             }
             return allPrefabs[index];
@@ -2439,13 +3061,20 @@ namespace GPhys
             }
         }
 
-        public void IgnoreAllPlayerColliders(GameObject playerObject, Collider airboatCollider, Transform parent = null)
+        public void IgnoreAllPlayerColliders(
+            GameObject playerObject,
+            Collider airboatCollider,
+            Transform parent = null
+        )
         {
             if (playerObject == null || airboatCollider == null)
                 return;
 
             Collider[] playerColliders = playerObject.GetComponentsInChildren<Collider>(true);
-            Collider[] parentColliders = parent != null ? parent.GetComponentsInChildren<Collider>() : Array.Empty<Collider>();
+            Collider[] parentColliders =
+                parent != null
+                    ? parent.GetComponentsInChildren<Collider>()
+                    : Array.Empty<Collider>();
 
             int parentCollidersLen = parentColliders.Length;
             for (int i = 0, len = playerColliders.Length; i < len; i++)
@@ -2463,6 +3092,7 @@ namespace GPhys
                 }
             }
         }
+
         public void IgnoreAllPlayerColliders(GameObject playerObject, Collider[] collidersToIgnore)
         {
             if (playerObject == null || collidersToIgnore == null || collidersToIgnore.Length == 0)
@@ -2478,6 +3108,7 @@ namespace GPhys
                 }
             }
         }
+
         public void IgnoreObject(Collider col, Collider col2 = null, Transform parent = null)
         {
             if (col == null)
@@ -2486,7 +3117,10 @@ namespace GPhys
                 return;
             }
 
-            Collider[] parentColliders = parent != null ? parent.GetComponentsInChildren<Collider>() : Array.Empty<Collider>();
+            Collider[] parentColliders =
+                parent != null
+                    ? parent.GetComponentsInChildren<Collider>()
+                    : Array.Empty<Collider>();
 
             if (col2 == null)
             {
@@ -2530,7 +3164,11 @@ namespace GPhys
             }
         }
 
-        public Ragdoll SetupRagdoll(Transform target, bool autoRagdoll = false, string[] boneNamesIgnore = null)
+        public Ragdoll SetupRagdoll(
+            Transform target,
+            bool autoRagdoll = false,
+            string[] boneNamesIgnore = null
+        )
         {
             if (target == null)
             {
@@ -2544,7 +3182,11 @@ namespace GPhys
             return rag;
         }
 
-        public Ragdoll SetupRagdoll(GameObject target, bool autoRagdoll = false, string[] boneNamesIgnore = null)
+        public Ragdoll SetupRagdoll(
+            GameObject target,
+            bool autoRagdoll = false,
+            string[] boneNamesIgnore = null
+        )
         {
             if (target == null)
             {
@@ -2564,12 +3206,29 @@ namespace GPhys
         public bool menuEnabled = false;
         public KeyCode menuKey = KeyCode.R;
         public Texture2D[] objectIcons;
-        private readonly Dictionary<string, Texture2D> iconDictionary = new Dictionary<string, Texture2D>(32);
+        private readonly Dictionary<string, Texture2D> iconDictionary = new Dictionary<
+            string,
+            Texture2D
+        >(32);
 
-        private GUIStyle headerStyle, categoryStyle, itemButtonStyle, utilityButtonStyle, infoStyle, tabButtonStyle, addonButtonStyle;
-        private enum MenuTab { Spawnables, Addons, GameModes }
+        private GUIStyle headerStyle,
+            categoryStyle,
+            itemButtonStyle,
+            utilityButtonStyle,
+            infoStyle,
+            tabButtonStyle,
+            addonButtonStyle;
+
+        private enum MenuTab
+        {
+            Spawnables,
+            Addons,
+            GameModes,
+        }
+
         private MenuTab currentTab = MenuTab.Spawnables;
-        private Vector2 addonsScrollPosition = Vector2.zero, spawnablesScrollPosition = Vector2.zero;
+        private Vector2 addonsScrollPosition = Vector2.zero,
+            spawnablesScrollPosition = Vector2.zero;
         private readonly List<AddonInfo> availableAddons = new List<AddonInfo>(16);
         public string jsonUrl = "https://quantumleapstudios.org/gphys_serv/adns/addons.json.php";
         private bool loadAddonsFailed = false;
@@ -2583,6 +3242,7 @@ namespace GPhys
             public bool isInstalled { get; set; }
             public string description { get; set; }
             public string downloadPath { get; set; }
+
             [JsonIgnore]
             public Texture2D icon { get; set; }
 
@@ -2598,11 +3258,27 @@ namespace GPhys
 
         private void MapIconsToPrefabs()
         {
-            string[] objectNames = {
-        "Template", "Barrel", "PhysGun", "Bomb", "ToolGun", "Headcrab", "Houndeye",
-        "BullSquid", "Airboat", "PetRock", "ScoutCar", "Pistol", "RocketLauncher",
-        "SCP173", "SCP096", "Magnet", "StasisCannon", "Barnacle"
-    };
+            string[] objectNames =
+            {
+                "Template",
+                "Barrel",
+                "PhysGun",
+                "Bomb",
+                "ToolGun",
+                "Headcrab",
+                "Houndeye",
+                "BullSquid",
+                "Airboat",
+                "PetRock",
+                "ScoutCar",
+                "Pistol",
+                "RocketLauncher",
+                "SCP173",
+                "SCP096",
+                "Magnet",
+                "StasisCannon",
+                "Barnacle",
+            };
             int len = Math.Min(objectNames.Length, objectIcons?.Length ?? 0);
             for (int i = 0; i < len; i++)
                 iconDictionary[objectNames[i]] = objectIcons[i];
@@ -2613,13 +3289,61 @@ namespace GPhys
             if (!alreadyLoaded && !loadAddonsFailed)
                 StartCoroutine(LoadAddons());
 
-            headerStyle = new GUIStyle { fontSize = 22, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter, normal = { textColor = Color.white }, margin = new RectOffset(0, 0, 10, 15) };
-            categoryStyle = new GUIStyle { fontSize = 18, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleLeft, normal = { textColor = Color.white }, margin = new RectOffset(5, 0, 5, 10) };
-            itemButtonStyle = new GUIStyle(GUI.skin.button) { fontSize = 12, alignment = TextAnchor.LowerCenter, imagePosition = ImagePosition.ImageAbove, fixedWidth = 100, fixedHeight = 100, margin = new RectOffset(5, 5, 5, 5), padding = new RectOffset(5, 5, 5, 25) };
-            utilityButtonStyle = new GUIStyle(GUI.skin.button) { fontSize = 14, alignment = TextAnchor.MiddleCenter, fixedHeight = 30, margin = new RectOffset(5, 5, 5, 5) };
-            infoStyle = new GUIStyle(GUI.skin.box) { fontSize = 12, alignment = TextAnchor.UpperLeft, padding = new RectOffset(6, 6, 6, 6), richText = true };
-            tabButtonStyle = new GUIStyle(GUI.skin.button) { fontSize = 16, alignment = TextAnchor.MiddleCenter, fixedHeight = 30, margin = new RectOffset(2, 2, 0, 5), padding = new RectOffset(10, 10, 5, 5) };
-            addonButtonStyle = new GUIStyle(itemButtonStyle) { fontSize = 14, alignment = TextAnchor.LowerCenter, fixedWidth = 150, fixedHeight = 150 };
+            headerStyle = new GUIStyle
+            {
+                fontSize = 22,
+                fontStyle = FontStyle.Bold,
+                alignment = TextAnchor.MiddleCenter,
+                normal = { textColor = Color.white },
+                margin = new RectOffset(0, 0, 10, 15),
+            };
+            categoryStyle = new GUIStyle
+            {
+                fontSize = 18,
+                fontStyle = FontStyle.Bold,
+                alignment = TextAnchor.MiddleLeft,
+                normal = { textColor = Color.white },
+                margin = new RectOffset(5, 0, 5, 10),
+            };
+            itemButtonStyle = new GUIStyle(GUI.skin.button)
+            {
+                fontSize = 12,
+                alignment = TextAnchor.LowerCenter,
+                imagePosition = ImagePosition.ImageAbove,
+                fixedWidth = 100,
+                fixedHeight = 100,
+                margin = new RectOffset(5, 5, 5, 5),
+                padding = new RectOffset(5, 5, 5, 25),
+            };
+            utilityButtonStyle = new GUIStyle(GUI.skin.button)
+            {
+                fontSize = 14,
+                alignment = TextAnchor.MiddleCenter,
+                fixedHeight = 30,
+                margin = new RectOffset(5, 5, 5, 5),
+            };
+            infoStyle = new GUIStyle(GUI.skin.box)
+            {
+                fontSize = 12,
+                alignment = TextAnchor.UpperLeft,
+                padding = new RectOffset(6, 6, 6, 6),
+                richText = true,
+            };
+            tabButtonStyle = new GUIStyle(GUI.skin.button)
+            {
+                fontSize = 16,
+                alignment = TextAnchor.MiddleCenter,
+                fixedHeight = 30,
+                margin = new RectOffset(2, 2, 0, 5),
+                padding = new RectOffset(10, 10, 5, 5),
+            };
+            addonButtonStyle = new GUIStyle(itemButtonStyle)
+            {
+                fontSize = 14,
+                alignment = TextAnchor.LowerCenter,
+                fixedWidth = 150,
+                fixedHeight = 150,
+            };
         }
 
         private void LoadSampleAddons() => StartCoroutine(LoadAddons());
@@ -2645,7 +3369,9 @@ namespace GPhys
                 string raw = www.downloadHandler.text;
                 if (string.IsNullOrWhiteSpace(raw) || raw.Trim() == "[]")
                 {
-                    Debug.LogError("[GPhys][LoadAddons] Failed to load addons: Received no data in response");
+                    Debug.LogError(
+                        "[GPhys][LoadAddons] Failed to load addons: Received no data in response"
+                    );
                     loadAddonsFailed = true;
                     yield break;
                 }
@@ -2663,11 +3389,20 @@ namespace GPhys
 
                     availableAddons.Clear();
                     string pluginsPath = Path.Combine(Paths.PluginPath, "GPhysPlugins");
+                    if (!Directory.Exists(pluginsPath))
+                    {
+                        Directory.CreateDirectory(pluginsPath);
+                    }
                     foreach (var addon in addonsArray)
                     {
                         string dllFileName = ExtractDllFileName(addon.downloadPath);
-                        addon.isInstalled = dllFileName != null && PluginLoader.isAddonInstalled(pluginsPath, dllFileName);
-                        addon.hasCleanupIssues = PluginLoader.isCleanupImplemented(pluginsPath, dllFileName);
+                        addon.isInstalled =
+                            dllFileName != null
+                            && PluginLoader.isAddonInstalled(pluginsPath, dllFileName);
+                        addon.hasCleanupIssues = PluginLoader.isCleanupImplemented(
+                            pluginsPath,
+                            dllFileName
+                        );
                         addon.icon = MakeTexture(addon.isInstalled ? Color.green : Color.gray);
                         availableAddons.Add(addon);
                     }
@@ -2679,7 +3414,9 @@ namespace GPhys
                 }
                 catch (Exception e)
                 {
-                    Debug.LogError($"[GPhys][LoadAddons] Exception while parsing addons: {e.Message}\n{e.StackTrace}");
+                    Debug.LogError(
+                        $"[GPhys][LoadAddons] Exception while parsing addons: {e.Message}\n{e.StackTrace}"
+                    );
                     loadAddonsFailed = true;
                 }
             }
@@ -2719,7 +3456,9 @@ namespace GPhys
 
                         if (req.result != UnityWebRequest.Result.Success)
                         {
-                            Debug.LogError($"[GPhys][ReinstallAllAddons] Failed to download addon: {req.error}");
+                            Debug.LogError(
+                                $"[GPhys][ReinstallAllAddons] Failed to download addon: {req.error}"
+                            );
                             continue;
                         }
 
@@ -2733,12 +3472,19 @@ namespace GPhys
                                 File.Move(tempPath, destPath);
 
                             addon.icon = MakeTexture(Color.green);
-                            addon.hasCleanupIssues = PluginLoader.isCleanupImplemented(pluginsPath, fileName);
-                            Debug.Log($"[GPhys][ReinstallAllAddons] Reinstalled addon: {addon.name}");
+                            addon.hasCleanupIssues = PluginLoader.isCleanupImplemented(
+                                pluginsPath,
+                                fileName
+                            );
+                            Debug.Log(
+                                $"[GPhys][ReinstallAllAddons] Reinstalled addon: {addon.name}"
+                            );
                         }
                         catch (IOException ioEx)
                         {
-                            Debug.LogError($"[GPhys][ReinstallAllAddons] File replace/move failed for {addon.name}: {ioEx.Message}");
+                            Debug.LogError(
+                                $"[GPhys][ReinstallAllAddons] File replace/move failed for {addon.name}: {ioEx.Message}"
+                            );
                             if (File.Exists(tempPath))
                                 File.Delete(tempPath);
                         }
@@ -2746,7 +3492,9 @@ namespace GPhys
                 }
                 catch (Exception ex)
                 {
-                    Debug.LogError($"[GPhys][ReinstallAllAddons] Exception for {addon.name}: {ex.Message}");
+                    Debug.LogError(
+                        $"[GPhys][ReinstallAllAddons] Exception for {addon.name}: {ex.Message}"
+                    );
                 }
             }
 
@@ -2754,6 +3502,7 @@ namespace GPhys
         }
 
         bool focusInputField = false;
+
         public void OnGUI()
         {
             if (commandLineOpen)
@@ -2762,20 +3511,37 @@ namespace GPhys
             if (!menuEnabled)
                 return;
 
-            if (infoStyle == null || headerStyle == null || categoryStyle == null ||
-                itemButtonStyle == null || utilityButtonStyle == null || tabButtonStyle == null)
+            if (
+                infoStyle == null
+                || headerStyle == null
+                || categoryStyle == null
+                || itemButtonStyle == null
+                || utilityButtonStyle == null
+                || tabButtonStyle == null
+            )
                 InitializeStyles();
 
             // Draw main menu frame
-            GUI.Box(new Rect(0, 0, Screen.width, Screen.height), "",
-                new GUIStyle { normal = { background = MakeTexture(new Color(0, 0, 0, 0.8f)) } });
-            GUI.Box(new Rect(20, 20, Screen.width - 40, Screen.height - 40), "", new GUIStyle(GUI.skin.box));
+            GUI.Box(
+                new Rect(0, 0, Screen.width, Screen.height),
+                "",
+                new GUIStyle { normal = { background = MakeTexture(new Color(0, 0, 0, 0.8f)) } }
+            );
+            GUI.Box(
+                new Rect(20, 20, Screen.width - 40, Screen.height - 40),
+                "",
+                new GUIStyle(GUI.skin.box)
+            );
             GUI.Label(new Rect(20, 30, Screen.width - 40, 30), "GPhys Spawn Menu", headerStyle);
 
             DrawTabButtons();
 
             // Draw content area
-            GUI.Box(new Rect(40, 70, Screen.width - 80, Screen.height - 180), "", new GUIStyle(GUI.skin.box));
+            GUI.Box(
+                new Rect(40, 70, Screen.width - 80, Screen.height - 180),
+                "",
+                new GUIStyle(GUI.skin.box)
+            );
             switch (currentTab)
             {
                 case MenuTab.Spawnables:
@@ -2793,7 +3559,11 @@ namespace GPhys
             }
 
             // Draw utility buttons section
-            GUI.Box(new Rect(40, Screen.height - 100, Screen.width - 80, 60), "", new GUIStyle(GUI.skin.box));
+            GUI.Box(
+                new Rect(40, Screen.height - 100, Screen.width - 80, 60),
+                "",
+                new GUIStyle(GUI.skin.box)
+            );
             GUI.Label(new Rect(50, Screen.height - 95, 200, 25), "Utilities", categoryStyle);
             DrawUtilityButtons();
 
@@ -2812,36 +3582,62 @@ namespace GPhys
                 focusInputField = false;
             }
 
-            int width = 600, height = 160;
-            int x = (Screen.width - width) / 2, y = Screen.height - height - 40;
+            int width = 600,
+                height = 160;
+            int x = (Screen.width - width) / 2,
+                y = Screen.height - height - 40;
 
             // Draw command line background
-            GUI.Box(new Rect(x, y, width, height), "",
-                new GUIStyle(GUI.skin.box) { normal = { background = MakeTexture(new Color(0, 0, 0, 0.95f)) } });
+            GUI.Box(
+                new Rect(x, y, width, height),
+                "",
+                new GUIStyle(GUI.skin.box)
+                {
+                    normal = { background = MakeTexture(new Color(0, 0, 0, 0.95f)) },
+                }
+            );
 
             // Draw header
             if (headerStyle != null)
-                GUI.Label(new Rect(x + 10, y + 8, width - 20, 22), "GPhys Command Line", headerStyle);
+                GUI.Label(
+                    new Rect(x + 10, y + 8, width - 20, 22),
+                    "GPhys Command Line",
+                    headerStyle
+                );
             else
                 GUI.Label(new Rect(x + 10, y + 8, width - 20, 22), "GPhys Command Line");
 
             // Command input field
             GUI.SetNextControlName("CommandInputField");
-            commandInput = GUI.TextField(new Rect(x + 10, y + 40, width - 20, 28), commandInput, 256);
+            commandInput = GUI.TextField(
+                new Rect(x + 10, y + 40, width - 20, 28),
+                commandInput,
+                256
+            );
 
             // Process keyboard input when command field is focused
-            if (GUI.GetNameOfFocusedControl() == "CommandInputField" && UnityEngine.InputSystem.Keyboard.current != null)
+            if (
+                GUI.GetNameOfFocusedControl() == "CommandInputField"
+                && UnityEngine.InputSystem.Keyboard.current != null
+            )
             {
                 var keyboard = UnityEngine.InputSystem.Keyboard.current;
 
-                if (keyboard.enterKey.wasPressedThisFrame || keyboard.numpadEnterKey.wasPressedThisFrame)
+                if (
+                    keyboard.enterKey.wasPressedThisFrame
+                    || keyboard.numpadEnterKey.wasPressedThisFrame
+                )
                 {
                     ExecuteCommand(commandInput);
                     commandHistory.Add(commandInput);
                     commandHistoryIndex = commandHistory.Count;
                     commandInput = "";
                 }
-                else if (keyboard.upArrowKey.wasPressedThisFrame && commandHistory.Count > 0 && commandHistoryIndex > 0)
+                else if (
+                    keyboard.upArrowKey.wasPressedThisFrame
+                    && commandHistory.Count > 0
+                    && commandHistoryIndex > 0
+                )
                 {
                     commandHistoryIndex--;
                     commandInput = commandHistory[commandHistoryIndex];
@@ -2869,7 +3665,8 @@ namespace GPhys
             commandScroll = GUI.BeginScrollView(
                 new Rect(x + 10, y + 75, width - 20, height - 85),
                 commandScroll,
-                new Rect(0, 0, width - 40, 1000));
+                new Rect(0, 0, width - 40, 1000)
+            );
 
             if (infoStyle != null)
                 GUI.Label(new Rect(0, 0, width - 40, 1000), commandOutput, infoStyle);
@@ -2881,7 +3678,10 @@ namespace GPhys
 
         private void DrawTabButtons()
         {
-            const int tabCount = 3, tabWidth = 160, tabHeight = 36, spacing = 12;
+            const int tabCount = 3,
+                tabWidth = 160,
+                tabHeight = 36,
+                spacing = 12;
             int totalWidth = tabCount * tabWidth + (tabCount - 1) * spacing;
             int startX = (Screen.width - totalWidth) / 2;
             int startY = 65;
@@ -2893,7 +3693,7 @@ namespace GPhys
                 fontStyle = FontStyle.Bold,
                 alignment = TextAnchor.MiddleCenter,
                 border = new RectOffset(6, 6, 6, 6),
-                padding = new RectOffset(10, 10, 5, 5)
+                padding = new RectOffset(10, 10, 5, 5),
             };
 
             GUIStyle inactiveTabStyle = new GUIStyle(tabButtonStyle)
@@ -2902,23 +3702,35 @@ namespace GPhys
                 fontStyle = FontStyle.Normal,
                 alignment = TextAnchor.MiddleCenter,
                 border = new RectOffset(6, 6, 6, 6),
-                padding = new RectOffset(10, 10, 5, 5)
+                padding = new RectOffset(10, 10, 5, 5),
             };
 
             // Draw tab buttons
-            if (GUI.Button(new Rect(startX, startY, tabWidth, tabHeight),
-                          "Spawnables",
-                          currentTab == MenuTab.Spawnables ? activeTabStyle : inactiveTabStyle))
+            if (
+                GUI.Button(
+                    new Rect(startX, startY, tabWidth, tabHeight),
+                    "Spawnables",
+                    currentTab == MenuTab.Spawnables ? activeTabStyle : inactiveTabStyle
+                )
+            )
                 currentTab = MenuTab.Spawnables;
 
-            if (GUI.Button(new Rect(startX + (tabWidth + spacing), startY, tabWidth, tabHeight),
-                          "Addons",
-                          currentTab == MenuTab.Addons ? activeTabStyle : inactiveTabStyle))
+            if (
+                GUI.Button(
+                    new Rect(startX + (tabWidth + spacing), startY, tabWidth, tabHeight),
+                    "Addons",
+                    currentTab == MenuTab.Addons ? activeTabStyle : inactiveTabStyle
+                )
+            )
                 currentTab = MenuTab.Addons;
 
-            if (GUI.Button(new Rect(startX + 2 * (tabWidth + spacing), startY, tabWidth, tabHeight),
-                          "GameModes",
-                          currentTab == MenuTab.GameModes ? activeTabStyle : inactiveTabStyle))
+            if (
+                GUI.Button(
+                    new Rect(startX + 2 * (tabWidth + spacing), startY, tabWidth, tabHeight),
+                    "GameModes",
+                    currentTab == MenuTab.GameModes ? activeTabStyle : inactiveTabStyle
+                )
+            )
                 currentTab = MenuTab.GameModes;
         }
 
@@ -2938,7 +3750,11 @@ namespace GPhys
             Rect viewRect = new Rect(50, topMargin, Screen.width - 100, scrollViewHeight);
 
             // Draw scroll view with content
-            spawnablesScrollPosition = GUI.BeginScrollView(viewRect, spawnablesScrollPosition, contentRect);
+            spawnablesScrollPosition = GUI.BeginScrollView(
+                viewRect,
+                spawnablesScrollPosition,
+                contentRect
+            );
             DrawSpawnableButtons();
             GUI.EndScrollView();
         }
@@ -2969,20 +3785,33 @@ namespace GPhys
         public void DrawGameModesList()
         {
             var gameModes = new List<(string Name, string Description, Action spawnAction)>
-    {
-        ("Default", "Your current non-modded gamemode", null),
-        ("Cascade", "You are stuck in a residence cascade, do you have what it takes to survive?", () => cGPhysGameModes[0].SetGameMode())
-    };
+            {
+                ("Default", "Your current non-modded gamemode", null),
+                (
+                    "Cascade",
+                    "You are stuck in a residence cascade, do you have what it takes to survive?",
+                    () => cGPhysGameModes[0].SetGameMode()
+                ),
+            };
 
-            const int buttonWidth = 300, buttonHeight = 60, margin = 20;
-            int startX = 60, startY = 120;
+            const int buttonWidth = 300,
+                buttonHeight = 60,
+                margin = 20;
+            int startX = 60,
+                startY = 120;
 
             for (int i = 0; i < gameModes.Count; i++)
             {
                 int y = startY + i * (buttonHeight + margin);
                 var mode = gameModes[i];
 
-                if (GUI.Button(new Rect(startX, y, buttonWidth, buttonHeight), mode.Name, utilityButtonStyle))
+                if (
+                    GUI.Button(
+                        new Rect(startX, y, buttonWidth, buttonHeight),
+                        mode.Name,
+                        utilityButtonStyle
+                    )
+                )
                 {
                     // Optionally call mode.spawnAction
                 }
@@ -2990,14 +3819,21 @@ namespace GPhys
                 GUI.Label(
                     new Rect(startX + buttonWidth + 10, y, 500, buttonHeight),
                     mode.Description,
-                    new GUIStyle(GUI.skin.label) { fontSize = 14, alignment = TextAnchor.MiddleLeft, normal = { textColor = Color.white } }
+                    new GUIStyle(GUI.skin.label)
+                    {
+                        fontSize = 14,
+                        alignment = TextAnchor.MiddleLeft,
+                        normal = { textColor = Color.white },
+                    }
                 );
             }
         }
 
         private void DrawAddonList()
         {
-            const int buttonWidth = 150, buttonHeight = 150, margin = 20;
+            const int buttonWidth = 150,
+                buttonHeight = 150,
+                margin = 20;
             int buttonsPerRow = Mathf.FloorToInt((Screen.width - 120) / (buttonWidth + margin));
 
             if (availableAddons.Count == 0)
@@ -3006,10 +3842,18 @@ namespace GPhys
             for (int i = 0; i < availableAddons.Count; i++)
             {
                 AddonInfo addon = availableAddons[i];
-                int column = i % buttonsPerRow, row = i / buttonsPerRow;
-                int x = column * (buttonWidth + margin), y = row * (buttonHeight + margin);
+                int column = i % buttonsPerRow,
+                    row = i / buttonsPerRow;
+                int x = column * (buttonWidth + margin),
+                    y = row * (buttonHeight + margin);
 
-                if (GUI.Button(new Rect(x, y, buttonWidth, buttonHeight), new GUIContent(addon.icon), addonButtonStyle))
+                if (
+                    GUI.Button(
+                        new Rect(x, y, buttonWidth, buttonHeight),
+                        new GUIContent(addon.icon),
+                        addonButtonStyle
+                    )
+                )
                 {
                     Debug.Log($"Selected addon: {addon.name}");
 
@@ -3020,24 +3864,28 @@ namespace GPhys
                 }
 
                 // Draw addon name and author
-                GUI.Label(new Rect(x, y + buttonHeight - 40, buttonWidth, 20),
+                GUI.Label(
+                    new Rect(x, y + buttonHeight - 40, buttonWidth, 20),
                     $"{addon.name}",
                     new GUIStyle(GUI.skin.label)
                     {
                         alignment = TextAnchor.MiddleCenter,
                         fontSize = 14,
                         fontStyle = FontStyle.Bold,
-                        normal = { textColor = Color.white }
-                    });
+                        normal = { textColor = Color.white },
+                    }
+                );
 
-                GUI.Label(new Rect(x, y + buttonHeight - 20, buttonWidth, 20),
+                GUI.Label(
+                    new Rect(x, y + buttonHeight - 20, buttonWidth, 20),
                     $"by {addon.author}",
                     new GUIStyle(GUI.skin.label)
                     {
                         alignment = TextAnchor.MiddleCenter,
                         fontSize = 12,
-                        normal = { textColor = Color.white }
-                    });
+                        normal = { textColor = Color.white },
+                    }
+                );
 
                 // Draw warning indicator if there are cleanup issues
                 if (addon.hasCleanupIssues)
@@ -3048,21 +3896,32 @@ namespace GPhys
                     int warningLabelY = y + (buttonHeight - warningLabelHeight) / 2;
 
                     GUI.Label(
-                        new Rect(warningLabelX, warningLabelY, warningLabelWidth, warningLabelHeight),
+                        new Rect(
+                            warningLabelX,
+                            warningLabelY,
+                            warningLabelWidth,
+                            warningLabelHeight
+                        ),
                         "!!!",
                         new GUIStyle(GUI.skin.label)
                         {
                             alignment = TextAnchor.MiddleCenter,
                             fontSize = 12,
-                            normal = { textColor = Color.red }
+                            normal = { textColor = Color.red },
                         }
                     );
                 }
 
                 // Draw status indicator
                 Color statusColor = addon.isInstalled ? Color.green : Color.gray;
-                GUI.Box(new Rect(x + buttonWidth - 20, y + 5, 15, 15), "",
-                    new GUIStyle(GUI.skin.box) { normal = { background = MakeTexture(statusColor) } });
+                GUI.Box(
+                    new Rect(x + buttonWidth - 20, y + 5, 15, 15),
+                    "",
+                    new GUIStyle(GUI.skin.box)
+                    {
+                        normal = { background = MakeTexture(statusColor) },
+                    }
+                );
             }
         }
 
@@ -3088,7 +3947,10 @@ namespace GPhys
                         PluginLoader.LoadPluginsFromDirectory(pluginsDir, this);
                         addon.isInstalled = true;
                         addon.icon = MakeTexture(Color.green);
-                        addon.hasCleanupIssues = PluginLoader.isCleanupImplemented(pluginsDir, fileName);
+                        addon.hasCleanupIssues = PluginLoader.isCleanupImplemented(
+                            pluginsDir,
+                            fileName
+                        );
                     }
                     else
                     {
@@ -3129,11 +3991,12 @@ namespace GPhys
             }
         }
 
-        public Dictionary<string, string> spawnableNames = new Dictionary<string, string>(8) {
-    { "Template", "Template" },
-    { "Barrel_P", "Barrel" },
-    { "TungstenCube", "Tungsten Cube" },
-};
+        public Dictionary<string, string> spawnableNames = new Dictionary<string, string>(8)
+        {
+            { "Template", "Template" },
+            { "Barrel_P", "Barrel" },
+            { "TungstenCube", "Tungsten Cube" },
+        };
 
         public GameObject TPC;
 
@@ -3146,7 +4009,8 @@ namespace GPhys
                 ? GorillaTagger.Instance.bodyCollider.transform.position + new Vector3(0, 0.4f, 0)
                 : TPC.transform.position;
 
-            const int buttonWidth = 100, margin = 10;
+            const int buttonWidth = 100,
+                margin = 10;
             int buttonsPerRow = Mathf.FloorToInt((Screen.width - 120) / (buttonWidth + margin));
             int sectionY = 0;
             int currentIndex = 0;
@@ -3154,7 +4018,8 @@ namespace GPhys
             void DrawSectionHeader(string title)
             {
                 const int headerHeight = 30;
-                GUI.Label(new Rect(0, sectionY, Screen.width - 120, headerHeight),
+                GUI.Label(
+                    new Rect(0, sectionY, Screen.width - 120, headerHeight),
                     $"<b>{title}</b>",
                     new GUIStyle(GUI.skin.label)
                     {
@@ -3162,8 +4027,9 @@ namespace GPhys
                         fontStyle = FontStyle.Bold,
                         alignment = TextAnchor.MiddleLeft,
                         richText = true,
-                        normal = { textColor = Color.white }
-                    });
+                        normal = { textColor = Color.white },
+                    }
+                );
                 sectionY += headerHeight;
                 currentIndex = 0;
             }
@@ -3185,7 +4051,13 @@ namespace GPhys
                 if (!iconDictionary.TryGetValue(name, out Texture2D icon) || icon == null)
                     icon = MakeTexture(Color.gray);
 
-                if (GUI.Button(new Rect(x, y, buttonWidth, buttonWidth), new GUIContent(name, icon), itemButtonStyle))
+                if (
+                    GUI.Button(
+                        new Rect(x, y, buttonWidth, buttonWidth),
+                        new GUIContent(name, icon),
+                        itemButtonStyle
+                    )
+                )
                 {
                     action();
                     OnNetworkEventHappened();
@@ -3200,9 +4072,12 @@ namespace GPhys
             {
                 foreach (var prefab in PhysicPrefabs)
                 {
-                    if (prefab == null) continue;
+                    if (prefab == null)
+                        continue;
 
-                    string prefabName = spawnableNames.TryGetValue(prefab.name, out var n) ? n : prefab.name;
+                    string prefabName = spawnableNames.TryGetValue(prefab.name, out var n)
+                        ? n
+                        : prefab.name;
                     Draw(prefabName, () => SpawnPhysicObject(prefab, basePos, Quaternion.identity));
                 }
             }
@@ -3216,29 +4091,69 @@ namespace GPhys
             Draw("Pistol", () => SpawnPistol(basePos, Quaternion.identity));
             Draw("RocketLauncher", () => SpawnRocketLauncher(basePos, Quaternion.identity));
             Draw("StasisCannon", () => SpawnStasisCannon(basePos, Quaternion.identity));
-            Draw("Magnet", () => SpawnMagnet(basePos + new Vector3(0, 8.6f, 0), Quaternion.identity));
+            Draw(
+                "Magnet",
+                () => SpawnMagnet(basePos + new Vector3(0, 8.6f, 0), Quaternion.identity)
+            );
             EndSection();
 
             // Draw entities section
             DrawSectionHeader("Entities");
             Draw("Fast Headcrab", () => SpawnHeadcrab(basePos, Quaternion.identity));
-            Draw("Headcrab", () => SpawnHeadcrab(basePos, Quaternion.identity, HeadcrabType.Normal));
-            Draw("Poison Headcrab", () => SpawnHeadcrab(basePos, Quaternion.identity, HeadcrabType.Poison));
-            Draw("Baby Headcrab", () => SpawnHeadcrab(basePos, Quaternion.identity, HeadcrabType.Baby));
+            Draw(
+                "Headcrab",
+                () => SpawnHeadcrab(basePos, Quaternion.identity, HeadcrabType.Normal)
+            );
+            Draw(
+                "Poison Headcrab",
+                () => SpawnHeadcrab(basePos, Quaternion.identity, HeadcrabType.Poison)
+            );
+            Draw(
+                "Baby Headcrab",
+                () => SpawnHeadcrab(basePos, Quaternion.identity, HeadcrabType.Baby)
+            );
             Draw("Houndeye", () => SpawnHoundeye(basePos, Quaternion.identity));
-            Draw("Starved Houndeye", () => SpawnHoundeye(basePos, Quaternion.identity, HoundeyeType.Starved));
+            Draw(
+                "Starved Houndeye",
+                () => SpawnHoundeye(basePos, Quaternion.identity, HoundeyeType.Starved)
+            );
             Draw("BullSquid", () => SpawnBullSquid(basePos, Quaternion.identity));
             Draw("PetRock", () => SpawnPetRock(basePos, Quaternion.identity));
             Draw("Barnacle", () => TrySpawnBarnacle(basePos));
             Draw("SCP173", () => SpawnSCP173(basePos + new Vector3(0, 0, 3), Quaternion.identity));
             Draw("SCP096", () => SpawnSCP096(basePos + new Vector3(0, 0, 3), Quaternion.identity));
-            Draw("GunShip", () => SpawnGunship(basePos + new Vector3(0, 12, 0), Quaternion.identity));
-            Draw("Strider", () => SpawnStrider(basePos + new Vector3(0, 64, 0), Quaternion.identity));
-            Draw("Gonarch", () => SpawnGonarch(basePos + new Vector3(0, 0, 3), Quaternion.identity));
-            Draw("Nihilanth", () => SpawnNihilanth(basePos + new Vector3(0, 34, 0), Quaternion.identity));
-            Draw("City Scanner", () => SpawnCityScanner(basePos + new Vector3(0, 2, 0), Quaternion.identity));
-            Draw("ManHack", () => SpawnManHack(basePos + new Vector3(0, 2, 0), Quaternion.identity));
-            Draw("Antlion", () => SpawnAntlion(basePos + new Vector3(0, 2, 0), Quaternion.identity));
+            Draw(
+                "GunShip",
+                () => SpawnGunship(basePos + new Vector3(0, 12, 0), Quaternion.identity)
+            );
+            Draw(
+                "Strider",
+                () => SpawnStrider(basePos + new Vector3(0, 64, 0), Quaternion.identity)
+            );
+            Draw(
+                "Gonarch",
+                () => SpawnGonarch(basePos + new Vector3(0, 0, 3), Quaternion.identity)
+            );
+            Draw(
+                "Nihilanth",
+                () => SpawnNihilanth(basePos + new Vector3(0, 34, 0), Quaternion.identity)
+            );
+            Draw(
+                "City Scanner",
+                () => SpawnCityScanner(basePos + new Vector3(0, 2, 0), Quaternion.identity)
+            );
+            Draw(
+                "ManHack",
+                () => SpawnManHack(basePos + new Vector3(0, 2, 0), Quaternion.identity)
+            );
+            Draw(
+                "Antlion",
+                () => SpawnAntlion(basePos + new Vector3(0, 2, 0), Quaternion.identity)
+            );
+            Draw(
+                "Antlion Guard",
+                () => SpawnAntlionGuard(basePos + new Vector3(0, 2, 0), Quaternion.identity)
+            );
             EndSection();
 
             // Draw vehicles section
@@ -3250,7 +4165,10 @@ namespace GPhys
 
             // Draw allies section
             DrawSectionHeader("Allies");
-            Draw("Scientist", () => SpawnScientist(basePos + new Vector3(0, 2, 0), Quaternion.identity));
+            Draw(
+                "Scientist",
+                () => SpawnScientist(basePos + new Vector3(0, 2, 0), Quaternion.identity)
+            );
             EndSection();
 
             // Draw custom spawnable section if any exist
@@ -3258,7 +4176,10 @@ namespace GPhys
             {
                 DrawSectionHeader("Addons");
                 foreach (var customSpawnable in customSpawnables)
-                    Draw(customSpawnable.Key, () => SpawnCustomObject(customSpawnable.Key, basePos, Quaternion.identity));
+                    Draw(
+                        customSpawnable.Key,
+                        () => SpawnCustomObject(customSpawnable.Key, basePos, Quaternion.identity)
+                    );
                 EndSection();
             }
         }
@@ -3266,36 +4187,76 @@ namespace GPhys
         private void TrySpawnBarnacle(Vector3 basePos)
         {
             Vector3 origin = basePos + new Vector3(0, 0, 2);
-            if (Physics.Raycast(origin, Vector3.up, out RaycastHit hit, 100f, LayerMask.GetMask("Gorilla Object", "Default", "NoMirror")))
+            if (
+                Physics.Raycast(
+                    origin,
+                    Vector3.up,
+                    out RaycastHit hit,
+                    100f,
+                    LayerMask.GetMask("Gorilla Object", "Default", "NoMirror")
+                )
+            )
                 SpawnBarnacle(hit.point, Quaternion.identity, BarnacleType.Default);
             else
                 Debug.LogWarning("No valid surface found above player to spawn Barnacle.");
         }
 
         public Dictionary<string, Action> utilityButtons = new Dictionary<string, Action>(8)
-{
-    { "Kill Player", () =>
         {
-            if (GTHealth.Instance != null)
             {
-                try { GTHealth.Instance.Damage(1000f); }
-                catch (Exception e) { Debug.LogError($"Failed to kill player: {e.Message}"); }
-            }
-            else
+                "Kill Player",
+                () =>
+                {
+                    if (GTHealth.Instance != null)
+                    {
+                        try
+                        {
+                            GTHealth.Instance.Damage(1000f);
+                        }
+                        catch (Exception e)
+                        {
+                            Debug.LogError($"Failed to kill player: {e.Message}");
+                        }
+                    }
+                    else
+                    {
+                        Debug.LogWarning("Cannot kill player: GTHealth.Instance is null");
+                    }
+                }
+            },
+            { "Test Campaign", () => CampaignManager.EnterCampaignMode() },
+            { "Exit Campaign", () => CampaignManager.ExitCampaignMode() },
             {
-                Debug.LogWarning("Cannot kill player: GTHealth.Instance is null");
-            }
-        }
-    },
-    { "Test Campaign", () => CampaignManager.EnterCampaignMode() },
-    { "Exit Campaign", () => CampaignManager.ExitCampaignMode() },
-    { "Spawn Gibs", () => GibSystem.SpawnGib("GorillaGib", GorillaTagger.Instance.offlineVRRig.bodyTransform.position, Quaternion.identity) },
-    { "Explosion Gibs", () => GibSystem.SpawnGibExplosion("GorillaGib", GorillaTagger.Instance.offlineVRRig.bodyTransform.position, 5, 15, 10) },
-    { "Play Horror Sound", () => HorrorSoundManager.PlayHorror(UnityEngine.Random.Range(0, Plugin.Instance.horrorSFX.Length)) },
-    { "Spooky Map", () => MapEffects.SetTime(-2500) },
-    { "Kill All GNPCs", () => KillAllNPCs() },
-    { "Cleanup", () => Plugin.Instance.Cleanup() }
-};
+                "Spawn Gibs",
+                () =>
+                    GibSystem.SpawnGib(
+                        "GorillaGib",
+                        GorillaTagger.Instance.offlineVRRig.bodyTransform.position,
+                        Quaternion.identity
+                    )
+            },
+            {
+                "Explosion Gibs",
+                () =>
+                    GibSystem.SpawnGibExplosion(
+                        "GorillaGib",
+                        GorillaTagger.Instance.offlineVRRig.bodyTransform.position,
+                        5,
+                        15,
+                        10
+                    )
+            },
+            {
+                "Play Horror Sound",
+                () =>
+                    HorrorSoundManager.PlayHorror(
+                        UnityEngine.Random.Range(0, Plugin.Instance.horrorSFX.Length)
+                    )
+            },
+            { "Spooky Map", () => MapEffects.SetTime(-2500) },
+            { "Kill All GNPCs", () => KillAllNPCs() },
+            { "Cleanup", () => Plugin.Instance.Cleanup() },
+        };
 
         private static void KillAllNPCs()
         {
@@ -3305,8 +4266,14 @@ namespace GPhys
                 var npc = gnpcs[i];
                 if (npc != null && npc.gameObject != null)
                 {
-                    try { npc.TakeDamage(float.MaxValue); }
-                    catch (Exception e) { Debug.LogError($"Failed to kill GNPC {npc.name}: {e.Message}"); }
+                    try
+                    {
+                        npc.TakeDamage(float.MaxValue);
+                    }
+                    catch (Exception e)
+                    {
+                        Debug.LogError($"Failed to kill GNPC {npc.name}: {e.Message}");
+                    }
                 }
             }
 
@@ -3316,8 +4283,14 @@ namespace GPhys
                 var barnacle = barnacles[i];
                 if (barnacle != null && barnacle.gameObject != null)
                 {
-                    try { barnacle.TakeDamage(float.MaxValue); }
-                    catch (Exception e) { Debug.LogError($"Failed to kill Barnacle {barnacle.name}: {e.Message}"); }
+                    try
+                    {
+                        barnacle.TakeDamage(float.MaxValue);
+                    }
+                    catch (Exception e)
+                    {
+                        Debug.LogError($"Failed to kill Barnacle {barnacle.name}: {e.Message}");
+                    }
                 }
             }
         }
@@ -3331,7 +4304,8 @@ namespace GPhys
 
         private void DrawUtilityButtons()
         {
-            const int buttonWidth = 150, margin = 10;
+            const int buttonWidth = 150,
+                margin = 10;
             int buttonCount = utilityButtons.Count;
             int totalWidth = buttonWidth * buttonCount + margin * (buttonCount - 1);
             int startX = (Screen.width - totalWidth) / 2;
@@ -3343,14 +4317,21 @@ namespace GPhys
                 int x = startX + i * (buttonWidth + margin);
                 if (GUI.Button(new Rect(x, y, buttonWidth, 30), kvp.Key, utilityButtonStyle))
                 {
-                    try { kvp.Value?.Invoke(); }
-                    catch (Exception e) { Debug.LogError($"Utility button '{kvp.Key}' failed: {e.Message}"); }
+                    try
+                    {
+                        kvp.Value?.Invoke();
+                    }
+                    catch (Exception e)
+                    {
+                        Debug.LogError($"Utility button '{kvp.Key}' failed: {e.Message}");
+                    }
                 }
                 i++;
             }
         }
 
         private Dictionary<Color, Texture2D> textureCache = new Dictionary<Color, Texture2D>();
+
         private Texture2D MakeTexture(Color color)
         {
             if (!textureCache.TryGetValue(color, out var tex))
@@ -3368,7 +4349,14 @@ namespace GPhys
 
         public void SpawnObjectWithName(string name, Vector3 point, Quaternion rotation)
         {
-            GameObject prefab = allPrefabs.Find(p => p != null && (p.name == name || p.name.Replace("_P", "") == name || p.name.Replace("Prefab", "") == name));
+            GameObject prefab = allPrefabs.Find(p =>
+                p != null
+                && (
+                    p.name == name
+                    || p.name.Replace("_P", "") == name
+                    || p.name.Replace("Prefab", "") == name
+                )
+            );
             if (prefab == null)
             {
                 if (customSpawnables.ContainsKey(name))
@@ -3376,7 +4364,9 @@ namespace GPhys
                     SpawnCustomObject(name, point, rotation);
                     return;
                 }
-                Debug.LogError($"Prefab or custom spawnable '{name}' is not registered in the spawn system.");
+                Debug.LogError(
+                    $"Prefab or custom spawnable '{name}' is not registered in the spawn system."
+                );
                 return;
             }
 
@@ -3483,7 +4473,12 @@ namespace GPhys
             }
         }
 
-        public static async Task TakePhotoAsync(Camera camera, string outputPath = "", bool hasCombineEffects = false, string name = "")
+        public static async Task TakePhotoAsync(
+            Camera camera,
+            string outputPath = "",
+            bool hasCombineEffects = false,
+            string name = ""
+        )
         {
             if (camera == null)
             {
@@ -3513,7 +4508,11 @@ namespace GPhys
                 camera.targetTexture = rt;
                 camera.Render();
 
-                var request = UnityEngine.Rendering.AsyncGPUReadback.Request(rt, 0, TextureFormat.RGBA32);
+                var request = UnityEngine.Rendering.AsyncGPUReadback.Request(
+                    rt,
+                    0,
+                    TextureFormat.RGBA32
+                );
                 while (!request.done)
                     await Task.Yield();
 
@@ -3562,7 +4561,11 @@ namespace GPhys
 
                             int idx = row + x;
                             Color original = pixels[idx] * lineDarken;
-                            Color toned = Color.Lerp(original, new Color(0.6f, 0.65f, 0.75f), 0.15f);
+                            Color toned = Color.Lerp(
+                                original,
+                                new Color(0.6f, 0.65f, 0.75f),
+                                0.15f
+                            );
                             Color darkened = toned * vignette;
 
                             darkened = Color.Lerp(Color.black, darkened, vignette);
@@ -3601,13 +4604,17 @@ namespace GPhys
                             message += $" \"{safeName}\"";
                         }
 
-                        if (!CityScannerWebhook.Value.IsNullOrEmpty() && CityScannerWebhook.Value.ToLower() != "x")
+                        if (
+                            !CityScannerWebhook.Value.IsNullOrEmpty()
+                            && CityScannerWebhook.Value.ToLower() != "x"
+                        )
                         {
                             using (var client = new HttpClient())
                             using (var content = new MultipartFormDataContent())
                             {
                                 var imageContent = new ByteArrayContent(bytes);
-                                imageContent.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("image/png");
+                                imageContent.Headers.ContentType =
+                                    new System.Net.Http.Headers.MediaTypeHeaderValue("image/png");
                                 content.Add(imageContent, "file", "cityscan.png");
 
                                 var payloadJson = new StringContent(
@@ -3617,10 +4624,18 @@ namespace GPhys
                                 );
                                 content.Add(payloadJson, "payload_json");
 
-                                var response = client.PostAsync(CityScannerWebhook.Value.Trim().Replace("\"", ""), content).GetAwaiter().GetResult();
+                                var response = client
+                                    .PostAsync(
+                                        CityScannerWebhook.Value.Trim().Replace("\"", ""),
+                                        content
+                                    )
+                                    .GetAwaiter()
+                                    .GetResult();
 
                                 if (!response.IsSuccessStatusCode)
-                                    Debug.LogError($"Failed to send photo to webhook: {response.ReasonPhrase}");
+                                    Debug.LogError(
+                                        $"Failed to send photo to webhook: {response.ReasonPhrase}"
+                                    );
                                 else
                                     Debug.Log("Photo sent to City Scanner webhook successfully.");
                             }
@@ -3631,17 +4646,33 @@ namespace GPhys
                             using (var content = new MultipartFormDataContent())
                             {
                                 var imageContent = new ByteArrayContent(bytes);
-                                imageContent.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("image/png");
+                                imageContent.Headers.ContentType =
+                                    new System.Net.Http.Headers.MediaTypeHeaderValue("image/png");
                                 content.Add(imageContent, "file", "cityscan.png");
 
-                                var json = "{\"username\":\"" + name.Replace("\"", "").Replace("\\", "") + "\"}";
-                                var payload = new StringContent(json, System.Text.Encoding.UTF8, "application/json");
+                                var json =
+                                    "{\"username\":\""
+                                    + name.Replace("\"", "").Replace("\\", "")
+                                    + "\"}";
+                                var payload = new StringContent(
+                                    json,
+                                    System.Text.Encoding.UTF8,
+                                    "application/json"
+                                );
                                 content.Add(payload, "payload");
 
-                                var response = client.PostAsync("https://quantumleapstudios.org/gphys_serv/cityscanner.php", content).GetAwaiter().GetResult();
+                                var response = client
+                                    .PostAsync(
+                                        "https://quantumleapstudios.org/gphys_serv/cityscanner.php",
+                                        content
+                                    )
+                                    .GetAwaiter()
+                                    .GetResult();
 
                                 if (!response.IsSuccessStatusCode)
-                                    Debug.LogError($"Failed to send to PHP server: {response.ReasonPhrase}");
+                                    Debug.LogError(
+                                        $"Failed to send to PHP server: {response.ReasonPhrase}"
+                                    );
                                 else
                                     Debug.Log("Photo sent to PHP server.");
                             }
@@ -3673,13 +4704,25 @@ namespace GPhys
         {
             if (playerOnSteam)
             {
-                return left ? SteamVR_Actions.gorillaTag_LeftJoystick2DAxis.GetAxis(left ? SteamVR_Input_Sources.LeftHand : SteamVR_Input_Sources.RightHand) : SteamVR_Actions.gorillaTag_RightJoystick2DAxis.GetAxis(left ? SteamVR_Input_Sources.LeftHand : SteamVR_Input_Sources.RightHand);
+                return left
+                    ? SteamVR_Actions.gorillaTag_LeftJoystick2DAxis.GetAxis(
+                        left ? SteamVR_Input_Sources.LeftHand : SteamVR_Input_Sources.RightHand
+                    )
+                    : SteamVR_Actions.gorillaTag_RightJoystick2DAxis.GetAxis(
+                        left ? SteamVR_Input_Sources.LeftHand : SteamVR_Input_Sources.RightHand
+                    );
             }
             Vector2 Joystick = default;
             if (left)
-                ControllerInputPoller.instance.leftControllerDevice.TryGetFeatureValue(UnityEngine.XR.CommonUsages.primary2DAxis, out Joystick);
+                ControllerInputPoller.instance.leftControllerDevice.TryGetFeatureValue(
+                    UnityEngine.XR.CommonUsages.primary2DAxis,
+                    out Joystick
+                );
             else
-                ControllerInputPoller.instance.rightControllerDevice.TryGetFeatureValue(UnityEngine.XR.CommonUsages.primary2DAxis, out Joystick);
+                ControllerInputPoller.instance.rightControllerDevice.TryGetFeatureValue(
+                    UnityEngine.XR.CommonUsages.primary2DAxis,
+                    out Joystick
+                );
             return Joystick;
         }
 
@@ -3693,11 +4736,18 @@ namespace GPhys
             }
             bool isPressed = false;
             if (left)
-                ControllerInputPoller.instance.leftControllerDevice.TryGetFeatureValue(UnityEngine.XR.CommonUsages.primary2DAxisClick, out isPressed);
+                ControllerInputPoller.instance.leftControllerDevice.TryGetFeatureValue(
+                    UnityEngine.XR.CommonUsages.primary2DAxisClick,
+                    out isPressed
+                );
             else
-                ControllerInputPoller.instance.rightControllerDevice.TryGetFeatureValue(UnityEngine.XR.CommonUsages.primary2DAxisClick, out isPressed);
+                ControllerInputPoller.instance.rightControllerDevice.TryGetFeatureValue(
+                    UnityEngine.XR.CommonUsages.primary2DAxisClick,
+                    out isPressed
+                );
             return isPressed;
         }
+
         /// <summary>
         /// NTS = Not this frame
         /// </summary>
@@ -3713,19 +4763,27 @@ namespace GPhys
             }
             bool isPressed = false;
             if (left)
-                ControllerInputPoller.instance.leftControllerDevice.TryGetFeatureValue(UnityEngine.XR.CommonUsages.primary2DAxisClick, out isPressed);
+                ControllerInputPoller.instance.leftControllerDevice.TryGetFeatureValue(
+                    UnityEngine.XR.CommonUsages.primary2DAxisClick,
+                    out isPressed
+                );
             else
-                ControllerInputPoller.instance.rightControllerDevice.TryGetFeatureValue(UnityEngine.XR.CommonUsages.primary2DAxisClick, out isPressed);
+                ControllerInputPoller.instance.rightControllerDevice.TryGetFeatureValue(
+                    UnityEngine.XR.CommonUsages.primary2DAxisClick,
+                    out isPressed
+                );
             return isPressed;
         }
 
         #region Callbacks
         public void OnSceneLoaded(Scene scene, LoadSceneMode mode) => UpdateWaterVols();
+
         public void OnNetworkEventHappened() => UpdateProps();
 
         public void UpdateProps()
         {
-            if (!HavePropKey.Value) return;
+            if (!HavePropKey.Value)
+                return;
 
             Hashtable[2] = createdObjects.Count;
             Hashtable[3] = SpawnedGNPCs.Count;
@@ -3733,8 +4791,11 @@ namespace GPhys
             PhotonNetwork.SetPlayerCustomProperties(Hashtable);
 
             Debug.Log($"[GPhys] Updated props: {Hashtable[2]} objects, {Hashtable[3]} GNPCs");
-            Debug.Log($"[GPhys] Current Props: {PhotonNetwork.LocalPlayer.CustomProperties.ToString()}");
+            Debug.Log(
+                $"[GPhys] Current Props: {PhotonNetwork.LocalPlayer.CustomProperties.ToString()}"
+            );
         }
+
         private void ExecuteCommand(string input)
         {
             if (string.IsNullOrWhiteSpace(input))
@@ -3759,8 +4820,15 @@ namespace GPhys
                         else
                         {
                             string objName = args[0];
-                            Vector3 spawnPoint = args.Length > 1 ? ParseVector3(args[1]) : GorillaTagger.Instance.bodyCollider.transform.position + new Vector3(0, 0.4f, 0);
-                            Quaternion spawnRotation = args.Length > 2 ? Quaternion.Euler(ParseVector3(args[2])) : Quaternion.identity;
+                            Vector3 spawnPoint =
+                                args.Length > 1
+                                    ? ParseVector3(args[1])
+                                    : GorillaTagger.Instance.bodyCollider.transform.position
+                                        + new Vector3(0, 0.4f, 0);
+                            Quaternion spawnRotation =
+                                args.Length > 2
+                                    ? Quaternion.Euler(ParseVector3(args[2]))
+                                    : Quaternion.identity;
                             SpawnObjectWithName(objName, spawnPoint, spawnRotation);
                         }
                         break;
@@ -3809,27 +4877,28 @@ namespace GPhys
             try
             {
                 string[] components = input.Trim('(', ')').Split(',');
-                if (components.Length == 3 &&
-                    float.TryParse(components[0], out float x) &&
-                    float.TryParse(components[1], out float y) &&
-                    float.TryParse(components[2], out float z))
+                if (
+                    components.Length == 3
+                    && float.TryParse(components[0], out float x)
+                    && float.TryParse(components[1], out float y)
+                    && float.TryParse(components[2], out float z)
+                )
                 {
                     return new Vector3(x, y, z);
                 }
             }
             catch
             {
-                // Ignore parsing errors  
+                // Ignore parsing errors
             }
-            return Vector3.zero; // Default fallback  
+            return Vector3.zero; // Default fallback
         }
         #endregion
     }
 
     public class PluginInfo
     {
-        internal const string
-            GUID = "Steve.GPhys",
+        internal const string GUID = "Steve.GPhys",
             Name = "GPhys",
             Version = "0.1";
     }

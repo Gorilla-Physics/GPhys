@@ -14,6 +14,14 @@ namespace GPhys.Types.Objects
 
         public Rigidbody rb;
 
+        public void Start()
+        {
+            Vector3 direction = (targetPosition - transform.position).normalized;
+            Quaternion targetRotation = Quaternion.LookRotation(direction);
+            Quaternion rotation = Quaternion.RotateTowards(transform.rotation, targetRotation, turnSpeed * Time.fixedDeltaTime);
+            this.transform.rotation = rotation;
+        }
+
         private void FixedUpdate()
         {
             if (!hasTarget) return;

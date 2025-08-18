@@ -1,42 +1,42 @@
 ﻿using UnityEngine;
+using GPhys.Types.Abstracts;
 
 namespace GPhys.Types.Objects
 {
-    /// <summary>
-    /// made with AI because I cant be bothered to write a fucking pet rock script
-    /// </summary>
-    public class PetRock : MonoBehaviour
+    public class PetRock : GNPC
     {
         public Transform player;
         public float followDistance = 2.5f;
-        public float followSpeed = 3f;
+        public float followSpeed = 6f;
         public float turnSpeed = 6f;
         public float maxVelocity = 5f;
         public float stopDistance = 1.2f;
-        public float groundCheckDistance = 0.15f;
-        public LayerMask groundLayer = -1;
         public Rigidbody rb;
         public Animator animator;
 
-        private bool isGrounded;
         private float lastSoundTime;
         private const float soundInterval = 4f;
         private Vector3 lastPlayerPosition;
         private enum State { Idle, Following, Waiting }
         private State currentState = State.Idle;
 
-        private void Start()
+        protected override void Start()
         {
+            maxHealth = 1f;     
+            isDangerous = false;
+            isDead = false;
+
             rb = GetComponent<Rigidbody>();
             lastPlayerPosition = transform.position;
+
+            base.Start();
         }
 
-        private void Update()
+        protected override void Think()
         {
             if (player == null) return;
-            CheckGrounded();
-            float distanceToPlayer = Vector3.Distance(transform.position, player.position);
 
+            float distanceToPlayer = Vector3.Distance(transform.position, player.position);
             UpdateState(distanceToPlayer);
             HandleState(distanceToPlayer);
         }
@@ -109,9 +109,23 @@ namespace GPhys.Types.Objects
             }
         }
 
-        private void CheckGrounded()
+        protected override void OnDie()
         {
-            isGrounded = Physics.Raycast(transform.position + Vector3.up * 0.1f, Vector3.down, groundCheckDistance + 0.1f, groundLayer);
+            if (rb != null)
+            {
+                rb.isKinematic = true;
+            }
+
+            Destroy(gameObject, 1f);
+        }
+
+        protected override void HandleStateChange()
+        {
+        }
+
+        public override string GetCurrentState()
+        {
+            return currentState.ToString();
         }
     }
 }

@@ -1,0 +1,30 @@
+﻿using GPhys.Types.Abstracts;
+using System;
+using System.Collections.Generic;
+using System.Text;
+
+namespace GPhys.Types.Objects
+{
+    public class BarneyCalhoun : GNPC
+    {
+        public override string GetCurrentState()
+        {
+            throw new NotImplementedException();
+        }
+
+        protected override void HandleStateChange()
+        {
+            throw new NotImplementedException();
+        }
+
+        protected override void OnDie()
+        {
+            throw new NotImplementedException();
+        }
+
+        protected override void Think()
+        {
+            throw new NotImplementedException();
+        }
+    }
+}
