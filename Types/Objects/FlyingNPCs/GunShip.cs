@@ -123,6 +123,8 @@ namespace GPhys.Types.Objects.FlyingNPCs
                 MusicPlayer.PlayMusic(1, true);
             }
 
+            isMachineryOrPowerful = true;
+
             detectionRangeSqr = detectionRange * detectionRange;
             loseTargetRangeSqr = loseTargetRange * loseTargetRange;
 

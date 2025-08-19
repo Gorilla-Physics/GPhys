@@ -92,6 +92,8 @@ namespace GPhys.Types.Abstracts
         /// </summary>
         public System.Action<GNPC> OnDeath;
 
+        public bool isMachineryOrPowerful = false;
+
         /// <summary>
         /// Unity Start method. Initializes the NPC and starts the thinking system.
         /// </summary>

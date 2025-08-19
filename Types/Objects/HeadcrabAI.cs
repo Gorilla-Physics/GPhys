@@ -131,6 +131,10 @@ namespace GPhys.Types.Objects
                 {
                     sharedPotentialTargets.Add(sci.transform);
                 }
+                else if (npc is BarneyCalhoun barney && !barney.IsDead)
+                {
+                    sharedPotentialTargets.Add(barney.transform);
+                }
             }
 
             lastGlobalTargetScanTime = Time.time;
@@ -652,8 +656,25 @@ namespace GPhys.Types.Objects
                     sci.TakeDamage(attackDamage);
                 }
             }
+            else if (player.GetComponent<BarneyCalhoun>() != null)
+            {
+                var barney = player.GetComponent<BarneyCalhoun>();
+                if (headcrabType == HeadcrabType.Poison)
+                {
+                    Debug.Log($"Poison Headcrab [{name}] poisoning Barney [{barney.name}].");
+                    barney.SetHealth(1f);
+                }
+                else
+                {
+                    Debug.Log($"Headcrab [{name}] dealing {attackDamage} damage to Barney [{barney.name}].");
+                    barney.TakeDamage(attackDamage);
+                }
+            }
+            else
+            {
+                Debug.LogWarning($"Headcrab [{name}] tried to attack an unsupported target: {player.name}");
+            }
         }
-
         private bool CanSeePlayer()
         {
             if (player == null) return false;

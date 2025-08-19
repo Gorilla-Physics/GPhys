@@ -80,6 +80,8 @@ namespace GPhys.Types.Objects
             maxHealth = 1500f;
             base.Start();
 
+            isMachineryOrPowerful = true;
+
             cachedTransform = transform;
 
             if (autoDetectScale)

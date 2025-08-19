@@ -22,6 +22,11 @@ namespace GPhys.Types
         private float lastDamageTime = -999f;
         private float damageCooldown = 0.5f;
 
+        private float hevVoiceCooldown = 4f;
+        private float lastHEVVoiceTime = -999f;
+
+        public bool godMode = false;
+
         public static void SetInstance(GTHealth instance)
         {
             if (Instance == null)
@@ -37,7 +42,7 @@ namespace GPhys.Types
         public float GetHealthPercentage(float min, float max)
         {
             if (max == min)
-                return 0f; 
+                return 0f;
 
             float normalized = (currentHealth - 0f) / (maxHealth - 0f);
             return Mathf.Lerp(min, max, Mathf.Clamp01(normalized));
@@ -57,6 +62,9 @@ namespace GPhys.Types
 
         public void Damage(float amount)
         {
+            if (godMode)
+                return;
+
             Debug.Log($"GTHealth: Current health before damage: {currentHealth}");
 
             if (Time.time - lastDamageTime < damageCooldown)
@@ -81,6 +89,14 @@ namespace GPhys.Types
                 Debug.LogWarning("No damage sound clip found for damage amount: " + amount);
             }
 
+            string hevSound = GetHEVDamageName(amount);
+
+            if (!string.IsNullOrEmpty(hevSound) && Time.time - lastHEVVoiceTime >= hevVoiceCooldown)
+            {
+                HEVSuit.Instance.PlaySound(hevSound);
+                lastHEVVoiceTime = Time.time;
+            }
+
             if (currentHealth <= 0f)
             {
                 DeathMGR.KillPlayer();
@@ -98,6 +114,7 @@ namespace GPhys.Types
             }
             VRGUI.Instance.UpdateHealth(currentHealth);
         }
+
         private AudioClip GetDamageSound(float amount)
         {
             AudioClip[] pool;
@@ -128,6 +145,33 @@ namespace GPhys.Types
             }
 
             return clip;
+        }
+
+        public string GetHEVDamageName(float amt)
+        {
+            float projectedHealth = currentHealth - amt;
+
+            if(currentHealth == 0)
+            {
+                return "";
+            }
+
+            if (projectedHealth <= 5f)
+                return "near_death";
+
+            if (projectedHealth <= 10f)
+                return "seek_medic";
+
+            if (amt >= 60f || projectedHealth <= 20f)
+                return "internal_bleeding";
+
+            if (amt >= 45f)
+                return UnityEngine.Random.value > 0.5f ? "major_fracture" : "major_lacerations";
+
+            if (amt >= 30f)
+                return UnityEngine.Random.value > 0.5f ? "minor_fracture" : "minor_lacerations";
+
+            return "";
         }
     }
 }

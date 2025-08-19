@@ -2,6 +2,7 @@
 using System.Collections;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Net.Http;
 using System.Threading.Tasks;
 using BepInEx;
@@ -255,6 +256,30 @@ namespace GPhys
         public AudioClip[] AntlionGuardslamSounds;
         public AudioClip[] AntlionGuardfootstepSounds;
         public AudioClip[] AntlionGuarddeathSounds;
+
+        public GameObject BarneyCalhounPrefab;
+        public AudioClip[] BC_greetingSounds;
+        public AudioClip[] BC_idleTalkSounds;
+        public AudioClip[] BC_followSounds;
+        public AudioClip[] BC_attackSounds;
+        public AudioClip[] BC_painSounds;
+        public AudioClip[] BC_deathSounds;
+        public AudioClip[] BC_shootSounds;
+        public AudioClip[] BC_angrySounds;
+
+        public AudioClip gibSound;
+        public GameObject bloodPrefab;
+
+        public GameObject TurretPrefab;
+        public AudioClip[] TurretfireSounds;
+        public AudioClip[] TurretpingSounds;
+        public AudioClip[] TurretactiveSounds;
+        public AudioClip[] TurretdeathSounds;
+        public AudioClip[] TurretdeploySounds;
+        public AudioClip[] TurretspinUpSounds;
+        public AudioClip[] TurretspinDownSounds;
+        public AudioClip[] TurretsearchSounds;
+        public AudioClip[] TurretalertSounds;
 
         #endregion
 
@@ -1024,6 +1049,125 @@ namespace GPhys
                     AssetBundle.LoadAsset<AudioClip>("stop5"),
                 };
                 #endregion
+                #region Barney Sounds
+                BC_greetingSounds = new AudioClip[]
+                {
+                    AssetBundle.LoadAsset<AudioClip>("btfagget_hellonicesuit"),
+                    AssetBundle.LoadAsset<AudioClip>("btfagget_mrfreeman"),
+                    AssetBundle.LoadAsset<AudioClip>("btfagget_howdy"),
+                    AssetBundle.LoadAsset<AudioClip>("btfagget_howyoudoing"),
+                    AssetBundle.LoadAsset<AudioClip>("btfagget_heyfella"),
+                    AssetBundle.LoadAsset<AudioClip>("btfagget_heybuddy"),
+
+                };
+                string[] clipNames = {
+    "btfagget_workingonstuff",
+    "btfagget_whatsgoingon",
+    "btfagget_youeverseen",
+    "btfagget_thinking",
+    "btfagget_targetpractice",
+    "btfagget_survive",
+    "btfagget_getanyworse"
+};
+
+                BC_idleTalkSounds = clipNames.Select(name => AssetBundle.LoadAsset<AudioClip>(name)).ToArray();
+                BC_followSounds = new AudioClip[]
+                {
+                    AssetBundle.LoadAsset<AudioClip>("btfagget_teamup1"),
+                    AssetBundle.LoadAsset<AudioClip>("btfagget_teamup2"),
+                };
+                BC_attackSounds = new AudioClip[]
+                {
+                    AssetBundle.LoadAsset<AudioClip>("btfagget_ba_attack1"),
+                };
+                BC_painSounds = new AudioClip[]
+                {
+                    AssetBundle.LoadAsset<AudioClip>("btfagget_ba_pain1"),
+                    AssetBundle.LoadAsset<AudioClip>("btfagget_ba_pain2"),
+                    AssetBundle.LoadAsset<AudioClip>("btfagget_ba_pain3"),
+                };
+                BC_deathSounds = new AudioClip[]
+                {
+                    AssetBundle.LoadAsset<AudioClip>("btfagget_ba_die1"),
+                    AssetBundle.LoadAsset<AudioClip>("btfagget_ba_die2"),
+                    AssetBundle.LoadAsset<AudioClip>("btfagget_ba_die3"),
+                };
+                BC_shootSounds = new AudioClip[]
+                {
+                    AssetBundle.LoadAsset<AudioClip>("btfagget_ba_attack2"),
+                };
+                BC_angrySounds = new AudioClip[]
+                {
+                    AssetBundle.LoadAsset<AudioClip>("btfagget_ba_pissme"),
+                };
+                #endregion
+
+                #region Turret Stuff
+                TurretfireSounds = new AudioClip[] { AssetBundle.LoadAsset<AudioClip>("turr_tu_fire1") };
+                TurretpingSounds = new AudioClip[]
+                {
+                    AssetBundle.LoadAsset<AudioClip>("turr_tu_ping"),
+                };
+                TurretactiveSounds = new AudioClip[]
+                {
+                    AssetBundle.LoadAsset<AudioClip>("turr_tu_active"),
+                    AssetBundle.LoadAsset<AudioClip>("turr_tu_active2"),
+                };
+                TurretdeathSounds = new AudioClip[]
+                {
+                    AssetBundle.LoadAsset<AudioClip>("turr_tu_die"),
+                    AssetBundle.LoadAsset<AudioClip>("turr_tu_die2"),
+                    AssetBundle.LoadAsset<AudioClip>("turr_tu_die3"),
+                };
+                TurretdeploySounds = new AudioClip[]
+                {
+                    AssetBundle.LoadAsset<AudioClip>("turr_tu_deploy"),
+                };
+                TurretspinUpSounds = new AudioClip[]
+                {
+                    AssetBundle.LoadAsset<AudioClip>("turr_tu_spinup"),
+                };
+                TurretspinDownSounds = new AudioClip[]
+                {
+                    AssetBundle.LoadAsset<AudioClip>("turr_tu_spindown"),
+                };
+                TurretsearchSounds = new AudioClip[]
+                {
+                    AssetBundle.LoadAsset<AudioClip>("turr_tu_search"),
+                };
+                TurretalertSounds = new AudioClip[]
+                {
+                    AssetBundle.LoadAsset<AudioClip>("turr_tu_alert"),
+                };
+                #endregion
+
+                var hevSuit = new GameObject("H.E.V MARK 4").AddComponent<HEVSuit>();
+                HEVSuit.Instance = hevSuit;
+
+                hevSuit.soundPlayer = hevSuit.gameObject.AddComponent<AudioSource>();
+
+                string[] allAssetNames = AssetBundle.GetAllAssetNames();
+                int assetCount = allAssetNames.Length;
+
+                for (int i = 0; i < assetCount; i++)
+                {
+                    string assetPath = allAssetNames[i];
+
+                    int startIndex = assetPath.LastIndexOf('/') + 1;
+                    int extIndex = assetPath.LastIndexOf('.');
+                    if (extIndex <= startIndex) continue;
+
+                    string fileName = assetPath.Substring(startIndex, extIndex - startIndex);
+
+                    if (fileName.Length > 4 && fileName[0] == 'h' && fileName[1] == 'e' && fileName[2] == 'v' && fileName[3] == '_')
+                    {
+                        AudioClip clip = AssetBundle.LoadAsset<AudioClip>(assetPath);
+                        string key = fileName.Substring(4);
+                        hevSuit.soundEffects[key] = clip;
+                    }
+                }
+
+                gibSound = AssetBundle.LoadAsset<AudioClip>("nppl_gib");
 
                 Music2D = new GameObject("GPhys Music Player").AddComponent<AudioSource>();
                 Horror2D = new GameObject("GPhys Horror Player").AddComponent<AudioSource>();
@@ -1074,6 +1218,14 @@ namespace GPhys
                 ManHackPrefab = AssetBundle.LoadAsset<GameObject>("ManHack_P");
                 AntlionPrefab = AssetBundle.LoadAsset<GameObject>("Antlion_P");
                 AntlionGuardPrefab = AssetBundle.LoadAsset<GameObject>("AntlionGuard_P");
+                BarneyCalhounPrefab = AssetBundle.LoadAsset<GameObject>("BarneyCalhoun_P");
+                bloodPrefab = AssetBundle.LoadAsset<GameObject>("BloodShot_P");
+                BulletHoleBloodPrefab = bloodPrefab;
+                TurretPrefab = AssetBundle.LoadAsset<GameObject>("Turret_P");
+
+                BloodSystem.BloodPrefab = bloodPrefab;
+                GunshotSystem.bulletHolePrefab = BulletHolePrefab;
+                GunshotSystem.bulletHoleBloodPrefab = BulletHoleBloodPrefab;
 
                 allPrefabs.AddRange(PhysicPrefabs);
                 allPrefabs.Add(PhysGunPrefab);
@@ -1105,6 +1257,8 @@ namespace GPhys
                 allPrefabs.Add(ManHackPrefab);
                 allPrefabs.Add(AntlionPrefab);
                 allPrefabs.Add(AntlionGuardPrefab);
+                allPrefabs.Add(BarneyCalhounPrefab);
+                allPrefabs.Add(TurretPrefab);
                 Debug.Log(
                     $"Loaded {PhysicPrefabs.Count} physic prefabs and Phys Gun prefab successfully."
                 ); // this is a lie
@@ -2399,6 +2553,7 @@ namespace GPhys
             return striderAI;
         }
 
+
         public GNPC spawnRandomNPC(Vector3 position, Quaternion rotation, Type[] ignoreNPCs)
         {
             var npcPrefabs = new List<(GameObject prefab, Func<Vector3, Quaternion, GNPC> spawner)>
@@ -2716,6 +2871,57 @@ namespace GPhys
             createdObjects.Add(barnacle);
         }
 
+        public GNPC SpawnBarneyCalhoun(Vector3 position, Quaternion rotation)
+        {
+            if(BarneyCalhounPrefab == null)
+            {
+                Debug.LogError("Barney Calhoun prefab is null. Cannot spawn Barney Calhoun.");
+                return null;
+            }
+            GameObject barney = Instantiate(BarneyCalhounPrefab, position, rotation);
+            if (barney == null)
+            {
+                Debug.LogError("Failed to instantiate Barney Calhoun.");
+                return null;
+            }
+            BarneyCalhoun ai = barney.AddComponent<BarneyCalhoun>();
+            ai.greetingSounds =
+                BC_greetingSounds != null
+                    ? (AudioClip[])BC_greetingSounds.Clone()
+                    : new AudioClip[0];
+            ai.idleTalkSounds =
+                BC_idleTalkSounds != null
+                    ? (AudioClip[])BC_idleTalkSounds.Clone()
+                    : new AudioClip[0];
+            ai.followSounds =
+                BC_followSounds != null
+                    ? (AudioClip[])BC_followSounds.Clone()
+                    : new AudioClip[0];
+            ai.attackSounds =
+                BC_attackSounds != null
+                    ? (AudioClip[])BC_attackSounds.Clone()
+                    : new AudioClip[0];
+            ai.painSounds =
+                BC_painSounds != null
+                    ? (AudioClip[])BC_painSounds.Clone()
+                    : new AudioClip[0];
+            ai.deathSounds =
+                BC_deathSounds != null
+                    ? (AudioClip[])BC_deathSounds.Clone()
+                    : new AudioClip[0];
+            ai.shootSounds =
+                BC_shootSounds != null
+                    ? (AudioClip[])BC_shootSounds.Clone()
+                    : new AudioClip[0];
+            ai.angrySounds =
+                BC_angrySounds != null
+                    ? (AudioClip[])BC_angrySounds.Clone()
+                    : new AudioClip[0];
+
+            createdObjects.Add(barney);
+            return ai;
+        }
+
         public GNPC SpawnGonarch(Vector3 position, Quaternion rotation)
         {
             if (GonarchPrefab == null)
@@ -2764,6 +2970,71 @@ namespace GPhys
                     : new AudioClip[0];
             Debug.Log($"Spawned Gonarch: {gonarch.name} at {position}");
             createdObjects.Add(gonarch);
+            return ai;
+        }
+        public GNPC SpawnTurret(Vector3 position, Quaternion rotation)
+        {
+            if (TurretPrefab == null)
+            {
+                Debug.LogError("Turret prefab is null. Cannot spawn Turret.");
+                return null;
+            }
+
+            GameObject turret = Instantiate(TurretPrefab, position, rotation);
+            if (turret == null)
+            {
+                Debug.LogError("Failed to instantiate Turret.");
+                return null;
+            }
+
+            Turret ai = turret.AddComponent<Turret>();
+            ai.fireSounds =
+                TurretfireSounds != null
+                    ? (AudioClip[])TurretfireSounds.Clone()
+                    : new AudioClip[0];
+            ai.pingSounds =
+                TurretpingSounds != null
+                    ? (AudioClip[])TurretpingSounds.Clone()
+                    : new AudioClip[0];
+            ai.activeSounds =
+                TurretactiveSounds != null
+                    ? (AudioClip[])TurretactiveSounds.Clone()
+                    : new AudioClip[0];
+            ai.deathSounds =
+                TurretdeathSounds != null
+                    ? (AudioClip[])TurretdeathSounds.Clone()
+                    : new AudioClip[0];
+            ai.deploySounds =
+                TurretdeploySounds != null
+                    ? (AudioClip[])TurretdeploySounds.Clone()
+                    : new AudioClip[0];
+            ai.spinUpSounds =
+                TurretspinUpSounds != null
+                    ? (AudioClip[])TurretspinUpSounds.Clone()
+                    : new AudioClip[0];
+            ai.spinDownSounds =
+                TurretspinDownSounds != null
+                    ? (AudioClip[])TurretspinDownSounds.Clone()
+                    : new AudioClip[0];
+            ai.searchSounds =
+                TurretsearchSounds != null
+                    ? (AudioClip[])TurretsearchSounds.Clone()
+                    : new AudioClip[0];
+            ai.alertSounds =
+                TurretalertSounds != null
+                    ? (AudioClip[])TurretalertSounds.Clone()
+                    : new AudioClip[0];
+
+            if (Vector3.Dot(transform.up, Vector3.down) > 0.5f)
+            {
+                ai.ceilingMounted = true;
+            }
+            else
+            {
+                ai.ceilingMounted = false;
+            }
+
+            createdObjects.Add(turret);
             return ai;
         }
 
@@ -4154,6 +4425,9 @@ namespace GPhys
                 "Antlion Guard",
                 () => SpawnAntlionGuard(basePos + new Vector3(0, 2, 0), Quaternion.identity)
             );
+            Draw(
+                "Turret",
+                () => TrySpawnTurret(basePos));
             EndSection();
 
             // Draw vehicles section
@@ -4169,6 +4443,9 @@ namespace GPhys
                 "Scientist",
                 () => SpawnScientist(basePos + new Vector3(0, 2, 0), Quaternion.identity)
             );
+            Draw(
+                "Barney Calhoun",
+                () => SpawnBarneyCalhoun(basePos + new Vector3(0, 2, 0), Quaternion.identity));
             EndSection();
 
             // Draw custom spawnable section if any exist
@@ -4199,6 +4476,29 @@ namespace GPhys
                 SpawnBarnacle(hit.point, Quaternion.identity, BarnacleType.Default);
             else
                 Debug.LogWarning("No valid surface found above player to spawn Barnacle.");
+        }
+
+        public void TrySpawnTurret(Vector3 basePos)
+        {
+            float maxDistance = 100f;
+            int mask = LayerMask.GetMask("Gorilla Object", "Default", "NoMirror");
+
+            RaycastHit hitUp, hitDown;
+            bool hasUp = Physics.Raycast(basePos, Vector3.up, out hitUp, maxDistance, mask);
+            bool hasDown = Physics.Raycast(basePos, Vector3.down, out hitDown, maxDistance, mask);
+
+            if (!hasUp && !hasDown) return;
+
+            RaycastHit chosen = hasUp && hasDown
+                ? (Vector3.SqrMagnitude(basePos - hitUp.point) < Vector3.SqrMagnitude(basePos - hitDown.point) ? hitUp : hitDown)
+                : (hasUp ? hitUp : hitDown);
+
+            Vector3 forward = Vector3.ProjectOnPlane(Vector3.forward, chosen.normal).normalized;
+            if (forward == Vector3.zero)
+                forward = Vector3.ProjectOnPlane(Vector3.right, chosen.normal).normalized;
+
+            Quaternion rot = Quaternion.LookRotation(forward, chosen.normal);
+            SpawnTurret(chosen.point, rot);
         }
 
         public Dictionary<string, Action> utilityButtons = new Dictionary<string, Action>(8)
@@ -4255,6 +4555,7 @@ namespace GPhys
             },
             { "Spooky Map", () => MapEffects.SetTime(-2500) },
             { "Kill All GNPCs", () => KillAllNPCs() },
+             { "Toggle GodMode", () => GTHealth.Instance.godMode = !GTHealth.Instance.godMode },
             { "Cleanup", () => Plugin.Instance.Cleanup() },
         };
 

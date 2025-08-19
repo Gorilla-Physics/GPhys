@@ -41,7 +41,7 @@ namespace GPhys.Types.Objects
             var chain = new List<ExplosiveObject>();
             Vector3 pos = transform.position;
 
-            Collider[] hits = Physics.OverlapSphere(pos, explosionRadius);
+            Collider[] hits = Physics.OverlapSphere(pos, explosionRadius * 0.6f);
             foreach (var hit in hits)
             {
                 Rigidbody otherRb = hit.attachedRigidbody;
@@ -49,13 +49,18 @@ namespace GPhys.Types.Objects
                     otherRb.AddExplosionForce(explosionForce, pos, explosionRadius);
 
                 if(hit.TryGetComponent(out GNPC npc))
-                    npc.TakeDamage(1000f);
-
-                if (hit.TryGetComponent(out HeadcrabAI hc))
-                    hc.TakeDamage(1000f);
-
-                if (hit.TryGetComponent(out Houndeye he))
-                    he.TakeDamage(1000f);
+                {
+                    if (npc.maxHealth > 120 || npc.IsCombine || npc.isMachineryOrPowerful)
+                    {
+                        npc.TakeDamage(120);
+                    }
+                    else
+                    {
+                        BloodSystem.SplashBlood(npc.transform.position, 1f);
+                        GibSystem.SpawnGibExplosion("GorillaGib", npc.transform.position, Random.Range(3, 4), 15, 10);
+                        npc.gameObject.Destroy();
+                    }
+                }
 
                 if (hit.TryGetComponent(out ExplosiveObject eo) && !eo.hasExploded)
                     chain.Add(eo);

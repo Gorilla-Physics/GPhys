@@ -193,6 +193,7 @@ namespace GPhys.Types.Objects
                 npc.TakeDamage(damage);
                 Debug.Log($"Hit NPC {npc.name} for {damage} damage");
                 CreateBulletHole(hit, true);
+                BloodSystem.SplashBlood(hit.point);
                 return;
             }
 
