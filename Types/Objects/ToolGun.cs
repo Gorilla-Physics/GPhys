@@ -410,6 +410,9 @@ namespace GPhys.Types.Objects
                 case var _ when Plugin.Instance.HeadcrabPoisionPrefab == prefab:
                     Plugin.Instance.SpawnHeadcrab(point, Quaternion.identity, HeadcrabType.Poison);
                     break;
+                case var _ when Plugin.Instance.HeadcrabBabyPrefab == prefab:
+                    Plugin.Instance.SpawnHeadcrab(point, Quaternion.identity, HeadcrabType.Baby);
+                    break;
                 case var _ when Plugin.Instance.HoundeyePrefab == prefab:
                     Plugin.Instance.SpawnHoundeye(point, Quaternion.identity);
                     break;
@@ -486,6 +489,15 @@ namespace GPhys.Types.Objects
                     break;
                 case var _ when Plugin.Instance.AntlionPrefab == prefab:
                     Plugin.Instance.SpawnAntlion(point + new Vector3(0, 2, 0), Quaternion.identity);
+                    break;
+                case var _ when Plugin.Instance.AntlionGuardPrefab == prefab:
+                    Plugin.Instance.SpawnAntlionGuard(point + new Vector3(0, 2, 0), Quaternion.identity);
+                    break;
+                case var _ when Plugin.Instance.BarneyCalhounPrefab == prefab:
+                    Plugin.Instance.SpawnBarneyCalhoun(point, Quaternion.identity);
+                    break;
+                case var _ when Plugin.Instance.TurretPrefab == prefab:
+                    Plugin.Instance.TrySpawnTurret(point);
                     break;
                 default:
                     Debug.LogError($"Prefab {prefab.name} is not registered in the spawn system.");

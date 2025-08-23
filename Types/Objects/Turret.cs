@@ -54,6 +54,7 @@ namespace GPhys.Types.Objects
             Alert,
             Tracking,
             Attacking,
+            Berserk,
             Retiring,
             Dead,
         }
@@ -110,6 +111,8 @@ namespace GPhys.Types.Objects
 
             cachedPosition = cachedTransform.position;
             allTurrets.Add(this);
+
+            this.gameObject.AddComponent<BoxCollider>();
 
             base.Start();
             InitializeTurret();
@@ -321,15 +324,23 @@ namespace GPhys.Types.Objects
             if (target == null)
                 return false;
 
-            Vector3 rayOrigin = currentState != TurretState.Idle
-                ? gunMuzzle.position
-                : gunMuzzle.position + Vector3.up * 3f;
+            Vector3 rayOrigin =
+                currentState != TurretState.Idle
+                    ? gunMuzzle.position
+                    : gunMuzzle.position + Vector3.up * 3f;
 
             Vector3 directionToTarget = target.position - rayOrigin;
-            float distance = distanceSqr > 0 ? Mathf.Sqrt(distanceSqr) : directionToTarget.magnitude;
+            float distance =
+                distanceSqr > 0 ? Mathf.Sqrt(distanceSqr) : directionToTarget.magnitude;
             directionToTarget /= distance;
 
-            return !Physics.Raycast(rayOrigin, directionToTarget, out RaycastHit hit, distance, groundLayer)
+            return !Physics.Raycast(
+                    rayOrigin,
+                    directionToTarget,
+                    out RaycastHit hit,
+                    distance,
+                    groundLayer
+                )
                 || hit.transform.root == target.root;
         }
 
@@ -368,6 +379,9 @@ namespace GPhys.Types.Objects
                     if (currentTarget == null || !IsTargetInRange())
                         ChangeState(TurretState.Tracking);
                     break;
+
+                case TurretState.Berserk:
+                    break;
             }
         }
 
@@ -402,6 +416,18 @@ namespace GPhys.Types.Objects
                 case TurretState.Attacking:
                     StartNamedCoroutine("Attack", AttackSequence());
                     break;
+
+                case TurretState.Berserk:
+                    isBerserk = true;
+                    currentTurnRate = baseTurnRate * 2f;
+                    burstCount = 5;
+                    burstDelay = 0.05f;
+                    StartNamedCoroutine("Berserk", BerserkSequence());
+                    break;
+
+                case TurretState.Dead:
+                    StartNamedCoroutine("Death", DeathSequence());
+                    break;
             }
         }
 
@@ -424,6 +450,10 @@ namespace GPhys.Types.Objects
 
                 case TurretState.Attacking:
                     HandleAttacking();
+                    break;
+
+                case TurretState.Berserk:
+                    HandleBerserk();
                     break;
             }
         }
@@ -463,30 +493,52 @@ namespace GPhys.Types.Objects
             if (currentTarget != null)
             {
                 Vector3 directionToTarget = (currentTarget.position - gunMuzzle.position).normalized;
-                Vector3 targetAngles = Quaternion.LookRotation(directionToTarget).eulerAngles;
 
-                float pitch = targetAngles.x;
-                if (pitch > 180f)
-                    pitch -= 360f;
-                pitch = Mathf.Clamp(pitch, minPitch, maxPitch);
-                targetAngles.x = pitch;
+                Quaternion targetRotation = Quaternion.LookRotation(directionToTarget);
+                Vector3 targetEuler = targetRotation.eulerAngles;
+
+                float targetYaw = targetEuler.y;
+                float targetPitch = targetEuler.x;
+                if (targetPitch > 180f) targetPitch -= 360f;
+
+                targetPitch = Mathf.Clamp(targetPitch, minPitch, maxPitch);
 
                 if (ceilingMounted)
                 {
-                    targetAngles.x = -targetAngles.x;
-                    targetAngles.y += 180f;
+                    goalAngles = new Vector3(180f, targetYaw + 180f, -targetPitch);
+                }
+                else
+                {
+                    goalAngles = new Vector3(0f, targetYaw, -targetPitch);
                 }
 
-                goalAngles = targetAngles;
                 TurnOnEye();
             }
 
             MoveTurret();
         }
 
+
         void HandleAttacking()
         {
             HandleTracking();
+        }
+
+        void HandleBerserk()
+        {
+            TurnOnEye();
+
+            if (spotLight != null && Random.value < 0.05f)
+            {
+                spotLight.enabled = !spotLight.enabled;
+            }
+
+            MoveTurret();
+
+            if (Random.value < 0.1f)
+            {
+                UpdateTargetDetection();
+            }
         }
 
         bool IsTargetInRange()
@@ -527,7 +579,7 @@ namespace GPhys.Types.Objects
 
         IEnumerator RetireSequence()
         {
-            goalAngles.x = 0f;
+            goalAngles.x = ceilingMounted ? 180f : 0f;
             goalAngles.y = startYaw;
 
             while (MoveTurret())
@@ -571,9 +623,99 @@ namespace GPhys.Types.Objects
             }
         }
 
+        IEnumerator BerserkSequence()
+        {
+            Debug.Log("Turret entering berserk mode!");
+            float berserkDuration = 3f;
+            float elapsed = 0f;
+            float nextFireTime = 0f;
+            float targetSwitchInterval = 0.4f;
+            float nextTargetSwitch = 0f;
+
+            Vector3 startAngles = currentAngles;
+            Vector3 targetAngles = startAngles;
+            float rotationSpeed = baseTurnRate * 3f;
+            float rotationSmoothness = 0.3f;
+
+            currentTurnRate = baseTurnRate * 3f;
+
+            while (elapsed < berserkDuration && currentState == TurretState.Berserk)
+            {
+                float rotationProgress = Mathf.PingPong(Time.time * 0.8f, 1.0f);
+
+                if (Time.time >= nextTargetSwitch)
+                {
+                    nextTargetSwitch = Time.time + Random.Range(0.2f, targetSwitchInterval);
+
+                    float randomYaw = Random.Range(0f, 360f);
+                    float randomPitch = Random.Range(minPitch * 0.8f, maxPitch * 0.8f);
+
+                    if (ceilingMounted)
+                    {
+                        targetAngles = new Vector3(180f, randomYaw + 180f, randomPitch);
+                    }
+                    else
+                    {
+                        targetAngles = new Vector3(0f, randomYaw, -randomPitch);
+                    }
+
+                    UpdateTargetDetection();
+                }
+
+                goalAngles = targetAngles;
+
+                if (Time.time >= nextFireTime)
+                {
+                    nextFireTime = Time.time + 0.1f;
+                    FireWeapon();
+                    SetTurretAnimation("Fire");
+                }
+
+                elapsed += Time.deltaTime;
+
+                if (
+                    Mathf.FloorToInt(berserkDuration - elapsed)
+                    != Mathf.FloorToInt(berserkDuration - (elapsed - Time.deltaTime))
+                )
+                {
+                    Debug.Log(
+                        $"Berserk mode will end in {Mathf.CeilToInt(berserkDuration - elapsed)} seconds"
+                    );
+                }
+
+                yield return null;
+            }
+
+            Debug.Log("Berserk mode finished, turret transitioning to dead state");
+
+            if (currentState == TurretState.Berserk)
+            {
+                ChangeState(TurretState.Dead);
+            }
+        }
+
+        IEnumerator DeathSequence()
+        {
+            currentState = TurretState.Dead;
+            SetTurretAnimation("Die");
+            PlaySound(deathSounds);
+            TurnOffEye();
+
+            float deathTime = 5f;
+            float elapsed = 0f;
+
+            while (elapsed < deathTime)
+            {
+                elapsed += Time.deltaTime;
+                yield return null;
+            }
+
+            Destroy(gameObject);
+        }
+
         void FireWeapon()
         {
-            if (currentTarget == null || gunMuzzle == null)
+            if (gunMuzzle == null)
                 return;
 
             lastFireTime = Time.time;
@@ -603,6 +745,12 @@ namespace GPhys.Types.Objects
         void DealDamageToTarget()
         {
             if (currentTarget == null)
+                return;
+
+            if (
+                currentState == TurretState.Berserk
+                && currentTarget.root == GorillaTagger.Instance.transform.root
+            )
                 return;
 
             if (currentTarget.root == GorillaTagger.Instance.transform.root)
@@ -646,7 +794,7 @@ namespace GPhys.Types.Objects
 
         void ResetTurretRotation()
         {
-            goalAngles.x = 0f;
+            goalAngles.x = ceilingMounted ? 180f : 0f;
             goalAngles.y = startYaw;
         }
 
@@ -672,28 +820,15 @@ namespace GPhys.Types.Objects
 
         protected override void OnDie()
         {
-            currentState = TurretState.Dead;
-            SetTurretAnimation("Die");
-            PlaySound(deathSounds);
-
-            StopAllCoroutines();
-            TurnOffEye();
-
-            StartNamedCoroutine("Death", DeathSequence());
-        }
-
-        IEnumerator DeathSequence()
-        {
-            float deathTime = 5f;
-            float elapsed = 0f;
-
-            while (elapsed < deathTime)
+            if (currentState != TurretState.Berserk)
             {
-                elapsed += Time.deltaTime;
-                yield return null;
+                ChangeState(TurretState.Berserk);
             }
-
-            Destroy(gameObject);
+            else
+            {
+                StopNamedCoroutine("Berserk");
+                ChangeState(TurretState.Dead);
+            }
         }
 
         public override void TakeDamage(float damage)
@@ -703,10 +838,13 @@ namespace GPhys.Types.Objects
 
             base.TakeDamage(damage);
 
-            if (currentHealth <= maxHealth * 0.2f && !isBerserk)
+            if (
+                currentHealth <= maxHealth * 0.2f
+                && !isBerserk
+                && currentState != TurretState.Berserk
+            )
             {
-                isBerserk = true;
-                ChangeState(TurretState.Searching);
+                ChangeState(TurretState.Berserk);
             }
         }
 

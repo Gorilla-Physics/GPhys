@@ -1,11 +1,4 @@
-﻿using System;
-using System.Collections;
-using System.Collections.Generic;
-using System.IO;
-using System.Linq;
-using System.Net.Http;
-using System.Threading.Tasks;
-using BepInEx;
+﻿using BepInEx;
 using BepInEx.Configuration;
 using GorillaLocomotion;
 using GorillaLocomotion.Swimming;
@@ -22,12 +15,18 @@ using GPhys.Types.Objects.Vehicles;
 using HarmonyLib;
 using Newtonsoft.Json;
 using Photon.Pun;
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Net.Http;
+using System.Threading.Tasks;
 using TMPro;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.Networking;
 using UnityEngine.SceneManagement;
-using UnityEngine.XR.Interaction.Toolkit;
 using Valve.VR;
 using Color = UnityEngine.Color;
 using Hashtable = ExitGames.Client.Photon.Hashtable;
@@ -350,7 +349,7 @@ namespace GPhys
         #region Config Values
         public static ConfigEntry<bool> HavePropKey { get; private set; } // If disabled, it will not have the Photon Custom Prop for GPhys.
         public static ConfigEntry<HealthType> HealthDisplayType { get; private set; } // How the health is displayed on the HUD.
-        public static ConfigEntry<bool> CityScannerTakePhoto { get; private set; } // If enabled, when the city scanner takes a photo, it will actually save it to the player's CityScanner folder in the bepinex folder.
+        //public static ConfigEntry<bool> CityScannerTakePhoto { get; private set; } // If enabled, when the city scanner takes a photo, it will actually save it to the player's CityScanner folder in the bepinex folder.
         public static ConfigEntry<string> CityScannerWebhook { get; private set; } // If set, the city scanner will send a webhook to the specified URL when it takes a photo. (discord normally)
         public static Hashtable Hashtable { get; private set; } =
             new Hashtable
@@ -1058,19 +1057,21 @@ namespace GPhys
                     AssetBundle.LoadAsset<AudioClip>("btfagget_howyoudoing"),
                     AssetBundle.LoadAsset<AudioClip>("btfagget_heyfella"),
                     AssetBundle.LoadAsset<AudioClip>("btfagget_heybuddy"),
-
                 };
-                string[] clipNames = {
-    "btfagget_workingonstuff",
-    "btfagget_whatsgoingon",
-    "btfagget_youeverseen",
-    "btfagget_thinking",
-    "btfagget_targetpractice",
-    "btfagget_survive",
-    "btfagget_getanyworse"
-};
+                string[] clipNames =
+                {
+                    "btfagget_workingonstuff",
+                    "btfagget_whatsgoingon",
+                    "btfagget_youeverseen",
+                    "btfagget_thinking",
+                    "btfagget_targetpractice",
+                    "btfagget_survive",
+                    "btfagget_getanyworse",
+                };
 
-                BC_idleTalkSounds = clipNames.Select(name => AssetBundle.LoadAsset<AudioClip>(name)).ToArray();
+                BC_idleTalkSounds = clipNames
+                    .Select(name => AssetBundle.LoadAsset<AudioClip>(name))
+                    .ToArray();
                 BC_followSounds = new AudioClip[]
                 {
                     AssetBundle.LoadAsset<AudioClip>("btfagget_teamup1"),
@@ -1103,7 +1104,10 @@ namespace GPhys
                 #endregion
 
                 #region Turret Stuff
-                TurretfireSounds = new AudioClip[] { AssetBundle.LoadAsset<AudioClip>("turr_tu_fire1") };
+                TurretfireSounds = new AudioClip[]
+                {
+                    AssetBundle.LoadAsset<AudioClip>("turr_tu_fire1"),
+                };
                 TurretpingSounds = new AudioClip[]
                 {
                     AssetBundle.LoadAsset<AudioClip>("turr_tu_ping"),
@@ -1155,11 +1159,18 @@ namespace GPhys
 
                     int startIndex = assetPath.LastIndexOf('/') + 1;
                     int extIndex = assetPath.LastIndexOf('.');
-                    if (extIndex <= startIndex) continue;
+                    if (extIndex <= startIndex)
+                        continue;
 
                     string fileName = assetPath.Substring(startIndex, extIndex - startIndex);
 
-                    if (fileName.Length > 4 && fileName[0] == 'h' && fileName[1] == 'e' && fileName[2] == 'v' && fileName[3] == '_')
+                    if (
+                        fileName.Length > 4
+                        && fileName[0] == 'h'
+                        && fileName[1] == 'e'
+                        && fileName[2] == 'v'
+                        && fileName[3] == '_'
+                    )
                     {
                         AudioClip clip = AssetBundle.LoadAsset<AudioClip>(assetPath);
                         string key = fileName.Substring(4);
@@ -1366,12 +1377,6 @@ namespace GPhys
                     "HealthDisplayType",
                     Plugin.HealthType.ShowHealthOnHarmAndRequest,
                     "How the health will be displayed"
-                );
-                CityScannerTakePhoto = Config.Bind(
-                    "Misc",
-                    "CityScannerTakePhoto",
-                    false,
-                    "If true, it will save the city scanner's photos."
                 );
                 CityScannerWebhook = Config.Bind(
                     "Misc",
@@ -2553,7 +2558,6 @@ namespace GPhys
             return striderAI;
         }
 
-
         public GNPC spawnRandomNPC(Vector3 position, Quaternion rotation, Type[] ignoreNPCs)
         {
             var npcPrefabs = new List<(GameObject prefab, Func<Vector3, Quaternion, GNPC> spawner)>
@@ -2873,7 +2877,7 @@ namespace GPhys
 
         public GNPC SpawnBarneyCalhoun(Vector3 position, Quaternion rotation)
         {
-            if(BarneyCalhounPrefab == null)
+            if (BarneyCalhounPrefab == null)
             {
                 Debug.LogError("Barney Calhoun prefab is null. Cannot spawn Barney Calhoun.");
                 return null;
@@ -2894,29 +2898,17 @@ namespace GPhys
                     ? (AudioClip[])BC_idleTalkSounds.Clone()
                     : new AudioClip[0];
             ai.followSounds =
-                BC_followSounds != null
-                    ? (AudioClip[])BC_followSounds.Clone()
-                    : new AudioClip[0];
+                BC_followSounds != null ? (AudioClip[])BC_followSounds.Clone() : new AudioClip[0];
             ai.attackSounds =
-                BC_attackSounds != null
-                    ? (AudioClip[])BC_attackSounds.Clone()
-                    : new AudioClip[0];
+                BC_attackSounds != null ? (AudioClip[])BC_attackSounds.Clone() : new AudioClip[0];
             ai.painSounds =
-                BC_painSounds != null
-                    ? (AudioClip[])BC_painSounds.Clone()
-                    : new AudioClip[0];
+                BC_painSounds != null ? (AudioClip[])BC_painSounds.Clone() : new AudioClip[0];
             ai.deathSounds =
-                BC_deathSounds != null
-                    ? (AudioClip[])BC_deathSounds.Clone()
-                    : new AudioClip[0];
+                BC_deathSounds != null ? (AudioClip[])BC_deathSounds.Clone() : new AudioClip[0];
             ai.shootSounds =
-                BC_shootSounds != null
-                    ? (AudioClip[])BC_shootSounds.Clone()
-                    : new AudioClip[0];
+                BC_shootSounds != null ? (AudioClip[])BC_shootSounds.Clone() : new AudioClip[0];
             ai.angrySounds =
-                BC_angrySounds != null
-                    ? (AudioClip[])BC_angrySounds.Clone()
-                    : new AudioClip[0];
+                BC_angrySounds != null ? (AudioClip[])BC_angrySounds.Clone() : new AudioClip[0];
 
             createdObjects.Add(barney);
             return ai;
@@ -2972,6 +2964,7 @@ namespace GPhys
             createdObjects.Add(gonarch);
             return ai;
         }
+
         public GNPC SpawnTurret(Vector3 position, Quaternion rotation)
         {
             if (TurretPrefab == null)
@@ -2989,13 +2982,9 @@ namespace GPhys
 
             Turret ai = turret.AddComponent<Turret>();
             ai.fireSounds =
-                TurretfireSounds != null
-                    ? (AudioClip[])TurretfireSounds.Clone()
-                    : new AudioClip[0];
+                TurretfireSounds != null ? (AudioClip[])TurretfireSounds.Clone() : new AudioClip[0];
             ai.pingSounds =
-                TurretpingSounds != null
-                    ? (AudioClip[])TurretpingSounds.Clone()
-                    : new AudioClip[0];
+                TurretpingSounds != null ? (AudioClip[])TurretpingSounds.Clone() : new AudioClip[0];
             ai.activeSounds =
                 TurretactiveSounds != null
                     ? (AudioClip[])TurretactiveSounds.Clone()
@@ -4425,9 +4414,7 @@ namespace GPhys
                 "Antlion Guard",
                 () => SpawnAntlionGuard(basePos + new Vector3(0, 2, 0), Quaternion.identity)
             );
-            Draw(
-                "Turret",
-                () => TrySpawnTurret(basePos));
+            Draw("Turret", () => TrySpawnTurret(basePos));
             EndSection();
 
             // Draw vehicles section
@@ -4445,7 +4432,8 @@ namespace GPhys
             );
             Draw(
                 "Barney Calhoun",
-                () => SpawnBarneyCalhoun(basePos + new Vector3(0, 2, 0), Quaternion.identity));
+                () => SpawnBarneyCalhoun(basePos + new Vector3(0, 2, 0), Quaternion.identity)
+            );
             EndSection();
 
             // Draw custom spawnable section if any exist
@@ -4483,15 +4471,23 @@ namespace GPhys
             float maxDistance = 100f;
             int mask = LayerMask.GetMask("Gorilla Object", "Default", "NoMirror");
 
-            RaycastHit hitUp, hitDown;
+            RaycastHit hitUp,
+                hitDown;
             bool hasUp = Physics.Raycast(basePos, Vector3.up, out hitUp, maxDistance, mask);
             bool hasDown = Physics.Raycast(basePos, Vector3.down, out hitDown, maxDistance, mask);
 
-            if (!hasUp && !hasDown) return;
+            if (!hasUp && !hasDown)
+                return;
 
-            RaycastHit chosen = hasUp && hasDown
-                ? (Vector3.SqrMagnitude(basePos - hitUp.point) < Vector3.SqrMagnitude(basePos - hitDown.point) ? hitUp : hitDown)
-                : (hasUp ? hitUp : hitDown);
+            RaycastHit chosen =
+                hasUp && hasDown
+                    ? (
+                        Vector3.SqrMagnitude(basePos - hitUp.point)
+                        < Vector3.SqrMagnitude(basePos - hitDown.point)
+                            ? hitUp
+                            : hitDown
+                    )
+                    : (hasUp ? hitUp : hitDown);
 
             Vector3 forward = Vector3.ProjectOnPlane(Vector3.forward, chosen.normal).normalized;
             if (forward == Vector3.zero)
@@ -4555,7 +4551,7 @@ namespace GPhys
             },
             { "Spooky Map", () => MapEffects.SetTime(-2500) },
             { "Kill All GNPCs", () => KillAllNPCs() },
-             { "Toggle GodMode", () => GTHealth.Instance.godMode = !GTHealth.Instance.godMode },
+            { "Toggle GodMode", () => GTHealth.Instance.godMode = !GTHealth.Instance.godMode },
             { "Cleanup", () => Plugin.Instance.Cleanup() },
         };
 
@@ -4886,14 +4882,11 @@ namespace GPhys
                 {
                     try
                     {
-                        if (CityScannerTakePhoto.Value)
+                        string dir = Path.GetDirectoryName(outputPath);
+                        if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir))
                         {
-                            string dir = Path.GetDirectoryName(outputPath);
-                            if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir))
-                            {
-                                Directory.CreateDirectory(dir);
-                                Debug.Log($"Created directory: {dir}");
-                            }
+                            Directory.CreateDirectory(dir);
+                            Debug.Log($"Created directory: {dir}");
                         }
 
                         File.WriteAllBytes(outputPath, bytes);
