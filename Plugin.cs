@@ -3606,7 +3606,17 @@ namespace GPhys
             };
         }
 
-        private void LoadSampleAddons() => StartCoroutine(LoadAddons());
+        private void LoadSampleAddons()
+        {
+            try
+            {
+                StartCoroutine(LoadAddons());
+            }
+            catch (Exception ex)
+            {
+                Debug.LogError($"Failed to load addons: {ex.Message}");
+            }
+        }
 
         IEnumerator LoadAddons()
         {
