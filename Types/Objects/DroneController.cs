@@ -1,8 +1,6 @@
-﻿using System;
-using System.Collections.Generic;
+﻿using GPhys.Types.Objects.FlyingNPCs;
 using UnityEngine;
 using UnityEngine.UI;
-using GPhys.Types.Objects.FlyingNPCs;
 
 namespace GPhys.Types.Objects
 {

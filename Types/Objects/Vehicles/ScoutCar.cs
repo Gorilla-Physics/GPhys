@@ -1,5 +1,4 @@
 ﻿using GorillaLocomotion;
-using System;
 using UnityEngine;
 
 namespace GPhys.Types.Objects.Vehicles
@@ -317,7 +316,7 @@ namespace GPhys.Types.Objects.Vehicles
                 }
             }
 
-            if(isBoosting && boostTimer <= 0f)
+            if (isBoosting && boostTimer <= 0f)
             {
                 this.gameObject.GetComponent<Rigidbody>().mass *= 2f;
                 isBoosting = false;

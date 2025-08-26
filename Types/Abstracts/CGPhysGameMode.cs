@@ -1,7 +1,4 @@
 ﻿using GorillaNetworking;
-using System;
-using System.Collections.Generic;
-using System.Text;
 using UnityEngine;
 
 namespace GPhys.Types.Abstracts
@@ -50,7 +47,7 @@ namespace GPhys.Types.Abstracts
 
         public void Update()
         {
-            if(isGameActive)
+            if (isGameActive)
             {
                 GameUpdate();
             }

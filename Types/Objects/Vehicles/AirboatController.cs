@@ -1,7 +1,6 @@
 ﻿using GorillaLocomotion;
 using UnityEngine;
 using UnityEngine.InputSystem;
-using Valve.VR.InteractionSystem;
 
 namespace GPhys.Types.Objects.Vehicles
 {
@@ -22,7 +21,7 @@ namespace GPhys.Types.Objects.Vehicles
 
         private bool isOnWater;
 
-        public float buoyancyPointOffset = 1.5f;       
+        public float buoyancyPointOffset = 1.5f;
         private float originalDrag = 0.2f;
         private float originalAngularDrag = 0.2f;
         private bool hasStoredOriginalDrag = false;
@@ -143,10 +142,10 @@ namespace GPhys.Types.Objects.Vehicles
 
             Vector3[] buoyancyPoints = new Vector3[]
             {
-                position + transform.forward * buoyancyPointOffset + transform.right * buoyancyPointOffset,    
-                position + transform.forward * buoyancyPointOffset - transform.right * buoyancyPointOffset,    
-                position - transform.forward * buoyancyPointOffset + transform.right * buoyancyPointOffset,    
-                position - transform.forward * buoyancyPointOffset - transform.right * buoyancyPointOffset     
+                position + transform.forward * buoyancyPointOffset + transform.right * buoyancyPointOffset,
+                position + transform.forward * buoyancyPointOffset - transform.right * buoyancyPointOffset,
+                position - transform.forward * buoyancyPointOffset + transform.right * buoyancyPointOffset,
+                position - transform.forward * buoyancyPointOffset - transform.right * buoyancyPointOffset
             };
 
             GPhysWaterVolume[] waterVolumes = Plugin.Instance.allWaterVolumes.ToArray();
@@ -186,10 +185,10 @@ namespace GPhys.Types.Objects.Vehicles
                     pointsInWater++;
 
                     float depth = closestWaterSurfaceY - buoyancyPointY;
-                    float buoyancy = Mathf.Clamp(depth / hoverHeight, 0f, 1f) * (hoverForce * 0.25f);         
+                    float buoyancy = Mathf.Clamp(depth / hoverHeight, 0f, 1f) * (hoverForce * 0.25f);
 
                     Vector3 pointVelocity = rb.GetPointVelocity(buoyancyPoint);
-                    float damping = -pointVelocity.y * 8f;   
+                    float damping = -pointVelocity.y * 8f;
 
                     Vector3 force = Vector3.up * (buoyancy + damping);
                     rb.AddForceAtPosition(force, buoyancyPoint, ForceMode.Acceleration);
@@ -216,7 +215,7 @@ namespace GPhys.Types.Objects.Vehicles
             isPlayerControlling = true;
             rotationLast = GTPlayer.Instance.turnParent.transform.rotation;
 
-            foreach(GameObject cosmetic in VRRig.LocalRig.cosmetics)
+            foreach (GameObject cosmetic in VRRig.LocalRig.cosmetics)
             {
                 cosmetic.GetComponentInChildren<Renderer>().enabled = false;
                 cosmetic.GetComponent<Renderer>().enabled = true;
@@ -250,7 +249,7 @@ namespace GPhys.Types.Objects.Vehicles
             if (GTPlayer.Instance != null && seat != null)
             {
                 Camera mainCamera = Camera.main;
-                Vector3 exitDirection = -seat.right;      
+                Vector3 exitDirection = -seat.right;
                 if (mainCamera != null)
                 {
                     Vector3 camRight = mainCamera.transform.right;
@@ -276,7 +275,7 @@ namespace GPhys.Types.Objects.Vehicles
             {
                 euler.z = 0f;
                 transform.eulerAngles = euler;
-                rb.angularVelocity = Vector3.zero;       
+                rb.angularVelocity = Vector3.zero;
             }
         }
     }

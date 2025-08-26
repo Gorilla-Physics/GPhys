@@ -1,9 +1,4 @@
 ﻿using GPhys.Types.Abstracts;
-using System;
-using System.Collections.Generic;
-using System.Text;
-using UnityEngine;
-using UnityEngine.SceneManagement;
 
 namespace GPhys.Types.Campaign.Test.Maps.Rooms
 {
@@ -21,7 +16,7 @@ namespace GPhys.Types.Campaign.Test.Maps.Rooms
 
         protected override void OnRoomLoad()
         {
-           
+
         }
 
         protected override void OnRoomUnload()

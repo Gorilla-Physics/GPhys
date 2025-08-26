@@ -1,6 +1,5 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.Text;
 
 namespace GPhys.Types.GPLang
 {
@@ -110,7 +109,7 @@ namespace GPhys.Types.GPLang
                             args.Add(Previous().Value);
                         else if (Match(TokenType.Identifier))
                             args.Add(Previous().Value);
-                        else if (Match(TokenType.Number))       
+                        else if (Match(TokenType.Number))
                             args.Add(Convert.ToDouble(Previous().Value));
                     }
 

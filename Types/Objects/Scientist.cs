@@ -1,10 +1,7 @@
-﻿using BepInEx;
-using GorillaLocomotion;
+﻿using GorillaLocomotion;
 using GPhys.Types.Abstracts;
-using System;
 using System.Collections.Generic;
 using UnityEngine;
-using static BuilderPieceInteractor;
 
 namespace GPhys.Types.Objects
 {
@@ -402,7 +399,7 @@ namespace GPhys.Types.Objects
             Vector3 dir = target - transform.position;
             dir.y = 0;
             float distSqr = dir.sqrMagnitude;
-            if (distSqr < 0.25f)  
+            if (distSqr < 0.25f)
             {
                 rb.velocity = Vector3.zero;
                 return;

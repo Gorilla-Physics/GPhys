@@ -1,11 +1,5 @@
 ﻿using GPhys.Types.Abstracts;
 using GPhys.Types.Campaign.Test.Chapters;
-using GPhys.Types.Campaign.Test.Maps.Rooms;
-using GPhys.Types.Patches;
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
 using UnityEngine;
 
 namespace GPhys.Types.Campaign
@@ -39,7 +33,7 @@ namespace GPhys.Types.Campaign
             }
         }
 
-        private static void ToggleZones() 
+        private static void ToggleZones()
         {
             foreach (var zone in Instance.zones)
             {

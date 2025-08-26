@@ -1,8 +1,4 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Text;
-using UnityEngine;
-using Valve.VR;
+﻿using UnityEngine;
 
 namespace GPhys.Types.Objects
 {
@@ -24,7 +20,7 @@ namespace GPhys.Types.Objects
         private bool hasPlayedOpenSound = false;
         private bool hasPlayedCloseSound = false;
 
-        private int portalMode = 0;       
+        private int portalMode = 0;
 
         public void Update()
         {

@@ -1,14 +1,13 @@
-﻿using System.IO;
-using System.Reflection;
+﻿using GorillaLocomotion;
+using GPhys;
 using System;
+using System.Collections;
+using System.IO;
+using System.Reflection;
 using TMPro;
 using UnityEngine;
-using GPhys;
-using System.Collections.Generic;
-using System.Collections;
-using GorillaLocomotion;
-using UnityEngine.UI;
 using UnityEngine.InputSystem;
+using UnityEngine.UI;
 
 public static class LoadingScreen
 {
@@ -82,7 +81,7 @@ public static class LoadingScreen
         Console.WriteLine("[LoadingScreen] Waiting for input to update slider...");
         while (true)
         {
-            if(ControllerInputPoller.instance.rightControllerPrimaryButton || Keyboard.current.aKey.isPressed)
+            if (ControllerInputPoller.instance.rightControllerPrimaryButton || Keyboard.current.aKey.isPressed)
             {
                 eulaAcceptSlider.value = Mathf.Clamp01(eulaAcceptSlider.value + Time.deltaTime);
                 // cache the fill image component to avoid repeated GetComponent calls, but were doing repeated GetComponent calls??? who the fuck wrote this code?
@@ -218,7 +217,7 @@ public static class LoadingScreen
         {
             if (coroutineHost != null)
             {
-                if(!PlayerPrefs.HasKey("GPhys_EulaAccepted") || PlayerPrefs.GetInt("GPhys_EulaAccepted", 0) == 0)
+                if (!PlayerPrefs.HasKey("GPhys_EulaAccepted") || PlayerPrefs.GetInt("GPhys_EulaAccepted", 0) == 0)
                 {
                     coroutineHost.StartCoroutine(waitForCleanupThenEula());
                     return;

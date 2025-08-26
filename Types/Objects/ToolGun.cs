@@ -1,12 +1,9 @@
-﻿using System;
+﻿using GPhys.Types.Patches;
+using System;
 using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using UnityEngine;
-using Valve.VR;
 using TMPro;
+using UnityEngine;
 using UnityEngine.InputSystem;
-using GPhys.Types.Patches;
 
 namespace GPhys.Types.Objects
 {
@@ -95,7 +92,7 @@ namespace GPhys.Types.Objects
         {
             string spawnableName = GetCurrentSpawnableName();
             if (spawnableName.StartsWith("[Custom] "))
-                return spawnableName.Substring(9);     
+                return spawnableName.Substring(9);
             return null;
         }
 

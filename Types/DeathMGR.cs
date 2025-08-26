@@ -1,11 +1,8 @@
 ﻿using GorillaLocomotion;
-using GorillaNetworking;
 using GPhys.Types.Patches;
 using System;
 using System.Collections;
 using UnityEngine;
-using UnityEngine.SceneManagement;
-using UnityEngine.XR;
 
 namespace GPhys.Types
 {
@@ -27,7 +24,7 @@ namespace GPhys.Types
                     Debug.LogError("DeathMGR: GTPlayer or GorillaTagger instance is null.");
                     return;
                 }
-                if(GorillaTagger.Instance.mainCamera.GetComponent<Camera>() == null)
+                if (GorillaTagger.Instance.mainCamera.GetComponent<Camera>() == null)
                 {
                     Debug.LogError("DeathMGR: Main camera component is null.");
                     return;

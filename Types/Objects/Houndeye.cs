@@ -1,10 +1,8 @@
 ﻿using GorillaLocomotion;
-using System;
+using GPhys.Types.Abstracts;
 using System.Collections;
 using System.Collections.Generic;
-using System.Text;
 using UnityEngine;
-using GPhys.Types.Abstracts;
 using Random = UnityEngine.Random;
 
 public enum HoundeyeType
@@ -337,7 +335,7 @@ namespace GPhys.Types.Objects
                         {
                             newState = State.Charging;
                         }
-                        else if(distanceToPlayer <= 10 && canAttack)
+                        else if (distanceToPlayer <= 10 && canAttack)
                         {
                             newState = State.Charging;
                         }

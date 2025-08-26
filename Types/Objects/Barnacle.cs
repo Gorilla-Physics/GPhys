@@ -1,7 +1,5 @@
-﻿using BoingKit;
-using GorillaLocomotion;
+﻿using GorillaLocomotion;
 using GPhys.Types.Abstracts;
-using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
@@ -20,14 +18,14 @@ namespace GPhys.Types.Objects
     public class Barnacle : MonoBehaviour
     {
         public float detectionRange = 512f;
-        public float tongueExtendSpeed = 999f;                       
-        public float tonguePullSpeed = 0.3f;                          
+        public float tongueExtendSpeed = 999f;
+        public float tonguePullSpeed = 0.3f;
         public float maxTongueLength = 2048f;
         public float killDistance = 0.3f;
         public float health = 35f;
 
         [Header("Tongue Motion")]
-        public float tongueRetractSpeed = 0.8f;           
+        public float tongueRetractSpeed = 0.8f;
         public bool enableBounce = true;
         public float bounceAmount = 0.15f;
         public float bounceSpeed = 4f;
@@ -144,7 +142,7 @@ namespace GPhys.Types.Objects
                 bones.Add(current);
                 current = current.GetChild(0);
             }
-            bones.Add(current); 
+            bones.Add(current);
 
             tongueBones = bones.ToArray();
 
@@ -336,7 +334,7 @@ namespace GPhys.Types.Objects
         void UpdateBounceEffect()
         {
             float bounceTime = Time.time - bounceStartTime;
-            float bounceDuration = 0.3f;   
+            float bounceDuration = 0.3f;
 
             if (bounceTime < bounceDuration)
             {
@@ -383,7 +381,7 @@ namespace GPhys.Types.Objects
                         break;
                 }
 
-                yield return new WaitForSeconds(0.02f);     
+                yield return new WaitForSeconds(0.02f);
             }
             Log("BarnacleThink coroutine ended (Dead state reached).");
         }
@@ -617,7 +615,7 @@ namespace GPhys.Types.Objects
                 if (go == null || !go.activeInHierarchy) continue;
                 var hRb = h.GetComponent<Rigidbody>();
                 if (hRb == null || hRb.isKinematic) continue;
-                if (GibSystem.activeGibs.Any(g => g.instance == go)) continue;    
+                if (GibSystem.activeGibs.Any(g => g.instance == go)) continue;
                 float distSqr = (myPos - h.transform.position).sqrMagnitude;
                 if (distSqr <= closestDistanceSqr)
                 {
@@ -635,7 +633,7 @@ namespace GPhys.Types.Objects
                 if (go == null || !go.activeInHierarchy) continue;
                 var hRb = h.GetComponent<Rigidbody>();
                 if (hRb == null || hRb.isKinematic) continue;
-                if (GibSystem.activeGibs.Any(g => g.instance == go)) continue;    
+                if (GibSystem.activeGibs.Any(g => g.instance == go)) continue;
                 float distSqr = (myPos - h.transform.position).sqrMagnitude;
                 if (distSqr <= closestDistanceSqr)
                 {
@@ -653,7 +651,7 @@ namespace GPhys.Types.Objects
                 if (go == null || !go.activeInHierarchy) continue;
                 var npcRb = npc.GetComponent<Rigidbody>();
                 if (npcRb == null || npcRb.isKinematic) continue;
-                if (GibSystem.activeGibs.Any(g => g.instance == go)) continue;    
+                if (GibSystem.activeGibs.Any(g => g.instance == go)) continue;
                 float distSqr = (myPos - npc.transform.position).sqrMagnitude;
                 if (distSqr <= closestDistanceSqr)
                 {
@@ -672,7 +670,7 @@ namespace GPhys.Types.Objects
                 if (rb.GetComponent<GorillaTagger>() != null) continue;
                 if (rb.GetComponent<GPhys.Types.Objects.Houndeye>() != null) continue;
                 if (rb.GetComponent<GPhys.Types.Objects.HeadcrabAI>() != null) continue;
-                if (GibSystem.activeGibs.Any(g => g.instance == go)) continue;    
+                if (GibSystem.activeGibs.Any(g => g.instance == go)) continue;
                 float distSqr = (myPos - rb.transform.position).sqrMagnitude;
                 if (distSqr <= closestDistanceSqr)
                 {
@@ -710,11 +708,11 @@ namespace GPhys.Types.Objects
 
                 GPhysGorTag.isInVehicle = true;
 
-                if(XRSettings.isDeviceActive)
+                if (XRSettings.isDeviceActive)
                 {
-                    currentTongueLength = currentTongueLength - 2f;      
+                    currentTongueLength = currentTongueLength - 2f;
                     lastLocoLayers = GTPlayer.Instance.locomotionEnabledLayers;
-                    GTPlayer.Instance.locomotionEnabledLayers = 0;   
+                    GTPlayer.Instance.locomotionEnabledLayers = 0;
                 }
 
                 GTPlayer.Instance.transform.position = Vector3.Lerp(GTPlayer.Instance.transform.position, tongueTransform.position, 0.5f);
@@ -951,7 +949,7 @@ namespace GPhys.Types.Objects
             }
             else
             {
-                maxTongueLength = 5f; 
+                maxTongueLength = 5f;
                 Log("Ground not found below Barnacle, using fallback maxTongueLength.");
             }
         }
@@ -1026,7 +1024,7 @@ namespace GPhys.Types.Objects
                     {
                         lastGibSpawnTime = Time.time;
 
-                        if (!noGibsOnEat)        
+                        if (!noGibsOnEat)
                         {
                             GibSystem.SpawnGib("GorillaGib", mouthTransform.position, mouthTransform.rotation);
                         }

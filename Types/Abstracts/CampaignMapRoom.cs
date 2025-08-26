@@ -1,13 +1,9 @@
-﻿
-using BuildSafe;
-using GPhys.Types.Campaign;
+﻿using GPhys.Types.Campaign;
 using GPhys.Types.Patches;
 using System;
 using System.Collections.Generic;
-using System.Text;
 using System.Threading.Tasks;
 using UnityEngine;
-using UnityEngine.Experimental.GlobalIllumination;
 using UnityEngine.SceneManagement;
 using RenderSettings = UnityEngine.RenderSettings;
 

@@ -7,7 +7,7 @@ namespace GPhys.Types.Objects
     {
         public Transform magnetPoint;
         public float maxDistance = 350f;
-        public float orbitForce = 19500f;    
+        public float orbitForce = 19500f;
         public float sphereCastRadius = 0.5f;
 
         public AudioSource sfxSource;

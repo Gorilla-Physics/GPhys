@@ -1,8 +1,3 @@
-using UnityEngine;
-using Photon.Pun;
-using ExitGames.Client.Photon;
-using System.Collections;
-
 namespace GPhys.Types.Networking
 {
     /*public class NetworkedObject : MonoBehaviour

@@ -8,7 +8,7 @@ namespace GPhys.Types.Patches
     public class BundleLoadPatch
     {
         [HarmonyPatch(typeof(AssetBundle), "LoadAsset", new Type[] { typeof(string) })]
-        [HarmonyPatch(MethodType.Normal)]        
+        [HarmonyPatch(MethodType.Normal)]
         static bool Prefix<T>(AssetBundle __instance, string name, ref T __result) where T : UnityEngine.Object
         {
             if (typeof(T) != typeof(GameObject))

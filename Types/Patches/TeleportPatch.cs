@@ -1,11 +1,5 @@
-﻿using HarmonyLib;
-using System;
-using System.Collections.Generic;
-using System.Reflection;
-using System.Text;
+﻿using GorillaLocomotion;
 using UnityEngine;
-using GorillaLocomotion;
-using GPhys.Types.Campaign;
 
 namespace GPhys.Types.Patches
 {

@@ -1,7 +1,5 @@
 ﻿using GPhys.Types.Abstracts;
 using System;
-using System.Collections.Generic;
-using System.Text;
 
 namespace GPhys.Types.Objects
 {

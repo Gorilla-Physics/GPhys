@@ -1,7 +1,6 @@
 ﻿using GorillaLocomotion;
 using GPhys.Types.Abstracts;
 using System.Collections.Generic;
-using System.Linq;
 using UnityEngine;
 
 namespace GPhys.Types.Objects
@@ -48,7 +47,7 @@ namespace GPhys.Types.Objects
                 if (otherRb != null && !ignoreColliders.Contains(hit))
                     otherRb.AddExplosionForce(explosionForce, pos, explosionRadius);
 
-                if(hit.TryGetComponent(out GNPC npc))
+                if (hit.TryGetComponent(out GNPC npc))
                 {
                     if (npc.maxHealth > 120 || npc.IsCombine || npc.isMachineryOrPowerful)
                     {

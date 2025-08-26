@@ -1,8 +1,6 @@
 ﻿using System;
-using System.IO;
-using System.Linq;
-using System.Threading.Tasks;
 using System.Collections.Generic;
+using System.Threading.Tasks;
 using UnityEngine;
 using UnityEngine.Networking;
 
@@ -12,8 +10,8 @@ namespace GPhys.Types
     {
         public delegate void ProgressCallback(float progress, float estimatedSeconds);
 
-        private const int ChunkSize = 4 * 1024 * 1024;      
-        private const int MaxParallelDownloads = 4;       
+        private const int ChunkSize = 4 * 1024 * 1024;
+        private const int MaxParallelDownloads = 4;
 
         public static async Task<(AssetBundle bundle, float estimatedSeconds)> LoadAssetBundleFromServerAsync(
             string url, ProgressCallback progressCallback = null)

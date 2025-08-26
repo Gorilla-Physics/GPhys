@@ -1,7 +1,4 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Text;
-using UnityEngine;
+﻿using UnityEngine;
 using UnityEngine.InputSystem;
 
 namespace GPhys.Types
@@ -742,7 +739,7 @@ namespace GPhys.Types
 
         public static bool GetControllerButtonDown(string button, bool isLeft = false)
         {
-            switch(button.ToLower().Trim())
+            switch (button.ToLower().Trim())
             {
                 case "primary":
                     return isLeft ? ControllerInputPoller.instance.leftControllerPrimaryButton : ControllerInputPoller.instance.rightControllerPrimaryButton;

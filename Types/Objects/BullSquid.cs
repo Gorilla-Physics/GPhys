@@ -1,9 +1,8 @@
-﻿using System;
+﻿using GorillaLocomotion;
+using GPhys.Types.Abstracts;
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
-using GPhys.Types.Abstracts;
-using GorillaLocomotion;
 
 namespace GPhys.Types.Objects
 {

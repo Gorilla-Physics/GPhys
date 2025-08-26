@@ -1,12 +1,8 @@
-﻿using ExitGames.Client.Photon.StructWrapping;
-using GPhys.Types.Abstracts;
-using GPhys.Types.Util;
+﻿using GPhys.Types.Abstracts;
 using System;
 using System.Collections.Generic;
-using System.Text;
 using UnityEngine;
 using UnityEngine.InputSystem;
-using Valve.VR;
 
 namespace GPhys.Types.Objects
 {
@@ -188,7 +184,7 @@ namespace GPhys.Types.Objects
         {
             GameObject hitObject = hit.collider.gameObject;
 
-            if(hitObject.TryGetComponent<GNPC>(out var npc))
+            if (hitObject.TryGetComponent<GNPC>(out var npc))
             {
                 npc.TakeDamage(damage);
                 Debug.Log($"Hit NPC {npc.name} for {damage} damage");
@@ -213,14 +209,14 @@ namespace GPhys.Types.Objects
                 return;
             }
 
-            if(hitObject.TryGetComponent<ExplosiveObject>(out var explosive))
+            if (hitObject.TryGetComponent<ExplosiveObject>(out var explosive))
             {
                 explosive.Explode();
                 Debug.Log("Hit Explosive Object");
                 return;
             }
 
-            if(hitObject.TryGetComponent<Barnacle>(out var barnacle))
+            if (hitObject.TryGetComponent<Barnacle>(out var barnacle))
             {
                 barnacle.TakeDamage(damage);
                 Debug.Log($"Hit Barnacle for {damage} damage");
@@ -267,7 +263,7 @@ namespace GPhys.Types.Objects
                 return;
             }
 
-            GameObject hole = null;                
+            GameObject hole = null;
 
             try
             {
@@ -295,7 +291,7 @@ namespace GPhys.Types.Objects
                 return;
             }
 
-            Destroy(hole, bulletHoleLifetime);        
+            Destroy(hole, bulletHoleLifetime);
         }
 
         public void DoRecoil(Transform hand)

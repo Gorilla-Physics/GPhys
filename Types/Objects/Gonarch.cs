@@ -1,9 +1,7 @@
 ﻿using GorillaLocomotion;
 using GPhys.Types.Abstracts;
-using System;
 using System.Collections;
 using System.Collections.Generic;
-using System.Text;
 using UnityEngine;
 
 namespace GPhys.Types.Objects
@@ -48,8 +46,8 @@ namespace GPhys.Types.Objects
         public float mortarRange = 30f;
         public float meleeDamage = 60f;
         public float mortarDamage = 80f;
-        public float mortarCooldown = 18f;     
-        public float layCrabCooldown = 2.5f;      
+        public float mortarCooldown = 18f;
+        public float layCrabCooldown = 2.5f;
         public float crabSpawnRadius = 2.5f;
         public int maxChildren = 20;
         public float healthPerNode = 400f;
@@ -382,7 +380,7 @@ namespace GPhys.Types.Objects
         {
             if (animator != null && !string.IsNullOrEmpty(animName))
             {
-                if(currentAnimation == animName) return;
+                if (currentAnimation == animName) return;
                 animator.CrossFade(animName, 0.2f);
                 currentAnimation = animName;
             }
@@ -469,7 +467,7 @@ namespace GPhys.Types.Objects
             transform.rotation = Quaternion.RotateTowards(
                 transform.rotation,
                 targetRotation,
-                turnSpeed * Time.deltaTime * 100f     
+                turnSpeed * Time.deltaTime * 100f
             );
         }
 

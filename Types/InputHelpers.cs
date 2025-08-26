@@ -1,8 +1,4 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Text;
-
-namespace GPhys.Types
+﻿namespace GPhys.Types
 {
     public static class InputHelpers
     {

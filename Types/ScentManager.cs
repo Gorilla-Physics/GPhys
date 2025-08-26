@@ -1,5 +1,4 @@
-﻿using HarmonyLib;
-using System;
+﻿using System;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -82,7 +81,7 @@ namespace GPhys.Types
             if (parent != null)
                 obj.transform.SetParent(parent);
 
-            if(obj.transform.parent == null)
+            if (obj.transform.parent == null)
                 obj.transform.position = position;
 
             scentObject.Init(scent, strength, duration, destroyOnExpire);

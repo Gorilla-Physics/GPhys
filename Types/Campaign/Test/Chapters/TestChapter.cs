@@ -1,9 +1,6 @@
 ﻿using GPhys.Types.Abstracts;
 using GPhys.Types.Campaign.Test.Maps;
-using GPhys.Types.Campaign.Test.Maps.Rooms;
-using System;
 using System.Collections.Generic;
-using System.Text;
 
 namespace GPhys.Types.Campaign.Test.Chapters
 {

@@ -1,9 +1,6 @@
-﻿using Photon.Realtime;
+﻿using GorillaLocomotion;
 using System;
-using System.Collections.Generic;
-using System.Text;
 using UnityEngine;
-using GorillaLocomotion;
 
 namespace GPhys.Types.Objects
 {

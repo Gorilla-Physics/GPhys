@@ -1,7 +1,4 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Text;
-using UnityEngine;
+﻿using UnityEngine;
 
 namespace GPhys.Types.Abstracts
 {
@@ -20,7 +17,7 @@ namespace GPhys.Types.Abstracts
             if (target == null) return;
 
             Vector3 direction = (target.position - transform.position);
-            direction.y = 0;    
+            direction.y = 0;
             float distance = direction.magnitude;
 
             if (distance > stoppingDistance)
@@ -39,7 +36,7 @@ namespace GPhys.Types.Abstracts
                 transform.rotation = Quaternion.Slerp(transform.rotation, lookRotation, 0.2f);
             }
 
-            if(Vector3.Distance(target.position, transform.position) < 10f)
+            if (Vector3.Distance(target.position, transform.position) < 10f)
             {
                 GorillaTagger.Instance.rigidbody.AddExplosionForce(12000f, transform.position, 40f);
             }

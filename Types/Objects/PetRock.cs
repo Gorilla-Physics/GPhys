@@ -1,5 +1,5 @@
-﻿using UnityEngine;
-using GPhys.Types.Abstracts;
+﻿using GPhys.Types.Abstracts;
+using UnityEngine;
 
 namespace GPhys.Types.Objects
 {
@@ -22,7 +22,7 @@ namespace GPhys.Types.Objects
 
         protected override void Start()
         {
-            maxHealth = 1f;     
+            maxHealth = 1f;
             isDangerous = false;
             isDead = false;
 

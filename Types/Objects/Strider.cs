@@ -1,6 +1,4 @@
-﻿using GPhys.Types;
-using GPhys.Types.Abstracts;
-using System;
+﻿using GPhys.Types.Abstracts;
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
@@ -71,7 +69,7 @@ namespace GPhys.Types.Objects
         public bool isMoving = false;
         public bool finishedWalkTransiton = false;
         private float searchTimer = 0f;
-        private const float SEARCH_DURATION = 5f;    
+        private const float SEARCH_DURATION = 5f;
 
 
         protected override void Start()
@@ -259,10 +257,10 @@ namespace GPhys.Types.Objects
                 {
                     if (npc == this || npc == null || npc.IsDead) continue;
                     float distance = Vector3.Distance(bodyPos, npc.transform.position);
-                    float threat = 10f;   
+                    float threat = 10f;
 
                     if (npc.IsDangerous) threat += 20f;
-                    if (npc.IsCombine) threat -= 300;     
+                    if (npc.IsCombine) threat -= 300;
                     if (distance < ScaledDetectRange && threat > highestThreat)
                     {
                         bestTarget = npc.transform;
@@ -398,7 +396,7 @@ namespace GPhys.Types.Objects
             Vector3 bodyPos = GetBodyPosition();
             Vector3 direction = (currentTarget.position - bodyPos).normalized;
             direction.y = 0f;
-            targetVelocity = direction * (currentMoveSpeed * 0.7f);    
+            targetVelocity = direction * (currentMoveSpeed * 0.7f);
 
             isMoving = true;
 

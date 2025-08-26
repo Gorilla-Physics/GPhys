@@ -1,7 +1,6 @@
-﻿using System;
+﻿using HarmonyLib;
 using System.Collections.Generic;
 using System.Reflection;
-using HarmonyLib;
 using UnityEngine;
 
 namespace GPhys.Types.Patches
@@ -26,7 +25,7 @@ namespace GPhys.Types.Patches
         public static bool Prefix(MethodBase __originalMethod, object[] __args)
         {
             if (!enableDebug)
-                return true;    
+                return true;
 
             string methodName = __originalMethod.Name;
 
@@ -47,7 +46,7 @@ namespace GPhys.Types.Patches
                 CreateLinePrimitive(start, end, color);
             }
 
-            return false;    
+            return false;
         }
 
         private static void CreateLinePrimitive(Vector3 start, Vector3 end, Color color)
@@ -68,7 +67,7 @@ namespace GPhys.Types.Patches
                 renderer.material = mat;
             }
 
-            GameObject.Destroy(line, 0.5f);   
+            GameObject.Destroy(line, 0.5f);
         }
     }
 }

@@ -1,7 +1,4 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Text;
-using UnityEngine;
+﻿using UnityEngine;
 
 namespace GPhys.Types
 {
@@ -151,7 +148,7 @@ namespace GPhys.Types
         {
             float projectedHealth = currentHealth - amt;
 
-            if(currentHealth == 0)
+            if (currentHealth == 0)
             {
                 return "";
             }

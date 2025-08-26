@@ -62,7 +62,7 @@ namespace GPhys.Types.GPLang
         {
             "plugin" => TokenType.KeywordPlugin,
             "version" => TokenType.KeywordVersion,
-            "on_load" => TokenType.KeywordOnLoad,   
+            "on_load" => TokenType.KeywordOnLoad,
             "on_cleanup" => TokenType.KeywordOnCleanup,
             "cleanup" => TokenType.KeywordOnCleanup,
             "initialize" => TokenType.KeywordInitialize,
@@ -85,14 +85,14 @@ namespace GPhys.Types.GPLang
 
         private string ReadString()
         {
-            Advance();    
+            Advance();
             StringBuilder sb = new StringBuilder();
             while (!IsAtEnd() && Peek() != '"')
                 sb.Append(Advance());
 
             if (IsAtEnd())
                 throw new Exception("Unterminated string");
-            Advance();    
+            Advance();
             return sb.ToString();
         }
 

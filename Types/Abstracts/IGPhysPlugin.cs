@@ -1,5 +1,3 @@
-using UnityEngine;
-
 namespace GPhys.Types.Abstracts
 {
     public interface IGPhysPlugin

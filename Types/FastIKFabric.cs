@@ -10,7 +10,7 @@ namespace GPhys.Types
         public int Iterations = 10;
         public float Delta = 0.001f;
         public float SnapBackStrength = 1f;
-        protected float[] BonesLength;   
+        protected float[] BonesLength;
         protected float CompleteLength;
         protected Transform[] Bones;
         protected Vector3[] Positions;
@@ -18,7 +18,7 @@ namespace GPhys.Types
         protected Quaternion[] StartRotationBone;
         protected Quaternion StartRotationTarget;
         protected Transform Root;
-        public float IKBlendStrength = 1f;         
+        public float IKBlendStrength = 1f;
 
         public void Init()
         {

@@ -1,7 +1,4 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Text;
-using TMPro;
+﻿using TMPro;
 using UnityEngine;
 
 namespace GPhys.Types
@@ -10,7 +7,7 @@ namespace GPhys.Types
     {
         public static string GetVisibleText(Camera cam, TextMeshPro tmp)
         {
-            tmp.ForceMeshUpdate();      
+            tmp.ForceMeshUpdate();
             var textInfo = tmp.textInfo;
 
             string visibleText = "";

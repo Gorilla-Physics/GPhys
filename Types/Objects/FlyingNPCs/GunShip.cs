@@ -1,8 +1,7 @@
-﻿using System;
+﻿using GPhys.Types.Abstracts;
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
-using GPhys.Types.Abstracts;
 
 namespace GPhys.Types.Objects.FlyingNPCs
 {
@@ -299,21 +298,21 @@ namespace GPhys.Types.Objects.FlyingNPCs
             cachedPosition = transform.position;
             UpdateTargetDetectionThrottled();
 
-                switch (currentState)
-                {
-                    case AIState.Patrol:
-                        HandlePatrol();
-                        break;
-                    case AIState.Hunt:
-                        HandleHunt();
-                        break;
-                    case AIState.Attack:
-                        HandleAttack();
-                        break;
-                    case AIState.Evade:
-                        HandleEvade();
-                        break;
-                }
+            switch (currentState)
+            {
+                case AIState.Patrol:
+                    HandlePatrol();
+                    break;
+                case AIState.Hunt:
+                    HandleHunt();
+                    break;
+                case AIState.Attack:
+                    HandleAttack();
+                    break;
+                case AIState.Evade:
+                    HandleEvade();
+                    break;
+            }
         }
 
         void Update()
@@ -345,8 +344,8 @@ namespace GPhys.Types.Objects.FlyingNPCs
                 rb.velocity = vel;
             }
 
-            ApplyMovementForces();     
-            ApplyStabilizationForces();         
+            ApplyMovementForces();
+            ApplyStabilizationForces();
         }
 
         void UpdateTargetDetectionThrottled()
@@ -537,7 +536,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
                 patrolDriftOffset = new Vector3(
                     Mathf.Sin(Time.time * 0.4f) * 2f,
-                    0f,    
+                    0f,
                     Mathf.Cos(Time.time * 0.3f) * 2f
                 );
 
@@ -559,7 +558,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
             Vector3 targetWithDrift = patrolTarget + new Vector3(
                 Mathf.Sin(Time.time * 0.3f) * 5f,
-                0f,    
+                0f,
                 Mathf.Cos(Time.time * 0.3f) * 5f
             );
 
@@ -663,9 +662,9 @@ namespace GPhys.Types.Objects.FlyingNPCs
                 Vector3 toTarget = (cachedPosition - currentTarget.position).normalized;
                 Vector3 lateralDirection = Vector3.Cross(toTarget, Vector3.up);
 
-                evasionDirection = toTarget * 0.6f +     
-                                  lateralDirection * UnityEngine.Random.Range(-1f, 1f) * 0.8f +    
-                                  Vector3.up * UnityEngine.Random.Range(-0.3f, 0.7f);   
+                evasionDirection = toTarget * 0.6f +
+                                  lateralDirection * UnityEngine.Random.Range(-1f, 1f) * 0.8f +
+                                  Vector3.up * UnityEngine.Random.Range(-0.3f, 0.7f);
             }
             else
             {
@@ -674,7 +673,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
             }
 
             Vector3 evasionTarget = cachedPosition + evasionDirection * 25f;
-            SetTargetMovement(evasionTarget, maxSpeed * 1.2f);    
+            SetTargetMovement(evasionTarget, maxSpeed * 1.2f);
 
             if (evasionTimer <= 0f)
             {

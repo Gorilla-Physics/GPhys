@@ -1,7 +1,4 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Text;
-using UnityEngine;
+﻿using UnityEngine;
 using Valve.VR;
 
 namespace GPhys.Types.Objects
@@ -78,7 +75,7 @@ namespace GPhys.Types.Objects
                     Release();
                 }
 
-                if(triggerValue > 0.5f && !launchCooldownActive)
+                if (triggerValue > 0.5f && !launchCooldownActive)
                 {
                     if (!hasPlayedOpenSound)
                     {
@@ -89,7 +86,7 @@ namespace GPhys.Types.Objects
                         hasPlayedCloseSound = false;
                     }
                 }
-                else if(triggerValue < 0.5f && !launchCooldownActive)
+                else if (triggerValue < 0.5f && !launchCooldownActive)
                 {
                     if (!hasPlayedCloseSound)
                     {
@@ -119,7 +116,7 @@ namespace GPhys.Types.Objects
                     DrawLine();
                 }
 
-                if(grabbedRigidbody == null && isGrabbing)
+                if (grabbedRigidbody == null && isGrabbing)
                 {
                     Release();
                 }

@@ -1,5 +1,4 @@
-﻿using BoingKit;
-using GorillaLocomotion;
+﻿using GorillaLocomotion;
 using GPhys.Types.Abstracts;
 using System.Collections;
 using System.Collections.Generic;
@@ -145,7 +144,7 @@ namespace GPhys.Types.Objects
             packCoordinationRangeSqr = packCoordinationRange * packCoordinationRange;
             forceAttackRangeSqr = forceAttackRange * forceAttackRange;
 
-            if(!isPlayingMusic && allAntlions.Count > 30)
+            if (!isPlayingMusic && allAntlions.Count > 30)
             {
                 isPlayingMusic = true;
                 MusicPlayer.PlayMusic(3, true);
@@ -706,7 +705,7 @@ namespace GPhys.Types.Objects
 
         private void HandleCurrentState()
         {
-            if(currentState != State.Attack && isAttacking)
+            if (currentState != State.Attack && isAttacking)
             {
                 isAttacking = false;
                 StopNamedCoroutine("AttackSequence");
@@ -1254,7 +1253,7 @@ namespace GPhys.Types.Objects
             if (bodyCollider != null) bodyCollider.enabled = false;
             if (rb != null) rb.isKinematic = true;
 
-            if(isPlayingMusic && allAntlions.Count <= 1)
+            if (isPlayingMusic && allAntlions.Count <= 1)
             {
                 isPlayingMusic = false;
                 MusicPlayer.StopMusic();

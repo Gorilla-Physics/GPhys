@@ -1,9 +1,8 @@
-﻿using System;
+﻿using GorillaLocomotion;
+using GPhys.Types.Abstracts;
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
-using GPhys.Types.Abstracts;
-using GorillaLocomotion;
 
 namespace GPhys.Types.Objects
 {
@@ -76,13 +75,13 @@ namespace GPhys.Types.Objects
 
         private static readonly List<Transform> sharedPotentialTargets = new List<Transform>(32);
         private static float lastGlobalTargetScanTime = -100f;
-        private static readonly float globalTargetScanInterval = 2.0f;    
+        private static readonly float globalTargetScanInterval = 2.0f;
         private static readonly List<GNPC> cachedNPCs = new List<GNPC>(64);
         private static float lastNPCCacheTime = -100f;
-        private static readonly float npcCacheInterval = 5.0f;     
+        private static readonly float npcCacheInterval = 5.0f;
 
         private float individualTargetCheckTime;
-        private readonly float individualTargetCheckInterval = 0.5f;    
+        private readonly float individualTargetCheckInterval = 0.5f;
 
         private string currentAnimationState = "";
 
@@ -274,7 +273,7 @@ namespace GPhys.Types.Objects
         {
             switch (headcrabType)
             {
-                case HeadcrabType.Fast:                   
+                case HeadcrabType.Fast:
                     break;
                 case HeadcrabType.Normal:
                     walkSpeed = 1f;
@@ -431,7 +430,7 @@ namespace GPhys.Types.Objects
                     LookAtPlayer();
                     break;
                 case State.Chasing:
-                    SetAnimation(headcrabType == HeadcrabType.Fast ? runAnimation :  runAnimation_s);
+                    SetAnimation(headcrabType == HeadcrabType.Fast ? runAnimation : runAnimation_s);
                     ChasePlayer();
                     break;
                 case State.Preparing:
@@ -490,7 +489,7 @@ namespace GPhys.Types.Objects
             if (currentState == State.Jumping) return;
             transform.Translate(Vector3.forward * walkSpeed * Time.deltaTime);
 
-            if (UnityEngine.Random.Range(0f, 1f) < 0.005f)   
+            if (UnityEngine.Random.Range(0f, 1f) < 0.005f)
             {
                 transform.Rotate(0, UnityEngine.Random.Range(-90f, 90f), 0);
             }

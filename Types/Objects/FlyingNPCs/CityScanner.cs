@@ -298,7 +298,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
             if (isDoingFlashAttack)
             {
-                return;       
+                return;
             }
 
             HandleStateChange();
@@ -486,15 +486,15 @@ namespace GPhys.Types.Objects.FlyingNPCs
             {
                 if (!obstacleLeft && !obstacleUpLeft)
                 {
-                    direction = -transform.right * 0.7f + -transform.forward * 0.5f;     
+                    direction = -transform.right * 0.7f + -transform.forward * 0.5f;
                 }
                 else if (!obstacleRight && !obstacleUpRight)
                 {
-                    direction = transform.right * 0.7f + -transform.forward * 0.5f;     
+                    direction = transform.right * 0.7f + -transform.forward * 0.5f;
                 }
                 else
                 {
-                    direction = -transform.forward * 1.0f;   
+                    direction = -transform.forward * 1.0f;
                 }
             }
             if (obstacleUp)
@@ -598,7 +598,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
                 overlay.transform.localRotation = Quaternion.identity;
                 overlay.transform.localScale = new Vector3(3f, 3f, 1f);
 
-                Destroy(overlay.GetComponent<Collider>());   
+                Destroy(overlay.GetComponent<Collider>());
 
                 var mat = new Material(Shader.Find("GUI/Text Shader"));
                 mat.color = new Color(1f, 1f, 1f, 1f);
@@ -674,7 +674,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
                 rb.freezeRotation = false;
                 rb.AddForce(rb.velocity * 1.2f, ForceMode.Impulse);
             }
-           // this.transform.Find("Falling").GetComponent<ParticleSystem>().Play();
+            // this.transform.Find("Falling").GetComponent<ParticleSystem>().Play();
         }
 
         public void OnCollisionEnter()
@@ -682,8 +682,8 @@ namespace GPhys.Types.Objects.FlyingNPCs
             if (currentState != State.Dead)
                 return;
 
-           // this.transform.Find("HittingGround").SetParent(null);
-           // this.transform.Find("HittingGround").GetComponent<ParticleSystem>().Play();
+            // this.transform.Find("HittingGround").SetParent(null);
+            // this.transform.Find("HittingGround").GetComponent<ParticleSystem>().Play();
 
             Destroy(this.gameObject, 0.00001f);
         }

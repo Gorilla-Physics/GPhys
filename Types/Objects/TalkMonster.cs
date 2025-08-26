@@ -1,5 +1,4 @@
-﻿using System;
-using UnityEngine;
+﻿using UnityEngine;
 
 namespace GPhys.Types.Objects
 {
@@ -46,7 +45,8 @@ namespace GPhys.Types.Objects
 
         void Update()
         {
-            if (!audioSource.isPlaying) { if (jawBone.localRotation != initialRotation) { jawBone.localRotation = initialRotation; } return; };
+            if (!audioSource.isPlaying) { if (jawBone.localRotation != initialRotation) { jawBone.localRotation = initialRotation; } return; }
+            ;
 
             audioSource.GetOutputData(samples, 0);
             float peak = GetRMSVolume(samples) * volumeScale;

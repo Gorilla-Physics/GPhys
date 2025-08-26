@@ -1,7 +1,5 @@
 ﻿using GPhys.Types.Abstracts;
-using System;
 using System.Collections.Generic;
-using System.Text;
 using UnityEngine;
 
 namespace GPhys.Types.Events
@@ -32,7 +30,7 @@ namespace GPhys.Types.Events
             arm682.name = "682_Arm";
             arm682.transform.position = new Vector3(0, 15, -10);
             arm682.transform.localScale = new Vector3(1, 8, 1);
-            arm682.SetActive(false);    
+            arm682.SetActive(false);
 
             timer = 0f;
             armHasStruck = false;

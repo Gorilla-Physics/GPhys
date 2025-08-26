@@ -1,9 +1,9 @@
+using GPhys.Types.Abstracts;
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
-using System.Collections.Generic;
 using UnityEngine;
-using GPhys.Types.Abstracts;
 
 namespace GPhys.Types
 {
@@ -29,7 +29,7 @@ namespace GPhys.Types
                 try
                 {
                     if (_loadedPlugins.ContainsKey(file))
-                        continue; 
+                        continue;
 
                     string ext = Path.GetExtension(file).ToLowerInvariant();
                     switch (ext)
@@ -164,7 +164,7 @@ namespace GPhys.Types
             }
         }
 
-        public static void UpdateScriptedPlugins() => _scriptedPlugins.ForEach(plugin => { try { plugin.Update(); } catch(Exception e) { Debug.LogException(e); } });
+        public static void UpdateScriptedPlugins() => _scriptedPlugins.ForEach(plugin => { try { plugin.Update(); } catch (Exception e) { Debug.LogException(e); } });
 
         public static void UnloadPlugin(string filePath, Plugin gphysInstance)
         {
