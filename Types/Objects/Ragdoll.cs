@@ -16,8 +16,6 @@ namespace GPhys.Types.Objects
 
         public readonly List<RagdollBone> bones = new List<RagdollBone>(16);
         public bool startAsRagdoll = false;
-
-        [Header("Ragdoll Stability Settings")]
         public float jointSpring = 1000f;
         public float jointDamper = 100f;
         public float jointMaxForce = 1000f;
@@ -73,7 +71,7 @@ namespace GPhys.Types.Objects
                         {
                             positionSpring = jointSpring,
                             positionDamper = jointDamper,
-                            maximumForce = jointMaxForce
+                            maximumForce = jointMaxForce,
                         };
                     }
                 }
@@ -91,7 +89,12 @@ namespace GPhys.Types.Objects
             {
                 var bone = transforms[i];
 
-                if (bone == null || bone == root || boneNamesIgnore != null && System.Array.Exists(boneNamesIgnore, name => name == bone.name))
+                if (
+                    bone == null
+                    || bone == root
+                    || boneNamesIgnore != null
+                        && System.Array.Exists(boneNamesIgnore, name => name == bone.name)
+                )
                     continue;
 
                 Rigidbody rb = bone.GetComponent<Rigidbody>();
@@ -101,7 +104,8 @@ namespace GPhys.Types.Objects
                 Collider col = bone.GetComponent<Collider>();
                 if (col == null)
                 {
-                    SkinnedMeshRenderer skinnedMesh = root.GetComponentInChildren<SkinnedMeshRenderer>();
+                    SkinnedMeshRenderer skinnedMesh =
+                        root.GetComponentInChildren<SkinnedMeshRenderer>();
 
                     Bounds boneBounds = CalculateBoneBounds(bone, skinnedMesh);
 
@@ -182,7 +186,7 @@ namespace GPhys.Types.Objects
                 bone = boneTransform,
                 rb = rb,
                 col = col,
-                joint = joint
+                joint = joint,
             };
             Physics.IgnoreCollision(col, this.GetComponent<Collider>(), true);
             for (int i = 0; i < bones.Count; i++)
@@ -195,6 +199,7 @@ namespace GPhys.Types.Objects
             }
             bones.Add(bone);
         }
+
         private Bounds CalculateBoneBounds(Transform bone, SkinnedMeshRenderer skinnedMesh)
         {
             Mesh mesh = skinnedMesh.sharedMesh;
@@ -230,10 +235,14 @@ namespace GPhys.Types.Objects
                 BoneWeight bw = weights[i];
                 float weight = 0f;
 
-                if (bw.boneIndex0 == boneIndex) weight = bw.weight0;
-                else if (bw.boneIndex1 == boneIndex) weight = bw.weight1;
-                else if (bw.boneIndex2 == boneIndex) weight = bw.weight2;
-                else if (bw.boneIndex3 == boneIndex) weight = bw.weight3;
+                if (bw.boneIndex0 == boneIndex)
+                    weight = bw.weight0;
+                else if (bw.boneIndex1 == boneIndex)
+                    weight = bw.weight1;
+                else if (bw.boneIndex2 == boneIndex)
+                    weight = bw.weight2;
+                else if (bw.boneIndex3 == boneIndex)
+                    weight = bw.weight3;
 
                 if (weight > 0f)
                 {
@@ -250,7 +259,7 @@ namespace GPhys.Types.Objects
                 }
             }
 
-            if (firstVertex)     
+            if (firstVertex)
                 return new Bounds(bone.position, Vector3.one * 0.1f);
 
             return bounds;

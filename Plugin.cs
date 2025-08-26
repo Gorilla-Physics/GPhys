@@ -2698,8 +2698,6 @@ namespace GPhys
                 headcrab.transform
             );
 
-            //ai.ragdoll = SetupRagdoll(headcrab, false, new string[] { "HCfast.whole_L", "HCfast.whole_R", "HCfast.wiggle_back", "HCfast.wiggle_front", "HCfast.wiggle_L", "HCfast.wiggle_R", "HCfast.chest", "HCfast.hips" });
-
             ai.rb = headcrab.GetComponent<Rigidbody>();
             ai.bodyCollider = headcrab.GetComponent<Collider>();
             ai.animator = headcrab.GetComponentInChildren<Animator>();

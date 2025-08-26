@@ -104,6 +104,8 @@ namespace GPhys.Types.Objects
 
         private Transform fallbackTarget;
 
+        public Ragdoll ragdoll;
+
         private static void UpdateGlobalTargetCache()
         {
             if (Time.time - lastGlobalTargetScanTime < globalTargetScanInterval) return;
@@ -257,7 +259,7 @@ namespace GPhys.Types.Objects
             if (bodyCollider != null) bodyCollider.enabled = false;
             if (rb != null) rb.isKinematic = true;
 
-            Destroy(gameObject, 3f);
+            //Destroy(gameObject, 3f);
         }
         protected override void HandleStateChange()
         {
