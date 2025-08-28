@@ -1,4 +1,5 @@
 ﻿using GPhys.Types.Abstracts;
+using GPhys.Types.Campaign.Chapters;
 using GPhys.Types.Campaign.Test.Chapters;
 using UnityEngine;
 
@@ -58,10 +59,14 @@ namespace GPhys.Types.Campaign
 
             Instance.playerPosition = PlayerPosition.GetPlayerPos();
 
-            Instance.CurrentChapter = new TestChapter();
+            Instance.CurrentChapter = new XenChapter();
             Instance.CurrentMap = Instance.CurrentChapter.Maps[0];
             Instance.CurrentRoom = Instance.CurrentMap.Rooms[0];
             Instance.CurrentRoom.LoadRoom();
+
+            GameObject.Find("Environment Objects/05Maze_PersistentObjects/").SetActive(false);
+            GameObject.Find("ToolGunPipe_P(Clone)").SetActive(false);
+
 
             Instance.isInCampaignMode = true;
 

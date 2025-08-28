@@ -114,6 +114,16 @@ namespace GPhys.Types.Abstracts
                             LightProbes.Tetrahedralize();
                             DynamicGI.UpdateEnvironment();
 
+                            MusicPlayer.StopMusic();
+
+                            switch (loadedScene.name) // what music to play for each scene and what gravity to set.
+                            {
+                                case string name when name.Contains("camp_xenintro"):
+                                    MusicPlayer.PlayMusic(6, true);
+                                    GravityModif.SetGravity(4f);
+                                    break;
+                            }
+
                             ProcessSceneObjects(_loadedScene.Value);
                             return;
                         }
@@ -140,9 +150,9 @@ namespace GPhys.Types.Abstracts
 
             LoadingScreen.StopLoadingScreen();
 
-            Debug.Log($"Loaded Scene: {_loadedScene.Value.name}, Root Count: {_loadedScene.Value.GetRootGameObjects().Length}");
-
             OnRoomLoad();
+
+            Debug.Log($"Loaded Scene: {_loadedScene.Value.name}, Root Count: {_loadedScene.Value.GetRootGameObjects().Length}");
         }
 
         /// <summary>
@@ -168,6 +178,12 @@ namespace GPhys.Types.Abstracts
             {
                 foreach (Transform child in rootObj.GetComponentsInChildren<Transform>(false))
                 {
+                    if(child.gameObject.GetComponent<MeshCollider>() != null)
+                    {
+                        child.gameObject.AddComponent<GorillaSurfaceOverride>().overrideIndex = 0;
+                        continue;
+                    }
+
                     if (!child.name.Contains("|")) continue;
 
                     string[] parts = child.name.Split('|');
@@ -178,6 +194,12 @@ namespace GPhys.Types.Abstracts
                     Plugin.Instance.SpawnObjectWithName(typeStr, child.position, child.rotation);
                 }
             }
+        }
+
+        public async Task RunAfterDelay(int milliseconds, Action action)
+        {
+            await Task.Delay(milliseconds);
+            action();
         }
 
         /// <summary>

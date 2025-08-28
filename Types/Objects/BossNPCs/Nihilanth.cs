@@ -1,5 +1,4 @@
-﻿// Optimized version - performance-focused
-using GorillaLocomotion;
+﻿using GorillaLocomotion;
 using GPhys.Types.Abstracts;
 using System.Collections.Generic;
 using UnityEngine;
@@ -54,7 +53,7 @@ namespace GPhys.Types.Objects.BossNPCs
 
             if (bodyCollider != null)
             {
-                bodyCollider.enabled = false; // Or Destroy(bodyCollider);
+                bodyCollider.enabled = false;   
             }
 
             playerTransform = GorillaTagger.Instance ? GorillaTagger.Instance.transform : null;

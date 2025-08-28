@@ -304,8 +304,6 @@
   </ItemGroup>
 
   <ItemGroup>
-    <Folder Include="Types\Campaign\Chapters\" />
-    <Folder Include="Types\Campaign\Maps\Rooms\" />
     <Folder Include="Types\Objects\Nextbots\" />
   </ItemGroup>
 

@@ -8,89 +8,703 @@ namespace GPhys.Types.Objects
 {
     public class BullSquid : GNPC
     {
-        public const string AnimIdle = "bullsquid_reference_skeleton_idle";
-        public const string AnimWalk = "bullsquid_reference_skeleton_walk";
-        public const string AnimRun = "bullsquid_reference_skeleton_run";
-        public const string AnimBite = "bullsquid_reference_skeleton_bite";
-        public const string AnimSpit = "bullsquid_reference_skeleton_a_flinch1";
-        public const string AnimIdleLook = "bullsquid_reference_skeleton_idle";
-        public const string AnimIdleGrowl = "bullsquid_reference_skeleton_idle";
-        public const string AnimIdleScratch = "bullsquid_reference_skeleton_idle";
+        private enum State
+        {
+            Idle,
+            Patrol,
+            Alert,
+            Hunt,
+            Chase,
+            MeleeAttack,
+            RangedAttack,
+            Eating,
+            Searching,
+            HurtHop,
+            SeeCrab,
+            Dead,
+        }
 
-        public float moveSpeed = 3f;
-        public float chaseSpeed = 5f;
-        public float turnSpeed = 8f;
-        public float detectionRange = 8f;
+        private State currentState = State.Patrol;
+        private State previousState;
 
-        public float meleeRange = 1.5f;
-        public float spitRange = 6f;
-        public float meleeDamage = 25f;
-        public float spitDamage = 15f;
-        public float meleeCooldown = 1.2f;
-        public float spitCooldown = 2f;
-        public GameObject acidSpitPrefab;
-        public Transform spitOrigin;
+        public float walkSpeed = 3f;
+        public float runSpeed = 6f;
+        public float sprintSpeed = 8f;
+        public float turnSpeed = 90f;
+        public float detectionRange = 15f;
+        public float loseTargetRange = 25f;
 
-        public float patrolWaitTime = 2f;
+        public float meleeRange = 2.5f;
+        public float spitRange = 20f;
+        public float tailWhipRange = 3f;
+        public float meleeDamage = 35f;
+        public float tailWhipDamage = 50f;
+        public float spitDamage = 25f;
+        public float meleeCooldown = 1.5f;
+        public float spitCooldown = 3f;
+        public float sprintDistance = 8f;
+
         public float aggressionChance = 0.7f;
-        public float idleAnimationInterval = 5f;
+        public float headcrabForgetTime = 20f;
+        public float headcrabAvoidTime = 5f;
+        public float idleAnimationInterval = 8f;
+        public float patrolChangeInterval = 6f;
 
-        public AudioClip[] growlSounds;
+        public AudioClip[] idleSounds;
         public AudioClip[] movementSounds;
-        public AudioClip[] roarSounds;
+        public AudioClip[] alertSounds;
+        public AudioClip[] attackSounds;
+        public AudioClip[] painSounds;
+        public AudioClip[] deathSounds;
         public AudioClip spitSound;
         public AudioClip biteSound;
 
-        private float lastHurtTime = -100f;
-        private float nextSpitTime = 0f;
-
-        private enum AIState { Idle, Patrol, Chase, MeleeAttack, RangedAttack, Searching }
-        private AIState currentState = AIState.Patrol;
-
-        public Transform currentTarget;
+        public Animator animator;
+        public AudioSource audioSource;
         public Rigidbody rb;
-        private Animator animator;
-        private AudioSource audioSource;
+        public Collider bodyCollider;
+        public ParticleSystem spitParticle;
+        public GameObject spitProjectilePrefab;
+        public Transform spitOrigin;
 
-        private int currentPatrolIndex = 0;
-        private float lastMeleeTime;
-        private float lastSpitTime;
-        private float lastIdleAnimation;
+        private Transform currentTarget;
+        private Vector3 lastKnownTargetPosition;
+        private Vector3 patrolTarget;
+        private Vector3 lastEatenPosition;
+
+        private float lastMeleeTime = -100f;
+        private float lastSpitTime = -100f;
+        private float lastHurtTime = -100f;
+        private float lastSoundTime = -100f;
+        private float lastStateChangeTime = 0f;
+        private float lastPatrolChangeTime = 0f;
+        private float nextSpitTime = 0f;
+        private float searchTimer = 0f;
+        private float eatTimer = 0f;
+
         private bool isAttacking = false;
         private bool isAggressive = true;
-        private float searchTimer = 0f;
-        private Vector3 lastKnownTargetPosition;
-        private float yVelocity = 0f;
-        private Vector3 _randomPatrolTarget = Vector3.zero;
-        private float _lastScentCheckTime = -10f;
-        private ScentManager.Scent _lastCheckedScent = null;
+        private bool canThreatDisplay = true;
+        private bool isSprinting = false;
+        private bool isEating = false;
+        private bool hasEatenRecently = false;
+
+        private const string ANIM_IDLE = "bullsquid_reference_skeleton_idle";
+        private const string ANIM_WALK = "bullsquid_reference_skeleton_walk";
+        private const string ANIM_RUN = "bullsquid_reference_skeleton_run";
+        private const string ANIM_BITE = "bullsquid_reference_skeleton_bite";
+        private const string ANIM_SPIT = "bullsquid_reference_skeleton_range";
+        private const string ANIM_TAILWHIP = "bullsquid_reference_skeleton_spin_whip";
+        private const string ANIM_EAT = "bullsquid_reference_skeleton_eat";
+        private const string ANIM_EXCITED = "bullsquid_reference_skeleton_idle_combat";
+        private const string ANIM_HOP = "bullsquid_reference_skeleton_idle_combat";
+        private const string ANIM_DEATH = "bullsquid_reference_skeleton_ragdoll";
+
+        private float detectRangeSqr;
+        private float loseTargetRangeSqr;
+        private float meleeRangeSqr;
+        private float spitRangeSqr;
+        private float tailWhipRangeSqr;
+        private float sprintDistanceSqr;
+
+        private static readonly List<Transform> sharedPotentialTargets = new List<Transform>(32);
+        private static float lastGlobalTargetScanTime = -100f;
+        private static readonly float globalTargetScanInterval = 1.5f;
+        private static readonly List<GNPC> cachedNPCs = new List<GNPC>(64);
+        private static float lastNPCCacheTime = -100f;
+        private static readonly float npcCacheInterval = 5.0f;
+        private float individualTargetCheckTime;
+        private readonly float individualTargetCheckInterval = 0.3f;
 
         protected override void Start()
         {
+            maxHealth = 120f;
+            base.Start();
+
+            detectRangeSqr = detectionRange * detectionRange;
+            loseTargetRangeSqr = loseTargetRange * loseTargetRange;
+            meleeRangeSqr = meleeRange * meleeRange;
+            spitRangeSqr = spitRange * spitRange;
+            tailWhipRangeSqr = tailWhipRange * tailWhipRange;
+            sprintDistanceSqr = sprintDistance * sprintDistance;
+
             rb = GetComponent<Rigidbody>();
             if (rb == null)
                 rb = gameObject.AddComponent<Rigidbody>();
 
-            animator = transform.GetChild(0).GetComponent<Animator>();
             audioSource = GetComponent<AudioSource>();
-
             if (audioSource == null)
                 audioSource = gameObject.AddComponent<AudioSource>();
 
-            base.Start();
+            animator = GetComponentInChildren<Animator>();
+            bodyCollider = GetComponent<Collider>();
 
-            StartNamedCoroutine("IdleAnimationRoutine", IdleAnimationRoutine());
+            if (spitOrigin == null)
+                spitOrigin = FindBoneTransform("Spit1") ?? transform;
+
+            SetRandomPatrolTarget();
+            lastStateChangeTime = Time.time;
+            individualTargetCheckTime =
+                Time.time + UnityEngine.Random.Range(0f, individualTargetCheckInterval);
+
+            if (rb != null)
+            {
+                rb.mass = 150f;
+                rb.drag = 2f;
+                rb.angularDrag = 5f;
+            }
+
+            StartNamedCoroutine("IdleAnimations", IdleAnimationRoutine());
+            StartNamedCoroutine("BlinkRoutine", BlinkRoutine());
         }
 
-        private bool IgnoreScent()
+        protected override void Think()
         {
-            if (Time.time - lastHurtTime <= 20f)
-                return true;
+            if (isDead)
+                return;
 
-            if (currentTarget != null && currentTarget.TryGetComponent<HeadcrabAI>(out _))
+            UpdateGlobalTargetCache();
+            UpdateTargetDetection();
+            UpdateScentDetection();
+            UpdateState();
+            HandleCurrentState();
+            UpdateSprinting();
+            PlayRandomSounds();
+        }
+
+        private static void UpdateGlobalTargetCache()
+        {
+            if (Time.time - lastGlobalTargetScanTime < globalTargetScanInterval)
+                return;
+
+            sharedPotentialTargets.Clear();
+
+            if (GTPlayer.Instance != null && GTPlayer.Instance.transform != null)
+            {
+                sharedPotentialTargets.Add(GTPlayer.Instance.transform);
+            }
+
+            if (Time.time - lastNPCCacheTime > npcCacheInterval)
+            {
+                cachedNPCs.Clear();
+                var npcs = GameObject.FindObjectsOfType<GNPC>();
+                cachedNPCs.AddRange(npcs);
+                lastNPCCacheTime = Time.time;
+            }
+
+            for (int i = 0; i < cachedNPCs.Count; i++)
+            {
+                var npc = cachedNPCs[i];
+                if (npc == null || npc.IsDead)
+                    continue;
+
+                if (npc is HeadcrabAI || npc is Scientist || npc is BarneyCalhoun)
+                {
+                    sharedPotentialTargets.Add(npc.transform);
+                }
+            }
+
+            lastGlobalTargetScanTime = Time.time;
+        }
+
+        private void UpdateTargetDetection()
+        {
+            if (Time.time < individualTargetCheckTime)
+                return;
+            individualTargetCheckTime = Time.time + individualTargetCheckInterval;
+
+            Transform bestTarget = null;
+            float closestDistance = float.MaxValue;
+            int bestScore = int.MinValue;
+
+            for (int i = 0; i < sharedPotentialTargets.Count; i++)
+            {
+                var target = sharedPotentialTargets[i];
+                if (target == null)
+                    continue;
+
+                float distSqr = (transform.position - target.position).sqrMagnitude;
+                if (distSqr > detectRangeSqr)
+                    continue;
+
+                int score = GetTargetScore(target);
+
+                if (target.GetComponent<HeadcrabAI>() != null)
+                {
+                    if (Time.time - lastHurtTime < headcrabAvoidTime)
+                        score = 0;
+                    else if (!isAggressive && UnityEngine.Random.value > aggressionChance)
+                        score = 0;
+                }
+
+                if (score > bestScore || (score == bestScore && distSqr < closestDistance))
+                {
+                    bestScore = score;
+                    closestDistance = distSqr;
+                    bestTarget = target;
+                }
+            }
+
+            if (bestTarget != null)
+            {
+                if (currentTarget != bestTarget)
+                {
+                    currentTarget = bestTarget;
+                    lastKnownTargetPosition = bestTarget.position;
+
+                    if (bestTarget.GetComponent<HeadcrabAI>() != null && canThreatDisplay)
+                    {
+                        canThreatDisplay = false;
+                        ChangeState(State.SeeCrab);
+                        return;
+                    }
+
+                    if (currentState == State.Idle || currentState == State.Patrol)
+                    {
+                        ChangeState(State.Alert);
+                        PlaySound(alertSounds);
+                    }
+                }
+            }
+            else if (currentTarget != null)
+            {
+                float distSqr = (transform.position - currentTarget.position).sqrMagnitude;
+                if (distSqr > loseTargetRangeSqr)
+                {
+                    currentTarget = null;
+                    if (currentState == State.Chase || currentState == State.Hunt)
+                    {
+                        ChangeState(State.Searching);
+                        searchTimer = 5f;
+                    }
+                }
+            }
+        }
+
+        private int GetTargetScore(Transform target)
+        {
+            if (target.root == GorillaTagger.Instance.transform.root)
+                return 1000;
+
+            var headcrab = target.GetComponent<HeadcrabAI>();
+            if (headcrab != null)
+                return 800;
+
+            var scientist = target.GetComponent<Scientist>();
+            if (scientist != null)
+                return 600;
+
+            var barney = target.GetComponent<BarneyCalhoun>();
+            if (barney != null)
+                return 600;
+
+            return 0;
+        }
+
+        private void UpdateScentDetection()
+        {
+            if (currentTarget != null || Time.time - lastHurtTime < headcrabForgetTime)
+                return;
+
+            if (ScentManager.cachedScents == null)
+                return;
+
+            ScentManager.Scent bestScent = null;
+            float bestScore = 0f;
+
+            foreach (var scent in ScentManager.cachedScents)
+            {
+                if (scent == null)
+                    continue;
+
+                float distance = Vector3.Distance(transform.position, scent.transform.position);
+                if (distance > detectionRange)
+                    continue;
+
+                float score = GetScentScore(scent) * scent.Strength;
+                if (score > bestScore)
+                {
+                    bestScore = score;
+                    bestScent = scent;
+                }
+            }
+
+            if (bestScent != null && bestScore > 50f)
+            {
+                lastKnownTargetPosition = bestScent.transform.position;
+                if (currentState == State.Idle || currentState == State.Patrol)
+                {
+                    ChangeState(State.Searching);
+                    searchTimer = 8f;
+                }
+            }
+        }
+
+        private float GetScentScore(ScentManager.Scent scent)
+        {
+            switch (scent.ScentKind)
+            {
+                case ScentManager.Scents.Meat:
+                    return 900f;
+                case ScentManager.Scents.DeadBody:
+                    return 700f;
+                case ScentManager.Scents.Gib:
+                    return 800f;
+                case ScentManager.Scents.Headcrab:
+                    return 600f;
+                case ScentManager.Scents.BloodHuman:
+                    return 400f;
+                case ScentManager.Scents.BloodAlien:
+                    return 500f;
+                case ScentManager.Scents.Garbage:
+                    return 200f;
+                case ScentManager.Scents.SmellFood:
+                    return 300f;
+                default:
+                    return 0f;
+            }
+        }
+
+        private void UpdateState()
+        {
+            if (isDead)
+                return;
+
+            State newState = currentState;
+            float timeSinceStateChange = Time.time - lastStateChangeTime;
+
+            switch (currentState)
+            {
+                case State.Idle:
+                    if (currentTarget != null)
+                        newState = State.Alert;
+                    else if (
+                        timeSinceStateChange > patrolChangeInterval
+                        && UnityEngine.Random.value < 0.4f
+                    )
+                        newState = State.Patrol;
+                    break;
+
+                case State.Patrol:
+                    if (currentTarget != null)
+                        newState = State.Alert;
+                    else if (
+                        timeSinceStateChange > patrolChangeInterval
+                        && UnityEngine.Random.value < 0.3f
+                    )
+                        newState = State.Idle;
+                    break;
+
+                case State.Alert:
+                    if (currentTarget == null)
+                        newState = State.Idle;
+                    else if (timeSinceStateChange > 1f)
+                        newState = State.Hunt;
+                    break;
+
+                case State.Hunt:
+                case State.Chase:
+                    if (currentTarget == null)
+                        newState = State.Searching;
+                    else
+                    {
+                        float distSqr = (transform.position - currentTarget.position).sqrMagnitude;
+
+                        if (distSqr <= meleeRangeSqr && Time.time - lastMeleeTime >= meleeCooldown)
+                        {
+                            if (distSqr <= tailWhipRangeSqr && UnityEngine.Random.value < 0.6f)
+                                newState = State.MeleeAttack;
+                            else
+                                newState = State.MeleeAttack;
+                        }
+                        else if (
+                            distSqr > meleeRangeSqr
+                            && distSqr <= spitRangeSqr
+                            && Time.time >= nextSpitTime
+                            && CanSpit()
+                        )
+                        {
+                            newState = State.RangedAttack;
+                        }
+                    }
+                    break;
+
+                case State.MeleeAttack:
+                case State.RangedAttack:
+                    if (!isAttacking)
+                        newState = currentTarget != null ? State.Chase : State.Searching;
+                    break;
+
+                case State.Eating:
+                    if (eatTimer <= 0f || currentTarget != null)
+                        newState = currentTarget != null ? State.Alert : State.Patrol;
+                    break;
+
+                case State.Searching:
+                    if (currentTarget != null)
+                        newState = State.Alert;
+                    else if (searchTimer <= 0f)
+                        newState = State.Patrol;
+                    break;
+
+                case State.HurtHop:
+                    if (timeSinceStateChange > 2f)
+                        newState = currentTarget != null ? State.Hunt : State.Patrol;
+                    break;
+
+                case State.SeeCrab:
+                    if (timeSinceStateChange > 3f)
+                        newState = currentTarget != null ? State.Hunt : State.Patrol;
+                    break;
+            }
+
+            if (newState != currentState)
+                ChangeState(newState);
+        }
+
+        private bool CanSpit()
+        {
+            if (currentTarget == null)
                 return false;
 
-            return false;
+            bool isMovingFast = rb != null && rb.velocity.magnitude > runSpeed * 0.8f;
+            float distance = Vector3.Distance(transform.position, currentTarget.position);
+
+            if (isMovingFast && distance >= 15f)
+                return false;
+
+            float heightDiff = Mathf.Abs(transform.position.y - currentTarget.position.y);
+            if (heightDiff > 8f)
+                return false;
+
+            return true;
+        }
+
+        private void ChangeState(State newState)
+        {
+            if (currentState == newState)
+                return;
+
+            StopNamedCoroutine("MeleeAttack");
+            StopNamedCoroutine("RangedAttack");
+            StopNamedCoroutine("EatingSequence");
+
+            previousState = currentState;
+            currentState = newState;
+            lastStateChangeTime = Time.time;
+
+            HandleStateChange();
+        }
+
+        protected override void HandleStateChange()
+        {
+            switch (currentState)
+            {
+                case State.MeleeAttack:
+                    StartNamedCoroutine("MeleeAttack", PerformMeleeAttack());
+                    break;
+
+                case State.RangedAttack:
+                    StartNamedCoroutine("RangedAttack", PerformSpitAttack());
+                    break;
+
+                case State.Eating:
+                    StartNamedCoroutine("EatingSequence", EatingSequence());
+                    break;
+
+                case State.HurtHop:
+                    StartNamedCoroutine("HurtHop", HurtHopSequence());
+                    break;
+
+                case State.SeeCrab:
+                    StartNamedCoroutine("SeeCrab", SeeCrabSequence());
+                    break;
+
+                case State.Patrol:
+                    SetRandomPatrolTarget();
+                    break;
+            }
+        }
+
+        private void HandleCurrentState()
+        {
+            switch (currentState)
+            {
+                case State.Idle:
+                    HandleIdle();
+                    break;
+                case State.Patrol:
+                    HandlePatrol();
+                    break;
+                case State.Alert:
+                    HandleAlert();
+                    break;
+                case State.Hunt:
+                case State.Chase:
+                    HandleChase();
+                    break;
+                case State.Searching:
+                    HandleSearching();
+                    break;
+                case State.Eating:
+                    HandleEating();
+                    break;
+            }
+        }
+
+        private void HandleIdle()
+        {
+            if (rb != null)
+                rb.velocity = new Vector3(0, rb.velocity.y, 0);
+            PlayAnim(ANIM_IDLE);
+        }
+
+        private void HandlePatrol()
+        {
+            if (
+                Vector3.Distance(transform.position, patrolTarget) < 2f
+                || Time.time - lastPatrolChangeTime > patrolChangeInterval
+            )
+            {
+                SetRandomPatrolTarget();
+                lastPatrolChangeTime = Time.time;
+            }
+
+            MoveTowards(patrolTarget, walkSpeed);
+            LookAt(patrolTarget, turnSpeed);
+            PlayAnim(ANIM_WALK);
+            PlayMovementSounds();
+        }
+
+        private void HandleAlert()
+        {
+            if (currentTarget != null)
+            {
+                LookAt(currentTarget.position, turnSpeed);
+                PlayAnim(ANIM_IDLE);
+            }
+        }
+
+        private void HandleChase()
+        {
+            if (currentTarget == null)
+                return;
+
+            Vector3 targetPos = currentTarget.position;
+            float distance = Vector3.Distance(transform.position, targetPos);
+
+            lastKnownTargetPosition = targetPos;
+
+            float moveSpeed = isSprinting ? sprintSpeed : runSpeed;
+
+            MoveTowards(targetPos, moveSpeed);
+            LookAt(targetPos, turnSpeed);
+            PlayAnim(isSprinting ? ANIM_RUN : ANIM_RUN);
+            PlayMovementSounds();
+        }
+
+        private void HandleSearching()
+        {
+            searchTimer -= Time.deltaTime;
+
+            if (Vector3.Distance(transform.position, lastKnownTargetPosition) > 1f)
+            {
+                MoveTowards(lastKnownTargetPosition, walkSpeed);
+                LookAt(lastKnownTargetPosition, turnSpeed);
+                PlayAnim(ANIM_WALK);
+            }
+            else
+            {
+                if (UnityEngine.Random.value < 0.02f)
+                {
+                    Vector3 randomDir = UnityEngine.Random.insideUnitSphere;
+                    randomDir.y = 0;
+                    LookAt(transform.position + randomDir, turnSpeed);
+                }
+                PlayAnim(ANIM_IDLE);
+            }
+        }
+
+        private void HandleEating()
+        {
+            eatTimer -= Time.deltaTime;
+
+            if (rb != null)
+                rb.velocity = new Vector3(0, rb.velocity.y, 0);
+        }
+
+        private void UpdateSprinting()
+        {
+            if (currentTarget == null)
+            {
+                isSprinting = false;
+                return;
+            }
+
+            float distSqr = (transform.position - currentTarget.position).sqrMagnitude;
+            isSprinting = distSqr <= sprintDistanceSqr && currentState == State.Chase;
+
+            if (animator != null && currentState == State.Chase)
+            {
+                animator.speed = isSprinting ? 1.25f : 1f;
+            }
+        }
+
+        private void MoveTowards(Vector3 targetPosition, float speed)
+        {
+            Vector3 direction = (targetPosition - transform.position).normalized;
+            direction.y = 0;
+
+            if (rb != null)
+            {
+                Vector3 targetVelocity = direction * speed;
+                targetVelocity.y = rb.velocity.y;
+                rb.velocity = targetVelocity;
+            }
+        }
+
+        private void SetRandomPatrolTarget()
+        {
+            Vector2 randomOffset = UnityEngine.Random.insideUnitCircle * 10f;
+            patrolTarget = transform.position + new Vector3(randomOffset.x, 0, randomOffset.y);
+        }
+
+        private IEnumerator PerformMeleeAttack()
+        {
+            isAttacking = true;
+            lastMeleeTime = Time.time;
+
+            if (rb != null)
+                rb.velocity = new Vector3(0, rb.velocity.y, 0);
+
+            bool useTailWhip =
+                currentTarget != null
+                && Vector3.Distance(transform.position, currentTarget.position) <= tailWhipRange
+                && UnityEngine.Random.value < 0.4f;
+
+            string attackAnim = useTailWhip ? ANIM_TAILWHIP : ANIM_BITE;
+            float damage = useTailWhip ? tailWhipDamage : meleeDamage;
+
+            PlayAnim(attackAnim);
+            PlaySound(attackSounds);
+
+            if (currentTarget != null)
+                LookAt(currentTarget.position, turnSpeed * 2f);
+
+            yield return new WaitForSeconds(0.4f);
+
+            if (currentTarget != null)
+            {
+                float attackRange = useTailWhip ? tailWhipRange : meleeRange;
+                if (Vector3.Distance(transform.position, currentTarget.position) <= attackRange)
+                {
+                    DealDamageToTarget(damage, useTailWhip);
+                }
+            }
+
+            yield return new WaitForSeconds(0.8f);
+
+            isAttacking = false;
         }
 
         Transform findBone(string name)
@@ -112,46 +726,265 @@ namespace GPhys.Types.Objects
             return null;
         }
 
-        protected override void Think()
+        private IEnumerator PerformSpitAttack()
         {
-            if (isDead) return;
+            isAttacking = true;
+            lastSpitTime = Time.time;
 
-            UpdateTargetDetection();
+            if (rb != null)
+                rb.velocity = new Vector3(0, rb.velocity.y, 0);
 
-            switch (currentState)
+            PlayAnim(ANIM_SPIT);
+
+            if (currentTarget != null)
+                LookAt(currentTarget.position, turnSpeed * 2f);
+
+            yield return new WaitForSeconds(0.3f);
+            var spitParticle = findBone("Spit1").GetComponent<ParticleSystem>();
+            if (spitParticle != null)
             {
-                case AIState.Idle:
-                    HandleIdle();
-                    break;
-                case AIState.Patrol:
-                    HandlePatrol();
-                    break;
-                case AIState.Chase:
-                    HandleChase();
-                    break;
-                case AIState.MeleeAttack:
-                    HandleMeleeAttack();
-                    break;
-                case AIState.RangedAttack:
-                    HandleRangedAttack();
-                    break;
-                case AIState.Searching:
-                    HandleSearching();
-                    break;
+                spitParticle.transform.LookAt(currentTarget);
+                var mainModule = spitParticle.main;
+                mainModule.gravityModifier =
+                    Vector3.Distance(transform.position, currentTarget.position) / 50f;
+                spitParticle.Play();
+                PlaySound(new AudioClip[] { spitSound });
+
+                Bounds spitBounds = spitParticle.shape.enabled
+                    ? new Bounds(spitOrigin.position, Vector3.one * spitRange)
+                    : spitParticle.GetComponent<Renderer>()?.bounds
+                        ?? new Bounds(spitOrigin.position, Vector3.one * spitRange);
+
+                Vector3 toTarget = (currentTarget.position - spitOrigin.position);
+                float distance = toTarget.magnitude;
+
+                if (distance <= spitRange && spitBounds.Contains(currentTarget.position))
+                {
+                    if (currentTarget.TryGetComponent(out GNPC headcrab))
+                    {
+                        headcrab.TakeDamage(spitDamage);
+                    }
+                    else if (currentTarget.root == GorillaTagger.Instance.transform.root)
+                    {
+                        GTHealth.Instance.Damage(spitDamage);
+                    }
+                }
+            }
+
+            bool isMoving = rb != null && rb.velocity.magnitude > 1f;
+            nextSpitTime = Time.time + (isMoving ? spitCooldown * 2f : spitCooldown * 0.5f);
+
+            yield return new WaitForSeconds(1f);
+
+            isAttacking = false;
+        }
+
+        private void FireSpitProjectile()
+        {
+            if (spitProjectilePrefab == null || currentTarget == null)
+                return;
+
+            Vector3 spitStart = spitOrigin.position;
+            Vector3 targetPos = currentTarget.position + Vector3.up * 1f;
+            Vector3 spitDirection = (targetPos - spitStart).normalized;
+
+            spitDirection.x += UnityEngine.Random.Range(-0.05f, 0.05f);
+            spitDirection.y += UnityEngine.Random.Range(-0.05f, 0.05f);
+            spitDirection.z += UnityEngine.Random.Range(-0.05f, 0.05f);
+            spitDirection.Normalize();
+
+            GameObject spit = Instantiate(
+                spitProjectilePrefab,
+                spitStart,
+                Quaternion.LookRotation(spitDirection)
+            );
+
+            var spitRb = spit.GetComponent<Rigidbody>();
+            if (spitRb != null)
+            {
+                spitRb.velocity = spitDirection * 25f;
+            }
+
+            if (spitParticle != null)
+            {
+                spitParticle.Play();
+            }
+
+            Destroy(spit, 5f);
+        }
+
+        private IEnumerator EatingSequence()
+        {
+            isEating = true;
+            eatTimer = 10f;
+
+            PlayAnim(ANIM_EAT);
+            PlaySound(attackSounds);
+
+            while (eatTimer > 0f && currentTarget == null && currentState == State.Eating)
+            {
+                yield return new WaitForSeconds(0.5f);
+            }
+
+            hasEatenRecently = true;
+            lastEatenPosition = transform.position;
+
+            Heal(10f);
+
+            isEating = false;
+        }
+
+        private IEnumerator HurtHopSequence()
+        {
+            PlayAnim(ANIM_HOP);
+            PlaySound(painSounds);
+
+            if (rb != null && isGrounded)
+            {
+                rb.velocity = new Vector3(rb.velocity.x, 8f, rb.velocity.z);
+            }
+
+            yield return new WaitForSeconds(1f);
+
+            if (currentTarget != null)
+            {
+                LookAt(currentTarget.position, turnSpeed * 2f);
+            }
+
+            yield return new WaitForSeconds(1f);
+        }
+
+        private IEnumerator SeeCrabSequence()
+        {
+            PlayAnim(ANIM_EXCITED);
+            PlaySound(alertSounds);
+
+            yield return new WaitForSeconds(2f);
+
+            if (currentTarget != null)
+            {
+                LookAt(currentTarget.position, turnSpeed);
+            }
+
+            yield return new WaitForSeconds(1f);
+        }
+
+        private void DealDamageToTarget(float damage, bool isTailWhip)
+        {
+            if (currentTarget == null)
+                return;
+
+            if (currentTarget.root == GorillaTagger.Instance.transform.root)
+            {
+                GTHealth.Instance.Damage(damage);
+
+                Vector3 knockback = (currentTarget.position - transform.position).normalized;
+                if (isTailWhip)
+                {
+                    knockback += transform.right * 2f;
+                    knockback.y = 1f;
+                    GTPlayer.Instance.DoLaunch(knockback * 15f);
+                }
+                else
+                {
+                    knockback.y = 0.5f;
+                    GTPlayer.Instance.DoLaunch(knockback * 10f);
+                }
+            }
+            else if (currentTarget.GetComponent<GNPC>() != null)
+            {
+                var npc = currentTarget.GetComponent<GNPC>();
+                npc.TakeDamage(damage);
             }
         }
 
-        protected override void OnDie()
+        private IEnumerator IdleAnimationRoutine()
         {
-            currentState = AIState.Idle;
-            StopNamedCoroutine("IdleAnimationRoutine");
+            while (!isDead)
+            {
+                yield return new WaitForSeconds(
+                    idleAnimationInterval + UnityEngine.Random.Range(-2f, 3f)
+                );
 
-            if (rb != null)
-                rb.velocity = Vector3.zero;
+                if (currentState == State.Idle && !isAttacking)
+                {
+                    if (UnityEngine.Random.value < 0.3f)
+                    {
+                        PlaySound(idleSounds);
+                    }
+                }
+            }
         }
 
-        protected override void HandleStateChange()
+        private IEnumerator BlinkRoutine()
         {
+            while (!isDead)
+            {
+                yield return new WaitForSeconds(UnityEngine.Random.Range(3f, 8f));
+
+                if (animator != null)
+                {
+                    animator.SetTrigger("Blink");
+                }
+            }
+        }
+
+        private void PlayAnim(string animName)
+        {
+            if (animator != null && !string.IsNullOrEmpty(animName))
+            {
+                animator.CrossFade(animName, 0.2f);
+            }
+        }
+
+        private void PlaySound(AudioClip[] clips)
+        {
+            if (clips == null || clips.Length == 0 || audioSource == null)
+                return;
+
+            AudioClip clip = clips[UnityEngine.Random.Range(0, clips.Length)];
+            if (clip != null)
+                audioSource.PlayOneShot(clip);
+        }
+
+        private void PlayMovementSounds()
+        {
+            if (Time.time - lastSoundTime > 0.8f && rb != null && rb.velocity.magnitude > 1f)
+            {
+                if (UnityEngine.Random.value < 0.3f)
+                {
+                    PlaySound(movementSounds);
+                    lastSoundTime = Time.time;
+                }
+            }
+        }
+
+        private void PlayRandomSounds()
+        {
+            if (Time.time - lastSoundTime > 6f && UnityEngine.Random.value < 0.1f)
+            {
+                PlaySound(idleSounds);
+                lastSoundTime = Time.time;
+            }
+        }
+
+        private Transform FindBoneTransform(string boneName)
+        {
+            var stack = new Stack<Transform>();
+            stack.Push(transform);
+
+            while (stack.Count > 0)
+            {
+                var current = stack.Pop();
+                if (current.name.ToLower().Contains(boneName.ToLower()))
+                    return current;
+
+                for (int i = 0; i < current.childCount; i++)
+                {
+                    stack.Push(current.GetChild(i));
+                }
+            }
+            return null;
         }
 
         public override string GetCurrentState()
@@ -161,454 +994,47 @@ namespace GPhys.Types.Objects
 
         public override void TakeDamage(float damage)
         {
+            lastHurtTime = Time.time;
             isAggressive = true;
-            PlaySound(roarSounds);
 
-            if (currentTarget == null || !currentTarget.TryGetComponent<HeadcrabAI>(out _))
+            PlaySound(painSounds);
+
+            if (currentState != State.HurtHop && UnityEngine.Random.value < 0.3f)
             {
-                lastHurtTime = Time.time;
+                ChangeState(State.HurtHop);
+            }
+
+            if (currentTarget != null && !currentTarget.GetComponent<HeadcrabAI>())
+            {
+                if (currentTarget.GetComponent<HeadcrabAI>() != null)
+                {
+                    currentTarget = null;
+                }
             }
 
             base.TakeDamage(damage);
         }
 
-        void UpdateTargetDetection()
+        protected override void OnTakeDamage(float damage) { }
+
+        protected override void OnDie()
         {
-            Transform bestTarget = null;
-            float closestDistance = float.MaxValue;
-            Collider[] targets = Physics.OverlapSphere(transform.position, detectionRange);
+            currentState = State.Dead;
+            PlayAnim(ANIM_DEATH);
+            PlaySound(deathSounds);
 
-            int bestScore = int.MinValue;
-            bool foundNonZeroScore = false;
-            foreach (Collider target in targets)
+            if (bodyCollider != null)
+                bodyCollider.enabled = false;
+            if (rb != null)
             {
-                if (target.transform == transform) continue;
-                int score = getTargetScore(target);
-                float distance = Vector3.Distance(transform.position, target.transform.position);
-
-                if (score > 0 && (score > bestScore || score == bestScore && distance < closestDistance))
-                {
-                    if (score == 500 && !isAggressive && UnityEngine.Random.value > aggressionChance)
-                        continue;
-
-                    bestScore = score;
-                    closestDistance = distance;
-                    bestTarget = target.transform;
-                    foundNonZeroScore = true;
-                }
+                rb.isKinematic = true;
+                rb.velocity = Vector3.zero;
             }
 
-            if (!foundNonZeroScore && (bestTarget == null || bestScore <= 0))
-            {
-                ScentManager.Scent strongestScent = null;
-                float maxScentScore = float.MinValue;
-                foreach (var scent in ScentManager.cachedScents)
-                {
-                    if (scent == null) continue;
-                    float scentScore = GetScentScore(scent);
-                    if (scentScore > maxScentScore)
-                    {
-                        maxScentScore = scentScore;
-                        strongestScent = scent;
-                    }
-                }
-                if (strongestScent != null && maxScentScore > 0)
-                {
-                    lastKnownTargetPosition = strongestScent.transform.position;
-                    if (currentState != AIState.Chase && currentState != AIState.RangedAttack && currentState != AIState.MeleeAttack)
-                    {
-                        currentState = AIState.Searching;
-                        searchTimer = 5f;
-                    }
-                }
-            }
+            StopNamedCoroutine("IdleAnimations");
+            StopNamedCoroutine("BlinkRoutine");
 
-            if (bestTarget != null)
-            {
-                currentTarget = bestTarget;
-                lastKnownTargetPosition = bestTarget.position;
-
-                if (currentState == AIState.Patrol || currentState == AIState.Idle || currentState == AIState.Searching)
-                {
-                    currentState = AIState.Chase;
-                    PlaySound(roarSounds);
-                }
-            }
-            else if (currentTarget != null)
-            {
-                currentTarget = null;
-                if (currentState == AIState.Chase)
-                {
-                    currentState = AIState.Searching;
-                    searchTimer = 5f;
-                }
-            }
-        }
-
-        void HandleIdle()
-        {
-            rb.velocity = new Vector3(0, rb.velocity.y, 0);
-            animator?.Play(AnimIdle);
-        }
-
-        int getTargetScore(Collider target)
-        {
-            switch (target)
-            {
-                case Collider c when c == GorillaTagger.Instance.headCollider || c == GorillaTagger.Instance.bodyCollider:
-                    return 500;
-                case Collider c when c.gameObject.TryGetComponent<HeadcrabAI>(out _):
-                    return 100;
-                case Collider c when c.gameObject.TryGetComponent<Houndeye>(out _):
-                    return 250;
-                case Collider c when c.gameObject.TryGetComponent<BullSquid>(out _):
-                    return 450;
-                default:
-                    return target != null ? getPositionScore(target.transform.position) : 0;
-            }
-        }
-
-        int getPositionScore(Vector3 position)
-        {
-            if (IgnoreScent()) return 0;
-            if (_lastCheckedScent != null && (Time.time - _lastScentCheckTime < 0.1f))
-            {
-                return GetScentScore(_lastCheckedScent);
-            }
-            ScentManager.Scent scent = null;
-            ScentManager.GetScentFromPosition(position, 10f, out scent);
-            if (scent == null)
-            {
-                if (Time.frameCount % 60 == 0)
-                    Debug.LogWarning("BullSquid: Scent is null.");
-                return 0;
-            }
-            _lastScentCheckTime = Time.time;
-            _lastCheckedScent = scent;
-            return GetScentScore(scent);
-        }
-
-        private int GetScentScore(ScentManager.Scent scent)
-        {
-            float strength = scent.Strength;
-            ScentManager.Scents scentType = scent.ScentKind;
-            switch (scentType)
-            {
-                case ScentManager.Scents.Meat: return (int)(900 * strength);
-                case ScentManager.Scents.Garbage: return (int)(50 * strength);
-                case ScentManager.Scents.HumanBlood: return (int)(200 * strength);
-                case ScentManager.Scents.AlienBlood: return (int)(300 * strength);
-                case ScentManager.Scents.Sweat: return (int)(150 * strength);
-                case ScentManager.Scents.DeadBody: return (int)(400 * strength);
-                case ScentManager.Scents.Fear: return (int)(350 * strength);
-                case ScentManager.Scents.SmellFood: return (int)(80 * strength);
-                case ScentManager.Scents.SmellCover: return (int)(60 * strength);
-                case ScentManager.Scents.SmellEnemy: return (int)(500 * strength);
-                case ScentManager.Scents.SmellDanger: return (int)(450 * strength);
-                case ScentManager.Scents.SmellSnark: return (int)(300 * strength);
-                case ScentManager.Scents.SmellCombine: return (int)(400 * strength);
-                case ScentManager.Scents.Baby: return (int)(200 * strength);
-                case ScentManager.Scents.Toxic: return (int)(20 * strength);
-                case ScentManager.Scents.Acid: return (int)(30 * strength);
-                case ScentManager.Scents.BloodHuman: return (int)(250 * strength);
-                case ScentManager.Scents.BloodAlien: return (int)(350 * strength);
-                case ScentManager.Scents.Thumper: return (int)(100 * strength);
-                case ScentManager.Scents.DogPheromone: return (int)(150 * strength);
-                case ScentManager.Scents.Rollermine: return (int)(80 * strength);
-                case ScentManager.Scents.Antlion: return (int)(90 * strength);
-                case ScentManager.Scents.Zombie: return (int)(400 * strength);
-                case ScentManager.Scents.Headcrab: return (int)(300 * strength);
-                case ScentManager.Scents.Barnacle: return (int)(200 * strength);
-                case ScentManager.Scents.Xen: return (int)(100 * strength);
-                case ScentManager.Scents.Gunfire: return (int)(150 * strength);
-                case ScentManager.Scents.Explosion: return (int)(120 * strength);
-                case ScentManager.Scents.Gib: return (int)(600 * strength);
-                default: return 0;
-            }
-        }
-
-        void HandlePatrol()
-        {
-            float distance = Vector3.Distance(transform.position, _randomPatrolTarget);
-
-            if (_randomPatrolTarget == Vector3.zero || distance < 1f)
-            {
-                if (UnityEngine.Random.value < 0.3f)
-                {
-                    currentState = AIState.Idle;
-                    ScheduleTask(() =>
-                    {
-                        if (currentTarget == null)
-                            currentState = AIState.Patrol;
-                    }, UnityEngine.Random.Range(2f, 5f));
-                    return;
-                }
-
-                float wanderRadius = 6f;
-                Vector3 forwardBias = transform.forward * UnityEngine.Random.Range(2f, 4f);
-                Vector2 randomOffset = UnityEngine.Random.insideUnitCircle * wanderRadius;
-                _randomPatrolTarget = transform.position + forwardBias + new Vector3(randomOffset.x, 0, randomOffset.y);
-            }
-
-            MoveTowards(_randomPatrolTarget, moveSpeed);
-            LookAt(_randomPatrolTarget);
-            animator?.Play(AnimWalk);
-
-            if (UnityEngine.Random.value < 0.03f)
-                PlaySound(movementSounds);
-        }
-
-        void HandleChase()
-        {
-            if (currentTarget == null)
-            {
-                currentState = AIState.Searching;
-                return;
-            }
-
-            float distanceToTarget = Vector3.Distance(transform.position, currentTarget.position);
-
-            if (distanceToTarget <= meleeRange && Time.time - lastMeleeTime >= meleeCooldown)
-            {
-                currentState = AIState.MeleeAttack;
-            }
-            else if (
-                distanceToTarget > meleeRange &&
-                distanceToTarget <= spitRange &&
-                Time.time >= nextSpitTime
-            )
-            {
-                currentState = AIState.RangedAttack;
-            }
-            else
-            {
-                MoveTowards(currentTarget.position, chaseSpeed);
-                LookAt(currentTarget.position);
-                animator?.Play(AnimRun);
-
-                if (UnityEngine.Random.value < 0.1f)
-                    PlaySound(growlSounds);
-
-                if (UnityEngine.Random.value < 0.07f)
-                    PlaySound(roarSounds);
-            }
-        }
-
-        void HandleMeleeAttack()
-        {
-            if (currentTarget == null)
-            {
-                currentState = AIState.Chase;
-                return;
-            }
-
-            LookAt(currentTarget.position);
-
-            if (!isAttacking)
-            {
-                StartNamedCoroutine("MeleeAttack", PerformMeleeAttack());
-            }
-
-            float distanceToTarget = Vector3.Distance(transform.position, currentTarget.position);
-            if (distanceToTarget > meleeRange)
-            {
-                currentState = AIState.Chase;
-            }
-        }
-
-        void HandleRangedAttack()
-        {
-            if (currentTarget == null)
-            {
-                currentState = AIState.Chase;
-                return;
-            }
-
-            LookAt(currentTarget.position);
-
-            if (!isAttacking)
-            {
-                StartNamedCoroutine("RangedAttack", PerformRangedAttack());
-            }
-
-            float distanceToTarget = Vector3.Distance(transform.position, currentTarget.position);
-            if (distanceToTarget <= meleeRange)
-            {
-                currentState = AIState.MeleeAttack;
-            }
-            else if (distanceToTarget > spitRange)
-            {
-                currentState = AIState.Chase;
-            }
-        }
-
-        void HandleSearching()
-        {
-            searchTimer -= Time.deltaTime;
-
-            if (searchTimer <= 0f)
-            {
-                currentState = AIState.Patrol;
-                isAggressive = UnityEngine.Random.value < 0.5f;
-                return;
-            }
-
-            MoveTowards(lastKnownTargetPosition, moveSpeed);
-            animator?.Play(AnimWalk);
-
-            if (Vector3.Distance(transform.position, lastKnownTargetPosition) < 2f)
-            {
-                Vector3 randomDirection = UnityEngine.Random.insideUnitSphere;
-                randomDirection.y = 0;
-                LookAt(transform.position + randomDirection);
-            }
-        }
-
-        void MoveTowards(Vector3 targetPosition, float speed)
-        {
-            Vector3 direction = (targetPosition - transform.position).normalized;
-            direction.y = 0;
-
-            rb.velocity = new Vector3(direction.x * speed, rb.velocity.y, direction.z * speed);
-
-            if (UnityEngine.Random.value < 0.05f)
-                PlaySound(movementSounds);
-        }
-
-        void LookAt(Vector3 targetPosition)
-        {
-            Vector3 direction = (targetPosition - transform.position).normalized;
-            direction.y = 0;
-
-            if (direction != Vector3.zero)
-            {
-                transform.rotation = Quaternion.LookRotation(direction);
-            }
-        }
-
-        IEnumerator PerformMeleeAttack()
-        {
-            isAttacking = true;
-            lastMeleeTime = Time.time;
-
-            animator?.Play(AnimBite);
-
-            yield return new WaitForSeconds(0.3f);
-
-            PlaySound(new AudioClip[] { biteSound });
-
-            if (currentTarget != null && Vector3.Distance(transform.position, currentTarget.position) <= meleeRange)
-            {
-                if (currentTarget.TryGetComponent(out HeadcrabAI headcrab))
-                {
-                    headcrab.TakeDamage(meleeDamage);
-                }
-                else if (currentTarget.TryGetComponent(out Houndeye houndeye))
-                {
-                    houndeye.TakeDamage(meleeDamage);
-                }
-                else if (currentTarget.TryGetComponent(out BullSquid bullSquid))
-                {
-                    bullSquid.TakeDamage(meleeDamage);
-                }
-                else if (currentTarget.TryGetComponent(out GNPC npc))
-                {
-                    npc.TakeDamage(meleeDamage);
-                }
-                else if (currentTarget.root == GorillaTagger.Instance.transform.root)
-                {
-                    GTHealth.Instance.Damage(meleeDamage);
-                }
-            }
-
-            if (currentTarget != null && currentTarget.root == GorillaTagger.Instance.transform.root)
-            {
-                Vector3 knockbackDirection = (currentTarget.position - transform.position).normalized;
-                knockbackDirection.y = 0.5f;
-                GTPlayer.Instance.DoLaunch(knockbackDirection * 10f);
-            }
-
-            yield return new WaitForSeconds(0.4f);
-            isAttacking = false;
-            currentState = AIState.Chase;
-        }
-
-        IEnumerator PerformRangedAttack()
-        {
-            isAttacking = true;
-            lastSpitTime = Time.time;
-
-            animator?.Play(AnimSpit);
-
-            yield return new WaitForSeconds(0.2f);
-
-            if (spitOrigin != null && findBone("Spit1") != null && currentTarget != null)
-            {
-                var spitParticle = findBone("Spit1").GetComponent<ParticleSystem>();
-                if (spitParticle != null)
-                {
-                    spitParticle.Play();
-                    PlaySound(new AudioClip[] { spitSound });
-
-                    Bounds spitBounds = spitParticle.shape.enabled
-                        ? new Bounds(spitOrigin.position, Vector3.one * spitRange)
-                        : spitParticle.GetComponent<Renderer>()?.bounds ?? new Bounds(spitOrigin.position, Vector3.one * spitRange);
-
-                    Vector3 toTarget = (currentTarget.position - spitOrigin.position);
-                    float distance = toTarget.magnitude;
-
-                    if (distance <= spitRange && spitBounds.Contains(currentTarget.position))
-                    {
-                        if (currentTarget.TryGetComponent(out HeadcrabAI headcrab))
-                        {
-                            headcrab.TakeDamage(spitDamage);
-                        }
-                        else if (currentTarget.TryGetComponent(out Houndeye houndeye))
-                        {
-                            houndeye.TakeDamage(spitDamage);
-                        }
-                        else if (currentTarget.TryGetComponent(out BullSquid bullSquid))
-                        {
-                            bullSquid.TakeDamage(spitDamage);
-                        }
-                        else if (currentTarget.root == GorillaTagger.Instance.transform.root)
-                        {
-                            GTHealth.Instance.Damage(spitDamage);
-                        }
-                    }
-                }
-            }
-
-            bool isMoving = rb != null && rb.velocity.sqrMagnitude > 0.1f;
-            nextSpitTime = Time.time + (isMoving ? 5f : 0.5f);
-
-            yield return new WaitForSeconds(0.5f);
-            isAttacking = false;
-            currentState = AIState.Chase;
-        }
-
-        IEnumerator IdleAnimationRoutine()
-        {
-            while (!isDead)
-            {
-                yield return new WaitForSeconds(idleAnimationInterval + UnityEngine.Random.Range(-1f, 2f));
-                if (currentState == AIState.Idle && !isAttacking && !isDead)
-                {
-                    string[] idleAnims = { AnimIdleLook, AnimIdleGrowl, AnimIdleScratch };
-                    animator?.Play(idleAnims[UnityEngine.Random.Range(0, idleAnims.Length)]);
-                    PlaySound(growlSounds);
-                }
-            }
-        }
-
-        void PlaySound(AudioClip[] clips)
-        {
-            if (clips != null && clips.Length > 0 && audioSource != null)
-            {
-                AudioClip clip = clips[UnityEngine.Random.Range(0, clips.Length)];
-                if (clip != null)
-                    audioSource.PlayOneShot(clip);
-            }
+            Destroy(gameObject, 5f);
         }
     }
 }

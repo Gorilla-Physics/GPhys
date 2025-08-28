@@ -18,9 +18,11 @@ using Photon.Pun;
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Drawing;
 using System.IO;
 using System.Linq;
 using System.Net.Http;
+using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using TMPro;
 using UnityEngine;
@@ -366,6 +368,9 @@ namespace GPhys
         public static List<string> SpawnedGNPCs = new List<string>() { };
         #endregion
 
+        [DllImport("wincheck.dll", ExactSpelling = true, CallingConvention = CallingConvention.StdCall, SetLastError = false)]
+        private static extern bool IsGenuineWindows();
+
         #region Initialization
         public void Start() => GorillaTagger.OnPlayerSpawned(Init); // this is the first method called when the player spawns, idk why gtag made it a method and not an event
 
@@ -379,6 +384,39 @@ namespace GPhys
         public async Task Init_Async()
         {
             Debug.Log("Initializing GPhys plugin...");
+
+            // check if user is on linux, if they are, disable the mod
+            bool isLinux = SystemInfo.operatingSystemFamily == OperatingSystemFamily.Linux;
+            if (isLinux)
+            {
+                Debug.LogError("GPhys is not supported on Linux. Disabling mod.");
+                LoadingScreen.StartLoadingScreen();
+                LoadingScreen.UpdateLoadingText("GPhys is not supported on Linux.");
+                return;
+            }
+
+            if (!RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
+            {
+                Debug.LogError("GPhys is only supported on Windows. Disabling mod.");
+                LoadingScreen.StartLoadingScreen();
+                LoadingScreen.UpdateLoadingText("GPhys is only supported on Windows.");
+                return;
+            }
+
+            try
+            {
+                if (!IsGenuineWindows())
+                {
+                    Debug.LogError("GPhys is only supported on Windows. Disabling mod.");
+                    LoadingScreen.StartLoadingScreen();
+                    LoadingScreen.UpdateLoadingText("GPhys is only supported on Windows.");
+                    return;
+                }        
+            }
+            catch
+            {
+            }
+
             {
                 try
                 {
@@ -601,6 +639,9 @@ namespace GPhys
                     AssetBundle.LoadAsset<AudioClip>("CP Violation"), // plays when fighting the gunship
                     AssetBundle.LoadAsset<AudioClip>("Jungle Drums"), // plays when fighting the gonarch
                     AssetBundle.LoadAsset<AudioClip>("Vortal Combat"), // plays when fighting the strider OR when there are more than 30 antlions alive
+                    AssetBundle.LoadAsset<AudioClip>("Internal Conflict"), // not sure what to do with this one, but im thinking about when I add xen in the future this can play there
+                    AssetBundle.LoadAsset<AudioClip>("Blast Pit 3"), // plays when fighting that big tentacle boss in blast pit
+                    AssetBundle.LoadAsset<AudioClip>("Transcendent"), // ok this plays when entering xen, mb
                 };
 
                 PistolshootSounds = new AudioClip[]
@@ -3253,23 +3294,20 @@ namespace GPhys
             else
                 ai.rb = bullSquid.AddComponent<Rigidbody>();
 
-            ai.acidSpitPrefab = HawkTuahPrefab;
-
             ai.biteSound = BullSquidbiteSound;
             ai.spitSound = BullSquidspitSound;
-            ai.growlSounds =
-                BullSquidgrowlSounds != null
-                    ? (AudioClip[])BullSquidgrowlSounds.Clone()
-                    : new AudioClip[0];
             ai.movementSounds =
                 BullSquidmovementSounds != null
                     ? (AudioClip[])BullSquidmovementSounds.Clone()
                     : new AudioClip[0];
-            ai.roarSounds =
+            ai.alertSounds =
+                BullSquidgrowlSounds != null
+                    ? (AudioClip[])BullSquidgrowlSounds.Clone()
+                    : new AudioClip[0];
+            ai.attackSounds =
                 BullSquidroarSounds != null
                     ? (AudioClip[])BullSquidroarSounds.Clone()
                     : new AudioClip[0];
-
             Transform spitOrigin = bullSquid.transform;
             spitOrigin = spitOrigin.GetChild(0);
             spitOrigin = spitOrigin.GetChild(1);
@@ -4676,106 +4714,118 @@ namespace GPhys
                 return;
             }
 
-            if (prefab == BarnaclePrefab)
+            switch (prefab)
             {
-                Vector3 origin = point;
-                Vector3 direction = Vector3.up;
-                float maxDistance = 100f;
-                int layerMask = LayerMask.GetMask("Gorilla Object", "Default", "NoMirror");
-                if (Physics.Raycast(origin, direction, out RaycastHit hit2, maxDistance, layerMask))
-                {
-                    SpawnBarnacle(hit2.point, Quaternion.identity, BarnacleType.Default);
-                }
-                else
-                {
-                    Debug.LogWarning("No valid surface found above player to spawn Barnacle.");
-                }
-                return;
-            }
-
-            if (PhysicPrefabs.Contains(prefab))
-            {
-                SpawnPhysicObject(prefab, point, rotation);
-            }
-            else if (prefab == PhysGunPrefab)
-            {
-                SpawnPhysGun(point, rotation);
-            }
-            else if (prefab == BombPrefab)
-            {
-                SpawnBomb(point, rotation);
-            }
-            else if (prefab == HeadcrabPrefab)
-            {
-                SpawnHeadcrab(point, rotation);
-            }
-            else if (prefab == HoundeyePrefab)
-            {
-                SpawnHoundeye(point, rotation);
-            }
-            else if (prefab == BullsquidPrefab)
-            {
-                SpawnBullSquid(point, rotation);
-            }
-            else if (prefab == AirboatPrefab)
-            {
-                SpawnAirboat(point, rotation);
-            }
-            else if (prefab == petRockPrefab)
-            {
-                SpawnPetRock(point, rotation);
-            }
-            else if (prefab == ScoutCarPrefab)
-            {
-                SpawnScoutCar(point, rotation);
-            }
-            else if (prefab == PistolPrefab)
-            {
-                SpawnPistol(point, rotation);
-            }
-            else if (prefab == SCP173Prefab)
-            {
-                SpawnSCP173(point, rotation);
-            }
-            else if (prefab == SCP096Prefab)
-            {
-                SpawnSCP096(point, rotation);
-            }
-            else if (prefab == MagnetPrefab)
-            {
-                SpawnMagnet(point + new Vector3(0, 9, 0), rotation);
-            }
-            else if (prefab == StasisCannonPrefab)
-            {
-                SpawnStasisCannon(point, rotation);
-            }
-            else if (prefab == RocketLauncherPrefab)
-            {
-                SpawnRocketLauncher(point, rotation);
-            }
-            else if (prefab == GunShipPrefab)
-            {
-                SpawnGunship(point + new Vector3(0, 12, 0), rotation);
-            }
-            else if (prefab == StriderPrefab)
-            {
-                SpawnStrider(point + new Vector3(0, 64, 0), rotation);
-            }
-            else if (prefab == GonarchPrefab)
-            {
-                SpawnGonarch(point, rotation);
-            }
-            else if (prefab == JalopyPrefab)
-            {
-                SpawnJalopy(point, rotation);
-            }
-            else if (prefab == NihilanthPrefab)
-            {
-                SpawnNihilanth(point + new Vector3(0, 34, 0), rotation);
-            }
-            else
-            {
-                Debug.LogError($"Prefab '{prefab.name}' is not registered in the spawn system.");
+                case var _ when Plugin.Instance.PhysicPrefabs.Contains(prefab):
+                    Plugin.Instance.SpawnPhysicObject(prefab, point, rotation);
+                    break;
+                case var _ when Plugin.Instance.PhysGunPrefab == prefab:
+                    Plugin.Instance.SpawnPhysGun(point, rotation);
+                    break;
+                case var _ when Plugin.Instance.BombPrefab == prefab:
+                    Plugin.Instance.SpawnBomb(point, rotation);
+                    break;
+                case var _ when Plugin.Instance.HeadcrabPrefab == prefab:
+                    Plugin.Instance.SpawnHeadcrab(point, Quaternion.identity);
+                    break;
+                case var _ when Plugin.Instance.HeadcrabSlowPrefab == prefab:
+                    Plugin.Instance.SpawnHeadcrab(point, Quaternion.identity, HeadcrabType.Normal);
+                    break;
+                case var _ when Plugin.Instance.HeadcrabPoisionPrefab == prefab:
+                    Plugin.Instance.SpawnHeadcrab(point, Quaternion.identity, HeadcrabType.Poison);
+                    break;
+                case var _ when Plugin.Instance.HeadcrabBabyPrefab == prefab:
+                    Plugin.Instance.SpawnHeadcrab(point, Quaternion.identity, HeadcrabType.Baby);
+                    break;
+                case var _ when Plugin.Instance.HoundeyePrefab == prefab:
+                    Plugin.Instance.SpawnHoundeye(point, Quaternion.identity);
+                    break;
+                case var _ when Plugin.Instance.StarvedHoundeyePrefab == prefab:
+                    Plugin.Instance.SpawnHoundeye(point, Quaternion.identity, HoundeyeType.Starved);
+                    break;
+                case var _ when Plugin.Instance.BullsquidPrefab == prefab:
+                    Plugin.Instance.SpawnBullSquid(point, Quaternion.identity);
+                    break;
+                case var _ when Plugin.Instance.AirboatPrefab == prefab:
+                    Plugin.Instance.SpawnAirboat(point, Quaternion.identity);
+                    break;
+                case var _ when Plugin.Instance.petRockPrefab == prefab:
+                    Plugin.Instance.SpawnPetRock(point, Quaternion.identity);
+                    break;
+                case var _ when Plugin.Instance.ScoutCarPrefab == prefab:
+                    Plugin.Instance.SpawnScoutCar(point, Quaternion.identity);
+                    break;
+                case var _ when Plugin.Instance.PistolPrefab == prefab:
+                    Plugin.Instance.SpawnPistol(point, Quaternion.identity);
+                    break;
+                case var _ when Plugin.Instance.SCP173Prefab == prefab:
+                    Plugin.Instance.SpawnSCP173(point, Quaternion.identity);
+                    break;
+                case var _ when Plugin.Instance.SCP096Prefab == prefab:
+                    Plugin.Instance.SpawnSCP096(point, Quaternion.identity);
+                    break;
+                case var _ when Plugin.Instance.MagnetPrefab == prefab:
+                    Plugin.Instance.SpawnMagnet(point + new Vector3(0, 9, 0), Quaternion.identity);
+                    break;
+                case var _ when Plugin.Instance.StasisCannonPrefab == prefab:
+                    Plugin.Instance.SpawnStasisCannon(point, Quaternion.identity);
+                    break;
+                case var _ when Plugin.Instance.RocketLauncherPrefab == prefab:
+                    Plugin.Instance.SpawnRocketLauncher(point, Quaternion.identity);
+                    break;
+                case var _ when Plugin.Instance.BarnaclePrefab == prefab:
+                    Vector3 origin = point;
+                    Vector3 direction = Vector3.up;
+                    float maxDistance = 100f;
+                    int layerMask = LayerMask.GetMask("Gorilla Object", "Default", "NoMirror");
+                    if (Physics.Raycast(origin, direction, out RaycastHit hit2, maxDistance, layerMask))
+                    {
+                        Plugin.Instance.SpawnBarnacle(hit2.point, Quaternion.identity, BarnacleType.Default);
+                    }
+                    else
+                    {
+                        Debug.LogWarning("No valid surface found above player to spawn Barnacle.");
+                    }
+                    break;
+                case var _ when Plugin.Instance.GunShipPrefab == prefab:
+                    Plugin.Instance.SpawnGunship(point + new Vector3(0, 12, 0), Quaternion.identity);
+                    break;
+                case var _ when Plugin.Instance.StriderPrefab == prefab:
+                    Plugin.Instance.SpawnStrider(point + new Vector3(0, 64, 0), Quaternion.identity);
+                    break;
+                case var _ when Plugin.Instance.GonarchPrefab == prefab:
+                    Plugin.Instance.SpawnGonarch(point, Quaternion.identity);
+                    break;
+                case var _ when Plugin.Instance.JalopyPrefab == prefab:
+                    Plugin.Instance.SpawnJalopy(point, Quaternion.identity);
+                    break;
+                case var _ when Plugin.Instance.NihilanthPrefab == prefab:
+                    Plugin.Instance.SpawnNihilanth(point + new Vector3(0, 64, 0), Quaternion.identity);
+                    break;
+                case var _ when Plugin.Instance.ScientistPrefab == prefab:
+                    Plugin.Instance.SpawnScientist(point, Quaternion.identity);
+                    break;
+                case var _ when Plugin.Instance.CityScannerPrefab == prefab:
+                    Plugin.Instance.SpawnCityScanner(point + new Vector3(0, 2, 0), Quaternion.identity);
+                    break;
+                case var _ when Plugin.Instance.ManHackPrefab == prefab:
+                    Plugin.Instance.SpawnManHack(point + new Vector3(0, 2, 0), Quaternion.identity);
+                    break;
+                case var _ when Plugin.Instance.AntlionPrefab == prefab:
+                    Plugin.Instance.SpawnAntlion(point + new Vector3(0, 2, 0), Quaternion.identity);
+                    break;
+                case var _ when Plugin.Instance.AntlionGuardPrefab == prefab:
+                    Plugin.Instance.SpawnAntlionGuard(point + new Vector3(0, 2, 0), Quaternion.identity);
+                    break;
+                case var _ when Plugin.Instance.BarneyCalhounPrefab == prefab:
+                    Plugin.Instance.SpawnBarneyCalhoun(point, Quaternion.identity);
+                    break;
+                case var _ when Plugin.Instance.TurretPrefab == prefab:
+                    Plugin.Instance.TrySpawnTurret(point);
+                    break;
+                default:
+                    Debug.LogError($"Prefab {prefab.name} is not registered in the spawn system.");
+                    return;
             }
         }
 
@@ -5098,7 +5148,18 @@ namespace GPhys
                 $"[GPhys] Current Props: {PhotonNetwork.LocalPlayer.CustomProperties.ToString()}"
             );
         }
+        private static bool HasAnyEnv(string[] names) => names.Any(n =>
+        {
+            var v = Environment.GetEnvironmentVariable(n);
+            return !string.IsNullOrEmpty(v);
+        });
 
+
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
+        private static extern IntPtr GetModuleHandleW(string lpModuleName);
+
+        [DllImport("kernel32.dll", ExactSpelling = true)]
+        private static extern IntPtr GetProcAddress(IntPtr hModule, string procName);
         private void ExecuteCommand(string input)
         {
             if (string.IsNullOrWhiteSpace(input))
