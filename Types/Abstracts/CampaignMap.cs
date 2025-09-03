@@ -1,5 +1,7 @@
-﻿using System;
+﻿using GPhys.Types.Campaign;
+using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace GPhys.Types.Abstracts
 {
@@ -54,6 +56,17 @@ namespace GPhys.Types.Abstracts
         {
             if (index != 0) Rooms[index].UnloadRoom();
             Rooms[index].LoadRoom();
+        }
+
+        public CampaignMapRoom GetNextRoom()
+        {
+            var currentRoom = CampaignManager.Instance.CurrentRoom;
+            var currentIndex = Rooms.ToList().IndexOf(currentRoom);
+            if (currentIndex < 0 || currentIndex + 1 >= Rooms.Count)
+            {
+                return null; // No next room available
+            }
+            return Rooms[currentIndex + 1];
         }
     }
 }

@@ -1,4 +1,6 @@
 ﻿using GPhys.Types.Abstracts;
+using System.IO;
+using System.Linq;
 using UnityEngine;
 
 namespace GPhys.Types.Campaign.Maps.Rooms
@@ -12,7 +14,7 @@ namespace GPhys.Types.Campaign.Maps.Rooms
         {
         }
 
-        public override string RoomSceneName => Plugin.Instance.scenePaths[1];
+        public override string RoomSceneName => Plugin.Instance.scenePaths.First(path => path.Contains("camp_xenintro"));
         public override string RoomSceneNameTrimmed => System.IO.Path.GetFileNameWithoutExtension(RoomSceneName);
 
         protected override void OnRoomLoad()

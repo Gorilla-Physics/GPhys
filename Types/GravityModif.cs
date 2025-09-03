@@ -20,6 +20,16 @@ namespace GPhys.Types
             Physics.gravity = new UnityEngine.Vector3(0, -gravity, 0);
         }
 
+        public static float GetFG()
+        {
+            if (!gravityChanged)
+            {
+                firstGravity = Physics.gravity.y;
+                gravityChanged = true;
+            }
+            return firstGravity;
+        }
+
         public static void ResetGravity()
         {
             Physics.gravity = new UnityEngine.Vector3(0, firstGravity, 0);

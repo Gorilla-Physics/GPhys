@@ -496,6 +496,18 @@ namespace GPhys.Types.Objects
                 case var _ when Plugin.Instance.TurretPrefab == prefab:
                     Plugin.Instance.TrySpawnTurret(point);
                     break;
+                case var _ when Plugin.Instance.MantaPrefab == prefab:
+                    Plugin.Instance.SpawnManta(point + new Vector3(0, 20, 0), Quaternion.identity);
+                    break;
+                case var _ when Plugin.Instance.BoidPrefab == prefab:
+                    Plugin.Instance.SpawnBoid(point + new Vector3(0, 3, 0), Quaternion.identity);
+                    break;
+                case var _ when Plugin.Instance.XenTreePrefab == prefab:
+                    Plugin.Instance.TrySpawnXenTree(point);
+                    break;
+                case var _ when Plugin.Instance.GargauntuaPrefab == prefab:
+                    Plugin.Instance.SpawnGargauntua(point + new Vector3(0, 0, 3), Quaternion.identity);
+                    break;
                 default:
                     Debug.LogError($"Prefab {prefab.name} is not registered in the spawn system.");
                     return;

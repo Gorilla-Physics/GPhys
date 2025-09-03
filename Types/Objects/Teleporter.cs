@@ -1,7 +1,9 @@
-﻿using GPhys.Types.Patches;
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Text;
+using GPhys.Types.Abstracts;
+using GPhys.Types.Campaign;
+using GPhys.Types.Patches;
 using UnityEngine;
 
 namespace GPhys.Types.Objects
@@ -11,15 +13,24 @@ namespace GPhys.Types.Objects
         public enum TeleporterType
         {
             Scene,
-            Positon
+            Positon,
+            CampaignRoom,
+            Campaign,
+            NextRoom,
         }
+
         public TeleporterType teleporterType = TeleporterType.Positon;
         public string sceneName = "TestScene";
         public Vector3 position = Vector3.zero;
+        public CampaignMapRoom campaignMapRoom = null;
 
         public void OnTriggerEnter(Collider other)
         {
-            if(other != GorillaTagger.Instance.bodyCollider && other != GorillaTagger.Instance.headCollider) return;
+            if (
+                other != GorillaTagger.Instance.bodyCollider
+                && other != GorillaTagger.Instance.headCollider
+            )
+                return;
             if (teleporterType == TeleporterType.Scene)
             {
                 UnityEngine.SceneManagement.SceneManager.LoadScene(sceneName);
@@ -28,10 +39,63 @@ namespace GPhys.Types.Objects
             {
                 TeleportPatch.TeleportGTPlayer(position, true);
             }
+            else if (teleporterType == TeleporterType.CampaignRoom)
+            {
+                if (campaignMapRoom == null)
+                {
+                    Debug.LogError("[Teleporter] CampaignMapRoom is not set.");
+                    return;
+                }
+                CampaignManager.LoadNewRoom(campaignMapRoom);
+                AudioSource audioSource = this.gameObject.GetComponent<AudioSource>();
+                if (audioSource != null)
+                {
+                    audioSource.transform.parent = new GameObject("yeah").transform;
+                    audioSource.Play();
+                    Destroy(audioSource.gameObject, audioSource.clip.length);
+                }
+
+                Destroy(this.gameObject);
+            }
+            else if (teleporterType == TeleporterType.NextRoom)
+            {
+                CampaignManager.ProgressToNextRoom();
+                AudioSource audioSource = this.gameObject.GetComponent<AudioSource>();
+                if (audioSource != null)
+                {
+                    audioSource.transform.parent = new GameObject("yeah").transform;
+                    audioSource.Play();
+                    Destroy(audioSource.gameObject, audioSource.clip.length);
+                }
+
+                Destroy(this.gameObject, 0.0002f);
+            }
+            else if (teleporterType == TeleporterType.Campaign)
+            {
+                CampaignManager.EnterCampaignMode();
+
+                AudioSource audioSource = this.gameObject.GetComponent<AudioSource>();
+                if (audioSource != null)
+                {
+                    audioSource.transform.parent = new GameObject("yeah").transform;     
+                    audioSource.Play();
+                    Destroy(audioSource.gameObject, audioSource.clip.length);       
+                }
+
+                Destroy(this.gameObject, 0.0002f);     
+                return;
+            }
             else
             {
                 Debug.LogError($"[Teleporter] Unknown TeleporterType: {teleporterType}");
-                Debug.LogError($"[Teleporter] How did you even get here? There are only two possible types? are you that fucking stupid?");
+                Debug.LogError(
+                    $"[Teleporter] How did you even get here? There are only two possible types? are you that fucking stupid?"
+                );
+            }
+
+            if (this.gameObject.GetComponent<AudioSource>() != null)
+            {
+                this.gameObject.GetComponent<AudioSource>().Play();
             }
         }
     }

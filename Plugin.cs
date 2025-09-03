@@ -282,6 +282,29 @@ namespace GPhys
         public AudioClip[] TurretsearchSounds;
         public AudioClip[] TurretalertSounds;
 
+        public GameObject TeleporterPrefab;
+        public AudioClip TeleportSound;
+
+        public GameObject MantaPrefab;
+        public AudioClip[] MantaIdleSounds;
+        public AudioClip[] MantaAttackSounds;
+        public AudioClip[] MantaDeathSounds;
+
+        public GameObject BoidPrefab; // boring because it doesnt have sounds yet im too lazy to make them
+
+        public GameObject XenTreePrefab; // Also known as "Hacker Tree", no sounds because they aren't physically able to make sounds
+
+        // i spelt all these wrong, too lazy to change them
+        public GameObject GargauntuaPrefab; // big boi, actually can make sounds so let's do it
+        public AudioClip[] GargauntuaidleSounds;
+        public AudioClip[] GargauntuaalertSounds;
+        public AudioClip[] GargauntuaattackSounds;
+        public AudioClip[] GargauntuapainSounds;
+        public AudioClip[] GargauntuafootstepSounds;
+        public AudioClip[] GargauntuaflameSounds;
+        public AudioClip[] GargauntuastompSounds;
+        public AudioClip[] GargauntuadeathSounds;
+
         #endregion
 
         #region Campaign Assets & Prefabs
@@ -364,6 +387,7 @@ namespace GPhys
                 { "MySpawnedGNPCs", new string[] { } },
             };
 
+        private PlayerCountManager playerCountManager;
         // this sucks, but I don't care
         public static List<string> SpawnedGNPCs = new List<string>() { };
         #endregion
@@ -385,41 +409,15 @@ namespace GPhys
         {
             Debug.Log("Initializing GPhys plugin...");
 
-            // check if user is on linux, if they are, disable the mod
-            bool isLinux = SystemInfo.operatingSystemFamily == OperatingSystemFamily.Linux;
-            if (isLinux)
-            {
-                Debug.LogError("GPhys is not supported on Linux. Disabling mod.");
-                LoadingScreen.StartLoadingScreen();
-                LoadingScreen.UpdateLoadingText("GPhys is not supported on Linux.");
-                return;
-            }
-
-            if (!RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
-            {
-                Debug.LogError("GPhys is only supported on Windows. Disabling mod.");
-                LoadingScreen.StartLoadingScreen();
-                LoadingScreen.UpdateLoadingText("GPhys is only supported on Windows.");
-                return;
-            }
-
-            try
-            {
-                if (!IsGenuineWindows())
-                {
-                    Debug.LogError("GPhys is only supported on Windows. Disabling mod.");
-                    LoadingScreen.StartLoadingScreen();
-                    LoadingScreen.UpdateLoadingText("GPhys is only supported on Windows.");
-                    return;
-                }        
-            }
-            catch
-            {
-            }
-
             {
                 try
                 {
+                    playerCountManager = new PlayerCountManager("https://quantumleapstudios.org/gphys_serv/playercount.php");
+                    playerCountManager?.Start();
+                    Application.quitting += () =>
+                    {
+                        playerCountManager?.Stop();
+                    };
                     LoadingScreen.StartLoadingScreen();
                     LoadingScreen.UpdateLoadingText("Downloading AssetBundle...");
                     var result = await ABUtilsServer_Memory.LoadAssetBundleFromServerAsync(
@@ -480,6 +478,7 @@ namespace GPhys
                 HitSFX[3] = AssetBundle.LoadAsset<AudioClip>(
                     "Hollywoodedge,_Bullet_Hits_Glass_Med_FS026204"
                 );
+                TeleportSound = AssetBundle.LoadAsset<AudioClip>("beamstart14");
                 PhysGunSFX[0] = AssetBundle.LoadAsset<AudioClip>("hold_loop");
                 PhysGunSFX[1] = AssetBundle.LoadAsset<AudioClip>("physcannon_charge");
                 PhysGunSFX[2] = AssetBundle.LoadAsset<AudioClip>("physcannon_claws_close");
@@ -675,6 +674,51 @@ namespace GPhys
                 {
                     AssetBundle.LoadAsset<AudioClip>("attack_start2"),
                     AssetBundle.LoadAsset<AudioClip>("attack_stop2"),
+                };
+
+                GargauntuaidleSounds = new AudioClip[]
+                {
+                    AssetBundle.LoadAsset<AudioClip>("garg_idle1"),
+                    AssetBundle.LoadAsset<AudioClip>("garg_idle2"),
+                    AssetBundle.LoadAsset<AudioClip>("garg_breathe"),
+                };
+                GargauntuaalertSounds = new AudioClip[]
+                {
+                    AssetBundle.LoadAsset<AudioClip>("garg_roar1"),
+                    AssetBundle.LoadAsset<AudioClip>("garg_roar1_short"),
+                    AssetBundle.LoadAsset<AudioClip>("garg_roar2"),
+                    AssetBundle.LoadAsset<AudioClip>("garg_roar2_short"),
+                    AssetBundle.LoadAsset<AudioClip>("garg_roar3"),
+                    AssetBundle.LoadAsset<AudioClip>("garg_roar3_short"),
+                };
+                GargauntuaattackSounds = new AudioClip[]
+                {
+                    AssetBundle.LoadAsset<AudioClip>("garg_attack1"),
+                };
+                GargauntuapainSounds = new AudioClip[]
+                {
+                    AssetBundle.LoadAsset<AudioClip>("garg_pain1"),
+                    AssetBundle.LoadAsset<AudioClip>("garg_pain2"),
+                    AssetBundle.LoadAsset<AudioClip>("garg_pain3"),
+                };
+                GargauntuaflameSounds = new AudioClip[]
+                {
+                    AssetBundle.LoadAsset<AudioClip>("garg_beam_start"),
+                };
+                GargauntuafootstepSounds = new AudioClip[]
+                {
+                    AssetBundle.LoadAsset<AudioClip>("garg_closestep1"),
+                    AssetBundle.LoadAsset<AudioClip>("garg_closestep2"),
+                    AssetBundle.LoadAsset<AudioClip>("garg_closestep3"),
+                };
+                GargauntuastompSounds = new AudioClip[]
+                {
+                    AssetBundle.LoadAsset<AudioClip>("garg_hit1"),
+                    AssetBundle.LoadAsset<AudioClip>("garg_hit2"),
+                };
+                GargauntuadeathSounds = new AudioClip[]
+                {
+                    AssetBundle.LoadAsset<AudioClip>("garg_growl2"),
                 };
 
                 scp096Sounds[0] = AssetBundle.LoadAsset<AudioClip>("SCP-096 Ambience");
@@ -879,6 +923,19 @@ namespace GPhys
                 AntlionGuardslamSounds = new AudioClip[]
                 {
                     AssetBundle.LoadAsset<AudioClip>("alg_shove1"),
+                };
+
+                MantaIdleSounds = new AudioClip[]
+                {
+                    AssetBundle.LoadAsset<AudioClip>("mantis_fly"),
+                };
+                MantaAttackSounds = new AudioClip[]
+                {
+                    AssetBundle.LoadAsset<AudioClip>("mantis_shoot"),
+                };
+                MantaDeathSounds = new AudioClip[]
+                {
+                    MantaAttackSounds[0],
                 };
 
                 BarnacleidleSounds = new AudioClip[]
@@ -1275,6 +1332,10 @@ namespace GPhys
                 bloodPrefab = AssetBundle.LoadAsset<GameObject>("BloodShot_P");
                 BulletHoleBloodPrefab = bloodPrefab;
                 TurretPrefab = AssetBundle.LoadAsset<GameObject>("Turret_P");
+                MantaPrefab = AssetBundle.LoadAsset<GameObject>("Manta_P");
+                BoidPrefab = AssetBundle.LoadAsset<GameObject>("Boid_P");
+                XenTreePrefab = AssetBundle.LoadAsset<GameObject>("XenTree_P");
+                GargauntuaPrefab = AssetBundle.LoadAsset<GameObject>("Gargantua_P");
 
                 BloodSystem.BloodPrefab = bloodPrefab;
                 GunshotSystem.bulletHolePrefab = BulletHolePrefab;
@@ -1312,6 +1373,13 @@ namespace GPhys
                 allPrefabs.Add(AntlionGuardPrefab);
                 allPrefabs.Add(BarneyCalhounPrefab);
                 allPrefabs.Add(TurretPrefab);
+                allPrefabs.Add(MantaPrefab);
+                allPrefabs.Add(BoidPrefab);
+                allPrefabs.Add(XenTreePrefab);
+                allPrefabs.Add(GargauntuaPrefab);
+
+                TeleporterPrefab = AssetBundle.LoadAsset<GameObject>("Teleporter_P");
+
                 Debug.Log(
                     $"Loaded {PhysicPrefabs.Count} physic prefabs and Phys Gun prefab successfully."
                 ); // this is a lie
@@ -1427,6 +1495,27 @@ namespace GPhys
                     "If set, the city scanner will send a webhook (discord) to this URL when it takes a photo instead of the GPhys server. (set to x if you don't want to send to gphys serv)"
                 );
                 #endregion
+
+                #region Campaign Teleport
+                GameObject tper = Instantiate(TeleporterPrefab);
+
+                // Add and configure teleporter
+                Teleporter teleporter = tper.AddComponent<Teleporter>();
+                teleporter.teleporterType = Teleporter.TeleporterType.Campaign;
+
+                // Set position
+                tper.transform.position = new Vector3(-45.25f, 7.84f, -21.92f);
+
+                // Add audio source
+                AudioSource audioSource = tper.AddComponent<AudioSource>();
+                audioSource.clip = TeleportSound;
+
+                // Add collider
+                BoxCollider collider = tper.AddComponent<BoxCollider>();
+                collider.isTrigger = true;
+                collider.size = new Vector3(2f, 2f, 2f);
+                #endregion
+
                 #region Setup HPI
                 // Implement Later, later as in never!! hehehe >:3
 
@@ -1478,6 +1567,8 @@ namespace GPhys
                 {
                     Debug.LogError($"Failed to apply Harmony patches: {e.Message}");
                 }
+
+                Console.Title = $"GPhys - {PluginInfo.Version}";
 
                 #region Setup Campaign Managers
                 CampaignManager managerCamp = new GameObject(
@@ -1588,6 +1679,11 @@ namespace GPhys
                 commandLineOpen = !commandLineOpen;
                 if (commandLineOpen)
                     GUI.FocusControl("CommandInputField");
+            }
+
+            if(Keyboard.current.slashKey.isPressed)
+            {
+                Debug.Log(GorillaTagger.Instance.bodyCollider.transform.position);
             }
 
             /* foreach (var plugin in customPlugins) // this might lag, optimize later with either customPlugins.ForEach or for i in customPlugins
@@ -2572,6 +2668,148 @@ namespace GPhys
             createdObjects.Add(gunship);
 
             return gunshipAI;
+        }
+
+        public GNPC SpawnBoid(Vector3 position, Quaternion rotation, bool isBaby = false)
+        {
+            if(BoidPrefab == null)
+            {
+                Debug.LogError("Boid prefab is null. Cannot spawn Boid.");
+                return null;
+            }
+            GameObject boid = Instantiate(BoidPrefab, position, rotation);
+            if (boid == null)
+            {
+                Debug.LogError("Failed to instantiate Boid.");
+                return null;
+            }
+            Boid boidAI = boid.AddComponent<Boid>();
+            // boid has no sounds
+
+            if(isBaby)
+            {
+                boid.transform.localScale = BoidPrefab.transform.localScale * 0.7f;
+            }
+
+            createdObjects.Add(boid);
+            return boidAI;
+        }
+
+        public GNPC[] SpawnBoids(Vector3 positon, Quaternion rotation, int count, bool isBaby = false)
+        {
+            GNPC[] boids = new GNPC[count];
+            for (int i = 0; i < count; i++)
+            {
+                Vector3 offset = new Vector3(
+                    UnityEngine.Random.Range(-2f, 2f),
+                    UnityEngine.Random.Range(-1f, 1f),
+                    UnityEngine.Random.Range(-2f, 2f)
+                );
+                boids[i] = SpawnBoid(positon + offset, rotation, isBaby);
+            }
+            return boids;
+        }
+
+        public GNPC SpawnGargauntua(Vector3 position, Quaternion rotation)
+        {
+            if(GargauntuaPrefab == null)
+            {
+                Debug.LogError("Gargauntua prefab is null. Cannot spawn Gargauntua.");
+                return null;
+            }
+            GameObject gargauntua = Instantiate(GargauntuaPrefab, position, rotation);
+            if (gargauntua == null)
+            {
+                Debug.LogError("Failed to instantiate Gargauntua.");
+                return null;
+            }
+            Gargantua gargauntuaAI = gargauntua.AddComponent<Gargantua>();
+            gargauntuaAI.idleSounds =
+                GargauntuaidleSounds != null
+                    ? (AudioClip[])GargauntuaidleSounds.Clone()
+                    : new AudioClip[0];
+            gargauntuaAI.alertSounds =
+                GargauntuaalertSounds != null
+                    ? (AudioClip[])GargauntuaalertSounds.Clone()
+                    : new AudioClip[0];
+            gargauntuaAI.attackSounds =
+                GargauntuaattackSounds != null
+                    ? (AudioClip[])GargauntuaattackSounds.Clone()
+                    : new AudioClip[0];
+            gargauntuaAI.painSounds =
+                GargauntuapainSounds != null
+                    ? (AudioClip[])GargauntuapainSounds.Clone()
+                    : new AudioClip[0];
+            gargauntuaAI.footstepSounds =
+                GargauntuafootstepSounds != null
+                    ? (AudioClip[])GargauntuafootstepSounds.Clone()
+                    : new AudioClip[0];
+            gargauntuaAI.flameSounds =
+                GargauntuaflameSounds != null
+                    ? (AudioClip[])GargauntuaflameSounds.Clone()
+                    : new AudioClip[0];
+            gargauntuaAI.stompSounds =
+                GargauntuastompSounds != null
+                    ? (AudioClip[])GargauntuastompSounds.Clone()
+                    : new AudioClip[0];
+            gargauntuaAI.deathSounds =
+                GargauntuadeathSounds != null
+                    ? (AudioClip[])GargauntuadeathSounds.Clone()
+                    : new AudioClip[0];
+            createdObjects.Add(gargauntua);
+            return gargauntuaAI;
+        }
+
+        public GNPC SpawnManta(Vector3 position, Quaternion rotation, bool isPassive = false, Transform circleTransform = null, float circleRadius = 15f, float circleHeight = 8f, float circleSpeed = 1f)
+        {
+            if(MantaPrefab == null)
+            {
+                Debug.LogError("Manta prefab is null. Cannot spawn Manta.");
+                return null;
+            }
+            GameObject manta = Instantiate(MantaPrefab, position, rotation);
+            if (manta == null)
+            {
+                Debug.LogError("Failed to instantiate Manta.");
+                return null;
+            }
+            Manta mantaAI = manta.AddComponent<Manta>();
+            mantaAI.idleSounds =
+                MantaIdleSounds != null ? (AudioClip[])MantaIdleSounds.Clone() : new AudioClip[0];
+            mantaAI.attackSounds =
+                MantaAttackSounds != null
+                    ? (AudioClip[])MantaAttackSounds.Clone()
+                    : new AudioClip[0];
+            mantaAI.deathSounds =
+                MantaDeathSounds != null
+                    ? (AudioClip[])MantaDeathSounds.Clone()
+                    : new AudioClip[0];
+
+            mantaAI.passive = isPassive;
+            mantaAI.circleTarget = circleTransform;
+            mantaAI.circleRadius = circleRadius;
+            mantaAI.circleHeight = circleHeight;
+            mantaAI.circleSpeed = circleSpeed;
+            createdObjects.Add(manta);
+            return mantaAI;
+        }
+
+        public GNPC SpawnXenTree(Vector3 positon, Quaternion rotaiton)
+        {
+            if(XenTreePrefab == null)
+            {
+                Debug.LogError("Xen Tree prefab is null. Cannot spawn Xen Tree.");
+                return null;
+            }
+            GameObject xenTree = Instantiate(XenTreePrefab, positon, rotaiton);
+            if (xenTree == null)
+            {
+                Debug.LogError("Failed to instantiate Xen Tree.");
+                return null;
+            }
+            XenTree xenTreeAI = xenTree.AddComponent<XenTree>();
+            createdObjects.Add(xenTree);
+            return xenTreeAI;
         }
 
         public GNPC SpawnStrider(Vector3 position, Quaternion rotation)
@@ -4462,6 +4700,9 @@ namespace GPhys
                 () => SpawnAntlionGuard(basePos + new Vector3(0, 2, 0), Quaternion.identity)
             );
             Draw("Turret", () => TrySpawnTurret(basePos));
+            Draw("Manta", () => SpawnManta(basePos + new Vector3(0, 10, 0), Quaternion.identity));
+            Draw("Xen Tree", () => TrySpawnXenTree(basePos));
+            Draw("Gargantua", () => SpawnGargauntua(basePos + new Vector3(0, 0, 3), Quaternion.identity));
             EndSection();
 
             // Draw vehicles section
@@ -4481,6 +4722,17 @@ namespace GPhys
                 "Barney Calhoun",
                 () => SpawnBarneyCalhoun(basePos + new Vector3(0, 2, 0), Quaternion.identity)
             );
+            Draw("Manta (Passive)", () =>
+                SpawnManta(basePos + new Vector3(0, 10, 0), Quaternion.identity, true)
+            );
+            Draw("Manta (Passive, Circles)", () => {
+                Transform targetTurn = new GameObject().transform;
+                targetTurn.position = basePos + new Vector3(0, 10, 0);
+                SpawnManta(basePos + new Vector3(0, 10, 0), Quaternion.identity, true, targetTurn, 15, 8, 2f);
+            });
+            Draw("Boid", () => SpawnBoid(basePos + new Vector3(0, 4, 0), Quaternion.identity));
+            Draw("Boid (10)", () => SpawnBoids(basePos + new Vector3(0, 4, 0), Quaternion.identity, 10));
+            Draw("Boid (50)", () => SpawnBoids(basePos + new Vector3(0, 4, 0), Quaternion.identity, 10));
             EndSection();
 
             // Draw custom spawnable section if any exist
@@ -4511,6 +4763,37 @@ namespace GPhys
                 SpawnBarnacle(hit.point, Quaternion.identity, BarnacleType.Default);
             else
                 Debug.LogWarning("No valid surface found above player to spawn Barnacle.");
+        }
+
+        public void TrySpawnXenTree(Vector3 basePos)
+        {
+            float maxDistance = 100f;
+            int mask = LayerMask.GetMask("Gorilla Object", "Default", "NoMirror");
+
+            RaycastHit hitUp,
+                hitDown;
+            bool hasUp = Physics.Raycast(basePos, Vector3.up, out hitUp, maxDistance, mask);
+            bool hasDown = Physics.Raycast(basePos, Vector3.down, out hitDown, maxDistance, mask);
+
+            if (!hasUp && !hasDown)
+                return;
+
+            RaycastHit chosen =
+                hasUp && hasDown
+                    ? (
+                        Vector3.SqrMagnitude(basePos - hitUp.point)
+                        < Vector3.SqrMagnitude(basePos - hitDown.point)
+                            ? hitUp
+                            : hitDown
+                    )
+                    : (hasUp ? hitUp : hitDown);
+
+            Vector3 forward = Vector3.ProjectOnPlane(Vector3.forward, chosen.normal).normalized;
+            if (forward == Vector3.zero)
+                forward = Vector3.ProjectOnPlane(Vector3.right, chosen.normal).normalized;
+
+            Quaternion rot = Quaternion.LookRotation(forward, chosen.normal);
+            SpawnXenTree(chosen.point, rot);
         }
 
         public void TrySpawnTurret(Vector3 basePos)
@@ -4822,6 +5105,9 @@ namespace GPhys
                     break;
                 case var _ when Plugin.Instance.TurretPrefab == prefab:
                     Plugin.Instance.TrySpawnTurret(point);
+                    break;
+                case var _ when Plugin.Instance.XenTreePrefab == prefab:
+                    SpawnXenTree(point, rotation);
                     break;
                 default:
                     Debug.LogError($"Prefab {prefab.name} is not registered in the spawn system.");

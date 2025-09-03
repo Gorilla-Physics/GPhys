@@ -1,4 +1,5 @@
 ﻿using GPhys.Types.Campaign;
+using GPhys.Types.Objects;
 using GPhys.Types.Patches;
 using System;
 using System.Collections.Generic;
@@ -78,6 +79,9 @@ namespace GPhys.Types.Abstracts
             MapId = mapId ?? throw new ArgumentNullException(nameof(mapId));
         }
 
+        public string sceneName;
+        public GameObject MapObjectParent;
+
         /// <summary>
         /// Loads the room's scene and sets it up in the game world.
         /// </summary>
@@ -108,19 +112,22 @@ namespace GPhys.Types.Abstracts
                                 return;
                             }
 
+                            sceneName = _loadedScene.Value.name;
+                            Debug.Log($"Setting active scene to: {_loadedScene.Value.name}");
                             SceneManager.SetActiveScene(_loadedScene.Value);
 
                             RenderSettings.skybox = FindSceneSkyboxMaterial(_loadedScene.Value);
                             LightProbes.Tetrahedralize();
                             DynamicGI.UpdateEnvironment();
 
-                            MusicPlayer.StopMusic();
+                            foreach (Camera cam in Camera.allCameras) { cam.clearFlags = CameraClearFlags.Skybox; }
 
                             switch (loadedScene.name) // what music to play for each scene and what gravity to set.
                             {
                                 case string name when name.Contains("camp_xenintro"):
                                     MusicPlayer.PlayMusic(6, true);
                                     GravityModif.SetGravity(4f);
+                                    foreach (Camera cam in Camera.allCameras) { cam.farClipPlane = 9000f; }
                                     break;
                             }
 
@@ -173,25 +180,123 @@ namespace GPhys.Types.Abstracts
 
         void ProcessSceneObjects(Scene scene)
         {
+            Plugin.Instance.createdObjects.ForEach(GameObject.Destroy); // remove all objects created by the plugin, we are loading a new room so they should be gone.
             _roomObjects = scene.GetRootGameObjects() != null ? new List<GameObject>(scene.GetRootGameObjects()) : new List<GameObject>();
             foreach (GameObject rootObj in scene.GetRootGameObjects())
             {
                 foreach (Transform child in rootObj.GetComponentsInChildren<Transform>(false))
                 {
-                    if(child.gameObject.GetComponent<MeshCollider>() != null)
+                    if (child.gameObject.GetComponent<MeshCollider>() != null)
                     {
                         child.gameObject.AddComponent<GorillaSurfaceOverride>().overrideIndex = 0;
                         continue;
                     }
 
+                    if(child.name == "mapparent" || child.name == "scenaaa")
+                    {
+                        MapObjectParent = child.gameObject;
+                        continue;
+                    }
+
+                    if (child.name == "Teleporter|NextRoom ")
+                    {
+                        var obj = GameObject.Instantiate(Plugin.Instance.TeleporterPrefab);
+                        obj.transform.position = child.position;
+                        var teleporter = obj.AddComponent<Teleporter>();
+                        teleporter.teleporterType = Teleporter.TeleporterType.NextRoom;
+                        AudioSource audioSource = teleporter.AddComponent<AudioSource>();
+                        audioSource.clip = Plugin.Instance.TeleportSound;
+
+                        BoxCollider collider = teleporter.AddComponent<BoxCollider>();
+                        collider.isTrigger = true;
+                        collider.size = new Vector3(2f, 2f, 2f);
+                        continue;
+                    }
                     if (!child.name.Contains("|")) continue;
 
                     string[] parts = child.name.Split('|');
                     if (string.IsNullOrEmpty(parts[0])) continue;
 
-                    string typeStr = parts[0];
+                    Debug.Log($"Parsing parts: {string.Join("|", parts)}");
 
-                    Plugin.Instance.SpawnObjectWithName(typeStr, child.position, child.rotation);
+                    string typeStr = parts[0];
+                    bool isTeleportReq = parts[1].Contains("SpawnWhenNearby");
+                    if (!isTeleportReq)
+                    {
+                        switch (typeStr)
+                        {
+                            case "Teleporter":
+                                var teleporter = GameObject.Instantiate(Plugin.Instance.TeleporterPrefab, child, true).AddComponent<Teleporter>();
+                                AudioSource audioSource = teleporter.AddComponent<AudioSource>();
+                                audioSource.clip = Plugin.Instance.TeleportSound;
+
+                                BoxCollider collider = teleporter.AddComponent<BoxCollider>();
+                                collider.isTrigger = true;
+                                collider.size = new Vector3(2f, 2f, 2f);
+                                if (parts.Length > 3 && parts[3] != "NextRoom")
+                                {
+                                    teleporter.position = !string.IsNullOrEmpty(parts[2])
+                                        ? GPhys.Types.Util.VectorUtil.FromString(parts[2])
+                                        : Vector3.zero;
+                                }
+                                else
+                                {
+                                    teleporter.teleporterType = Teleporter.TeleporterType.NextRoom;
+                                }
+                                GameObject.DontDestroyOnLoad(teleporter.gameObject);
+                                break;
+                            case "Manta":
+                                bool isPassive = parts.Length > 3 && parts[3] == "Passive";
+                                bool isCircle = parts.Length > 4 && parts[4] == "Circle";
+                                float circleRadius = parts.Length > 5 && float.TryParse(parts[5], out float radius) ? radius : 15f;
+                                float circleSpeed = parts.Length > 6 && float.TryParse(parts[6], out float speed) ? speed : 1f;
+                                float circleHeight = parts.Length > 7 && float.TryParse(parts[7], out float height) ? height : 0f;
+                                Debug.Log($"Spawning Manta - Passive: {isPassive}, Circle: {isCircle}, Radius: {circleRadius}, Speed: {circleSpeed}, Height: {circleHeight}");
+                                Plugin.Instance.SpawnManta(
+                                    child.position,
+                                    child.rotation,
+                                    isPassive,
+                                    isCircle ? child : null,
+                                    circleRadius,
+                                    circleHeight,
+                                    circleSpeed
+                                );
+                                break;
+                            case "Boid":
+                                int count = parts.Length > 2 && int.TryParse(parts[2], out int c) ? c : 10;
+                                Plugin.Instance.SpawnBoids(child.position, child.rotation, count);
+                                break;
+                            default:
+                                Plugin.Instance.SpawnObjectWithName(typeStr, child.position, child.rotation);
+                                break;
+                        }
+                    }
+                    else
+                    {
+                        float distance = 4f;
+                        if (!string.IsNullOrEmpty(parts[2]))
+                        {
+                            float.TryParse(parts[2], out distance);
+                        }
+
+                        var tpWhenNear = child.gameObject.AddComponent<TPWhenNear>();
+
+                        tpWhenNear.OnPlayerNear += () =>
+                        {
+                            Plugin.Instance.SpawnObjectWithName(typeStr, child.position, child.rotation);
+
+                            var particle = tpWhenNear.transform.GetChild(0).GetChild(0).GetComponent<ParticleSystem>();
+                            if (particle != null)
+                                particle.Play();
+
+                            var audio = tpWhenNear.GetComponent<AudioSource>();
+                            if (audio != null)
+                                audio.Play();
+                        };
+
+                        tpWhenNear.targetDistance = distance;
+                        tpWhenNear.Init();
+                    }
                 }
             }
         }
@@ -208,20 +313,18 @@ namespace GPhys.Types.Abstracts
         /// <param name="destroy">Deletes the room</param>
         public void UnloadRoom(PlayerPosition playerPosition, bool destroy = false)
         {
-            if (!_loadedScene.HasValue || !_loadedScene.Value.isLoaded) return;
-            OnRoomUnload();
-            TeleportPatch.TeleportGTPlayer(playerPosition.position);
-            if (destroy)
+            try
             {
-                SceneManager.UnloadSceneAsync(_loadedScene.Value);
-                _loadedScene = null;
-                return;
+                TeleportPatch.TeleportGTPlayer(playerPosition.position);
+                MapObjectParent.SetActive(false);
+                OnRoomUnload();
             }
-            foreach (GameObject rootObj in _roomObjects)
+            catch (Exception e)
             {
-                rootObj.SetActive(false);
+                Debug.LogError($"Error unloading room: {e}");
             }
         }
+
         /// <summary>
         /// Unloads the room.
         /// </summary>
@@ -233,7 +336,7 @@ namespace GPhys.Types.Abstracts
             if (destroy)
             {
                 SceneManager.UnloadSceneAsync(_loadedScene.Value);
-                _loadedScene = null;
+                //_loadedScene = null;
                 return;
             }
             foreach (GameObject rootObj in _roomObjects)

@@ -12,6 +12,7 @@ namespace GPhys.Types.Campaign
         public CampaignMap CurrentMap { get; private set; } = null;
         public CampaignMapRoom CurrentRoom { get; private set; } = null;
         public bool isInCampaignMode { get; private set; } = false;
+        public static bool IsInCampaignMode() => Instance != null && Instance.isInCampaignMode;
 
         private PlayerPosition playerPosition { get; set; } = PlayerPosition.Zero;
 
@@ -55,6 +56,11 @@ namespace GPhys.Types.Campaign
                 Debug.LogError("[CampaignManager] CampaignManager instance is not initialized.");
                 return;
             }
+            if (Instance.isInCampaignMode)
+            {
+                Debug.LogWarning("[CampaignManager] Already in campaign mode.");
+                return;
+            }
             Debug.Log("[CampaignManager] Entering Campaign Mode...");
 
             Instance.playerPosition = PlayerPosition.GetPlayerPos();
@@ -71,6 +77,47 @@ namespace GPhys.Types.Campaign
             Instance.isInCampaignMode = true;
 
             ToggleZones();
+        }
+
+        public static void ProgressToNextRoom()
+        {
+            if (!Instance.isInCampaignMode)
+            {
+                Debug.LogError("[CampaignManager] Not in campaign mode, cannot progress to next room.");
+                return;
+            }
+            if (Instance.CurrentRoom == null)
+            {
+                Debug.LogError("[CampaignManager] Current room is null, cannot progress to next room.");
+                return;
+            }
+            var nextRoom = Instance.CurrentMap.GetNextRoom();
+            if (nextRoom == null)
+            {
+                Debug.LogError("[CampaignManager] No next room found, cannot progress to next room.");
+                return;
+            }
+            LoadNewRoom(nextRoom);
+        }
+
+        public static void LoadNewRoom(CampaignMapRoom newRoom)
+        {
+            if (!Instance.isInCampaignMode)
+            {
+                Debug.LogError("[CampaignManager] Not in campaign mode, cannot load new room.");
+                return;
+            }
+            if (newRoom == null)
+            {
+                Debug.LogError("[CampaignManager] New room is null, cannot load.");
+                return;
+            }
+            if (Instance.CurrentRoom != null)
+            {
+                Instance.CurrentRoom.UnloadRoom(Instance.playerPosition, false);
+            }
+            Instance.CurrentRoom = newRoom;
+            Instance.CurrentRoom.LoadRoom();
         }
 
         /// <summary>

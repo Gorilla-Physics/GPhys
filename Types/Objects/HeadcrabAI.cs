@@ -1,4 +1,5 @@
-﻿using GorillaLocomotion;
+﻿using ExitGames.Client.Photon.StructWrapping;
+using GorillaLocomotion;
 using GPhys.Types.Abstracts;
 using System.Collections;
 using System.Collections.Generic;
@@ -223,8 +224,8 @@ namespace GPhys.Types.Objects
             {
                 PlayRandomSounds();
             }
-        }
 
+        }
         private float GetDistanceToPlayerSquared()
         {
             if (player == null) return float.MaxValue;
