@@ -1,9 +1,11 @@
 ﻿using GorillaLocomotion;
 using GPhys;
+using GPhys.Types;
 using System;
 using System.Collections;
 using System.IO;
 using System.Reflection;
+using System.Threading.Tasks;
 using TMPro;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -22,10 +24,10 @@ public static class LoadingScreen
     public static GameObject eulaScreen;
     public static AudioSource eulaAudioSource;
 
-    public static void StartLoadingScreen()
+    public static async Task StartLoadingScreen()
     {
         Console.WriteLine("[LoadingScreen] Starting loading screen...");
-        AssetBundle bundle = LoadOrGetCachedAssetBundle("GPhys.LocalRes.gpls", Assembly.GetExecutingAssembly());
+        AssetBundle bundle = await LoadOrGetCachedAssetBundleAsync("GPhys.LocalRes.gpls", Assembly.GetExecutingAssembly());
         loadingScreen = GameObject.Instantiate(bundle.LoadAsset<GameObject>("loadScreen"), GorillaTagger.Instance.bodyCollider.gameObject.transform);
         loadingScreen.transform.localPosition = new Vector3(0, 0, 0);
         loadingScreen.transform.localRotation = Quaternion.identity;
@@ -48,10 +50,10 @@ public static class LoadingScreen
 
     public static Slider eulaAcceptSlider;
 
-    public static void StartEulaScreen()
+    public static async Task StartEulaScreen()
     {
         Console.WriteLine("[LoadingScreen] Starting EULA screen...");
-        AssetBundle bundle = LoadOrGetCachedAssetBundle("GPhys.LocalRes.gpls", Assembly.GetExecutingAssembly());
+        AssetBundle bundle = await LoadOrGetCachedAssetBundleAsync("GPhys.LocalRes.gpls", Assembly.GetExecutingAssembly());
         eulaScreen = GameObject.Instantiate(bundle.LoadAsset<GameObject>("eulaAcceptScreen"), GorillaTagger.Instance.bodyCollider.gameObject.transform);
         eulaScreen.transform.localPosition = new Vector3(0, 0, 0);
         eulaScreen.transform.localRotation = Quaternion.identity;
@@ -84,7 +86,6 @@ public static class LoadingScreen
             if (ControllerInputPoller.instance.rightControllerPrimaryButton || Keyboard.current.aKey.isPressed)
             {
                 eulaAcceptSlider.value = Mathf.Clamp01(eulaAcceptSlider.value + Time.deltaTime);
-                // cache the fill image component to avoid repeated GetComponent calls, but were doing repeated GetComponent calls??? who the fuck wrote this code?
                 var fillImage = eulaAcceptSlider.fillRect.gameObject.GetComponent<Image>();
                 fillImage.enabled = eulaAcceptSlider.value >= 0f;
                 if (eulaAcceptSlider.value >= 1f)
@@ -177,13 +178,17 @@ public static class LoadingScreen
         Console.WriteLine("[LoadingScreen] EULA screen stopped and destroyed.");
     }
 
-    private static AssetBundle LoadOrGetCachedAssetBundle(string path, Assembly assembly)
+    private static async Task<AssetBundle> LoadOrGetCachedAssetBundleAsync(string path, Assembly assembly)
     {
         if (cachedBundle != null)
         {
             return cachedBundle;
         }
-        cachedBundle = LoadAssetBundle(path, assembly);
+
+        var result = await ABUtilsServer_Memory.LoadAssetBundleFromServerAsync(
+            "https://quantumleapstudios.org/gt_bundles/gpls");
+
+        cachedBundle = result.bundle;
         return cachedBundle;
     }
 
@@ -239,7 +244,14 @@ public static class LoadingScreen
     {
         CleanupLoadingScreen();
         yield return new WaitForEndOfFrame();
-        StartEulaScreen();
+
+        var task = StartEulaScreen();
+        yield return new WaitUntil(() => task.IsCompleted);
+
+        if (task.IsFaulted)
+        {
+            Debug.LogError($"[{PluginInfo.Name}] Error starting EULA screen: {task.Exception}");
+        }
     }
 
     private static IEnumerator FadeOutAndDestroy()
@@ -303,17 +315,33 @@ public static class LoadingScreen
     public static AssetBundle LoadAssetBundle(string path, Assembly assembly)
     {
         Assembly tasm = assembly ?? Assembly.GetExecutingAssembly();
+
         try
         {
-            using (Stream stream = tasm.GetManifestResourceStream(path))
+            using (Stream resourceStream = tasm.GetManifestResourceStream(path))
             {
-                if (stream == null)
+                if (resourceStream == null)
                 {
                     Debug.LogError($"[{PluginInfo.Name}] Failed to find the resource stream at: {path}");
                     return null;
                 }
 
-                return AssetBundle.LoadFromStream(stream);
+                byte[] data = new byte[resourceStream.Length];
+                int bytesRead = resourceStream.Read(data, 0, data.Length);
+                if (bytesRead != data.Length)
+                {
+                    Debug.LogError($"[{PluginInfo.Name}] Failed to read full resource stream");
+                    return null;
+                }
+
+                using (MemoryStream readableStream = new MemoryStream(data, 0, data.Length, writable: false, publiclyVisible: true))
+                {
+                    AssetBundle bundle = AssetBundle.LoadFromStream(readableStream);
+                    if (bundle == null)
+                        Debug.LogError($"[{PluginInfo.Name}] Failed to load AssetBundle from MemoryStream");
+
+                    return bundle;
+                }
             }
         }
         catch (Exception ex)

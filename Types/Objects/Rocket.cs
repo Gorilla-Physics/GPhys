@@ -10,6 +10,7 @@ namespace GPhys.Types.Objects
         public Vector3 targetPosition;
         private bool hasTarget = false;
         public AudioSource audioSource;
+        public RocketLauncher launcher;
 
         public Rigidbody rb;
 
@@ -17,8 +18,7 @@ namespace GPhys.Types.Objects
         {
             Vector3 direction = (targetPosition - transform.position).normalized;
             Quaternion targetRotation = Quaternion.LookRotation(direction);
-            Quaternion rotation = Quaternion.RotateTowards(transform.rotation, targetRotation, turnSpeed * Time.fixedDeltaTime);
-            this.transform.rotation = rotation;
+            this.transform.rotation = targetRotation;
         }
 
         private void FixedUpdate()

@@ -60,6 +60,7 @@ namespace GPhys.Types.Objects
                         activeRockets.RemoveAt(i);
                         continue;
                     }
+
                     rocketScript.SetTarget(cam.position + cam.forward * 1000f);
                 }
             }
@@ -78,6 +79,7 @@ namespace GPhys.Types.Objects
             rocketBoom.manualDetonation = false;
             rocketBoom.effect = rocket.transform.GetChild(0).GetComponent<ParticleSystem>();
             rocketBoom.source = rocket.gameObject.GetComponent<AudioSource>();
+            rocketBoom.explosionDelay = 12f;
             if (rocketScript != null)
             {
                 Transform cam = Camera.main != null ? Camera.main.transform : null;

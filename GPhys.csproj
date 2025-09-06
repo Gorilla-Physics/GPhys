@@ -5,14 +5,6 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <None Remove="LocalRes\gpls" />
-  </ItemGroup>
-
-  <ItemGroup>
-    <EmbeddedResource Include="LocalRes\gpls" />
-  </ItemGroup>
-
-  <ItemGroup>
     <Reference Include="0Harmony">
       <HintPath>$(BepInExAssemblyPath)\0Harmony.dll</HintPath>
     </Reference>
@@ -304,6 +296,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Folder Include="LocalRes\" />
     <Folder Include="Types\Objects\Nextbots\" />
   </ItemGroup>
 
