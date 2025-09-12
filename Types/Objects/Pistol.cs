@@ -1,6 +1,6 @@
-﻿using GPhys.Types.Abstracts;
-using System;
+﻿using System;
 using System.Collections.Generic;
+using GPhys.Types.Abstracts;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -54,7 +54,8 @@ namespace GPhys.Types.Objects
         private const float BULLET_HOLE_OFFSET = 0.001f;
         private readonly Vector3 forwardRecoil = -Vector3.forward;
 
-        private Dictionary<Texture2D, Texture2D> readableCache = new Dictionary<Texture2D, Texture2D>();
+        private Dictionary<Texture2D, Texture2D> readableCache =
+            new Dictionary<Texture2D, Texture2D>();
 
         private void Start()
         {
@@ -76,11 +77,20 @@ namespace GPhys.Types.Objects
             {
                 rb.isKinematic = true;
 
-                float triggerValue = !Keyboard.current.xKey.isPressed ?
-                    ControllerInputPoller.TriggerFloat(inLeftHand ? UnityEngine.XR.XRNode.LeftHand : UnityEngine.XR.XRNode.RightHand) : 1f;
+                float triggerValue = !Keyboard.current.xKey.isPressed
+                    ? ControllerInputPoller.TriggerFloat(
+                        inLeftHand
+                            ? UnityEngine.XR.XRNode.LeftHand
+                            : UnityEngine.XR.XRNode.RightHand
+                    )
+                    : 1f;
 
-                bool reloadPressed = (inLeftHand ? ControllerInputPoller.instance.leftControllerSecondaryButton :
-                    ControllerInputPoller.instance.rightControllerSecondaryButton) || Keyboard.current.bKey.wasPressedThisFrame;
+                bool reloadPressed =
+                    (
+                        inLeftHand
+                            ? ControllerInputPoller.instance.leftControllerSecondaryButton
+                            : ControllerInputPoller.instance.rightControllerSecondaryButton
+                    ) || Keyboard.current.bKey.wasPressedThisFrame;
 
                 if (reloadPressed && !isReloading && currentAmmo < maxAmmo)
                 {
@@ -119,18 +129,29 @@ namespace GPhys.Types.Objects
 
         private void ProcessRecoil()
         {
-            recoilOffset = Vector3.SmoothDamp(recoilOffset, Vector3.zero, ref recoilVelocity, recoilSmoothTime * 0.5f);
+            recoilOffset = Vector3.SmoothDamp(
+                recoilOffset,
+                Vector3.zero,
+                ref recoilVelocity,
+                recoilSmoothTime * 0.5f
+            );
 
             float dampingFactor = Time.deltaTime / (recoilRotationSmoothTime * 3f);
-            accumulatedRecoilRotation = Vector3.Slerp(accumulatedRecoilRotation, Vector3.zero, dampingFactor);
+            accumulatedRecoilRotation = Vector3.Slerp(
+                accumulatedRecoilRotation,
+                Vector3.zero,
+                dampingFactor
+            );
 
             recoilHand.localPosition += recoilOffset;
 
             Quaternion recoilDelta = Quaternion.Euler(accumulatedRecoilRotation);
             recoilHand.localRotation = recoilHand.localRotation * recoilDelta;
 
-            if (recoilOffset.sqrMagnitude < RECOIL_RESET_THRESHOLD_SQR &&
-                accumulatedRecoilRotation.sqrMagnitude < ROTATION_RESET_THRESHOLD_SQR)
+            if (
+                recoilOffset.sqrMagnitude < RECOIL_RESET_THRESHOLD_SQR
+                && accumulatedRecoilRotation.sqrMagnitude < ROTATION_RESET_THRESHOLD_SQR
+            )
             {
                 ResetRecoil();
             }
@@ -168,13 +189,37 @@ namespace GPhys.Types.Objects
             PlayRandomSound(shootSounds);
 
             // create scents for both the gunshot in general and the specific shoot point
-            ScentManager.CreateScent(ScentManager.ScentType.Position, ScentManager.Scents.Gunfire, shootPoint.position, 2.5f, 0.9f, true, shootPoint);
-            ScentManager.CreateScent(ScentManager.ScentType.Position, ScentManager.Scents.Gunfire, shootPoint.position, 0.5f, 120f, true);
+            ScentManager.CreateScent(
+                ScentManager.ScentType.Position,
+                ScentManager.Scents.Gunfire,
+                shootPoint.position,
+                2.5f,
+                0.9f,
+                true,
+                shootPoint
+            );
+            ScentManager.CreateScent(
+                ScentManager.ScentType.Position,
+                ScentManager.Scents.Gunfire,
+                shootPoint.position,
+                0.5f,
+                120f,
+                true
+            );
 
-            Transform handTransform = leftHand ? GorillaTagger.Instance.leftHandTransform : GorillaTagger.Instance.rightHandTransform;
+            Transform handTransform = leftHand
+                ? GorillaTagger.Instance.leftHandTransform
+                : GorillaTagger.Instance.rightHandTransform;
             DoRecoil(handTransform);
 
-            if (Physics.Raycast(shootPoint.position, shootPoint.forward, out RaycastHit hit, maxRange))
+            if (
+                Physics.Raycast(
+                    shootPoint.position,
+                    shootPoint.forward,
+                    out RaycastHit hit,
+                    maxRange
+                )
+            )
             {
                 ProcessHit(hit);
             }
@@ -226,6 +271,7 @@ namespace GPhys.Types.Objects
 
             CreateBulletHole(hit);
         }
+
         private Texture2D GetReadableTexture(Texture2D original)
         {
             if (readableCache.TryGetValue(original, out var cachedTexture))
@@ -236,13 +282,19 @@ namespace GPhys.Types.Objects
                 original.height,
                 0,
                 RenderTextureFormat.Default,
-                RenderTextureReadWrite.Linear);
+                RenderTextureReadWrite.Linear
+            );
 
             Graphics.Blit(original, rt);
             RenderTexture previous = RenderTexture.active;
             RenderTexture.active = rt;
 
-            Texture2D readableTexture = new Texture2D(original.width, original.height, TextureFormat.RGBA32, false);
+            Texture2D readableTexture = new Texture2D(
+                original.width,
+                original.height,
+                TextureFormat.RGBA32,
+                false
+            );
             readableTexture.ReadPixels(new Rect(0, 0, rt.width, rt.height), 0, 0);
             readableTexture.Apply();
 
@@ -296,7 +348,8 @@ namespace GPhys.Types.Objects
 
         public void DoRecoil(Transform hand)
         {
-            if (hand == null) return;
+            if (hand == null)
+                return;
 
             recoilHand = hand;
             originalHandLocalPosition ??= hand.localPosition;
@@ -305,15 +358,20 @@ namespace GPhys.Types.Objects
             recoilOffset += forwardRecoil * recoilAmount;
 
             float upwardRecoil = recoilRotationAmount * 2f;
-            float horizontalRecoil = UnityEngine.Random.Range(-recoilRotationAmount * 0.3f, recoilRotationAmount * 0.3f);
+            float horizontalRecoil = UnityEngine.Random.Range(
+                -recoilRotationAmount * 0.3f,
+                recoilRotationAmount * 0.3f
+            );
 
             accumulatedRecoilRotation += new Vector3(-upwardRecoil, horizontalRecoil, 0f);
-            recoilRotation = originalHandLocalRotation.Value * Quaternion.Euler(accumulatedRecoilRotation);
+            recoilRotation =
+                originalHandLocalRotation.Value * Quaternion.Euler(accumulatedRecoilRotation);
         }
 
         private void StartReload()
         {
-            if (isReloading) return;
+            if (isReloading)
+                return;
 
             isReloading = true;
             PlayRandomSound(reloadSounds);
@@ -341,7 +399,9 @@ namespace GPhys.Types.Objects
         }
 
         public int GetCurrentAmmo() => currentAmmo;
+
         public int GetMaxAmmo() => maxAmmo;
+
         public bool IsReloading() => isReloading;
     }
 }

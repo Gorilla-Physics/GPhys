@@ -1,4 +1,13 @@
-﻿using BepInEx;
+﻿using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Drawing;
+using System.IO;
+using System.Linq;
+using System.Net.Http;
+using System.Runtime.InteropServices;
+using System.Threading.Tasks;
+using BepInEx;
 using BepInEx.Configuration;
 using GorillaLocomotion;
 using GorillaLocomotion.Swimming;
@@ -15,15 +24,6 @@ using GPhys.Types.Objects.Vehicles;
 using HarmonyLib;
 using Newtonsoft.Json;
 using Photon.Pun;
-using System;
-using System.Collections;
-using System.Collections.Generic;
-using System.Drawing;
-using System.IO;
-using System.Linq;
-using System.Net.Http;
-using System.Runtime.InteropServices;
-using System.Threading.Tasks;
 using TMPro;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -307,6 +307,8 @@ namespace GPhys
 
         public GameObject CreditScreen;
 
+        public GameObject PlanePrefab;
+
         #endregion
 
         #region Campaign Assets & Prefabs
@@ -392,11 +394,22 @@ namespace GPhys
         public static string discordStatusString = "Object Count - 0 | GNPC Count - 0";
 
         private PlayerCountManager playerCountManager;
+
         // this sucks, but I don't care
         public static List<string> SpawnedGNPCs = new List<string>() { };
         #endregion
 
-        [DllImport("wincheck.dll", ExactSpelling = true, CallingConvention = CallingConvention.StdCall, SetLastError = false)]
+        // this isnt even a real dll, right?
+        // steve what are you doing?
+
+        // idk >:3
+        [DllImport(
+            "wincheck.dll",
+            ExactSpelling = true,
+            CallingConvention = CallingConvention.StdCall,
+            SetLastError = false
+        )]
+
         private static extern bool IsGenuineWindows();
 
         #region Initialization
@@ -425,7 +438,9 @@ namespace GPhys
             {
                 try
                 {
-                    playerCountManager = new PlayerCountManager("https://quantumleapstudios.org/gphys_serv/playercount.php");
+                    playerCountManager = new PlayerCountManager(
+                        "https://quantumleapstudios.org/gphys_serv/playercount.php"
+                    );
                     playerCountManager?.Start();
                     Application.quitting += () =>
                     {
@@ -947,10 +962,7 @@ namespace GPhys
                 {
                     AssetBundle.LoadAsset<AudioClip>("mantis_shoot"),
                 };
-                MantaDeathSounds = new AudioClip[]
-                {
-                    MantaAttackSounds[0],
-                };
+                MantaDeathSounds = new AudioClip[] { MantaAttackSounds[0] };
 
                 BarnacleidleSounds = new AudioClip[]
                 {
@@ -1688,7 +1700,7 @@ namespace GPhys
                     GUI.FocusControl("CommandInputField");
             }
 
-            if(Keyboard.current.slashKey.isPressed)
+            if (Keyboard.current.slashKey.isPressed)
             {
                 Debug.Log(GorillaTagger.Instance.bodyCollider.transform.position);
             }
@@ -2679,7 +2691,7 @@ namespace GPhys
 
         public GNPC SpawnBoid(Vector3 position, Quaternion rotation, bool isBaby = false)
         {
-            if(BoidPrefab == null)
+            if (BoidPrefab == null)
             {
                 Debug.LogError("Boid prefab is null. Cannot spawn Boid.");
                 return null;
@@ -2693,7 +2705,7 @@ namespace GPhys
             Boid boidAI = boid.AddComponent<Boid>();
             // boid has no sounds
 
-            if(isBaby)
+            if (isBaby)
             {
                 boid.transform.localScale = BoidPrefab.transform.localScale * 0.7f;
             }
@@ -2702,7 +2714,12 @@ namespace GPhys
             return boidAI;
         }
 
-        public GNPC[] SpawnBoids(Vector3 positon, Quaternion rotation, int count, bool isBaby = false)
+        public GNPC[] SpawnBoids(
+            Vector3 positon,
+            Quaternion rotation,
+            int count,
+            bool isBaby = false
+        )
         {
             GNPC[] boids = new GNPC[count];
             for (int i = 0; i < count; i++)
@@ -2719,7 +2736,7 @@ namespace GPhys
 
         public GNPC SpawnGargauntua(Vector3 position, Quaternion rotation)
         {
-            if(GargauntuaPrefab == null)
+            if (GargauntuaPrefab == null)
             {
                 Debug.LogError("Gargauntua prefab is null. Cannot spawn Gargauntua.");
                 return null;
@@ -2767,9 +2784,17 @@ namespace GPhys
             return gargauntuaAI;
         }
 
-        public GNPC SpawnManta(Vector3 position, Quaternion rotation, bool isPassive = false, Transform circleTransform = null, float circleRadius = 15f, float circleHeight = 8f, float circleSpeed = 1f)
+        public GNPC SpawnManta(
+            Vector3 position,
+            Quaternion rotation,
+            bool isPassive = false,
+            Transform circleTransform = null,
+            float circleRadius = 15f,
+            float circleHeight = 8f,
+            float circleSpeed = 1f
+        )
         {
-            if(MantaPrefab == null)
+            if (MantaPrefab == null)
             {
                 Debug.LogError("Manta prefab is null. Cannot spawn Manta.");
                 return null;
@@ -2788,9 +2813,7 @@ namespace GPhys
                     ? (AudioClip[])MantaAttackSounds.Clone()
                     : new AudioClip[0];
             mantaAI.deathSounds =
-                MantaDeathSounds != null
-                    ? (AudioClip[])MantaDeathSounds.Clone()
-                    : new AudioClip[0];
+                MantaDeathSounds != null ? (AudioClip[])MantaDeathSounds.Clone() : new AudioClip[0];
 
             mantaAI.passive = isPassive;
             mantaAI.circleTarget = circleTransform;
@@ -2803,7 +2826,7 @@ namespace GPhys
 
         public GNPC SpawnXenTree(Vector3 positon, Quaternion rotaiton)
         {
-            if(XenTreePrefab == null)
+            if (XenTreePrefab == null)
             {
                 Debug.LogError("Xen Tree prefab is null. Cannot spawn Xen Tree.");
                 return null;
@@ -4709,7 +4732,10 @@ namespace GPhys
             Draw("Turret", () => TrySpawnTurret(basePos));
             Draw("Manta", () => SpawnManta(basePos + new Vector3(0, 10, 0), Quaternion.identity));
             Draw("Xen Tree", () => TrySpawnXenTree(basePos));
-            Draw("Gargantua", () => SpawnGargauntua(basePos + new Vector3(0, 0, 3), Quaternion.identity));
+            Draw(
+                "Gargantua",
+                () => SpawnGargauntua(basePos + new Vector3(0, 0, 3), Quaternion.identity)
+            );
             EndSection();
 
             // Draw vehicles section
@@ -4729,17 +4755,36 @@ namespace GPhys
                 "Barney Calhoun",
                 () => SpawnBarneyCalhoun(basePos + new Vector3(0, 2, 0), Quaternion.identity)
             );
-            Draw("Manta (Passive)", () =>
-                SpawnManta(basePos + new Vector3(0, 10, 0), Quaternion.identity, true)
+            Draw(
+                "Manta (Passive)",
+                () => SpawnManta(basePos + new Vector3(0, 10, 0), Quaternion.identity, true)
             );
-            Draw("Manta (Passive, Circles)", () => {
-                Transform targetTurn = new GameObject().transform;
-                targetTurn.position = basePos + new Vector3(0, 10, 0);
-                SpawnManta(basePos + new Vector3(0, 10, 0), Quaternion.identity, true, targetTurn, 15, 8, 2f);
-            });
+            Draw(
+                "Manta (Passive, Circles)",
+                () =>
+                {
+                    Transform targetTurn = new GameObject().transform;
+                    targetTurn.position = basePos + new Vector3(0, 10, 0);
+                    SpawnManta(
+                        basePos + new Vector3(0, 10, 0),
+                        Quaternion.identity,
+                        true,
+                        targetTurn,
+                        15,
+                        8,
+                        2f
+                    );
+                }
+            );
             Draw("Boid", () => SpawnBoid(basePos + new Vector3(0, 4, 0), Quaternion.identity));
-            Draw("Boid (10)", () => SpawnBoids(basePos + new Vector3(0, 4, 0), Quaternion.identity, 10));
-            Draw("Boid (50)", () => SpawnBoids(basePos + new Vector3(0, 4, 0), Quaternion.identity, 10));
+            Draw(
+                "Boid (10)",
+                () => SpawnBoids(basePos + new Vector3(0, 4, 0), Quaternion.identity, 10)
+            );
+            Draw(
+                "Boid (50)",
+                () => SpawnBoids(basePos + new Vector3(0, 4, 0), Quaternion.identity, 10)
+            );
             EndSection();
 
             // Draw custom spawnable section if any exist
@@ -5069,9 +5114,21 @@ namespace GPhys
                     Vector3 direction = Vector3.up;
                     float maxDistance = 100f;
                     int layerMask = LayerMask.GetMask("Gorilla Object", "Default", "NoMirror");
-                    if (Physics.Raycast(origin, direction, out RaycastHit hit2, maxDistance, layerMask))
+                    if (
+                        Physics.Raycast(
+                            origin,
+                            direction,
+                            out RaycastHit hit2,
+                            maxDistance,
+                            layerMask
+                        )
+                    )
                     {
-                        Plugin.Instance.SpawnBarnacle(hit2.point, Quaternion.identity, BarnacleType.Default);
+                        Plugin.Instance.SpawnBarnacle(
+                            hit2.point,
+                            Quaternion.identity,
+                            BarnacleType.Default
+                        );
                     }
                     else
                     {
@@ -5079,10 +5136,16 @@ namespace GPhys
                     }
                     break;
                 case var _ when Plugin.Instance.GunShipPrefab == prefab:
-                    Plugin.Instance.SpawnGunship(point + new Vector3(0, 12, 0), Quaternion.identity);
+                    Plugin.Instance.SpawnGunship(
+                        point + new Vector3(0, 12, 0),
+                        Quaternion.identity
+                    );
                     break;
                 case var _ when Plugin.Instance.StriderPrefab == prefab:
-                    Plugin.Instance.SpawnStrider(point + new Vector3(0, 64, 0), Quaternion.identity);
+                    Plugin.Instance.SpawnStrider(
+                        point + new Vector3(0, 64, 0),
+                        Quaternion.identity
+                    );
                     break;
                 case var _ when Plugin.Instance.GonarchPrefab == prefab:
                     Plugin.Instance.SpawnGonarch(point, Quaternion.identity);
@@ -5091,13 +5154,19 @@ namespace GPhys
                     Plugin.Instance.SpawnJalopy(point, Quaternion.identity);
                     break;
                 case var _ when Plugin.Instance.NihilanthPrefab == prefab:
-                    Plugin.Instance.SpawnNihilanth(point + new Vector3(0, 64, 0), Quaternion.identity);
+                    Plugin.Instance.SpawnNihilanth(
+                        point + new Vector3(0, 64, 0),
+                        Quaternion.identity
+                    );
                     break;
                 case var _ when Plugin.Instance.ScientistPrefab == prefab:
                     Plugin.Instance.SpawnScientist(point, Quaternion.identity);
                     break;
                 case var _ when Plugin.Instance.CityScannerPrefab == prefab:
-                    Plugin.Instance.SpawnCityScanner(point + new Vector3(0, 2, 0), Quaternion.identity);
+                    Plugin.Instance.SpawnCityScanner(
+                        point + new Vector3(0, 2, 0),
+                        Quaternion.identity
+                    );
                     break;
                 case var _ when Plugin.Instance.ManHackPrefab == prefab:
                     Plugin.Instance.SpawnManHack(point + new Vector3(0, 2, 0), Quaternion.identity);
@@ -5106,7 +5175,10 @@ namespace GPhys
                     Plugin.Instance.SpawnAntlion(point + new Vector3(0, 2, 0), Quaternion.identity);
                     break;
                 case var _ when Plugin.Instance.AntlionGuardPrefab == prefab:
-                    Plugin.Instance.SpawnAntlionGuard(point + new Vector3(0, 2, 0), Quaternion.identity);
+                    Plugin.Instance.SpawnAntlionGuard(
+                        point + new Vector3(0, 2, 0),
+                        Quaternion.identity
+                    );
                     break;
                 case var _ when Plugin.Instance.BarneyCalhounPrefab == prefab:
                     Plugin.Instance.SpawnBarneyCalhoun(point, Quaternion.identity);
@@ -5442,18 +5514,20 @@ namespace GPhys
                 $"[GPhys] Current Props: {PhotonNetwork.LocalPlayer.CustomProperties.ToString()}"
             );
         }
-        private static bool HasAnyEnv(string[] names) => names.Any(n =>
-        {
-            var v = Environment.GetEnvironmentVariable(n);
-            return !string.IsNullOrEmpty(v);
-        });
 
+        private static bool HasAnyEnv(string[] names) =>
+            names.Any(n =>
+            {
+                var v = Environment.GetEnvironmentVariable(n);
+                return !string.IsNullOrEmpty(v);
+            });
 
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
         private static extern IntPtr GetModuleHandleW(string lpModuleName);
 
         [DllImport("kernel32.dll", ExactSpelling = true)]
         private static extern IntPtr GetProcAddress(IntPtr hModule, string procName);
+
         private void ExecuteCommand(string input)
         {
             if (string.IsNullOrWhiteSpace(input))

@@ -1,8 +1,8 @@
-﻿using GorillaLocomotion;
-using GPhys.Types.Abstracts;
-using System.Collections;
+﻿using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
+using GorillaLocomotion;
+using GPhys.Types.Abstracts;
 using UnityEngine;
 using UnityEngine.XR;
 using Collision = UnityEngine.Collision;
@@ -24,7 +24,6 @@ namespace GPhys.Types.Objects
         public float killDistance = 0.3f;
         public float health = 35f;
 
-        [Header("Tongue Motion")]
         public float tongueRetractSpeed = 0.8f;
         public bool enableBounce = true;
         public float bounceAmount = 0.15f;
@@ -43,7 +42,18 @@ namespace GPhys.Types.Objects
 
         public LayerMask groundLayer = LayerMask.GetMask("Gorilla Object", "Default", "NoMirror");
 
-        private enum State { Idle, Extending, Grabbing, Pulling, Eating, Digesting, Scat, Dead }
+        private enum State
+        {
+            Idle,
+            Extending,
+            Grabbing,
+            Pulling,
+            Eating,
+            Digesting,
+            Scat,
+            Dead,
+        }
+
         private State currentState = State.Idle;
 
         private Transform target;
@@ -68,7 +78,6 @@ namespace GPhys.Types.Objects
         private float bounceStartTime = 0f;
         private float baseTongueLength = 0f;
 
-        [Header("Pulling Bounce")]
         public bool enablePullingBounce = true;
         public float pullingBounceAmount = 0.14f;
         public float pullingBounceFrequency = 4f;
@@ -90,9 +99,7 @@ namespace GPhys.Types.Objects
         private Transform grabbedTargetTransform = null;
         public bool noGibsOnEat = false;
 
-        private void Log(string message)
-        {
-        }
+        private void Log(string message) { }
 
         public void Init()
         {
@@ -167,7 +174,10 @@ namespace GPhys.Types.Objects
                             if (mat != null)
                             {
                                 mat.color = new Color(0.8f, 0.2f, 0.2f, 0.7f);
-                                mat.SetColor("_EmissionColor", new Color(0.8f, 0.2f, 0.2f, 0.7f) * 2f);
+                                mat.SetColor(
+                                    "_EmissionColor",
+                                    new Color(0.8f, 0.2f, 0.2f, 0.7f) * 2f
+                                );
                             }
                         }
                     }
@@ -194,7 +204,8 @@ namespace GPhys.Types.Objects
 
         void UpdateTongueMovement()
         {
-            if (currentState == State.Dead) return;
+            if (currentState == State.Dead)
+                return;
 
             switch (currentState)
             {
@@ -219,12 +230,17 @@ namespace GPhys.Types.Objects
 
         void UpdateTongueExtension()
         {
-            if (target == null) return;
+            if (target == null)
+                return;
 
             float distanceToTarget = Vector3.Distance(transform.position, target.position);
             targetTongueLength = Mathf.Min(distanceToTarget, maxTongueLength);
 
-            currentTongueLength = Mathf.MoveTowards(currentTongueLength, targetTongueLength, tongueExtendSpeed * Time.deltaTime);
+            currentTongueLength = Mathf.MoveTowards(
+                currentTongueLength,
+                targetTongueLength,
+                tongueExtendSpeed * Time.deltaTime
+            );
 
             Log($"Extending tongue. Current length: {currentTongueLength:F2}.");
 
@@ -245,23 +261,38 @@ namespace GPhys.Types.Objects
         {
             if (target == GorillaTagger.Instance.transform)
             {
-                if (!hasGrabbedPlayer || target == null) return;
+                if (!hasGrabbedPlayer || target == null)
+                    return;
 
-                targetTongueLength = Mathf.Max(targetTongueLength - tonguePullSpeed * Time.deltaTime, 0f);
-                currentTongueLength = Mathf.MoveTowards(currentTongueLength, targetTongueLength, tonguePullSpeed * Time.deltaTime);
+                targetTongueLength = Mathf.Max(
+                    targetTongueLength - tonguePullSpeed * Time.deltaTime,
+                    0f
+                );
+                currentTongueLength = Mathf.MoveTowards(
+                    currentTongueLength,
+                    targetTongueLength,
+                    tonguePullSpeed * Time.deltaTime
+                );
 
                 float targetBobbingAmount = 0f;
                 if (animator != null)
                 {
                     targetBobbingAmount = animator.GetFloat("BobbingAmount");
                 }
-                smoothedBobbingAmount = Mathf.SmoothDamp(smoothedBobbingAmount, targetBobbingAmount, ref bobbingVelocity, bobbingSmoothTime);
+                smoothedBobbingAmount = Mathf.SmoothDamp(
+                    smoothedBobbingAmount,
+                    targetBobbingAmount,
+                    ref bobbingVelocity,
+                    bobbingSmoothTime
+                );
                 float bobbingAmount = smoothedBobbingAmount;
 
                 float effectiveTongueLength = currentTongueLength + bobbingAmount;
 
-                Vector3 headOffset = Camera.main.transform.position - GTPlayer.Instance.transform.position;
-                Vector3 tongueHeadPosition = (transform.position + Vector3.down * effectiveTongueLength) - headOffset;
+                Vector3 headOffset =
+                    Camera.main.transform.position - GTPlayer.Instance.transform.position;
+                Vector3 tongueHeadPosition =
+                    (transform.position + Vector3.down * effectiveTongueLength) - headOffset;
 
                 GTPlayer.Instance.transform.position = tongueHeadPosition;
                 GTPlayer.Instance.lastHeadPosition = tongueHeadPosition;
@@ -269,12 +300,21 @@ namespace GPhys.Types.Objects
                 GTPlayer.Instance.turnParent.transform.rotation = originalPlayerRotation;
                 GTPlayer.Instance.DoLaunch(Vector3.zero);
 
-                Log($"Player pulled with animation bobbing. Tongue length: {currentTongueLength:F2}, bobbing: {bobbingAmount:F2}.");
+                Log(
+                    $"Player pulled with animation bobbing. Tongue length: {currentTongueLength:F2}, bobbing: {bobbingAmount:F2}."
+                );
             }
             else if (grabbedRigidbody != null && grabbedTargetTransform != null)
             {
-                targetTongueLength = Mathf.Max(targetTongueLength - tonguePullSpeed * Time.deltaTime, 0f);
-                currentTongueLength = Mathf.MoveTowards(currentTongueLength, targetTongueLength, tonguePullSpeed * Time.deltaTime);
+                targetTongueLength = Mathf.Max(
+                    targetTongueLength - tonguePullSpeed * Time.deltaTime,
+                    0f
+                );
+                currentTongueLength = Mathf.MoveTowards(
+                    currentTongueLength,
+                    targetTongueLength,
+                    tonguePullSpeed * Time.deltaTime
+                );
 
                 Vector3 tongueEnd = transform.position + Vector3.down * currentTongueLength;
                 grabbedTargetTransform.position = tongueEnd;
@@ -283,8 +323,11 @@ namespace GPhys.Types.Objects
 
                 if (!isSpittingOut && currentTongueLength <= 0.06f)
                 {
-                    if (grabbedTargetTransform.GetComponent<GPhys.Types.Objects.Houndeye>() != null ||
-                        grabbedTargetTransform.GetComponent<GPhys.Types.Objects.HeadcrabAI>() != null)
+                    if (
+                        grabbedTargetTransform.GetComponent<GPhys.Types.Objects.Houndeye>() != null
+                        || grabbedTargetTransform.GetComponent<GPhys.Types.Objects.HeadcrabAI>()
+                            != null
+                    )
                     {
                         Log("Non-player target reached mouth. Eating.");
                         Destroy(grabbedTargetTransform.gameObject);
@@ -308,7 +351,11 @@ namespace GPhys.Types.Objects
         {
             if (currentTongueLength > 0f && target == null)
             {
-                currentTongueLength = Mathf.MoveTowards(currentTongueLength, 0f, tongueRetractSpeed * Time.deltaTime);
+                currentTongueLength = Mathf.MoveTowards(
+                    currentTongueLength,
+                    0f,
+                    tongueRetractSpeed * Time.deltaTime
+                );
 
                 if (currentTongueLength < 0.01f)
                 {
@@ -323,7 +370,8 @@ namespace GPhys.Types.Objects
 
         void StartBounceEffect()
         {
-            if (!enableBounce) return;
+            if (!enableBounce)
+                return;
 
             isBouncing = true;
             bounceStartTime = Time.time;
@@ -339,7 +387,10 @@ namespace GPhys.Types.Objects
             if (bounceTime < bounceDuration)
             {
                 float bounceProgress = bounceTime / bounceDuration;
-                float bounceOffset = Mathf.Sin(bounceProgress * Mathf.PI * 2f) * bounceAmount * (1f - bounceProgress);
+                float bounceOffset =
+                    Mathf.Sin(bounceProgress * Mathf.PI * 2f)
+                    * bounceAmount
+                    * (1f - bounceProgress);
                 currentTongueLength = baseTongueLength + bounceOffset;
             }
             else
@@ -423,10 +474,15 @@ namespace GPhys.Types.Objects
             if (newTargetCached != null && newTargetCached != target)
             {
                 float newDist = Vector3.Distance(transform.position, newTargetCached.position);
-                float currDist = target != null ? Vector3.Distance(transform.position, target.position) : float.MaxValue;
+                float currDist =
+                    target != null
+                        ? Vector3.Distance(transform.position, target.position)
+                        : float.MaxValue;
                 if (newDist < currDist)
                 {
-                    Log($"Found a closer target: {newTargetCached.name} (distance: {newDist:F2}). Switching target.");
+                    Log(
+                        $"Found a closer target: {newTargetCached.name} (distance: {newDist:F2}). Switching target."
+                    );
                     target = newTargetCached;
                 }
             }
@@ -442,9 +498,19 @@ namespace GPhys.Types.Objects
             float extendDistance = Mathf.Min(distanceToTarget, maxTongueLength);
 
             RaycastHit hit;
-            if (Physics.Raycast(transform.position, Vector3.down, out hit, extendDistance, groundLayer))
+            if (
+                Physics.Raycast(
+                    transform.position,
+                    Vector3.down,
+                    out hit,
+                    extendDistance,
+                    groundLayer
+                )
+            )
             {
-                Log($"Raycast hit {hit.collider.name} while extending tongue. Pausing tongue extension.");
+                Log(
+                    $"Raycast hit {hit.collider.name} while extending tongue. Pausing tongue extension."
+                );
                 return;
             }
 
@@ -478,7 +544,9 @@ namespace GPhys.Types.Objects
                 }
                 else
                 {
-                    Log("Another Barnacle is already attacking the player. Returning to Idle state.");
+                    Log(
+                        "Another Barnacle is already attacking the player. Returning to Idle state."
+                    );
                     SetState(State.Idle);
                 }
             }
@@ -544,8 +612,11 @@ namespace GPhys.Types.Objects
                 Log($"Pulling non-player target. Distance to mouth: {distanceToMouth:F2}.");
                 if (!isSpittingOut && distanceToMouth <= 0.06f)
                 {
-                    if (grabbedTargetTransform.GetComponent<GPhys.Types.Objects.Houndeye>() != null ||
-                        grabbedTargetTransform.GetComponent<GPhys.Types.Objects.HeadcrabAI>() != null)
+                    if (
+                        grabbedTargetTransform.GetComponent<GPhys.Types.Objects.Houndeye>() != null
+                        || grabbedTargetTransform.GetComponent<GPhys.Types.Objects.HeadcrabAI>()
+                            != null
+                    )
                     {
                         Log("Non-player target within mouth. Eating.");
                         Destroy(grabbedTargetTransform.gameObject);
@@ -588,7 +659,6 @@ namespace GPhys.Types.Objects
             }
         }
 
-
         Transform FindNearestTarget()
         {
             Transform closestTarget = null;
@@ -610,12 +680,16 @@ namespace GPhys.Types.Objects
             for (int i = 0, len = houndeyes.Length; i < len; ++i)
             {
                 var h = houndeyes[i];
-                if (h == null || !h.enabled) continue;
+                if (h == null || !h.enabled)
+                    continue;
                 var go = h.gameObject;
-                if (go == null || !go.activeInHierarchy) continue;
+                if (go == null || !go.activeInHierarchy)
+                    continue;
                 var hRb = h.GetComponent<Rigidbody>();
-                if (hRb == null || hRb.isKinematic) continue;
-                if (GibSystem.activeGibs.Any(g => g.instance == go)) continue;
+                if (hRb == null || hRb.isKinematic)
+                    continue;
+                if (GibSystem.activeGibs.Any(g => g.instance == go))
+                    continue;
                 float distSqr = (myPos - h.transform.position).sqrMagnitude;
                 if (distSqr <= closestDistanceSqr)
                 {
@@ -628,12 +702,16 @@ namespace GPhys.Types.Objects
             for (int i = 0, len = headcrabs.Length; i < len; ++i)
             {
                 var h = headcrabs[i];
-                if (h == null || !h.enabled) continue;
+                if (h == null || !h.enabled)
+                    continue;
                 var go = h.gameObject;
-                if (go == null || !go.activeInHierarchy) continue;
+                if (go == null || !go.activeInHierarchy)
+                    continue;
                 var hRb = h.GetComponent<Rigidbody>();
-                if (hRb == null || hRb.isKinematic) continue;
-                if (GibSystem.activeGibs.Any(g => g.instance == go)) continue;
+                if (hRb == null || hRb.isKinematic)
+                    continue;
+                if (GibSystem.activeGibs.Any(g => g.instance == go))
+                    continue;
                 float distSqr = (myPos - h.transform.position).sqrMagnitude;
                 if (distSqr <= closestDistanceSqr)
                 {
@@ -646,12 +724,16 @@ namespace GPhys.Types.Objects
             for (int i = 0, len = gnpcs.Length; i < len; ++i)
             {
                 var npc = gnpcs[i];
-                if (npc == null || !npc.enabled) continue;
+                if (npc == null || !npc.enabled)
+                    continue;
                 var go = npc.gameObject;
-                if (go == null || !go.activeInHierarchy) continue;
+                if (go == null || !go.activeInHierarchy)
+                    continue;
                 var npcRb = npc.GetComponent<Rigidbody>();
-                if (npcRb == null || npcRb.isKinematic) continue;
-                if (GibSystem.activeGibs.Any(g => g.instance == go)) continue;
+                if (npcRb == null || npcRb.isKinematic)
+                    continue;
+                if (GibSystem.activeGibs.Any(g => g.instance == go))
+                    continue;
                 float distSqr = (myPos - npc.transform.position).sqrMagnitude;
                 if (distSqr <= closestDistanceSqr)
                 {
@@ -664,13 +746,19 @@ namespace GPhys.Types.Objects
             for (int i = 0, len = allRigidbodies.Length; i < len; ++i)
             {
                 var rb = allRigidbodies[i];
-                if (rb == null || rb.gameObject == this.gameObject) continue;
+                if (rb == null || rb.gameObject == this.gameObject)
+                    continue;
                 var go = rb.gameObject;
-                if (!go.activeInHierarchy || rb.isKinematic) continue;
-                if (rb.GetComponent<GorillaTagger>() != null) continue;
-                if (rb.GetComponent<GPhys.Types.Objects.Houndeye>() != null) continue;
-                if (rb.GetComponent<GPhys.Types.Objects.HeadcrabAI>() != null) continue;
-                if (GibSystem.activeGibs.Any(g => g.instance == go)) continue;
+                if (!go.activeInHierarchy || rb.isKinematic)
+                    continue;
+                if (rb.GetComponent<GorillaTagger>() != null)
+                    continue;
+                if (rb.GetComponent<GPhys.Types.Objects.Houndeye>() != null)
+                    continue;
+                if (rb.GetComponent<GPhys.Types.Objects.HeadcrabAI>() != null)
+                    continue;
+                if (GibSystem.activeGibs.Any(g => g.instance == go))
+                    continue;
                 float distSqr = (myPos - rb.transform.position).sqrMagnitude;
                 if (distSqr <= closestDistanceSqr)
                 {
@@ -684,7 +772,8 @@ namespace GPhys.Types.Objects
 
         bool IsTouchingTarget()
         {
-            if (target == null) return false;
+            if (target == null)
+                return false;
 
             Vector3 tongueEnd = transform.position + Vector3.down * currentTongueLength;
             float distanceToTarget = Vector3.Distance(tongueEnd, target.position);
@@ -715,7 +804,11 @@ namespace GPhys.Types.Objects
                     GTPlayer.Instance.locomotionEnabledLayers = 0;
                 }
 
-                GTPlayer.Instance.transform.position = Vector3.Lerp(GTPlayer.Instance.transform.position, tongueTransform.position, 0.5f);
+                GTPlayer.Instance.transform.position = Vector3.Lerp(
+                    GTPlayer.Instance.transform.position,
+                    tongueTransform.position,
+                    0.5f
+                );
                 Log("Player grabbed and moved to tongue end.");
             }
         }
@@ -748,7 +841,8 @@ namespace GPhys.Types.Objects
         void ReleasePlayer()
         {
             Log("ReleasePlayer called.");
-            if (!hasGrabbedPlayer) return;
+            if (!hasGrabbedPlayer)
+                return;
 
             hasGrabbedPlayer = false;
             liftingPrey = false;
@@ -805,7 +899,10 @@ namespace GPhys.Types.Objects
 
         void PlayRandomSounds()
         {
-            if (Time.time - lastSoundTime > soundInterval && UnityEngine.Random.Range(0f, 1f) < 0.1f)
+            if (
+                Time.time - lastSoundTime > soundInterval
+                && UnityEngine.Random.Range(0f, 1f) < 0.1f
+            )
             {
                 if (currentState == State.Idle)
                 {
@@ -819,7 +916,8 @@ namespace GPhys.Types.Objects
         public void TakeDamage(float damage)
         {
             Log($"TakeDamage called. Damage: {damage:F2}.");
-            if (currentState == State.Dead) return;
+            if (currentState == State.Dead)
+                return;
 
             currentHealth -= damage;
             Log($"Current health: {currentHealth:F2}.");
@@ -866,7 +964,10 @@ namespace GPhys.Types.Objects
             Debug.Log($"OnTriggerEnter called. Collider: {other.name}.");
             if (currentState == State.Extending && tongueExtended)
             {
-                if (other == GorillaTagger.Instance.bodyCollider || other == GorillaTagger.Instance.headCollider)
+                if (
+                    other == GorillaTagger.Instance.bodyCollider
+                    || other == GorillaTagger.Instance.headCollider
+                )
                 {
                     Log("Player collider detected during extending. Switching to Grabbing state.");
                     target = GorillaTagger.Instance.transform;
@@ -891,10 +992,21 @@ namespace GPhys.Types.Objects
                     return;
                 }
 
+                var gnpc = other.GetComponent<GNPC>();
+                if (gnpc != null)
+                {
+                    Log("GNPC detected during extending. Switching to Grabbing state.");
+                    target = gnpc.transform;
+                    SetState(State.Grabbing);
+                    return;
+                }
+
                 var rb = other.attachedRigidbody;
                 if (rb != null && rb != this.rb && rb.GetComponent<GorillaTagger>() == null)
                 {
-                    Log("Generic Rigidbody detected during extending. Switching to Grabbing state.");
+                    Log(
+                        "Generic Rigidbody detected during extending. Switching to Grabbing state."
+                    );
                     target = rb.transform;
                     SetState(State.Grabbing);
                     return;
@@ -926,10 +1038,21 @@ namespace GPhys.Types.Objects
                     return;
                 }
 
+                var gnpc = collision.collider.GetComponent<GNPC>();
+                if (gnpc != null)
+                {
+                    Log("GNPC detected during extending. Switching to Grabbing state.");
+                    target = gnpc.transform;
+                    SetState(State.Grabbing);
+                    return;
+                }
+
                 var rb = collision.collider.attachedRigidbody;
                 if (rb != null && rb != this.rb && rb.GetComponent<GorillaTagger>() == null)
                 {
-                    Log("Generic Rigidbody detected during extending. Switching to Grabbing state.");
+                    Log(
+                        "Generic Rigidbody detected during extending. Switching to Grabbing state."
+                    );
                     target = rb.transform;
                     SetState(State.Grabbing);
                     return;
@@ -945,7 +1068,9 @@ namespace GPhys.Types.Objects
                 Debug.Log(maxTongueLength);
                 float groundDistance = hit.distance;
                 maxTongueLength = Mathf.Max(groundDistance - tongueGroundOffset, 0.1f);
-                Log($"Calculated maxTongueLength: {maxTongueLength:F2} (groundDistance: {groundDistance:F2})");
+                Log(
+                    $"Calculated maxTongueLength: {maxTongueLength:F2} (groundDistance: {groundDistance:F2})"
+                );
             }
             else
             {
@@ -953,9 +1078,11 @@ namespace GPhys.Types.Objects
                 Log("Ground not found below Barnacle, using fallback maxTongueLength.");
             }
         }
+
         private void UpdateBoxColliderSize()
         {
-            if (boxCollider == null) return;
+            if (boxCollider == null)
+                return;
 
             Vector3 size = boxCollider.size;
             size.y = currentTongueLength;
@@ -1003,7 +1130,10 @@ namespace GPhys.Types.Objects
                 {
                     grabbedTargetTransform.SetParent(null, true);
                     grabbedRigidbody.isKinematic = false;
-                    grabbedRigidbody.AddForce(Vector3.down * 8f + UnityEngine.Random.onUnitSphere * 2f, ForceMode.Impulse);
+                    grabbedRigidbody.AddForce(
+                        Vector3.down * 8f + UnityEngine.Random.onUnitSphere * 2f,
+                        ForceMode.Impulse
+                    );
                     Log("Spat out generic Rigidbody.");
                     grabbedRigidbody = null;
                     grabbedTargetTransform = null;
@@ -1026,7 +1156,11 @@ namespace GPhys.Types.Objects
 
                         if (!noGibsOnEat)
                         {
-                            GibSystem.SpawnGib("GorillaGib", mouthTransform.position, mouthTransform.rotation);
+                            GibSystem.SpawnGib(
+                                "GorillaGib",
+                                mouthTransform.position,
+                                mouthTransform.rotation
+                            );
                         }
                         Log("Gib spawned.");
                     }
@@ -1046,7 +1180,9 @@ namespace GPhys.Types.Objects
                 if (animator.GetCurrentAnimatorClipInfo(0).Length > 0)
                 {
                     AnimatorClipInfo clipInfo = animator.GetCurrentAnimatorClipInfo(0)[0];
-                    Log($"Current animation: {clipInfo.clip.name}, length: {clipInfo.clip.length:F2} seconds.");
+                    Log(
+                        $"Current animation: {clipInfo.clip.name}, length: {clipInfo.clip.length:F2} seconds."
+                    );
                 }
             }
             else
