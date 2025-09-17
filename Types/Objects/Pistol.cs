@@ -181,6 +181,8 @@ namespace GPhys.Types.Objects
                 return;
             }
 
+            VibrationManager.GunshotVibration(leftHand);
+
             currentAmmo--;
             canShoot = false;
             lastShotTime = Time.time;

@@ -1,7 +1,7 @@
-﻿using GorillaLocomotion;
-using GPhys.Types.Abstracts;
-using System.Collections;
+﻿using System.Collections;
 using System.Collections.Generic;
+using GorillaLocomotion;
+using GPhys.Types.Abstracts;
 using UnityEngine;
 
 namespace GPhys.Types.Objects
@@ -34,12 +34,13 @@ namespace GPhys.Types.Objects
             MortarAttack,
             LayCrab,
             Damaged,
-            Dead
+            Dead,
         }
+
         private State currentState = State.Idle;
         private State previousState;
 
-        public float walkSpeed = 14f;
+        public float walkSpeed = 7f;
         public float runSpeed = 14f;
         public float turnSpeed = 61f;
         public float attackRange = 7f;
@@ -84,7 +85,7 @@ namespace GPhys.Types.Objects
         private float nextStateChangeTime = 0f;
 
         public string idleAnimString = "gonarch_reference_skeleton_idle";
-        public string walkAnimString = "Run";
+        public string walkAnimString = "gonarchfattywalk";
         public string runAnimString = "Run";
         public string attackAnimString = "gonarch_reference_skeleton_SACK_WHACK_ATTACK";
         public string mortarAnimString = "gonarch_reference_skeleton_MortarSpit";
@@ -102,9 +103,11 @@ namespace GPhys.Types.Objects
             MusicPlayer.PlayMusic(2, true);
 
             rb = GetComponent<Rigidbody>();
-            if (rb == null) rb = gameObject.AddComponent<Rigidbody>();
+            if (rb == null)
+                rb = gameObject.AddComponent<Rigidbody>();
             audioSource = GetComponent<AudioSource>();
-            if (audioSource == null) audioSource = gameObject.AddComponent<AudioSource>();
+            if (audioSource == null)
+                audioSource = gameObject.AddComponent<AudioSource>();
             animator = GetComponentInChildren<Animator>();
 
             mortarPrefab = Plugin.Instance.mortarPrefab;
@@ -119,6 +122,7 @@ namespace GPhys.Types.Objects
 
             SetRandomPatrolTarget();
         }
+
         Transform findBone(string name)
         {
             var stack = new Stack<Transform>();
@@ -140,7 +144,8 @@ namespace GPhys.Types.Objects
 
         protected override void Think()
         {
-            if (isDead) return;
+            if (isDead)
+                return;
 
             UpdateTargetDetection();
             UpdateState();
@@ -152,10 +157,19 @@ namespace GPhys.Types.Objects
             if (playerTransform == null && GorillaTagger.Instance != null)
                 playerTransform = GorillaTagger.Instance.transform;
 
-            if (playerTransform == null) return;
+            if (playerTransform == null)
+            {
+                if (
+                    currentState == State.Hunt
+                    || currentState == State.Attack
+                    || currentState == State.MortarAttack
+                )
+                    ChangeState(State.Patrol);
+                return;
+            }
 
             float dist = Vector3.Distance(transform.position, playerTransform.position);
-            if (dist < 40f)
+            if (dist < 25f)
             {
                 lastKnownTargetPosition = playerTransform.position;
                 if (currentState == State.Idle || currentState == State.Patrol)
@@ -170,20 +184,25 @@ namespace GPhys.Types.Objects
         private void UpdateState()
         {
             previousState = currentState;
-            float dist = playerTransform != null ? Vector3.Distance(transform.position, playerTransform.position) : float.MaxValue;
+            float dist =
+                playerTransform != null
+                    ? Vector3.Distance(transform.position, playerTransform.position)
+                    : float.MaxValue;
 
             switch (currentState)
             {
                 case State.Idle:
-                    if (playerTransform != null && dist < 40f)
+                    if (playerTransform != null && dist < 25f)
                         ChangeState(State.Hunt);
+                    else if (UnityEngine.Random.value < 0.3f)
+                        ChangeState(State.Patrol);
                     break;
                 case State.Patrol:
-                    if (playerTransform != null && dist < 40f)
+                    if (playerTransform != null && dist < 25f)
                         ChangeState(State.Hunt);
                     break;
                 case State.Hunt:
-                    if (playerTransform == null || dist > 50f)
+                    if (playerTransform == null || dist > 35f)
                     {
                         ChangeState(State.Patrol);
                     }
@@ -191,11 +210,19 @@ namespace GPhys.Types.Objects
                     {
                         ChangeState(State.Attack);
                     }
-                    else if (Time.time - lastLayCrabTime > layCrabCooldown && crabCount < maxChildren)
+                    else if (
+                        Time.time - lastLayCrabTime > layCrabCooldown
+                        && crabCount < maxChildren
+                        && UnityEngine.Random.value < 0.4f
+                    )
                     {
                         ChangeState(State.LayCrab);
                     }
-                    else if (dist < mortarRange && Time.time - lastMortarTime > mortarCooldown)
+                    else if (
+                        dist < mortarRange
+                        && Time.time - lastMortarTime > mortarCooldown
+                        && UnityEngine.Random.value < 0.6f
+                    )
                     {
                         ChangeState(State.MortarAttack);
                     }
@@ -216,14 +243,15 @@ namespace GPhys.Types.Objects
                     break;
                 case State.Damaged:
                     if (Time.time > nextStateChangeTime)
-                        ChangeState(State.Hunt);
+                        ChangeState(playerTransform != null ? State.Hunt : State.Patrol);
                     break;
             }
         }
 
         private void ChangeState(State newState)
         {
-            if (currentState == newState) return;
+            if (currentState == newState)
+                return;
             previousState = currentState;
             currentState = newState;
             HandleStateChange();
@@ -285,12 +313,16 @@ namespace GPhys.Types.Objects
 
         private void HandleIdle()
         {
-            rb.velocity = Vector3.zero;
+            if (rb != null)
+                rb.linearVelocity = Vector3.zero;
             PlayAnim(idleAnimString);
         }
 
         private void HandlePatrol()
         {
+            if (rb == null)
+                return;
+
             if (waitingAtNode)
             {
                 nodeWaitTimer -= Time.deltaTime;
@@ -314,14 +346,18 @@ namespace GPhys.Types.Objects
                 return;
             }
             dir.Normalize();
-            rb.velocity = dir * walkSpeed;
+            rb.linearVelocity = dir * walkSpeed;
             SmoothLookAt(patrolTarget, turnSpeed);
             PlayAnim(walkAnimString);
         }
 
         private void HandleHunt()
         {
-            if (playerTransform == null) return;
+            if (playerTransform == null)
+            {
+                ChangeState(State.Patrol);
+                return;
+            }
 
             Vector3 dir = (playerTransform.position - transform.position);
             float dist = dir.magnitude;
@@ -339,8 +375,15 @@ namespace GPhys.Types.Objects
 
             dir.Normalize();
 
-            Vector3 horizontalVelocity = new Vector3(dir.x * runSpeed, rb.velocity.y, dir.z * runSpeed);
-            rb.velocity = horizontalVelocity;
+            if (rb != null)
+            {
+                Vector3 horizontalVelocity = new Vector3(
+                    dir.x * runSpeed,
+                    rb.linearVelocity.y,
+                    dir.z * runSpeed
+                );
+                rb.linearVelocity = horizontalVelocity;
+            }
 
             SmoothLookAt(playerTransform.position, turnSpeed);
             PlayAnim(runAnimString);
@@ -348,25 +391,29 @@ namespace GPhys.Types.Objects
 
         private void HandleAttack()
         {
-            if (isAttacking || playerTransform == null) return;
+            if (isAttacking || playerTransform == null)
+                return;
             StartNamedCoroutine("GonarchAttack", PerformMeleeAttack());
         }
 
         private void HandleMortarAttack()
         {
-            if (isMortaring || playerTransform == null) return;
+            if (isMortaring || playerTransform == null)
+                return;
             StartNamedCoroutine("GonarchMortar", PerformMortarAttack());
         }
 
         private void HandleLayCrab()
         {
-            if (isLayingCrab) return;
+            if (isLayingCrab)
+                return;
             StartNamedCoroutine("GonarchLayCrab", PerformLayCrab());
         }
 
         private void HandleDamaged()
         {
-            rb.velocity = Vector3.zero;
+            if (rb != null)
+                rb.linearVelocity = Vector3.zero;
             PlayAnim(painAnimString);
         }
 
@@ -380,7 +427,8 @@ namespace GPhys.Types.Objects
         {
             if (animator != null && !string.IsNullOrEmpty(animName))
             {
-                if (currentAnimation == animName) return;
+                if (currentAnimation == animName)
+                    return;
                 animator.CrossFade(animName, 0.2f);
                 currentAnimation = animName;
             }
@@ -388,9 +436,11 @@ namespace GPhys.Types.Objects
 
         private void PlaySound(AudioClip[] clips)
         {
-            if (clips == null || clips.Length == 0 || audioSource == null) return;
+            if (clips == null || clips.Length == 0 || audioSource == null)
+                return;
             AudioClip clip = clips[UnityEngine.Random.Range(0, clips.Length)];
-            if (clip != null) audioSource.PlayOneShot(clip);
+            if (clip != null)
+                audioSource.PlayOneShot(clip);
         }
 
         private IEnumerator PerformMeleeAttack()
@@ -399,7 +449,10 @@ namespace GPhys.Types.Objects
             PlayAnim(attackAnimString);
             PlaySound(attackSounds);
             yield return new WaitForSeconds(0.5f);
-            if (playerTransform != null && Vector3.Distance(transform.position, playerTransform.position) < attackRange + 1f)
+            if (
+                playerTransform != null
+                && Vector3.Distance(transform.position, playerTransform.position) < attackRange + 1f
+            )
             {
                 GTHealth.Instance.Damage(meleeDamage);
                 PlaySound(attackHitSounds);
@@ -436,8 +489,14 @@ namespace GPhys.Types.Objects
             yield return new WaitForSeconds(0.6f);
             if (crabSpawnPoints != null && crabSpawnPoints.Length > 0 && crabCount < maxChildren)
             {
-                Transform spawnPoint = crabSpawnPoints[UnityEngine.Random.Range(0, crabSpawnPoints.Length)];
-                Plugin.Instance.SpawnHeadcrab(spawnPoint.position, Quaternion.identity, HeadcrabType.Baby);
+                Transform spawnPoint = crabSpawnPoints[
+                    UnityEngine.Random.Range(0, crabSpawnPoints.Length)
+                ];
+                Plugin.Instance.SpawnHeadcrab(
+                    spawnPoint.position,
+                    Quaternion.identity,
+                    HeadcrabType.Baby
+                );
                 crabCount++;
             }
             lastLayCrabTime = Time.time;
@@ -452,16 +511,20 @@ namespace GPhys.Types.Objects
             Vector3 toTargetXZ = new Vector3(toTarget.x, 0, toTarget.z);
             float y = toTarget.y;
             float xz = toTargetXZ.magnitude;
-            float t = Mathf.Sqrt(-2 * arcHeight / Physics.gravity.y) + Mathf.Sqrt(2 * (y - arcHeight) / Physics.gravity.y);
+            float t =
+                Mathf.Sqrt(-2 * arcHeight / Physics.gravity.y)
+                + Mathf.Sqrt(2 * (y - arcHeight) / Physics.gravity.y);
             Vector3 velocityY = Vector3.up * Mathf.Sqrt(-2 * Physics.gravity.y * arcHeight);
             Vector3 velocityXZ = toTargetXZ / t;
             return velocityXZ + velocityY;
         }
+
         private void SmoothLookAt(Vector3 targetPosition, float turnSpeed)
         {
             Vector3 direction = (targetPosition - transform.position).normalized;
             direction.y = 0f;
-            if (direction.sqrMagnitude < 0.01f) return;
+            if (direction.sqrMagnitude < 0.01f)
+                return;
 
             Quaternion targetRotation = Quaternion.LookRotation(direction);
             transform.rotation = Quaternion.RotateTowards(
@@ -481,15 +544,18 @@ namespace GPhys.Types.Objects
             currentState = State.Dead;
             PlayAnim(deathAnimString);
             PlaySound(deathSounds);
-            if (rb != null) rb.isKinematic = true;
-            if (bodyCollider != null) bodyCollider.enabled = false;
+            if (rb != null)
+                rb.isKinematic = true;
+            if (bodyCollider != null)
+                bodyCollider.enabled = false;
             MusicPlayer.StopMusic();
             Destroy(gameObject, 8f);
         }
 
-        public void OnDestroy()
+        protected override void OnDestroy()
         {
             MusicPlayer.StopMusic();
+            base.OnDestroy();
         }
 
         protected override void OnTakeDamage(float damage)

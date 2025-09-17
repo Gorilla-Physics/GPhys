@@ -67,6 +67,8 @@ namespace GPhys.Types
             if (Time.time - lastDamageTime < damageCooldown)
                 return;
 
+            VibrationManager.DamageVibration(amount);
+
             lastDamageTime = Time.time;
 
             currentHealth -= amount;

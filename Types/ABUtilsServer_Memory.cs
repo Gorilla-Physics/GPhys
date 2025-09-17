@@ -1,5 +1,8 @@
-﻿using System;
+﻿using BepInEx;
+using Newtonsoft.Json;
+using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Threading.Tasks;
 using UnityEngine;
 using UnityEngine.Networking;
@@ -11,18 +14,59 @@ namespace GPhys.Types
         public delegate void ProgressCallback(float progress, float estimatedSeconds);
 
         private const int ChunkSize = 4 * 1024 * 1024;
-        private const int MaxParallelDownloads = 4;
+        private const int MaxParallelDownloads = 12; // may cause stress on some systems, but those "some systems" probably cant run gphys anyway so who cares?
 
         public static async Task<(AssetBundle bundle, float estimatedSeconds)> LoadAssetBundleFromServerAsync(
-            string url, ProgressCallback progressCallback = null)
+            string url, ProgressCallback progressCallback = null, bool isMainBundle = false)
         {
+            string configBundlePath = Path.Combine(Paths.ConfigPath, "gphysbundle.dat");
+            string versionUrl = "https://quantumleapstudios.org/gt_bundles/gphysversion.json";
+            
+            if (isMainBundle)
+            {
+                // request to quantumleapstudios.org/gt_bundles/gphysversion.json
+                // if the version is equal to the current version, then dont redownload
+
+                // check if the bepinex/config/gphysversion.json file exists
+                if (File.Exists(Path.Combine(Paths.ConfigPath, "gphysversion.json")))
+                {
+                    Plugin.currentBundleInfo = JsonConvert.DeserializeObject<AssetBundleInfo>(
+                        File.ReadAllText(Path.Combine(Paths.ConfigPath, "gphysversion.json")));
+                    using (UnityWebRequest versionRequest = UnityWebRequest.Get(versionUrl))
+                    {
+                        await versionRequest.SendWebRequest();
+                        if (versionRequest.result == UnityWebRequest.Result.Success)
+                        {
+                            string jsonResponse = versionRequest.downloadHandler.text;
+                            AssetBundleInfo info = JsonConvert.DeserializeObject<AssetBundleInfo>(jsonResponse);
+                            if (info != null && info.Version == Plugin.currentBundleInfo.Version
+                                && File.Exists(configBundlePath))
+                            {
+                                // Load bundle from disk
+                                float startTime = Time.realtimeSinceStartup;
+                                byte[] diskData = File.ReadAllBytes(configBundlePath);
+                                AssetBundle bundle2 = AssetBundle.LoadFromMemory(diskData);
+                                float totalTime2 = Time.realtimeSinceStartup - startTime;
+                                progressCallback?.Invoke(1f, totalTime2);
+                                return (bundle2, totalTime2);
+                            }
+                        }
+                    }
+                }
+                else
+                {
+                    Debug.LogWarning("gphysversion.json not found in config path.");
+                    // proceed to download the bundle
+                }
+            }
+
             if (string.IsNullOrEmpty(url))
             {
                 progressCallback?.Invoke(0f, 0f);
                 return (null, 0f);
             }
 
-            float startTime = Time.realtimeSinceStartup;
+            float startTimeDownload = Time.realtimeSinceStartup;
 
             long fileSize = await GetFileSizeAsync(url);
             if (fileSize <= 0)
@@ -60,7 +104,7 @@ namespace GPhys.Types
                             {
                                 downloadedBytes += data.Length;
                                 progressCallback?.Invoke((float)downloadedBytes / fileSize,
-                                    Time.realtimeSinceStartup - startTime);
+                                    Time.realtimeSinceStartup - startTimeDownload);
                             }
                         }
                     }));
@@ -69,7 +113,20 @@ namespace GPhys.Types
                 await Task.WhenAll(tasks);
             }
 
-            float totalTime = Time.realtimeSinceStartup - startTime;
+            float totalTime = Time.realtimeSinceStartup - startTimeDownload;
+
+            // Save bundle to disk
+            if (isMainBundle)
+            {
+                try
+                {
+                    File.WriteAllBytes(configBundlePath, finalData);
+                }
+                catch (Exception ex)
+                {
+                    Debug.LogError($"Failed to write gphysbundle.dat: {ex.Message}");
+                }
+            }
 
             AssetBundle bundle = AssetBundle.LoadFromMemory(finalData);
 
@@ -77,6 +134,48 @@ namespace GPhys.Types
             {
                 progressCallback?.Invoke(1f, totalTime);
                 return (null, totalTime);
+            }
+
+            if (isMainBundle)
+            {
+                // save the version file to bepinex/config/gphysversion.json
+                try
+                {
+                    // send a request to quantumleapstudios.org/gt_bundles/gphysversion.json again to get the latest version
+                    try
+                    {
+                        using (UnityWebRequest versionRequest = UnityWebRequest.Get(versionUrl))
+                        {
+                            var operation = versionRequest.SendWebRequest();
+                            var tcs = new TaskCompletionSource<string>();
+
+                            operation.completed += _ =>
+                            {
+                                if (versionRequest.result == UnityWebRequest.Result.Success)
+                                {
+                                    tcs.SetResult(versionRequest.downloadHandler.text);
+                                }
+                                else
+                                {
+                                    tcs.SetException(new Exception($"Failed to fetch version info: {versionRequest.error}"));
+                                }
+                            };
+
+                            Plugin.currentBundleInfo = JsonConvert.DeserializeObject<AssetBundleInfo>(await tcs.Task);
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        Debug.LogError($"Failed to write gphysversion.json: {ex.Message}");
+                    }
+                    string versionFilePath = Path.Combine(Paths.ConfigPath, "gphysversion.json");
+                    string json = JsonConvert.SerializeObject(Plugin.currentBundleInfo, Formatting.Indented);
+                    File.WriteAllText(versionFilePath, json);
+                }
+                catch (Exception ex)
+                {
+                    Debug.LogError($"Failed to write gphysversion.json: {ex.Message}");
+                }
             }
 
             progressCallback?.Invoke(1f, totalTime);
@@ -95,5 +194,19 @@ namespace GPhys.Types
                 return long.TryParse(lengthHeader, out long size) ? size : -1;
             }
         }
+
+        [JsonObject]
+        public class AssetBundleInfo
+        {
+            [JsonProperty("version")]
+            public int Version { get; set; }
+        }
+
+        // json example:
+        /*
+        {
+            "version": 1
+        }
+        */
     }
 }

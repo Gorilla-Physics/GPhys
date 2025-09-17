@@ -80,6 +80,9 @@ namespace GPhys.Types.Objects
             rocketBoom.effect = rocket.transform.GetChild(0).GetComponent<ParticleSystem>();
             rocketBoom.source = rocket.gameObject.GetComponent<AudioSource>();
             rocketBoom.explosionDelay = 12f;
+
+            VibrationManager.RocketLaunchVibration(launchPoint.GetComponent<DevHoldable>().InLeftHand);
+
             if (rocketScript != null)
             {
                 Transform cam = Camera.main != null ? Camera.main.transform : null;

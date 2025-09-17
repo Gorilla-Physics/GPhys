@@ -159,9 +159,9 @@ namespace GPhys.Types.Objects
 
             sharedPotentialTargets.Clear();
 
-            if (GTPlayer.Instance != null && GTPlayer.Instance.transform != null)
+            if (GTPlayer.Instance != null && GlobalGorillaTransform != null)
             {
-                sharedPotentialTargets.Add(GTPlayer.Instance.transform);
+                sharedPotentialTargets.Add(GlobalGorillaTransform);
             }
 
             if (Time.time - lastNPCCacheTime > npcCacheInterval)
@@ -666,7 +666,7 @@ namespace GPhys.Types.Objects
         {
             if (GTPlayer.Instance != null)
             {
-                ProcessSoundDetection(GTPlayer.Instance.transform.position);
+                ProcessSoundDetection(GlobalGorillaTransform.position);
             }
         }
 

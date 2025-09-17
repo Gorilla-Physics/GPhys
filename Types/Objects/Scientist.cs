@@ -108,7 +108,7 @@ namespace GPhys.Types.Objects
             talkManager.Init();
 
             if (GorillaTagger.Instance != null)
-                playerTransform = GTPlayer.Instance.transform;
+                playerTransform = GlobalGorillaTransform;
 
             currentState = ScientistState.Idle;
             NeedleObject = FindBone("scientist_needle")?.gameObject;
@@ -182,7 +182,7 @@ namespace GPhys.Types.Objects
         private void UpdateTargetDetection()
         {
             if (playerTransform == null && GorillaTagger.Instance != null)
-                playerTransform = GTPlayer.Instance.transform;
+                playerTransform = GlobalGorillaTransform;
 
             if (playerTransform != null && ControllerInputPoller.instance.rightControllerPrimaryButton && Time.time - lastFollowToggleTime > followToggleDebounce)
             {

@@ -1,10 +1,11 @@
 ﻿using System;
+using UnityEngine;
 
 namespace GPhys.Types
 {
     public static class MusicPlayer
     {
-        public static void PlayMusic(int musicIndex, bool looped = false)
+        public static void PlayMusic(int musicIndex, bool looped = false, float loopStart = 0f, float loopEnd = 0f)
         {
             if (musicIndex < 0 || musicIndex >= Plugin.Instance.MusicClips.Length)
             {
@@ -13,6 +14,17 @@ namespace GPhys.Types
             Plugin.Instance.Music2D.clip = Plugin.Instance.MusicClips[musicIndex];
             Plugin.Instance.Music2D.loop = looped;
             Plugin.Instance.Music2D.Play();
+            if (looped)
+            {
+                if (loopStart > 0f || loopEnd > 0f)
+                {
+                    Plugin.Instance.Music2D.time = loopStart;
+                    if (loopEnd > 0f)
+                    {
+                        Plugin.Instance.Music2D.SetScheduledEndTime(AudioSettings.dspTime + (loopEnd - loopStart));
+                    }
+                }
+            }
         }
 
         public static void StopMusic()
@@ -22,6 +34,9 @@ namespace GPhys.Types
                 Plugin.Instance.Music2D.Stop();
                 Plugin.Instance.Music2D.loop = false;
                 Plugin.Instance.Music2D.clip = null;
+
+                // Reset any scheduled end time
+                Plugin.Instance.Music2D.SetScheduledEndTime(0);
             }
         }
     }

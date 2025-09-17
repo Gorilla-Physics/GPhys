@@ -164,9 +164,9 @@ namespace GPhys.Types.Objects
 
             sharedPotentialTargets.Clear();
 
-            if (GTPlayer.Instance != null && GTPlayer.Instance.transform != null)
+            if (GTPlayer.Instance != null && GlobalGorillaTransform != null)
             {
-                sharedPotentialTargets.Add(GTPlayer.Instance.transform);
+                sharedPotentialTargets.Add(GlobalGorillaTransform);
             }
 
             if (Time.time - lastNPCCacheTime > npcCacheInterval)

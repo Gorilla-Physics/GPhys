@@ -444,7 +444,7 @@ namespace GPhys.Types.Objects
                 if (isFollowToggled)
                 {
                     isFollowing = true;
-                    followTarget = GTPlayer.Instance.transform;
+                    followTarget = GlobalGorillaTransform;
                     if (currentState != State.Combat)
                         ChangeState(State.Following);
                     PlaySound(followSounds);
@@ -464,12 +464,12 @@ namespace GPhys.Types.Objects
 
             float distanceToPlayer = Vector3.Distance(
                 transform.position,
-                GTPlayer.Instance.transform.position
+                GlobalGorillaTransform.position
             );
 
             if (distanceToPlayer <= detectionRange)
             {
-                if (!hasGreetedPlayer && CanSeeTarget(GTPlayer.Instance.transform))
+                if (!hasGreetedPlayer && CanSeeTarget(GlobalGorillaTransform))
                 {
                     LogInfo(
                         $"Greeting player at distance {distanceToPlayer:F2}",
@@ -938,7 +938,7 @@ namespace GPhys.Types.Objects
             State oldState = currentState;
 
             ChangeState(State.Talking);
-            LookAtImproved(GTPlayer.Instance.transform.position, turnSpeed);
+            LookAtImproved(GlobalGorillaTransform.position, turnSpeed);
 
             yield return new WaitForSeconds(0.5f);
 
@@ -980,7 +980,7 @@ namespace GPhys.Types.Objects
 
             if (isFollowToggled)
             {
-                followTarget = GTPlayer.Instance?.transform;
+                followTarget = GlobalGorillaTransform?.transform;
                 PlaySound(followSounds);
                 if (currentState != State.Combat)
                     ChangeState(State.Following);
@@ -1005,7 +1005,7 @@ namespace GPhys.Types.Objects
             {
                 float distanceToPlayer = Vector3.Distance(
                     transform.position,
-                    GTPlayer.Instance.transform.position
+                    GlobalGorillaTransform.position
                 );
                 if (distanceToPlayer < 10f)
                 {
@@ -1042,7 +1042,7 @@ namespace GPhys.Types.Objects
 
             if (GTPlayer.Instance != null)
             {
-                currentTarget = GTPlayer.Instance.transform;
+                currentTarget = GlobalGorillaTransform;
                 ChangeState(State.Combat);
             }
         }

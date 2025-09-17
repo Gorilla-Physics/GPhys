@@ -109,7 +109,7 @@ namespace GPhys.Types.Objects
                 DetectScale();
             }
 
-            MusicPlayer.PlayMusic(3, true);
+            MusicPlayer.PlayMusic(8, true, 41, 238);
 
             cannonMuzzleFlash = findBone("GunPoint")
                 .GetChild(0)
@@ -341,6 +341,8 @@ namespace GPhys.Types.Objects
             }
         }
 
+        public bool hasStartedPlayingHalfHealthMusic = false;
+
         void UpdateState()
         {
             previousState = currentState;
@@ -352,6 +354,12 @@ namespace GPhys.Types.Objects
 
             float healthPercent = GetHealthPercentage();
             aggressionLevel = Mathf.Lerp(2f, 1f, healthPercent);
+
+            if (!hasStartedPlayingHalfHealthMusic && healthPercent < 0.5f)
+            {
+                MusicPlayer.PlayMusic(8, true, 239, 249);
+                hasStartedPlayingHalfHealthMusic = true;
+            }
 
             if (healthPercent < 0.3f && currentState != StriderState.Berserk && !isEnraged)
             {

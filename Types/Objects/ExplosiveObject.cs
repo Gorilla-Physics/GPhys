@@ -65,6 +65,8 @@ namespace GPhys.Types.Objects
                     chain.Add(eo);
             }
 
+            VibrationManager.ExplosionVibration(this.transform.position, explosionForce);
+
             foreach (var eo in chain)
                 eo.TryExplode();
 

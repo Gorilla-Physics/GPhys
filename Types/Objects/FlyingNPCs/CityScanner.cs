@@ -191,8 +191,8 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
             sharedPotentialTargets.Clear();
 
-            if (GTPlayer.Instance != null && GTPlayer.Instance.transform != null)
-                sharedPotentialTargets.Add(GTPlayer.Instance.transform);
+            if (GTPlayer.Instance != null && GlobalGorillaTransform != null)
+                sharedPotentialTargets.Add(GlobalGorillaTransform);
 
             if (Time.time - lastNPCCacheTime > npcCacheInterval)
             {

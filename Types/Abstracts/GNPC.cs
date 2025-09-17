@@ -461,6 +461,8 @@ namespace GPhys.Types.Abstracts
         /// combine yeah
         /// 
         public bool IsCombine => isCombine;
+
+        public static Transform GlobalGorillaTransform;
         #endregion
     }
 }

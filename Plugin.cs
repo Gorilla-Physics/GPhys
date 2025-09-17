@@ -403,12 +403,8 @@ namespace GPhys
         // steve what are you doing?
 
         // idk >:3
-        [DllImport(
-            "wincheck.dll",
-            ExactSpelling = true,
-            CallingConvention = CallingConvention.StdCall,
-            SetLastError = false
-        )]
+
+        public static ABUtilsServer_Memory.AssetBundleInfo currentBundleInfo;
 
         private static extern bool IsGenuineWindows();
 
@@ -453,7 +449,7 @@ namespace GPhys
                         (progress, estimatedSeconds) =>
                         {
                             LoadingScreen.UpdateLoadingProgress(progress, estimatedSeconds);
-                        }
+                        }, true
                     );
                     AssetBundle = result.bundle;
                     if (AssetBundle != null)
@@ -484,6 +480,8 @@ namespace GPhys
                 Debug.Log("GPhys asset bundle loaded successfully.");
 
                 //var allAssets = AssetBundle.LoadAllAssets();
+
+                GNPC.GlobalGorillaTransform = Camera.main.transform; // will replace later, but for right now it should work
 
                 #region Load Error Prefab And Material (VERY IMPORTANT!!!)
                 ErrorPrefab = AssetBundle.LoadAsset<GameObject>("ERROR_P");
@@ -665,11 +663,12 @@ namespace GPhys
                     AssetBundle.LoadAsset<AudioClip>("hl1_song11"), // plays when getting the toolgun from the pipe
                     AssetBundle.LoadAsset<AudioClip>("CP Violation"), // plays when fighting the gunship
                     AssetBundle.LoadAsset<AudioClip>("Jungle Drums"), // plays when fighting the gonarch
-                    AssetBundle.LoadAsset<AudioClip>("Vortal Combat"), // plays when fighting the strider OR when there are more than 30 antlions alive
+                    AssetBundle.LoadAsset<AudioClip>("Vortal Combat"), // plays when there are more than 30 antlions alive
                     AssetBundle.LoadAsset<AudioClip>("Internal Conflict"), // not sure what to do with this one, but im thinking about when I add xen in the future this can play there
                     AssetBundle.LoadAsset<AudioClip>("Blast Pit 3"), // plays when fighting that big tentacle boss in blast pit
                     AssetBundle.LoadAsset<AudioClip>("Transcendent"), // ok this plays when entering xen, mb
                     AssetBundle.LoadAsset<AudioClip>("Credits Closing Theme"), // plays during the credits / end of campaign
+                    AssetBundle.LoadAsset<AudioClip>("Cauterizer"), // plays when fighting the strider
                 };
 
                 PistolshootSounds = new AudioClip[]
@@ -852,7 +851,7 @@ namespace GPhys
                     AssetBundle.LoadAsset<AudioClip>("combat_step_04"),
                     AssetBundle.LoadAsset<AudioClip>("combat_step_05"),
                 };
-
+                
                 StridercannonSounds = new AudioClip[]
                 {
                     AssetBundle.LoadAsset<AudioClip>("strider_minigun"),
@@ -2678,6 +2677,7 @@ namespace GPhys
             gunshipAI.engineSounds =
                 GSengineSounds != null ? (AudioClip[])GSengineSounds.Clone() : new AudioClip[0];
             gunshipAI.machineGunSounds =
+
                 GSmachineGunSounds != null
                     ? (AudioClip[])GSmachineGunSounds.Clone()
                     : new AudioClip[0];
