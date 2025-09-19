@@ -38,6 +38,11 @@ namespace GPhys.Types
             Vibrate(duration, 1f, amplitude, true);
             Vibrate(duration, 1f, amplitude, false);
         }
+
+        /// <summary>
+        /// yeowch that hurt man
+        /// </summary>
+        /// <param name="damage"></param>
         public static void DamageVibration(float damage)
         {
             float clampedDamage = MathF.Min(damage, 100f); // clamp damage to a maximum of 100

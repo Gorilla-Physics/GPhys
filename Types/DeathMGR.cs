@@ -34,11 +34,13 @@ namespace GPhys.Types
 
                 TeleportPatch.TeleportGTPlayer(new Vector3(0, 300, 0), false);
 
-                GTHealth.Instance.soundPlayer.PlayOneShot(GTHealth.Instance.deathSound);
+                //GTHealth.Instance.soundPlayer.PlayOneShot(GTHealth.Instance.deathSound);
 
                 ogLayer = Camera.main.cullingMask;
                 Camera.main.cullingMask = 0;
 
+
+                HEVSuit.Instance.StartCoroutine(HEVSuit.Instance.PlayFlatline());
                 tagger.StartCoroutine(ResetPlayerPos());
             }
             catch (Exception e)

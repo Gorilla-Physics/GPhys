@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
@@ -36,6 +37,26 @@ namespace GPhys.Types
             var clip = soundEffects.ElementAt(index).Value;
             soundPlayer.clip = clip;
             soundPlayer.Play();
+        }
+
+        public IEnumerator PlayFlatline()
+        {
+            // HL1/HL2 flatline sequence timings thingy
+            float shortBeep = 0.182f;
+            float longBeep = 0.5f;
+
+            float[] sequence = new float[]
+            {
+        shortBeep, shortBeep, longBeep,
+        shortBeep, longBeep, longBeep, longBeep,
+        1f // flatline sound
+            };
+
+            foreach (var duration in sequence)
+            {
+                PlaySound(duration == 1f ? "impr_flatline" : "impr_beep");
+                yield return new WaitForSeconds(duration);
+            }
         }
     }
 }

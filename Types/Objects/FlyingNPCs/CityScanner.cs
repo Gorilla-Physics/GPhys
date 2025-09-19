@@ -666,14 +666,16 @@ namespace GPhys.Types.Objects.FlyingNPCs
             SetAnimation("Dead");
             PlaySound(deathSounds);
 
-            if (bodyCollider != null) bodyCollider.enabled = true;
+            Destroy(this.gameObject, 5f);
+
+            /*if (bodyCollider != null) bodyCollider.enabled = true;
             if (rb != null)
             {
                 rb.isKinematic = false;
                 rb.velocity = Vector3.zero;
                 rb.freezeRotation = false;
                 rb.AddForce(rb.velocity * 1.2f, ForceMode.Impulse);
-            }
+            }*/
             // this.transform.Find("Falling").GetComponent<ParticleSystem>().Play();
         }
 

@@ -81,7 +81,8 @@ namespace GPhys.Types.Objects
             rocketBoom.source = rocket.gameObject.GetComponent<AudioSource>();
             rocketBoom.explosionDelay = 12f;
 
-            VibrationManager.RocketLaunchVibration(launchPoint.GetComponent<DevHoldable>().InLeftHand);
+            VibrationManager.RocketLaunchVibration(true);
+            VibrationManager.RocketLaunchVibration(false);
 
             if (rocketScript != null)
             {

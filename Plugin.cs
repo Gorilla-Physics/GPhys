@@ -309,6 +309,8 @@ namespace GPhys
 
         public GameObject PlanePrefab;
 
+        public GameObject CrowbarPrefab;
+
         #endregion
 
         #region Campaign Assets & Prefabs
@@ -394,6 +396,7 @@ namespace GPhys
         public static string discordStatusString = "Object Count - 0 | GNPC Count - 0";
 
         private PlayerCountManager playerCountManager;
+        
 
         // this sucks, but I don't care
         public static List<string> SpawnedGNPCs = new List<string>() { };
@@ -1219,7 +1222,7 @@ namespace GPhys
                 };
                 BC_shootSounds = new AudioClip[]
                 {
-                    AssetBundle.LoadAsset<AudioClip>("btfagget_ba_attack2"),
+                    AssetBundle.LoadAsset<AudioClip>("btfagget_ba_attack2"), // who the FUCK named barney bt fagget im coming for you
                 };
                 BC_angrySounds = new AudioClip[]
                 {
@@ -1361,6 +1364,7 @@ namespace GPhys
                 BoidPrefab = AssetBundle.LoadAsset<GameObject>("Boid_P");
                 XenTreePrefab = AssetBundle.LoadAsset<GameObject>("XenTree_P");
                 GargauntuaPrefab = AssetBundle.LoadAsset<GameObject>("Gargantua_P");
+                CrowbarPrefab = AssetBundle.LoadAsset<GameObject>("Crowbar_P");
 
                 BloodSystem.BloodPrefab = bloodPrefab;
                 GunshotSystem.bulletHolePrefab = BulletHolePrefab;
@@ -1402,6 +1406,7 @@ namespace GPhys
                 allPrefabs.Add(BoidPrefab);
                 allPrefabs.Add(XenTreePrefab);
                 allPrefabs.Add(GargauntuaPrefab);
+                allPrefabs.Add(CrowbarPrefab);
 
                 TeleporterPrefab = AssetBundle.LoadAsset<GameObject>("Teleporter_P");
 
@@ -1618,21 +1623,7 @@ namespace GPhys
 
                 #endregion
 
-                LoadingScreen.UpdateLoadingText("Loading custom plugins...");
-
-                isDeveloper = await GPhys_Server.IsDeveloperAsync(
-                    NetworkSystem.Instance.LocalPlayer.UserId
-                );
-                playerOnSteam =
-                    Traverse
-                        .Create(PlayFabAuthenticator.instance)
-                        .Field("platform")
-                        .GetValue()
-                        .ToString()
-                        .ToLower() == "steam";
-                Debug.Log(NetworkSystem.Instance.LocalPlayer.UserId);
-                Debug.Log($"Is developer: {isDeveloper}");
-                Debug.Log($"Is player on Steam: {playerOnSteam}");
+                //LoadingScreen.UpdateLoadingText("Loading custom plugins...");
 
                 LoadingScreen.UpdateLoadingText("initializing, this may take a second...");
 
@@ -1661,6 +1652,21 @@ namespace GPhys
                     CallBackType.OnPlayerEnteredRoom,
                     () => OnNetworkEventHappened()
                 );
+
+
+                isDeveloper = await GPhys_Server.IsDeveloperAsync(
+    NetworkSystem.Instance.LocalPlayer.UserId
+);
+                playerOnSteam =
+                    Traverse
+                        .Create(PlayFabAuthenticator.instance)
+                        .Field("platform")
+                        .GetValue()
+                        .ToString()
+                        .ToLower() == "steam";
+                Debug.Log(NetworkSystem.Instance.LocalPlayer.UserId);
+                Debug.Log($"Is developer: {isDeveloper}");
+                Debug.Log($"Is player on Steam: {playerOnSteam}");
             }
         }
 
@@ -2840,6 +2846,31 @@ namespace GPhys
             XenTree xenTreeAI = xenTree.AddComponent<XenTree>();
             createdObjects.Add(xenTree);
             return xenTreeAI;
+        }
+
+        public void SpawnCrowbar(Vector3 position, Quaternion rotation)
+        {
+            if(CrowbarPrefab == null)
+            {
+                Debug.LogError("Crowbar prefab is null. Cannot spawn Crowbar.");
+                return;
+            }
+            GameObject crowbar = Instantiate(CrowbarPrefab, position, rotation);
+            if (crowbar == null)
+            {
+                Debug.LogError("Failed to instantiate Crowbar.");
+                return;
+            }
+            crowbar.AddComponent<Crowbar>();
+            crowbar.AddComponent<DevHoldable>();
+            crowbar.GetComponent<Crowbar>().audioSource = crowbar.GetComponent<AudioSource>();
+            //crowbar.GetComponent<Crowbar>().swingSounds = (AudioClip[])CrowbarswingSounds.Clone();
+            //crowbar.GetComponent<Crowbar>().hitSounds = (AudioClip[])CrowbarhitSounds.Clone();
+            crowbar.layer = 18;
+            IgnoreObject(crowbar.GetComponents<Collider>()[0]);
+            IgnoreObject(crowbar.GetComponents<Collider>()[1]);
+            Debug.Log("Spawned Crowbar");
+            createdObjects.Add(crowbar);
         }
 
         public GNPC SpawnStrider(Vector3 position, Quaternion rotation)
@@ -4670,6 +4701,7 @@ namespace GPhys
                 "Magnet",
                 () => SpawnMagnet(basePos + new Vector3(0, 8.6f, 0), Quaternion.identity)
             );
+            Draw("Crowbar", () => SpawnCrowbar(basePos, Quaternion.identity));
             EndSection();
 
             // Draw entities section
