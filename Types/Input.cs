@@ -3,6 +3,7 @@ using UnityEngine.InputSystem;
 
 namespace GPhys.Types
 {
+    [Unused]
     public static class Input
     {
         public static bool GetKeyDown(KeyCode key)

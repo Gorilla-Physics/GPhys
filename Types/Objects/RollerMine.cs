@@ -25,18 +25,20 @@ namespace GPhys.Types.Objects
         private State currentState = State.Idle;
         private State previousState;
 
-        public float rollSpeed = 600f;
-        public float maxRollSpeed = 1200f;
-        public float turnTorque = 800f;
         public float detectionRange = 15f;
         public float loseTargetRange = 25f;
-        public float attackRange = 4f;
+        public float attackRange = 2f;
         public float vehicleDetectionRange = 20f;
         public float shockDamage = 35f;
         public float explosionDamage = 75f;
         public float shockCooldown = 1.25f;
-        public float hopForce = 300f;
         public float stunDuration = 1f;
+
+        public float rollSpeed = 23f;
+        public float maxRollSpeed = 43f;
+        public float turnTorque = 20f;
+        public float hopForce = 5f;
+        public float rollingTorque = 30f;
 
         public AudioClip[] idleSounds;
         public AudioClip[] tauntSounds;
@@ -54,7 +56,7 @@ namespace GPhys.Types.Objects
         public AudioSource rollAudioSource;
         public AudioSource pingAudioSource;
         public Rigidbody rb;
-        public Collider bodyCollider;
+        public SphereCollider bodyCollider;
         public ParticleSystem shockEffect;
         public Light shockLight;
         public GameObject explosionPrefab;
@@ -65,6 +67,7 @@ namespace GPhys.Types.Objects
         private Transform currentTarget;
         private Vector3 lastKnownTargetPosition;
         private Vector3 patrolDirection;
+        private Vector3 desiredMoveDirection;
 
         private float lastShockTime = -100f;
         private float nextHopTime = 0f;
@@ -99,8 +102,12 @@ namespace GPhys.Types.Objects
         private float individualTargetCheckTime;
         private readonly float individualTargetCheckInterval = 0.3f;
 
-        public float defaultColliderScale = 0.23f; // hardcoded, who cares? lmao
-        public float openColliderScale = 0.28f; // big boy (legit like 5 cm bigger)
+        public float defaultColliderScale = 0.23f;
+        public float openColliderScale = 0.28f;
+
+        private bool isGrounded = false;
+
+        public bool hasFinishSetup = false;
 
         protected override void Start()
         {
@@ -118,19 +125,27 @@ namespace GPhys.Types.Objects
                 audioSource = gameObject.AddComponent<AudioSource>();
 
             animator = GetComponentInChildren<Animator>();
-            bodyCollider = GetComponent<Collider>();
+            bodyCollider = GetComponent<SphereCollider>();
+
+            if (bodyCollider == null)
+                bodyCollider = gameObject.AddComponent<SphereCollider>();
+
+            closedModel = transform.GetChild(0).gameObject;
+            openModel = transform.GetChild(1).gameObject;
 
             SetupAudioSources();
 
             if (rb != null)
             {
-                rb.mass = 19.9581f;
-                rb.drag = 2f;
-                //  rb.angularDrag = 5f; unity decided to make this useless so fuck you unity!
+                rb.mass = 3f;
+                rb.drag = 0.5f;
+                rb.angularDrag = 1f;
                 rb.useGravity = true;
+                rb.interpolation = RigidbodyInterpolation.Interpolate;
             }
 
             patrolDirection = transform.forward;
+            desiredMoveDirection = Vector3.zero;
             patrolDirectionChangeTime = Time.time + UnityEngine.Random.Range(3f, 8f);
             individualTargetCheckTime =
                 Time.time + UnityEngine.Random.Range(0f, individualTargetCheckInterval);
@@ -139,8 +154,10 @@ namespace GPhys.Types.Objects
 
             if (isBuried)
             {
-                BuryInGround(); // they can burry into the ground?? well done whoever else wrote this.
+                BuryInGround();
             }
+
+            hasFinishSetup = true;
         }
 
         private void SetupAudioSources()
@@ -168,6 +185,8 @@ namespace GPhys.Types.Objects
         {
             if (isDead)
                 return;
+            if (!hasFinishSetup)
+                return;
 
             UpdateGlobalTargetCache();
             UpdateTargetDetection();
@@ -175,6 +194,43 @@ namespace GPhys.Types.Objects
             HandleCurrentState();
             UpdateSounds();
             UpdateVehicleSticking();
+        }
+
+        protected override void Update()
+        {
+            base.Update();
+            CheckGrounded();
+        }
+
+        void FixedUpdate()
+        {
+            if (isDead || !hasFinishSetup || rb == null)
+                return;
+
+            ApplyMovementPhysics();
+        }
+
+        private void ApplyMovementPhysics()
+        {
+            if (desiredMoveDirection.magnitude > 0.1f)
+            {
+                rb.AddForce(desiredMoveDirection * rollSpeed, ForceMode.Force);
+
+                Vector3 rollAxis = Vector3.Cross(Vector3.up, desiredMoveDirection).normalized;
+                float torqueMagnitude = desiredMoveDirection.magnitude * rollingTorque;
+
+                rb.AddTorque(rollAxis * torqueMagnitude, ForceMode.Force);
+
+                if (rb.velocity.magnitude > maxRollSpeed)
+                {
+                    rb.velocity = rb.velocity.normalized * maxRollSpeed;
+                }
+            }
+            else
+            {
+                rb.velocity *= 0.95f;
+                rb.angularVelocity *= 0.9f;
+            }
         }
 
         private static void UpdateGlobalTargetCache()
@@ -264,7 +320,6 @@ namespace GPhys.Types.Objects
                 && Vector3.Distance(transform.position, currentTarget.position) < detectionRange;
         }
 
-        // what??? why??? what does this do?? 
         private bool IsInVehicle(Transform target)
         {
             var vehicle = target.GetComponentInParent<Rigidbody>();
@@ -351,7 +406,6 @@ namespace GPhys.Types.Objects
             HandleStateChange();
         }
 
-        // gorilla tag piss porn
         protected override void HandleStateChange()
         {
             switch (currentState)
@@ -396,9 +450,7 @@ namespace GPhys.Types.Objects
 
         private void HandleIdle()
         {
-            if (rb != null)
-                rb.velocity = new Vector3(0, rb.velocity.y, 0);
-
+            desiredMoveDirection = Vector3.zero;
             Close();
             PlayRandomIdleSounds();
         }
@@ -408,28 +460,13 @@ namespace GPhys.Types.Objects
             if (rb == null)
                 return;
 
-            Vector3 targetVelocity = patrolDirection * rollSpeed * 0.3f;
-            targetVelocity.y = rb.velocity.y;
-            rb.velocity = targetVelocity;
-
-            Vector3 right = Vector3.Cross(patrolDirection, Vector3.up);
-            rb.angularVelocity = right * (rollSpeed * 0.01f);
-
-            if (patrolDirection != Vector3.zero)
-            {
-                Quaternion targetRotation = Quaternion.LookRotation(patrolDirection);
-                transform.rotation = Quaternion.Slerp(
-                    transform.rotation,
-                    targetRotation,
-                    Time.deltaTime * 2f
-                );
-            }
-
+            desiredMoveDirection = patrolDirection.normalized;
             Close();
         }
 
         private void HandleBuried()
         {
+            desiredMoveDirection = Vector3.zero;
             if (rb != null)
                 rb.velocity = Vector3.zero;
 
@@ -461,28 +498,14 @@ namespace GPhys.Types.Objects
                 Close();
             }
 
-            Vector3 targetVelocity = direction * rollSpeed;
-            targetVelocity.y = rb.velocity.y;
-            rb.velocity = targetVelocity;
-
-            Vector3 right = Vector3.Cross(direction, Vector3.up);
-            rb.angularVelocity = right * (rollSpeed * 0.01f);
-
-            if (direction != Vector3.zero)
-            {
-                Quaternion targetRotation = Quaternion.LookRotation(direction);
-                transform.rotation = Quaternion.Slerp(
-                    transform.rotation,
-                    targetRotation,
-                    Time.deltaTime * 5f
-                );
-            }
+            desiredMoveDirection = direction * 1.5f;
 
             lastKnownTargetPosition = currentTarget.position;
         }
 
         private void HandlePowerDown()
         {
+            desiredMoveDirection = Vector3.zero;
             if (rb != null)
                 rb.velocity = Vector3.zero;
 
@@ -518,7 +541,7 @@ namespace GPhys.Types.Objects
                 Vector3 direction = (currentTarget.position - transform.position).normalized;
                 if (rb != null)
                 {
-                    rb.AddForce(direction * rollSpeed * 2f, ForceMode.Impulse);
+                    rb.AddForce(direction * rollSpeed * 4f, ForceMode.Impulse);
                 }
             }
 
@@ -632,6 +655,11 @@ namespace GPhys.Types.Objects
                 closedModel.SetActive(false);
             }
 
+            if (bodyCollider != null)
+            {
+                bodyCollider.radius = openColliderScale;
+            }
+
             Hop();
         }
 
@@ -647,19 +675,24 @@ namespace GPhys.Types.Objects
                 openModel.SetActive(false);
                 closedModel.SetActive(true);
             }
+
+            if (bodyCollider != null)
+            {
+                bodyCollider.radius = defaultColliderScale;
+            }
         }
 
         private void Hop()
         {
-            if (Time.time < nextHopTime || rb == null)
+            if (Time.time < nextHopTime || rb == null || !isGrounded)
                 return;
 
             rb.AddForce(Vector3.up * hopForce, ForceMode.Impulse);
 
             Vector3 randomAngular = new Vector3(
-                UnityEngine.Random.Range(-400f, 400f),
-                UnityEngine.Random.Range(-400f, 400f),
-                UnityEngine.Random.Range(-400f, 400f)
+                UnityEngine.Random.Range(-30f, 30f),
+                UnityEngine.Random.Range(-30f, 30f),
+                UnityEngine.Random.Range(-30f, 30f)
             );
             rb.angularVelocity += randomAngular;
 
@@ -781,7 +814,7 @@ namespace GPhys.Types.Objects
             Close();
         }
 
-        private void PlaySound(AudioClip[] clips)
+        public void PlaySound(AudioClip[] clips)
         {
             if (clips == null || clips.Length == 0 || audioSource == null)
                 return;
@@ -789,6 +822,13 @@ namespace GPhys.Types.Objects
             AudioClip clip = clips[UnityEngine.Random.Range(0, clips.Length)];
             if (clip != null)
                 audioSource.PlayOneShot(clip);
+        }
+
+        public void PlaySound(AudioClip clip)
+        {
+            if (clip == null || audioSource == null)
+                return;
+            audioSource.PlayOneShot(clip);
         }
 
         private void PlayRandomIdleSounds()
@@ -893,6 +933,20 @@ namespace GPhys.Types.Objects
 
             UnstickFromVehicle();
             Explode();
+        }
+
+        private void CheckGrounded()
+        {
+            if (bodyCollider == null)
+                return;
+
+            float checkDistance = bodyCollider.radius + 0.3f;
+            isGrounded = Physics.Raycast(
+                transform.position,
+                Vector3.down,
+                checkDistance,
+                groundLayer
+            );
         }
     }
 }

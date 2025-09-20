@@ -208,6 +208,7 @@ namespace GPhys
         public AudioClip[] GonarchpainSounds;
 
         public GameObject mortarPrefab;
+        public GameObject mortarBoomPrefab;
 
         public GameObject NihilanthPrefab;
         public AudioClip[] NihilanthattackSounds;
@@ -310,6 +311,18 @@ namespace GPhys
         public GameObject PlanePrefab;
 
         public GameObject CrowbarPrefab;
+
+        public GameObject RollerMinePrefab;
+        public AudioClip[] RollerMineidleSounds;
+        public AudioClip[] RollerMinetauntSounds;
+        public AudioClip[] RollerMineshockSounds;
+        public AudioClip[] RollerMinewarnSounds;
+        public AudioClip[] RollerMinehurtSounds;
+        public AudioClip[] RollerMineexplosionSounds;
+        public AudioClip RollerMinerollSound;
+        public AudioClip RollerMinerollWithSpikesSound;
+        public AudioClip RollerMinepingSound;
+        public AudioClip RollerMineheldSound;
 
         #endregion
 
@@ -784,6 +797,40 @@ namespace GPhys
                 horrorSFX[19] = AssetBundle.LoadAsset<AudioClip>("horror19");
                 horrorSFX[20] = AssetBundle.LoadAsset<AudioClip>("horror20");
 
+                RollerMineidleSounds = new AudioClip[]
+                {
+                    AssetBundle.LoadAsset<AudioClip>("rm_rmine_seek_loop2"),
+                    AssetBundle.LoadAsset<AudioClip>("rm_rmine_blip1"),
+                    AssetBundle.LoadAsset<AudioClip>("rm_rmine_blip3"),
+                };
+                RollerMinetauntSounds = new AudioClip[]
+                {
+                    AssetBundle.LoadAsset<AudioClip>("rm_rmine_taunt1"),
+                    AssetBundle.LoadAsset<AudioClip>("rm_rmine_taunt2"),
+                };
+                RollerMineshockSounds = new AudioClip[]
+                {
+                    AssetBundle.LoadAsset<AudioClip>("rm_rmine_explode_shock1"),
+                };
+                RollerMinewarnSounds = new AudioClip[]
+                {
+                    AssetBundle.LoadAsset<AudioClip>("rm_rmine_predetonate"),
+                };
+                RollerMinehurtSounds = new AudioClip[]
+                {
+                    AssetBundle.LoadAsset<AudioClip>("rm_rmine_tossed1"),
+                };
+                RollerMineexplosionSounds = new AudioClip[]
+                {
+                    RollerMineshockSounds[0],
+                };
+                RollerMinerollSound = AssetBundle.LoadAsset<AudioClip>("rm_rmine_moveslow_loop1");
+                RollerMinerollWithSpikesSound = AssetBundle.LoadAsset<AudioClip>(
+                    "rm_rmine_movefast_loop1"
+                );
+                RollerMinepingSound = AssetBundle.LoadAsset<AudioClip>("rm_rmine_chirp_quest1");
+                RollerMineheldSound = RollerMinehurtSounds[0];
+
                 CityScanneralertSounds = new AudioClip[]
                 {
                     AssetBundle.LoadAsset<AudioClip>("scanner_siren1"),
@@ -991,11 +1038,11 @@ namespace GPhys
                     AssetBundle.LoadAsset<AudioClip>("barnacle_die2"),
                 };
 
-                GonarchalertSounds = new AudioClip[]
+                GonarchalertSounds = new AudioClip[] // new sounds, actually sounds like a crazy mother now
                 {
-                    AssetBundle.LoadAsset<AudioClip>("gon_roar_hiss1"),
-                    AssetBundle.LoadAsset<AudioClip>("gon_roar_hiss2"),
-                    AssetBundle.LoadAsset<AudioClip>("gon_roar_hiss3"),
+                    AssetBundle.LoadAsset<AudioClip>("gon_alert1"),
+                    AssetBundle.LoadAsset<AudioClip>("gon_alert2"),
+                    AssetBundle.LoadAsset<AudioClip>("gon_alert3"),
                 };
 
                 GonarchfootstepSounds = new AudioClip[]
@@ -1312,7 +1359,8 @@ namespace GPhys
 
                 SpawnSFX = AssetBundle.LoadAsset<AudioClip>("airboat_gun_lastshot2");
                 boomSFX = AssetBundle.LoadAsset<AudioClip>("explosion-42132");
-                RocketLauncherSounds[1] = boomSFX; // ???? why???
+                RocketLauncherSounds[1] = boomSFX; // ???? why??? 
+                // why not :3
                 Debug.Log("Loaded audio clips successfully.");
                 #endregion
                 #region Load Prefabs
@@ -1349,6 +1397,7 @@ namespace GPhys
                 JalopyPrefab = AssetBundle.LoadAsset<GameObject>("Jalopy_P");
                 GonarchPrefab = AssetBundle.LoadAsset<GameObject>("Gonarch_P");
                 mortarPrefab = AssetBundle.LoadAsset<GameObject>("Mortar_P"); // looks ass tbh
+                mortarBoomPrefab = AssetBundle.LoadAsset<GameObject>("MortarBoom_P");
                 NihilanthPrefab = AssetBundle.LoadAsset<GameObject>("Nihilanth_P");
                 energyBallPrefab = AssetBundle.LoadAsset<GameObject>("EnergyBall_P");
                 ScientistPrefab = AssetBundle.LoadAsset<GameObject>("Scientist_P");
@@ -1365,6 +1414,7 @@ namespace GPhys
                 XenTreePrefab = AssetBundle.LoadAsset<GameObject>("XenTree_P");
                 GargauntuaPrefab = AssetBundle.LoadAsset<GameObject>("Gargantua_P");
                 CrowbarPrefab = AssetBundle.LoadAsset<GameObject>("Crowbar_P");
+                RollerMinePrefab = AssetBundle.LoadAsset<GameObject>("RollerMine_P");
 
                 BloodSystem.BloodPrefab = bloodPrefab;
                 GunshotSystem.bulletHolePrefab = BulletHolePrefab;
@@ -1407,6 +1457,7 @@ namespace GPhys
                 allPrefabs.Add(XenTreePrefab);
                 allPrefabs.Add(GargauntuaPrefab);
                 allPrefabs.Add(CrowbarPrefab);
+                allPrefabs.Add(RollerMinePrefab);
 
                 TeleporterPrefab = AssetBundle.LoadAsset<GameObject>("Teleporter_P");
 
@@ -2788,6 +2839,53 @@ namespace GPhys
                     : new AudioClip[0];
             createdObjects.Add(gargauntua);
             return gargauntuaAI;
+        }
+
+        public GNPC SpawnRollerMine(Vector3 position, Quaternion rotation)
+        {
+            if (RollerMinePrefab == null)
+            {
+                Debug.LogError("Roller Mine prefab is null. Cannot spawn Roller Mine.");
+                return null;
+            }
+            GameObject rollerMine = Instantiate(RollerMinePrefab, position, rotation);
+            if (rollerMine == null)
+            {
+                Debug.LogError("Failed to instantiate Roller Mine.");
+                return null;
+            }
+            RollerMine rollerMineAI = rollerMine.AddComponent<RollerMine>();
+            rollerMineAI.idleSounds =
+                RollerMineidleSounds != null
+                    ? (AudioClip[])RollerMineidleSounds.Clone()
+                    : new AudioClip[0];
+            rollerMineAI.tauntSounds =
+                RollerMinetauntSounds != null
+                    ? (AudioClip[])RollerMinetauntSounds.Clone()
+                    : new AudioClip[0];
+            rollerMineAI.shockSounds =
+                RollerMineshockSounds != null
+                    ? (AudioClip[])RollerMineshockSounds.Clone()
+                    : new AudioClip[0];
+            rollerMineAI.warnSounds =
+                RollerMinewarnSounds != null
+                    ? (AudioClip[])RollerMinewarnSounds.Clone()
+                    : new AudioClip[0];
+            rollerMineAI.hurtSounds =
+                RollerMinehurtSounds != null
+                    ? (AudioClip[])RollerMinehurtSounds.Clone()
+                    : new AudioClip[0];
+            rollerMineAI.explosionSounds =
+                RollerMineexplosionSounds != null
+                    ? (AudioClip[])RollerMineexplosionSounds.Clone()
+                    : new AudioClip[0];
+            rollerMineAI.rollSound = RollerMinerollSound;
+            rollerMineAI.rollWithSpikesSound = RollerMinerollWithSpikesSound;
+            rollerMineAI.pingSound = RollerMinepingSound;
+            rollerMineAI.heldSound = RollerMineheldSound;
+
+            createdObjects.Add(rollerMine);
+            return rollerMineAI;
         }
 
         public GNPC SpawnManta(
@@ -4768,6 +4866,7 @@ namespace GPhys
                 "Gargantua",
                 () => SpawnGargauntua(basePos + new Vector3(0, 0, 3), Quaternion.identity)
             );
+            Draw("RollerMine", () => SpawnRollerMine(basePos, Quaternion.identity));
             EndSection();
 
             // Draw vehicles section

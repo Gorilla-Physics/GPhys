@@ -90,10 +90,14 @@ namespace GPhys.Types.Objects
         public string attackAnimString = "gonarch_reference_skeleton_SACK_WHACK_ATTACK";
         public string mortarAnimString = "gonarch_reference_skeleton_MortarSpit";
         public string layCrabAnimString = "gonarch_reference_skeleton_BebcrabSpawn";
-        public string painAnimString = "gonarch_reference_skeleton_a_FlinchLight_Ball_3";
+        public string painAnimString = "gonarch_reference_skeleton_PhysHit_FL";
         public string deathAnimString = "gonarch_reference_skeleton_death";
+        public string MeleStab1String = "gonarch_reference_skeleton_MeleeStab1";
+        public string MeleStab2String = "gonarch_reference_skeleton_MeleeStab2";
 
         public string currentAnimation = string.Empty;
+
+        public List<HeadcrabAI> childrenGonarch = new List<HeadcrabAI>();
 
         protected override void Start()
         {
@@ -438,29 +442,87 @@ namespace GPhys.Types.Objects
         {
             if (clips == null || clips.Length == 0 || audioSource == null)
                 return;
+
+            float randomPitch = Random.Range(0.8f, 1.2f);
+            audioSource.pitch = randomPitch;
+
             AudioClip clip = clips[UnityEngine.Random.Range(0, clips.Length)];
             if (clip != null)
                 audioSource.PlayOneShot(clip);
         }
 
+        // too lazy to put this at the top :P
+        public enum AttackType
+        {
+            Testicle, // like 20% chance
+            Hit1, // like 40% chance
+            Hit2 // like 40% chance
+        }
+
         private IEnumerator PerformMeleeAttack()
         {
             isAttacking = true;
-            PlayAnim(attackAnimString);
+
+            AttackType attackType;
+            float roll = UnityEngine.Random.value;
+            if (roll < 0.2f)
+                attackType = AttackType.Testicle;
+            else if (roll < 0.6f)
+                attackType = AttackType.Hit1;
+            else
+                attackType = AttackType.Hit2;
+
+            string animToPlay = "";
+            float damage = 0f;
+            float delayBeforeCanHitAgain = 0f;
+            float knockbackForce = 13f;
+            float attackRange = this.attackRange;
+            Vector3 specialLaunchDirectionMult = this.transform.forward + Vector3.up * 2f;
+            switch (attackType)
+            {
+                case AttackType.Testicle:
+                    animToPlay = attackAnimString;
+                    damage = meleeDamage * 1.5f;
+                    delayBeforeCanHitAgain = 1.2f;
+                    knockbackForce = 20f;
+                    // completely forward launch, no vertical component
+                    specialLaunchDirectionMult = this.transform.forward;
+                    // attack range stays the same
+                    break;
+                case AttackType.Hit1:
+                    animToPlay = MeleStab1String;
+                    damage = meleeDamage;
+                    delayBeforeCanHitAgain = 0.8f;
+                    specialLaunchDirectionMult = (this.transform.forward * 2) + Vector3.down * 0.2f;
+                    attackRange += 2f;
+                    break;
+                case AttackType.Hit2:
+                    animToPlay = MeleStab2String;
+                    damage = meleeDamage;
+                    delayBeforeCanHitAgain = 0.8f;
+                    attackRange += 2f;
+                    specialLaunchDirectionMult = (this.transform.forward * 2) + Vector3.down * 0.2f;
+                    break;
+            }
+
+            PlayAnim(animToPlay);
             PlaySound(attackSounds);
+            PlaySound(alertSounds);
             yield return new WaitForSeconds(0.5f);
             if (
                 playerTransform != null
                 && Vector3.Distance(transform.position, playerTransform.position) < attackRange + 1f
             )
             {
-                GTHealth.Instance.Damage(meleeDamage);
+                GTHealth.Instance.Damage(damage);
                 PlaySound(attackHitSounds);
 
                 Vector3 knockbackDir = (playerTransform.position - transform.position).normalized;
-                GTPlayer.Instance.DoLaunch(knockbackDir * 2f);
+                // add specialLaunchDirectionMult to knockbackDir
+                knockbackDir += specialLaunchDirectionMult;
+                GTPlayer.Instance.DoLaunch(knockbackDir * knockbackForce);
             }
-            yield return new WaitForSeconds(1.2f);
+            yield return new WaitForSeconds(delayBeforeCanHitAgain);
             isAttacking = false;
             ChangeState(State.Hunt);
         }
@@ -471,14 +533,47 @@ namespace GPhys.Types.Objects
             PlayAnim(mortarAnimString);
             PlaySound(sackSounds);
             yield return new WaitForSeconds(0.7f);
-            if (playerTransform != null && mortarPrefab != null && mortarSpawnPoint != null)
+            // spawn multiple mortars in a spread
+            int mortarCount = UnityEngine.Random.Range(8, 12);
+            for (int i = 0; i < mortarCount; i++)
             {
-                Instantiate(mortarPrefab, Vector3.zero, Quaternion.identity, mortarSpawnPoint);
+                SpawnMortar();
+                yield return new WaitForSeconds(0.06f);
             }
             lastMortarTime = Time.time;
             yield return new WaitForSeconds(1.5f);
             isMortaring = false;
             ChangeState(State.Hunt);
+        }
+
+        public void SpawnMortar()
+        {
+            if (playerTransform != null && mortarPrefab != null && mortarSpawnPoint != null)
+            {
+                Quaternion randomRot = Quaternion.Euler(
+                    0,
+                    UnityEngine.Random.Range(-15f, 15f),
+                    UnityEngine.Random.Range(-10f, 10f)
+                );
+                GameObject mortarObj = Instantiate(
+                    mortarPrefab,
+                    mortarSpawnPoint.position,
+                    randomRot
+                );
+                Rigidbody mortarRb = mortarObj.GetComponent<Rigidbody>();
+                GonarchMortar mortarScript = mortarObj.AddComponent<GonarchMortar>();
+                if (mortarRb != null)
+                {
+                    Vector3 velocity = CalculateMortarVelocity(
+                        mortarSpawnPoint.position,
+                        playerTransform.position + Vector3.up * 1.5f,
+                        5f
+                    );
+                    mortarRb.AddForce(velocity, ForceMode.VelocityChange);
+                }
+                mortarScript.baseGon = this;
+                mortarScript.Init();
+            }
         }
 
         private IEnumerator PerformLayCrab()
@@ -492,17 +587,25 @@ namespace GPhys.Types.Objects
                 Transform spawnPoint = crabSpawnPoints[
                     UnityEngine.Random.Range(0, crabSpawnPoints.Length)
                 ];
-                Plugin.Instance.SpawnHeadcrab(
+                HeadcrabAI crab = (HeadcrabAI)Plugin.Instance.SpawnHeadcrab(
                     spawnPoint.position,
                     Quaternion.identity,
                     HeadcrabType.Baby
                 );
+                crab.onDeathOrDestroyed += () => { crabCount--; childrenGonarch.Remove(crab); Scream();  };
+                childrenGonarch.Add(crab);
                 crabCount++;
             }
             lastLayCrabTime = Time.time;
             yield return new WaitForSeconds(1.2f);
             isLayingCrab = false;
             ChangeState(State.Hunt);
+        }
+
+        // when a baby headcrab dies, the mother gonarch screams in mourning
+        public void Scream()
+        {
+            PlaySound(alertSounds);
         }
 
         private Vector3 CalculateMortarVelocity(Vector3 start, Vector3 target, float arcHeight)
@@ -563,6 +666,84 @@ namespace GPhys.Types.Objects
             PlaySound(painSounds);
             if (currentState != State.Damaged && UnityEngine.Random.value < 0.3f)
                 ChangeState(State.Damaged);
+        }
+
+        public class GonarchMortar : MonoBehaviour
+        {
+            private AudioSource audioSource;
+            public GameObject explosionEffectPrefab;
+            public float explosionRadius = 4f;
+            public float explosionForce = 700f;
+            public float damage = 25f;
+            public bool hasExploded = false;
+            public Gonarch baseGon;
+            public void Init()
+            {
+                audioSource = GetComponent<AudioSource>();
+                if (audioSource == null)
+                    audioSource = gameObject.AddComponent<AudioSource>();
+                Destroy(gameObject, 10f);
+            }
+            private void OnCollisionEnter(Collision collision)
+            {
+                if (hasExploded)
+                    return;
+
+                if(collision.gameObject.GetComponent<Gonarch>() != null)
+                    return; // don't explode on the gonarch itself, that would be silly
+
+                if (collision.gameObject.GetComponent<GonarchMortar>())
+                    return;
+
+                Explode();
+            }
+            private void Explode()
+            {
+                if (audioSource != null)
+                    audioSource.Play();
+
+                GameObject boom = Instantiate(Plugin.Instance.mortarBoomPrefab, transform.position, Quaternion.identity);
+                boom.GetComponentInChildren<ParticleSystem>().Play();
+                Collider[] colliders = Physics.OverlapSphere(transform.position, explosionRadius);
+                int colliderCount = colliders.Length;
+                for (int i = 0; i < colliderCount; i++)
+                {
+                    Collider hit = colliders[i];
+                    Rigidbody rb = hit.attachedRigidbody;
+                    if (hit.transform.root == GorillaTagger.Instance.transform.root)
+                        GTHealth.Instance.Damage(damage);
+                }
+                float distance = Vector3.Distance(GNPC.GlobalGorillaTransform.position, transform.position);
+                if (distance < explosionRadius)
+                {
+                    float scaledDamage = damage / Mathf.Max(distance, 0.01f); // prevent divide by zero
+                    GTHealth.Instance.Damage(scaledDamage);
+                }
+                this.gameObject.transform.GetChild(0).gameObject.SetActive(false);
+                Destroy(gameObject, 5f);
+                hasExploded = true;
+            }
+        }
+
+        public class GonarchFoot : MonoBehaviour
+        {
+            public Gonarch gonarch;
+            private AudioSource audioSource;
+
+            private void Init()
+            {
+                audioSource = gonarch.audioSource;
+
+            }
+            public void Footstep()
+            {
+                if (gonarch != null && gonarch.footstepSounds != null && gonarch.footstepSounds.Length > 0)
+                {
+                    AudioClip clip = gonarch.footstepSounds[UnityEngine.Random.Range(0, gonarch.footstepSounds.Length)];
+                    if (clip != null && audioSource != null)
+                        audioSource.PlayOneShot(clip);
+                }
+            }
         }
     }
 }

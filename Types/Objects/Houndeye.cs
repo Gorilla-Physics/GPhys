@@ -681,10 +681,10 @@ namespace GPhys.Types.Objects
                 Debug.Log($"Houndeye [{name}] dealing {sonicAttackDamage} damage to player.");
                 GTHealth.Instance.Damage(sonicAttackDamage);
             }
-            else if (player.GetComponent<Scientist>() != null)
+            else if (player.GetComponent<GNPC>() != null)
             {
-                var sci = player.GetComponent<Scientist>();
-                Debug.Log($"Houndeye [{name}] dealing {sonicAttackDamage} damage to Scientist [{sci.name}].");
+                var sci = player.GetComponent<GNPC>();
+                Debug.Log($"Houndeye [{name}] dealing {sonicAttackDamage} damage to GNPC [{sci.name}].");
                 sci.TakeDamage(sonicAttackDamage);
             }
         }
@@ -712,10 +712,9 @@ namespace GPhys.Types.Objects
             {
                 var npc = cachedNPCs[i];
                 if (npc == null || npc.IsDead) continue;
-                if (npc is Scientist sci && !sci.IsDead)
-                {
-                    sharedPotentialTargets.Add(sci.transform);
-                }
+                if(npc.gameObject.GetComponent<Houndeye>() != null) continue; // Don't target other houndeyes, they work together this isnt a boxing match
+
+                sharedPotentialTargets.Add(npc.transform);
             }
 
             lastGlobalTargetScanTime = Time.time;

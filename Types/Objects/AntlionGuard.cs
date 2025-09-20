@@ -303,7 +303,7 @@ namespace GPhys.Types.Objects
                     newState = State.Attack;
                 }
             }
-            else if (distSqr <= attackRangeSqr && !isStunned && currentState != State.Dead && currentState != State.Charge)
+            else if (distSqr <= chargeRangeSqr && distSqr > attackRangeSqr && canCharge && !isStunned && currentState != State.Dead && currentState != State.Charge)
             {
                 newState = State.Attack;
             }
@@ -632,6 +632,10 @@ namespace GPhys.Types.Objects
             isCharging = false;
             yield return new WaitForSeconds(chargeCooldown);
             canCharge = true;
+
+            // Ensure state returns to Hunt so charging can be considered again
+            if (currentState == State.Charge)
+                ChangeState(State.Hunt);
         }
 
         private IEnumerator SlamAttack()

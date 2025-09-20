@@ -1,6 +1,7 @@
 ﻿using ExitGames.Client.Photon.StructWrapping;
 using GorillaLocomotion;
 using GPhys.Types.Abstracts;
+using System;
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
@@ -101,6 +102,9 @@ namespace GPhys.Types.Objects
         public string runAnimation_s = "Run";
         public string attackAnimation_s = "Jump";
         public string deathAnimation_s = "ragdoll";
+
+        public Action onDeathOrDestroyed;
+        public bool alreadyCalledEvent = false;
 
         private Transform fallbackTarget;
 
@@ -259,8 +263,25 @@ namespace GPhys.Types.Objects
             if (bodyCollider != null) bodyCollider.enabled = false;
             if (rb != null) rb.isKinematic = true;
 
+            onDeathOrDestroyed?.Invoke();
+            alreadyCalledEvent = true;
+
             Destroy(gameObject, 3f);
         }
+
+        public void OnDestroy()
+        {
+            if (!alreadyCalledEvent)
+            {
+                onDeathOrDestroyed?.Invoke();
+                alreadyCalledEvent = true;
+            }
+            if (fallbackTarget != null)
+            {
+                Destroy(fallbackTarget.gameObject);
+            }
+        }
+
         protected override void HandleStateChange()
         {
         }
