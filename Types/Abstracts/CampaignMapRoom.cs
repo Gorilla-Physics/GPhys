@@ -129,6 +129,11 @@ namespace GPhys.Types.Abstracts
                                     GravityModif.SetGravity(4f);
                                     foreach (Camera cam in Camera.allCameras) { cam.farClipPlane = 9000f; }
                                     break;
+                                case string name when name.Contains("camp_xengonarchlair"):
+                                    MusicPlayer.StopMusic(); // the gonarch plays the music, so we stop it here to prevent weird layering.
+                                    GravityModif.SetGravity(4f);
+                                    foreach (Camera cam in Camera.allCameras) { cam.farClipPlane = 9000f; }
+                                    break;
                             }
 
                             ProcessSceneObjects(_loadedScene.Value);

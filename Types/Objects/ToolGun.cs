@@ -508,6 +508,12 @@ namespace GPhys.Types.Objects
                 case var _ when Plugin.Instance.GargauntuaPrefab == prefab:
                     Plugin.Instance.SpawnGargauntua(point + new Vector3(0, 0, 3), Quaternion.identity);
                     break;
+                case var _ when Plugin.Instance.RollerMinePrefab == prefab:
+                    Plugin.Instance.SpawnRollerMine(point, Quaternion.identity);
+                    break;
+                case var _ when Plugin.Instance.XenPlantLightPrefab == prefab:
+                    Plugin.Instance.TrySpawnXenPlantLight(point);
+                    break;
                 default:
                     Debug.LogError($"Prefab {prefab.name} is not registered in the spawn system.");
                     return;

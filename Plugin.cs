@@ -91,6 +91,9 @@ namespace GPhys
         public AudioClip[] MusicClips;
         public AudioSource Music2D;
 
+        public AudioClip[] SuspenceClips;
+        public AudioSource Suspence2D;
+
         public GameObject ScoutCarPrefab;
 
         public List<GameObject> allPrefabs { get; private set; } = new List<GameObject>();
@@ -324,6 +327,12 @@ namespace GPhys
         public AudioClip RollerMinepingSound;
         public AudioClip RollerMineheldSound;
 
+        public GameObject XenPlantLightPrefab;
+        public AudioClip[] XenPlantLightambientSounds;
+        public AudioClip[] XenPlantLightactivationSounds;
+
+        public AudioClip gonarchIntro;
+
         #endregion
 
         #region Campaign Assets & Prefabs
@@ -538,6 +547,7 @@ namespace GPhys
                 PhysGunSFX[14] = AssetBundle.LoadAsset<AudioClip>("superphys_small_zap2");
                 PhysGunSFX[15] = AssetBundle.LoadAsset<AudioClip>("superphys_small_zap3");
                 PhysGunSFX[16] = AssetBundle.LoadAsset<AudioClip>("superphys_small_zap4");
+                gonarchIntro = AssetBundle.LoadAsset<AudioClip>("gon_introduction");
                 HeadcrabidleSounds = new AudioClip[]
                 {
                     AssetBundle.LoadAsset<AudioClip>("hc_idle1"),
@@ -685,6 +695,28 @@ namespace GPhys
                     AssetBundle.LoadAsset<AudioClip>("Transcendent"), // ok this plays when entering xen, mb
                     AssetBundle.LoadAsset<AudioClip>("Credits Closing Theme"), // plays during the credits / end of campaign
                     AssetBundle.LoadAsset<AudioClip>("Cauterizer"), // plays when fighting the strider
+                };
+
+                SuspenceClips = new AudioClip[]
+                {
+                    AssetBundle.LoadAsset<AudioClip>("Suspense01"),
+                    AssetBundle.LoadAsset<AudioClip>("Suspense02"),
+                    AssetBundle.LoadAsset<AudioClip>("Suspense03"),
+                    AssetBundle.LoadAsset<AudioClip>("Suspense05"),
+                    AssetBundle.LoadAsset<AudioClip>("Suspense07"),
+                };
+
+                XenPlantLightactivationSounds = new AudioClip[]
+                {
+                    AssetBundle.LoadAsset<AudioClip>("xpl_activation1"),
+                    AssetBundle.LoadAsset<AudioClip>("xpl_activation2"),
+                    AssetBundle.LoadAsset<AudioClip>("xpl_activation3"),
+                };
+                XenPlantLightambientSounds = new AudioClip[]
+                {
+                    AssetBundle.LoadAsset<AudioClip>("xpl_ambient1"),
+                    AssetBundle.LoadAsset<AudioClip>("xpl_ambient2"),
+                    AssetBundle.LoadAsset<AudioClip>("xpl_ambient3"),
                 };
 
                 PistolshootSounds = new AudioClip[]
@@ -1103,39 +1135,36 @@ namespace GPhys
 
                 NihilanthattackSounds = new AudioClip[]
                 {
-                    AssetBundle.LoadAsset<AudioClip>("x_attack1"),
-                    AssetBundle.LoadAsset<AudioClip>("x_attack2"),
-                    AssetBundle.LoadAsset<AudioClip>("x_attack3"),
+                    AssetBundle.LoadAsset<AudioClip>("nihilanth_attack01"),
+                    AssetBundle.LoadAsset<AudioClip>("nihilanth_attack02"),
+                    AssetBundle.LoadAsset<AudioClip>("nihilanth_attack03"),
                 };
                 NihilanthballSounds = new AudioClip[]
                 {
-                    AssetBundle.LoadAsset<AudioClip>("x_ballattack1"),
+                    AssetBundle.LoadAsset<AudioClip>("pportal_throw_attack01"),
                 };
                 NihilanthdeathSounds = new AudioClip[]
                 {
-                    AssetBundle.LoadAsset<AudioClip>("x_die1"),
+                    AssetBundle.LoadAsset<AudioClip>("nihilanth_death01"),
                 };
                 NihilanthlaughSounds = new AudioClip[]
                 {
-                    AssetBundle.LoadAsset<AudioClip>("x_laugh1"),
-                    AssetBundle.LoadAsset<AudioClip>("x_laugh2"),
-                    AssetBundle.LoadAsset<AudioClip>("x_laugh3"),
+                    AssetBundle.LoadAsset<AudioClip>("nihilanth_chuckle01"),
+                    AssetBundle.LoadAsset<AudioClip>("nihilanth_chuckle02"),
+                    AssetBundle.LoadAsset<AudioClip>("nihilanth_chuckle03"),
+                    AssetBundle.LoadAsset<AudioClip>("nihilanth_chuckle04"),
                 };
                 NihilanthpainSounds = new AudioClip[]
                 {
-                    AssetBundle.LoadAsset<AudioClip>("x_pain1"),
-                    AssetBundle.LoadAsset<AudioClip>("x_pain2"),
-                    AssetBundle.LoadAsset<AudioClip>("x_pain3"),
+                    AssetBundle.LoadAsset<AudioClip>("nihilanth_pain01"),
                 };
                 NihilanthrechargeSounds = new AudioClip[]
                 {
-                    AssetBundle.LoadAsset<AudioClip>("x_recharge1"),
-                    AssetBundle.LoadAsset<AudioClip>("x_recharge2"),
-                    AssetBundle.LoadAsset<AudioClip>("x_recharge3"),
+                    AssetBundle.LoadAsset<AudioClip>("breath1"),
                 };
                 NihilanthzapSounds = new AudioClip[]
                 {
-                    AssetBundle.LoadAsset<AudioClip>("x_shoot1"),
+                    AssetBundle.LoadAsset<AudioClip>("pportal_hangloop"),
                 };
 
                 #region Scientist Sounds
@@ -1355,6 +1384,7 @@ namespace GPhys
                 gibSound = AssetBundle.LoadAsset<AudioClip>("nppl_gib");
 
                 Music2D = new GameObject("GPhys Music Player").AddComponent<AudioSource>();
+                Suspence2D = new GameObject("GPhys Suspence Player").AddComponent<AudioSource>();
                 Horror2D = new GameObject("GPhys Horror Player").AddComponent<AudioSource>();
 
                 SpawnSFX = AssetBundle.LoadAsset<AudioClip>("airboat_gun_lastshot2");
@@ -1415,6 +1445,7 @@ namespace GPhys
                 GargauntuaPrefab = AssetBundle.LoadAsset<GameObject>("Gargantua_P");
                 CrowbarPrefab = AssetBundle.LoadAsset<GameObject>("Crowbar_P");
                 RollerMinePrefab = AssetBundle.LoadAsset<GameObject>("RollerMine_P");
+                XenPlantLightPrefab = AssetBundle.LoadAsset<GameObject>("XenPlantLight_P");
 
                 BloodSystem.BloodPrefab = bloodPrefab;
                 GunshotSystem.bulletHolePrefab = BulletHolePrefab;
@@ -1458,6 +1489,7 @@ namespace GPhys
                 allPrefabs.Add(GargauntuaPrefab);
                 allPrefabs.Add(CrowbarPrefab);
                 allPrefabs.Add(RollerMinePrefab);
+                allPrefabs.Add(XenPlantLightPrefab);
 
                 TeleporterPrefab = AssetBundle.LoadAsset<GameObject>("Teleporter_P");
 
@@ -1559,7 +1591,14 @@ namespace GPhys
                     .Instance.findBone("HealthAmount")
                     .GetComponent<TextMeshProUGUI>();
                 VRGUI.Instance.vrGuiCanvas =
-                    VRGUI.Instance.vrGuiObject.GetComponentInChildren<Canvas>();
+                    VRGUI.Instance.vrGuiObject.transform.GetChild(0).GetComponent<Canvas>();
+
+                VRGUI.Instance.chapterText = VRGUI
+                    .Instance.findBone("CurrentChapter")
+                    .GetComponent<TextMeshProUGUI>();
+
+                VRGUI.Instance.chapterTextCanvas =
+                    VRGUI.Instance.vrGuiObject.transform.GetChild(1).GetComponent<Canvas>();
 
                 CreditScreen = AssetBundle.LoadAsset<GameObject>("creditScreen");
 
@@ -2744,6 +2783,53 @@ namespace GPhys
             createdObjects.Add(gunship);
 
             return gunshipAI;
+        }
+
+        public GNPC SpawnXenPlantLight(Vector3 position, Quaternion rotation)
+        {
+            if (XenPlantLightPrefab == null)
+            {
+                Debug.LogError("Xen Plant Light prefab is null. Cannot spawn Xen Plant Light.");
+                return null;
+            }
+            GameObject xenPlantLight = Instantiate(XenPlantLightPrefab, position, rotation);
+            if (xenPlantLight == null)
+            {
+                Debug.LogError("Failed to instantiate Xen Plant Light.");
+                return null;
+            }
+            XenPlantLight xenPlantLightAI = xenPlantLight.AddComponent<XenPlantLight>();
+            xenPlantLightAI.activationSounds =
+                XenPlantLightactivationSounds != null
+                    ? (AudioClip[])XenPlantLightactivationSounds.Clone()
+                    : new AudioClip[0];
+            xenPlantLightAI.ambientSounds =
+                XenPlantLightambientSounds != null
+                    ? (AudioClip[])XenPlantLightambientSounds.Clone()
+                    : new AudioClip[0];
+            IgnoreAllPlayerColliders(xenPlantLight, null);
+            IgnoreObject(xenPlantLight.GetComponents<Collider>()[0]);
+            xenPlantLight.gameObject.layer = 18; // set to "Gorilla Object" layer
+
+            createdObjects.Add(xenPlantLight);
+            return xenPlantLightAI;
+        }
+
+        public GNPC TrySpawnXenPlantLight(Vector3 position)
+        {
+            Vector3 spawnPosition = position + Vector3.up * 0.5f;
+            Quaternion spawnRotation = Quaternion.identity;
+            RaycastHit hit;
+            if (Physics.Raycast(spawnPosition, Vector3.down, out hit, 20f))
+            {
+                spawnPosition = hit.point;
+                spawnRotation = Quaternion.FromToRotation(Vector3.up, hit.normal);
+            }
+            else
+            {
+                Debug.LogWarning("No suitable ground found for Xen Plant Light. Spawning at default height.");
+            }
+            return SpawnXenPlantLight(spawnPosition, spawnRotation);
         }
 
         public GNPC SpawnBoid(Vector3 position, Quaternion rotation, bool isBaby = false)
@@ -4916,6 +5002,7 @@ namespace GPhys
                 "Boid (50)",
                 () => SpawnBoids(basePos + new Vector3(0, 4, 0), Quaternion.identity, 10)
             );
+            Draw("Xen Plant Light", () => TrySpawnXenPlantLight(basePos));
             EndSection();
 
             // Draw custom spawnable section if any exist
@@ -5319,6 +5406,9 @@ namespace GPhys
                     break;
                 case var _ when Plugin.Instance.XenTreePrefab == prefab:
                     SpawnXenTree(point, rotation);
+                    break;
+                case var _ when Plugin.Instance.XenPlantLightPrefab == prefab:
+                    Plugin.Instance.SpawnXenPlantLight(point, rotation);
                     break;
                 default:
                     Debug.LogError($"Prefab {prefab.name} is not registered in the spawn system.");

@@ -1,11 +1,17 @@
-﻿using System.Collections;
+﻿using System;
+using System.Collections;
 using System.Collections.Generic;
 using GorillaLocomotion;
 using GPhys.Types.Abstracts;
 using UnityEngine;
+using Random = UnityEngine.Random;
 
 namespace GPhys.Types.Objects
 {
+
+    /// <summary>
+    /// Name: Gonarch - Large, tank-like alien boss enemy ("Big Momma").
+    /// </summary>
     public class Gonarch : GNPC
     {
         private const int AE_STEP1 = 1;
@@ -27,6 +33,7 @@ namespace GPhys.Types.Objects
 
         private enum State
         {
+            Intro,
             Idle,
             Patrol,
             Hunt,
@@ -37,7 +44,7 @@ namespace GPhys.Types.Objects
             Dead,
         }
 
-        private State currentState = State.Idle;
+        private State currentState = State.Intro;
         private State previousState;
 
         public float walkSpeed = 7f;
@@ -94,17 +101,21 @@ namespace GPhys.Types.Objects
         public string deathAnimString = "gonarch_reference_skeleton_death";
         public string MeleStab1String = "gonarch_reference_skeleton_MeleeStab1";
         public string MeleStab2String = "gonarch_reference_skeleton_MeleeStab2";
+        public string introAnimString = "gonarch_reference_skeleton_Intro 1";
+
+        public AudioClip introClip;
 
         public string currentAnimation = string.Empty;
 
         public List<HeadcrabAI> childrenGonarch = new List<HeadcrabAI>();
+        public bool finishedPlayingIntroAnimation = false;
 
         protected override void Start()
         {
             maxHealth = 15000f;
             base.Start();
 
-            MusicPlayer.PlayMusic(2, true);
+            introClip = Plugin.Instance.gonarchIntro;
 
             rb = GetComponent<Rigidbody>();
             if (rb == null)
@@ -124,7 +135,26 @@ namespace GPhys.Types.Objects
             if (GorillaTagger.Instance != null)
                 playerTransform = GorillaTagger.Instance.transform;
 
+            PlayAnim(introAnimString);
+            finishedPlayingIntroAnimation = false;
+            SuspenseManager.PlaySuspense(2);
+            StartCoroutine(WaitAndInvoke(() => { finishedPlayingIntroAnimation = true; }, 10f));
+            StartCoroutine(WaitAndInvoke(() => { MusicPlayer.PlayMusic(2, true); }, 7f));
+            StartCoroutine(WaitAndInvoke(() => { SuspenseManager.PlaySuspense(4); }, 4f));
             SetRandomPatrolTarget();
+
+            if (introClip != null && audioSource != null)
+                audioSource.PlayOneShot(introClip);
+        }
+
+        public void WaitInvoke(Action action, float delay)
+        {
+            StartCoroutine(WaitAndInvoke(action, delay));
+        }
+        private IEnumerator WaitAndInvoke(Action action, float delay)
+        {
+            yield return new WaitForSeconds(delay);
+            action?.Invoke();
         }
 
         Transform findBone(string name)
@@ -154,10 +184,45 @@ namespace GPhys.Types.Objects
             UpdateTargetDetection();
             UpdateState();
             HandleCurrentState();
+            AntiStuck();
+        }
+
+        public void AntiStuck()
+        {
+            // Only check if Gonarch is moving (playing walk or run animation) and velocity is low
+            bool isMovingAnim = currentAnimation == walkAnimString || currentAnimation == runAnimString;
+            if (rb == null || rb.linearVelocity.magnitude >= 3f || !isMovingAnim)
+                return;
+
+            // Directions to check: forward, backward, left, right
+            Vector3[] directions = new Vector3[]
+            {
+                transform.forward,
+                -transform.forward,
+                transform.right,
+                -transform.right
+            };
+            float[] distances = new float[] { 9.5f, 2f, 4f, 4f }; // forward, backward, left, right
+
+            for (int i = 0; i < directions.Length; i++)
+            {
+                RaycastHit hit;
+                Vector3 origin = transform.position + Vector3.up * 1f;
+                bool isStuck = Physics.Raycast(origin, directions[i], out hit, distances[i]);
+                if (isStuck)
+                {
+                    // Move away from the obstacle
+                    transform.position += directions[i] * 2f;
+                    break; // Only move once per frame
+                }
+            }
         }
 
         private void UpdateTargetDetection()
         {
+            if (currentState == State.Intro)
+                return;
+
             if (playerTransform == null && GorillaTagger.Instance != null)
                 playerTransform = GorillaTagger.Instance.transform;
 
@@ -195,6 +260,10 @@ namespace GPhys.Types.Objects
 
             switch (currentState)
             {
+                case State.Intro:
+                    if (finishedPlayingIntroAnimation)
+                        ChangeState(State.Idle);
+                    break;
                 case State.Idle:
                     if (playerTransform != null && dist < 25f)
                         ChangeState(State.Hunt);
@@ -265,6 +334,8 @@ namespace GPhys.Types.Objects
         {
             switch (currentState)
             {
+                case State.Intro:
+                    break;
                 case State.Patrol:
                     SetRandomPatrolTarget();
                     break;
@@ -291,6 +362,9 @@ namespace GPhys.Types.Objects
         {
             switch (currentState)
             {
+                case State.Intro:
+                    HandleIntro();
+                    break;
                 case State.Idle:
                     HandleIdle();
                     break;
@@ -314,7 +388,6 @@ namespace GPhys.Types.Objects
                     break;
             }
         }
-
         private void HandleIdle()
         {
             if (rb != null)
@@ -433,7 +506,16 @@ namespace GPhys.Types.Objects
             {
                 if (currentAnimation == animName)
                     return;
-                animator.CrossFade(animName, 0.2f);
+
+                if (animName == introAnimString)
+                {
+                    // play intro anim without crossfade, so it doesnt look like it fades into the ground
+                    animator.Play(animName);
+                }
+                else
+                {
+                    animator.CrossFade(animName, 0.2f);
+                }
                 currentAnimation = animName;
             }
         }
@@ -534,11 +616,11 @@ namespace GPhys.Types.Objects
             PlaySound(sackSounds);
             yield return new WaitForSeconds(0.7f);
             // spawn multiple mortars in a spread
-            int mortarCount = UnityEngine.Random.Range(8, 12);
+            int mortarCount = UnityEngine.Random.Range(8, 19);
             for (int i = 0; i < mortarCount; i++)
             {
                 SpawnMortar();
-                yield return new WaitForSeconds(0.06f);
+                yield return new WaitForSeconds(0.02f);
             }
             lastMortarTime = Time.time;
             yield return new WaitForSeconds(1.5f);
@@ -551,9 +633,9 @@ namespace GPhys.Types.Objects
             if (playerTransform != null && mortarPrefab != null && mortarSpawnPoint != null)
             {
                 Quaternion randomRot = Quaternion.Euler(
-                    0,
-                    UnityEngine.Random.Range(-15f, 15f),
-                    UnityEngine.Random.Range(-10f, 10f)
+                    UnityEngine.Random.Range(0f, 360f),
+                    UnityEngine.Random.Range(0f, 360f),
+                    UnityEngine.Random.Range(0f, 360f)
                 );
                 GameObject mortarObj = Instantiate(
                     mortarPrefab,
@@ -564,11 +646,34 @@ namespace GPhys.Types.Objects
                 GonarchMortar mortarScript = mortarObj.AddComponent<GonarchMortar>();
                 if (mortarRb != null)
                 {
+                    // random chance to just be up and have a bit of a random dir velocity
+                    if (Random.Range(0,5) == Random.Range(0,5))
+                    {
+                        Vector3 randomDir = (playerTransform.position - mortarSpawnPoint.position).normalized;
+                        randomDir += new Vector3(
+                            UnityEngine.Random.Range(-1f, 1f),
+                            UnityEngine.Random.Range(0f, 1f),
+                            UnityEngine.Random.Range(-1f, 1f)
+                        );
+                        mortarRb.AddForce(randomDir.normalized * 15f + Vector3.up * 10f, ForceMode.VelocityChange);
+                        mortarScript.baseGon = this;
+                        mortarScript.Init();
+                        return;
+                    }
+
                     Vector3 velocity = CalculateMortarVelocity(
                         mortarSpawnPoint.position,
                         playerTransform.position + Vector3.up * 1.5f,
                         5f
                     );
+
+                    // add a bit of random spread to the velocity
+                    velocity += new Vector3(
+                        UnityEngine.Random.Range(-2f, 2f),
+                        UnityEngine.Random.Range(-1f, 1f),
+                        UnityEngine.Random.Range(-2f, 2f)
+                    );
+
                     mortarRb.AddForce(velocity, ForceMode.VelocityChange);
                 }
                 mortarScript.baseGon = this;
@@ -614,14 +719,44 @@ namespace GPhys.Types.Objects
             Vector3 toTargetXZ = new Vector3(toTarget.x, 0, toTarget.z);
             float y = toTarget.y;
             float xz = toTargetXZ.magnitude;
-            float t =
-                Mathf.Sqrt(-2 * arcHeight / Physics.gravity.y)
-                + Mathf.Sqrt(2 * (y - arcHeight) / Physics.gravity.y);
-            Vector3 velocityY = Vector3.up * Mathf.Sqrt(-2 * Physics.gravity.y * arcHeight);
-            Vector3 velocityXZ = toTargetXZ / t;
-            return velocityXZ + velocityY;
-        }
 
+            // Prevent NaN by ensuring we have valid input values
+            if (xz < 0.1f)
+            {
+                // Target is too close horizontally, use a simple upward trajectory
+                return Vector3.up * 10f + transform.forward * 5f;
+            }
+
+            // Ensure arcHeight is reasonable
+            arcHeight = Mathf.Max(arcHeight, 1f);
+
+            // Calculate time of flight with safety checks
+            float gravity = Mathf.Abs(Physics.gravity.y);
+            if (gravity < 0.1f) gravity = 9.81f; // Fallback gravity
+
+            float sqrtTerm1 = Mathf.Sqrt(2 * arcHeight / gravity);
+            float sqrtTerm2 = Mathf.Sqrt(2 * Mathf.Max(y - arcHeight, 0.1f) / gravity);
+
+            float t = sqrtTerm1 + sqrtTerm2;
+
+            // Prevent division by very small numbers
+            if (t < 0.1f) t = 0.5f;
+
+            Vector3 velocityY = Vector3.up * Mathf.Sqrt(2 * gravity * arcHeight);
+            Vector3 velocityXZ = toTargetXZ / t;
+
+            Vector3 result = velocityXZ + velocityY;
+
+            // Final safety check for NaN values
+            if (float.IsNaN(result.x) || float.IsNaN(result.y) || float.IsNaN(result.z))
+            {
+                // Fallback to a simple trajectory
+                Vector3 fallbackDirection = (target - start).normalized;
+                return fallbackDirection * 15f + Vector3.up * 10f;
+            }
+
+            return result;
+        }
         private void SmoothLookAt(Vector3 targetPosition, float turnSpeed)
         {
             Vector3 direction = (targetPosition - transform.position).normalized;
@@ -666,6 +801,11 @@ namespace GPhys.Types.Objects
             PlaySound(painSounds);
             if (currentState != State.Damaged && UnityEngine.Random.value < 0.3f)
                 ChangeState(State.Damaged);
+        }
+        private void HandleIntro()
+        {
+            if (rb != null)
+                rb.linearVelocity = Vector3.zero;
         }
 
         public class GonarchMortar : MonoBehaviour

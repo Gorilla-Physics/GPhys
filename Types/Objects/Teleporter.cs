@@ -23,6 +23,7 @@ namespace GPhys.Types.Objects
         public string sceneName = "TestScene";
         public Vector3 position = Vector3.zero;
         public CampaignMapRoom campaignMapRoom = null;
+        public bool didNextRoom = false;
 
         public void OnTriggerEnter(Collider other)
         {
@@ -59,16 +60,21 @@ namespace GPhys.Types.Objects
             }
             else if (teleporterType == TeleporterType.NextRoom)
             {
-                CampaignManager.ProgressToNextRoom();
-                AudioSource audioSource = this.gameObject.GetComponent<AudioSource>();
-                if (audioSource != null)
+                if (!didNextRoom)
                 {
-                    audioSource.transform.parent = new GameObject("yeah").transform;
-                    audioSource.Play();
-                    Destroy(audioSource.gameObject, audioSource.clip.length);
-                }
+                    didNextRoom = true;
 
-                Destroy(this.gameObject, 0.0002f);
+                    CampaignManager.ProgressToNextRoom();
+                    AudioSource audioSource = this.gameObject.GetComponent<AudioSource>();
+                    if (audioSource != null)
+                    {
+                        audioSource.transform.parent = new GameObject("yeah").transform;
+                        audioSource.Play();
+                        Destroy(audioSource.gameObject, audioSource.clip.length);
+                    }
+
+                    Destroy(this.gameObject, 0.0002f);
+                }
             }
             else if (teleporterType == TeleporterType.Campaign)
             {

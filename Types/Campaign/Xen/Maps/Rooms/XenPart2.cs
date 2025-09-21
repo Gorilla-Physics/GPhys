@@ -1,9 +1,15 @@
-﻿using GPhys.Types.Abstracts;
+﻿using GPhys;
+using GPhys.Types;
+using GPhys.Types.Abstracts;
+using GPhys.Types.Campaign;
+using GPhys.Types.Campaign.Xen.Chapters;
+using GPhys.Types.Campaign.Xen.Maps.Rooms;
+using GPhys.Types.Campaign.Xen.Maps.Rooms;
 using System.IO;
 using System.Linq;
 using UnityEngine;
 
-namespace GPhys.Types.Campaign.Maps.Rooms
+namespace GPhys.Types.Campaign.Xen.Maps.Rooms
 {
     public class XenPart2 : CampaignMapRoom
     {
@@ -15,7 +21,7 @@ namespace GPhys.Types.Campaign.Maps.Rooms
         }
 
         public override string RoomSceneName => Plugin.Instance.scenePaths.First(path => path.Contains("camp_xenbeforegonarch"));
-        public override string RoomSceneNameTrimmed => System.IO.Path.GetFileNameWithoutExtension(RoomSceneName);
+        public override string RoomSceneNameTrimmed => Path.GetFileNameWithoutExtension(RoomSceneName);
 
         protected override void OnRoomLoad()
         {

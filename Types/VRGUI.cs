@@ -24,6 +24,17 @@ namespace GPhys.Types
         private bool lastIsVRGuiEnabled = true;
         private CanvasGroup canvasGroup;
 
+        public Canvas chapterTextCanvas;
+        public TextMeshProUGUI chapterText;
+
+        // Chapter text state tracking
+        private bool isChapterTextVisible = false;
+        private bool lastIsChapterTextVisible = false;
+        private CanvasGroup chapterCanvasGroup;
+        private Coroutine chapterFadeCoroutine;
+        private float chapterTextTimer = 0f;
+        private const float chapterTextDuration = 3f;
+
         public Plugin.HealthType healthType = Plugin.HealthType.ShowHealthOnHarmAndRequest;
 
         private void Awake()
@@ -37,6 +48,19 @@ namespace GPhys.Types
                 }
                 canvasGroup.alpha = isVRGuiEnabled ? 1f : 0f;
             }
+
+            // Initialize chapter text canvas group
+            if (chapterTextCanvas != null)
+            {
+                chapterCanvasGroup = chapterTextCanvas.GetComponent<CanvasGroup>();
+                if (chapterCanvasGroup == null)
+                {
+                    chapterCanvasGroup = chapterTextCanvas.gameObject.AddComponent<CanvasGroup>();
+                }
+                chapterCanvasGroup.alpha = 0f;
+                chapterTextCanvas.gameObject.SetActive(false);
+            }
+
             // Set healthType from Plugin config if available
             if (Plugin.HealthDisplayType != null)
             {
@@ -94,6 +118,16 @@ namespace GPhys.Types
                 return;
             }
 
+            // Handle chapter text timer
+            if (isChapterTextVisible && chapterTextTimer > 0f)
+            {
+                chapterTextTimer -= Time.deltaTime;
+                if (chapterTextTimer <= 0f)
+                {
+                    isChapterTextVisible = false;
+                }
+            }
+
             // Detect change in isVRGuiEnabled and start fade
             if (isVRGuiEnabled != lastIsVRGuiEnabled)
             {
@@ -105,20 +139,32 @@ namespace GPhys.Types
                 lastIsVRGuiEnabled = isVRGuiEnabled;
             }
 
+            // Detect change in chapter text visibility and start fade
+            if (isChapterTextVisible != lastIsChapterTextVisible)
+            {
+                if (chapterFadeCoroutine != null)
+                {
+                    StopCoroutine(chapterFadeCoroutine);
+                }
+                chapterFadeCoroutine = StartCoroutine(FadeChapterText(isChapterTextVisible ? 1f : 0f, 0.5f));
+                lastIsChapterTextVisible = isChapterTextVisible;
+            }
+
+            vrGuiObject.transform.position = GorillaTagger.Instance.bodyCollider.transform.position;
+            vrGuiObject.transform.rotation = GorillaTagger.Instance.bodyCollider.transform.rotation;
+
             if (isVRGuiEnabled)
             {
-                vrGuiObject.transform.position = GorillaTagger.Instance.bodyCollider.transform.position;
-                vrGuiObject.transform.rotation = GorillaTagger.Instance.bodyCollider.transform.rotation;
-                if (!vrGuiObject.activeSelf)
+                if (!vrGuiCanvas.gameObject.activeSelf)
                 {
-                    vrGuiObject.SetActive(true);
+                    vrGuiCanvas.gameObject.SetActive(true);
                 }
             }
             else
             {
-                if (vrGuiObject.activeSelf)
+                if (vrGuiCanvas.gameObject.activeSelf)
                 {
-                    vrGuiObject.SetActive(false);
+                    vrGuiCanvas.gameObject.SetActive(false);
                 }
             }
         }
@@ -135,13 +181,6 @@ namespace GPhys.Types
                 }
             }
 
-            if (vrGuiObject == null)
-            {
-                Debug.LogError("[VRGUI] vrGuiObject is not assigned.");
-                return;
-            }
-            if (!isVRGuiEnabled)
-                return;
             vrGuiObject.transform.position = GorillaTagger.Instance.bodyCollider.transform.position;
             vrGuiObject.transform.rotation = GorillaTagger.Instance.bodyCollider.transform.rotation;
         }
@@ -179,6 +218,30 @@ namespace GPhys.Types
             healthChangedTimer = healthChangedDuration;
         }
 
+        public void ShowChapterText(string text, float duration = 3f)
+        {
+            if (chapterText != null)
+            {
+                chapterText.text = text;
+                isChapterTextVisible = true;
+                chapterTextTimer = duration;
+            }
+        }
+
+        public void HideChapterText()
+        {
+            isChapterTextVisible = false;
+            chapterTextTimer = 0f;
+        }
+
+        public void UpdateChapterText(string text)
+        {
+            if (chapterText != null)
+            {
+                chapterText.text = text;
+            }
+        }
+
         private IEnumerator FadeCanvas(float targetAlpha, float duration)
         {
             if (vrGuiCanvas == null)
@@ -202,6 +265,43 @@ namespace GPhys.Types
                 yield return null;
             }
             canvasGroup.alpha = targetAlpha;
+        }
+
+        private IEnumerator FadeChapterText(float targetAlpha, float duration)
+        {
+            if (chapterTextCanvas == null)
+                yield break;
+
+            if (chapterCanvasGroup == null)
+            {
+                chapterCanvasGroup = chapterTextCanvas.GetComponent<CanvasGroup>();
+                if (chapterCanvasGroup == null)
+                {
+                    chapterCanvasGroup = chapterTextCanvas.gameObject.AddComponent<CanvasGroup>();
+                }
+            }
+
+            // Activate canvas when fading in
+            if (targetAlpha > 0f && !chapterTextCanvas.gameObject.activeSelf)
+            {
+                chapterTextCanvas.gameObject.SetActive(true);
+            }
+
+            float startAlpha = chapterCanvasGroup.alpha;
+            float time = 0f;
+            while (time < duration)
+            {
+                time += Time.deltaTime;
+                chapterCanvasGroup.alpha = Mathf.Lerp(startAlpha, targetAlpha, time / duration);
+                yield return null;
+            }
+            chapterCanvasGroup.alpha = targetAlpha;
+
+            // Deactivate canvas when fully faded out
+            if (targetAlpha <= 0f)
+            {
+                chapterTextCanvas.gameObject.SetActive(false);
+            }
         }
     }
 }

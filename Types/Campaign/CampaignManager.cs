@@ -1,5 +1,5 @@
 ﻿using GPhys.Types.Abstracts;
-using GPhys.Types.Campaign.Chapters;
+using GPhys.Types.Campaign.Xen.Chapters;
 using GPhys.Types.Campaign.Test.Chapters;
 using UnityEngine;
 
@@ -79,6 +79,8 @@ namespace GPhys.Types.Campaign
             ToggleZones();
         }
 
+        private static float _nextRoomAllowedTime = 0f;
+
         public static void ProgressToNextRoom()
         {
             if (!Instance.isInCampaignMode)
@@ -91,12 +93,18 @@ namespace GPhys.Types.Campaign
                 Debug.LogError("[CampaignManager] Current room is null, cannot progress to next room.");
                 return;
             }
+            if (Time.time < _nextRoomAllowedTime)
+            {
+                Debug.LogWarning("[CampaignManager] Room progression is on cooldown.");
+                return;
+            }
             var nextRoom = Instance.CurrentMap.GetNextRoom();
             if (nextRoom == null)
             {
                 Debug.LogError("[CampaignManager] No next room found, cannot progress to next room.");
                 return;
             }
+            _nextRoomAllowedTime = Time.time + 3f;
             LoadNewRoom(nextRoom);
         }
 

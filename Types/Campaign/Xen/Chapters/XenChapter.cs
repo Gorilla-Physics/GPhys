@@ -1,9 +1,14 @@
-﻿using GPhys.Types.Abstracts;
-using GPhys.Types.Campaign.Maps;
+﻿using GPhys;
+using GPhys.Types;
+using GPhys.Types.Abstracts;
+using GPhys.Types.Campaign;
+using GPhys.Types.Campaign.Xen.Chapters;
+using GPhys.Types.Campaign.Xen.Maps;
 using GPhys.Types.Campaign.Test.Maps;
+using GPhys.Types.Campaign.Xen.Chapters;
 using System.Collections.Generic;
 
-namespace GPhys.Types.Campaign.Chapters
+namespace GPhys.Types.Campaign.Xen.Chapters
 {
     public class XenChapter : CampaignChapter
     {

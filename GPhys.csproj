@@ -305,6 +305,7 @@
 
   <ItemGroup>
     <Folder Include="LocalRes\" />
+    <Folder Include="Types\Campaign\TechDemo\" />
     <Folder Include="Types\Objects\Nextbots\" />
   </ItemGroup>
 
