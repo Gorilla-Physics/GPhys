@@ -2,6 +2,7 @@
 using GPhys.Types.Campaign.Xen.Chapters;
 using GPhys.Types.Campaign.Test.Chapters;
 using UnityEngine;
+using System;
 
 namespace GPhys.Types.Campaign
 {
@@ -49,7 +50,7 @@ namespace GPhys.Types.Campaign
         /// <summary>
         /// Enters the campaign mode, loads the first room.
         /// </summary>
-        public static void EnterCampaignMode()
+        public static void EnterCampaignMode(Type beginChapter)
         {
             if (Instance == null)
             {
@@ -65,14 +66,20 @@ namespace GPhys.Types.Campaign
 
             Instance.playerPosition = PlayerPosition.GetPlayerPos();
 
-            Instance.CurrentChapter = new XenChapter();
+            // Create instance using reflection
+            if (!typeof(CampaignChapter).IsAssignableFrom(beginChapter))
+            {
+                Debug.LogError("[CampaignManager] beginChapter must inherit from Chapter.");
+                return;
+            }
+
+            Instance.CurrentChapter = (CampaignChapter)Activator.CreateInstance(beginChapter);
             Instance.CurrentMap = Instance.CurrentChapter.Maps[0];
             Instance.CurrentRoom = Instance.CurrentMap.Rooms[0];
             Instance.CurrentRoom.LoadRoom();
 
             GameObject.Find("Environment Objects/05Maze_PersistentObjects/").SetActive(false);
             GameObject.Find("ToolGunPipe_P(Clone)").SetActive(false);
-
 
             Instance.isInCampaignMode = true;
 

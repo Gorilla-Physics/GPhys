@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Text;
 using GPhys.Types.Abstracts;
 using GPhys.Types.Campaign;
+using GPhys.Types.Campaign.Xen.Chapters;
 using GPhys.Types.Patches;
 using UnityEngine;
 
@@ -78,7 +79,7 @@ namespace GPhys.Types.Objects
             }
             else if (teleporterType == TeleporterType.Campaign)
             {
-                CampaignManager.EnterCampaignMode();
+                CampaignManager.EnterCampaignMode(typeof(XenChapter));
 
                 AudioSource audioSource = this.gameObject.GetComponent<AudioSource>();
                 if (audioSource != null)

@@ -15,6 +15,7 @@ using GorillaNetworking;
 using GPhys.Types;
 using GPhys.Types.Abstracts;
 using GPhys.Types.Campaign;
+using GPhys.Types.Campaign.Xen.Chapters;
 using GPhys.Types.GameModes;
 using GPhys.Types.Objects;
 using GPhys.Types.Objects.BossNPCs;
@@ -5120,7 +5121,7 @@ namespace GPhys
                     }
                 }
             },
-            { "Test Campaign", () => CampaignManager.EnterCampaignMode() },
+            { "Test Campaign", () => CampaignManager.EnterCampaignMode(typeof(XenChapter)) },
             { "Exit Campaign", () => CampaignManager.ExitCampaignMode() },
             {
                 "Spawn Gibs",
