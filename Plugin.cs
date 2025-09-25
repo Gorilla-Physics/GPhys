@@ -334,6 +334,14 @@ namespace GPhys
 
         public AudioClip gonarchIntro;
 
+        public GameObject XenSporePrefab;
+        public GameObject XenSporeSmallPrefab;
+        public GameObject XenSporeMediumPrefab;
+        public AudioClip[] XenSporeambientSounds;
+        public AudioClip[] XenSporedamageSounds;
+        public AudioClip[] XenSporereleaseSounds;
+        public GameObject XenSporeCloudPrefab;
+
         #endregion
 
         #region Campaign Assets & Prefabs
@@ -796,6 +804,20 @@ namespace GPhys
                 GargauntuadeathSounds = new AudioClip[]
                 {
                     AssetBundle.LoadAsset<AudioClip>("garg_growl2"),
+                };
+
+                XenSporeambientSounds = new AudioClip[]
+                {
+                    AssetBundle.LoadAsset<AudioClip>("xenspore_ambient1"),
+                    AssetBundle.LoadAsset<AudioClip>("xenspore_ambient2"),
+                };
+                XenSporedamageSounds = new AudioClip[]
+                {
+                    AssetBundle.LoadAsset<AudioClip>("xenspore_damaged"),
+                };
+                XenSporereleaseSounds = new AudioClip[]
+                {
+                    AssetBundle.LoadAsset<AudioClip>("xenspore_release"),
                 };
 
                 scp096Sounds[0] = AssetBundle.LoadAsset<AudioClip>("SCP-096 Ambience");
@@ -1447,6 +1469,10 @@ namespace GPhys
                 CrowbarPrefab = AssetBundle.LoadAsset<GameObject>("Crowbar_P");
                 RollerMinePrefab = AssetBundle.LoadAsset<GameObject>("RollerMine_P");
                 XenPlantLightPrefab = AssetBundle.LoadAsset<GameObject>("XenPlantLight_P");
+                XenSporePrefab = AssetBundle.LoadAsset<GameObject>("XenSpore_P");
+                XenSporeSmallPrefab = AssetBundle.LoadAsset<GameObject>("XenSporeSmall_P");
+                XenSporeMediumPrefab = AssetBundle.LoadAsset<GameObject>("XenSporeMedium_P");
+                XenSporeCloudPrefab = AssetBundle.LoadAsset<GameObject>("XenSporeCloud_P");
 
                 BloodSystem.BloodPrefab = bloodPrefab;
                 GunshotSystem.bulletHolePrefab = BulletHolePrefab;
@@ -1491,6 +1517,9 @@ namespace GPhys
                 allPrefabs.Add(CrowbarPrefab);
                 allPrefabs.Add(RollerMinePrefab);
                 allPrefabs.Add(XenPlantLightPrefab);
+                allPrefabs.Add(XenSporePrefab);
+                allPrefabs.Add(XenSporeSmallPrefab);
+                allPrefabs.Add(XenSporeMediumPrefab);
 
                 TeleporterPrefab = AssetBundle.LoadAsset<GameObject>("Teleporter_P");
 
@@ -2974,6 +3003,92 @@ namespace GPhys
             createdObjects.Add(rollerMine);
             return rollerMineAI;
         }
+
+        public GameObject getXenSporePrefab(XenSpore.SporeSize size)
+        {
+            if (XenSporePrefab == null)
+            {
+                Debug.LogError("Xen Spore prefab is null. Cannot get Xen Spore prefab.");
+                return null;
+            }
+            switch(size)
+            {
+                case XenSpore.SporeSize.Small:
+                    return XenSporeSmallPrefab;
+                case XenSpore.SporeSize.Medium:
+                    return XenSporeMediumPrefab;
+                case XenSpore.SporeSize.Large:
+                    return XenSporePrefab;
+                default:
+                    return XenSporePrefab;
+            }
+        }
+
+        public GNPC SpawnXenSpore(Vector3 position, Quaternion rotation, XenSpore.SporeSize size)
+        {
+            GameObject prefab = getXenSporePrefab(size);
+            if (prefab == null)
+            {
+                Debug.LogError("Xen Spore prefab is null. Cannot spawn Xen Spore.");
+                return null;
+            }
+            GameObject xenSpore = Instantiate(prefab, position, rotation);
+            if (xenSpore == null)
+            {
+                Debug.LogError("Failed to instantiate Xen Spore.");
+                return null;
+            }
+            XenSpore xenSporeAI = xenSpore.AddComponent<XenSpore>();
+            xenSporeAI.sporeSize = size;
+            xenSporeAI.releaseSounds =
+                XenSporereleaseSounds != null
+                    ? (AudioClip[])XenSporereleaseSounds.Clone()
+                    : new AudioClip[0];
+            xenSporeAI.damageSounds =
+                XenSporedamageSounds != null
+                    ? (AudioClip[])XenSporedamageSounds.Clone()
+                    : new AudioClip[0];
+            xenSporeAI.ambientSounds =
+                XenSporeambientSounds != null
+                    ? (AudioClip[])XenSporeambientSounds.Clone()
+                    : new AudioClip[0];
+            IgnoreAllPlayerColliders(xenSpore, null);
+            xenSpore.gameObject.layer = 18;
+            createdObjects.Add(xenSpore);
+            return xenSporeAI;
+        }
+
+        public void TrySpawnXenSpore(Vector3 basePos, XenSpore.SporeSize size)
+        {
+            float maxDistance = 100f;
+            int mask = LayerMask.GetMask("Gorilla Object", "Default", "NoMirror");
+
+            RaycastHit hitUp,
+                hitDown;
+            bool hasUp = Physics.Raycast(basePos, Vector3.up, out hitUp, maxDistance, mask);
+            bool hasDown = Physics.Raycast(basePos, Vector3.down, out hitDown, maxDistance, mask);
+
+            if (!hasUp && !hasDown)
+                return;
+
+            RaycastHit chosen =
+                hasUp && hasDown
+                    ? (
+                        Vector3.SqrMagnitude(basePos - hitUp.point)
+                        < Vector3.SqrMagnitude(basePos - hitDown.point)
+                            ? hitUp
+                            : hitDown
+                    )
+                    : (hasUp ? hitUp : hitDown);
+
+            Vector3 forward = Vector3.ProjectOnPlane(Vector3.forward, chosen.normal).normalized;
+            if (forward == Vector3.zero)
+                forward = Vector3.ProjectOnPlane(Vector3.right, chosen.normal).normalized;
+
+            Quaternion rot = Quaternion.LookRotation(forward, chosen.normal);
+            SpawnXenSpore(chosen.point, rot, size);
+        }
+
 
         public GNPC SpawnManta(
             Vector3 position,
@@ -4954,6 +5069,9 @@ namespace GPhys
                 () => SpawnGargauntua(basePos + new Vector3(0, 0, 3), Quaternion.identity)
             );
             Draw("RollerMine", () => SpawnRollerMine(basePos, Quaternion.identity));
+            Draw("Xen Spore (Large)", () => TrySpawnXenSpore(basePos, XenSpore.SporeSize.Large));
+            Draw("Xen Spore (Medium)", () => TrySpawnXenSpore(basePos, XenSpore.SporeSize.Medium));
+            Draw("Xen Spore (Small)", () => TrySpawnXenSpore(basePos, XenSpore.SporeSize.Small));
             EndSection();
 
             // Draw vehicles section

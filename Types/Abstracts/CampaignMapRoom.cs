@@ -125,7 +125,7 @@ namespace GPhys.Types.Abstracts
                             switch (loadedScene.name) // what music to play for each scene and what gravity to set.
                             {
                                 case string name when name.Contains("camp_xenintro"):
-                                    MusicPlayer.PlayMusic(6, true);
+                                    _ = RunAfterDelay(4700, () => MusicPlayer.PlayMusic(6, true)); // wait for the nihalanth to say "FREEMAN"
                                     GravityModif.SetGravity(4f);
                                     foreach (Camera cam in Camera.allCameras) { cam.farClipPlane = 9000f; }
                                     break;
@@ -197,7 +197,7 @@ namespace GPhys.Types.Abstracts
                         continue;
                     }
 
-                    if(child.name == "mapparent" || child.name == "scenaaa")
+                    if (child.name == "mapparent" || child.name == "scenaaa")
                     {
                         MapObjectParent = child.gameObject;
                         continue;
@@ -270,6 +270,17 @@ namespace GPhys.Types.Abstracts
                             case "Boid":
                                 int count = parts.Length > 2 && int.TryParse(parts[2], out int c) ? c : 10;
                                 Plugin.Instance.SpawnBoids(child.position, child.rotation, count);
+                                break;
+
+                            case "Spore":
+                                // parse size
+                                // from parts[2], default to 1 if not present or invalid
+                                // XenSpore.SporeSize is the enum
+                                if (Enum.TryParse(parts.Length > 2 ? parts[2] : "Large", out XenSpore.SporeSize size))
+                                {
+                                    Plugin.Instance.SpawnXenSpore(child.position, child.rotation, size);
+                                }
+                                // you can use this by naming an object "Spore|Type|Size"
                                 break;
                             default:
                                 Plugin.Instance.SpawnObjectWithName(typeStr, child.position, child.rotation);

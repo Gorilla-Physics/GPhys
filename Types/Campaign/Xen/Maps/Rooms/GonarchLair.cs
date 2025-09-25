@@ -16,7 +16,7 @@ namespace GPhys.Types.Campaign.Xen.Maps.Rooms
     public class GonarchLair : CampaignMapRoom
     {
         /// <summary>
-        /// Initializes a new instance of the <see cref="TestRoom1"/> class.
+        /// big mama chapter spooky
         /// </summary>
         public GonarchLair() : base("gonarch_lair", "Gonarch's Lair", 0, "xen_map")
         {
