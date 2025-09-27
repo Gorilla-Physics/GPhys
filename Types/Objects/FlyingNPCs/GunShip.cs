@@ -139,6 +139,8 @@ namespace GPhys.Types.Objects.FlyingNPCs
             if (audioSource == null)
                 audioSource = gameObject.AddComponent<AudioSource>();
 
+            ExplosiveObject.ignoreColliders_Global.Add(this.GetComponent<Collider>());
+
             weaponAudioSource = GetComponents<AudioSource>().Length > 1 ? GetComponents<AudioSource>()[1] : null;
             if (weaponAudioSource == null)
             {

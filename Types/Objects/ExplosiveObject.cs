@@ -1,5 +1,6 @@
 ﻿using GorillaLocomotion;
 using GPhys.Types.Abstracts;
+using GPhys.Types.Objects.FlyingNPCs;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -19,6 +20,7 @@ namespace GPhys.Types.Objects
         public bool dontDestroy = false;
 
         public List<Collider> ignoreColliders = new List<Collider>();
+        public static List<Collider> ignoreColliders_Global = new List<Collider>();
 
         void Start()
         {
@@ -44,8 +46,10 @@ namespace GPhys.Types.Objects
             foreach (var hit in hits)
             {
                 Rigidbody otherRb = hit.attachedRigidbody;
-                if (otherRb != null && !ignoreColliders.Contains(hit))
+                if (otherRb != null && !ignoreColliders.Contains(hit) && !ignoreColliders_Global.Contains(hit))
+                {
                     otherRb.AddExplosionForce(explosionForce, pos, explosionRadius);
+                }
 
                 if (hit.TryGetComponent(out GNPC npc))
                 {
@@ -94,6 +98,7 @@ namespace GPhys.Types.Objects
             }
 
             ScentManager.CreateScent(ScentManager.ScentType.Position, ScentManager.Scents.Explosion, pos, 13f, 900f, true);
+            VRGUI.Instance.ShowCaptionsText("Explosion", Color.white, Plugin.Instance.boomSFX.length + 0.02f);
 
             if (!dontDestroy)
             {

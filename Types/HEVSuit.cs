@@ -12,6 +12,8 @@ namespace GPhys.Types
         public static HEVSuit Instance;
         public AudioSource soundPlayer;
         public Dictionary<string, AudioClip> soundEffects = new Dictionary<string, AudioClip>();
+        // for captions
+        public Dictionary<AudioClip, string> captionTokens = new Dictionary<AudioClip, string>();
 
         public void PlaySound(string name)
         {
@@ -19,6 +21,10 @@ namespace GPhys.Types
             {
                 soundPlayer.clip = clip;
                 soundPlayer.Play();
+                if (captionTokens.ContainsKey(clip))
+                {
+                    VRGUI.Instance.ShowCaptionsText(captionTokens.ContainsKey(clip) ? captionTokens[clip] : name, Color.orange, clip.length);
+                }
             }
             else
             {

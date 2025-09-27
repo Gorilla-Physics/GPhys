@@ -5,6 +5,7 @@ using GorillaLocomotion;
 using UnityEngine;
 using UnityEngine.Events;
 using UnityEngine.InputSystem;
+using UnityEngine.XR;
 
 namespace GPhys.Types.Objects.Vehicles
 {
@@ -12,7 +13,7 @@ namespace GPhys.Types.Objects.Vehicles
     {
         public Rigidbody rb;
         public Collider planeCollider;
-        public float thrustPower = 5000f;
+        public float thrustPower = -5000f;
         public float liftPower = 3000f;
         public float turnPower = 1500f;
         public float pitchPower = 1000f;
@@ -26,15 +27,12 @@ namespace GPhys.Types.Objects.Vehicles
 
         public Transform centerOfLift;
 
-        [Header("Player Interaction")]
         public Transform seatTransform;
         public Transform leavePoint;
 
-        [Header("Engine State")]
         public bool isEngineRunning = false;
         public bool isPlayerInPlane = false;
 
-        [Header("Events")]
         public UnityEvent onEngineStart;
         public UnityEvent onEngineStop;
         public UnityEvent onPlayerEnter;
@@ -104,14 +102,17 @@ namespace GPhys.Types.Objects.Vehicles
 
             if (isPlayerControlling && isEngineRunning)
             {
-                if (inputPoller != null)
+                if (XRSettings.isDeviceActive)
                 {
-                    pitchInput = -inputPoller.rightControllerPrimary2DAxis.y;
-                    rollInput = inputPoller.rightControllerPrimary2DAxis.x;
-                    yawInput = inputPoller.leftControllerPrimary2DAxis.x;
+                    if (inputPoller != null)
+                    {
+                        pitchInput = -inputPoller.rightControllerPrimary2DAxis.y;
+                        rollInput = inputPoller.rightControllerPrimary2DAxis.x;
+                        yawInput = inputPoller.leftControllerPrimary2DAxis.x;
 
-                    if (inputPoller.rightControllerPrimaryButton)
-                        thrustInput = 1f;
+                        if (inputPoller.rightControllerPrimaryButton)
+                            thrustInput = 1f;
+                    }
                 }
 
                 if (keyboard != null)

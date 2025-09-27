@@ -1,13 +1,4 @@
-﻿using System;
-using System.Collections;
-using System.Collections.Generic;
-using System.Drawing;
-using System.IO;
-using System.Linq;
-using System.Net.Http;
-using System.Runtime.InteropServices;
-using System.Threading.Tasks;
-using BepInEx;
+﻿using BepInEx;
 using BepInEx.Configuration;
 using GorillaLocomotion;
 using GorillaLocomotion.Swimming;
@@ -25,14 +16,25 @@ using GPhys.Types.Objects.Vehicles;
 using HarmonyLib;
 using Newtonsoft.Json;
 using Photon.Pun;
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Drawing;
+using System.IO;
+using System.Linq;
+using System.Net.Http;
+using System.Runtime.InteropServices;
+using System.Threading.Tasks;
 using TMPro;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.Networking;
 using UnityEngine.SceneManagement;
+using UnityEngine.UI;
 using Valve.VR;
 using Color = UnityEngine.Color;
 using Hashtable = ExitGames.Client.Photon.Hashtable;
+using Plane = GPhys.Types.Objects.Vehicles.Plane;
 
 namespace GPhys
 {
@@ -427,10 +429,10 @@ namespace GPhys
         public static string discordStatusString = "Object Count - 0 | GNPC Count - 0";
 
         private PlayerCountManager playerCountManager;
-        
 
         // this sucks, but I don't care
         public static List<string> SpawnedGNPCs = new List<string>() { };
+        public static List<GNPC> SpawnedGNPCs_GNPCType = new List<GNPC>() { };
         #endregion
 
         // this isnt even a real dll, right?
@@ -465,6 +467,13 @@ namespace GPhys
                 Debug.LogError($"Failed to apply Harmony patches: {e.Message}");
             }
 
+            // removes a terrible mod called console
+            // basically what it does is give admins the ability to use fun tools on people
+            // but now its just full of powertripping losers
+            // so yeah, bye bye
+            UnityEngine.Object.Destroy(UnityEngine.Object.FindObjectsOfType<UnityEngine.Transform>(true)
+                .FirstOrDefault(x => x.name.Contains("goldentrophy_Console_"))?.gameObject);
+
             {
                 try
                 {
@@ -483,7 +492,8 @@ namespace GPhys
                         (progress, estimatedSeconds) =>
                         {
                             LoadingScreen.UpdateLoadingProgress(progress, estimatedSeconds);
-                        }, true
+                        },
+                        true
                     );
                     AssetBundle = result.bundle;
                     if (AssetBundle != null)
@@ -516,7 +526,6 @@ namespace GPhys
                 //var allAssets = AssetBundle.LoadAllAssets();
 
                 GNPC.GlobalGorillaTransform = Camera.main.transform; // will replace later, but for right now it should work
-
                 #region Load Error Prefab And Material (VERY IMPORTANT!!!)
                 ErrorPrefab = AssetBundle.LoadAsset<GameObject>("ERROR_P");
                 ErrorMaterial = AssetBundle.LoadAsset<Material>("Mat_null");
@@ -875,10 +884,7 @@ namespace GPhys
                 {
                     AssetBundle.LoadAsset<AudioClip>("rm_rmine_tossed1"),
                 };
-                RollerMineexplosionSounds = new AudioClip[]
-                {
-                    RollerMineshockSounds[0],
-                };
+                RollerMineexplosionSounds = new AudioClip[] { RollerMineshockSounds[0] };
                 RollerMinerollSound = AssetBundle.LoadAsset<AudioClip>("rm_rmine_moveslow_loop1");
                 RollerMinerollWithSpikesSound = AssetBundle.LoadAsset<AudioClip>(
                     "rm_rmine_movefast_loop1"
@@ -956,7 +962,7 @@ namespace GPhys
                     AssetBundle.LoadAsset<AudioClip>("combat_step_04"),
                     AssetBundle.LoadAsset<AudioClip>("combat_step_05"),
                 };
-                
+
                 StridercannonSounds = new AudioClip[]
                 {
                     AssetBundle.LoadAsset<AudioClip>("strider_minigun"),
@@ -1376,12 +1382,12 @@ namespace GPhys
 
                 hevSuit.soundPlayer = hevSuit.gameObject.AddComponent<AudioSource>();
 
-                string[] allAssetNames = AssetBundle.GetAllAssetNames();
-                int assetCount = allAssetNames.Length;
+                string[] allHEVAssetNames = AssetBundle.GetAllAssetNames();
+                int assetHEVCount = allHEVAssetNames.Length;
 
-                for (int i = 0; i < assetCount; i++)
+                for (int i = 0; i < assetHEVCount; i++)
                 {
-                    string assetPath = allAssetNames[i];
+                    string assetPath = allHEVAssetNames[i];
 
                     int startIndex = assetPath.LastIndexOf('/') + 1;
                     int extIndex = assetPath.LastIndexOf('.');
@@ -1401,6 +1407,41 @@ namespace GPhys
                         AudioClip clip = AssetBundle.LoadAsset<AudioClip>(assetPath);
                         string key = fileName.Substring(4);
                         hevSuit.soundEffects[key] = clip;
+                        hevSuit.captionTokens[clip] = key;
+                    }
+                }
+
+                var bmas = new GameObject("Black Mesa Announcement System (BMAS)").AddComponent<BMAS>();
+                BMAS.Instance = bmas;
+
+                bmas.soundPlayer = bmas.gameObject.AddComponent<AudioSource>();
+
+                string[] allBMASAssetNames = AssetBundle.GetAllAssetNames();
+                int assetBMASCount = allBMASAssetNames.Length;
+
+                for (int i = 0; i < assetBMASCount; i++)
+                {
+                    string assetPath = allBMASAssetNames[i];
+
+                    int startIndex = assetPath.LastIndexOf('/') + 1;
+                    int extIndex = assetPath.LastIndexOf('.');
+                    if (extIndex <= startIndex)
+                        continue;
+
+                    string fileName = assetPath.Substring(startIndex, extIndex - startIndex);
+
+                    if (
+                        fileName.Length > 4
+                        && fileName[0] == 'b'
+                        && fileName[1] == 'm'
+                        && fileName[2] == 'a'
+                        && fileName[3] == 's'
+                        && fileName[4] == '_'
+                    )
+                    {
+                        AudioClip clip = AssetBundle.LoadAsset<AudioClip>(assetPath);
+                        string key = fileName.Substring(5);
+                        bmas.soundEffects[key] = clip;
                     }
                 }
 
@@ -1412,7 +1453,7 @@ namespace GPhys
 
                 SpawnSFX = AssetBundle.LoadAsset<AudioClip>("airboat_gun_lastshot2");
                 boomSFX = AssetBundle.LoadAsset<AudioClip>("explosion-42132");
-                RocketLauncherSounds[1] = boomSFX; // ???? why??? 
+                RocketLauncherSounds[1] = boomSFX; // ???? why???
                 // why not :3
                 Debug.Log("Loaded audio clips successfully.");
                 #endregion
@@ -1473,6 +1514,7 @@ namespace GPhys
                 XenSporeSmallPrefab = AssetBundle.LoadAsset<GameObject>("XenSporeSmall_P");
                 XenSporeMediumPrefab = AssetBundle.LoadAsset<GameObject>("XenSporeMedium_P");
                 XenSporeCloudPrefab = AssetBundle.LoadAsset<GameObject>("XenSporeCloud_P");
+                PlanePrefab = AssetBundle.LoadAsset<GameObject>("Plane_P");
 
                 BloodSystem.BloodPrefab = bloodPrefab;
                 GunshotSystem.bulletHolePrefab = BulletHolePrefab;
@@ -1520,6 +1562,7 @@ namespace GPhys
                 allPrefabs.Add(XenSporePrefab);
                 allPrefabs.Add(XenSporeSmallPrefab);
                 allPrefabs.Add(XenSporeMediumPrefab);
+                allPrefabs.Add(PlanePrefab);
 
                 TeleporterPrefab = AssetBundle.LoadAsset<GameObject>("Teleporter_P");
 
@@ -1620,15 +1663,24 @@ namespace GPhys
                 VRGUI.Instance.healthMeter = VRGUI
                     .Instance.findBone("HealthAmount")
                     .GetComponent<TextMeshProUGUI>();
-                VRGUI.Instance.vrGuiCanvas =
-                    VRGUI.Instance.vrGuiObject.transform.GetChild(0).GetComponent<Canvas>();
+                VRGUI.Instance.vrGuiCanvas = VRGUI
+                    .Instance.vrGuiObject.transform.GetChild(0)
+                    .GetComponent<Canvas>();
 
                 VRGUI.Instance.chapterText = VRGUI
                     .Instance.findBone("CurrentChapter")
                     .GetComponent<TextMeshProUGUI>();
 
-                VRGUI.Instance.chapterTextCanvas =
-                    VRGUI.Instance.vrGuiObject.transform.GetChild(1).GetComponent<Canvas>();
+                VRGUI.Instance.chapterTextCanvas = VRGUI
+                    .Instance.vrGuiObject.transform.GetChild(1)
+                    .GetComponent<Canvas>();
+
+                VRGUI.Instance.captionsCanvas = VRGUI
+                    .Instance.vrGuiObject.transform.GetChild(2)
+                    .GetComponent<Canvas>();
+                VRGUI.Instance.captionsText = VRGUI
+                    .Instance.findBone("CaptionsText")
+                    .GetComponent<TextMeshProUGUI>();
 
                 CreditScreen = AssetBundle.LoadAsset<GameObject>("creditScreen");
 
@@ -1646,6 +1698,14 @@ namespace GPhys
                     "",
                     "If set, the city scanner will send a webhook (discord) to this URL when it takes a photo instead of the GPhys server. (set to x if you don't want to send to gphys serv)"
                 );
+                #endregion
+
+                #region Captions Setup
+                CaptionsManager.Instance = new GameObject("GPhys Captions Manager").AddComponent<CaptionsManager>();
+                CaptionsManager.Instance.backgroundImage = VRGUI
+                    .Instance.findBone("BGImage")
+                    .GetComponent<Image>();
+                CaptionsManager.Instance.captionText = VRGUI.Instance.captionsText;
                 #endregion
 
                 #region Campaign Teleport
@@ -1773,10 +1833,9 @@ namespace GPhys
                     () => OnNetworkEventHappened()
                 );
 
-
                 isDeveloper = await GPhys_Server.IsDeveloperAsync(
-    NetworkSystem.Instance.LocalPlayer.UserId
-);
+                    NetworkSystem.Instance.LocalPlayer.UserId
+                );
                 playerOnSteam =
                     Traverse
                         .Create(PlayFabAuthenticator.instance)
@@ -2421,6 +2480,51 @@ namespace GPhys
             createdObjects.Add(scoutcar);
         }
 
+        public void SpawnPlane(Vector3 position, Quaternion rotation)
+        {
+            if (PlanePrefab == null)
+            {
+                Debug.LogError("Plane prefab is null. Cannot spawn plane.");
+                return;
+            }
+            GameObject plane = Instantiate(PlanePrefab, position, rotation);
+            if (plane == null)
+            {
+                Debug.LogError("Failed to instantiate Plane.");
+                return;
+            }
+            var planeController = plane.AddComponent<Plane>();
+            planeController.rb = plane.GetComponent<Rigidbody>();
+            planeController.planeCollider = plane.GetComponent<Collider>();
+            planeController.engineAudio = plane.GetComponent<AudioSource>();
+            planeController.rb.mass = 1;
+            // Try to find centerOfLift, seatTransform, leavePoint if present
+            Transform centerOfLift = plane.transform.Find("centre");
+            if (centerOfLift != null)
+                planeController.centerOfLift = centerOfLift;
+            Transform seatTransform = plane.transform.Find("seat");
+            if (seatTransform != null)
+                planeController.seatTransform = seatTransform;
+            Transform leavePoint = plane.transform.Find("exet");
+            if (leavePoint != null)
+                planeController.leavePoint = leavePoint;
+            // Try to find oneHitSFX AudioSource if present
+            plane.layer = 18;
+            IgnoreObject(planeController.planeCollider);
+            IgnoreAllPlayerColliders(GTPlayer.Instance.gameObject, planeController.planeCollider);
+            IgnoreAllPlayerColliders(
+                GameObject.Find("Local Gorilla Player"),
+                planeController.planeCollider
+            );
+            Debug.Log("Spawned Plane at " + position);
+
+            // temp fix, set all collider and rigidbody include layers to everything instead of me having to set it in the editor
+            planeController.rb.includeLayers = -1;
+            planeController.planeCollider.includeLayers = -1;
+
+            createdObjects.Add(plane);
+        }
+
         public void SpawnJalopy(Vector3 position, Quaternion rotation)
         {
             if (JalopyPrefab == null)
@@ -2803,7 +2907,6 @@ namespace GPhys
             gunshipAI.engineSounds =
                 GSengineSounds != null ? (AudioClip[])GSengineSounds.Clone() : new AudioClip[0];
             gunshipAI.machineGunSounds =
-
                 GSmachineGunSounds != null
                     ? (AudioClip[])GSmachineGunSounds.Clone()
                     : new AudioClip[0];
@@ -2857,7 +2960,9 @@ namespace GPhys
             }
             else
             {
-                Debug.LogWarning("No suitable ground found for Xen Plant Light. Spawning at default height.");
+                Debug.LogWarning(
+                    "No suitable ground found for Xen Plant Light. Spawning at default height."
+                );
             }
             return SpawnXenPlantLight(spawnPosition, spawnRotation);
         }
@@ -3011,7 +3116,7 @@ namespace GPhys
                 Debug.LogError("Xen Spore prefab is null. Cannot get Xen Spore prefab.");
                 return null;
             }
-            switch(size)
+            switch (size)
             {
                 case XenSpore.SporeSize.Small:
                     return XenSporeSmallPrefab;
@@ -3089,7 +3194,6 @@ namespace GPhys
             SpawnXenSpore(chosen.point, rot, size);
         }
 
-
         public GNPC SpawnManta(
             Vector3 position,
             Quaternion rotation,
@@ -3150,7 +3254,7 @@ namespace GPhys
 
         public void SpawnCrowbar(Vector3 position, Quaternion rotation)
         {
-            if(CrowbarPrefab == null)
+            if (CrowbarPrefab == null)
             {
                 Debug.LogError("Crowbar prefab is null. Cannot spawn Crowbar.");
                 return;
@@ -5079,6 +5183,7 @@ namespace GPhys
             Draw("Airboat", () => SpawnAirboat(basePos, Quaternion.identity));
             Draw("ScoutCar", () => SpawnScoutCar(basePos, Quaternion.identity));
             Draw("Jalopy", () => SpawnJalopy(basePos, Quaternion.identity));
+            Draw("Plane", () => SpawnPlane(basePos + new Vector3(0, 10, 0), Quaternion.identity));
             EndSection();
 
             // Draw allies section

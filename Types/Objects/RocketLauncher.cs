@@ -1,4 +1,5 @@
-﻿using System.Collections.Generic;
+﻿using GPhys.Types.Abstracts;
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace GPhys.Types.Objects
@@ -17,6 +18,8 @@ namespace GPhys.Types.Objects
         private float launchCooldownTimer = 0f;
         private List<GameObject> activeRockets = new List<GameObject>();
         private List<Rocket> activeRocketScripts = new List<Rocket>();
+ 
+        private const float searchRadius = 15f;
 
         public void Update()
         {
@@ -58,6 +61,33 @@ namespace GPhys.Types.Objects
                     {
                         activeRocketScripts.RemoveAt(i);
                         activeRockets.RemoveAt(i);
+                        continue;
+                    }
+
+                    Vector3 rocketPos = rocketScript.transform.position;
+                    int hitCount = Plugin.SpawnedGNPCs.Count;
+
+                    GNPC bestTarget = null;
+                    float bestScore = float.MinValue;    
+                    for (int h = 0; h < hitCount; h++)
+                    {
+                        GNPC npc = Plugin.SpawnedGNPCs_GNPCType[h];
+                        if (npc == null) continue;
+
+                        float distSqr = (npc.transform.position - rocketPos).sqrMagnitude;
+                        if (distSqr > searchRadius * searchRadius) continue;
+
+                        float score = npc.maxHealth - distSqr * 0.01f;
+                        if (score > bestScore)
+                        {
+                            bestTarget = npc;
+                            bestScore = score;
+                        }
+                    }
+
+                    if (bestTarget != null)
+                    {
+                        rocketScript.SetTarget(bestTarget.transform.position);
                         continue;
                     }
 

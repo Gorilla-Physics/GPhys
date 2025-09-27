@@ -101,6 +101,7 @@ namespace GPhys.Types.Abstracts
             StartThinking();
 
             Plugin.SpawnedGNPCs.Add(this.gameObject.name);
+            Plugin.SpawnedGNPCs_GNPCType.Add(this);
             Plugin.Instance.OnNetworkEventHappened();
         }
 
@@ -124,6 +125,7 @@ namespace GPhys.Types.Abstracts
             CleanupCoroutines();
 
             Plugin.SpawnedGNPCs.Remove(this.gameObject.name);
+            Plugin.SpawnedGNPCs_GNPCType.Remove(this);
             Plugin.Instance.OnNetworkEventHappened();
         }
 

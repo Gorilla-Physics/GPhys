@@ -8,7 +8,6 @@ using Random = UnityEngine.Random;
 
 namespace GPhys.Types.Objects
 {
-
     /// <summary>
     /// Name: Gonarch - Large, tank-like alien boss enemy ("Big Momma").
     /// </summary>
@@ -109,6 +108,28 @@ namespace GPhys.Types.Objects
 
         public List<HeadcrabAI> childrenGonarch = new List<HeadcrabAI>();
         public bool finishedPlayingIntroAnimation = false;
+
+        #region Campaign Variables
+        public enum CampaignState
+        {
+            None,
+            Phase1,
+            Phase2,
+            Phase3
+        }
+        public class GonarchPatrolNode
+        {
+            public Vector3 position;
+            public CampaignState state;
+            public GonarchPatrolNode(Vector3 pos, CampaignState state)
+            {
+                this.position = pos;
+                this.state = state;
+            }
+        }
+        public CampaignState campaignState = CampaignState.None;
+        public List<GonarchPatrolNode> patrolNodes = new List<GonarchPatrolNode>();
+        #endregion
 
         protected override void Start()
         {

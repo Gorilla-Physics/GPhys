@@ -27,6 +27,9 @@ namespace GPhys.Types
         public Canvas chapterTextCanvas;
         public TextMeshProUGUI chapterText;
 
+        public Canvas captionsCanvas;
+        public TextMeshProUGUI captionsText;
+
         // Chapter text state tracking
         private bool isChapterTextVisible = false;
         private bool lastIsChapterTextVisible = false;
@@ -34,6 +37,14 @@ namespace GPhys.Types
         private Coroutine chapterFadeCoroutine;
         private float chapterTextTimer = 0f;
         private const float chapterTextDuration = 3f;
+
+        // caption stuff
+        private bool isCaptionsVisible = false;
+        private bool lastIsCaptionsVisible = false;
+        private CanvasGroup captionsCanvasGroup;
+        private Coroutine captionsFadeCoroutine;
+        private float captionsTimer = 0f;
+        private const float captionsDuration = 5f;
 
         public Plugin.HealthType healthType = Plugin.HealthType.ShowHealthOnHarmAndRequest;
 
@@ -61,11 +72,30 @@ namespace GPhys.Types
                 chapterTextCanvas.gameObject.SetActive(false);
             }
 
+            StartCoroutine(thingyfgdsg());
+
             // Set healthType from Plugin config if available
             if (Plugin.HealthDisplayType != null)
             {
                 healthType = Plugin.HealthDisplayType.Value;
             }
+        }
+
+        public IEnumerator thingyfgdsg()
+        {
+            yield return new WaitForSeconds(2f);
+            if (captionsCanvas != null)
+            {
+                captionsCanvasGroup = captionsCanvas.GetComponent<CanvasGroup>();
+                if (captionsCanvasGroup == null)
+                {
+                    captionsCanvasGroup = captionsCanvas.gameObject.AddComponent<CanvasGroup>();
+                }
+                captionsCanvasGroup.alpha = 0f;
+                captionsCanvas.gameObject.SetActive(false);
+            }
+            captionsText.text = "";
+            StartCoroutine(FadeCaptionsText(0f, 0.1f));
         }
 
         public void FixedUpdate()
@@ -128,6 +158,15 @@ namespace GPhys.Types
                 }
             }
 
+            if(isCaptionsVisible && captionsTimer > 0f)
+            {
+                captionsTimer -= Time.deltaTime;
+                if (captionsTimer <= 0f)
+                {
+                    isCaptionsVisible = false;
+                }
+            }
+
             // Detect change in isVRGuiEnabled and start fade
             if (isVRGuiEnabled != lastIsVRGuiEnabled)
             {
@@ -148,6 +187,17 @@ namespace GPhys.Types
                 }
                 chapterFadeCoroutine = StartCoroutine(FadeChapterText(isChapterTextVisible ? 1f : 0f, 0.5f));
                 lastIsChapterTextVisible = isChapterTextVisible;
+            }
+
+            // Detect change in captions visibility and start fade
+            if (isCaptionsVisible != lastIsCaptionsVisible)
+            {
+                if (captionsFadeCoroutine != null)
+                {
+                    StopCoroutine(captionsFadeCoroutine);
+                }
+                captionsFadeCoroutine = StartCoroutine(FadeCaptionsText(isCaptionsVisible ? 1f : 0f, 0.5f));
+                lastIsCaptionsVisible = isCaptionsVisible;
             }
 
             vrGuiObject.transform.position = GorillaTagger.Instance.bodyCollider.transform.position;
@@ -242,6 +292,55 @@ namespace GPhys.Types
             }
         }
 
+        public void ShowCaptionsText(string token, Color color, float duration = 5f, bool isToken = true)
+        {
+            if (captionsText != null)
+            {
+                string text = "";
+                if (isToken)
+                {
+                    text = CaptionsManager.Instance.GetCaption(token);
+                    if (text == null || text == "" || text.IsNullOrEmpty())
+                    {
+                        return;
+                    }
+                }
+                else
+                {
+                    text = token;
+                }
+
+                string colorHex = ColorUtility.ToHtmlStringRGB(color);
+                text = $"<color=#{colorHex}>{text}</color>";
+                captionsText.text = captionsText.text + "\n" + text;
+                isCaptionsVisible = true;
+                // add the duration to the timer instead of resetting it, so multiple captions extend the time
+                // if the timer isnt already running, set it to duration
+                if (captionsTimer <= 0f)
+                {
+                    captionsTimer = duration;
+                }
+                else
+                {
+                    captionsTimer += duration;
+                }
+            }
+        }
+
+        public void HideCaptionsText()
+        {
+            isCaptionsVisible = false;
+            captionsTimer = 0f;
+        }
+
+        public void UpdateCaptionsText(string text)
+        {
+            if (captionsText != null)
+            {
+                captionsText.text = text;
+            }
+        }
+
         private IEnumerator FadeCanvas(float targetAlpha, float duration)
         {
             if (vrGuiCanvas == null)
@@ -301,6 +400,39 @@ namespace GPhys.Types
             if (targetAlpha <= 0f)
             {
                 chapterTextCanvas.gameObject.SetActive(false);
+            }
+        }
+
+        private IEnumerator FadeCaptionsText(float targetAlpha, float duration)
+        {
+            if (captionsCanvas == null)
+                yield break;
+            if (captionsCanvasGroup == null)
+            {
+                captionsCanvasGroup = captionsCanvas.GetComponent<CanvasGroup>();
+                if (captionsCanvasGroup == null)
+                {
+                    captionsCanvasGroup = captionsCanvas.gameObject.AddComponent<CanvasGroup>();
+                }
+            }
+            // Activate canvas when fading in
+            if (targetAlpha > 0f && !captionsCanvas.gameObject.activeSelf)
+            {
+                captionsCanvas.gameObject.SetActive(true);
+            }
+            float startAlpha = captionsCanvasGroup.alpha;
+            float time = 0f;
+            while (time < duration)
+            {
+                time += Time.deltaTime;
+                captionsCanvasGroup.alpha = Mathf.Lerp(startAlpha, targetAlpha, time / duration);
+                yield return null;
+            }
+            captionsCanvasGroup.alpha = targetAlpha;
+            // Deactivate canvas when fully faded out
+            if (targetAlpha <= 0f)
+            {
+                captionsCanvas.gameObject.SetActive(false);
             }
         }
     }

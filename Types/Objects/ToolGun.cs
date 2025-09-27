@@ -514,6 +514,15 @@ namespace GPhys.Types.Objects
                 case var _ when Plugin.Instance.XenPlantLightPrefab == prefab:
                     Plugin.Instance.TrySpawnXenPlantLight(point);
                     break;
+                case var _ when Plugin.Instance.XenSporePrefab == prefab:
+                    Plugin.Instance.TrySpawnXenSpore(point, XenSpore.SporeSize.Large);
+                    break;
+                case var _ when Plugin.Instance.XenSporeMediumPrefab == prefab:
+                    Plugin.Instance.TrySpawnXenSpore(point, XenSpore.SporeSize.Medium);
+                    break;
+                case var _ when Plugin.Instance.XenSporeSmallPrefab == prefab:
+                    Plugin.Instance.TrySpawnXenSpore(point, XenSpore.SporeSize.Small);
+                    break;
                 default:
                     Debug.LogError($"Prefab {prefab.name} is not registered in the spawn system.");
                     return;
