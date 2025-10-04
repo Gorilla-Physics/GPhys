@@ -1,0 +1,538 @@
+﻿using UnityEngine;
+using GPhys.Types.Abstracts;
+using System.Collections;
+
+namespace GPhys.Types.Objects
+{
+    public class TauCannon : MonoBehaviour
+    {
+        public Transform shootPoint;
+        public ParticleSystem chargeEffect;
+        public ParticleSystem fireEffect;
+        public LineRenderer beamRenderer;
+        public float maxRange = 8192f;
+        public float primaryDamage = 20f;
+        public float maxSecondaryDamage = 200f;
+        public float chargeTime = 4f;
+        public float primaryCooldown = 0.2f;
+        public float overchargeTime = 10f;
+        public float overchargeDamage = 50f;
+        public float penetrationThickness = 100f;
+        public float reflectionAngle = 60f;
+
+        public AudioSource audioSource;
+        public AudioClip[] chargeSounds;
+        public AudioClip[] fireSounds;
+        public AudioClip[] aftershockSounds;
+        public AudioClip overchargeSound;
+        public AudioClip spinUpSound;
+
+        public GameObject impactPrefab;
+        public GameObject explosionPrefab;
+        public float beamWidth = 0.1f;
+        public Material beamMaterial;
+
+        private DevHoldable devHoldable;
+        private Rigidbody rb;
+
+        private bool isCharging = false;
+        private bool canShoot = true;
+        private float chargeStartTime = 0f;
+        private float lastShotTime = 0f;
+        private float aftershockTime = 0f;
+        private bool hasPlayedSpinUp = false;
+        private bool isPrimaryFire = false;
+
+        private const float TRIGGER_THRESHOLD = 0.5f;
+        private const int MAX_BOUNCES = 10;
+        private const float BEAM_LIFETIME = 0.1f;
+
+        public Transform coolRotateTHing;
+
+        private float currentSpinSpeed = 0f; // put this at class level
+        private float spinDampSpeed = 4f;    // how quickly it slows down
+
+        private void Start()
+        {
+            audioSource = GetComponent<AudioSource>();
+            if (audioSource == null)
+                audioSource = gameObject.AddComponent<AudioSource>();
+
+            devHoldable = GetComponent<DevHoldable>();
+            rb = GetComponent<Rigidbody>();
+
+            shootPoint = this.transform.Find("LR");
+
+            beamRenderer = GetComponentInChildren<LineRenderer>();
+            coolRotateTHing = this.transform.GetChild(1).GetChild(0).GetChild(0).GetChild(0);
+
+            if (beamRenderer != null)
+            {
+                beamRenderer.enabled = false;
+                if (beamMaterial != null)
+                    beamRenderer.material = beamMaterial;
+            }
+        }
+
+        public void Update()
+        {
+            bool inHand = devHoldable.InHand;
+            bool inLeftHand = devHoldable.InLeftHand;
+
+            if (inHand)
+            {
+                rb.isKinematic = true;
+
+                float triggerValue = ControllerInputPoller.TriggerFloat(
+                    inLeftHand ? UnityEngine.XR.XRNode.LeftHand : UnityEngine.XR.XRNode.RightHand
+                );
+
+                bool primaryPressed = triggerValue > TRIGGER_THRESHOLD;
+                bool secondaryPressed = inLeftHand
+                    ? ControllerInputPoller.instance.leftControllerSecondaryButton
+                    : ControllerInputPoller.instance.rightControllerSecondaryButton;
+
+                if (primaryPressed && canShoot && !isCharging)
+                {
+                    PrimaryAttack();
+                }
+
+                if (secondaryPressed)
+                {
+                    SecondaryAttack();
+                }
+                else if (isCharging)
+                {
+                    ReleaseCharge();
+                }
+
+                if (!canShoot && Time.time - lastShotTime >= primaryCooldown)
+                {
+                    canShoot = true;
+                }
+
+                if (aftershockTime > 0f && Time.time >= aftershockTime)
+                {
+                    PlayAfterShock();
+                    aftershockTime = 0f;
+                }
+
+                if (isCharging && Time.time - chargeStartTime >= overchargeTime)
+                {
+                    Overcharge();
+                }
+
+                UpdateChargeEffects();
+            }
+            else
+            {
+                rb.isKinematic = false;
+                if (isCharging)
+                {
+                    StopCharging();
+                }
+            }
+        }
+
+        public void LateUpdate()
+        {
+            if (hasPlayedSpinUp && audioSource.isPlaying)
+            {
+                if (audioSource.time >= audioSource.clip.length)
+                {
+                    audioSource.time = 3.63f;
+                    audioSource.Play();
+                }
+            }
+
+            beamRenderer.SetPosition(0, shootPoint.position);
+
+            if (isCharging)
+            {
+                float chargePercent = Mathf.Clamp01((Time.time - chargeStartTime) / chargeTime);
+                float spinSpeed = Mathf.Lerp(0f, 980f, chargePercent);
+                currentSpinSpeed = spinSpeed;
+
+                coolRotateTHing.Rotate(Vector3.up, currentSpinSpeed * Time.deltaTime, Space.Self);
+
+                float normalizedSpeed = spinSpeed / 980f;
+                float duration = 0.05f;
+                float frequency = Mathf.Lerp(0.2f, 1f, normalizedSpeed);
+                float amplitude = Mathf.Lerp(0.1f, 1f, normalizedSpeed);
+                bool isLeftHand = devHoldable.InLeftHand;
+
+                VibrationManager.Vibrate(duration, frequency, amplitude, isLeftHand);
+            }
+            else
+            {
+                // Smoothly damp the spin speed toward zero
+                currentSpinSpeed = Mathf.Lerp(currentSpinSpeed, 0f, Time.deltaTime * spinDampSpeed);
+
+                if (Mathf.Abs(currentSpinSpeed) > 0.01f)
+                {
+                    coolRotateTHing.Rotate(Vector3.up, currentSpinSpeed * Time.deltaTime, Space.Self);
+
+                    float normalizedSpeed = Mathf.Clamp01(Mathf.Abs(currentSpinSpeed) / 980f);
+                    float duration = 0.05f;
+                    float frequency = Mathf.Lerp(0.2f, 1f, normalizedSpeed);
+                    float amplitude = Mathf.Lerp(0.1f, 1f, normalizedSpeed);
+                    bool isLeftHand = devHoldable.InLeftHand;
+
+                    VibrationManager.Vibrate(duration, frequency, amplitude, isLeftHand);
+                }
+            }
+        }
+
+        private void PrimaryAttack()
+        {
+            isPrimaryFire = true;
+            canShoot = false;
+            lastShotTime = Time.time;
+
+            wasLastAttackCharged = false;
+
+            VibrationManager.GunshotVibration(devHoldable.InLeftHand);
+
+            PlayRandomSound(fireSounds);
+            fireEffect?.Play();
+
+            aftershockTime = Time.time + Random.Range(0.3f, 0.8f);
+
+            StartCoroutine(RotateCoolRotateThingABit(50f, 0.5f, 0f));
+
+            Fire(primaryDamage);
+        }
+
+        public IEnumerator RotateCoolRotateThingABit(float strength, float duration, float endStrength)
+        {
+            float elapsed = 0f;
+            float startStrength = strength;
+            float smoothVelocity = 0f;
+
+            while (elapsed < duration)
+            {
+                float t = elapsed / duration;
+                float targetStrength = Mathf.Lerp(startStrength, endStrength, Mathf.SmoothStep(0f, 1f, t));
+                float currentStrength = Mathf.SmoothDamp(strength, targetStrength, ref smoothVelocity, 0.1f);
+
+                coolRotateTHing.Rotate(Vector3.up, currentStrength * Time.deltaTime * 60f, Space.Self);
+
+                strength = currentStrength;
+                elapsed += Time.deltaTime;
+                yield return null;
+            }
+
+            coolRotateTHing.Rotate(Vector3.up, endStrength * Time.deltaTime * 60f, Space.Self);
+        }
+
+        private void SecondaryAttack()
+        {
+            if (!isCharging)
+            {
+                StartCharging();
+            }
+        }
+
+        private void StartCharging()
+        {
+            isCharging = true;
+            chargeStartTime = Time.time;
+            hasPlayedSpinUp = false;
+            isPrimaryFire = false;
+
+            wasLastAttackCharged = false;
+
+            chargeEffect?.Play();
+
+            if (spinUpSound != null)
+            {
+                audioSource.clip = spinUpSound;
+                audioSource.loop = true;
+
+                // set loop point to 2.633 seconds into the audioclip
+
+
+                audioSource.Play();
+                hasPlayedSpinUp = true;
+            }
+        }
+
+        private void ReleaseCharge()
+        {
+            if (!isCharging) return;
+
+            float chargePercent = Mathf.Clamp01((Time.time - chargeStartTime) / chargeTime);
+            float damage = Mathf.Lerp(primaryDamage, maxSecondaryDamage, chargePercent);
+
+            StopCharging();
+
+            VibrationManager.GunshotVibration(devHoldable.InLeftHand);
+            VibrationManager.GunshotVibration(!devHoldable.InLeftHand);
+
+            PlayRandomSound(fireSounds);
+            fireEffect?.Play();
+
+            aftershockTime = Time.time + Random.Range(0.3f, 0.8f);
+
+            Fire(damage);
+        }
+
+        private void Overcharge()
+        {
+            StopCharging();
+
+            if (overchargeSound != null)
+            {
+                audioSource.clip = overchargeSound;
+                audioSource.Play();
+            }
+
+            Debug.Log($"Tau Cannon overcharged! Player takes {overchargeDamage} damage");
+
+            aftershockTime = Time.time + 1f;
+        }
+
+        public bool wasLastAttackCharged = false;
+
+        private void StopCharging()
+        {
+            isCharging = false;
+            chargeEffect?.Stop();
+
+            if (audioSource.isPlaying && hasPlayedSpinUp)
+            {
+                audioSource.Stop();
+                wasLastAttackCharged = true;
+            }
+        }
+
+        private void UpdateChargeEffects()
+        {
+            if (isCharging)
+            {
+                float chargePercent = (Time.time - chargeStartTime) / chargeTime;
+
+                if (audioSource.isPlaying)
+                {
+                    float pitch = Mathf.Lerp(1f, 2.5f, chargePercent);
+                    audioSource.pitch = Mathf.Clamp(pitch, 1f, 2.5f);
+                }
+
+                if (chargeEffect != null)
+                {
+                    var emission = chargeEffect.emission;
+                    emission.rateOverTime = Mathf.Lerp(10f, 50f, chargePercent);
+                }
+            }
+        }
+
+        private void Fire(float damage)
+        {
+            Vector3 startPos = shootPoint.position;
+            Vector3 direction = shootPoint.forward;
+
+            FireBeam(startPos, direction, damage, MAX_BOUNCES);
+        }
+
+        private void FireBeam(Vector3 startPos, Vector3 direction, float damage, int bouncesLeft)
+        {
+            if (bouncesLeft <= 0 || damage <= 10f) return;
+
+            if (Physics.Raycast(startPos, direction, out RaycastHit hit, maxRange))
+            {
+                ProcessHit(hit, damage, direction, bouncesLeft);
+                DrawBeam(startPos, hit.point);
+            }
+            else
+            {
+                DrawBeam(startPos, startPos + direction * maxRange);
+            }
+        }
+
+        private void ProcessHit(RaycastHit hit, float damage, Vector3 direction, int bouncesLeft)
+        {
+            GameObject hitObject = hit.collider.gameObject;
+
+            if (hitObject.TryGetComponent<GNPC>(out var npc))
+            {
+                npc.TakeDamage(damage);
+                Debug.Log($"Hit NPC {npc.name} for {damage} damage with Tau Cannon");
+                CreateImpactEffect(hit.point, hit.normal);
+                BloodSystem.SplashBlood(hit.point);
+                // if the tau cannon was being overcharged, destroy the gnpc and gib
+                if(wasLastAttackCharged && damage > npc.maxHealth)
+                {
+                    GibSystem.SpawnGibExplosion("GorillaGib", hit.point, 7, Random.Range(3, 4), 15, 10);
+                    Destroy(npc.gameObject, 0.0001f);
+                }
+                return;
+            }
+
+            if (hitObject.TryGetComponent<HeadcrabAI>(out var headcrab))
+            {
+                headcrab.TakeDamage(damage);
+                Debug.Log($"Hit Headcrab for {damage} damage with Tau Cannon");
+                CreateImpactEffect(hit.point, hit.normal);
+                return;
+            }
+
+            if (hitObject.TryGetComponent<Houndeye>(out var houndeye))
+            {
+                houndeye.TakeDamage(damage);
+                Debug.Log($"Hit Houndeye for {damage} damage with Tau Cannon");
+                CreateImpactEffect(hit.point, hit.normal);
+                return;
+            }
+
+            if (hitObject.TryGetComponent<Barnacle>(out var barnacle))
+            {
+                barnacle.TakeDamage(damage);
+                Debug.Log($"Hit Barnacle for {damage} damage with Tau Cannon");
+                CreateImpactEffect(hit.point, hit.normal);
+                return;
+            }
+
+            if (hitObject.TryGetComponent<ExplosiveObject>(out var explosive))
+            {
+                explosive.Explode();
+                Debug.Log("Hit Explosive Object with Tau Cannon");
+                CreateExplosionEffect(hit.point, hit.normal);
+                return;
+            }
+
+            if (ShouldReflect(hit.collider))
+            {
+                Vector3 reflectedDir = Vector3.Reflect(direction, hit.normal);
+                float reflectionFactor = Vector3.Dot(-hit.normal, direction);
+
+                if (reflectionFactor >= Mathf.Cos(reflectionAngle * Mathf.Deg2Rad))
+                {
+                    float newDamage = damage * (1f - reflectionFactor * 0.5f);
+                    Vector3 newStart = hit.point + reflectedDir * 0.1f;
+
+                    CreateExplosionEffect(hit.point, hit.normal, damage * reflectionFactor * 0.1f);
+                    FireBeam(newStart, reflectedDir, newDamage, bouncesLeft - 1);
+                }
+                else if (!isPrimaryFire && bouncesLeft > 0)
+                {
+                    TryPenetrate(hit, direction, damage, bouncesLeft);
+                }
+            }
+            else
+            {
+                CreateImpactEffect(hit.point, hit.normal);
+            }
+        }
+
+        private void TryPenetrate(RaycastHit hit, Vector3 direction, float damage, int bouncesLeft)
+        {
+            Vector3 entryPoint = hit.point;
+            Vector3 checkStart = entryPoint + direction * 0.1f;
+
+            if (Physics.Raycast(checkStart, direction, out RaycastHit exitHit, penetrationThickness))
+            {
+                float wallThickness = Vector3.Distance(entryPoint, exitHit.point);
+
+                if (wallThickness < damage)
+                {
+                    float newDamage = damage - wallThickness;
+                    Vector3 exitPoint = exitHit.point + direction * 0.1f;
+
+                    CreateExplosionEffect(exitHit.point, -direction, wallThickness * 0.5f);
+                    FireBeam(exitPoint, direction, newDamage, bouncesLeft - 1);
+                }
+            }
+        }
+
+        private bool ShouldReflect(Collider collider)
+        {
+            var surfaceOverride = collider.GetComponent<GorillaSurfaceOverride>();
+            Debug.Log(surfaceOverride != null ? surfaceOverride.overrideIndex.ToString() : "");
+
+            // List of override indices for metal/rust surfaces
+            // These are taken from the provided handtap sound data
+            // metalbare: 18
+            // metalpattern: 19
+            // bronze: 24
+            // rusty: 26
+            // bronzeslide: 57
+            // metalslide: 58
+            // hutcontainer: 151
+            // metalhandtap: 142
+            // BasementHeater: 170
+            // BasementLight: 185
+            // BasementPipes: 186
+            // ToyTrain: 149
+            // TV: 146
+            // racebell: 255
+
+            int[] metalIndices = new int[]
+            {
+                18, 19, 24, 26, 57, 58, 142, 151, 170, 185, 186, 149, 146, 255
+            };
+
+            return surfaceOverride != null && System.Array.IndexOf(metalIndices, surfaceOverride.overrideIndex) >= 0;
+        }
+
+        private void DrawBeam(Vector3 start, Vector3 end)
+        {
+            if (beamRenderer != null)
+            {
+                beamRenderer.enabled = true;
+                beamRenderer.SetPosition(0, start);
+                beamRenderer.SetPosition(1, end);
+
+                Invoke(nameof(DisableBeam), BEAM_LIFETIME);
+            }
+        }
+
+        private void DisableBeam()
+        {
+            if (beamRenderer != null)
+                beamRenderer.enabled = false;
+        }
+
+        private void CreateImpactEffect(Vector3 position, Vector3 normal)
+        {
+            if (impactPrefab != null)
+            {
+                GameObject impact = Instantiate(impactPrefab, position, Quaternion.LookRotation(normal));
+                Destroy(impact, 2f);
+            }
+        }
+
+        private void CreateExplosionEffect(Vector3 position, Vector3 normal, float intensity = 1f)
+        {
+            if (explosionPrefab != null)
+            {
+                GameObject explosion = Instantiate(explosionPrefab, position, Quaternion.LookRotation(normal));
+                explosion.transform.localScale *= intensity;
+                Destroy(explosion, 3f);
+            }
+        }
+
+        private void PlayAfterShock()
+        {
+            if (aftershockSounds != null && aftershockSounds.Length > 0)
+            {
+                int randomIndex = Random.Range(0, aftershockSounds.Length + 1);       
+                if (randomIndex < aftershockSounds.Length)
+                {
+                    audioSource.PlayOneShot(aftershockSounds[randomIndex], Random.Range(0.7f, 0.8f));
+                }
+            }
+        }
+
+        private void PlayRandomSound(AudioClip[] sounds)
+        {
+            if (audioSource != null && sounds != null && sounds.Length > 0)
+            {
+                AudioClip clip = sounds[Random.Range(0, sounds.Length)];
+                audioSource.PlayOneShot(clip);
+            }
+        }
+
+        public bool IsCharging() => isCharging;
+        public float GetChargePercent() => isCharging ? Mathf.Clamp01((Time.time - chargeStartTime) / chargeTime) : 0f;
+    }
+}

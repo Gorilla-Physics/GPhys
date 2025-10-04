@@ -2,6 +2,6 @@
 <Project>
 	<Target Name="CopyToPlugins" AfterTargets="Build" Condition="'$(CI)' != 'TRUE'">
 		<Copy SourceFiles="$(TargetPath)" DestinationFiles="$(PluginsPath)\$(ProjectName)\$(TargetFileName)" />
-		<Message Text="Files successfully copied to Plugins directory." Importance="high"/>
+		<Message Text="GPhys was copied to the Plugins directory." Importance="high"/>
 	</Target>
 </Project>

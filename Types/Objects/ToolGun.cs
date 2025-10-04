@@ -446,6 +446,9 @@ namespace GPhys.Types.Objects
                 case var _ when Plugin.Instance.RocketLauncherPrefab == prefab:
                     Plugin.Instance.SpawnRocketLauncher(point, Quaternion.identity);
                     break;
+                case var _ when Plugin.Instance.CumLauncherPrefab == prefab:
+                    Plugin.Instance.SpawnRocketLauncher(point, Quaternion.identity, RocketType.Mortar);
+                    break;
                 case var _ when Plugin.Instance.BarnaclePrefab == prefab:
                     Vector3 origin = hit.point;
                     Vector3 direction = Vector3.up;
@@ -522,6 +525,9 @@ namespace GPhys.Types.Objects
                     break;
                 case var _ when Plugin.Instance.XenSporeSmallPrefab == prefab:
                     Plugin.Instance.TrySpawnXenSpore(point, XenSpore.SporeSize.Small);
+                    break;
+                case var _ when Plugin.Instance.VortigauntPrefab == prefab:
+                    Plugin.Instance.SpawnVortigaunt(point, Quaternion.identity);
                     break;
                 default:
                     Debug.LogError($"Prefab {prefab.name} is not registered in the spawn system.");

@@ -26,6 +26,7 @@ using System.Net.Http;
 using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using TMPro;
+using Unity.Mathematics;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.Networking;
@@ -175,6 +176,14 @@ namespace GPhys
                 null, // 0 - launch sound
                 null, // 1 - explode sound
             };
+
+        public GameObject CumLauncherPrefab { get; private set; } = null; // mortar launcher, just renamed it to be funny
+        public AudioClip[] CumLauncherSounds { get; private set; } =
+            new AudioClip[1]
+            {
+                null, // 0 - launch sound
+            };
+
         public GameObject RocketProjectilePrefab { get; private set; } = null;
 
         public GameObject BarnaclePrefab { get; private set; } = null;
@@ -344,6 +353,23 @@ namespace GPhys
         public AudioClip[] XenSporereleaseSounds;
         public GameObject XenSporeCloudPrefab;
 
+        public GameObject VortigauntPrefab;
+        public AudioClip[] VortigauntidleSounds;
+        public AudioClip[] VortigauntalertSounds;
+        public AudioClip[] VortigauntattackHitSounds;
+        public AudioClip[] VortigauntattackMissSounds;
+        public AudioClip[] VortigauntpainSounds;
+        public AudioClip[] VortigauntdeathSounds;
+        public AudioClip[] VortigauntzapSounds;
+        public AudioClip vorticahrge;
+
+        public GameObject TauCannonPrefab;
+        public AudioClip[] TauCannonchargeSounds;
+        public AudioClip[] TauCannonfireSounds;
+        public AudioClip[] TauCannonaftershockSounds;
+        public AudioClip TauCannonoverchargeSound;
+        public AudioClip TauCannonspinUpSound;
+
         #endregion
 
         #region Campaign Assets & Prefabs
@@ -416,6 +442,9 @@ namespace GPhys
 
         //public static ConfigEntry<bool> CityScannerTakePhoto { get; private set; } // If enabled, when the city scanner takes a photo, it will actually save it to the player's CityScanner folder in the bepinex folder.
         public static ConfigEntry<string> CityScannerWebhook { get; private set; } // If set, the city scanner will send a webhook to the specified URL when it takes a photo. (discord normally)
+        public static ConfigEntry<RocketDirType> RocketLauncherDirType { get; private set; } // If the rocket launcher should follow the rotation of the head or the hand
+        public static ConfigEntry<bool> ShouldUseCaptions { get; private set; } // pretty obvious, innit
+        public static ConfigEntry<bool> ToolgunVoiceCommands { get; private set; } // if true, you can use voice commands with the toolgun
         public static Hashtable Hashtable { get; private set; } =
             new Hashtable
             {
@@ -713,6 +742,7 @@ namespace GPhys
                     AssetBundle.LoadAsset<AudioClip>("Transcendent"), // ok this plays when entering xen, mb
                     AssetBundle.LoadAsset<AudioClip>("Credits Closing Theme"), // plays during the credits / end of campaign
                     AssetBundle.LoadAsset<AudioClip>("Cauterizer"), // plays when fighting the strider
+                    AssetBundle.LoadAsset<AudioClip>("Alien"), // plays at the final phase of the gonarch fight
                 };
 
                 SuspenceClips = new AudioClip[]
@@ -983,6 +1013,7 @@ namespace GPhys
                 };
 
                 RocketLauncherSounds[0] = AssetBundle.LoadAsset<AudioClip>("rocketfire1");
+                CumLauncherSounds[0] = AssetBundle.LoadAsset<AudioClip>("cumlaunch");
 
                 Stasis_Freeze = AssetBundle.LoadAsset<AudioClip>("statiscan_freeze");
                 Stasis_Unfreeze = AssetBundle.LoadAsset<AudioClip>("statiscan_unfreeze");
@@ -1161,6 +1192,74 @@ namespace GPhys
                     AssetBundle.LoadAsset<AudioClip>("gon_pain7"),
                     AssetBundle.LoadAsset<AudioClip>("gon_pain8"),
                 };
+
+                // there are 9 idle sounds, the first one being vort_bm_idle01
+                // automatically add them to VortigauntidleSounds array
+                VortigauntidleSounds = new AudioClip[8];
+
+                for (int i = 0; i < VortigauntidleSounds.Length; i++)
+                {
+                    string clipName = $"vort_bm_idle{(i + 1).ToString("D2")}";
+                    VortigauntidleSounds[i] = AssetBundle.LoadAsset<AudioClip>(clipName);
+                }
+
+                // same here, but with 5 + an extra one that has an 8 for some reason
+                // first clip name is vort_bm_alert01
+                VortigauntalertSounds = new AudioClip[6];
+
+                for (int i = 0; i < VortigauntalertSounds.Length; i++)
+                {
+                    string clipName = i == 5 ? "vort_bm_alert08" : $"vort_bm_alert{(i + 1).ToString("D2")}";
+                    VortigauntalertSounds[i] = AssetBundle.LoadAsset<AudioClip>(clipName);
+                }
+
+                VortigauntattackHitSounds = new AudioClip[]
+                {
+                    AssetBundle.LoadAsset<AudioClip>("vort_attack_shoot3"),
+                    AssetBundle.LoadAsset<AudioClip>("vort_attack_shoot4"),
+                };
+                VortigauntattackMissSounds = new AudioClip[]
+                {
+                    AssetBundle.LoadAsset<AudioClip>("vort_attack_shoot"),
+                    AssetBundle.LoadAsset<AudioClip>("vort_attack_shoot1"),
+                    AssetBundle.LoadAsset<AudioClip>("vort_attack_shoot2"),
+                };
+                VortigauntpainSounds = new AudioClip[]
+                {
+                    AssetBundle.LoadAsset<AudioClip>("vort_bm_pain01"),
+                    AssetBundle.LoadAsset<AudioClip>("vort_bm_pain02"),
+                    AssetBundle.LoadAsset<AudioClip>("vort_bm_pain03"),
+                    AssetBundle.LoadAsset<AudioClip>("vort_bm_pain04"),
+                };
+                VortigauntdeathSounds = new AudioClip[]
+                {
+                    AssetBundle.LoadAsset<AudioClip>("vort_bm_death01"),
+                    AssetBundle.LoadAsset<AudioClip>("vort_bm_death02"),
+                    AssetBundle.LoadAsset<AudioClip>("vort_bm_death03"),
+                    AssetBundle.LoadAsset<AudioClip>("vort_bm_death04"),
+                    AssetBundle.LoadAsset<AudioClip>("vort_bm_death05"),
+                };
+                VortigauntzapSounds = VortigauntattackHitSounds;
+                vorticahrge = AssetBundle.LoadAsset<AudioClip>("warning_short_dry");
+
+                TauCannonchargeSounds = new AudioClip[]
+                {
+                    AssetBundle.LoadAsset<AudioClip>("tau_gauss_spinup"),
+                };
+                TauCannonfireSounds = new AudioClip[]
+                {
+                    AssetBundle.LoadAsset<AudioClip>("tau_single"),
+                    AssetBundle.LoadAsset<AudioClip>("tau_single01"),
+                    AssetBundle.LoadAsset<AudioClip>("tau_single02"),
+                    AssetBundle.LoadAsset<AudioClip>("tau_single2"),
+                    AssetBundle.LoadAsset<AudioClip>("tau_single03"),
+                };
+                TauCannonaftershockSounds = new AudioClip[]
+                {
+                    AssetBundle.LoadAsset<AudioClip>("tau_gauss_undercharge"),
+                };
+                TauCannonoverchargeSound = AssetBundle.LoadAsset<AudioClip>("tau_gauss_overcharged");
+                TauCannonspinUpSound = TauCannonchargeSounds[0];
 
                 NihilanthattackSounds = new AudioClip[]
                 {
@@ -1484,6 +1583,7 @@ namespace GPhys
                 MagnetPrefab = AssetBundle.LoadAsset<GameObject>("Magnet_P");
                 StasisCannonPrefab = AssetBundle.LoadAsset<GameObject>("StasisCannonGun_P");
                 RocketLauncherPrefab = AssetBundle.LoadAsset<GameObject>("RocketLauncher_P");
+                CumLauncherPrefab = AssetBundle.LoadAsset<GameObject>("CumLauncher_P");
                 RocketProjectilePrefab = AssetBundle.LoadAsset<GameObject>("RocketProjectile_P");
                 BarnaclePrefab = AssetBundle.LoadAsset<GameObject>("Barnacle_P");
                 GunShipPrefab = AssetBundle.LoadAsset<GameObject>("Gunship_P");
@@ -1515,6 +1615,8 @@ namespace GPhys
                 XenSporeMediumPrefab = AssetBundle.LoadAsset<GameObject>("XenSporeMedium_P");
                 XenSporeCloudPrefab = AssetBundle.LoadAsset<GameObject>("XenSporeCloud_P");
                 PlanePrefab = AssetBundle.LoadAsset<GameObject>("Plane_P");
+                VortigauntPrefab = AssetBundle.LoadAsset<GameObject>("Vortigaunt_P");
+                TauCannonPrefab = AssetBundle.LoadAsset<GameObject>("TauCannon_P");
 
                 BloodSystem.BloodPrefab = bloodPrefab;
                 GunshotSystem.bulletHolePrefab = BulletHolePrefab;
@@ -1539,6 +1641,7 @@ namespace GPhys
                 allPrefabs.Add(MagnetPrefab);
                 allPrefabs.Add(StasisCannonPrefab);
                 allPrefabs.Add(RocketLauncherPrefab);
+                allPrefabs.Add(CumLauncherPrefab);
                 allPrefabs.Add(BarnaclePrefab);
                 allPrefabs.Add(GunShipPrefab);
                 allPrefabs.Add(StriderPrefab);
@@ -1563,6 +1666,7 @@ namespace GPhys
                 allPrefabs.Add(XenSporeSmallPrefab);
                 allPrefabs.Add(XenSporeMediumPrefab);
                 allPrefabs.Add(PlanePrefab);
+                allPrefabs.Add(VortigauntPrefab);
 
                 TeleporterPrefab = AssetBundle.LoadAsset<GameObject>("Teleporter_P");
 
@@ -1698,6 +1802,28 @@ namespace GPhys
                     "",
                     "If set, the city scanner will send a webhook (discord) to this URL when it takes a photo instead of the GPhys server. (set to x if you don't want to send to gphys serv)"
                 );
+                RocketLauncherDirType = Config.Bind(
+                    "Misc",
+                    "RocketLauncherDirType",
+                    RocketDirType.Head,
+                    "What direction should the rocket follow?"
+                );
+                ShouldUseCaptions = Config.Bind(
+                    "VR GUI",
+                    "UseCaptions",
+                    true,
+                    "Whether or not captions should be displayed"
+                );
+                ToolgunVoiceCommands = Config.Bind(
+                    "Toolgun",
+                    "VoiceCommands",
+                    true,
+                    "Whether or not the toolgun should use voice commands"
+                );
+                if(ToolgunVoiceCommands.Value)
+                {
+
+                }
                 #endregion
 
                 #region Captions Setup
@@ -1707,6 +1833,14 @@ namespace GPhys
                     .GetComponent<Image>();
                 CaptionsManager.Instance.captionText = VRGUI.Instance.captionsText;
                 #endregion
+
+                playerOnSteam =
+    Traverse
+        .Create(PlayFabAuthenticator.instance)
+        .Field("platform")
+        .GetValue()
+        .ToString()
+        .ToLower() == "steam";
 
                 #region Campaign Teleport
                 GameObject tper = Instantiate(TeleporterPrefab);
@@ -1836,13 +1970,6 @@ namespace GPhys
                 isDeveloper = await GPhys_Server.IsDeveloperAsync(
                     NetworkSystem.Instance.LocalPlayer.UserId
                 );
-                playerOnSteam =
-                    Traverse
-                        .Create(PlayFabAuthenticator.instance)
-                        .Field("platform")
-                        .GetValue()
-                        .ToString()
-                        .ToLower() == "steam";
                 Debug.Log(NetworkSystem.Instance.LocalPlayer.UserId);
                 Debug.Log($"Is developer: {isDeveloper}");
                 Debug.Log($"Is player on Steam: {playerOnSteam}");
@@ -2011,8 +2138,21 @@ namespace GPhys
             createdObjects.Add(stasisCann);
         }
 
-        public void SpawnRocketLauncher(Vector3 position, Quaternion rotation)
+        public GameObject getRocketLauncherPrefab(RocketType type)
         {
+            switch(type)
+            {
+                case RocketType.Normal:
+                    return RocketLauncherPrefab;
+                case RocketType.Mortar:
+                    return CumLauncherPrefab;
+            }
+            return RocketLauncherPrefab;
+        }
+
+        public void SpawnRocketLauncher(Vector3 position, Quaternion rotation, RocketType rocketType = RocketType.Normal)
+        {
+            GameObject RocketLauncherPrefab = getRocketLauncherPrefab(rocketType);
             if (RocketLauncherPrefab == null)
             {
                 Debug.LogError("Rocket Launcher prefab is null. Cannot spawn Rocket Launcher.");
@@ -2027,6 +2167,7 @@ namespace GPhys
             rocketLauncher.AddComponent<RocketLauncher>();
             rocketLauncher.GetComponent<RocketLauncher>().launchPoint =
                 rocketLauncher.transform.GetChild(1);
+            rocketLauncher.GetComponent<RocketLauncher>().rocketType = rocketType;
             rocketLauncher.GetComponent<RocketLauncher>().rocketPrefab = RocketProjectilePrefab;
             rocketLauncher.AddComponent<DevHoldable>();
             rocketLauncher.GetComponent<RocketLauncher>().sfxSource =
@@ -2035,7 +2176,15 @@ namespace GPhys
                 .transform.GetChild(1)
                 .GetChild(0)
                 .GetComponent<ParticleSystem>();
-            rocketLauncher.GetComponent<RocketLauncher>().launchFireClip = RocketLauncherSounds[0];
+            switch (rocketType)
+            {
+                case RocketType.Normal:
+                    rocketLauncher.GetComponent<RocketLauncher>().launchFireClip = RocketLauncherSounds[0];
+                    break;
+                case RocketType.Mortar:
+                    rocketLauncher.GetComponent<RocketLauncher>().launchFireClip = CumLauncherSounds[0];
+                    break;
+            }
             rocketLauncher.GetComponent<RocketLauncher>().rocketExplode = RocketLauncherSounds[1];
 
             rocketLauncher.layer = 18;
@@ -2139,6 +2288,31 @@ namespace GPhys
 
             createdObjects.Add(pistol);
         }
+
+        public void SpawnTauCannon(Vector3 positon, Quaternion rotation)
+        {
+            if(TauCannonPrefab == null)
+            {
+                Debug.LogError("tau cannon is null 3:");
+            }
+            GameObject tauCann = Instantiate(TauCannonPrefab, positon, rotation);
+            TauCannon cannon = tauCann.AddComponent<TauCannon>();
+            cannon.chargeSounds = (AudioClip[])TauCannonchargeSounds.Clone();
+            cannon.fireSounds = (AudioClip[])TauCannonfireSounds.Clone();
+            cannon.aftershockSounds = (AudioClip[])TauCannonaftershockSounds.Clone();
+            cannon.overchargeSound = TauCannonoverchargeSound;
+            cannon.spinUpSound = TauCannonspinUpSound;
+
+            cannon.gameObject.layer = 18;
+
+            tauCann.AddComponent<DevHoldable>();
+
+            IgnoreObject(tauCann.GetComponents<Collider>()[0]);
+            IgnoreObject(tauCann.GetComponents<Collider>()[1]);
+
+            createdObjects.Add(tauCann);
+        }
+
 
         public void SpawnAirboat(Vector3 position, Quaternion rotation)
         {
@@ -3060,6 +3234,53 @@ namespace GPhys
                     : new AudioClip[0];
             createdObjects.Add(gargauntua);
             return gargauntuaAI;
+        }
+
+        public GNPC SpawnVortigaunt(Vector3 position, Quaternion rotation)
+        {
+            if(VortigauntPrefab == null)
+            {
+                Debug.LogError("Vortigaunt prefab is null. Cannot spawn Vortigaunt.");
+                return null;
+            }
+            GameObject vortigaunt = Instantiate(VortigauntPrefab, position, rotation);
+            if (vortigaunt == null)
+            {
+                Debug.LogError("Failed to instantiate Vortigaunt.");
+                return null;
+            }
+            Vortigaunt vortigauntAI = vortigaunt.AddComponent<Vortigaunt>();
+            vortigauntAI.idleSounds =
+                VortigauntidleSounds != null
+                    ? (AudioClip[])VortigauntidleSounds.Clone()
+                    : new AudioClip[0];
+            vortigauntAI.alertSounds =
+                VortigauntalertSounds != null
+                    ? (AudioClip[])VortigauntalertSounds.Clone()
+                    : new AudioClip[0];
+            vortigauntAI.attackHitSounds =
+                VortigauntattackHitSounds != null
+                    ? (AudioClip[])VortigauntattackHitSounds.Clone()
+                    : new AudioClip[0];
+            vortigauntAI.attackMissSounds =
+                VortigauntattackMissSounds != null
+                    ? (AudioClip[])VortigauntattackMissSounds.Clone()
+                    : new AudioClip[0];
+            vortigauntAI.painSounds =
+                VortigauntpainSounds != null
+                    ? (AudioClip[])VortigauntpainSounds.Clone()
+                    : new AudioClip[0];
+            vortigauntAI.deathSounds =
+                VortigauntdeathSounds != null
+                    ? (AudioClip[])VortigauntdeathSounds.Clone()
+                    : new AudioClip[0];
+            vortigauntAI.zapSounds =
+                VortigauntzapSounds != null
+                    ? (AudioClip[])VortigauntzapSounds.Clone()
+                    : new AudioClip[0];
+
+            createdObjects.Add(vortigaunt);
+            return vortigauntAI;
         }
 
         public GNPC SpawnRollerMine(Vector3 position, Quaternion rotation)
@@ -5100,12 +5321,14 @@ namespace GPhys
             Draw("Bomb", () => SpawnBomb(basePos, Quaternion.identity));
             Draw("Pistol", () => SpawnPistol(basePos, Quaternion.identity));
             Draw("RocketLauncher", () => SpawnRocketLauncher(basePos, Quaternion.identity));
+            Draw("CumLauncher", () => SpawnRocketLauncher(basePos, Quaternion.identity, RocketType.Mortar));
             Draw("StasisCannon", () => SpawnStasisCannon(basePos, Quaternion.identity));
             Draw(
                 "Magnet",
                 () => SpawnMagnet(basePos + new Vector3(0, 8.6f, 0), Quaternion.identity)
             );
             Draw("Crowbar", () => SpawnCrowbar(basePos, Quaternion.identity));
+            Draw("Tau Cannon", () => SpawnTauCannon(basePos, Quaternion.identity));
             EndSection();
 
             // Draw entities section
@@ -5176,6 +5399,7 @@ namespace GPhys
             Draw("Xen Spore (Large)", () => TrySpawnXenSpore(basePos, XenSpore.SporeSize.Large));
             Draw("Xen Spore (Medium)", () => TrySpawnXenSpore(basePos, XenSpore.SporeSize.Medium));
             Draw("Xen Spore (Small)", () => TrySpawnXenSpore(basePos, XenSpore.SporeSize.Small));
+            Draw("Vortigaunt", () => SpawnVortigaunt(basePos + new Vector3(0, 2, 0), Quaternion.identity));
             EndSection();
 
             // Draw vehicles section

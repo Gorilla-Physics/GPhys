@@ -3,6 +3,8 @@ using GPhys.Types.Campaign.Xen.Chapters;
 using GPhys.Types.Campaign.Test.Chapters;
 using UnityEngine;
 using System;
+using System.Collections.Generic;
+using GPhys.Types.Objects;
 
 namespace GPhys.Types.Campaign
 {
@@ -34,6 +36,73 @@ namespace GPhys.Types.Campaign
                 Debug.LogWarning("[CampaignManager] Instance already exists, destroying duplicate.");
                 Destroy(gameObject);
             }
+        }
+
+        public List<Gonarch.GonarchPatrolNode> GetGonarchPatrolNodes()
+        {
+            var patrolNodes = new List<Gonarch.GonarchPatrolNode>(10);
+            string[][] names = {
+                new[] { "p1point", "p1poin2", "p1point3", "p1point4", "p1point5" },
+                new[] { "p2point", "p2point2", "p2point3", "p2point4", "p2point5" },
+                new[] { "p3point" },
+            };
+            Gonarch.CampaignState[] states = {
+                Gonarch.CampaignState.Phase1,
+                Gonarch.CampaignState.Phase2,
+                Gonarch.CampaignState.Phase3,
+            };
+
+            for (int phase = 0; phase < names.Length; phase++)
+            {
+                var state = states[phase];
+                var phaseNames = names[phase];
+                for (int i = 0; i < phaseNames.Length; i++)
+                {
+                    var obj = GameObject.Find(phaseNames[i]);
+                    if (obj == null) continue;
+                    var node = new Gonarch.GonarchPatrolNode(obj.transform.position, state);
+                    patrolNodes.Add(node);
+                }
+            }
+            return patrolNodes;
+        }
+
+        // there is only 1 web node per state, so we can just return a dictionary of them
+        public Dictionary<Gonarch.CampaignState, List<Gonarch.GonarchWebNode>>  GetGonarchWebNodes()
+        {
+            var webNodes = new Dictionary<Gonarch.CampaignState, List<Gonarch.GonarchWebNode>>();
+            string[][] names = {
+                new[] { "p1webwall" },
+                new[] { "p2webwall" },
+                new[] { "p3webwall" },
+            };
+            float[] health = {
+                14600f,
+                13000f,
+                -1f, // there is no web node in phase 3, gonarch is dead by then
+            };
+
+            Gonarch.CampaignState[] states = {
+                Gonarch.CampaignState.Phase1,
+                Gonarch.CampaignState.Phase2,
+                Gonarch.CampaignState.Phase3,
+            };
+            for (int phase = 0; phase < names.Length; phase++)
+            {
+                var state = states[phase];
+                var phaseNames = names[phase];
+                var nodesForState = new List<Gonarch.GonarchWebNode>();
+                for (int i = 0; i < phaseNames.Length; i++)
+                {
+                    var obj = GameObject.Find(phaseNames[i]);
+                    if (obj == null) continue;
+                    var node = new Gonarch.GonarchWebNode(obj.transform.position, health[phase], obj, obj.transform.GetChild(0));
+                    Debug.Log($"[CampaignManager] Found web node for state {state} at position {node.position} with health {node.healthNeededToScareGonarch}.");
+                    nodesForState.Add(node);
+                }
+                webNodes[state] = nodesForState;
+            }
+            return webNodes;
         }
 
         private static void ToggleZones()

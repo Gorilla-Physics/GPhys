@@ -208,11 +208,6 @@ namespace GPhys.Types.Objects
 
                 launchParticles.Play();
 
-                if(grabbedRigidbody.gameObject.GetComponent<RollerMine>() != null)
-                {
-                    grabbedRigidbody.gameObject.GetComponent<RollerMine>().PlaySound(grabbedRigidbody.gameObject.GetComponent<RollerMine>().heldSound);
-                }
-
                 grabbedRigidbody = null;
                 isGrabbing = false;
 

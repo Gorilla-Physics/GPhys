@@ -30,6 +30,8 @@ namespace GPhys.Types.Objects
         private const float VELOCITY_CHECK_THRESHOLD = 2f;
         private const float IMPACT_OFFSET = 0.01f;
 
+        public VelocityTracker VelocityTracker { get; private set; }
+
         private void Start()
         {
             audioSource = GetComponent<AudioSource>();
@@ -38,6 +40,7 @@ namespace GPhys.Types.Objects
 
             devHoldable = GetComponent<DevHoldable>();
             rb = GetComponent<Rigidbody>();
+            VelocityTracker = gameObject.AddComponent<VelocityTracker>();
             lastPosition = transform.position;
         }
 
@@ -50,7 +53,7 @@ namespace GPhys.Types.Objects
             {
                 rb.isKinematic = true;
 
-                velocity = (transform.position - lastPosition) / Time.deltaTime;
+                velocity = VelocityTracker.LinearVelocity;
                 lastPosition = transform.position;
 
                 if (velocity.magnitude > minSwingVelocity && canSwing && !hasSwung)

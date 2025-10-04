@@ -294,7 +294,7 @@ namespace GPhys.Types
 
         public void ShowCaptionsText(string token, Color color, float duration = 5f, bool isToken = true)
         {
-            if (captionsText != null)
+            if (captionsText != null && Plugin.ShouldUseCaptions.Value)
             {
                 string text = "";
                 if (isToken)

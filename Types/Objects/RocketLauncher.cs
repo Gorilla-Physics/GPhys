@@ -1,9 +1,22 @@
-﻿using GPhys.Types.Abstracts;
+﻿using GorillaLocomotion;
+using GPhys.Types.Abstracts;
 using System.Collections.Generic;
 using UnityEngine;
+using static GPhys.Types.Objects.Gonarch;
 
 namespace GPhys.Types.Objects
 {
+    public enum RocketDirType
+    {
+        Head,
+        Hand
+    }
+    public enum RocketType
+    {
+        Normal,
+        Mortar // gonarch mortar (looks like sperm), CUM LAUNCHER!!! :3333
+    }
+
     public class RocketLauncher : MonoBehaviour
     {
         public Transform launchPoint;
@@ -19,6 +32,8 @@ namespace GPhys.Types.Objects
         private List<GameObject> activeRockets = new List<GameObject>();
         private List<Rocket> activeRocketScripts = new List<Rocket>();
  
+        public RocketType rocketType = RocketType.Normal;
+
         private const float searchRadius = 15f;
 
         public void Update()
@@ -91,7 +106,12 @@ namespace GPhys.Types.Objects
                         continue;
                     }
 
-                    rocketScript.SetTarget(cam.position + cam.forward * 1000f);
+                    Transform head = GTPlayer.Instance.headCollider.transform;
+                    if(Plugin.RocketLauncherDirType.Value == RocketDirType.Hand)
+                    {
+                        rocketScript.SetTarget(head.position + head.forward * 1000f);
+                    }
+                    rocketScript.SetTarget(head.position + head.forward * 1000f);
                 }
             }
         }
@@ -101,48 +121,95 @@ namespace GPhys.Types.Objects
             if (rocketPrefab == null || launchPoint == null)
                 return;
 
-            GameObject rocket = Instantiate(rocketPrefab, launchPoint.position, launchPoint.rotation);
-            Rocket rocketScript = rocket.AddComponent<Rocket>();
-            rocketScript.rb = rocket.GetComponent<Rigidbody>();
-            ExplosiveObject rocketBoom = rocket.AddComponent<ExplosiveObject>();
-            rocketBoom.destructOnTouch = true;
-            rocketBoom.manualDetonation = false;
-            rocketBoom.effect = rocket.transform.GetChild(0).GetComponent<ParticleSystem>();
-            rocketBoom.source = rocket.gameObject.GetComponent<AudioSource>();
-            rocketBoom.explosionDelay = 12f;
-
-            VibrationManager.RocketLaunchVibration(true);
-            VibrationManager.RocketLaunchVibration(false);
-
-            if (rocketScript != null)
+            switch (rocketType)
             {
-                Transform cam = Camera.main != null ? Camera.main.transform : null;
-                if (cam != null)
+                case RocketType.Normal:
+                    GameObject rocket = Instantiate(rocketPrefab, launchPoint.position, launchPoint.rotation);
+                    Rocket rocketScript = rocket.AddComponent<Rocket>();
+                    rocketScript.rb = rocket.GetComponent<Rigidbody>();
+                    ExplosiveObject rocketBoom = rocket.AddComponent<ExplosiveObject>();
+                    rocketBoom.destructOnTouch = true;
+                    rocketBoom.manualDetonation = false;
+                    rocketBoom.effect = rocket.transform.GetChild(0).GetComponent<ParticleSystem>();
+                    rocketBoom.source = rocket.gameObject.GetComponent<AudioSource>();
+                    rocketBoom.explosionDelay = 12f;
+
+                    VibrationManager.RocketLaunchVibration(true);
+                    VibrationManager.RocketLaunchVibration(false);
+
+                    if (rocketScript != null)
+                    {
+                        Transform cam = Camera.main != null ? Camera.main.transform : null;
+                        if (cam != null)
+                        {
+                            rocketScript.SetTarget(cam.position + cam.forward * 1000f);
+                        }
+                    }
+
+                    if (launchParticles != null)
+                    {
+                        launchParticles.Play();
+                    }
+
+                    if (sfxSource != null && launchFireClip != null)
+                    {
+                        sfxSource.clip = launchFireClip;
+                        sfxSource.Play();
+                    }
+                    else if (sfxSource != null && launchFireClip == null)
+                    {
+                        sfxSource.Play();
+                    }
+
+                    launchCooldownActive = true;
+                    launchCooldownTimer = launchCooldownTime;
+
+                    activeRockets.Add(rocket);
+                    activeRocketScripts.Add(rocketScript);
+                    break;
+                case RocketType.Mortar:
+                    Vector3 forward = launchPoint.up;
+                    SpawnMortar(launchPoint.position, launchPoint.rotation, forward * 20);
+                    VibrationManager.RocketLaunchVibration(true);
+                    VibrationManager.RocketLaunchVibration(false);
+                    if (launchParticles != null)
+                    {
+                        launchParticles.Play();
+                    }
+                    if (sfxSource != null && launchFireClip != null)
+                    {
+                        sfxSource.clip = launchFireClip;
+                        sfxSource.Play();
+                    }
+                    else if (sfxSource != null && launchFireClip == null)
+                    {
+                        sfxSource.Play();
+                    }
+                    launchCooldownActive = true;
+                    launchCooldownTimer = (launchCooldownTime * 0.5f);
+                    break;
+            }
+        }
+        public void SpawnMortar(Vector3 spawn, Quaternion rotation, Vector3 velocity)
+        {
+            if (Plugin.Instance.mortarPrefab != null && launchPoint.position != null)
+            {
+                GameObject mortarObj = Instantiate(
+                    Plugin.Instance.mortarPrefab,
+                    spawn,
+                    rotation
+                );
+                Rigidbody mortarRb = mortarObj.GetComponent<Rigidbody>();
+                GonarchMortar mortarScript = mortarObj.AddComponent<GonarchMortar>();
+                if (mortarRb != null)
                 {
-                    rocketScript.SetTarget(cam.position + cam.forward * 1000f);
+
+                    mortarRb.AddForce(velocity, ForceMode.VelocityChange);
                 }
+                mortarScript.damage = 250;
+                mortarScript.baseGon = null;
+                mortarScript.Init();
             }
-
-            if (launchParticles != null)
-            {
-                launchParticles.Play();
-            }
-
-            if (sfxSource != null && launchFireClip != null)
-            {
-                sfxSource.clip = launchFireClip;
-                sfxSource.Play();
-            }
-            else if (sfxSource != null && launchFireClip == null)
-            {
-                sfxSource.Play();
-            }
-
-            launchCooldownActive = true;
-            launchCooldownTimer = launchCooldownTime;
-
-            activeRockets.Add(rocket);
-            activeRocketScripts.Add(rocketScript);
         }
     }
 }
