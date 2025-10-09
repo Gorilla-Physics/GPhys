@@ -1036,6 +1036,160 @@ namespace GPhys.Types.Objects
             if (bodyCollider != null)
                 bodyCollider.enabled = false;
             MusicPlayer.StopMusic();
+
+            if(CampaignManager.IsInCampaignMode())
+            {
+                StartCoroutine(AfterDeathCampaign());
+            }
+        }
+
+        public IEnumerator AfterDeathCampaign()
+        {
+            MusicPlayer.PlayMusic(5, false);
+            // spawns 5 vortigaunts after 5 seconds in a circle around 1353, -463, -1227
+            yield return new WaitForSeconds(20f);
+            Vector3 spawnCenter = new Vector3(51.83247f, 1.291058f, -27.76326f);
+            float spawnRadius = 11f;
+            int vortCount = 5;
+            for (int i = 0; i < vortCount; i++)
+            {
+                float angle = i * Mathf.PI * 2f / vortCount;
+                Vector3 spawnPos = spawnCenter + new Vector3(Mathf.Cos(angle), 0, Mathf.Sin(angle)) * spawnRadius;
+                Plugin.Instance.SpawnVortigaunt(spawnPos, Quaternion.identity);
+                GameObject tpEffect = Instantiate(Plugin.Instance.TPTPrtedPrefab, spawnPos, Quaternion.identity);
+                AudioSource source = tpEffect.AddComponent<AudioSource>();
+                source.clip = Plugin.Instance.TeleportSound;
+                source.spatialBlend = 1f;
+                source.Play();
+                yield return new WaitForSeconds(Random.Range(0.01f, 0.2f));
+            }
+
+            // then, spawn 2 houndeyes after another 0.5 seconds
+            yield return new WaitForSeconds(0.5f);
+            int houndCount = 2;
+            for (int i = 0; i < houndCount; i++)
+            {
+                float angle = i * Mathf.PI * 2f / houndCount;
+                Vector3 spawnPos = spawnCenter + new Vector3(Mathf.Cos(angle), 0, Mathf.Sin(angle)) * (spawnRadius + 2f);
+                Plugin.Instance.SpawnHoundeye(spawnPos, Quaternion.identity);
+                GameObject tpEffect = Instantiate(Plugin.Instance.TPTPrtedPrefab, spawnPos, Quaternion.identity);
+                AudioSource source = tpEffect.AddComponent<AudioSource>();
+                source.clip = Plugin.Instance.TeleportSound;
+                source.spatialBlend = 1f;
+                source.Play();
+                yield return new WaitForSeconds(Random.Range(0.01f, 0.2f));
+            }
+
+            // spawn 2 alien grunts after another 0.5 seconds
+            yield return new WaitForSeconds(0.5f);
+            int gruntCount = 2;
+            for (int i = 0; i < gruntCount; i++)
+            {
+                float angle = i * Mathf.PI * 2f / gruntCount;
+                Vector3 spawnPos = spawnCenter + new Vector3(Mathf.Cos(angle), 0, Mathf.Sin(angle)) * (spawnRadius + 3f);
+                Plugin.Instance.SpawnAlienGrunt(spawnPos, Quaternion.identity);
+                GameObject tpEffect = Instantiate(Plugin.Instance.TPTPrtedPrefab, spawnPos, Quaternion.identity);
+                AudioSource source = tpEffect.AddComponent<AudioSource>();
+                source.clip = Plugin.Instance.TeleportSound;
+                source.spatialBlend = 1f;
+                source.Play();
+                yield return new WaitForSeconds(Random.Range(0.01f, 0.2f));
+            }
+
+            // spawn 7 headcrabs right after, no delay
+            int crabCount = 7;
+            for (int i = 0; i < crabCount; i++)
+            {
+                float angle = i * Mathf.PI * 2f / crabCount;
+                Vector3 spawnPos = spawnCenter + new Vector3(Mathf.Cos(angle), 0, Mathf.Sin(angle)) * (spawnRadius + 1f);
+                HeadcrabAI crab = (HeadcrabAI)
+                    Plugin.Instance.SpawnHeadcrab(
+                        spawnPos,
+                        Quaternion.identity,
+                        HeadcrabType.Normal
+                    );
+                GameObject tpEffect = Instantiate(Plugin.Instance.TPTPrtedPrefab, spawnPos, Quaternion.identity);
+                AudioSource source = tpEffect.AddComponent<AudioSource>();
+                source.clip = Plugin.Instance.TeleportSound;
+                source.spatialBlend = 1f;
+                source.Play();
+                yield return new WaitForSeconds(Random.Range(0.01f, 0.2f));
+            }
+
+            yield return new WaitForSeconds(15f);
+
+            Vector3 spawnCenter2 = new Vector3(25.10227f, 1.203231f, 4.68182f);
+            float spawnRadius2 = 8f;
+            int vortCount2 = 18;
+
+            for (int i = 0; i < vortCount2; i++)
+            {
+                float angle = i * Mathf.PI * 2f / vortCount2;
+                Vector3 spawnPos = spawnCenter2 + new Vector3(Mathf.Cos(angle), 0, Mathf.Sin(angle)) * spawnRadius2;
+                Plugin.Instance.SpawnVortigaunt(spawnPos, Quaternion.identity);
+                GameObject tpEffect = Instantiate(Plugin.Instance.TPTPrtedPrefab, spawnPos, Quaternion.identity);
+                AudioSource source = tpEffect.AddComponent<AudioSource>();
+                source.clip = Plugin.Instance.TeleportSound;
+                source.spatialBlend = 1f;
+                source.Play();
+                yield return new WaitForSeconds(Random.Range(0.01f, 0.2f));
+            }
+
+            // spawn 12 headcrabs right after, no delay
+            int crabCount2 = 12;
+            for (int i = 0; i < crabCount2; i++)
+            {
+                float angle = i * Mathf.PI * 2f / crabCount2;
+                Vector3 spawnPos = spawnCenter2 + new Vector3(Mathf.Cos(angle), 0, Mathf.Sin(angle)) * (spawnRadius2 + 1f);
+                HeadcrabAI crab = (HeadcrabAI)
+                    Plugin.Instance.SpawnHeadcrab(
+                        spawnPos,
+                        Quaternion.identity,
+                        HeadcrabType.Normal
+                    );
+                GameObject tpEffect = Instantiate(Plugin.Instance.TPTPrtedPrefab, spawnPos, Quaternion.identity);
+                AudioSource source = tpEffect.AddComponent<AudioSource>();
+                source.clip = Plugin.Instance.TeleportSound;
+                source.spatialBlend = 1f;
+                source.Play();
+                yield return new WaitForSeconds(Random.Range(0.01f, 0.2f));
+            }
+
+            // then, spawn 5 houndeyes after another 0.5 seconds
+            yield return new WaitForSeconds(0.5f);
+            int houndCount2 = 5;
+            for (int i = 0; i < houndCount2; i++)
+            {
+                float angle = i * Mathf.PI * 2f / houndCount2;
+                Vector3 spawnPos = spawnCenter2 + new Vector3(Mathf.Cos(angle), 0, Mathf.Sin(angle)) * (spawnRadius2 + 2f);
+                Plugin.Instance.SpawnHoundeye(spawnPos, Quaternion.identity);
+                GameObject tpEffect = Instantiate(Plugin.Instance.TPTPrtedPrefab, spawnPos, Quaternion.identity);
+                AudioSource source = tpEffect.AddComponent<AudioSource>();
+                source.clip = Plugin.Instance.TeleportSound;
+                source.spatialBlend = 1f;
+                source.Play();
+                yield return new WaitForSeconds(Random.Range(0.01f, 0.2f));
+            }
+
+            // spawn 1 bullsquid in the center
+            yield return new WaitForSeconds(1f);
+            Plugin.Instance.SpawnBullSquid(spawnCenter2 + Vector3.up * 0.5f, Quaternion.identity);
+
+            // spawn 2 alien grunts after another 0.5 seconds
+            yield return new WaitForSeconds(0.5f);
+            int gruntCount2 = 2;
+            for (int i = 0; i < gruntCount2; i++)
+            {
+                float angle = i * Mathf.PI * 2f / gruntCount2;
+                Vector3 spawnPos = spawnCenter2 + new Vector3(Mathf.Cos(angle), 0, Mathf.Sin(angle)) * (spawnRadius2 + 3f);
+                Plugin.Instance.SpawnAlienGrunt(spawnPos, Quaternion.identity);
+                GameObject tpEffect = Instantiate(Plugin.Instance.TPTPrtedPrefab, spawnPos, Quaternion.identity);
+                AudioSource source = tpEffect.AddComponent<AudioSource>();
+                source.clip = Plugin.Instance.TeleportSound;
+                source.spatialBlend = 1f;
+                source.Play();
+                yield return new WaitForSeconds(Random.Range(0.01f, 0.2f));
+            }
         }
 
         protected override void OnDestroy()

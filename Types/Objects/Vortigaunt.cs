@@ -1,12 +1,86 @@
-﻿using System.Collections;
+﻿using System;
+using System.Collections;
 using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
 using GorillaLocomotion;
 using GPhys.Types.Abstracts;
 using UnityEngine;
 using static Photon.Pun.UtilityScripts.PunTeams;
+using Random = UnityEngine.Random;
 
 namespace GPhys.Types.Objects
 {
+    public static class VortigauntManager
+    {
+        private static readonly Dictionary<string, List<Vortigaunt>> squadsByName = new Dictionary<string, List<Vortigaunt>>();
+        private static readonly List<Vortigaunt> allVortigaunts = new List<Vortigaunt>();
+        private static readonly List<Vortigaunt> deadVortigaunts = new List<Vortigaunt>();
+
+        public static void RegisterVortigaunt(Vortigaunt vortigaunt)
+        {
+            if (!allVortigaunts.Contains(vortigaunt))
+            {
+                allVortigaunts.Add(vortigaunt);
+
+                if (!squadsByName.ContainsKey(vortigaunt.squadName))
+                    squadsByName[vortigaunt.squadName] = new List<Vortigaunt>();
+
+                squadsByName[vortigaunt.squadName].Add(vortigaunt);
+            }
+        }
+
+        public static void UnregisterVortigaunt(Vortigaunt vortigaunt)
+        {
+            allVortigaunts.Remove(vortigaunt);
+            deadVortigaunts.Remove(vortigaunt);
+
+            if (squadsByName.ContainsKey(vortigaunt.squadName))
+            {
+                squadsByName[vortigaunt.squadName].Remove(vortigaunt);
+                if (squadsByName[vortigaunt.squadName].Count == 0)
+                    squadsByName.Remove(vortigaunt.squadName);
+            }
+        }
+
+        public static void MarkAsDead(Vortigaunt vortigaunt)
+        {
+            if (!deadVortigaunts.Contains(vortigaunt))
+                deadVortigaunts.Add(vortigaunt);
+        }
+
+        public static List<Vortigaunt> GetSquadMembers(string squadName, Vector3 position, float range)
+        {
+            var result = new List<Vortigaunt>();
+            if (!squadsByName.ContainsKey(squadName)) return result;
+
+            var rangeSqr = range * range;
+            foreach (var member in squadsByName[squadName])
+            {
+                if (member != null && !member.IsDead &&
+                    (member.transform.position - position).sqrMagnitude <= rangeSqr)
+                {
+                    result.Add(member);
+                }
+            }
+            return result;
+        }
+
+        public static Vortigaunt FindDeadVortigauntForResurrection(string squadName, Vector3 position, float range)
+        {
+            var rangeSqr = range * range;
+            foreach (var dead in deadVortigaunts)
+            {
+                if (dead != null && dead.squadName == squadName &&
+                    (dead.transform.position - position).sqrMagnitude <= rangeSqr)
+                {
+                    return dead;
+                }
+            }
+            return null;
+        }
+    }
+
     public class Vortigaunt : GNPC
     {
         private enum State
@@ -57,7 +131,8 @@ namespace GPhys.Types.Objects
         public Rigidbody rb;
         public Collider bodyCollider;
         public LineRenderer[] beamRenderers;
-        public ParticleSystem zapEffect;
+        public ParticleSystem[] zapEffect;
+        public ParticleSystem[] chargeEffect;
         public Light zapLight;
 
         public string idleAnimation = "vortigaunt_idle";
@@ -98,13 +173,25 @@ namespace GPhys.Types.Objects
 
         private string currentAnimation = string.Empty;
 
+        public TrailRenderer[] chargeTrails;
+
+        // Optimization: Cache raycast results and LOS checks
+        private bool cachedCanZap = false;
+        private float lastLOSCheckTime = -100f;
+        private readonly float losCheckInterval = 0.3f;
+
+        // Optimization: Cache distance calculations
+        private float cachedDistanceToTarget = float.MaxValue;
+        private float lastDistanceCheckTime = -100f;
+        private readonly float distanceCheckInterval = 0.1f;
+
         protected override void Start()
         {
             maxHealth = 60f;
             isDangerous = true;
             base.Start();
 
-            waitUntilProvoked = Random.Range(0, 2) == 0;   
+            waitUntilProvoked = Random.Range(0, 2) == 0;
 
             InitializeComponents();
             SetRandomPatrolTarget();
@@ -113,6 +200,7 @@ namespace GPhys.Types.Objects
             individualTargetCheckTime = Time.time + Random.Range(0f, individualTargetCheckInterval);
             nextIdleSoundTime = Time.time + Random.Range(5f, 15f);
 
+            VortigauntManager.RegisterVortigaunt(this);
             StartNamedCoroutine("IdleSounds", IdleSoundRoutine());
         }
 
@@ -149,6 +237,25 @@ namespace GPhys.Types.Objects
                         beam.enabled = false;
                 }
             }
+
+            zapEffect = GetComponentsInChildren<ParticleSystem>()
+                .Where(ps => ps.gameObject.name.IndexOf("Zap", StringComparison.OrdinalIgnoreCase) >= 0)
+                .ToArray();
+
+            chargeEffect = GetComponentsInChildren<ParticleSystem>()
+                .Where(ps => ps.gameObject.name.IndexOf("Charge", StringComparison.OrdinalIgnoreCase) >= 0)
+                .ToArray();
+
+            chargeTrails = GetComponentsInChildren<TrailRenderer>();
+
+            for (int i = 0; i < chargeTrails.Length; i++)
+            {
+                var trail = chargeTrails[i];
+                if (trail != null)
+                {
+                    trail.enabled = false;
+                }
+            }
         }
 
         protected override void Think()
@@ -170,7 +277,8 @@ namespace GPhys.Types.Objects
 
         public void LateUpdate()
         {
-            if (beamRenderers != null && beamRenderers.Length > 0 && currentTarget != null)
+            // Optimization: Only update beams when they're active and we have a target
+            if (isZapping && beamRenderers != null && beamRenderers.Length > 0 && currentTarget != null)
             {
                 for (int i = 0; i < Mathf.Min(2, beamRenderers.Length); i++)
                 {
@@ -244,6 +352,11 @@ namespace GPhys.Types.Objects
                 currentTarget = bestTarget;
                 lastKnownTargetPosition = bestTarget.position;
 
+                // Reset cached values when target changes
+                cachedDistanceToTarget = float.MaxValue;
+                lastDistanceCheckTime = -100f;
+                lastLOSCheckTime = -100f;
+
                 if (currentState == State.Idle || currentState == State.Patrol)
                 {
                     ChangeState(State.Alert);
@@ -253,7 +366,7 @@ namespace GPhys.Types.Objects
             }
             else if (currentTarget != null)
             {
-                float distanceToTarget = Vector3.Distance(transform.position, currentTarget.position);
+                float distanceToTarget = GetCachedDistanceToTarget();
                 if (distanceToTarget > loseTargetRange)
                 {
                     currentTarget = null;
@@ -261,25 +374,28 @@ namespace GPhys.Types.Objects
             }
         }
 
+        // Optimization: Cache distance calculations
+        private float GetCachedDistanceToTarget()
+        {
+            if (currentTarget == null) return float.MaxValue;
+
+            if (Time.time - lastDistanceCheckTime > distanceCheckInterval)
+            {
+                cachedDistanceToTarget = Vector3.Distance(transform.position, currentTarget.position);
+                lastDistanceCheckTime = Time.time;
+            }
+
+            return cachedDistanceToTarget;
+        }
+
         private void UpdateSquad()
         {
             if (Time.time - lastSquadCheckTime < 2f) return;
             lastSquadCheckTime = Time.time;
 
-            squadMembers.Clear();
-            var allVortigaunts = FindObjectsOfType<Vortigaunt>();
-
-            foreach (var vort in allVortigaunts)
-            {
-                if (vort != this && !vort.isDead && vort.squadName == squadName)
-                {
-                    float distance = Vector3.Distance(transform.position, vort.transform.position);
-                    if (distance <= squadRange)
-                    {
-                        squadMembers.Add(vort);
-                    }
-                }
-            }
+            // Optimization: Use manager instead of FindObjectsOfType
+            squadMembers = VortigauntManager.GetSquadMembers(squadName, transform.position, squadRange);
+            squadMembers.Remove(this); // Remove self from squad members
 
             if (canResurrect && currentState != State.Resurrect && currentTarget == null)
             {
@@ -289,21 +405,13 @@ namespace GPhys.Types.Objects
 
         private void CheckForResurrection()
         {
-            resurrectTarget = null;
-            var deadVortigaunts = FindObjectsOfType<Vortigaunt>();
+            // Optimization: Use manager to find dead vortigaunts
+            var deadVortigaunt = VortigauntManager.FindDeadVortigauntForResurrection(squadName, transform.position, resurrectRange);
 
-            foreach (var vort in deadVortigaunts)
+            if (deadVortigaunt != null)
             {
-                if (vort.isDead && vort.squadName == squadName)
-                {
-                    float distance = Vector3.Distance(transform.position, vort.transform.position);
-                    if (distance <= resurrectRange)
-                    {
-                        resurrectTarget = vort.transform;
-                        ChangeState(State.Resurrect);
-                        break;
-                    }
-                }
+                resurrectTarget = deadVortigaunt.transform;
+                ChangeState(State.Resurrect);
             }
         }
 
@@ -359,7 +467,7 @@ namespace GPhys.Types.Objects
                     }
                     else
                     {
-                        float distance = Vector3.Distance(transform.position, currentTarget.position);
+                        float distance = GetCachedDistanceToTarget();
 
                         if (distance <= meleeRange && Time.time - lastMeleeTime >= meleeAttackCooldown)
                         {
@@ -475,7 +583,7 @@ namespace GPhys.Types.Objects
         {
             if (currentTarget == null) return;
 
-            float distance = Vector3.Distance(transform.position, currentTarget.position);
+            float distance = GetCachedDistanceToTarget();
             lastKnownTargetPosition = currentTarget.position;
 
             MoveTowards(currentTarget.position, distance > 8f ? runSpeed : walkSpeed);
@@ -514,20 +622,25 @@ namespace GPhys.Types.Objects
             patrolTarget = transform.position + new Vector3(randomOffset.x, 0, randomOffset.y);
         }
 
+        // Optimization: Cache LOS checks
         private bool CanZap()
         {
             if (currentTarget == null) return false;
 
-            Vector3 direction = (currentTarget.position - transform.position).normalized;
-            RaycastHit hit;
-
-            if (Physics.Raycast(transform.position, direction, out hit, Vector3.Distance(transform.position, currentTarget.position) - 0.005f, groundLayer))
+            if (Time.time - lastLOSCheckTime > losCheckInterval)
             {
-                return false;
+                Vector3 direction = (currentTarget.position - transform.position).normalized;
+                RaycastHit hit;
+
+                cachedCanZap = !Physics.Raycast(transform.position, direction, out hit,
+                    Vector3.Distance(transform.position, currentTarget.position) - 0.005f, groundLayer);
+
+                lastLOSCheckTime = Time.time;
             }
 
-            return true;
+            return cachedCanZap;
         }
+
         private IEnumerator PerformMeleeAttack()
         {
             isAttacking = true;
@@ -545,7 +658,7 @@ namespace GPhys.Types.Objects
             // Perform 3 melee strikes in a row
             for (int i = 0; i < 3; i++)
             {
-                if (currentTarget != null && Vector3.Distance(transform.position, currentTarget.position) <= meleeRange)
+                if (currentTarget != null && GetCachedDistanceToTarget() <= meleeRange)
                 {
                     DealMeleeDamage();
                     PlaySound(attackHitSounds);
@@ -560,7 +673,6 @@ namespace GPhys.Types.Objects
 
             isAttacking = false;
         }
-
 
         private IEnumerator PerformZapAttack()
         {
@@ -657,10 +769,12 @@ namespace GPhys.Types.Objects
                         if (hit.collider != null)
                         {
                             beam.SetPosition(1, hit.point);
+                            CreateZapEffect(hit.point, 0.5f);
                         }
                         else
                         {
                             beam.SetPosition(1, currentTarget.position);
+                            CreateZapEffect(currentTarget.position, 0.5f);
                         }
 
                         beam.startColor = new Color(0.7f, 1f, 0.4f, 1f);
@@ -669,8 +783,30 @@ namespace GPhys.Types.Objects
                 }
             }
 
-            if (zapEffect != null)
-                zapEffect.Play();
+            if (zapEffect != null && zapEffect.Length > 0)
+            {
+                // do a for loop
+                for (int i = 0; i < zapEffect.Length; i++)
+                {
+                    var zap = zapEffect[i];
+                    if (zap != null)
+                    {
+                        zap.Play();
+                    }
+                }
+            }
+            if (chargeEffect != null && chargeEffect.Length > 0)
+            {
+                // do a for loop
+                for (int i = 0; i < chargeEffect.Length; i++)
+                {
+                    var zap = chargeEffect[i];
+                    if (zap != null)
+                    {
+                        zap.Stop();
+                    }
+                }
+            }
         }
 
         private void CreateChargeBeam()
@@ -693,6 +829,8 @@ namespace GPhys.Types.Objects
                             beam.enabled = true;
                             beam.SetPosition(0, beam.transform.position);
                             beam.SetPosition(1, hit.point);
+                            CreateChargeEffect(hit.point, 1.08f);
+                            StartCoroutine(CreateZapEffectAfterTimeCoroutine(hit.point, 1.08f));
                             beam.startColor = new Color(0.7f, 1f, 0.4f, 1f);
                             beam.endColor = new Color(0.7f, 1f, 0.4f, 0.5f);
                         }
@@ -703,8 +841,59 @@ namespace GPhys.Types.Objects
                     }
                 }
             }
+
+            if (chargeEffect != null && chargeEffect.Length > 0)
+            {
+                // do a for loop
+                for (int i = 0; i < chargeEffect.Length; i++)
+                {
+                    var zap = chargeEffect[i];
+                    if (zap != null)
+                    {
+                        zap.Play();
+                    }
+                }
+            }
+
+            if (chargeTrails != null && chargeTrails.Length > 0)
+            {
+                for (int i = 0; i < chargeTrails.Length; i++)
+                {
+                    var trail = chargeTrails[i];
+                    if (trail != null)
+                    {
+                        trail.Clear();
+                        trail.enabled = true;
+                    }
+                }
+            }
         }
 
+        private IEnumerator CreateZapEffectAfterTimeCoroutine(Vector3 position, float delay)
+        {
+            yield return new WaitForSeconds(delay);
+            CreateZapEffect(position, 0.5f);
+        }
+
+        public void CreateZapEffect(Vector3 position, float howLong)
+        {
+            if (Plugin.Instance.VortiGauntZapEffect != null)
+            {
+                GameObject cool = GameObject.Instantiate(Plugin.Instance.VortiGauntZapEffect, position, Quaternion.identity);
+                cool.GetComponentInChildren<ParticleSystem>().Play();
+                GameObject.Destroy(cool, howLong);
+            }
+        }
+
+        public void CreateChargeEffect(Vector3 position, float howLong)
+        {
+            if (Plugin.Instance.VortiGauntChargeEffect != null)
+            {
+                GameObject cool = GameObject.Instantiate(Plugin.Instance.VortiGauntChargeEffect, position, Quaternion.identity);
+                cool.GetComponentInChildren<ParticleSystem>().Play();
+                GameObject.Destroy(cool, howLong);
+            }
+        }
 
         private void CreateResurrectionBeam()
         {
@@ -730,6 +919,29 @@ namespace GPhys.Types.Objects
                 {
                     if (beam != null)
                         beam.enabled = false;
+                }
+            }
+            if (chargeEffect != null && chargeEffect.Length > 0)
+            {
+                // do a for loop
+                for (int i = 0; i < chargeEffect.Length; i++)
+                {
+                    var zap = chargeEffect[i];
+                    if (zap != null)
+                    {
+                        zap.Stop();
+                    }
+                }
+            }
+            if (chargeTrails != null && chargeTrails.Length > 0)
+            {
+                for (int i = 0; i < chargeTrails.Length; i++)
+                {
+                    var trail = chargeTrails[i];
+                    if (trail != null)
+                    {
+                        trail.enabled = false;
+                    }
                 }
             }
         }
@@ -848,9 +1060,16 @@ namespace GPhys.Types.Objects
                 rb.velocity = Vector3.zero;
             }
 
+            VortigauntManager.MarkAsDead(this);
             StopNamedCoroutine("IdleSounds");
 
             Destroy(gameObject, 5f);
+        }
+
+        protected override void OnDestroy()
+        {
+            VortigauntManager.UnregisterVortigaunt(this);
+            base.OnDestroy();
         }
 
         protected override void HandleStateChange()

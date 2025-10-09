@@ -60,6 +60,8 @@ namespace GPhys.Types
                 }
             }
 
+            // this file is from a unity build, so it should always exist and be the latest version
+
             if (string.IsNullOrEmpty(url))
             {
                 progressCallback?.Invoke(0f, 0f);

@@ -5,7 +5,7 @@ namespace GPhys.Types
 {
     public static class MusicPlayer
     {
-        public static void PlayMusic(int musicIndex, bool looped = false, float loopStart = 0f, float loopEnd = 0f)
+        public static void PlayMusic(int musicIndex, bool looped = false, float loopStart = 0f, float loopEnd = 0f, bool startFromLoop = true)
         {
             if (musicIndex < 0 || musicIndex >= Plugin.Instance.MusicClips.Length)
             {
@@ -18,7 +18,10 @@ namespace GPhys.Types
             {
                 if (loopStart > 0f || loopEnd > 0f)
                 {
-                    Plugin.Instance.Music2D.time = loopStart;
+                    if (startFromLoop)
+                    {
+                        Plugin.Instance.Music2D.time = loopStart;
+                    }
                     if (loopEnd > 0f)
                     {
                         Plugin.Instance.Music2D.SetScheduledEndTime(AudioSettings.dspTime + (loopEnd - loopStart));
@@ -26,7 +29,6 @@ namespace GPhys.Types
                 }
             }
         }
-
         public static void StopMusic()
         {
             if (Plugin.Instance.Music2D.isPlaying)

@@ -529,6 +529,12 @@ namespace GPhys.Types.Objects
                 case var _ when Plugin.Instance.VortigauntPrefab == prefab:
                     Plugin.Instance.SpawnVortigaunt(point, Quaternion.identity);
                     break;
+                case var _ when Plugin.Instance.TauCannonPrefab == prefab:
+                    Plugin.Instance.SpawnTauCannon(point, Quaternion.identity);
+                    break;
+                case var _ when Plugin.Instance.AlienGruntPrefab == prefab:
+                    Plugin.Instance.SpawnAlienGrunt(point, Quaternion.identity);
+                    break;
                 default:
                     Debug.LogError($"Prefab {prefab.name} is not registered in the spawn system.");
                     return;
