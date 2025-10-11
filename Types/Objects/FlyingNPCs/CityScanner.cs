@@ -535,6 +535,10 @@ namespace GPhys.Types.Objects.FlyingNPCs
             Camera cam = this.gameObject.GetComponentInChildren<Camera>();
             yield return new WaitForSeconds(2f);
             cam.enabled = true;
+
+            // make a empty render texture to avoid screen being overwritten
+            cam.targetTexture = new RenderTexture(256, 256, 16);
+
             bool isGP = player.transform.root == GorillaTagger.Instance.transform.root;
             bool canSeeName = isGP && Vector3.Dot(transform.forward, -GorillaTagger.Instance.bodyCollider.transform.forward) > 0.5f;
 

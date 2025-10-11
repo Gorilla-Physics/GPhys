@@ -26,6 +26,7 @@ namespace GPhys.Types.Campaign.Xen.Maps.Rooms
         protected override void OnRoomLoad()
         {
             Debug.Log("Xen Part 2 loaded.");
+            VRGUI.Instance.ShowCaptionsText("Win... you cannot win...", Color.brown, 5.48f, false);
         }
 
         protected override void OnRoomUnload()

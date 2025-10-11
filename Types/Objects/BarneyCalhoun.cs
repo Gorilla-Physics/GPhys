@@ -1104,6 +1104,7 @@ namespace GPhys.Types.Objects
                 if (clip != null)
                 {
                     LogVerbose($"Playing sound: {clip.name}", "AUDIO");
+                    VRGUI.Instance.ShowCaptionsText(clip.name, Color.blue, clip.length);
                     audioSource.PlayOneShot(clip);
                 }
                 else

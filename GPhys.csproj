@@ -318,7 +318,7 @@
   <Compile Remove="DevInfo\TextVisibilityUtil.cs" />
 </ItemGroup>
 
-<ItemGroup>
+	<ItemGroup>
   <Content Include="Types\TextVisibilityUtil.cs" />
 </ItemGroup>
 </Project>

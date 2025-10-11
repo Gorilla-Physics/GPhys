@@ -103,7 +103,6 @@ namespace GPhys.Types.Objects.FishNPCs
 
             animator = GetComponentInChildren<Animator>();
             bodyCollider = GetComponent<Collider>();
-            eyeRenderer = GetComponentInChildren<Renderer>();
 
             if (rb != null)
             {

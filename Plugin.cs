@@ -1,4 +1,4 @@
-﻿using BepInEx;
+using BepInEx;
 using BepInEx.Configuration;
 using GorillaLocomotion;
 using GorillaLocomotion.Swimming;
@@ -6541,6 +6541,9 @@ namespace GPhys
     {
         internal const string GUID = "Steve.GPhys",
             Name = "GPhys",
+            BuildNumber="8",
             Version = "0.1";
     }
 }
+
+

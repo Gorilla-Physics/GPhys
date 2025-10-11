@@ -465,7 +465,11 @@ namespace GPhys.Types.Objects
             if (clips == null || clips.Length == 0 || audioSource == null) return;
             int idx = clips.Length == 1 ? 0 : UnityEngine.Random.Range(0, clips.Length);
             AudioClip clip = clips[idx];
-            if (clip != null) audioSource.PlayOneShot(clip);
+            if (clip != null)
+            {
+                audioSource.PlayOneShot(clip);
+                VRGUI.Instance.ShowCaptionsText(clip.name, Color.white, clip.length);
+            }
         }
 
         private bool CanHealPlayer()
