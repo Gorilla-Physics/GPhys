@@ -296,6 +296,7 @@ namespace GPhys.Types.Objects
             switch (headcrabType)
             {
                 case HeadcrabType.Fast:
+                    jumpCooldown = 0.4f;
                     break;
                 case HeadcrabType.Normal:
                     walkSpeed = 1f;
@@ -307,7 +308,7 @@ namespace GPhys.Types.Objects
                     currentHealth = maxHealth;
                     break;
                 case HeadcrabType.Baby:
-                    walkSpeed = 0.5f;
+                    walkSpeed = 2.5f;
                     runSpeed = 1f;
                     jumpForce = 4f;
                     jumpHeight = 1f;
@@ -431,7 +432,7 @@ namespace GPhys.Types.Objects
             float horizontalSpeed = runSpeed > 0 ? runSpeed : 1f;
             float timeHorizontal = horizontalSpeed > 0 ? horizontalDistance / horizontalSpeed : 0.5f;
 
-            return Mathf.Clamp(Mathf.Max(timeVertical, timeHorizontal), 0.5f, 6f);
+            return Mathf.Clamp(Mathf.Max(timeVertical, timeHorizontal), 0f, 6f);
         }
 
         private void HandleState(float distanceToPlayerSqr)
@@ -448,7 +449,7 @@ namespace GPhys.Types.Objects
                     Patrol();
                     break;
                 case State.Alert:
-                    SetAnimation(headcrabType == HeadcrabType.Fast ? idleAnimation : idleAnimation_s);
+                    SetAnimation(headcrabType == HeadcrabType.Fast ? "headcrab_reference_skeleton_rearup" : idleAnimation_s);
                     LookAtPlayer();
                     break;
                 case State.Chasing:
@@ -456,7 +457,7 @@ namespace GPhys.Types.Objects
                     ChasePlayer();
                     break;
                 case State.Preparing:
-                    SetAnimation(headcrabType == HeadcrabType.Fast ? idleAnimation : idleAnimation_s);
+                    SetAnimation(headcrabType == HeadcrabType.Fast ? "headcrab_reference_skeleton_rearup" : idleAnimation_s);
                     LookAtPlayer();
                     break;
                 case State.Jumping:
@@ -537,7 +538,11 @@ namespace GPhys.Types.Objects
 
         private IEnumerator PrepareToJump()
         {
-            yield return new WaitForSeconds(0.3f);
+            if(headcrabType == HeadcrabType.Fast)
+                yield return new WaitForSeconds(0.05f);
+            else
+                yield return new WaitForSeconds(0.3f);
+
             if (player == null)
             {
                 preparingCoroutine = null;

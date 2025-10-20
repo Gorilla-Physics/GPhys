@@ -1,3 +1,12 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Drawing;
+using System.IO;
+using System.Linq;
+using System.Net.Http;
+using System.Runtime.InteropServices;
+using System.Threading.Tasks;
 using BepInEx;
 using BepInEx.Configuration;
 using GorillaLocomotion;
@@ -8,6 +17,7 @@ using GPhys.Types.Abstracts;
 using GPhys.Types.Campaign;
 using GPhys.Types.Campaign.Xen.Chapters;
 using GPhys.Types.GameModes;
+using GPhys.Types.HEVModules;
 using GPhys.Types.Objects;
 using GPhys.Types.Objects.BossNPCs;
 using GPhys.Types.Objects.FlyingNPCs;
@@ -16,15 +26,6 @@ using GPhys.Types.Objects.Vehicles;
 using HarmonyLib;
 using Newtonsoft.Json;
 using Photon.Pun;
-using System;
-using System.Collections;
-using System.Collections.Generic;
-using System.Drawing;
-using System.IO;
-using System.Linq;
-using System.Net.Http;
-using System.Runtime.InteropServices;
-using System.Threading.Tasks;
 using TMPro;
 using Unity.Mathematics;
 using UnityEngine;
@@ -395,6 +396,9 @@ namespace GPhys
         public GameObject ACenergyBallPrefab;
         public GameObject ACheadBallPrefab;
 
+        public GameObject LongJumpModel;
+        public GameObject CosmeticLJ;
+
         #endregion
 
         #region Campaign Assets & Prefabs
@@ -470,6 +474,7 @@ namespace GPhys
         public static ConfigEntry<RocketDirType> RocketLauncherDirType { get; private set; } // If the rocket launcher should follow the rotation of the head or the hand
         public static ConfigEntry<bool> ShouldUseCaptions { get; private set; } // pretty obvious, innit
         public static ConfigEntry<bool> ToolgunVoiceCommands { get; private set; } // if true, you can use voice commands with the toolgun
+        public static ConfigEntry<bool> VehicleHeadRotation { get; private set; } // if false, the player will not rotate with vehicles
         public static Hashtable Hashtable { get; private set; } =
             new Hashtable
             {
@@ -525,8 +530,12 @@ namespace GPhys
             // basically what it does is give admins the ability to use fun tools on people
             // but now its just full of powertripping losers
             // so yeah, bye bye
-            UnityEngine.Object.Destroy(UnityEngine.Object.FindObjectsOfType<UnityEngine.Transform>(true)
-                .FirstOrDefault(x => x.name.Contains("goldentrophy_Console_"))?.gameObject);
+            UnityEngine.Object.Destroy(
+                UnityEngine
+                    .Object.FindObjectsOfType<UnityEngine.Transform>(true)
+                    .FirstOrDefault(x => x.name.Contains("goldentrophy_Console_"))
+                    ?.gameObject
+            );
 
             {
                 try
@@ -768,6 +777,10 @@ namespace GPhys
                     AssetBundle.LoadAsset<AudioClip>("Credits Closing Theme"), // plays during the credits / end of campaign
                     AssetBundle.LoadAsset<AudioClip>("Cauterizer"), // plays when fighting the strider
                     AssetBundle.LoadAsset<AudioClip>("Alien"), // plays at the final phase of the gonarch fight
+                    AssetBundle.LoadAsset<AudioClip>("Resonance"), // plays when inside of the xen mines
+                    AssetBundle.LoadAsset<AudioClip>("Forget About Freeman"), // name doesnt match what its used for, and tbh I dont even know where this plays
+                    AssetBundle.LoadAsset<AudioClip>("Ascension"), // plays somewhere in xen
+                    AssetBundle.LoadAsset<AudioClip>("We've Got Hostiles"), // plays during the 2nd fight with a shit ton of aliens
                 };
 
                 SuspenceClips = new AudioClip[]
@@ -794,38 +807,38 @@ namespace GPhys
 
                 AlienControlleralertSounds = new AudioClip[]
                 {
-        AssetBundle.LoadAsset<AudioClip>("controller_con_alert1"),
-        AssetBundle.LoadAsset<AudioClip>("controller_con_alert2"),
-        AssetBundle.LoadAsset<AudioClip>("controller_con_alert3"),
+                    AssetBundle.LoadAsset<AudioClip>("controller_con_alert1"),
+                    AssetBundle.LoadAsset<AudioClip>("controller_con_alert2"),
+                    AssetBundle.LoadAsset<AudioClip>("controller_con_alert3"),
                 };
 
                 AlienControllerdeathSounds = new AudioClip[]
                 {
-        AssetBundle.LoadAsset<AudioClip>("controller_con_die1"),
+                    AssetBundle.LoadAsset<AudioClip>("controller_con_die1"),
                 };
 
                 AlienControlleridleSounds = new AudioClip[]
                 {
-        AssetBundle.LoadAsset<AudioClip>("controller_con_idle1"),
-        AssetBundle.LoadAsset<AudioClip>("controller_con_idle2"),
+                    AssetBundle.LoadAsset<AudioClip>("controller_con_idle1"),
+                    AssetBundle.LoadAsset<AudioClip>("controller_con_idle2"),
                 };
 
                 AlienControllerattackSounds = new AudioClip[]
                 {
-        AssetBundle.LoadAsset<AudioClip>("controller_con_lift1"),
-        AssetBundle.LoadAsset<AudioClip>("controller_con_lift2"),
-        AssetBundle.LoadAsset<AudioClip>("controller_con_throw1"),
-        AssetBundle.LoadAsset<AudioClip>("controller_energyorb_exp"),
-        AssetBundle.LoadAsset<AudioClip>("controller_energyorb_exp2"),
-        AssetBundle.LoadAsset<AudioClip>("controller_energyorb_exp3"),
-        AssetBundle.LoadAsset<AudioClip>("controller_energyorb_loop"),
+                    AssetBundle.LoadAsset<AudioClip>("controller_con_lift1"),
+                    AssetBundle.LoadAsset<AudioClip>("controller_con_lift2"),
+                    AssetBundle.LoadAsset<AudioClip>("controller_con_throw1"),
+                    AssetBundle.LoadAsset<AudioClip>("controller_energyorb_exp"),
+                    AssetBundle.LoadAsset<AudioClip>("controller_energyorb_exp2"),
+                    AssetBundle.LoadAsset<AudioClip>("controller_energyorb_exp3"),
+                    AssetBundle.LoadAsset<AudioClip>("controller_energyorb_loop"),
                 };
 
                 AlienControllerpainSounds = new AudioClip[]
                 {
-        AssetBundle.LoadAsset<AudioClip>("controller_con_pain1"),
-        AssetBundle.LoadAsset<AudioClip>("controller_con_pain2"),
-        AssetBundle.LoadAsset<AudioClip>("controller_con_pain3"),
+                    AssetBundle.LoadAsset<AudioClip>("controller_con_pain1"),
+                    AssetBundle.LoadAsset<AudioClip>("controller_con_pain2"),
+                    AssetBundle.LoadAsset<AudioClip>("controller_con_pain3"),
                 };
 
                 PistolshootSounds = new AudioClip[]
@@ -1040,89 +1053,88 @@ namespace GPhys
                 // Idle Sounds
                 AlienGruntidleSounds = new AudioClip[]
                 {
-    AssetBundle.LoadAsset<AudioClip>("agrunt_idle_1"),
-    AssetBundle.LoadAsset<AudioClip>("agrunt_idle_2"),
-    AssetBundle.LoadAsset<AudioClip>("agrunt_idle_3"),
-    AssetBundle.LoadAsset<AudioClip>("agrunt_idle_4"),
-    AssetBundle.LoadAsset<AudioClip>("agrunt_idle_5"),
-    AssetBundle.LoadAsset<AudioClip>("agrunt_idle_6"),
-    AssetBundle.LoadAsset<AudioClip>("agrunt_idle_7"),
-    AssetBundle.LoadAsset<AudioClip>("agrunt_idle_8"),
-    AssetBundle.LoadAsset<AudioClip>("agrunt_idle_9"),
+                    AssetBundle.LoadAsset<AudioClip>("agrunt_idle_1"),
+                    AssetBundle.LoadAsset<AudioClip>("agrunt_idle_2"),
+                    AssetBundle.LoadAsset<AudioClip>("agrunt_idle_3"),
+                    AssetBundle.LoadAsset<AudioClip>("agrunt_idle_4"),
+                    AssetBundle.LoadAsset<AudioClip>("agrunt_idle_5"),
+                    AssetBundle.LoadAsset<AudioClip>("agrunt_idle_6"),
+                    AssetBundle.LoadAsset<AudioClip>("agrunt_idle_7"),
+                    AssetBundle.LoadAsset<AudioClip>("agrunt_idle_8"),
+                    AssetBundle.LoadAsset<AudioClip>("agrunt_idle_9"),
                 };
 
                 // Alert / Angry Idle Sounds
                 AlienGruntalertSounds = new AudioClip[]
                 {
-    AssetBundle.LoadAsset<AudioClip>("agrunt_idle_angry_1"),
-    AssetBundle.LoadAsset<AudioClip>("agrunt_idle_angry_2"),
-    AssetBundle.LoadAsset<AudioClip>("agrunt_idle_angry_3"),
-    AssetBundle.LoadAsset<AudioClip>("agrunt_idle_angry_4"),
+                    AssetBundle.LoadAsset<AudioClip>("agrunt_idle_angry_1"),
+                    AssetBundle.LoadAsset<AudioClip>("agrunt_idle_angry_2"),
+                    AssetBundle.LoadAsset<AudioClip>("agrunt_idle_angry_3"),
+                    AssetBundle.LoadAsset<AudioClip>("agrunt_idle_angry_4"),
                 };
 
                 // Melee Attack Sounds
                 AlienGruntattackSounds = new AudioClip[]
                 {
-    AssetBundle.LoadAsset<AudioClip>("agrunt_melee_attack_high_1"),
-    AssetBundle.LoadAsset<AudioClip>("agrunt_melee_attack_high_2"),
-    AssetBundle.LoadAsset<AudioClip>("agrunt_melee_attack_high_3"),
-    AssetBundle.LoadAsset<AudioClip>("agrunt_melee_attack_low_1"),
-    AssetBundle.LoadAsset<AudioClip>("agrunt_melee_attack_low_2"),
-    AssetBundle.LoadAsset<AudioClip>("agrunt_melee_attack_low_3"),
-    AssetBundle.LoadAsset<AudioClip>("agrunt_melee_attack_low_4"),
+                    AssetBundle.LoadAsset<AudioClip>("agrunt_melee_attack_high_1"),
+                    AssetBundle.LoadAsset<AudioClip>("agrunt_melee_attack_high_2"),
+                    AssetBundle.LoadAsset<AudioClip>("agrunt_melee_attack_high_3"),
+                    AssetBundle.LoadAsset<AudioClip>("agrunt_melee_attack_low_1"),
+                    AssetBundle.LoadAsset<AudioClip>("agrunt_melee_attack_low_2"),
+                    AssetBundle.LoadAsset<AudioClip>("agrunt_melee_attack_low_3"),
+                    AssetBundle.LoadAsset<AudioClip>("agrunt_melee_attack_low_4"),
                 };
 
                 // Pain Sounds
                 AlienGruntpainSounds = new AudioClip[]
                 {
-    AssetBundle.LoadAsset<AudioClip>("agrunt_pain_1"),
-    AssetBundle.LoadAsset<AudioClip>("agrunt_pain_2"),
-    AssetBundle.LoadAsset<AudioClip>("agrunt_pain_3"),
-    AssetBundle.LoadAsset<AudioClip>("agrunt_pain_4"),
+                    AssetBundle.LoadAsset<AudioClip>("agrunt_pain_1"),
+                    AssetBundle.LoadAsset<AudioClip>("agrunt_pain_2"),
+                    AssetBundle.LoadAsset<AudioClip>("agrunt_pain_3"),
+                    AssetBundle.LoadAsset<AudioClip>("agrunt_pain_4"),
                 };
 
                 // Death Sounds
                 AlienGruntdeathSounds = new AudioClip[]
                 {
-    AssetBundle.LoadAsset<AudioClip>("agrunt_die_1"),
-    AssetBundle.LoadAsset<AudioClip>("agrunt_die_2"),
-    AssetBundle.LoadAsset<AudioClip>("agrunt_die_3"),
+                    AssetBundle.LoadAsset<AudioClip>("agrunt_die_1"),
+                    AssetBundle.LoadAsset<AudioClip>("agrunt_die_2"),
+                    AssetBundle.LoadAsset<AudioClip>("agrunt_die_3"),
                 };
 
                 // Hornet Fire / Projectile Attack Sounds
                 AlienGrunthornetFireSounds = new AudioClip[]
                 {
-    AssetBundle.LoadAsset<AudioClip>("hh_single"),
+                    AssetBundle.LoadAsset<AudioClip>("hh_single"),
                 };
 
                 // Footstep Sounds
                 AlienGruntfootstepSounds = new AudioClip[]
                 {
-    AssetBundle.LoadAsset<AudioClip>("agrunt_step_1"),
-    AssetBundle.LoadAsset<AudioClip>("agrunt_step_2"),
-    AssetBundle.LoadAsset<AudioClip>("agrunt_step_3"),
-    AssetBundle.LoadAsset<AudioClip>("agrunt_step_4"),
-    AssetBundle.LoadAsset<AudioClip>("agrunt_step_5"),
-    AssetBundle.LoadAsset<AudioClip>("agrunt_step_6_new"),
-    AssetBundle.LoadAsset<AudioClip>("agrunt_step_7_new"),
-    AssetBundle.LoadAsset<AudioClip>("agrunt_step_8_new"),
-    AssetBundle.LoadAsset<AudioClip>("agrunt_step_9_new"),
-    AssetBundle.LoadAsset<AudioClip>("agrunt_step_10_new"),
+                    AssetBundle.LoadAsset<AudioClip>("agrunt_step_1"),
+                    AssetBundle.LoadAsset<AudioClip>("agrunt_step_2"),
+                    AssetBundle.LoadAsset<AudioClip>("agrunt_step_3"),
+                    AssetBundle.LoadAsset<AudioClip>("agrunt_step_4"),
+                    AssetBundle.LoadAsset<AudioClip>("agrunt_step_5"),
+                    AssetBundle.LoadAsset<AudioClip>("agrunt_step_6_new"),
+                    AssetBundle.LoadAsset<AudioClip>("agrunt_step_7_new"),
+                    AssetBundle.LoadAsset<AudioClip>("agrunt_step_8_new"),
+                    AssetBundle.LoadAsset<AudioClip>("agrunt_step_9_new"),
+                    AssetBundle.LoadAsset<AudioClip>("agrunt_step_10_new"),
                 };
 
-                // Charge Sounds 
+                // Charge Sounds
                 AlienGruntattackHitSounds = new AudioClip[]
                 {
-    AssetBundle.LoadAsset<AudioClip>("agrunt_charge_smack_1"),
-    AssetBundle.LoadAsset<AudioClip>("agrunt_charge_smack_2"),
-    AssetBundle.LoadAsset<AudioClip>("agrunt_charge_smack_3"),
+                    AssetBundle.LoadAsset<AudioClip>("agrunt_charge_smack_1"),
+                    AssetBundle.LoadAsset<AudioClip>("agrunt_charge_smack_2"),
+                    AssetBundle.LoadAsset<AudioClip>("agrunt_charge_smack_3"),
                 };
 
                 AlienGruntattackMissSounds = new AudioClip[]
                 {
-    AssetBundle.LoadAsset<AudioClip>("agrunt_charge_crash_1"),
+                    AssetBundle.LoadAsset<AudioClip>("agrunt_charge_crash_1"),
                 };
-
 
                 StrideralertSounds = new AudioClip[]
                 {
@@ -1358,7 +1370,8 @@ namespace GPhys
 
                 for (int i = 0; i < VortigauntalertSounds.Length; i++)
                 {
-                    string clipName = i == 5 ? "vort_bm_alert08" : $"vort_bm_alert{(i + 1).ToString("D2")}";
+                    string clipName =
+                        i == 5 ? "vort_bm_alert08" : $"vort_bm_alert{(i + 1).ToString("D2")}";
                     VortigauntalertSounds[i] = AssetBundle.LoadAsset<AudioClip>(clipName);
                 }
 
@@ -1407,7 +1420,9 @@ namespace GPhys
                 {
                     AssetBundle.LoadAsset<AudioClip>("tau_gauss_undercharge"),
                 };
-                TauCannonoverchargeSound = AssetBundle.LoadAsset<AudioClip>("tau_gauss_overcharged");
+                TauCannonoverchargeSound = AssetBundle.LoadAsset<AudioClip>(
+                    "tau_gauss_overcharged"
+                );
                 TauCannonspinUpSound = TauCannonchargeSounds[0];
 
                 NihilanthattackSounds = new AudioClip[]
@@ -1659,7 +1674,66 @@ namespace GPhys
                     }
                 }
 
-                var bmas = new GameObject("Black Mesa Announcement System (BMAS)").AddComponent<BMAS>();
+                for (int i = 0; i < assetHEVCount; i++)
+                {
+                    string assetPath = allHEVAssetNames[i];
+
+                    int startIndex = assetPath.LastIndexOf('/') + 1;
+                    int extIndex = assetPath.LastIndexOf('.');
+                    if (extIndex <= startIndex)
+                        continue;
+
+                    string fileName = assetPath.Substring(startIndex, extIndex - startIndex);
+
+                    if (
+                        fileName.Length > 7
+                        && fileName[0] == 'j'
+                        && fileName[1] == 'u'
+                        && fileName[2] == 'm'
+                        && fileName[3] == 'p'
+                        && fileName[4] == 'm'
+                        && fileName[5] == 'o'
+                        && fileName[6] == 'd'
+                        && fileName[7] == '_'
+                    )
+                    {
+                        AudioClip clip = AssetBundle.LoadAsset<AudioClip>(assetPath);
+                        string key = fileName.Substring(8);
+                        HEVLongJumpModule.jumpSounds.Add(new HEVLongJumpModule.JumpModSound(clip, key));
+                    }
+                }
+
+                for (int i = 0; i < assetHEVCount; i++)
+                {
+                    string assetPath = allHEVAssetNames[i];
+
+                    int startIndex = assetPath.LastIndexOf('/') + 1;
+                    int extIndex = assetPath.LastIndexOf('.');
+                    if (extIndex <= startIndex)
+                        continue;
+
+                    string fileName = assetPath.Substring(startIndex, extIndex - startIndex);
+
+                    if (
+                        fileName.Length > 6
+                        && fileName[0] == 'b'
+                        && fileName[1] == 'o'
+                        && fileName[2] == 'o'
+                        && fileName[3] == 't'
+                        && fileName[4] == 'u'
+                        && fileName[5] == 'p'
+                        && fileName[6] == '_'
+                    )
+                    {
+                        AudioClip clip = AssetBundle.LoadAsset<AudioClip>(assetPath);
+                        string key = fileName.Substring(7);
+                        HEVLongJumpModule.jumpSounds.Add(new HEVLongJumpModule.JumpModSound(clip, key));
+                    }
+                }
+
+                var bmas = new GameObject(
+                    "Black Mesa Announcement System (BMAS)"
+                ).AddComponent<BMAS>();
                 BMAS.Instance = bmas;
 
                 bmas.soundPlayer = bmas.gameObject.AddComponent<AudioSource>();
@@ -1773,6 +1847,7 @@ namespace GPhys
                 AlienControllerprefab = AssetBundle.LoadAsset<GameObject>("AlienController_P");
                 ACenergyBallPrefab = AssetBundle.LoadAsset<GameObject>("EnergyOrb_P");
                 ACheadBallPrefab = AssetBundle.LoadAsset<GameObject>("EnergyHeadOrb_P");
+                LongJumpModel = AssetBundle.LoadAsset<GameObject>("HEVLongJump_P");
 
                 BloodSystem.BloodPrefab = bloodPrefab;
                 GunshotSystem.bulletHolePrefab = BulletHolePrefab;
@@ -1827,6 +1902,7 @@ namespace GPhys
                 allPrefabs.Add(AlienGruntPrefab);
                 allPrefabs.Add(HornetPrefab);
                 allPrefabs.Add(AlienControllerprefab);
+                allPrefabs.Add(LongJumpModel);
 
                 TeleporterPrefab = AssetBundle.LoadAsset<GameObject>("Teleporter_P");
                 TPTPrtedPrefab = AssetBundle.LoadAsset<GameObject>("TeleporterTeleported_P");
@@ -1981,14 +2057,23 @@ namespace GPhys
                     true,
                     "Whether or not the toolgun should use voice commands"
                 );
-                if(ToolgunVoiceCommands.Value)
-                {
-
-                }
+                if (ToolgunVoiceCommands.Value) { }
                 #endregion
 
+                CosmeticLJ = Instantiate(LongJumpModel);
+                CosmeticLJ.name = "HEV Long Jump Module (Cosmetic)";
+                // remove rigidbody and collider (like god intended)
+                Destroy(CosmeticLJ.GetComponent<Rigidbody>());
+                Destroy(CosmeticLJ.GetComponent<Collider>());
+                CosmeticLJ.transform.SetParent(GorillaTagger.Instance.offlineVRRig.bodyRenderer.transform, true);
+                CosmeticLJ.transform.localPosition = new Vector3(0, -0.2659f, -0.1716f);
+                CosmeticLJ.transform.localRotation = Quaternion.Euler(270f, 0f, 0f);
+                CosmeticLJ.SetActive(false);
+
                 #region Captions Setup
-                CaptionsManager.Instance = new GameObject("GPhys Captions Manager").AddComponent<CaptionsManager>();
+                CaptionsManager.Instance = new GameObject(
+                    "GPhys Captions Manager"
+                ).AddComponent<CaptionsManager>();
                 CaptionsManager.Instance.backgroundImage = VRGUI
                     .Instance.findBone("BGImage")
                     .GetComponent<Image>();
@@ -1996,12 +2081,12 @@ namespace GPhys
                 #endregion
 
                 playerOnSteam =
-    Traverse
-        .Create(PlayFabAuthenticator.instance)
-        .Field("platform")
-        .GetValue()
-        .ToString()
-        .ToLower() == "steam";
+                    Traverse
+                        .Create(PlayFabAuthenticator.instance)
+                        .Field("platform")
+                        .GetValue()
+                        .ToString()
+                        .ToLower() == "steam";
 
                 #region Campaign Teleport
                 GameObject tper = Instantiate(TeleporterPrefab);
@@ -2301,7 +2386,7 @@ namespace GPhys
 
         public GameObject getRocketLauncherPrefab(RocketType type)
         {
-            switch(type)
+            switch (type)
             {
                 case RocketType.Normal:
                     return RocketLauncherPrefab;
@@ -2311,7 +2396,11 @@ namespace GPhys
             return RocketLauncherPrefab;
         }
 
-        public void SpawnRocketLauncher(Vector3 position, Quaternion rotation, RocketType rocketType = RocketType.Normal)
+        public void SpawnRocketLauncher(
+            Vector3 position,
+            Quaternion rotation,
+            RocketType rocketType = RocketType.Normal
+        )
         {
             GameObject RocketLauncherPrefab = getRocketLauncherPrefab(rocketType);
             if (RocketLauncherPrefab == null)
@@ -2340,10 +2429,12 @@ namespace GPhys
             switch (rocketType)
             {
                 case RocketType.Normal:
-                    rocketLauncher.GetComponent<RocketLauncher>().launchFireClip = RocketLauncherSounds[0];
+                    rocketLauncher.GetComponent<RocketLauncher>().launchFireClip =
+                        RocketLauncherSounds[0];
                     break;
                 case RocketType.Mortar:
-                    rocketLauncher.GetComponent<RocketLauncher>().launchFireClip = CumLauncherSounds[0];
+                    rocketLauncher.GetComponent<RocketLauncher>().launchFireClip =
+                        CumLauncherSounds[0];
                     break;
             }
             rocketLauncher.GetComponent<RocketLauncher>().rocketExplode = RocketLauncherSounds[1];
@@ -2452,7 +2543,7 @@ namespace GPhys
 
         public void SpawnTauCannon(Vector3 positon, Quaternion rotation)
         {
-            if(TauCannonPrefab == null)
+            if (TauCannonPrefab == null)
             {
                 Debug.LogError("tau cannon is null 3:");
             }
@@ -2473,7 +2564,6 @@ namespace GPhys
 
             createdObjects.Add(tauCann);
         }
-
 
         public void SpawnAirboat(Vector3 position, Quaternion rotation)
         {
@@ -3347,6 +3437,24 @@ namespace GPhys
             return boids;
         }
 
+        public void SpawnHEVLongJumpModule(Vector3 position, Quaternion rotation)
+        {
+            if (LongJumpModel == null)
+            {
+                Debug.LogError("Long Jump Module prefab is null. Cannot spawn Long Jump Module.");
+                return;
+            }
+            GameObject longJumpModule = Instantiate(LongJumpModel, position, rotation);
+            if (longJumpModule == null)
+            {
+                Debug.LogError("Failed to instantiate Long Jump Module.");
+                return;
+            }
+            longJumpModule.AddComponent<LJModuleObject>();
+            Debug.Log($"Spawned Long Jump Module: {longJumpModule.name} at {position}");
+            createdObjects.Add(longJumpModule);
+        }
+
         public GNPC SpawnGargauntua(Vector3 position, Quaternion rotation)
         {
             if (GargauntuaPrefab == null)
@@ -3399,7 +3507,7 @@ namespace GPhys
 
         public GNPC SpawnVortigaunt(Vector3 position, Quaternion rotation)
         {
-            if(VortigauntPrefab == null)
+            if (VortigauntPrefab == null)
             {
                 Debug.LogError("Vortigaunt prefab is null. Cannot spawn Vortigaunt.");
                 return null;
@@ -3934,7 +4042,7 @@ namespace GPhys
 
         public GNPC SpawnAlienController(Vector3 position, Quaternion rotation)
         {
-            if(AlienControllerprefab == null)
+            if (AlienControllerprefab == null)
             {
                 Debug.LogError("Alien Controller prefab is null. Cannot spawn Alien Controller.");
                 return null;
@@ -3946,11 +4054,26 @@ namespace GPhys
                 return null;
             }
             AlienController ai = alienController.AddComponent<AlienController>();
-            ai.idleSounds = AlienControlleridleSounds != null ? (AudioClip[])AlienControlleridleSounds.Clone() : new AudioClip[0];
-            ai.alertSounds = AlienControlleralertSounds != null ? (AudioClip[])AlienControlleralertSounds.Clone() : new AudioClip[0];
-            ai.attackSounds = AlienControllerattackSounds != null ? (AudioClip[])AlienControllerattackSounds.Clone() : new AudioClip[0];
-            ai.painSounds = AlienControllerpainSounds != null ? (AudioClip[])AlienControllerpainSounds.Clone() : new AudioClip[0];
-            ai.deathSounds = AlienControllerdeathSounds != null ? (AudioClip[])AlienControllerdeathSounds.Clone() : new AudioClip[0];
+            ai.idleSounds =
+                AlienControlleridleSounds != null
+                    ? (AudioClip[])AlienControlleridleSounds.Clone()
+                    : new AudioClip[0];
+            ai.alertSounds =
+                AlienControlleralertSounds != null
+                    ? (AudioClip[])AlienControlleralertSounds.Clone()
+                    : new AudioClip[0];
+            ai.attackSounds =
+                AlienControllerattackSounds != null
+                    ? (AudioClip[])AlienControllerattackSounds.Clone()
+                    : new AudioClip[0];
+            ai.painSounds =
+                AlienControllerpainSounds != null
+                    ? (AudioClip[])AlienControllerpainSounds.Clone()
+                    : new AudioClip[0];
+            ai.deathSounds =
+                AlienControllerdeathSounds != null
+                    ? (AudioClip[])AlienControllerdeathSounds.Clone()
+                    : new AudioClip[0];
             ai.headBallPrefab = ACheadBallPrefab;
             ai.energyBallPrefab = ACenergyBallPrefab;
             createdObjects.Add(alienController);
@@ -3972,7 +4095,6 @@ namespace GPhys
             }
             Barnacle barnacleAI = barnacle.AddComponent<Barnacle>();
             barnacleAI.BarnacleType = type;
-            barnacleAI.Init();
 
             ScentManager.CreateScent(
                 ScentManager.ScentType.Position,
@@ -4317,15 +4439,42 @@ namespace GPhys
             AlienGrunt ai = alienGrunt.AddComponent<AlienGrunt>();
 
             // Assign all sound arrays, cloning to avoid reference issues
-            ai.idleSounds = AlienGruntidleSounds != null ? (AudioClip[])AlienGruntidleSounds.Clone() : new AudioClip[0];
-            ai.alertSounds = AlienGruntalertSounds != null ? (AudioClip[])AlienGruntalertSounds.Clone() : new AudioClip[0];
-            ai.attackSounds = AlienGruntattackSounds != null ? (AudioClip[])AlienGruntattackSounds.Clone() : new AudioClip[0];
-            ai.painSounds = AlienGruntpainSounds != null ? (AudioClip[])AlienGruntpainSounds.Clone() : new AudioClip[0];
-            ai.deathSounds = AlienGruntdeathSounds != null ? (AudioClip[])AlienGruntdeathSounds.Clone() : new AudioClip[0];
-            ai.attackHitSounds = AlienGruntattackHitSounds != null ? (AudioClip[])AlienGruntattackHitSounds.Clone() : new AudioClip[0];
-            ai.attackMissSounds = AlienGruntattackMissSounds != null ? (AudioClip[])AlienGruntattackMissSounds.Clone() : new AudioClip[0];
-            ai.hornetFireSounds = AlienGrunthornetFireSounds != null ? (AudioClip[])AlienGrunthornetFireSounds.Clone() : new AudioClip[0];
-            ai.footstepSounds = AlienGruntfootstepSounds != null ? (AudioClip[])AlienGruntfootstepSounds.Clone() : new AudioClip[0];
+            ai.idleSounds =
+                AlienGruntidleSounds != null
+                    ? (AudioClip[])AlienGruntidleSounds.Clone()
+                    : new AudioClip[0];
+            ai.alertSounds =
+                AlienGruntalertSounds != null
+                    ? (AudioClip[])AlienGruntalertSounds.Clone()
+                    : new AudioClip[0];
+            ai.attackSounds =
+                AlienGruntattackSounds != null
+                    ? (AudioClip[])AlienGruntattackSounds.Clone()
+                    : new AudioClip[0];
+            ai.painSounds =
+                AlienGruntpainSounds != null
+                    ? (AudioClip[])AlienGruntpainSounds.Clone()
+                    : new AudioClip[0];
+            ai.deathSounds =
+                AlienGruntdeathSounds != null
+                    ? (AudioClip[])AlienGruntdeathSounds.Clone()
+                    : new AudioClip[0];
+            ai.attackHitSounds =
+                AlienGruntattackHitSounds != null
+                    ? (AudioClip[])AlienGruntattackHitSounds.Clone()
+                    : new AudioClip[0];
+            ai.attackMissSounds =
+                AlienGruntattackMissSounds != null
+                    ? (AudioClip[])AlienGruntattackMissSounds.Clone()
+                    : new AudioClip[0];
+            ai.hornetFireSounds =
+                AlienGrunthornetFireSounds != null
+                    ? (AudioClip[])AlienGrunthornetFireSounds.Clone()
+                    : new AudioClip[0];
+            ai.footstepSounds =
+                AlienGruntfootstepSounds != null
+                    ? (AudioClip[])AlienGruntfootstepSounds.Clone()
+                    : new AudioClip[0];
 
             // Add to created objects for tracking
             createdObjects.Add(alienGrunt);
@@ -5558,7 +5707,10 @@ namespace GPhys
             Draw("Bomb", () => SpawnBomb(basePos, Quaternion.identity));
             Draw("Pistol", () => SpawnPistol(basePos, Quaternion.identity));
             Draw("RocketLauncher", () => SpawnRocketLauncher(basePos, Quaternion.identity));
-            Draw("CumLauncher", () => SpawnRocketLauncher(basePos, Quaternion.identity, RocketType.Mortar));
+            Draw(
+                "CumLauncher",
+                () => SpawnRocketLauncher(basePos, Quaternion.identity, RocketType.Mortar)
+            );
             Draw("StasisCannon", () => SpawnStasisCannon(basePos, Quaternion.identity));
             Draw(
                 "Magnet",
@@ -5566,6 +5718,7 @@ namespace GPhys
             );
             Draw("Crowbar", () => SpawnCrowbar(basePos, Quaternion.identity));
             Draw("Tau Cannon", () => SpawnTauCannon(basePos, Quaternion.identity));
+            Draw("HEV Long Jump Module",() => SpawnHEVLongJumpModule(basePos + new Vector3(0, 3, 5), Quaternion.identity));
             EndSection();
 
             // Draw entities section
@@ -5636,10 +5789,19 @@ namespace GPhys
             Draw("Xen Spore (Large)", () => TrySpawnXenSpore(basePos, XenSpore.SporeSize.Large));
             Draw("Xen Spore (Medium)", () => TrySpawnXenSpore(basePos, XenSpore.SporeSize.Medium));
             Draw("Xen Spore (Small)", () => TrySpawnXenSpore(basePos, XenSpore.SporeSize.Small));
-            Draw("Vortigaunt", () => SpawnVortigaunt(basePos + new Vector3(0, 2, 0), Quaternion.identity));
-            Draw("Alien Grunt", () => SpawnAlienGrunt(basePos + new Vector3(0, 2, 0), Quaternion.identity));
+            Draw(
+                "Vortigaunt",
+                () => SpawnVortigaunt(basePos + new Vector3(0, 2, 0), Quaternion.identity)
+            );
+            Draw(
+                "Alien Grunt",
+                () => SpawnAlienGrunt(basePos + new Vector3(0, 2, 0), Quaternion.identity)
+            );
             Draw("Hornet", () => SpawnHornet(basePos + new Vector3(0, 2, 0), Quaternion.identity));
-            Draw("Alien Controller", () => SpawnAlienController(basePos + new Vector3(0, 2, 0), Quaternion.identity));
+            Draw(
+                "Alien Controller",
+                () => SpawnAlienController(basePos + new Vector3(0, 2, 0), Quaternion.identity)
+            );
             EndSection();
 
             // Draw vehicles section
@@ -5830,15 +5992,8 @@ namespace GPhys
                         10
                     )
             },
-            {
-                "Play Horror Sound",
-                () =>
-                    HorrorSoundManager.PlayHorror(
-                        UnityEngine.Random.Range(0, Plugin.Instance.horrorSFX.Length)
-                    )
-            },
             { "Play Credits", () => _ = CreditsManager.StartCreditsScreen() },
-            { "Spooky Map", () => MapEffects.SetTime(-2500) },
+            { "Give HEV LJM", () => HEVSuit.Instance.AddExtension(new HEVLongJumpModule()) },
             { "Kill All GNPCs", () => KillAllNPCs() },
             { "Toggle GodMode", () => GTHealth.Instance.godMode = !GTHealth.Instance.godMode },
             { "Cleanup", () => Plugin.Instance.Cleanup() },
@@ -6097,6 +6252,15 @@ namespace GPhys
                     break;
                 case var _ when Plugin.Instance.XenPlantLightPrefab == prefab:
                     Plugin.Instance.SpawnXenPlantLight(point, rotation);
+                    break;
+                case var _ when Plugin.Instance.GargauntuaPrefab == prefab:
+                    Plugin.Instance.SpawnGargauntua(point, rotation);
+                    break;
+                case var _ when Plugin.Instance.AlienGruntPrefab == prefab:
+                    Plugin.Instance.SpawnAlienGrunt(point + new Vector3(0, 2, 0), rotation);
+                    break;
+                case var _ when Plugin.Instance.VortigauntPrefab == prefab:
+                    Plugin.Instance.SpawnVortigaunt(point + new Vector3(0, 2, 0), rotation);
                     break;
                 default:
                     Debug.LogError($"Prefab {prefab.name} is not registered in the spawn system.");
@@ -6541,9 +6705,7 @@ namespace GPhys
     {
         internal const string GUID = "Steve.GPhys",
             Name = "GPhys",
-            BuildNumber="8",
+            BuildNumber = "8",
             Version = "0.1";
     }
 }
-
-

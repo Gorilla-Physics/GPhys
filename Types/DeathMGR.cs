@@ -147,6 +147,8 @@ namespace GPhys.Types
                 TeleportPatch.TeleportGTPlayer(Campaign.CampaignManager.Instance.CurrentRoom.spawnPos);
             }
 
+            GTHealth.LastPlayerSpawnTime = Time.time;
+
             GTHealth.Instance.currentHealth = GTHealth.Instance.maxHealth;
             VRGUI.Instance.UpdateHealth(GTHealth.Instance.currentHealth);
         }

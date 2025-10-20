@@ -116,6 +116,13 @@ namespace GPhys.Types.Campaign
             }
         }
 
+        public void Update()
+        {
+            if (!isInCampaignMode) return;
+            // Update current room
+            CurrentRoom?.UpdateRoom();
+        }
+
         /// <summary>
         /// Enters the campaign mode, loads the first room.
         /// </summary>

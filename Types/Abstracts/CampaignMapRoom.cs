@@ -1,4 +1,5 @@
-﻿using GPhys.Types.Campaign;
+﻿using GorillaLocomotion;
+using GPhys.Types.Campaign;
 using GPhys.Types.Objects;
 using GPhys.Types.Patches;
 using System;
@@ -65,6 +66,11 @@ namespace GPhys.Types.Abstracts
         protected abstract void OnRoomUnload();
 
         /// <summary>
+        /// Campaign Navigation 
+        /// </summary>
+        public CampaignNavigation campaignNavigation;
+
+        /// <summary>
         /// Initializes a new instance of the <see cref="CampaignMapRoom"/> class.
         /// </summary>
         /// <param name="id">Unique identifier for the room.</param>
@@ -80,7 +86,9 @@ namespace GPhys.Types.Abstracts
         }
 
         public string sceneName;
+        public string caseCheckedStringName;
         public GameObject MapObjectParent;
+        public Vector3 roomBounds;
 
         /// <summary>
         /// Loads the room's scene and sets it up in the game world.
@@ -111,6 +119,20 @@ namespace GPhys.Types.Abstracts
                                 Debug.LogError($"Scene '{RoomSceneName}' is not valid or not loaded.");
                                 return;
                             }
+                            // calculate room bounds
+                            roomBounds = Vector3.zero;
+                            var rootObjects = _loadedScene.Value.GetRootGameObjects();
+                            for (int i2 = 0; i2 < rootObjects.Length; i2++)
+                            {
+                                var renderers = rootObjects[i2].GetComponentsInChildren<Renderer>();
+                                for (int j = 0; j < renderers.Length; j++)
+                                {
+                                    var size = renderers[j].bounds.size;
+                                    if (size.x > roomBounds.x) roomBounds.x = size.x;
+                                    if (size.y > roomBounds.y) roomBounds.y = size.y;
+                                    if (size.z > roomBounds.z) roomBounds.z = size.z;
+                                }
+                            }
 
                             sceneName = _loadedScene.Value.name;
                             Debug.Log($"Setting active scene to: {_loadedScene.Value.name}");
@@ -122,16 +144,25 @@ namespace GPhys.Types.Abstracts
 
                             foreach (Camera cam in Camera.allCameras) { cam.clearFlags = CameraClearFlags.Skybox; }
 
+                            caseCheckedStringName = loadedScene.name;
                             switch (loadedScene.name) // what music to play for each scene and what gravity to set.
                             {
                                 case string name when name.Contains("camp_xenintro"):
-                                    _ = RunAfterDelay(4700, () => MusicPlayer.PlayMusic(6, true)); // wait for the nihalanth to say "FREEMAN"
+                                    _ = RunAfterDelay(4140, () => MusicPlayer.PlayMusic(6, true)); // wait for the nihalanth to say "FREEMAN"
                                     GravityModif.SetGravity(4f);
                                     foreach (Camera cam in Camera.allCameras) { cam.farClipPlane = 9000f; }
                                     break;
                                 case string name when name.Contains("camp_xengonarchlair"):
                                     MusicPlayer.StopMusic(); // the gonarch plays the music, so we stop it here to prevent weird layering.
                                     GravityModif.SetGravity(4f);
+                                    campaignNavigation = new GameObject("CampaignNavigation").AddComponent<CampaignNavigation>();
+                                    //campaignNavigation.savePath = $"{MapId}_{Id}_navmesh";
+                                    campaignNavigation.Init();
+                                    foreach (Camera cam in Camera.allCameras) { cam.farClipPlane = 9000f; }
+                                    break;
+                                case string name when name.Contains("camp_xenmines"):
+                                    GravityModif.SetGravity(5f);
+                                    SuspenseManager.PlaySuspense(1);
                                     foreach (Camera cam in Camera.allCameras) { cam.farClipPlane = 9000f; }
                                     break;
                             }
@@ -203,6 +234,21 @@ namespace GPhys.Types.Abstracts
                         continue;
                     }
 
+                    // why are we doing this? idk
+                    // does it work? probably not
+                    // if it works, will it be cool? maybe
+                    if (child.name.Contains("GonThrow"))
+                    {
+                        var thrower = child.gameObject.AddComponent<Gonarch.GonarchThrowable>();
+                        thrower.brokenParts = new GameObject[]
+                        {
+                            child.GetChild(0).gameObject,
+                            child.GetChild(1).gameObject,
+                            child.GetChild(2).gameObject
+                        };
+                        continue;
+                    }
+
                     if (child.name == "Teleporter|NextRoom ")
                     {
                         var obj = GameObject.Instantiate(Plugin.Instance.TeleporterPrefab);
@@ -215,6 +261,31 @@ namespace GPhys.Types.Abstracts
                         BoxCollider collider = teleporter.AddComponent<BoxCollider>();
                         collider.isTrigger = true;
                         collider.size = new Vector3(2f, 2f, 2f);
+                        continue;
+                    }
+                    if(child.name.Contains("Trigger"))
+                    {
+                        CampaignTrigger trig = child.gameObject.AddComponent<CampaignTrigger>();
+                        trig.triggerName = child.name.Replace("Trigger|", "");
+                        trig.OnCampaignTriggerActivated += (sender, args) =>
+                        {
+                            switch(args.TriggerName)
+                            {
+                                case "XenStealth":
+                                    XenStealth.Instance.AlertAll();
+                                    break;
+                                case "HEVLongJumpSpawn":
+                                    Plugin.Instance.SpawnHEVLongJumpModule(GTPlayer.Instance.transform.position + GTPlayer.Instance.transform.forward * 2f, Quaternion.identity);
+                                    GameObject tpEffect = GameObject.Instantiate(Plugin.Instance.TPTPrtedPrefab, GTPlayer.Instance.transform.position + GTPlayer.Instance.transform.forward * 2f, Quaternion.identity);
+                                    AudioSource source = tpEffect.AddComponent<AudioSource>();
+                                    source.clip = Plugin.Instance.TeleportSound;
+                                    source.spatialBlend = 1f;
+                                    source.Play();
+                                    break;
+                            }
+                        };
+                        // set to ignore raycast layer
+                        trig.gameObject.layer = LayerMask.NameToLayer("Ignore Raycast");
                         continue;
                     }
                     if (!child.name.Contains("|")) continue;
@@ -326,6 +397,61 @@ namespace GPhys.Types.Abstracts
                         tpWhenNear.Init();
                     }
                 }
+            }
+        }
+        public bool spawnHEVLongJumpModule = false;
+        public void UpdateRoom()
+        {
+            // runs every frame when the room is loaded
+            // switch case for specific rooms
+            switch(caseCheckedStringName)
+            {
+                case string name when name.Contains("camp_xenintro"):
+                    // check player position to see if they fell off the map
+                    bool isOut = GorillaTagger.Instance.headCollider.transform.position.y < -50f;
+                    if (isOut)
+                    {
+                        GTHealth.Instance.Damage(999);
+                    }
+                    break;
+                case string name when name.Contains("camp_xenbeforegonarch"):
+                    // check player position to see if they fell off the map
+                    bool isOut2 = GorillaTagger.Instance.headCollider.transform.position.y < -50f;
+                    if (isOut2)
+                    {
+                        GTHealth.Instance.Damage(999);
+                    }
+                    // if the player is in the X 110.1 then spawn a HEV Long Jump Module in front of them
+                    if (GorillaTagger.Instance.headCollider.transform.position.x > 100f && GorillaTagger.Instance.headCollider.transform.position.x < 120f)
+                    {
+                        if (!spawnHEVLongJumpModule)
+                        {
+                            Plugin.Instance.SpawnHEVLongJumpModule(GTPlayer.Instance.transform.position + GTPlayer.Instance.transform.forward * 2f, Quaternion.identity);
+                            GameObject tpEffect = GameObject.Instantiate(Plugin.Instance.TPTPrtedPrefab, GTPlayer.Instance.transform.position + GTPlayer.Instance.transform.forward * 2f, Quaternion.identity);
+                            AudioSource source = tpEffect.AddComponent<AudioSource>();
+                            source.clip = Plugin.Instance.TeleportSound;
+                            source.spatialBlend = 1f;
+                            source.Play();
+                            spawnHEVLongJumpModule = true;
+                        }
+                    }
+                    break;
+                case string name when name.Contains("camp_xengonarchlair"):
+                    // check player position to see if they fell off the map
+                    bool isOut3 = GorillaTagger.Instance.headCollider.transform.position.y < -50f;
+                    if (isOut3)
+                    {
+                        GTHealth.Instance.Damage(999);
+                    }
+                    break;
+                case string name when name.Contains("camp_xenmines"):
+                    // check player position to see if they fell off the map
+                    bool isOut4 = GorillaTagger.Instance.headCollider.transform.position.y < -80f;
+                    if (isOut4)
+                    {
+                        GTHealth.Instance.Damage(999);
+                    }
+                    break;
             }
         }
 

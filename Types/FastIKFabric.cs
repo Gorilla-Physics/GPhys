@@ -20,8 +20,15 @@ namespace GPhys.Types
         protected Transform Root;
         public float IKBlendStrength = 1f;
 
+        // New properties for better control
+        public bool IsActive = true;
+        [System.NonSerialized]
+        public bool IsInitialized = false;
+
         public void Init()
         {
+            if (IsInitialized) return;
+
             Bones = new Transform[ChainLength + 1];
             Positions = new Vector3[ChainLength + 1];
             BonesLength = new float[ChainLength];
@@ -63,18 +70,24 @@ namespace GPhys.Types
 
                 current = current.parent;
             }
+
+            IsInitialized = true;
         }
+
         void LateUpdate()
         {
-            if (Bones == null || BonesLength == null || Positions == null)
+            if (!IsActive || IKBlendStrength <= 0f) return;
+
+            if (!IsInitialized || Bones == null || BonesLength == null || Positions == null)
             {
                 Init();
             }
             ResolveIK();
         }
+
         private void ResolveIK()
         {
-            if (Target == null)
+            if (Target == null || !IsActive)
                 return;
 
             if (Bones == null || BonesLength == null || Positions == null || BonesLength.Length != ChainLength)
@@ -143,12 +156,25 @@ namespace GPhys.Types
                 Quaternion animatorRot = Bones[i].rotation;
 
                 Vector3 blendedPos = Vector3.Lerp(animatorPos, Positions[i], IKBlendStrength);
-                Quaternion blendedRot = Quaternion.Slerp(animatorRot, Bones[i].rotation, IKBlendStrength);
+                Quaternion blendedRot = Quaternion.Slerp(animatorRot, animatorRot, IKBlendStrength); // Keep original rotation for now
 
                 SetPositionRootSpace(Bones[i], blendedPos);
                 SetRotationRootSpace(Bones[i], blendedRot);
             }
         }
+
+        // Public method to set IK blend strength externally
+        public void SetIKBlend(float blend)
+        {
+            IKBlendStrength = Mathf.Clamp01(blend);
+        }
+
+        // Public method to enable/disable IK
+        public void SetActive(bool active)
+        {
+            IsActive = active;
+        }
+
         private Vector3 GetPositionRootSpace(Transform current)
         {
             if (Root == null)
@@ -180,7 +206,7 @@ namespace GPhys.Types
         }
         protected void Awake()
         {
-            if (Bones == null || BonesLength == null || Positions == null)
+            if (!IsInitialized)
             {
                 Init();
             }

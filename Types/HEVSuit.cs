@@ -15,6 +15,7 @@ namespace GPhys.Types
         public Dictionary<string, AudioClip> soundEffects = new Dictionary<string, AudioClip>();
         // for captions
         public Dictionary<AudioClip, string> captionTokens = new Dictionary<AudioClip, string>();
+        public List<HEVExtension> extensions = new List<HEVExtension>();
 
         public void PlaySound(string name)
         {
@@ -46,24 +47,98 @@ namespace GPhys.Types
             soundPlayer.Play();
         }
 
+        public void PlaySound(AudioClip clip) // forced play
+        {
+            soundPlayer.PlayOneShot(clip);
+        }
+
+        public void Update()
+        {
+            for (int i = 0, count = extensions.Count; i < count; ++i)
+            {
+                if (extensions[i] != null)
+                    extensions[i].OnHEVSuitUpdate();
+                else
+                    extensions.RemoveAt(i--);
+            }
+        }
+
+        public void AddExtension(HEVExtension extension)
+        {
+            extension.hevSuit = this;
+            extensions.Add(extension);
+            extension.OnExtensionEquiped();
+        }
+
+        public void RemoveExtension(HEVExtension extension)
+        {
+            if (extensions.Remove(extension))
+            {
+                Debug.Log("[HEVSuit] Extension removed from HEV Suit.");
+            }
+        }
+
+        public IEnumerator PlaySequence(HEVSuitSequence sequence)
+        {
+            for (int i = 0; i < sequence.soundNames.Count; ++i)
+            {
+                PlaySound(sequence.soundNames[i]);
+                yield return new WaitForSeconds(sequence.delays[i]);
+            }
+            for (int i = 0; i < sequence.soundClips.Count; ++i)
+            {
+                PlaySound(sequence.soundClips[i]);
+                yield return new WaitForSeconds(sequence.delays[i]);
+            }
+        }
+
         public IEnumerator PlayFlatline()
         {
-            // HL1/HL2 flatline sequence timings thingy
             float shortBeep = 0.182f;
             float longBeep = 0.5f;
 
-            float[] sequence = new float[]
-            {
-        shortBeep, shortBeep, longBeep,
-        shortBeep, longBeep, longBeep, longBeep,
-        1f // flatline sound
-            };
+            var sequence = new HEVSuitSequence()
+                .AddStep("impr_beep", shortBeep)
+                .AddStep("impr_beep", shortBeep)
+                .AddStep("impr_beep", longBeep)
+                .AddStep("impr_beep", shortBeep)
+                .AddStep("impr_beep", longBeep)
+                .AddStep("impr_beep", longBeep)
+                .AddStep("impr_beep", longBeep)
+                .AddStep("impr_flatline", 1f);
 
-            foreach (var duration in sequence)
+            yield return StartCoroutine(PlaySequence(sequence));
+        }
+
+        public class HEVSuitSequence
+        {
+            public List<string> soundNames = new List<string>();
+            public List<AudioClip> soundClips = new List<AudioClip>();
+            public List<float> delays = new List<float>();
+            public HEVSuitSequence AddStep(string soundName, float delay)
             {
-                PlaySound(duration == 1f ? "impr_flatline" : "impr_beep");
-                yield return new WaitForSeconds(duration);
+                soundNames.Add(soundName);
+                delays.Add(delay);
+                return this;
+            }
+            public HEVSuitSequence AddStep(AudioClip soundClip, float delay)
+            {
+                soundClips.Add(soundClip);
+                delays.Add(delay);
+                return this;
             }
         }
+    }
+
+    /// <summary>
+    /// Extension class for HEV Suit functionality.
+    /// Can be inherited to create custom HEV suit behaviors.
+    /// Like the long jump module.
+    /// </summary>
+    public abstract class HEVExtension
+    {
+        public HEVSuit hevSuit;
+        public abstract void OnExtensionEquiped();
+        public abstract void OnHEVSuitUpdate();
     }
 }

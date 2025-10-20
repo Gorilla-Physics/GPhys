@@ -1,9 +1,11 @@
-﻿using UnityEngine;
+﻿using System;
+using UnityEngine;
 using UnityEngine.InputSystem;
 
 namespace GPhys.Types
 {
     [Unused]
+    [Obsolete("Use GPhys.Plugin instead.")]
     public static class Input
     {
         public static bool GetKeyDown(KeyCode key)

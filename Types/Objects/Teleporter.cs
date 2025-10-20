@@ -74,7 +74,7 @@ namespace GPhys.Types.Objects
                         Destroy(audioSource.gameObject, audioSource.clip.length);
                     }
 
-                    Destroy(this.gameObject, 0.0002f);
+                    Destroy(this.gameObject, 0.0008f);
                 }
             }
             else if (teleporterType == TeleporterType.Campaign)

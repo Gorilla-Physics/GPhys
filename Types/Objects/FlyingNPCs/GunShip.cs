@@ -122,6 +122,8 @@ namespace GPhys.Types.Objects.FlyingNPCs
                 MusicPlayer.PlayMusic(1, true);
             }
 
+            findBone("gunship.qc_skeleton").localRotation = Quaternion.Euler(270f, 270f, 0f);
+
             isMachineryOrPowerful = true;
 
             detectionRangeSqr = detectionRange * detectionRange;
@@ -892,74 +894,46 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
         void UpdateArmTracking()
         {
-            Vector3 directionToUse;
-            if (currentTarget == null)
-            {
-                if (rb != null && rb.velocity.sqrMagnitude > 0.01f)
-                    directionToUse = rb.velocity.normalized;
-                else
-                    directionToUse = transform.forward;
-            }
-            else
-            {
-                directionToUse = (currentTarget.position - cachedPosition).normalized;
-            }
+            Vector3 forwardDirection = transform.forward;
+            Vector3 upDirection = transform.up;
+
+            Vector3 aimDirection = currentTarget != null
+                ? (currentTarget.position - cachedPosition).normalized
+                : forwardDirection;
 
             if (middleBodyTransform != null)
             {
-                Vector3 localTargetDir = transform.InverseTransformDirection(directionToUse);
+                Vector3 localAimDir = transform.InverseTransformDirection(aimDirection);
+                float yaw = Mathf.Clamp(Mathf.Atan2(localAimDir.x, localAimDir.z) * Mathf.Rad2Deg, -maxBodyRotationAngle, maxBodyRotationAngle);
+                float pitch = Mathf.Clamp(Mathf.Asin(-localAimDir.y) * Mathf.Rad2Deg, -maxBodyRotationAngle * 0.5f, maxBodyRotationAngle * 0.5f);
 
-                float yawAngle = Mathf.Clamp(Mathf.Atan2(localTargetDir.x, localTargetDir.z) * Mathf.Rad2Deg,
-                                           -maxBodyRotationAngle, maxBodyRotationAngle);
-                float pitchAngle = Mathf.Clamp(Mathf.Asin(-localTargetDir.y) * Mathf.Rad2Deg,
-                                             -maxBodyRotationAngle * 0.5f, maxBodyRotationAngle * 0.5f);
-
-                Quaternion targetRotation = initialMiddleBodyRotation *
-                    Quaternion.Euler(pitchAngle, yawAngle, 0);
-
-                middleBodyTransform.localRotation = Quaternion.Slerp(
-                    middleBodyTransform.localRotation,
-                    targetRotation,
-                    middleBodyTrackingSpeed * Time.deltaTime);
+                Quaternion targetRot = initialMiddleBodyRotation * Quaternion.Euler(pitch, yaw, 0);
+                middleBodyTransform.localRotation = Quaternion.Slerp(middleBodyTransform.localRotation, targetRot, middleBodyTrackingSpeed * Time.deltaTime);
             }
 
-            if (leftArmBone != null && rightArmBone != null)
+            if (leftArmBone != null && rightArmBone != null && gunMounts != null)
             {
                 foreach (var mount in gunMounts)
                 {
                     if (mount == null) continue;
 
-                    Vector3 mountToTarget;
-                    if (currentTarget == null)
-                    {
-                        mountToTarget = directionToUse;
-                    }
-                    else
-                    {
-                        mountToTarget = currentTarget.position - mount.position;
-                    }
-                    Vector3 localMountDir = mount.InverseTransformDirection(mountToTarget).normalized;
+                    Vector3 mountForward = mount.forward;
+                    Vector3 mountAimDir = currentTarget != null
+                        ? (currentTarget.position - mount.position).normalized
+                        : mountForward;
 
-                    float yawAngle = Mathf.Clamp(Mathf.Atan2(localMountDir.x, localMountDir.z) * Mathf.Rad2Deg,
-                                               -maxArmRotationAngle, maxArmRotationAngle);
-                    float pitchAngle = Mathf.Clamp(Mathf.Asin(-localMountDir.y) * Mathf.Rad2Deg,
-                                                 -maxArmRotationAngle, maxArmRotationAngle);
+                    Vector3 localMountDir = mount.InverseTransformDirection(mountAimDir).normalized;
 
-                    Quaternion leftTargetRot = initialLeftArmRotation *
-                        Quaternion.Euler(pitchAngle * 0.8f, yawAngle, 0);
-                    leftArmBone.localRotation = Quaternion.Slerp(
-                        leftArmBone.localRotation,
-                        leftTargetRot,
-                        armTrackingSpeed * Time.deltaTime);
+                    float yaw = Mathf.Clamp(Mathf.Atan2(localMountDir.x, localMountDir.z) * Mathf.Rad2Deg, -maxArmRotationAngle, maxArmRotationAngle);
+                    float pitch = Mathf.Clamp(Mathf.Asin(-localMountDir.y) * Mathf.Rad2Deg, -maxArmRotationAngle, maxArmRotationAngle);
 
-                    Quaternion rightTargetRot = initialRightArmRotation *
-                        Quaternion.Euler(pitchAngle * 0.8f, -yawAngle, 0);
-                    rightArmBone.localRotation = Quaternion.Slerp(
-                        rightArmBone.localRotation,
-                        rightTargetRot,
-                        armTrackingSpeed * Time.deltaTime);
+                    Quaternion leftTargetRot = initialLeftArmRotation * Quaternion.Euler(pitch * 0.8f, yaw, 0);
+                    leftArmBone.localRotation = Quaternion.Slerp(leftArmBone.localRotation, leftTargetRot, armTrackingSpeed * Time.deltaTime);
 
-                    break;
+                    Quaternion rightTargetRot = initialRightArmRotation * Quaternion.Euler(pitch * 0.8f, -yaw, 0);
+                    rightArmBone.localRotation = Quaternion.Slerp(rightArmBone.localRotation, rightTargetRot, armTrackingSpeed * Time.deltaTime);
+
+                    break;      
                 }
             }
         }

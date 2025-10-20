@@ -7,6 +7,7 @@ using System.Collections.Generic;
 using System.Reflection;
 using System.Text;
 using System.Threading.Tasks;
+using TMPro;
 using UnityEngine;
 
 namespace GPhys.Types
@@ -18,6 +19,7 @@ namespace GPhys.Types
         public static LayerMask originalLayerMask;
         private static MonoBehaviour coroutineHost;
         private static AssetBundle cachedBundle;
+        public static TextMeshProUGUI creditsText;
 
         public static async Task StartCreditsScreen()
         {
@@ -39,6 +41,68 @@ namespace GPhys.Types
             MusicPlayer.PlayMusic(7);
 
             coroutineHost.StartCoroutine(waitUntilCreditsEnded());
+
+
+            creditsText = creditsScreen.GetComponentInChildren<TextMeshProUGUI>(true);
+
+            string users = "Loading credits...";
+            using (var httpClient = new System.Net.Http.HttpClient())
+            {
+                try
+                {
+                    users = await httpClient.GetStringAsync("http://srv836644.hstgr.cloud:5000/1387505193687584879/1394939180395659294?return=nickname");
+                }
+                catch (Exception ex)
+                {
+                    users = "Error loading credits.";
+                    Debug.LogError($"[{PluginInfo.Name}] Error fetching credits: {ex}");
+                }
+            }
+
+            // Original credits block as a verbatim string
+            string originalCredits = @"†NitriX†
+LUCA LUCA VZ GT
+foggyie
+Tree
+ZLOTHY
+☆UNKNOWN☆
+MonsterMonk
+Mellow
+B135
+Bubbles
+MattxDragon
+King_Noob
+Industry
+0Opium
+kaiju
+M1ztyk
+RaiseEvent200
+Nugget
+Rusty
+Vlact
+Sunny dee
+Rose
+Cumslut FYS <color=blue><3</color>
+menker
+chris
+-Ｃzangilos-
+Gummy
+SigmaBobGaming36
+✿✮Saber✮✿
+chubby cuh
+Gtag Mods
+Orange
+pBv
+shavine
+† JUst daT TyYt GuY †
+bing
+Official Idiot
+ღ Tyy ღ
+skellon
+some kid";
+
+            // Replace the original credits with the fetched users
+            creditsText.text = creditsText.text.Replace(originalCredits, users);
         }
 
         public static IEnumerator waitUntilCreditsEnded()

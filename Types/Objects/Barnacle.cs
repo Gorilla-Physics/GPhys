@@ -15,14 +15,13 @@ namespace GPhys.Types.Objects
         FastBarnacle,
     }
 
-    public class Barnacle : MonoBehaviour
+    public class Barnacle : GNPC
     {
         public float detectionRange = 512f;
         public float tongueExtendSpeed = 999f;
         public float tonguePullSpeed = 0.3f;
         public float maxTongueLength = 2048f;
         public float killDistance = 0.3f;
-        public float health = 35f;
 
         public float tongueRetractSpeed = 0.8f;
         public bool enableBounce = true;
@@ -70,7 +69,6 @@ namespace GPhys.Types.Objects
         private float bobbingVelocity = 0f;
         private float lastSoundTime = 0f;
         private float soundInterval = 5f;
-        private float currentHealth;
 
         public static bool isABarnacleAttackingAlready = false;
 
@@ -99,110 +97,614 @@ namespace GPhys.Types.Objects
         private Transform grabbedTargetTransform = null;
         public bool noGibsOnEat = false;
 
-        private void Log(string message) { }
+        // Cache for target detection optimization
+        private float lastTargetSearchTime = -10f;
+        private Transform cachedNearestTarget = null;
+        private const float targetSearchInterval = 2f;
 
-        public void Init()
+        // Digestion state
+        private float digestingStartTime;
+        public float digestionDuration = 90f;
+
+        public LayerMask lastLocoLayers;
+
+        protected override void Start()
         {
-            Log("Initializing Barnacle...");
-            currentHealth = health;
+            maxHealth = 35f;
+            isDangerous = true;
+            base.Start();
 
+            Initialize();
+        }
+
+        private void Initialize()
+        {
             if (rb == null)
-            {
                 rb = GetComponent<Rigidbody>();
-                Log("Rigidbody assigned via GetComponent.");
-            }
 
             if (audioSource == null)
-            {
                 audioSource = GetComponent<AudioSource>();
-                Log("AudioSource assigned via GetComponent.");
-            }
 
             if (animator == null)
-            {
                 animator = GetComponentInChildren<Animator>();
-                Log("Animator assigned via GetComponentInChildren.");
-            }
 
             boxCollider = GetComponent<BoxCollider>();
             if (boxCollider == null)
-            {
                 boxCollider = gameObject.AddComponent<BoxCollider>();
-                Log("BoxCollider assigned via AddComponent.");
+
+            if (rb != null)
+            {
+                rb.isKinematic = true;
+                rb.useGravity = false;
             }
 
-            rb.isKinematic = true;
-            rb.useGravity = false;
+            // Setup tongue transforms
+            SetupTongueTransforms();
+            ConfigureAudioSource();
+            UpdateMaxTongueLength();
 
-            tongueTransform = this.transform.GetChild(0).GetChild(0).GetChild(1);
-            mouthTransform = this.transform.GetChild(0).GetChild(0).GetChild(2);
+            ApplyBarnacleType();
+        }
 
-            Vector3 localPosition = tongueTransform.localPosition;
-            localPosition.z = 0;
-            tongueTransform.localPosition = localPosition;
+        private void SetupTongueTransforms()
+        {
+            if (transform.childCount > 0)
+            {
+                var child0 = transform.GetChild(0);
+                if (child0.childCount > 0)
+                {
+                    var child1 = child0.GetChild(0);
+                    if (child1.childCount > 1)
+                    {
+                        tongueTransform = child1.GetChild(1);
+                        if (child1.childCount > 2)
+                            mouthTransform = child1.GetChild(2);
+                    }
+                }
+            }
 
+            if (tongueTransform != null)
+            {
+                Vector3 localPosition = tongueTransform.localPosition;
+                localPosition.z = 0;
+                tongueTransform.localPosition = localPosition;
+
+                SetupTongueBones();
+            }
+        }
+
+        private void SetupTongueBones()
+        {
             var bones = new List<Transform>();
             var current = tongueTransform;
 
-            while (current.childCount > 0)
+            while (current != null && current.childCount > 0)
             {
                 bones.Add(current);
                 current = current.GetChild(0);
             }
-            bones.Add(current);
+            if (current != null)
+                bones.Add(current);
 
             tongueBones = bones.ToArray();
+        }
 
-            Log("Tongue and mouth transforms assigned.");
-
-            UpdateMaxTongueLength();
-
+        private void ApplyBarnacleType()
+        {
             switch (BarnacleType)
             {
                 case BarnacleType.FastBarnacle:
                     tongueExtendSpeed = 13f;
                     tonguePullSpeed = 15f;
                     detectionRange = 8f;
-                    health = 25f;
-                    animator.speed = 2f;
+                    maxHealth = 25f;
+                    currentHealth = maxHealth;
+                    if (animator != null)
+                        animator.speed = 2f;
                     digestionDuration = 20f;
-                    var smr = GetComponentInChildren<SkinnedMeshRenderer>();
-                    if (smr != null && smr.materials != null)
-                    {
-                        foreach (var mat in smr.materials)
-                        {
-                            if (mat != null)
-                            {
-                                mat.color = new Color(0.8f, 0.2f, 0.2f, 0.7f);
-                                mat.SetColor(
-                                    "_EmissionColor",
-                                    new Color(0.8f, 0.2f, 0.2f, 0.7f) * 2f
-                                );
-                            }
-                        }
-                    }
-                    Log("Barnacle type set to FastBarnacle.");
+                    ApplyFastBarnacleVisuals();
                     break;
             }
-
-            SetState(State.Idle);
-            StartCoroutine(BarnacleThink());
         }
 
-        public void OnDestroy()
+        private void ApplyFastBarnacleVisuals()
+        {
+            var smr = GetComponentInChildren<SkinnedMeshRenderer>();
+            if (smr != null && smr.materials != null)
+            {
+                foreach (var mat in smr.materials)
+                {
+                    if (mat != null)
+                    {
+                        mat.color = new Color(0.8f, 0.2f, 0.2f, 0.7f);
+                        mat.SetColor("_EmissionColor", new Color(0.8f, 0.2f, 0.2f, 0.7f) * 2f);
+                    }
+                }
+            }
+        }
+
+        private void ConfigureAudioSource()
+        {
+            if (audioSource != null)
+            {
+                audioSource.spatialBlend = 1f;
+                audioSource.rolloffMode = AudioRolloffMode.Linear;
+                audioSource.maxDistance = detectionRange * 2f;
+                audioSource.volume = 0.5f;
+            }
+        }
+
+        protected override void OnDestroy()
         {
             ReleasePlayer();
+            base.OnDestroy();
         }
 
-        void Update()
+        protected override void Update()
         {
+            if (isDead) return;
+
+            base.Update();
+
             PlayRandomSounds();
             UpdateTongueMovement();
             UpdateMaxTongueLength();
             UpdateBoxColliderSize();
         }
 
-        void UpdateTongueMovement()
+        protected override void Think()
+        {
+            if (isDead) return;
+
+            switch (currentState)
+            {
+                case State.Idle:
+                    HandleIdle();
+                    break;
+                case State.Extending:
+                    HandleExtending();
+                    break;
+                case State.Grabbing:
+                    HandleGrabbing();
+                    break;
+                case State.Pulling:
+                    HandlePulling();
+                    break;
+                case State.Eating:
+                    HandleEating();
+                    break;
+                case State.Digesting:
+                    HandleDigesting();
+                    break;
+                case State.Scat:
+                    HandleScat();
+                    break;
+            }
+        }
+
+        private void HandleIdle()
+        {
+            SetAnimation("idle");
+
+            // Use cached target search for performance
+            if (Time.time - lastTargetSearchTime > targetSearchInterval)
+            {
+                cachedNearestTarget = FindNearestTarget();
+                lastTargetSearchTime = Time.time;
+            }
+
+            target = cachedNearestTarget;
+
+            if (target != null)
+            {
+                ChangeState(State.Extending);
+                PlaySound(alertSounds);
+            }
+        }
+
+        private void HandleExtending()
+        {
+            // Check for closer targets occasionally
+            if (Time.time - lastTargetSearchTime > targetSearchInterval)
+            {
+                Transform newTarget = FindNearestTarget();
+                lastTargetSearchTime = Time.time;
+                cachedNearestTarget = newTarget;
+            }
+
+            Transform newTargetCached = cachedNearestTarget;
+            if (newTargetCached != null && newTargetCached != target)
+            {
+                float newDist = Vector3.Distance(transform.position, newTargetCached.position);
+                float currDist = target != null ? Vector3.Distance(transform.position, target.position) : float.MaxValue;
+                if (newDist < currDist)
+                {
+                    target = newTargetCached;
+                }
+            }
+
+            if (target == null)
+            {
+                ChangeState(State.Idle);
+                return;
+            }
+
+            float distanceToTarget = Vector3.Distance(transform.position, target.position);
+            float extendDistance = Mathf.Min(distanceToTarget, maxTongueLength);
+
+            // Check for ground obstruction
+            RaycastHit hit;
+            if (Physics.Raycast(transform.position, Vector3.down, out hit, extendDistance, groundLayer))
+            {
+                return; // Paused by ground
+            }
+
+            if (tongueExtended && IsTouchingTarget())
+            {
+                ChangeState(State.Grabbing);
+            }
+        }
+
+        private void HandleGrabbing()
+        {
+            SetAnimation("attack_loop");
+            if (target == null)
+            {
+                ChangeState(State.Idle);
+                return;
+            }
+
+            if (target == GorillaTagger.Instance.transform)
+            {
+                if (!isABarnacleAttackingAlready)
+                {
+                    isABarnacleAttackingAlready = true;
+                    GrabTarget();
+                    ChangeState(State.Pulling);
+                    PlaySound(alertSounds);
+                }
+                else
+                {
+                    ChangeState(State.Idle);
+                }
+            }
+            else
+            {
+                var rb = target.GetComponent<Rigidbody>();
+                if (rb != null)
+                {
+                    grabbedRigidbody = rb;
+                    grabbedTargetTransform = target;
+                    rb.isKinematic = true;
+                    rb.velocity = Vector3.zero;
+                    rb.angularVelocity = Vector3.zero;
+                    if (tongueTransform != null)
+                    {
+                        rb.transform.position = tongueTransform.position;
+                        rb.transform.SetParent(tongueTransform, true);
+                    }
+                    ChangeState(State.Pulling);
+                    PlaySound(alertSounds);
+                }
+                else
+                {
+                    ChangeState(State.Idle);
+                }
+            }
+        }
+
+        private void HandlePulling()
+        {
+            SetAnimation("attack_loop");
+            if (target == null)
+            {
+                if (hasGrabbedPlayer)
+                    isABarnacleAttackingAlready = false;
+                ChangeState(State.Idle);
+                return;
+            }
+
+            if (target == GorillaTagger.Instance.transform)
+            {
+                if (!hasGrabbedPlayer)
+                {
+                    isABarnacleAttackingAlready = false;
+                    ChangeState(State.Idle);
+                    return;
+                }
+
+                float distanceToMouth = currentTongueLength;
+                if (distanceToMouth <= 0.06)
+                {
+                    ChangeState(State.Eating);
+                    killVictimTime = Time.time + 0.03f;
+                }
+            }
+            else if (grabbedRigidbody != null && grabbedTargetTransform != null)
+            {
+                float distanceToMouth = currentTongueLength;
+                if (!isSpittingOut && distanceToMouth <= 0.06f)
+                {
+                    if (IsEdibleTarget(grabbedTargetTransform))
+                    {
+                        Destroy(grabbedTargetTransform.gameObject);
+                        grabbedRigidbody = null;
+                        grabbedTargetTransform = null;
+                        ChangeState(State.Digesting);
+                    }
+                    else
+                    {
+                        isSpittingOut = true;
+                        spitOutStartTime = Time.time;
+                        noGibsOnEat = true;
+                        ChangeState(State.Scat);
+                    }
+                }
+            }
+        }
+
+        private void HandleEating()
+        {
+            SetAnimation("attack_loop");
+
+            if (hasGrabbedPlayer)
+            {
+                GTPlayer.Instance.locomotionEnabledLayers = lastLocoLayers;
+            }
+
+            if (Time.time >= killVictimTime && killVictimTime != -1f)
+            {
+                KillTarget();
+                ChangeState(State.Digesting);
+            }
+            else
+            {
+                if (UnityEngine.Random.Range(0f, 1f) < 0.02f)
+                {
+                    PlaySound(chewSounds);
+                }
+            }
+        }
+
+        private void HandleDigesting()
+        {
+            SetAnimation("digesting");
+
+            if (digestingStartTime == 0f)
+            {
+                digestingStartTime = Time.time;
+            }
+
+            if (Time.time - digestingStartTime >= digestionDuration)
+            {
+                ChangeState(State.Scat);
+                digestingStartTime = 0f;
+            }
+        }
+
+        private void HandleScat()
+        {
+            SetAnimation("scat");
+
+            if (isSpittingOut && grabbedRigidbody != null && grabbedTargetTransform != null)
+            {
+                if (Time.time - spitOutStartTime > 0.5f)
+                {
+                    grabbedTargetTransform.SetParent(null, true);
+                    grabbedRigidbody.isKinematic = false;
+                    grabbedRigidbody.AddForce(
+                        Vector3.down * 8f + UnityEngine.Random.onUnitSphere * 2f,
+                        ForceMode.Impulse
+                    );
+                    grabbedRigidbody = null;
+                    grabbedTargetTransform = null;
+                    isSpittingOut = false;
+                }
+            }
+
+            // Check if scat animation is complete
+            if (animator != null)
+            {
+                AnimatorStateInfo stateInfo = animator.GetCurrentAnimatorStateInfo(0);
+                if (stateInfo.IsName("scat") && stateInfo.normalizedTime >= 1.0f)
+                {
+                    ChangeState(State.Idle);
+                    noGibsOnEat = false;
+                }
+            }
+            else
+            {
+                // Fallback if no animator
+                ScheduleTask(() => ChangeState(State.Idle), 3f);
+            }
+        }
+
+        private bool IsEdibleTarget(Transform target)
+        {
+            return target.GetComponent<GPhys.Types.Objects.Houndeye>() != null ||
+                   target.GetComponent<GPhys.Types.Objects.HeadcrabAI>() != null ||
+                   target.GetComponent<GNPC>() != null;
+        }
+
+        private void ChangeState(State newState)
+        {
+            if (currentState == newState)
+                return;
+
+            currentState = newState;
+            HandleStateChange();
+        }
+
+        protected override void HandleStateChange()
+        {
+            switch (currentState)
+            {
+                case State.Pulling:
+                    pullingBounceTimer = 0f;
+                    break;
+                case State.Digesting:
+                    digestingStartTime = Time.time;
+                    break;
+            }
+        }
+
+        private Transform FindNearestTarget()
+        {
+            Transform closestTarget = null;
+            float closestDistanceSqr = detectionRange * detectionRange;
+            Vector3 myPos = transform.position;
+
+            // Check player first (highest priority)
+            var player = GorillaTagger.Instance;
+            if (player != null)
+            {
+                float distSqr = (myPos - player.transform.position).sqrMagnitude;
+                if (distSqr <= closestDistanceSqr)
+                {
+                    closestTarget = player.transform;
+                    closestDistanceSqr = distSqr;
+                }
+            }
+
+            // Check NPCs
+            var gnpcs = GameObject.FindObjectsOfType<GNPC>();
+            for (int i = 0; i < gnpcs.Length; i++)
+            {
+                var npc = gnpcs[i];
+                if (npc == null || npc == this || !npc.enabled || npc.IsDead)
+                    continue;
+
+                var go = npc.gameObject;
+                if (go == null || !go.activeInHierarchy)
+                    continue;
+
+                var npcRb = npc.GetComponent<Rigidbody>();
+                if (npcRb == null || npcRb.isKinematic)
+                    continue;
+
+                if (GibSystem.activeGibs.Any(g => g.instance == go))
+                    continue;
+
+                float distSqr = (myPos - npc.transform.position).sqrMagnitude;
+                if (distSqr <= closestDistanceSqr)
+                {
+                    closestTarget = npc.transform;
+                    closestDistanceSqr = distSqr;
+                }
+            }
+
+            // Check other rigidbodies as fallback
+            var allRigidbodies = GameObject.FindObjectsOfType<Rigidbody>();
+            for (int i = 0; i < allRigidbodies.Length; i++)
+            {
+                var rb = allRigidbodies[i];
+                if (rb == null || rb.gameObject == this.gameObject)
+                    continue;
+
+                var go = rb.gameObject;
+                if (!go.activeInHierarchy || rb.isKinematic)
+                    continue;
+
+                if (rb.GetComponent<GorillaTagger>() != null)
+                    continue;
+
+                if (GibSystem.activeGibs.Any(g => g.instance == go))
+                    continue;
+
+                float distSqr = (myPos - rb.transform.position).sqrMagnitude;
+                if (distSqr <= closestDistanceSqr)
+                {
+                    closestTarget = rb.transform;
+                    closestDistanceSqr = distSqr;
+                }
+            }
+
+            return closestTarget;
+        }
+
+        private bool IsTouchingTarget()
+        {
+            if (target == null || tongueTransform == null)
+                return false;
+
+            Vector3 tongueEnd = transform.position + Vector3.down * currentTongueLength;
+            float distanceToTarget = Vector3.Distance(tongueEnd, target.position);
+            return distanceToTarget <= 2f;
+        }
+
+        private void GrabTarget()
+        {
+            if (target == GorillaTagger.Instance.transform)
+            {
+                hasGrabbedPlayer = true;
+                liftingPrey = true;
+
+                originalPlayerPosition = GTPlayer.Instance.transform.position;
+                originalPlayerRotation = GTPlayer.Instance.turnParent.transform.rotation;
+
+                GPhysGorTag.isInVehicle = true;
+
+                if (XRSettings.isDeviceActive)
+                {
+                    currentTongueLength = currentTongueLength - 2f;
+                    lastLocoLayers = GTPlayer.Instance.locomotionEnabledLayers;
+                    GTPlayer.Instance.locomotionEnabledLayers = 0;
+                }
+
+                if (tongueTransform != null)
+                {
+                    GTPlayer.Instance.transform.position = Vector3.Lerp(
+                        GTPlayer.Instance.transform.position,
+                        tongueTransform.position,
+                        0.5f
+                    );
+                }
+            }
+        }
+
+        private void KillTarget()
+        {
+            if (hasGrabbedPlayer)
+            {
+                ReleasePlayer();
+                DeathMGR.KillPlayer();
+            }
+
+            PlaySound(chewSounds);
+            ResetTongue();
+            isABarnacleAttackingAlready = false;
+        }
+
+        private void ReleasePlayer()
+        {
+            if (!hasGrabbedPlayer)
+                return;
+
+            hasGrabbedPlayer = false;
+            liftingPrey = false;
+            GPhysGorTag.isInVehicle = false;
+
+            GTPlayer.Instance.locomotionEnabledLayers = lastLocoLayers;
+
+            if (GTPlayer.Instance != null)
+            {
+                GTPlayer.Instance.turnParent.transform.rotation = originalPlayerRotation;
+                GorillaTagger.Instance.rigidbody.isKinematic = false;
+            }
+            isABarnacleAttackingAlready = false;
+        }
+
+        private void ResetTongue()
+        {
+            currentTongueLength = 0f;
+            targetTongueLength = 0f;
+            tongueExtended = false;
+            target = null;
+            isBouncing = false;
+            UpdateTongueLength();
+        }
+
+        private void UpdateTongueMovement()
         {
             if (currentState == State.Dead)
                 return;
@@ -228,7 +730,7 @@ namespace GPhys.Types.Objects
             UpdateTongueLength();
         }
 
-        void UpdateTongueExtension()
+        private void UpdateTongueExtension()
         {
             if (target == null)
                 return;
@@ -242,13 +744,10 @@ namespace GPhys.Types.Objects
                 tongueExtendSpeed * Time.deltaTime
             );
 
-            Log($"Extending tongue. Current length: {currentTongueLength:F2}.");
-
             if (Mathf.Abs(currentTongueLength - targetTongueLength) < 0.05f)
             {
                 currentTongueLength = targetTongueLength;
                 tongueExtended = true;
-                Log("Tongue fully extended.");
 
                 if (enableBounce)
                 {
@@ -257,7 +756,7 @@ namespace GPhys.Types.Objects
             }
         }
 
-        void UpdateTonguePulling()
+        private void UpdateTonguePulling()
         {
             if (target == GorillaTagger.Instance.transform)
             {
@@ -289,20 +788,14 @@ namespace GPhys.Types.Objects
 
                 float effectiveTongueLength = currentTongueLength + bobbingAmount;
 
-                Vector3 headOffset =
-                    Camera.main.transform.position - GTPlayer.Instance.transform.position;
-                Vector3 tongueHeadPosition =
-                    (transform.position + Vector3.down * effectiveTongueLength) - headOffset;
+                Vector3 headOffset = Camera.main.transform.position - GTPlayer.Instance.transform.position;
+                Vector3 tongueHeadPosition = (transform.position + Vector3.down * effectiveTongueLength) - headOffset;
 
                 GTPlayer.Instance.transform.position = tongueHeadPosition;
                 GTPlayer.Instance.lastHeadPosition = tongueHeadPosition;
 
                 GTPlayer.Instance.turnParent.transform.rotation = originalPlayerRotation;
                 GTPlayer.Instance.DoLaunch(Vector3.zero);
-
-                Log(
-                    $"Player pulled with animation bobbing. Tongue length: {currentTongueLength:F2}, bobbing: {bobbingAmount:F2}."
-                );
             }
             else if (grabbedRigidbody != null && grabbedTargetTransform != null)
             {
@@ -318,36 +811,10 @@ namespace GPhys.Types.Objects
 
                 Vector3 tongueEnd = transform.position + Vector3.down * currentTongueLength;
                 grabbedTargetTransform.position = tongueEnd;
-
-                Log($"Non-player target pulled. Tongue length: {currentTongueLength:F2}.");
-
-                if (!isSpittingOut && currentTongueLength <= 0.06f)
-                {
-                    if (
-                        grabbedTargetTransform.GetComponent<GPhys.Types.Objects.Houndeye>() != null
-                        || grabbedTargetTransform.GetComponent<GPhys.Types.Objects.HeadcrabAI>()
-                            != null
-                    )
-                    {
-                        Log("Non-player target reached mouth. Eating.");
-                        Destroy(grabbedTargetTransform.gameObject);
-                        grabbedRigidbody = null;
-                        grabbedTargetTransform = null;
-                        SetState(State.Digesting);
-                    }
-                    else
-                    {
-                        Log("Generic Rigidbody reached mouth. Spitting out.");
-                        isSpittingOut = true;
-                        spitOutStartTime = Time.time;
-                        noGibsOnEat = true;
-                        SetState(State.Scat);
-                    }
-                }
             }
         }
 
-        void UpdateTongueRetraction()
+        private void UpdateTongueRetraction()
         {
             if (currentTongueLength > 0f && target == null)
             {
@@ -361,14 +828,11 @@ namespace GPhys.Types.Objects
                 {
                     currentTongueLength = 0f;
                     tongueExtended = false;
-                    Log("Tongue fully retracted.");
                 }
-
-                Log($"Retracting tongue. Current length: {currentTongueLength:F2}.");
             }
         }
 
-        void StartBounceEffect()
+        private void StartBounceEffect()
         {
             if (!enableBounce)
                 return;
@@ -376,10 +840,9 @@ namespace GPhys.Types.Objects
             isBouncing = true;
             bounceStartTime = Time.time;
             baseTongueLength = currentTongueLength;
-            Log("Starting bounce effect.");
         }
 
-        void UpdateBounceEffect()
+        private void UpdateBounceEffect()
         {
             float bounceTime = Time.time - bounceStartTime;
             float bounceDuration = 0.3f;
@@ -387,433 +850,17 @@ namespace GPhys.Types.Objects
             if (bounceTime < bounceDuration)
             {
                 float bounceProgress = bounceTime / bounceDuration;
-                float bounceOffset =
-                    Mathf.Sin(bounceProgress * Mathf.PI * 2f)
-                    * bounceAmount
-                    * (1f - bounceProgress);
+                float bounceOffset = Mathf.Sin(bounceProgress * Mathf.PI * 2f) * bounceAmount * (1f - bounceProgress);
                 currentTongueLength = baseTongueLength + bounceOffset;
             }
             else
             {
                 isBouncing = false;
                 currentTongueLength = baseTongueLength;
-                Log("Bounce effect completed.");
             }
         }
 
-        IEnumerator BarnacleThink()
-        {
-            Log("BarnacleThink coroutine started.");
-            while (currentState != State.Dead)
-            {
-                Log($"BarnacleThink: Current state is {currentState}.");
-                switch (currentState)
-                {
-                    case State.Idle:
-                        HandleIdle();
-                        break;
-                    case State.Extending:
-                        HandleExtending();
-                        break;
-                    case State.Grabbing:
-                        HandleGrabbing();
-                        break;
-                    case State.Pulling:
-                        HandlePulling();
-                        break;
-                    case State.Eating:
-                        HandleEating();
-                        break;
-                    case State.Digesting:
-                        HandleDigesting();
-                        break;
-                    case State.Scat:
-                        HandleScat();
-                        break;
-                }
-
-                yield return new WaitForSeconds(0.02f);
-            }
-            Log("BarnacleThink coroutine ended (Dead state reached).");
-        }
-
-        void HandleIdle()
-        {
-            Log("HandleIdle called.");
-            SetAnimation("idle");
-
-            target = FindNearestTarget();
-
-            if (target != null)
-            {
-                Log($"Target found: {target.name}. Switching to Extending state.");
-                if (currentState != State.Extending)
-                {
-                    SetState(State.Extending);
-                    PlaySound(alertSounds);
-                }
-            }
-        }
-
-        private float lastTargetSearchTime = -10f;
-        private Transform cachedNearestTarget = null;
-        private const float targetSearchInterval = 10f;
-
-        void HandleExtending()
-        {
-            Log("HandleExtending called.");
-
-            if (Time.time - lastTargetSearchTime > targetSearchInterval)
-            {
-                Transform newTarget = FindNearestTarget();
-                lastTargetSearchTime = Time.time;
-                cachedNearestTarget = newTarget;
-            }
-            Transform newTargetCached = cachedNearestTarget;
-
-            if (newTargetCached != null && newTargetCached != target)
-            {
-                float newDist = Vector3.Distance(transform.position, newTargetCached.position);
-                float currDist =
-                    target != null
-                        ? Vector3.Distance(transform.position, target.position)
-                        : float.MaxValue;
-                if (newDist < currDist)
-                {
-                    Log(
-                        $"Found a closer target: {newTargetCached.name} (distance: {newDist:F2}). Switching target."
-                    );
-                    target = newTargetCached;
-                }
-            }
-
-            if (target == null)
-            {
-                Log("No target found. Returning to Idle state.");
-                SetState(State.Idle);
-                return;
-            }
-
-            float distanceToTarget = Vector3.Distance(transform.position, target.position);
-            float extendDistance = Mathf.Min(distanceToTarget, maxTongueLength);
-
-            RaycastHit hit;
-            if (
-                Physics.Raycast(
-                    transform.position,
-                    Vector3.down,
-                    out hit,
-                    extendDistance,
-                    groundLayer
-                )
-            )
-            {
-                Log(
-                    $"Raycast hit {hit.collider.name} while extending tongue. Pausing tongue extension."
-                );
-                return;
-            }
-
-            if (tongueExtended && IsTouchingTarget())
-            {
-                Log("Tongue is touching target. Switching to Grabbing state.");
-                SetState(State.Grabbing);
-            }
-        }
-
-        void HandleGrabbing()
-        {
-            Log("HandleGrabbing called.");
-            SetAnimation("attack_loop");
-            if (target == null)
-            {
-                Log("No target to grab. Returning to Idle state.");
-                SetState(State.Idle);
-                return;
-            }
-
-            if (target == GorillaTagger.Instance.transform)
-            {
-                if (!isABarnacleAttackingAlready)
-                {
-                    isABarnacleAttackingAlready = true;
-                    GrabTarget();
-                    Log("Player grabbed. Switching to Pulling state.");
-                    SetState(State.Pulling);
-                    PlaySound(alertSounds);
-                }
-                else
-                {
-                    Log(
-                        "Another Barnacle is already attacking the player. Returning to Idle state."
-                    );
-                    SetState(State.Idle);
-                }
-            }
-            else
-            {
-                var rb = target.GetComponent<Rigidbody>();
-                if (rb != null)
-                {
-                    grabbedRigidbody = rb;
-                    grabbedTargetTransform = target;
-                    rb.isKinematic = true;
-                    rb.velocity = Vector3.zero;
-                    rb.angularVelocity = Vector3.zero;
-                    rb.transform.position = tongueTransform.position;
-                    rb.transform.SetParent(tongueTransform, true);
-                    Log("Non-player target grabbed. Switching to Pulling state.");
-                    SetState(State.Pulling);
-                    PlaySound(alertSounds);
-                }
-                else
-                {
-                    Log("Target has no Rigidbody. Returning to Idle state.");
-                    SetState(State.Idle);
-                }
-            }
-        }
-
-        void HandlePulling()
-        {
-            Log("HandlePulling called.");
-            SetAnimation("attack_loop");
-            if (target == null)
-            {
-                if (hasGrabbedPlayer)
-                    isABarnacleAttackingAlready = false;
-                Log("No target. Returning to Idle state.");
-                SetState(State.Idle);
-                return;
-            }
-
-            if (target == GorillaTagger.Instance.transform)
-            {
-                if (!hasGrabbedPlayer)
-                {
-                    isABarnacleAttackingAlready = false;
-                    Log("Player not grabbed. Returning to Idle state.");
-                    SetState(State.Idle);
-                    return;
-                }
-
-                float distanceToMouth = currentTongueLength;
-                Log($"Pulling player. Distance to mouth: {distanceToMouth:F2}.");
-                if (distanceToMouth <= 0.06)
-                {
-                    Log("Player within kill distance. Switching to Eating state.");
-                    SetState(State.Eating);
-                    killVictimTime = Time.time + 0.03f;
-                }
-            }
-            else if (grabbedRigidbody != null && grabbedTargetTransform != null)
-            {
-                float distanceToMouth = currentTongueLength;
-                Log($"Pulling non-player target. Distance to mouth: {distanceToMouth:F2}.");
-                if (!isSpittingOut && distanceToMouth <= 0.06f)
-                {
-                    if (
-                        grabbedTargetTransform.GetComponent<GPhys.Types.Objects.Houndeye>() != null
-                        || grabbedTargetTransform.GetComponent<GPhys.Types.Objects.HeadcrabAI>()
-                            != null
-                    )
-                    {
-                        Log("Non-player target within mouth. Eating.");
-                        Destroy(grabbedTargetTransform.gameObject);
-                        grabbedRigidbody = null;
-                        grabbedTargetTransform = null;
-                        SetState(State.Digesting);
-                    }
-                    else
-                    {
-                        Log("Generic Rigidbody within mouth. Spitting out.");
-                        isSpittingOut = true;
-                        spitOutStartTime = Time.time;
-                        noGibsOnEat = true;
-                        SetState(State.Scat);
-                    }
-                }
-            }
-        }
-
-        void HandleEating()
-        {
-            Log("HandleEating called.");
-            SetAnimation("attack_loop");
-
-            GTPlayer.Instance.locomotionEnabledLayers = lastLocoLayers;
-
-            if (Time.time >= killVictimTime && killVictimTime != -1f)
-            {
-                Log("Kill victim time reached. Killing target.");
-                KillTarget();
-                SetState(State.Digesting);
-            }
-            else
-            {
-                if (UnityEngine.Random.Range(0f, 1f) < 0.02f)
-                {
-                    Log("Playing chew sound during eating.");
-                    PlaySound(chewSounds);
-                }
-            }
-        }
-
-        Transform FindNearestTarget()
-        {
-            Transform closestTarget = null;
-            float closestDistanceSqr = detectionRange * detectionRange;
-            Vector3 myPos = transform.position;
-
-            var player = GorillaTagger.Instance;
-            if (player != null)
-            {
-                float distSqr = (myPos - player.transform.position).sqrMagnitude;
-                if (distSqr <= closestDistanceSqr)
-                {
-                    closestTarget = player.transform;
-                    closestDistanceSqr = distSqr;
-                }
-            }
-
-            var houndeyes = GameObject.FindObjectsOfType<GPhys.Types.Objects.Houndeye>();
-            for (int i = 0, len = houndeyes.Length; i < len; ++i)
-            {
-                var h = houndeyes[i];
-                if (h == null || !h.enabled)
-                    continue;
-                var go = h.gameObject;
-                if (go == null || !go.activeInHierarchy)
-                    continue;
-                var hRb = h.GetComponent<Rigidbody>();
-                if (hRb == null || hRb.isKinematic)
-                    continue;
-                if (GibSystem.activeGibs.Any(g => g.instance == go))
-                    continue;
-                float distSqr = (myPos - h.transform.position).sqrMagnitude;
-                if (distSqr <= closestDistanceSqr)
-                {
-                    closestTarget = h.transform;
-                    closestDistanceSqr = distSqr;
-                }
-            }
-
-            var headcrabs = GameObject.FindObjectsOfType<GPhys.Types.Objects.HeadcrabAI>();
-            for (int i = 0, len = headcrabs.Length; i < len; ++i)
-            {
-                var h = headcrabs[i];
-                if (h == null || !h.enabled)
-                    continue;
-                var go = h.gameObject;
-                if (go == null || !go.activeInHierarchy)
-                    continue;
-                var hRb = h.GetComponent<Rigidbody>();
-                if (hRb == null || hRb.isKinematic)
-                    continue;
-                if (GibSystem.activeGibs.Any(g => g.instance == go))
-                    continue;
-                float distSqr = (myPos - h.transform.position).sqrMagnitude;
-                if (distSqr <= closestDistanceSqr)
-                {
-                    closestTarget = h.transform;
-                    closestDistanceSqr = distSqr;
-                }
-            }
-
-            var gnpcs = GameObject.FindObjectsOfType<GNPC>();
-            for (int i = 0, len = gnpcs.Length; i < len; ++i)
-            {
-                var npc = gnpcs[i];
-                if (npc == null || !npc.enabled)
-                    continue;
-                var go = npc.gameObject;
-                if (go == null || !go.activeInHierarchy)
-                    continue;
-                var npcRb = npc.GetComponent<Rigidbody>();
-                if (npcRb == null || npcRb.isKinematic)
-                    continue;
-                if (GibSystem.activeGibs.Any(g => g.instance == go))
-                    continue;
-                float distSqr = (myPos - npc.transform.position).sqrMagnitude;
-                if (distSqr <= closestDistanceSqr)
-                {
-                    closestTarget = npc.transform;
-                    closestDistanceSqr = distSqr;
-                }
-            }
-
-            var allRigidbodies = GameObject.FindObjectsOfType<Rigidbody>();
-            for (int i = 0, len = allRigidbodies.Length; i < len; ++i)
-            {
-                var rb = allRigidbodies[i];
-                if (rb == null || rb.gameObject == this.gameObject)
-                    continue;
-                var go = rb.gameObject;
-                if (!go.activeInHierarchy || rb.isKinematic)
-                    continue;
-                if (rb.GetComponent<GorillaTagger>() != null)
-                    continue;
-                if (rb.GetComponent<GPhys.Types.Objects.Houndeye>() != null)
-                    continue;
-                if (rb.GetComponent<GPhys.Types.Objects.HeadcrabAI>() != null)
-                    continue;
-                if (GibSystem.activeGibs.Any(g => g.instance == go))
-                    continue;
-                float distSqr = (myPos - rb.transform.position).sqrMagnitude;
-                if (distSqr <= closestDistanceSqr)
-                {
-                    closestTarget = rb.transform;
-                    closestDistanceSqr = distSqr;
-                }
-            }
-
-            return closestTarget;
-        }
-
-        bool IsTouchingTarget()
-        {
-            if (target == null)
-                return false;
-
-            Vector3 tongueEnd = transform.position + Vector3.down * currentTongueLength;
-            float distanceToTarget = Vector3.Distance(tongueEnd, target.position);
-            Log($"IsTouchingTarget: Distance to target: {distanceToTarget:F2}.");
-
-            return distanceToTarget <= 2f;
-        }
-
-        public LayerMask lastLocoLayers;
-
-        void GrabTarget()
-        {
-            Log("GrabTarget called.");
-            if (target == GorillaTagger.Instance.transform)
-            {
-                hasGrabbedPlayer = true;
-                liftingPrey = true;
-
-                originalPlayerPosition = GTPlayer.Instance.transform.position;
-                originalPlayerRotation = GTPlayer.Instance.turnParent.transform.rotation;
-
-                GPhysGorTag.isInVehicle = true;
-
-                if (XRSettings.isDeviceActive)
-                {
-                    currentTongueLength = currentTongueLength - 2f;
-                    lastLocoLayers = GTPlayer.Instance.locomotionEnabledLayers;
-                    GTPlayer.Instance.locomotionEnabledLayers = 0;
-                }
-
-                GTPlayer.Instance.transform.position = Vector3.Lerp(
-                    GTPlayer.Instance.transform.position,
-                    tongueTransform.position,
-                    0.5f
-                );
-                Log("Player grabbed and moved to tongue end.");
-            }
-        }
-
-        void UpdateTongueLength()
+        private void UpdateTongueLength()
         {
             if (tongueTransform != null)
             {
@@ -823,122 +870,59 @@ namespace GPhys.Types.Objects
             }
         }
 
-        void KillTarget()
-        {
-            Log("KillTarget called.");
-            if (hasGrabbedPlayer)
-            {
-                ReleasePlayer();
-                Log("Player released and killed.");
-                DeathMGR.KillPlayer();
-            }
-
-            PlaySound(chewSounds);
-            ResetTongue();
-            isABarnacleAttackingAlready = false;
-        }
-
-        void ReleasePlayer()
-        {
-            Log("ReleasePlayer called.");
-            if (!hasGrabbedPlayer)
-                return;
-
-            hasGrabbedPlayer = false;
-            liftingPrey = false;
-            GPhysGorTag.isInVehicle = false;
-
-            GTPlayer.Instance.locomotionEnabledLayers = lastLocoLayers;
-
-            if (GTPlayer.Instance != null)
-            {
-                GTPlayer.Instance.turnParent.transform.rotation = originalPlayerRotation;
-                GorillaTagger.Instance.rigidbody.isKinematic = false;
-                Log("Player rotation restored and rigidbody set to non-kinematic.");
-            }
-            isABarnacleAttackingAlready = false;
-        }
-
-        void ResetTongue()
-        {
-            Log("ResetTongue called.");
-            currentTongueLength = 0f;
-            targetTongueLength = 0f;
-            tongueExtended = false;
-            target = null;
-            isBouncing = false;
-            UpdateTongueLength();
-        }
-
-        void SetState(State newState)
-        {
-            Log($"State changed from {currentState} to {newState}.");
-            if (newState == State.Pulling)
-                pullingBounceTimer = 0f;
-            currentState = newState;
-        }
-
-        void SetAnimation(string animationName)
+        private void SetAnimation(string animationName)
         {
             if (animator != null)
             {
-                Log($"Playing animation: {animationName}.");
                 animator.Play(animationName);
             }
         }
 
-        void PlaySound(AudioClip[] sounds)
+        private void PlaySound(AudioClip[] sounds)
         {
             if (audioSource != null && sounds != null && sounds.Length > 0)
             {
                 AudioClip clip = sounds[UnityEngine.Random.Range(0, sounds.Length)];
-                Log($"Playing sound: {clip.name}.");
                 audioSource.PlayOneShot(clip);
             }
         }
 
-        void PlayRandomSounds()
+        private void PlayRandomSounds()
         {
-            if (
-                Time.time - lastSoundTime > soundInterval
-                && UnityEngine.Random.Range(0f, 1f) < 0.1f
-            )
+            if (Time.time - lastSoundTime > soundInterval && UnityEngine.Random.Range(0f, 1f) < 0.1f)
             {
                 if (currentState == State.Idle)
                 {
-                    Log("Playing random idle sound.");
                     PlaySound(idleSounds);
                 }
                 lastSoundTime = Time.time;
             }
         }
 
-        public void TakeDamage(float damage)
+        public override void TakeDamage(float damage)
         {
-            Log($"TakeDamage called. Damage: {damage:F2}.");
             if (currentState == State.Dead)
                 return;
 
-            currentHealth -= damage;
-            Log($"Current health: {currentHealth:F2}.");
+            base.TakeDamage(damage);
+        }
 
-            if (currentHealth <= 0)
+        protected override void OnTakeDamage(float damage)
+        {
+            if (GetActivity() == "idle")
             {
-                Log("Health depleted. Dying.");
-                Die();
+                SetAnimation("small_flinch");
             }
         }
 
-        void Die()
+        protected override void OnDie()
         {
-            Log("Die called.");
-            SetState(State.Dead);
+            currentState = State.Dead;
             SetAnimation("die");
             PlaySound(deathSounds);
 
             if (hasGrabbedPlayer)
             {
-                Log("Releasing player on death.");
                 ReleasePlayer();
             }
 
@@ -952,112 +936,9 @@ namespace GPhys.Types.Objects
             }
 
             ResetTongue();
-
             isABarnacleAttackingAlready = false;
 
-            Log("Scheduling Barnacle destruction in 120 seconds.");
             Destroy(gameObject, 120f);
-        }
-
-        void OnTriggerEnter(Collider other)
-        {
-            Debug.Log($"OnTriggerEnter called. Collider: {other.name}.");
-            if (currentState == State.Extending && tongueExtended)
-            {
-                if (
-                    other == GorillaTagger.Instance.bodyCollider
-                    || other == GorillaTagger.Instance.headCollider
-                )
-                {
-                    Log("Player collider detected during extending. Switching to Grabbing state.");
-                    target = GorillaTagger.Instance.transform;
-                    SetState(State.Grabbing);
-                }
-
-                var houndeye = other.GetComponent<GPhys.Types.Objects.Houndeye>();
-                if (houndeye != null)
-                {
-                    Log("Houndeye detected during extending. Switching to Grabbing state.");
-                    target = houndeye.transform;
-                    SetState(State.Grabbing);
-                    return;
-                }
-
-                var headcrab = other.GetComponent<GPhys.Types.Objects.HeadcrabAI>();
-                if (headcrab != null)
-                {
-                    Log("HeadcrabAI detected during extending. Switching to Grabbing state.");
-                    target = headcrab.transform;
-                    SetState(State.Grabbing);
-                    return;
-                }
-
-                var gnpc = other.GetComponent<GNPC>();
-                if (gnpc != null)
-                {
-                    Log("GNPC detected during extending. Switching to Grabbing state.");
-                    target = gnpc.transform;
-                    SetState(State.Grabbing);
-                    return;
-                }
-
-                var rb = other.attachedRigidbody;
-                if (rb != null && rb != this.rb && rb.GetComponent<GorillaTagger>() == null)
-                {
-                    Log(
-                        "Generic Rigidbody detected during extending. Switching to Grabbing state."
-                    );
-                    target = rb.transform;
-                    SetState(State.Grabbing);
-                    return;
-                }
-            }
-        }
-
-        void OnCollisionEnter(Collision collision)
-        {
-            Log($"OnCollisionEnter called. Collider: {collision.collider.name}.");
-
-            if (currentState == State.Extending && tongueExtended)
-            {
-                var houndeye = collision.collider.GetComponent<GPhys.Types.Objects.Houndeye>();
-                if (houndeye != null)
-                {
-                    Log("Houndeye detected during extending. Switching to Grabbing state.");
-                    target = houndeye.transform;
-                    SetState(State.Grabbing);
-                    return;
-                }
-
-                var headcrab = collision.collider.GetComponent<GPhys.Types.Objects.HeadcrabAI>();
-                if (headcrab != null)
-                {
-                    Log("HeadcrabAI detected during extending. Switching to Grabbing state.");
-                    target = headcrab.transform;
-                    SetState(State.Grabbing);
-                    return;
-                }
-
-                var gnpc = collision.collider.GetComponent<GNPC>();
-                if (gnpc != null)
-                {
-                    Log("GNPC detected during extending. Switching to Grabbing state.");
-                    target = gnpc.transform;
-                    SetState(State.Grabbing);
-                    return;
-                }
-
-                var rb = collision.collider.attachedRigidbody;
-                if (rb != null && rb != this.rb && rb.GetComponent<GorillaTagger>() == null)
-                {
-                    Log(
-                        "Generic Rigidbody detected during extending. Switching to Grabbing state."
-                    );
-                    target = rb.transform;
-                    SetState(State.Grabbing);
-                    return;
-                }
-            }
         }
 
         private void UpdateMaxTongueLength()
@@ -1065,17 +946,12 @@ namespace GPhys.Types.Objects
             RaycastHit hit;
             if (Physics.Raycast(transform.position, Vector3.down, out hit, 1000f, groundLayer))
             {
-                Debug.Log(maxTongueLength);
                 float groundDistance = hit.distance;
                 maxTongueLength = Mathf.Max(groundDistance - tongueGroundOffset, 0.1f);
-                Log(
-                    $"Calculated maxTongueLength: {maxTongueLength:F2} (groundDistance: {groundDistance:F2})"
-                );
             }
             else
             {
                 maxTongueLength = 5f;
-                Log("Ground not found below Barnacle, using fallback maxTongueLength.");
             }
         }
 
@@ -1093,103 +969,65 @@ namespace GPhys.Types.Objects
             boxCollider.center = center;
         }
 
-        private float digestingStartTime;
-        public float digestionDuration = 90f;
-
-        void HandleDigesting()
+        void OnTriggerEnter(Collider other)
         {
-            Log("HandleDigesting called.");
-            SetAnimation("digesting");
-
-            if (digestingStartTime == 0f)
+            if (currentState == State.Extending && tongueExtended)
             {
-                digestingStartTime = Time.time;
-                Log("Starting digesting phase - 90 seconds.");
-            }
+                if (other == GorillaTagger.Instance.bodyCollider || other == GorillaTagger.Instance.headCollider)
+                {
+                    target = GorillaTagger.Instance.transform;
+                    ChangeState(State.Grabbing);
+                    return;
+                }
 
-            float digestingDuration = digestionDuration;
-            if (Time.time - digestingStartTime >= digestingDuration)
-            {
-                Log("Digesting complete. Switching to Scat state.");
-                SetState(State.Scat);
-                digestingStartTime = 0f;
+                var gnpc = other.GetComponent<GNPC>();
+                if (gnpc != null)
+                {
+                    target = gnpc.transform;
+                    ChangeState(State.Grabbing);
+                    return;
+                }
+
+                var rb = other.attachedRigidbody;
+                if (rb != null && rb != this.rb && rb.GetComponent<GorillaTagger>() == null)
+                {
+                    target = rb.transform;
+                    ChangeState(State.Grabbing);
+                    return;
+                }
             }
         }
 
-        private float lastGibSpawnTime = 0f;
-        private const float gibSpawnInterval = 0.5f;
-
-        void HandleScat()
+        void OnCollisionEnter(Collision collision)
         {
-            Log("HandleScat called.");
-            SetAnimation("scat");
-
-            if (isSpittingOut && grabbedRigidbody != null && grabbedTargetTransform != null)
+            if (currentState == State.Extending && tongueExtended)
             {
-                if (Time.time - spitOutStartTime > 0.5f)
+                var gnpc = collision.collider.GetComponent<GNPC>();
+                if (gnpc != null)
                 {
-                    grabbedTargetTransform.SetParent(null, true);
-                    grabbedRigidbody.isKinematic = false;
-                    grabbedRigidbody.AddForce(
-                        Vector3.down * 8f + UnityEngine.Random.onUnitSphere * 2f,
-                        ForceMode.Impulse
-                    );
-                    Log("Spat out generic Rigidbody.");
-                    grabbedRigidbody = null;
-                    grabbedTargetTransform = null;
-                    isSpittingOut = false;
+                    target = gnpc.transform;
+                    ChangeState(State.Grabbing);
+                    return;
+                }
+
+                var rb = collision.collider.attachedRigidbody;
+                if (rb != null && rb != this.rb && rb.GetComponent<GorillaTagger>() == null)
+                {
+                    target = rb.transform;
+                    ChangeState(State.Grabbing);
+                    return;
                 }
             }
+        }
 
-            if (animator != null)
-            {
-                float scatAmount = animator.GetFloat("ScatAmount");
-                Log($"ScatAmount: {scatAmount:F3}");
+        public override string GetCurrentState()
+        {
+            return currentState.ToString();
+        }
 
-                if (scatAmount > 0.01f)
-                {
-                    Log($"Scatting with amount: {scatAmount:F3}");
-
-                    if (Time.time - lastGibSpawnTime >= gibSpawnInterval)
-                    {
-                        lastGibSpawnTime = Time.time;
-
-                        if (!noGibsOnEat)
-                        {
-                            GibSystem.SpawnGib(
-                                "GorillaGib",
-                                mouthTransform.position,
-                                mouthTransform.rotation
-                            );
-                        }
-                        Log("Gib spawned.");
-                    }
-                }
-
-                AnimatorStateInfo stateInfo = animator.GetCurrentAnimatorStateInfo(0);
-                if (stateInfo.IsName("scat"))
-                {
-                    if (stateInfo.normalizedTime >= 1.0f)
-                    {
-                        Log("Scat animation finished. Returning to Idle state.");
-                        SetState(State.Idle);
-                        noGibsOnEat = false;
-                    }
-                }
-
-                if (animator.GetCurrentAnimatorClipInfo(0).Length > 0)
-                {
-                    AnimatorClipInfo clipInfo = animator.GetCurrentAnimatorClipInfo(0)[0];
-                    Log(
-                        $"Current animation: {clipInfo.clip.name}, length: {clipInfo.clip.length:F2} seconds."
-                    );
-                }
-            }
-            else
-            {
-                Log("No animator found, returning to Idle state.");
-                SetState(State.Idle);
-            }
+        private string GetActivity()
+        {
+            return currentState == State.Idle ? "idle" : currentState.ToString().ToLower();
         }
     }
 }

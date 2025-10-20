@@ -26,8 +26,8 @@ namespace GPhys.Types.Campaign.Xen.Maps.Rooms
         protected override void OnRoomLoad()
         {
             Debug.Log("Xen Part 1 loaded.");
-            VRGUI.Instance.ShowChapterText("XEN", 5f);
-            ScreenEffects.I.FlashScreen(4f, Color.black);
+            VRGUI.Instance.ShowChapterText("XEN", 6f);
+            ScreenEffects.I.FlashScreen(4.14f, Color.black);
 
             // I was gonna add the caption for the nihilant here but ehhh
         }

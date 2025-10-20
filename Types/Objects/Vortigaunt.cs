@@ -13,9 +13,9 @@ namespace GPhys.Types.Objects
 {
     public static class VortigauntManager
     {
-        private static readonly Dictionary<string, List<Vortigaunt>> squadsByName = new Dictionary<string, List<Vortigaunt>>();
-        private static readonly List<Vortigaunt> allVortigaunts = new List<Vortigaunt>();
-        private static readonly List<Vortigaunt> deadVortigaunts = new List<Vortigaunt>();
+        public static readonly Dictionary<string, List<Vortigaunt>> squadsByName = new Dictionary<string, List<Vortigaunt>>();
+        public static readonly List<Vortigaunt> allVortigaunts = new List<Vortigaunt>();
+        public static readonly List<Vortigaunt> deadVortigaunts = new List<Vortigaunt>();
 
         public static void RegisterVortigaunt(Vortigaunt vortigaunt)
         {
@@ -83,7 +83,7 @@ namespace GPhys.Types.Objects
 
     public class Vortigaunt : GNPC
     {
-        private enum State
+        public enum State
         {
             Idle,
             Patrol,
@@ -97,8 +97,8 @@ namespace GPhys.Types.Objects
             Dead,
         }
 
-        private State currentState = State.Idle;
-        private State previousState;
+        public State currentState = State.Idle;
+        public State previousState;
 
         public float walkSpeed = 2.5f;
         public float runSpeed = 4.5f;
@@ -143,47 +143,47 @@ namespace GPhys.Types.Objects
         public string zapShootAnimation = "vortigaunt_zap_shoot";
         public string deathAnimation = "vortigaunt_death";
 
-        private Transform currentTarget;
-        private Vector3 lastKnownTargetPosition;
-        private Vector3 patrolTarget;
+        public Transform currentTarget;
+        public Vector3 lastKnownTargetPosition;
+        public Vector3 patrolTarget;
 
-        private float lastAttackTime = -100f;
-        private float lastMeleeTime = -100f;
-        private float lastSoundTime = -100f;
-        private float lastSquadCheckTime = -100f;
-        private float nextIdleSoundTime = -100f;
+        public float lastAttackTime = -100f;
+        public float lastMeleeTime = -100f;
+        public float lastSoundTime = -100f;
+        public float lastSquadCheckTime = -100f;
+        public float nextIdleSoundTime = -100f;
 
-        private bool isAttacking = false;
-        private bool isZapping = false;
-        private bool isProvoked = false;
-        private bool waitUntilProvoked = false;
-        private int voicePitch;
+        public bool isAttacking = false;
+        public bool isZapping = false;
+        public bool isProvoked = false;
+        public bool waitUntilProvoked = false;
+        public int voicePitch;
 
-        private List<Vortigaunt> squadMembers = new List<Vortigaunt>();
-        private Transform resurrectTarget = null;
+        public List<Vortigaunt> squadMembers = new List<Vortigaunt>();
+        public Transform resurrectTarget = null;
 
-        private static readonly List<Transform> sharedPotentialTargets = new List<Transform>(32);
-        private static float lastGlobalTargetScanTime = -100f;
-        private static readonly float globalTargetScanInterval = 2.0f;
-        private static readonly List<GNPC> cachedNPCs = new List<GNPC>(64);
-        private static float lastNPCCacheTime = -100f;
-        private static readonly float npcCacheInterval = 5.0f;
-        private float individualTargetCheckTime;
-        private readonly float individualTargetCheckInterval = 0.5f;
+        public static readonly List<Transform> sharedPotentialTargets = new List<Transform>(32);
+        public static float lastGlobalTargetScanTime = -100f;
+        public static readonly float globalTargetScanInterval = 2.0f;
+        public static readonly List<GNPC> cachedNPCs = new List<GNPC>(64);
+        public static float lastNPCCacheTime = -100f;
+        public static readonly float npcCacheInterval = 5.0f;
+        public float individualTargetCheckTime;
+        public readonly float individualTargetCheckInterval = 0.5f;
 
-        private string currentAnimation = string.Empty;
+        public string currentAnimation = string.Empty;
 
         public TrailRenderer[] chargeTrails;
 
         // Optimization: Cache raycast results and LOS checks
-        private bool cachedCanZap = false;
-        private float lastLOSCheckTime = -100f;
-        private readonly float losCheckInterval = 0.3f;
+        public bool cachedCanZap = false;
+        public float lastLOSCheckTime = -100f;
+        public readonly float losCheckInterval = 0.3f;
 
         // Optimization: Cache distance calculations
-        private float cachedDistanceToTarget = float.MaxValue;
-        private float lastDistanceCheckTime = -100f;
-        private readonly float distanceCheckInterval = 0.1f;
+        public float cachedDistanceToTarget = float.MaxValue;
+        public float lastDistanceCheckTime = -100f;
+        public readonly float distanceCheckInterval = 0.1f;
 
         protected override void Start()
         {
@@ -204,7 +204,7 @@ namespace GPhys.Types.Objects
             StartNamedCoroutine("IdleSounds", IdleSoundRoutine());
         }
 
-        private void InitializeComponents()
+        public void InitializeComponents()
         {
             rb = GetComponent<Rigidbody>();
             if (rb == null)
@@ -291,7 +291,7 @@ namespace GPhys.Types.Objects
             }
         }
 
-        private static void UpdateGlobalTargetCache()
+        public static void UpdateGlobalTargetCache()
         {
             if (Time.time - lastGlobalTargetScanTime < globalTargetScanInterval) return;
 
@@ -324,7 +324,7 @@ namespace GPhys.Types.Objects
             lastGlobalTargetScanTime = Time.time;
         }
 
-        private void DetectTargets()
+        public void DetectTargets()
         {
             Transform bestTarget = null;
             float closestDistance = float.MaxValue;
@@ -375,7 +375,7 @@ namespace GPhys.Types.Objects
         }
 
         // Optimization: Cache distance calculations
-        private float GetCachedDistanceToTarget()
+        public float GetCachedDistanceToTarget()
         {
             if (currentTarget == null) return float.MaxValue;
 
@@ -388,7 +388,7 @@ namespace GPhys.Types.Objects
             return cachedDistanceToTarget;
         }
 
-        private void UpdateSquad()
+        public void UpdateSquad()
         {
             if (Time.time - lastSquadCheckTime < 2f) return;
             lastSquadCheckTime = Time.time;
@@ -403,7 +403,7 @@ namespace GPhys.Types.Objects
             }
         }
 
-        private void CheckForResurrection()
+        public void CheckForResurrection()
         {
             // Optimization: Use manager to find dead vortigaunts
             var deadVortigaunt = VortigauntManager.FindDeadVortigauntForResurrection(squadName, transform.position, resurrectRange);
@@ -415,7 +415,7 @@ namespace GPhys.Types.Objects
             }
         }
 
-        private void CallForHelp()
+        public void CallForHelp()
         {
             foreach (var squadMember in squadMembers)
             {
@@ -432,7 +432,7 @@ namespace GPhys.Types.Objects
             }
         }
 
-        private void UpdateState()
+        public void UpdateState()
         {
             previousState = currentState;
 
@@ -498,7 +498,7 @@ namespace GPhys.Types.Objects
             }
         }
 
-        private void ChangeState(State newState)
+        public void ChangeState(State newState)
         {
             if (currentState == newState) return;
 
@@ -526,7 +526,7 @@ namespace GPhys.Types.Objects
             }
         }
 
-        private void HandleCurrentState()
+        public void HandleCurrentState()
         {
             switch (currentState)
             {
@@ -549,14 +549,14 @@ namespace GPhys.Types.Objects
             }
         }
 
-        private void HandleIdle()
+        public void HandleIdle()
         {
             if (rb != null)
                 rb.velocity = new Vector3(0, rb.velocity.y, 0);
             PlayAnim(idleAnimation);
         }
 
-        private void HandlePatrol()
+        public void HandlePatrol()
         {
             if (Vector3.Distance(transform.position, patrolTarget) > 1f)
             {
@@ -570,7 +570,7 @@ namespace GPhys.Types.Objects
             }
         }
 
-        private void HandleAlert()
+        public void HandleAlert()
         {
             if (currentTarget != null)
             {
@@ -579,7 +579,7 @@ namespace GPhys.Types.Objects
             }
         }
 
-        private void HandleChase()
+        public void HandleChase()
         {
             if (currentTarget == null) return;
 
@@ -591,7 +591,7 @@ namespace GPhys.Types.Objects
             PlayAnim(distance > 8f ? runAnimation : walkAnimation);
         }
 
-        private void HandleTakeCover()
+        public void HandleTakeCover()
         {
             if (currentTarget != null)
             {
@@ -603,7 +603,7 @@ namespace GPhys.Types.Objects
             }
         }
 
-        private void MoveTowards(Vector3 targetPosition, float speed)
+        public void MoveTowards(Vector3 targetPosition, float speed)
         {
             Vector3 direction = (targetPosition - transform.position).normalized;
             direction.y = 0;
@@ -616,14 +616,14 @@ namespace GPhys.Types.Objects
             }
         }
 
-        private void SetRandomPatrolTarget()
+        public void SetRandomPatrolTarget()
         {
             Vector2 randomOffset = Random.insideUnitCircle * 8f;
             patrolTarget = transform.position + new Vector3(randomOffset.x, 0, randomOffset.y);
         }
 
         // Optimization: Cache LOS checks
-        private bool CanZap()
+        public bool CanZap()
         {
             if (currentTarget == null) return false;
 
@@ -641,7 +641,7 @@ namespace GPhys.Types.Objects
             return cachedCanZap;
         }
 
-        private IEnumerator PerformMeleeAttack()
+        public IEnumerator PerformMeleeAttack()
         {
             isAttacking = true;
             lastMeleeTime = Time.time;
@@ -674,7 +674,7 @@ namespace GPhys.Types.Objects
             isAttacking = false;
         }
 
-        private IEnumerator PerformZapAttack()
+        public IEnumerator PerformZapAttack()
         {
             isAttacking = true;
             isZapping = true;
@@ -716,7 +716,7 @@ namespace GPhys.Types.Objects
             isZapping = false;
         }
 
-        private IEnumerator PerformResurrection()
+        public IEnumerator PerformResurrection()
         {
             if (resurrectTarget == null) yield break;
 
@@ -745,7 +745,7 @@ namespace GPhys.Types.Objects
             resurrectTarget = null;
         }
 
-        private void CreateZapBeam()
+        public void CreateZapBeam()
         {
             if (beamRenderers != null && beamRenderers.Length > 0 && currentTarget != null)
             {
@@ -809,7 +809,7 @@ namespace GPhys.Types.Objects
             }
         }
 
-        private void CreateChargeBeam()
+        public void CreateChargeBeam()
         {
             if (beamRenderers != null && beamRenderers.Length > 0 && currentTarget != null)
             {
@@ -869,7 +869,7 @@ namespace GPhys.Types.Objects
             }
         }
 
-        private IEnumerator CreateZapEffectAfterTimeCoroutine(Vector3 position, float delay)
+        public IEnumerator CreateZapEffectAfterTimeCoroutine(Vector3 position, float delay)
         {
             yield return new WaitForSeconds(delay);
             CreateZapEffect(position, 0.5f);
@@ -895,7 +895,7 @@ namespace GPhys.Types.Objects
             }
         }
 
-        private void CreateResurrectionBeam()
+        public void CreateResurrectionBeam()
         {
             if (beamRenderers != null && beamRenderers.Length > 0 && resurrectTarget != null)
             {
@@ -911,7 +911,7 @@ namespace GPhys.Types.Objects
             }
         }
 
-        private void ClearBeams()
+        public void ClearBeams()
         {
             if (beamRenderers != null)
             {
@@ -946,7 +946,7 @@ namespace GPhys.Types.Objects
             }
         }
 
-        private void DealMeleeDamage()
+        public void DealMeleeDamage()
         {
             if (currentTarget == null) return;
 
@@ -965,7 +965,7 @@ namespace GPhys.Types.Objects
             }
         }
 
-        private void DealZapDamage()
+        public void DealZapDamage()
         {
             if (currentTarget == null) return;
 
@@ -980,7 +980,7 @@ namespace GPhys.Types.Objects
             }
         }
 
-        private IEnumerator IdleSoundRoutine()
+        public IEnumerator IdleSoundRoutine()
         {
             while (!isDead)
             {
@@ -993,7 +993,7 @@ namespace GPhys.Types.Objects
             }
         }
 
-        private void PlayAnim(string animName)
+        public void PlayAnim(string animName)
         {
             if (animator != null && !string.IsNullOrEmpty(animName))
             {
@@ -1003,7 +1003,7 @@ namespace GPhys.Types.Objects
             }
         }
 
-        private void PlaySound(AudioClip[] clips)
+        public void PlaySound(AudioClip[] clips)
         {
             if (clips == null || clips.Length == 0 || audioSource == null) return;
 

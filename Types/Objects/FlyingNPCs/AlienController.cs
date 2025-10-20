@@ -19,6 +19,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
             RangeAttack,
             Head_Ball_Attack,
             TakeCover,
+            CommandVortigaunts,   
             Dead,
         }
 
@@ -273,6 +274,50 @@ namespace GPhys.Types.Objects.FlyingNPCs
             return true;
         }
 
+        public void CommandVortigauntsToAttack(Transform target)
+        {
+            var allVorts = VortigauntManager.allVortigaunts;
+
+            if (allVorts == null || allVorts.Count == 0) return;
+
+            var aliveVorts = new List<Vortigaunt>();
+            foreach (var vort in allVorts)
+            {
+                if (vort != null && !vort.IsDead)
+                    aliveVorts.Add(vort);
+            }
+            if (aliveVorts.Count == 0) return;
+
+            Vortigaunt chosenVort = null;
+            if (UnityEngine.Random.value < 0.5f)
+            {
+                float minDist = float.MaxValue;
+                foreach (var vort in aliveVorts)
+                {
+                    float dist = Vector3.Distance(vort.transform.position, target.position);
+                    if (dist < minDist)
+                    {
+                        minDist = dist;
+                        chosenVort = vort;
+                    }
+                }
+            }
+            else
+            {
+                int idx = UnityEngine.Random.Range(0, aliveVorts.Count);
+                chosenVort = aliveVorts[idx];
+            }
+
+            if (chosenVort != null)
+            {
+                chosenVort.isProvoked = true;
+                chosenVort.waitUntilProvoked = false;
+                chosenVort.currentTarget = target;
+                chosenVort.lastKnownTargetPosition = target.position;
+                chosenVort.ChangeState(Vortigaunt.State.Alert);
+            }
+        }
+
         private void UpdateState()
         {
             State newState = currentState;
@@ -301,7 +346,11 @@ namespace GPhys.Types.Objects.FlyingNPCs
                     if (currentTarget == null)
                         newState = State.Idle;
                     else if (timeSinceStateChange > 1f)
-                        newState = State.Hunt;
+                        newState = State.CommandVortigaunts;   
+                    break;
+
+                case State.CommandVortigaunts:
+                    newState = State.Hunt;
                     break;
 
                 case State.Hunt:
@@ -387,6 +436,11 @@ namespace GPhys.Types.Objects.FlyingNPCs
                 case State.Head_Ball_Attack:
                     StartNamedCoroutine("HeadBallAttack", PerformHeadBallAttack());
                     break;
+
+                case State.CommandVortigaunts:
+                    if (currentTarget != null)
+                        CommandVortigauntsToAttack(currentTarget);
+                    break;
             }
         }
 
@@ -412,7 +466,23 @@ namespace GPhys.Types.Objects.FlyingNPCs
                 case State.TakeCover:
                     HandleTakeCover();
                     break;
+                case State.CommandVortigaunts:
+                    HandleCommandVortigaunts();
+                    break;
             }
+        }
+
+        private void HandleCommandVortigaunts()
+        {
+            PlayAnim("controller_float");
+            if (currentTarget != null)
+            {
+                Vector3 targetPos = currentTarget.position + Vector3.up * 5f;
+                Vector3 direction = (targetPos - transform.position).normalized;
+                velocity = Vector3.Lerp(velocity, direction * floatSpeed, Time.deltaTime * 2f);
+                LookAt(currentTarget.position, turnSpeed);
+            }
+            ApplyMovement();
         }
 
         private void HandleIdle()
@@ -762,19 +832,16 @@ namespace GPhys.Types.Objects.FlyingNPCs
             public AlienController owner;
             private void Update()
             {
-                // get all closest colliders in a radius of 0.5f
                 Collider[] hits = Physics.OverlapSphere(transform.position, 0.5f);
                 for (int i = 0, len = hits.Length; i < len; i++)
                 {
                     var target = hits[i];
-                    // Fast path: check GorillaTagger first
                     if (ReferenceEquals(target.transform.root, GorillaTagger.Instance.transform.root))
                     {
                         GTHealth.Instance.Damage(damage);
                         Destroy(gameObject);
                         return;
                     }
-                    // Avoid repeated GetComponent calls
                     GNPC npc = target.GetComponent<GNPC>();
                     if (npc != null && !ReferenceEquals(npc, this.owner))
                     {
@@ -799,7 +866,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
                     if (npc != this.owner)
                         npc.TakeDamage(damage);
                     else
-                        return; // don't damage self, and instead return
+                        return;       
                 }
 
                 Destroy(gameObject);
@@ -852,7 +919,6 @@ namespace GPhys.Types.Objects.FlyingNPCs
                     }
                     else
                     {
-                        // don't damage self, and instead return 
                         return;
                     }
                 }

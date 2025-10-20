@@ -3,6 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using GorillaLocomotion;
 using GPhys.Types.Abstracts;
+using GPhys.Types.Campaign;
 using UnityEngine;
 
 namespace GPhys.Types.Objects
@@ -99,6 +100,14 @@ namespace GPhys.Types.Objects
             isDangerous = true;
             base.Start();
 
+            if(CampaignManager.Instance.isInCampaignMode)
+            {
+                XenStealth.Instance.OnAlertAllNPCs += () =>
+                {
+                    Alert(GTPlayer.Instance.transform);
+                };
+            }
+
             Initialize();
         }
 
@@ -162,6 +171,20 @@ namespace GPhys.Types.Objects
         {
             if (Time.time - lastGlobalTargetScanTime < globalTargetScanInterval)
                 return;
+
+            if(CampaignManager.Instance.isInCampaignMode)
+            {
+                if(CampaignManager.Instance.CurrentRoom != null &&
+                   CampaignManager.Instance.CurrentRoom.MapId == "xen_mines")
+                {
+                    if (!XenStealth.Instance.hasAlerted)
+                    {
+                        sharedPotentialTargets.Clear();
+                        lastGlobalTargetScanTime = Time.time;
+                        return;
+                    }
+                }
+            }
 
             sharedPotentialTargets.Clear();
 
@@ -246,6 +269,19 @@ namespace GPhys.Types.Objects
                 {
                     lastKnownTargetPosition = currentTarget.position;
                 }
+            }
+        }
+
+        public void Alert(Transform target)
+        {
+            if (target == null)
+                return;
+            currentTarget = target;
+            lastKnownTargetPosition = target.position;
+            nextSeeTime = Time.time + seeTime;
+            if (currentState == State.Idle || currentState == State.Patrol)
+            {
+                ChangeState(State.Alert);
             }
         }
 

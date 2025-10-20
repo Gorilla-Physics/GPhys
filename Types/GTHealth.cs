@@ -6,6 +6,14 @@ namespace GPhys.Types
     {
         public static GTHealth Instance { get; private set; }
 
+        public enum DamageType
+        {
+            Normal,
+            Acid,
+            Fire,
+            Electric,
+        }
+
         public float maxHealth = 100f;
         public float currentHealth = 100;
 
@@ -21,6 +29,9 @@ namespace GPhys.Types
 
         private float hevVoiceCooldown = 4f;
         private float lastHEVVoiceTime = -999f;
+
+        public static float LastPlayerSpawnTime = -100f;
+        public static float PlayerSpawnProtectionDuration = 2f;
 
         public bool godMode = false;
 
@@ -57,7 +68,7 @@ namespace GPhys.Types
             Debug.Log($"GTHealth: Health set to {currentHealth}");
         }
 
-        public void Damage(float amount)
+        public void Damage(float amount, DamageType type = DamageType.Normal)
         {
             if (godMode)
                 return;
@@ -78,7 +89,7 @@ namespace GPhys.Types
 
             Debug.Log("GTHealth: Current health after damage: " + currentHealth);
 
-            AudioClip clip = GetDamageSound(amount);
+            AudioClip clip = GetDamageSound(amount, type);
             if (clip != null)
             {
                 soundPlayer.PlayOneShot(clip);
@@ -88,7 +99,7 @@ namespace GPhys.Types
                 Debug.LogWarning("No damage sound clip found for damage amount: " + amount);
             }
 
-            string hevSound = GetHEVDamageName(amount);
+            string hevSound = GetHEVDamageName(amount, type);
 
             if (!string.IsNullOrEmpty(hevSound) && Time.time - lastHEVVoiceTime >= hevVoiceCooldown)
             {
@@ -114,21 +125,28 @@ namespace GPhys.Types
             VRGUI.Instance.UpdateHealth(currentHealth);
         }
 
-        private AudioClip GetDamageSound(float amount)
+        private AudioClip GetDamageSound(float amount, DamageType type)
         {
             AudioClip[] pool;
 
-            if (amount < 10f)
+            if (type == DamageType.Acid || type == DamageType.Electric)
             {
-                pool = weakDamage;
-            }
-            else if (amount < 30f)
-            {
-                pool = mediumDamage;
+                pool = strongDamage;
             }
             else
             {
-                pool = strongDamage;
+                if (amount < 10f)
+                {
+                    pool = weakDamage;
+                }
+                else if (amount < 30f)
+                {
+                    pool = mediumDamage;
+                }
+                else
+                {
+                    pool = strongDamage;
+                }
             }
 
             if (pool == null || pool.Length == 0)
@@ -146,13 +164,25 @@ namespace GPhys.Types
             return clip;
         }
 
-        public string GetHEVDamageName(float amt)
+        public string GetHEVDamageName(float amt, DamageType type)
         {
             float projectedHealth = currentHealth - amt;
 
             if (currentHealth == 0)
             {
                 return "";
+            }
+            if(type == DamageType.Acid)
+            {
+                return "chemical_detected";
+            }
+            if (type == DamageType.Fire)
+            {
+                return "heat_damage";
+            }
+            if (type == DamageType.Electric)
+            {
+                return "shock_damage";
             }
 
             if (projectedHealth <= 5f)

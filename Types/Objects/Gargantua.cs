@@ -31,7 +31,7 @@ namespace GPhys.Types.Objects
 
         public float meleeAttackRange = 4f;
         public float meleeAttackDamage = 30f;
-        public float flameAttackRange = 90f;
+        public float flameAttackRange = 25f;
         public float flameAttackDamage = 80f;
         public float stompAttackRange = 3f;
         public float stompAttackDamage = 50f;
@@ -541,32 +541,42 @@ namespace GPhys.Types.Objects
         private void DealFlameDamage(ParticleSystem system)
         {
             var sysTransform = system.transform;
-            Vector3 forward = sysTransform.forward;
+            Vector3 forward = -sysTransform.right;
             Vector3 sysPos = sysTransform.position;
             Quaternion sysRot = sysTransform.rotation;
+
+            // FOV in degrees, e.g. 60 degrees
+            float flameFOV = 60f;
+            float halfFOVCos = Mathf.Cos(flameFOV * 0.5f * Mathf.Deg2Rad);
 
             Vector3 boxSize = new Vector3(4f, 4f, flameAttackRange * 4);
             Vector3 boxCenter = sysPos + forward * (boxSize.z * 0.5f);
 
             Collider[] colliders = Physics.OverlapBox(boxCenter, boxSize, sysRot);
 
-            float damage = flameAttackDamage * Time.deltaTime;
+            float damage = flameAttackDamage;
 
             for (int i = 0, len = colliders.Length; i < len; ++i)
             {
                 var collider = colliders[i];
                 var root = collider.transform.root;
-                if (root == GorillaTagger.Instance.transform.root)
+                Vector3 toTarget = (collider.transform.position - sysPos).normalized;
+                float dot = Vector3.Dot(forward, toTarget);
+
+                if (dot >= halfFOVCos)
                 {
-                    GTHealth.Instance.Damage(damage);
-                }
-                else
-                {
-                    GNPC npc = null;
-                    collider.TryGetComponent<GNPC>(out npc);
-                    if (npc != null && npc != this)
+                    if (root == GorillaTagger.Instance.transform.root)
                     {
-                        npc.TakeDamage(damage);
+                        GTHealth.Instance.Damage(damage, GTHealth.DamageType.Fire);
+                    }
+                    else
+                    {
+                        GNPC npc = null;
+                        collider.TryGetComponent<GNPC>(out npc);
+                        if (npc != null && npc != this)
+                        {
+                            npc.TakeDamage(damage);
+                        }
                     }
                 }
             }

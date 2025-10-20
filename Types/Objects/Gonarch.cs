@@ -7,6 +7,8 @@ using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.AI;
+using UnityEngine.InputSystem.HID;
+using Valve.VR.InteractionSystem;
 using Random = UnityEngine.Random;
 
 namespace GPhys.Types.Objects
@@ -46,7 +48,14 @@ namespace GPhys.Types.Objects
             ScurryingToWeb,
             DamagingWeb,
             ForceWalkTo,
+            ThrowObject,
             Dead,
+            LaunchChildAttack,      // NEW
+            SlamAttack,             // NEW
+            BallsackMortarAttack,   // NEW
+            HeadcrabSwarm,          // NEW
+            ChargeAttack,           // NEW
+            Taunt,                  // NEW
         }
 
         private State currentState = State.Intro;
@@ -62,7 +71,7 @@ namespace GPhys.Types.Objects
         public float mortarCooldown = 18f;
         public float layCrabCooldown = 2.5f;
         public float crabSpawnRadius = 2.5f;
-        public int maxChildren = 20;
+        public int maxChildren = 80;
         public float healthPerNode = 400f;
         public float nodeWaitTime = 3f;
 
@@ -110,9 +119,46 @@ namespace GPhys.Types.Objects
         public string MeleStab2String = "gonarch_reference_skeleton_MeleeStab2";
         public string introAnimString = "gonarch_reference_skeleton_Intro 1";
         public string destroyWebAnimString = "gonarch_reference_skeleton_web_slash";
+        public string chargeStartAnimString = "gonarch_reference_skeleton_idletoCharge";
+        public string chargeHitAnimString = "gonarch_reference_skeleton_ChargeCrash_Long_quick";
+        public string chargeRunAnimString = "gonarch_reference_skeleton_charge";
+        public string[] tauntAnimStrings = new string[] {
+            "gonarch_reference_skeleton_Taunt",
+            "gonarch_reference_skeleton_Taunt_OnDeath_Laugh",
+            "gonarch_reference_skeleton_Taunt_Quick",
+        };
+        public Dictionary<string, float> tauntAnimationLengths = new Dictionary<string, float>() {
+            { "gonarch_reference_skeleton_Taunt", 3.018f },
+            { "gonarch_reference_skeleton_Taunt_OnDeath_Laugh", 3.018f },
+            { "gonarch_reference_skeleton_Taunt_Quick", 3.018f },
+        };
 
         private Vector3 forceWalkToTarget;
         private bool hasForceWalkToTarget = false;
+
+        public class GonarchIKFoot
+        {
+            public Transform footTransform;
+            public Transform poleTransform;
+            public Vector3 currentIKPosition;
+            public Quaternion currentIKRotation;
+            public Transform targetIKTransform;
+            public Vector3 targetIKPosition;
+            public Quaternion targetIKRotation;
+            public Vector3 lastIKPosition;
+            public float stepHeight = 0.3f;
+            public float stepSpeed = 6f;
+            public bool isStepping = false;
+            public FastIKFabric ikSolver;
+        }
+        public enum GonarchFootType
+        {
+            FLeft,
+            BLeft,
+            FRight,
+            BRight
+        }
+        public Dictionary<GonarchFootType, GonarchIKFoot> ikFeet = new Dictionary<GonarchFootType, GonarchIKFoot>();
 
         public AudioClip introClip;
 
@@ -120,6 +166,18 @@ namespace GPhys.Types.Objects
 
         public List<HeadcrabAI> childrenGonarch = new List<HeadcrabAI>();
         public bool finishedPlayingIntroAnimation = false;
+
+        public float throwRange = 12f;
+        public float throwForce = 25f;
+        public float throwCooldown = 10f;
+        private float lastThrowTime = -100f;
+        private bool isThrowing = false;
+
+        private GonarchThrowable targetThrowable;
+        private GonarchThrowable lastAttemptedThrowable;
+        private float throwApproachStartTime;
+        private const float throwApproachTimeout = 10f;
+        private bool isApproachingThrowable = false;
 
         #region Campaign Variables
         public enum CampaignState
@@ -196,6 +254,117 @@ namespace GPhys.Types.Objects
             crabSpawnPoints[0] = findBone("Birther1");
             crabSpawnPoints[1] = findBone("Birther2");
             crabSpawnPoints[2] = findBone("Birther3");
+
+            // unused ik feet, might come back to this later
+            /*
+            // the ikfeet all have the name foot, so instead we look in stuff like Leg_BL_1 (back left leg 1) and find the last child with the name foot
+            // the target transform is just an empty gameobject at the same position as the foot, parented to the gonarch
+            // the pole is the middle of the knee, normally named something like Leg_BL_3
+            ikFeet[GonarchFootType.BLeft] = new GonarchIKFoot();
+            ikFeet[GonarchFootType.BLeft].footTransform = findBone("Leg_BL_1")?.GetChild(0)?.GetChild(0)?.GetChild(0)?.GetChild(0);
+            ikFeet[GonarchFootType.BLeft].targetIKTransform = new GameObject("Gonarch_BLeft_Foot_Target").transform;
+            if (ikFeet[GonarchFootType.BLeft].footTransform != null)
+            {
+                ikFeet[GonarchFootType.BLeft].targetIKTransform.position = ikFeet[GonarchFootType.BLeft].footTransform.position;
+                ikFeet[GonarchFootType.BLeft].targetIKTransform.rotation = ikFeet[GonarchFootType.BLeft].footTransform.rotation;
+                ikFeet[GonarchFootType.BLeft].currentIKPosition = ikFeet[GonarchFootType.BLeft].footTransform.position;
+                ikFeet[GonarchFootType.BLeft].currentIKRotation = ikFeet[GonarchFootType.BLeft].footTransform.rotation;
+            }
+            ikFeet[GonarchFootType.BLeft].targetIKTransform.SetParent(transform);
+            ikFeet[GonarchFootType.BLeft].poleTransform = findBone("Leg_BL_3");
+
+            ikFeet[GonarchFootType.BRight] = new GonarchIKFoot();
+            ikFeet[GonarchFootType.BRight].footTransform = findBone("Leg_BR_1")?.GetChild(0)?.GetChild(0)?.GetChild(0)?.GetChild(0);
+            ikFeet[GonarchFootType.BRight].poleTransform = findBone("Leg_BR_3");
+            ikFeet[GonarchFootType.BRight].targetIKTransform = new GameObject("Gonarch_BRight_Foot_Target").transform;
+            if (ikFeet[GonarchFootType.BRight].footTransform != null)
+            {
+                ikFeet[GonarchFootType.BRight].targetIKTransform.position = ikFeet[GonarchFootType.BRight].footTransform.position;
+                ikFeet[GonarchFootType.BRight].targetIKTransform.rotation = ikFeet[GonarchFootType.BRight].footTransform.rotation;
+                ikFeet[GonarchFootType.BRight].currentIKPosition = ikFeet[GonarchFootType.BRight].footTransform.position;
+                ikFeet[GonarchFootType.BRight].currentIKRotation = ikFeet[GonarchFootType.BRight].footTransform.rotation;
+            }
+            ikFeet[GonarchFootType.BRight].targetIKTransform.SetParent(transform);
+
+            // front feet
+            ikFeet[GonarchFootType.FLeft] = new GonarchIKFoot();
+            ikFeet[GonarchFootType.FLeft].poleTransform = findBone("Leg_FL_3");
+            ikFeet[GonarchFootType.FLeft].footTransform = findBone("Leg_FL_1")?.GetChild(0)?.GetChild(0)?.GetChild(0)?.GetChild(0);
+            ikFeet[GonarchFootType.FLeft].targetIKTransform = new GameObject("Gonarch_FLeft_Foot_Target").transform;
+            if (ikFeet[GonarchFootType.FLeft].footTransform != null)
+            {
+                ikFeet[GonarchFootType.FLeft].targetIKTransform.position = ikFeet[GonarchFootType.FLeft].footTransform.position;
+                ikFeet[GonarchFootType.FLeft].targetIKTransform.rotation = ikFeet[GonarchFootType.FLeft].footTransform.rotation;
+                ikFeet[GonarchFootType.FLeft].currentIKPosition = ikFeet[GonarchFootType.FLeft].footTransform.position;
+                ikFeet[GonarchFootType.FLeft].currentIKRotation = ikFeet[GonarchFootType.FLeft].footTransform.rotation;
+            }
+            ikFeet[GonarchFootType.FLeft].targetIKTransform.SetParent(transform);
+
+            ikFeet[GonarchFootType.FRight] = new GonarchIKFoot();
+            ikFeet[GonarchFootType.FRight].poleTransform = findBone("Leg_FR_3");
+            ikFeet[GonarchFootType.FRight].footTransform = findBone("Leg_FR_1")?.GetChild(0)?.GetChild(0)?.GetChild(0)?.GetChild(0);
+            ikFeet[GonarchFootType.FRight].targetIKTransform = new GameObject("Gonarch_FRight_Foot_Target").transform;
+            if (ikFeet[GonarchFootType.FRight].footTransform != null)
+            {
+                ikFeet[GonarchFootType.FRight].targetIKTransform.position = ikFeet[GonarchFootType.FRight].footTransform.position;
+                ikFeet[GonarchFootType.FRight].targetIKTransform.rotation = ikFeet[GonarchFootType.FRight].footTransform.rotation;
+                ikFeet[GonarchFootType.FRight].currentIKPosition = ikFeet[GonarchFootType.FRight].footTransform.position;
+                ikFeet[GonarchFootType.FRight].currentIKRotation = ikFeet[GonarchFootType.FRight].footTransform.rotation;
+            }
+            ikFeet[GonarchFootType.FRight].targetIKTransform.SetParent(transform);
+
+            // create ik solvers
+            foreach (var footPair in ikFeet)
+            {
+                var foot = footPair.Value;
+                if (foot.footTransform != null)
+                {
+                    foot.ikSolver = foot.footTransform.gameObject.AddComponent<FastIKFabric>();
+                    foot.ikSolver.ChainLength = 2;
+                    foot.ikSolver.Target = foot.targetIKTransform;
+                    foot.ikSolver.Pole = foot.poleTransform;
+                    foot.ikSolver.Iterations = 10;
+                    foot.ikSolver.Delta = 0.001f;
+                    foot.ikSolver.SnapBackStrength = 1f;
+                    foot.ikSolver.IKBlendStrength = 1f;
+                    foot.ikSolver.Init();
+                }
+            }
+
+            Debug.Log("[Gonarch] IK Feet setup complete.");
+
+            // lets do some sanity checks
+            foreach (var footPair in ikFeet)
+            {
+                var footType = footPair.Key;
+                var foot = footPair.Value;
+                string footName = footType.ToString(); // e.g., "FLeft", "BRight", etc.
+
+                if (foot == null)
+                {
+                    Debug.LogError($"[Gonarch] IK setup error: The entire GonarchIKFoot object for {footName} is null. This indicates a critical initialization failure.");
+                    continue; // Skip further checks for this foot since it's completely null
+                }
+
+                if (foot.footTransform == null)
+                    Debug.LogError($"[Gonarch] IK setup error: The foot transform for {footName} foot is null. Check bone hierarchy and naming for leg bones ending in 'foot'.");
+
+                if (foot.poleTransform == null)
+                    Debug.LogError($"[Gonarch] IK setup error: The pole transform (knee joint) for {footName} foot is null. Check bone hierarchy and naming for leg bones like 'Leg_{footName}_3'.");
+
+                if (foot.targetIKTransform == null)
+                    Debug.LogError($"[Gonarch] IK setup error: The target IK transform for {footName} foot is null. IK target GameObject 'Gonarch_{footName}_Foot_Target' may not have been created or assigned.");
+            }
+            */
+
+            if (animator == null)
+                Debug.LogError("[Gonarch] Initialization error: Animator component is missing from this GameObject or its children. Gonarch will not animate properly without it.");
+
+            if (audioSource == null)
+                Debug.LogError("[Gonarch] Initialization error: AudioSource component is missing from this GameObject. Gonarch will not play sounds (footsteps, attacks, etc.).");
+
+            if (rb == null)
+                Debug.LogError("[Gonarch] Initialization error: Rigidbody component is missing from this GameObject. Gonarch will not move physically and may fall through the ground.");
 
             if (GorillaTagger.Instance != null)
                 playerTransform = GorillaTagger.Instance.transform;
@@ -375,7 +544,7 @@ namespace GPhys.Types.Objects
                 return;
             }
 
-            if(currentState != State.Intro)
+            if (currentState != State.Intro)
             {
                 if (playerTransform != null && dist < 9 && previousState != State.DamagingWeb)
                 {
@@ -390,7 +559,7 @@ namespace GPhys.Types.Objects
                 case State.Intro:
                     if (finishedPlayingIntroAnimation)
                     {
-                        if(campaignState != CampaignState.None)
+                        if (campaignState != CampaignState.None)
                             ChangeState(State.Patrol);
                         else
                             ChangeState(State.Idle);
@@ -401,19 +570,46 @@ namespace GPhys.Types.Objects
                         ChangeState(State.Hunt);
                     else if (UnityEngine.Random.value < 0.3f)
                         ChangeState(State.Patrol);
-                    break;
+                        break;
                 case State.Patrol:
                     if (playerTransform != null && dist < 25f)
                         ChangeState(State.Hunt);
                     break;
                 case State.Hunt:
-                    if (playerTransform == null || dist > 35f)
+                    // terrible if statment, checking health twice for some reason? whatever, it prevents spawn camping hopefully
+                    if (playerTransform == null || dist > 35f || (GTHealth.Instance.currentHealth < 0 || GTHealth.Instance.currentHealth == 0))
                     {
                         ChangeState(State.Patrol);
+                    }
+                    else if(isInAlert)
+                    {
+                        // 25 percent chance to taunt when first spotting the player
+                        if (UnityEngine.Random.value < 0.25f)
+                        {
+                            ChangeState(State.Taunt);
+                        }
+                        isInAlert = false;
+                        return;
                     }
                     else if (dist < attackRange)
                     {
                         ChangeState(State.Attack);
+                        // Randomly pick between melee, slam, or launch child
+                        /*float roll = UnityEngine.Random.value;
+                        if (roll < 0.2f)
+                            ChangeState(State.SlamAttack);
+                        else if (roll < 0.4f)
+                            ChangeState(State.LaunchChildAttack);
+                        else
+                            ChangeState(State.Attack);*/
+                    }
+                    else if (dist < attackRange * 3 && UnityEngine.Random.value < 0.4f)
+                    {
+                        float roll = UnityEngine.Random.value;
+                        if (roll < 0.1f)
+                            ChangeState(State.SlamAttack);
+                        else if (roll < 0.4f)
+                            ChangeState(State.LaunchChildAttack);
                     }
                     else if (
                         Time.time - lastLayCrabTime > layCrabCooldown
@@ -423,14 +619,31 @@ namespace GPhys.Types.Objects
                     {
                         ChangeState(State.LayCrab);
                     }
+                    else if (dist < attackRange * 2 && UnityEngine.Random.value < 0.2f)
+                        ChangeState(State.HeadcrabSwarm);
+                    else if (dist < 18f && UnityEngine.Random.value < 0.15f)
+                        ChangeState(State.ChargeAttack);
+                    else if (dist < mortarRange && Time.time - lastMortarTime > mortarCooldown)
+                    {
+                        // Rare ballsack mortar
+                        if (UnityEngine.Random.value < 0.4f)
+                            ChangeState(State.BallsackMortarAttack);
+                        else
+                            ChangeState(State.MortarAttack);
+                    }
                     else if (
-                        dist < mortarRange
-                        && Time.time - lastMortarTime > mortarCooldown
-                        && UnityEngine.Random.value < 0.6f
+                        Time.time - lastThrowTime > throwCooldown &&
+                        FindNearestThrowable() != null &&
+                        dist < throwRange && FindNearestThrowable() != lastAttemptedThrowable &&
+                        UnityEngine.Random.value < 0.3f
                     )
                     {
-                        ChangeState(State.MortarAttack);
+                        targetThrowable = FindNearestThrowable();
+                        throwApproachStartTime = Time.time;
+                        isApproachingThrowable = true;
+                        ChangeState(State.ThrowObject);
                     }
+
                     break;
                 case State.Attack:
                     if (playerTransform == null || dist > attackRange * 1.5f)
@@ -461,7 +674,7 @@ namespace GPhys.Types.Objects
                     if (webDamageTimer <= 0f)
                     {
                         // Web destroyed, advance to next campaign phase
-                       // ChangeState(State.Hunt);
+                        // ChangeState(State.Hunt);
                     }
                     break;
                 case State.ForceWalkTo:
@@ -505,7 +718,7 @@ namespace GPhys.Types.Objects
                     return;
                 }
 
-                if(noNoAttacky)
+                if (noNoAttacky)
                 {
                     if (
                         newState == State.Hunt
@@ -520,13 +733,25 @@ namespace GPhys.Types.Objects
                 }
             }
 
+            if (
+    playerTransform != null
+    && Time.time - GTHealth.LastPlayerSpawnTime < GTHealth.PlayerSpawnProtectionDuration
+)
+            {
+                // Don't change to attack/hunt states
+                if (newState == State.Hunt || newState == State.Attack)
+                    return;
+            }
+
             previousState = currentState;
             currentState = newState;
             HandleStateChange();
         }
         public float currentScurryTime = 0f;
+        public bool isInAlert = false;
         protected override void HandleStateChange()
         {
+            isInAlert = false;
             switch (currentState)
             {
                 case State.Intro:
@@ -535,6 +760,10 @@ namespace GPhys.Types.Objects
                     SetRandomPatrolTarget();
                     break;
                 case State.Hunt:
+                    if (previousState == State.Patrol || previousState == State.Idle)
+                    {
+                        isInAlert = true;
+                    }
                     break;
                 case State.Attack:
                     isAttacking = false;
@@ -561,6 +790,15 @@ namespace GPhys.Types.Objects
                 case State.Dead:
                     break;
                 case State.ForceWalkTo:
+                    break;
+                case State.LaunchChildAttack:
+                    isAttacking = false;
+                    break;
+                case State.SlamAttack:
+                    isAttacking = false;
+                    break;
+                case State.BallsackMortarAttack:
+                    isMortaring = false;
                     break;
             }
         }
@@ -602,7 +840,383 @@ namespace GPhys.Types.Objects
                 case State.ForceWalkTo:
                     HandleForceWalkTo();
                     break;
+                case State.ThrowObject:
+                    HandleThrowObject();
+                    break;
+                case State.LaunchChildAttack:
+                    if (!isAttacking)
+                        StartNamedCoroutine("GonarchLaunchChild", PerformLaunchChildAttack());
+                    break;
+                case State.SlamAttack:
+                    if (!isAttacking)
+                        StartNamedCoroutine("GonarchSlam", PerformSlamAttack());
+                    break;
+                case State.BallsackMortarAttack:
+                    if (!isMortaring)
+                        StartNamedCoroutine("GonarchBallsackMortar", PerformBallsackMortarAttack());
+                    break;
+                case State.HeadcrabSwarm:
+                    if (!isAttacking)
+                        StartNamedCoroutine("GonarchHeadcrabSwarm", PerformHeadcrabSwarm());
+                    break;
+                case State.ChargeAttack:
+                    if (!isAttacking)
+                        StartNamedCoroutine("GonarchChargeAttack", PerformChargeAttack());
+                    break;
+                case State.Taunt:
+                    HandleTaunt();
+                    break;
             }
+        }
+
+        private bool isTaunting = false; // to lazy to move this to the top with the other variables
+
+        private void HandleTaunt()
+        {
+            if (isTaunting)
+                return;
+
+            StartNamedCoroutine("GonarchTaunt", PerformTaunt());
+        }
+
+        private IEnumerator PerformTaunt()
+        {
+            isTaunting = true;
+            if (tauntAnimStrings != null && tauntAnimStrings.Length > 0)
+            {
+                string tauntAnim = tauntAnimStrings[Random.Range(0, tauntAnimStrings.Length)];
+                PlayAnim(tauntAnim);
+                yield return new WaitForSeconds(tauntAnimationLengths[tauntAnim]);
+            }
+            isTaunting = false;
+            ChangeState(State.Hunt);
+        }
+
+        private IEnumerator PerformHeadcrabSwarm()
+        {
+            isAttacking = true;
+            PlayAnim(layCrabAnimString); // Or a unique swarm animation
+            PlaySound(birthSounds);
+            yield return new WaitForSeconds(0.3f);
+
+            int swarmCount = 5; // Number of headcrabs to launch
+            for (int i = 0; i < swarmCount && crabCount < maxChildren; i++)
+            {
+                Transform spawnPoint = crabSpawnPoints[Random.Range(0, crabSpawnPoints.Length)];
+                HeadcrabAI crab = (HeadcrabAI)Plugin.Instance.SpawnHeadcrab(
+                    spawnPoint.position,
+                    Quaternion.identity,
+                    HeadcrabType.Baby
+                );
+                childrenGonarch.Add(crab);
+                crabCount++;
+                yield return new WaitForSeconds(0.1f); // Small delay between launches
+            }
+
+            yield return new WaitForSeconds(1.0f);
+            isAttacking = false;
+            ChangeState(State.Hunt);
+        }
+
+        public Quaternion lookRotation = Quaternion.identity;
+        private IEnumerator PerformChargeAttack()
+        {
+            isAttacking = true;
+            PlayAnim(chargeStartAnimString);
+            PlaySound(alertSounds);
+            lookRotation = Quaternion.LookRotation((playerTransform.position - transform.position).normalized);
+            yield return new WaitForSeconds(3.007f);
+
+            float chargeDuration = 8f;
+            float chargeSpeed = runSpeed * 1.2f;
+            float chargeRange = 20f;
+            bool hitSomething = false;
+            bool hitPlayer = false;
+
+            PlayAnim(chargeRunAnimString);
+
+            float startTime = Time.time;
+            while (Time.time - startTime < chargeDuration && !hitSomething)
+            {
+                if (playerTransform != null)
+                {
+                    Vector3 dir = (playerTransform.position - transform.position).normalized;
+                    rb.linearVelocity = dir * chargeSpeed;
+
+                    // Check direct collision with player
+                    if (Vector3.Distance(transform.position, playerTransform.position) < 3f)
+                    {
+                        hitSomething = true;
+                        hitPlayer = true;
+                        break;
+                    }
+
+                    // Raycast ahead for any obstacle
+                    Vector3 rayOrigin = transform.position + Vector3.up * 3f;
+                    // set ray distance to scale of gonarch * 1.3
+                    float rayDistance = transform.localScale.magnitude * 1.3f;
+                    if (Physics.Raycast(rayOrigin, dir, out RaycastHit hitInfo, rayDistance))
+                    {
+                        hitSomething = true;
+
+                        break;
+                    }
+                }
+                yield return null;
+            }
+
+            rb.linearVelocity = Vector3.zero;
+            PlaySound(attackHitSounds);
+
+            if (hitPlayer && playerTransform != null)
+            {
+                GTHealth.Instance.Damage(meleeDamage * 2f); // Heavy damage only if player was hit
+                Vector3 knockbackDir = (playerTransform.position - transform.position).normalized + Vector3.up * 1.5f;
+                GTPlayer.Instance.DoLaunch(knockbackDir * 25f);
+                PlayAnim(attackAnimString);
+            }
+            else if (hitSomething)
+            {
+                // do nothing
+                PlayAnim(chargeHitAnimString);
+            }
+            else
+            {
+                // prob a canceled charge
+            }
+
+            yield return new WaitForSeconds(3f);
+            isAttacking = false;
+            ChangeState(State.Hunt);
+        }
+
+        private void HandleThrowObject()
+        {
+            if (isThrowing || playerTransform == null || targetThrowable == null)
+                return;
+
+            // If not close enough, move toward the throwable
+            float distToThrowable = Vector3.Distance(transform.position, targetThrowable.transform.position);
+
+            if (isApproachingThrowable)
+            {
+                // Timeout check
+                if (Time.time - throwApproachStartTime > throwApproachTimeout)
+                {
+                    // Give up
+                    isApproachingThrowable = false;
+                    targetThrowable = null;
+                    ChangeState(State.Hunt);
+                    lastAttemptedThrowable = targetThrowable; // if it didnt work this time, dont even bother trying again
+                    return;
+                }
+
+                // Move toward the throwable
+                Vector3 dir = (targetThrowable.transform.position - transform.position);
+                dir.y = 0;
+                float dist = dir.magnitude;
+
+                if (dist > 4f)
+                {
+                    rb.linearVelocity = dir.normalized * runSpeed;
+                    SmoothLookAt(targetThrowable.transform.position, turnSpeed);
+                    PlayAnim(runAnimString);
+                    return;
+                }
+                else
+                {
+                    // Arrived near the throwable, now position behind it
+                    isApproachingThrowable = false;
+                }
+            }
+
+            // Position behind the throwable (relative to player)
+            Vector3 toPlayer = (playerTransform.position - targetThrowable.transform.position).normalized;
+            Vector3 behindPos = targetThrowable.transform.position - toPlayer * 2.5f; // 2.5 units behind
+
+            // check if the behind position is reachable (not inside a wall)
+            RaycastHit hitInfo;
+            if (Physics.Linecast(transform.position + Vector3.up * 1f, behindPos + Vector3.up * 1f, out hitInfo))
+            {
+                // If linecast hits something, adjust behindPos to be in front of the obstacle
+                behindPos = hitInfo.point + hitInfo.normal * 1f;
+            }
+
+            float distToBehind = Vector3.Distance(transform.position, behindPos);
+
+            if (distToBehind > 4f)
+            {
+                // Move to behind position
+                Vector3 dir = (behindPos - transform.position);
+                dir.y = 0;
+                rb.linearVelocity = dir.normalized * walkSpeed;
+                SmoothLookAt(behindPos, turnSpeed);
+                PlayAnim(walkAnimString);
+                // Timeout check
+                if (Time.time - throwApproachStartTime > throwApproachTimeout)
+                {
+                    // Give up
+                    isApproachingThrowable = false;
+                    targetThrowable = null;
+                    ChangeState(State.Hunt);
+                    lastAttemptedThrowable = targetThrowable; // if it didnt work this time, dont even bother trying again
+                    return;
+                }
+                return;
+            }
+            else
+            {
+                // At behind position, face player and throw
+                rb.linearVelocity = Vector3.zero;
+                SmoothLookAt(playerTransform.position, turnSpeed);
+                PlayAnim(attackAnimString);
+
+                StartNamedCoroutine("GonarchThrow", PerformThrowObject());
+            }
+        }
+
+        private IEnumerator PerformLaunchChildAttack()
+        {
+            isAttacking = true;
+            PlayAnim(attackAnimString); // Use your unique animation name
+            PlaySound(birthSounds);
+            yield return new WaitForSeconds(0.2f);
+
+            if (crabSpawnPoints != null && crabSpawnPoints.Length > 0 && crabCount < maxChildren)
+            {
+                Transform spawnPoint = crabSpawnPoints[UnityEngine.Random.Range(0, crabSpawnPoints.Length)];
+                HeadcrabAI crab = (HeadcrabAI)Plugin.Instance.SpawnHeadcrab(
+                    spawnPoint.position,
+                    Quaternion.identity,
+                    HeadcrabType.Baby
+                );
+                childrenGonarch.Add(crab);
+                crabCount++;
+
+                // Launch toward player
+                if (playerTransform != null)
+                {
+                    Rigidbody crabRb = crab.GetComponent<Rigidbody>();
+                    Physics.IgnoreCollision(crab.GetComponent<Collider>(), this.GetComponent<Collider>());
+                    Vector3 launchDir = (playerTransform.position - spawnPoint.position).normalized;
+                    // Replace this block in PerformLaunchChildAttack
+                    float power = Vector3.Distance(playerTransform.position, spawnPoint.position) * 2f;
+                    if (float.IsNaN(power) || float.IsInfinity(power))
+                        power = 25f; // fallback to a reasonable default
+                    crabRb.AddForce(launchDir * power, ForceMode.Impulse); // Adjust force as needed
+                }
+            }
+            yield return new WaitForSeconds(1.0f);
+            isAttacking = false;
+            ChangeState(State.Hunt);
+        }
+
+        private IEnumerator PerformSlamAttack()
+        {
+            isAttacking = true;
+            PlayAnim("gonarch_reference_skeleton_Shockwave"); // Use your unique slam animation
+            PlaySound(alertSounds);
+            yield return new WaitForSeconds(1.65f);
+            PlaySound(attackSounds);
+            PlaySound(attackHitSounds);
+
+            if (playerTransform != null)
+            {
+                float dist = Vector3.Distance(transform.position, playerTransform.position);
+                if (dist < attackRange * 1.9f)
+                {
+                    float damage = Mathf.Lerp(50f, 20f, dist / 8); // 50 dmg close, 20 far
+                    GTHealth.Instance.Damage(damage);
+
+                    Vector3 launchDir = (playerTransform.position - transform.position).normalized * 2f + Vector3.up * 1.6f;
+                    GTPlayer.Instance.DoLaunch(launchDir);
+                }
+            }
+            yield return new WaitForSeconds(1.27f);
+            isAttacking = false;
+            ChangeState(State.Hunt);
+        }
+
+        private IEnumerator PerformBallsackMortarAttack()
+        {
+            isMortaring = true;
+            PlayAnim(attackAnimString); // Unique animation
+            PlaySound(sackSounds);
+            yield return new WaitForSeconds(0.2f);
+
+            if (playerTransform != null && crabSpawnPoints != null && crabSpawnPoints.Length > 0)
+            {
+                Transform birthPoint = crabSpawnPoints[UnityEngine.Random.Range(0, crabSpawnPoints.Length)];
+                Vector3 target = playerTransform.position + Vector3.up * 1.5f;
+                for (int i = 0; i < 5; i++)
+                {
+                    Vector3 offset = birthPoint.right * ((i - 2) * 1.2f); // Spread mortars in X
+                    SpawnBallsackMortar(birthPoint.position + offset, target);
+                }
+            }
+            lastMortarTime = Time.time;
+            yield return new WaitForSeconds(2.0f);
+            isMortaring = false;
+            ChangeState(State.Hunt);
+        }
+
+        private void SpawnBallsackMortar(Vector3 spawnPos, Vector3 target)
+        {
+            if (mortarPrefab != null)
+            {
+                GameObject mortarObj = Instantiate(mortarPrefab, spawnPos, Quaternion.identity);
+                mortarObj.transform.localScale = mortarObj.transform.localScale * 0.6f;
+                Rigidbody mortarRb = mortarObj.GetComponent<Rigidbody>();
+                GonarchMortar mortarScript = mortarObj.AddComponent<GonarchMortar>();
+                Vector3 velocity = (target - spawnPos).normalized * 18f;
+                mortarRb.AddForce(velocity, ForceMode.VelocityChange);
+                mortarScript.baseGon = this;
+                mortarScript.Init();
+            }
+        }
+
+
+        private IEnumerator PerformThrowObject()
+        {
+            isThrowing = true;
+            yield return new WaitForSeconds(0.3f);
+
+            if (targetThrowable != null && playerTransform != null)
+            {
+                Vector3 toPlayer = (playerTransform.position - this.transform.position).normalized;
+                targetThrowable.Throw(toPlayer + new Vector3(0, 0.2f, 0), Vector3.Distance(playerTransform.position, this.transform.position) * 1.7f, this);
+            }
+
+            lastThrowTime = Time.time;
+            yield return new WaitForSeconds(1.0f);
+            isThrowing = false;
+            targetThrowable = null;
+            ChangeState(State.Hunt);
+        }
+
+        private GonarchThrowable FindNearestThrowable()
+        {
+            var all = GonarchThrowable.Instances;
+            int count = all.Count;
+            if (count == 0)
+                return null;
+
+            Vector3 selfPos = transform.position;
+            float minDistSqr = throwRange * throwRange;
+            GonarchThrowable nearest = null;
+
+            for (int i = 0; i < count; i++)
+            {
+                var diff = all[i].transform.position - selfPos;
+                float dSqr = diff.sqrMagnitude;
+                if (dSqr < minDistSqr)
+                {
+                    minDistSqr = dSqr;
+                    nearest = all[i];
+                }
+            }
+
+            return nearest;
         }
 
         private void HandleIdle()
@@ -1020,6 +1634,19 @@ namespace GPhys.Types.Objects
                 turnSpeed * Time.deltaTime * 100f
             );
         }
+        private void SmoothLookAt(Quaternion targetRotation, float turnSpeed)
+        {
+            Quaternion UpdatedTargDir = targetRotation;
+            UpdatedTargDir.y = 0f;
+            if (UpdatedTargDir.ToEuler().sqrMagnitude < 0.01f)
+                return;
+
+            transform.rotation = Quaternion.RotateTowards(
+                transform.rotation,
+                targetRotation,
+                turnSpeed * Time.deltaTime * 100f
+            );
+        }
 
         public override string GetCurrentState()
         {
@@ -1029,15 +1656,17 @@ namespace GPhys.Types.Objects
         protected override void OnDie()
         {
             currentState = State.Dead;
+
             PlayAnim(deathAnimString);
             PlaySound(deathSounds);
+
             if (rb != null)
                 rb.isKinematic = true;
             if (bodyCollider != null)
                 bodyCollider.enabled = false;
             MusicPlayer.StopMusic();
 
-            if(CampaignManager.IsInCampaignMode())
+            if (CampaignManager.IsInCampaignMode())
             {
                 StartCoroutine(AfterDeathCampaign());
             }
@@ -1190,6 +1819,19 @@ namespace GPhys.Types.Objects
                 source.Play();
                 yield return new WaitForSeconds(Random.Range(0.01f, 0.2f));
             }
+
+            yield return new WaitForSeconds(3);
+            // make the portal to the next campaign map at -25.47554, 2.4, -0.04038858
+            var obj = GameObject.Instantiate(Plugin.Instance.TeleporterPrefab);
+            obj.transform.position = new Vector3(-25.47554f, 2.4f, -0.04038858f);
+            var teleporter = obj.AddComponent<Teleporter>();
+            teleporter.teleporterType = Teleporter.TeleporterType.NextRoom;
+            AudioSource audioSource = teleporter.AddComponent<AudioSource>();
+            audioSource.clip = Plugin.Instance.TeleportSound;
+
+            BoxCollider collider = teleporter.AddComponent<BoxCollider>();
+            collider.isTrigger = true;
+            collider.size = new Vector3(2f, 2f, 2f);
         }
 
         protected override void OnDestroy()
@@ -1203,7 +1845,7 @@ namespace GPhys.Types.Objects
             PlaySound(painSounds);
             hasBeenAttackedYet = true;
 
-            switch(campaignState)
+            switch (campaignState)
             {
                 case CampaignState.Phase2:
                     // take a bit more damage
@@ -1341,7 +1983,7 @@ namespace GPhys.Types.Objects
 
         public IEnumerator StopDamagingWeb()
         {
-            yield return new WaitForSeconds(1.7f);                
+            yield return new WaitForSeconds(1.7f);
             PlaySound(attackSounds);
             if (targetWebNode != null && targetWebNode.webObject != null)
             {
@@ -1350,7 +1992,7 @@ namespace GPhys.Types.Objects
             else
             {
                 Debug.LogWarning("Gonarch tried to destroy a web, but the web object was null!");
-                if(targetWebNode == null)
+                if (targetWebNode == null)
                     Debug.LogWarning("Target web node was null!");
                 else if (targetWebNode.webObject == null)
                     Debug.LogWarning("Target web node's web object was null!");
@@ -1359,7 +2001,7 @@ namespace GPhys.Types.Objects
             // force walk to the next patrol node after destroying the web
             ChangeState(State.ForceWalkTo);
             hasForceWalkToTarget = true;
-            if(campaignState == CampaignState.Phase3)
+            if (campaignState == CampaignState.Phase3)
             {
                 // rage music, final phase
                 MusicPlayer.PlayMusic(9, false);
@@ -1514,7 +2156,7 @@ namespace GPhys.Types.Objects
                 if (collision.gameObject.GetComponent<GonarchMortar>())
                     return;
 
-                if(collision.gameObject.GetComponent<RocketLauncher>() != null)
+                if (collision.gameObject.GetComponent<RocketLauncher>() != null)
                     return; // dont explode on rockets either, that would be silly
 
                 Explode();
@@ -1541,7 +2183,7 @@ namespace GPhys.Types.Objects
 
                     if (root == GorillaTagger.Instance.transform.root)
                     {
-                        GTHealth.Instance.Damage(damage);
+                        GTHealth.Instance.Damage(damage, GTHealth.DamageType.Acid);
                         continue;
                     }
                 }
@@ -1583,30 +2225,198 @@ namespace GPhys.Types.Objects
             }
         }
 
-        public class GonarchFoot : MonoBehaviour
+        /// <summary>
+        /// Debris or objects that the Gonarch uses her large sack to throw at the player.
+        /// </summary>
+        public class GonarchThrowable : MonoBehaviour
         {
-            public Gonarch gonarch;
-            private AudioSource audioSource;
+            private static readonly List<GonarchThrowable> _instances = new List<GonarchThrowable>(64);
+            public static IReadOnlyList<GonarchThrowable> Instances => _instances;
 
-            private void Init()
+            private void OnEnable() => _instances.Add(this);
+            private void OnDisable() => _instances.Remove(this);
+
+            public float damage = 50f;
+            public float explosionRadius = 6f;
+            public AudioClip throwSound;
+            public AudioClip hitSound;
+            public AudioSource audioSource;
+            public Gonarch Gonarch;
+            public GameObject[] brokenParts;
+            private bool hasHit = false;
+            private bool hasThrown = false;
+
+            public void Throw(Vector3 direction, float force, Gonarch gonarch)
             {
-                audioSource = gonarch.audioSource;
+                Gonarch = gonarch;
+                Physics.IgnoreCollision(GetComponent<Collider>(), Gonarch.gameObject.GetComponent<Collider>(), true);
+
+                audioSource = GetComponent<AudioSource>();
+                if (audioSource == null)
+                    audioSource = gameObject.AddComponent<AudioSource>();
+
+                if (throwSound != null)
+                    audioSource.PlayOneShot(throwSound);
+
+                Rigidbody rb = GetComponent<Rigidbody>();
+                if (rb == null)
+                    rb = gameObject.AddComponent<Rigidbody>();
+
+                rb.isKinematic = false;
+                rb.AddForce(direction * force, ForceMode.VelocityChange);
+
+                StartCoroutine(WaitUntilAbleToThrow());
             }
 
-            public void Footstep()
+            private IEnumerator WaitUntilAbleToThrow()
             {
-                if (
-                    gonarch != null
-                    && gonarch.footstepSounds != null
-                    && gonarch.footstepSounds.Length > 0
-                )
+                yield return new WaitForSeconds(0.1f);
+                hasThrown = true;
+            }
+
+            private void OnCollisionEnter(Collision collision)
+            {
+                if (hasHit || !hasThrown)
+                    return;
+                if (collision.gameObject.GetComponent<Gonarch>() != null)
+                    return;
+
+                hasHit = true;
+
+                if (hitSound != null && audioSource != null)
+                    audioSource.PlayOneShot(hitSound);
+
+                // Damage player
+                if (collision.gameObject.transform.root == GorillaTagger.Instance.transform.root)
                 {
-                    AudioClip clip = gonarch.footstepSounds[
-                        UnityEngine.Random.Range(0, gonarch.footstepSounds.Length)
-                    ];
-                    if (clip != null && audioSource != null)
-                        audioSource.PlayOneShot(clip);
+                    GTHealth.Instance.Damage(damage);
                 }
+                else
+                {
+                    // Damage NPCs except Gonarch
+                    GNPC gnpc = collision.gameObject.GetComponent<GNPC>();
+                    if (gnpc != null && gnpc != Gonarch)
+                        gnpc.TakeDamage(damage);
+                }
+
+                Collider[] colliders = Physics.OverlapSphere(transform.position, explosionRadius);
+
+                for (int i = 0; i < colliders.Length; i++)
+                {
+                    Collider hit = colliders[i];
+                    Transform root = hit.transform.root;
+                    Rigidbody rb = hit.attachedRigidbody;
+
+                    if (root == GorillaTagger.Instance.transform.root)
+                    {
+                        GTHealth.Instance.Damage(damage);
+                        continue;
+                    }
+                }
+
+                // find all gnpcs, and damage them based on distance
+                GNPC[] gnpcs = FindObjectsOfType<GNPC>();
+                foreach (var gnpc in gnpcs)
+                {
+                    if (gnpc == null || gnpc.IsDead)
+                        continue;
+                    float distance2 = Vector3.Distance(gnpc.transform.position, transform.position);
+                    if (distance2 < explosionRadius)
+                    {
+                        float scaledDamage = damage / Mathf.Max(distance2, 0.01f); // prevent divide by zero
+
+                        Gonarch? gonarch = gnpc.gameObject.GetComponent<Gonarch>();
+                        if (gonarch != null)
+                        {
+                            if (gonarch == Gonarch)
+                                continue;
+                        }
+
+                        gnpc.TakeDamage(scaledDamage);
+                    }
+                }
+
+                float distance = Vector3.Distance(
+                    GNPC.GlobalGorillaTransform.position,
+                    transform.position
+                );
+                if (distance < explosionRadius)
+                {
+                    float scaledDamage = damage / Mathf.Max(distance, 0.01f); // prevent divide by zero
+                    GTHealth.Instance.Damage(scaledDamage);
+                }
+
+                DisableThrowable();
+                BreakApart();
+            }
+
+            private void DisableThrowable()
+            {
+                Collider col = GetComponent<Collider>();
+                if (col != null)
+                    col.enabled = false;
+
+                Rigidbody rb = GetComponent<Rigidbody>();
+                if (rb != null)
+                {
+                    rb.isKinematic = true;
+                    rb.velocity = Vector3.zero;
+                    rb.angularVelocity = Vector3.zero;
+                }
+            }
+
+            private void BreakApart()
+            {
+                if (brokenParts == null || brokenParts.Length == 0)
+                    return;
+
+                foreach (var part in brokenParts)
+                {
+                    if (part == null)
+                        continue;
+
+                    Collider partCol = part.GetComponent<Collider>();
+                    if (partCol != null)
+                        partCol.enabled = true;
+
+                    Rigidbody partRb = part.GetComponent<Rigidbody>();
+                    if (partRb == null)
+                        partRb = part.AddComponent<Rigidbody>();
+
+                    partRb.isKinematic = false;
+                    partRb.AddExplosionForce(200f, transform.position, 5f);
+                    partRb.transform.SetParent(null, true);
+                }
+
+                Destroy(gameObject);
+            }
+        }
+    }
+
+
+    public class GonarchFoot : MonoBehaviour
+    {
+        public Gonarch gonarch;
+        private AudioSource audioSource;
+
+        private void Init()
+        {
+            audioSource = gonarch.audioSource;
+        }
+
+        public void Footstep()
+        {
+            if (
+                gonarch != null
+                && gonarch.footstepSounds != null
+                && gonarch.footstepSounds.Length > 0
+            )
+            {
+                AudioClip clip = gonarch.footstepSounds[
+                    UnityEngine.Random.Range(0, gonarch.footstepSounds.Length)
+                ];
+                if (clip != null && audioSource != null)
+                    audioSource.PlayOneShot(clip);
             }
         }
     }
