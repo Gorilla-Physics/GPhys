@@ -26,7 +26,6 @@ namespace GPhys.Types.Campaign.Xen.Maps.Rooms
         protected override void OnRoomLoad()
         {
             Debug.Log("Mines loaded.");
-            MusicPlayer.StopMusic();
             VRGUI.Instance.ShowCaptionsText("Die... you all die... you all die...", Color.brown, 8.55f, false);
             ScreenEffects.I.FlashScreen(12f, Color.black);
             _ = RunAfterDelay(8550, () => VRGUI.Instance.ShowChapterText("INTERLOPER", 6f));

@@ -26,6 +26,7 @@ namespace GPhys.Types.Campaign.Xen.Maps.Rooms
 
         protected override void OnRoomLoad()
         {
+            MusicPlayer.StopMusic();
             Debug.Log("XenInter Loaded");
             ScreenEffects.I.FlashScreen(4.14f, Color.black);
             VRGUI.Instance.ShowCaptionsText("Now die... now die... now...", Color.brown, 7f, false);
