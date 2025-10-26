@@ -102,6 +102,10 @@ namespace GPhys.Types.Campaign
                     var obj = GameObject.Find(phaseNames[i]);
                     if (obj == null) continue;
                     var node = new Gonarch.GonarchWebNode(obj.transform.position, health[phase], obj, obj.transform.GetChild(0));
+                    if(i == 2) 
+                    {
+                        node.warpPosition = GameObject.Find("p4point").transform;
+                    }
                     Debug.Log($"[CampaignManager] Found web node for state {state} at position {node.position} with health {node.healthNeededToScareGonarch}.");
                     nodesForState.Add(node);
                 }

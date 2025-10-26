@@ -122,6 +122,7 @@ namespace GPhys.Types.Objects
         public string chargeStartAnimString = "gonarch_reference_skeleton_idletoCharge";
         public string chargeHitAnimString = "gonarch_reference_skeleton_ChargeCrash_Long_quick";
         public string chargeRunAnimString = "gonarch_reference_skeleton_charge";
+        public string lairJump = "gonarch_reference_skeleton_c4a2c_final_lair_jump"; // when going into the 4th phase and jumping into the lair
 
         public string[] tauntAnimStrings = new string[] {
             "gonarch_reference_skeleton_Taunt",
@@ -689,15 +690,25 @@ namespace GPhys.Types.Objects
                         float distToTarget = Vector3.Distance(transform.position, forceWalkToTarget);
                         if (distToTarget < 3f)
                         {
-                            hasForceWalkToTarget = false;
-                            noNoAttacky = false;
-                            didDamageWebThisFrame = false;
-                            ChangeState(State.Hunt);
+                            if (campaignState != CampaignState.Phase4)
+                            {
+                                hasForceWalkToTarget = false;
+                                noNoAttacky = false;
+                                didDamageWebThisFrame = false;
+                                ChangeState(State.Hunt);
+                            }
+                            else
+                            {
+                                PlayAnim(lairJump, true, 3.18f);
+                                stupid = true;
+                            }
                         }
                     }
                     break;
             }
         }
+
+        public bool stupid = false; // im running out of time so im not gonna name this anything
 
         private void ChangeState(State newState)
         {
@@ -782,7 +793,7 @@ namespace GPhys.Types.Objects
                 case State.ScurryingToWeb:
                     isScurryingToWeb = true;
                     // basically what this does is if the gonarch doesnt reach the web in 20 seconds, it teleports to it
-                    currentScurryTime = Time.time + 20f;
+                    currentScurryTime = Time.time + 8f;
                     SetWebTarget();
                     break;
                 case State.DamagingWeb:
@@ -880,15 +891,24 @@ namespace GPhys.Types.Objects
 
             StartNamedCoroutine("GonarchTaunt", PerformTaunt());
         }
-
+        public string forceTaunt = "";
         private IEnumerator PerformTaunt()
         {
             isTaunting = true;
             if (tauntAnimStrings != null && tauntAnimStrings.Length > 0)
             {
-                string tauntAnim = tauntAnimStrings[Random.Range(0, tauntAnimStrings.Length)];
-                PlayAnim(tauntAnim);
-                yield return new WaitForSeconds(tauntAnimationLengths[tauntAnim]);
+                if (!string.IsNullOrEmpty(forceTaunt))
+                {
+                    PlayAnim(forceTaunt);
+                    yield return new WaitForSeconds(tauntAnimationLengths[forceTaunt]);
+                    forceTaunt = "";
+                }
+                else
+                {
+                    string tauntAnim = tauntAnimStrings[Random.Range(0, tauntAnimStrings.Length)];
+                    PlayAnim(tauntAnim);
+                    yield return new WaitForSeconds(tauntAnimationLengths[tauntAnim]);
+                }
             }
             isTaunting = false;
             ChangeState(State.Hunt);
@@ -1351,23 +1371,55 @@ namespace GPhys.Types.Objects
             patrolTarget = transform.position + new Vector3(rand.x, 0, rand.y);
         }
 
-        private void PlayAnim(string animName)
+        private void PlayAnim(string animName, bool teleportToRootAfter = false, float lengthOfAnim = 0f)
         {
             if (animator != null && !string.IsNullOrEmpty(animName))
             {
                 if (currentAnimation == animName)
                     return;
 
-                if (animName == introAnimString)
+                if (animName == introAnimString || currentAnimation == lairJump)
                 {
                     // play intro anim without crossfade, so it doesnt look like it fades into the ground
+                    // or if the anim is lairjump, it shouldnt crossfade either
                     animator.Play(animName);
                 }
                 else
                 {
                     animator.CrossFade(animName, 0.2f);
                 }
+                if(teleportToRootAfter)
+                {
+                    StartCoroutine(TeleportToRootAfterAnim(animName, lengthOfAnim));
+                }
                 currentAnimation = animName;
+            }
+        }
+
+        public IEnumerator TeleportToRootAfterAnim(string animName, float length = 0f)
+        {
+            if (animator == null)
+                yield break;
+
+            yield return new WaitForSeconds(length);
+
+            Transform root = animator.gameObject.transform.Find("gonarch_reference_skeleton").Find("ROOT"); // this sucks
+            if (root != null)
+            {
+                Vector3 rootPos = root.position - new Vector3(0, 2.577155f, 0); // I had to calculate this offset manually, sorry
+                Warp(rootPos);
+
+                Debug.Log("Teleported Gonarch to ROOT position after animation: " + animName);
+
+                if (animName.Contains(lairJump))
+                {
+                    forceTaunt = tauntAnimStrings[0];
+                    ChangeState(State.Taunt);
+                    hasForceWalkToTarget = false;
+                    noNoAttacky = false;
+                    didDamageWebThisFrame = false;
+                    // force a taunt
+                }
             }
         }
 
@@ -1882,14 +1934,21 @@ namespace GPhys.Types.Objects
                 return;
             }
 
-            Vector3 dir = (targetWebNode.position - transform.position);
+            Vector3 targetPos = campaignState == CampaignState.Phase4 ? targetWebNode.warpPosition.position : targetWebNode.position;
+
+            if(campaignState == CampaignState.Phase4)
+            {
+                targetPos = targetPos - new Vector3(targetPos.x - 2.4f, targetPos.y, targetPos.z);
+            }
+
+            Vector3 dir = (targetPos - transform.position);
             dir.y = 0;
             float dist = dir.magnitude;
 
             if (Time.time > currentScurryTime)
             {
                 // teleport to the web node
-                Warp(targetWebNode.warpPosition);
+                Warp(campaignState == CampaignState.Phase4 ? targetPos : targetWebNode.warpPosition.position);
                 ChangeState(State.DamagingWeb);
             }
 
@@ -2012,7 +2071,7 @@ namespace GPhys.Types.Objects
                 // rage music, final phase
                 MusicPlayer.PlayMusic(9, false);
             }
-            else if (campaignState != CampaignState.Phase4)
+            else if (campaignState == CampaignState.Phase4)
             { 
                 // no wait this is the last phase mb :3
                 MusicPlayer.PlayMusic(4, false);
@@ -2044,18 +2103,35 @@ namespace GPhys.Types.Objects
                 return;
             }
 
+            if(stupid)
+            {
+                LookAt(new Vector3(79.99836f, 0.3494062f, -39.29903f), 999);
+                return;
+            }
+
             Vector3 dir = (forceWalkToTarget - transform.position);
-            dir.y = 0;
+            if (campaignState != CampaignState.Phase4) // this sucks and we all know it
+            {
+                dir.y = 0;
+            }
             float dist = dir.magnitude;
 
             if (dist < 3f)
             {
-                hasForceWalkToTarget = false;
-                noNoAttacky = false;
-                didDamageWebThisFrame = false;
-                ChangeState(State.Hunt);
-                Debug.Log("Gonarch reached forced walk target, resuming normal behavior.");
-                return;
+                if (campaignState != CampaignState.Phase4)
+                {
+                    hasForceWalkToTarget = false;
+                    noNoAttacky = false;
+                    didDamageWebThisFrame = false;
+                    ChangeState(State.Hunt);
+                    Debug.Log("Gonarch reached forced walk target, resuming normal behavior.");
+                }
+                else
+                {
+                    PlayAnim(lairJump, true, 3.18f);
+                    stupid = true;
+                }
+                    return;
             }
 
             dir.Normalize();
