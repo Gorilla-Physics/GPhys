@@ -100,6 +100,9 @@ namespace GPhys.Types.Objects
             if (strikePoint == null)
                 strikePoint = transform;
 
+            // this sucks, but I dont feel like updating the bundle right now
+            this.transform.GetChild(0).localPosition = new Vector3(0, -9.4977f, 0); //0 -9.4977 0
+
             ConfigureAudioSource();
 
             FindGroundLevel();
@@ -111,6 +114,20 @@ namespace GPhys.Types.Objects
             PlayAnimation(idleAnimation);
 
             StartNamedCoroutine("AmbientSounds", AmbientSoundRoutine());
+        }
+        private Vector3 FindGroundPositionForAttack(Vector3 targetPosition)
+        {
+            RaycastHit hit;
+            Vector3 rayStart = targetPosition;
+            rayStart.y += 8f; // Start 8 units up from target position
+
+            if (Physics.Raycast(rayStart, Vector3.down, out hit, 20f, groundLayer))
+            {
+                return hit.point;
+            }
+
+            // Fallback to original target position if no ground found
+            return targetPosition;
         }
 
         private void FindGroundLevel()
@@ -192,49 +209,134 @@ namespace GPhys.Types.Objects
             if (Time.time < individualTargetCheckTime)
                 return;
 
-            individualTargetCheckTime = Time.time + individualTargetCheckInterval;
+            individualTargetCheckTime = Time.time + 0.6f;
 
-            Transform loudestTarget = null;
-            float closestDistance = float.MaxValue;
+            Vector3 loudestMovementPosition = Vector3.zero;
+            float loudestMovementVolume = 0f;
+            bool movementDetected = false;
 
             for (int i = 0; i < sharedPotentialTargets.Count; i++)
             {
                 var target = sharedPotentialTargets[i];
-                if (target == null)
-                    continue;
+                if (target == null) continue;
 
                 float distance = Vector3.Distance(transform.position, target.position);
-                if (distance <= hearingRange && distance < closestDistance)
-                {
-                    var targetRb = target.GetComponent<Rigidbody>();
-                    bool isMoving = targetRb != null && targetRb.velocity.magnitude > 0.5f;
+                if (distance > hearingRange) continue;
 
-                    if (isMoving || target.root == GorillaTagger.Instance.transform.root)
+                var targetRb = target.GetComponent<Rigidbody>();
+                if (targetRb != null && targetRb.velocity.magnitude > 0.5f)
+                {
+                    float movementVolume = (targetRb.velocity.magnitude * 0.2f) / (distance * 0.1f + 1f);
+
+                    if (movementVolume > loudestMovementVolume)
                     {
-                        closestDistance = distance;
-                        loudestTarget = target;
+                        loudestMovementVolume = movementVolume;
+                        loudestMovementPosition = target.position;
+                        movementDetected = true;
+                    }
+                }
+                else if (target.root == GorillaTagger.Instance.transform.root)
+                {
+                    float playerVolume = 0.3f / (distance * 0.1f + 1f);
+
+                    if (playerVolume > loudestMovementVolume)
+                    {
+                        loudestMovementVolume = playerVolume;
+                        loudestMovementPosition = target.position;
+                        movementDetected = true;
                     }
                 }
             }
 
-            if (loudestTarget != null)
+            Collider[] colliders = Physics.OverlapSphere(transform.position, hearingRange);
+            for (int i = 0; i < colliders.Length; i++)
             {
-                ProcessSoundDetection(loudestTarget.position);
+                var collider = colliders[i];
+                var targetRb = collider.GetComponent<Rigidbody>();
+
+                if (targetRb != null && targetRb.velocity.magnitude > 0.5f)
+                {
+                    float distance = Vector3.Distance(transform.position, collider.transform.position);
+                    if (distance <= hearingRange)
+                    {
+                        float movementVolume = (targetRb.velocity.magnitude * 0.2f) / (distance * 0.1f + 1f);
+
+                        if (movementVolume > loudestMovementVolume)
+                        {
+                            loudestMovementVolume = movementVolume;
+                            loudestMovementPosition = collider.transform.position;
+                            movementDetected = true;
+                        }
+                    }
+                }
+            }
+
+            if (movementDetected && loudestMovementVolume > 0.1f)
+            {
+                ProcessSoundDetection(loudestMovementPosition);
             }
         }
-
-        private void ProcessSoundDetection(Vector3 soundPosition)
+        private float CalculateEffectiveVolume(AudioSource audioSource, Vector3 soundPosition)
         {
-            lastKnownSoundPosition = soundPosition;
+            float distance = Vector3.Distance(transform.position, soundPosition);
+            float baseVolume = audioSource.volume;
+            float attenuatedVolume = baseVolume;
+
+            if (audioSource.rolloffMode == AudioRolloffMode.Linear)
+            {
+                float maxDistance = audioSource.maxDistance;
+                float minDistance = audioSource.minDistance;
+
+                if (distance > minDistance)
+                {
+                    if (distance >= maxDistance)
+                        attenuatedVolume = 0f;
+                    else
+                    {
+                        float distanceFactor = 1f - ((distance - minDistance) / (maxDistance - minDistance));
+                        attenuatedVolume = baseVolume * distanceFactor;
+                    }
+                }
+            }
+            else if (audioSource.rolloffMode == AudioRolloffMode.Logarithmic)
+            {
+                float minDistance = audioSource.minDistance;
+                if (distance > minDistance)
+                    attenuatedVolume = baseVolume * (minDistance / distance);
+            }
+
+            attenuatedVolume *= audioSource.spatialBlend;
+
+            AudioClip clip = audioSource.clip;
+            if (clip != null && audioSource.isPlaying)
+            {
+                int position = audioSource.timeSamples;
+                float[] samples = new float[256];   
+                clip.GetData(samples, position);
+
+                float sum = 0f;
+                for (int i = 0; i < samples.Length; i++)
+                    sum += Mathf.Abs(samples[i]);
+
+                float avgAmplitude = sum / samples.Length;
+                attenuatedVolume *= avgAmplitude;      
+            }
+
+            return attenuatedVolume;
+        }
+
+        private void ProcessSoundDetection(Vector3 movementPosition)
+        {
+            lastKnownSoundPosition = movementPosition;
             lastSoundTime = Time.time;
 
-            Vector3 direction = soundPosition - basePosition;
+            Vector3 direction = movementPosition - basePosition;
             soundYaw = Mathf.DeltaAngle(
                 initialYaw,
                 Mathf.Atan2(direction.x, direction.z) * Mathf.Rad2Deg
             );
 
-            FindTargetHeightForSound(soundPosition);
+            FindTargetHeightForSound(movementPosition);
 
             if (UnityEngine.Random.value < 0.3f)
             {
@@ -447,12 +549,15 @@ namespace GPhys.Types.Objects
                     break;
 
                 case State.Tracking:
-                    LookAtSound();
-
-                    if (UnityEngine.Random.value < 0.02f)
+                    if (currentTarget != null)
                     {
-                        PlaySound(searchSounds);
+                        Vector3 targetPos = currentTarget.position;
+                        float newTargetHeight = Mathf.Min(targetPos.y, basePosition.y + maxRiseHeight);
+                        targetHeight = Mathf.Lerp(targetHeight, newTargetHeight, Time.deltaTime * 2f);
                     }
+                    AdjustHeightForSound();
+                    LookAtSound();
+                    PlayAnimation(idleAnimation);
                     break;
 
                 case State.RearIdle:
@@ -464,35 +569,35 @@ namespace GPhys.Types.Objects
         private void AdjustHeightForSound()
         {
             Vector3 pos = transform.position;
-            pos.y = Mathf.Lerp(pos.y, targetHeight, Time.deltaTime * 2f);
+            pos.y = Mathf.Lerp(pos.y, targetHeight, Time.deltaTime * 8f);
             transform.position = pos;
         }
 
         private void MoveToBasePosition()
         {
             Vector3 pos = transform.position;
-            pos.y = Mathf.Lerp(pos.y, basePosition.y, Time.deltaTime * 2f);
+            pos.y = Mathf.Lerp(pos.y, basePosition.y, Time.deltaTime * 8f);
             transform.position = pos;
         }
 
         private void LookAtSound(float speedMultiplier = 1f)
         {
-            if (lastSoundTime == -100f)
-                return;
+            if (lastSoundTime == -100f) return;
 
-            float targetYaw = initialYaw + Mathf.Clamp(soundYaw, -maxYawRange, maxYawRange);
+            Vector3 direction;
+            if (currentTarget != null)
+                direction = currentTarget.position - transform.position;
+            else
+                direction = lastKnownSoundPosition - transform.position;
 
-            if (currentState == State.RearIdle)
-            {
-                if (soundYaw < 0 && soundYaw > -maxYawRange)
-                    targetYaw = initialYaw - maxYawRange;
-                else if (soundYaw > 0 && soundYaw < maxYawRange)
-                    targetYaw = initialYaw + maxYawRange;
-            }
+            direction.y = 0f;
+            if (direction.sqrMagnitude < 0.001f) return;
 
-            LookAt(
-                Quaternion.Euler(0, targetYaw, 0) * Vector3.forward + transform.position,
-                2f * speedMultiplier
+            Quaternion targetRot = Quaternion.LookRotation(direction);
+            transform.rotation = Quaternion.Slerp(
+                transform.rotation,
+                targetRot,
+                Time.deltaTime * 10f * speedMultiplier
             );
         }
 
@@ -508,7 +613,7 @@ namespace GPhys.Types.Objects
             ExecuteStrikeDamage();
             PlaySound(strikeSounds);
 
-            yield return new WaitForSeconds(1f);
+            yield return new WaitForSeconds(0.4f);
 
             isStriking = false;
         }
@@ -524,7 +629,7 @@ namespace GPhys.Types.Objects
             ExecuteTapDamage();
             PlaySound(tapSounds);
 
-            yield return new WaitForSeconds(0.8f);
+            yield return new WaitForSeconds(0.3f);
 
             isStriking = false;
         }

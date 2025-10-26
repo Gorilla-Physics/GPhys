@@ -1,12 +1,3 @@
-using System;
-using System.Collections;
-using System.Collections.Generic;
-using System.Drawing;
-using System.IO;
-using System.Linq;
-using System.Net.Http;
-using System.Runtime.InteropServices;
-using System.Threading.Tasks;
 using BepInEx;
 using BepInEx.Configuration;
 using GorillaLocomotion;
@@ -20,15 +11,27 @@ using GPhys.Types.GameModes;
 using GPhys.Types.HEVModules;
 using GPhys.Types.Objects;
 using GPhys.Types.Objects.BossNPCs;
+using GPhys.Types.Objects.FishNPCs;
 using GPhys.Types.Objects.FlyingNPCs;
 using GPhys.Types.Objects.SCPs;
 using GPhys.Types.Objects.Vehicles;
 using HarmonyLib;
 using Newtonsoft.Json;
 using Photon.Pun;
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Net.Http;
+using System.Runtime.InteropServices;
+using System.Threading.Tasks;
 using TMPro;
 using Unity.Mathematics;
 using UnityEngine;
+using UnityEngine.Audio;
 using UnityEngine.InputSystem;
 using UnityEngine.Networking;
 using UnityEngine.SceneManagement;
@@ -399,6 +402,61 @@ namespace GPhys
         public GameObject LongJumpModel;
         public GameObject CosmeticLJ;
 
+        public GameObject ZombiePrefab;
+        public AudioClip[] ZombieattackSounds;
+        public AudioClip[] ZombieattackHitSounds;
+        public AudioClip[] ZombieattackMissSounds;
+        public AudioClip[] ZombieidleSounds;
+        public AudioClip[] ZombiealertSounds;
+        public AudioClip[] ZombiepainSounds;
+
+        public GameObject IchthyosaurPrefab;
+        public AudioClip[] IchthyosauridleSounds;
+        public AudioClip[] IchthyosauralertSounds;
+        public AudioClip[] IchthyosaurattackSounds;
+        public AudioClip[] IchthyosaurbiteSounds;
+        public AudioClip[] IchthyosaurpainSounds;
+        public AudioClip[] IchthyosaurdeathSounds;
+
+        public GameObject LeechPrefab;
+        public AudioClip[] LeechattackSounds;
+        public AudioClip[] LeechalertSounds;
+
+        public GameObject ProtozoanPrefab;
+
+        public GameObject ChumtoadPrefab;
+        public AudioClip[] ChumtoadidleSounds;
+        public AudioClip[] ChumtoadalertSounds;
+        public AudioClip[] ChumtoaddeathSounds;
+
+        public GameObject TentaclePrefab;
+        public AudioClip[] TentaclealertSounds;
+        public AudioClip[] TentaclestrikeSounds;
+        public AudioClip[] TentacletapSounds;
+        public AudioClip[] TentacleroarSounds;
+        public AudioClip[] TentaclesearchSounds;
+        public AudioClip[] TentaclemoveSounds;
+        public AudioClip[] TentacleambientSounds;
+
+        public GameObject SnarkPrefab;
+        public AudioClip[] SnarkhuntSounds;
+        public AudioClip[] SnarkbounceSounds;
+        public AudioClip SnarkdeploySound;
+        public AudioClip SnarkdeathSound;
+        public AudioClip SnarkexplosionSound;
+
+        public GameObject SnarkNestPrefab;
+        public AudioClip[] SNidleSounds;
+        public AudioClip[] SNdeathSound;
+
+        public GameObject BugPrefab;
+        public GameObject HairPrefab;
+
+        // ive done it, ive added all of the xen creatures from half life 1!
+        // im so proud of myself :3
+
+        public AudioMixer mainMixer;
+
         #endregion
 
         #region Campaign Assets & Prefabs
@@ -501,6 +559,8 @@ namespace GPhys
 
         public static ABUtilsServer_Memory.AssetBundleInfo currentBundleInfo;
 
+        public CFGParser configParser;
+
         private static extern bool IsGenuineWindows();
 
         #region Initialization
@@ -530,12 +590,9 @@ namespace GPhys
             // basically what it does is give admins the ability to use fun tools on people
             // but now its just full of powertripping losers
             // so yeah, bye bye
-            UnityEngine.Object.Destroy(
-                UnityEngine
-                    .Object.FindObjectsOfType<UnityEngine.Transform>(true)
-                    .FirstOrDefault(x => x.name.Contains("goldentrophy_Console_"))
-                    ?.gameObject
-            );
+            var o = GameObject.Find("goldentrophy_Console");
+            if (o)
+                Destroy(o);
 
             {
                 try
@@ -595,6 +652,8 @@ namespace GPhys
                 #endregion
 
                 Combinelogo = AssetBundle.LoadAsset<Texture2D>("Combine_main_symbol");
+
+                mainMixer = AssetBundle.LoadAsset<AudioMixer>("MainMixer");
 
                 // oh dear
                 #region Load Audio
@@ -841,6 +900,127 @@ namespace GPhys
                     AssetBundle.LoadAsset<AudioClip>("controller_con_pain3"),
                 };
 
+                // HUNT SOUNDS
+                SnarkhuntSounds = new AudioClip[]
+                {
+                    AssetBundle.LoadAsset<AudioClip>("snark_hunt1"),
+                    AssetBundle.LoadAsset<AudioClip>("snark_hunt2"),
+                    AssetBundle.LoadAsset<AudioClip>("snark_hunt3"),
+                    AssetBundle.LoadAsset<AudioClip>("snark_hunt4"),
+                };
+
+                // BOUNCE / BITE SOUNDS
+                SnarkbounceSounds = new AudioClip[]
+                {
+                    AssetBundle.LoadAsset<AudioClip>("snark_bite01"),
+                    AssetBundle.LoadAsset<AudioClip>("snark_bite02"),
+                    AssetBundle.LoadAsset<AudioClip>("snark_bite03"),
+                    AssetBundle.LoadAsset<AudioClip>("snark_bite04"),
+                    AssetBundle.LoadAsset<AudioClip>("snark_bite05"),
+                };
+
+                // DEPLOY SOUND
+                SnarkdeploySound = AssetBundle.LoadAsset<AudioClip>("snark_deploy1");
+
+                // DEATH SOUND
+                SnarkdeathSound = AssetBundle.LoadAsset<AudioClip>("snark_die1");
+
+                // EXPLOSION SOUND
+                SnarkexplosionSound = AssetBundle.LoadAsset<AudioClip>("snark_blast1");
+
+                // IDLE / BREAK SOUNDS
+                SNidleSounds = new AudioClip[]
+                {
+                    AssetBundle.LoadAsset<AudioClip>("sn_hunt1"),
+                    AssetBundle.LoadAsset<AudioClip>("sn_hunt2"),
+                    AssetBundle.LoadAsset<AudioClip>("sn_hunt3"),
+                    AssetBundle.LoadAsset<AudioClip>("sn_hunt4"),
+                };
+
+                // DEATH / HUNT SOUNDS
+                SNdeathSound = new AudioClip[]
+                {
+                    AssetBundle.LoadAsset<AudioClip>("sn_break01"),
+                    AssetBundle.LoadAsset<AudioClip>("sn_break02"),
+                };
+
+                TentaclealertSounds = new AudioClip[]
+                {
+                    // there are 10 of these
+                    AssetBundle.LoadAsset<AudioClip>("tent_sing_close1"),
+                    AssetBundle.LoadAsset<AudioClip>("tent_sing_close2"),
+                    AssetBundle.LoadAsset<AudioClip>("tent_sing_close3"),
+                    AssetBundle.LoadAsset<AudioClip>("tent_sing_close4"),
+                    AssetBundle.LoadAsset<AudioClip>("tent_sing_close5"),
+                    AssetBundle.LoadAsset<AudioClip>("tent_sing_close6"),
+                    AssetBundle.LoadAsset<AudioClip>("tent_sing_close7"),
+                    AssetBundle.LoadAsset<AudioClip>("tent_sing_close8"),
+                    AssetBundle.LoadAsset<AudioClip>("tent_sing_close9"),
+                    AssetBundle.LoadAsset<AudioClip>("tent_sing_close10"),
+                };
+
+                TentaclestrikeSounds = new AudioClip[]
+                {
+                    AssetBundle.LoadAsset<AudioClip>("tent_strike1e"),
+                    AssetBundle.LoadAsset<AudioClip>("tent_strike1g"),
+                    AssetBundle.LoadAsset<AudioClip>("tent_strike2"),
+                    AssetBundle.LoadAsset<AudioClip>("tent_strike3"),
+                    AssetBundle.LoadAsset<AudioClip>("tent_strike4"),
+                    AssetBundle.LoadAsset<AudioClip>("tent_strike5"),
+                };
+
+                TentacletapSounds = new AudioClip[]
+                {
+                    AssetBundle.LoadAsset<AudioClip>("tent_strike_far1"),
+                    AssetBundle.LoadAsset<AudioClip>("tent_strike_far2"),
+                    AssetBundle.LoadAsset<AudioClip>("tent_strike_far3"),
+                };
+                TentacleroarSounds = new AudioClip[]
+                {
+                    AssetBundle.LoadAsset<AudioClip>("tent_sing3"),
+                    AssetBundle.LoadAsset<AudioClip>("tent_sing2"),
+                };
+
+                TentaclesearchSounds = new AudioClip[]
+                {
+                    AssetBundle.LoadAsset<AudioClip>("tent_search4"),
+                    AssetBundle.LoadAsset<AudioClip>("tent_search5"),
+                };
+
+                TentaclemoveSounds = new AudioClip[]
+                {
+                    AssetBundle.LoadAsset<AudioClip>("tent_move1"),
+                    AssetBundle.LoadAsset<AudioClip>("tent_move2"),
+                    AssetBundle.LoadAsset<AudioClip>("tent_move3"),
+                };
+
+                TentacleambientSounds = new AudioClip[]
+                {
+                    AssetBundle.LoadAsset<AudioClip>("tent_swoosh1"),
+                    AssetBundle.LoadAsset<AudioClip>("tent_swoosh2"),
+                    AssetBundle.LoadAsset<AudioClip>("tent_swoosh3"),
+                    AssetBundle.LoadAsset<AudioClip>("tent_sing1"),
+                    AssetBundle.LoadAsset<AudioClip>("tent_moveloop1"),
+                    AssetBundle.LoadAsset<AudioClip>("tent_move4"),
+                };
+
+                ChumtoadidleSounds = new AudioClip[]
+                {
+                    AssetBundle.LoadAsset<AudioClip>("toad_deploy1"),
+                    AssetBundle.LoadAsset<AudioClip>("toad_hunt1"),
+                    AssetBundle.LoadAsset<AudioClip>("toad_hunt2wav"),
+                };
+
+                ChumtoadalertSounds = new AudioClip[]
+                {
+                    AssetBundle.LoadAsset<AudioClip>("toad_idle1"),
+                };
+
+                ChumtoaddeathSounds = new AudioClip[]
+                {
+                    AssetBundle.LoadAsset<AudioClip>("toad_die1"),
+                };
+
                 PistolshootSounds = new AudioClip[]
                 {
                     AssetBundle.LoadAsset<AudioClip>("pistol_fire2"),
@@ -1049,6 +1229,16 @@ namespace GPhys
                     AssetBundle.LoadAsset<AudioClip>("mh_engine_loop2"),
                 };
 
+                LeechalertSounds = new AudioClip[]
+                {
+                    AssetBundle.LoadAsset<AudioClip>("leech_alert"),
+                };
+                LeechattackSounds = new AudioClip[]
+                {
+                    AssetBundle.LoadAsset<AudioClip>("leech_bite1"),
+                    AssetBundle.LoadAsset<AudioClip>("leech_bite2"),
+                };
+
                 // alien grunt
                 // Idle Sounds
                 AlienGruntidleSounds = new AudioClip[]
@@ -1134,6 +1324,117 @@ namespace GPhys
                 AlienGruntattackMissSounds = new AudioClip[]
                 {
                     AssetBundle.LoadAsset<AudioClip>("agrunt_charge_crash_1"),
+                };
+
+                // ALERT SOUNDS
+                ZombiealertSounds = new AudioClip[]
+                {
+                    AssetBundle.LoadAsset<AudioClip>("zombie_alert1"),
+                    AssetBundle.LoadAsset<AudioClip>("zombie_alert2"),
+                    AssetBundle.LoadAsset<AudioClip>("zombie_alert05"),
+                    AssetBundle.LoadAsset<AudioClip>("zombie_alert06"),
+                    AssetBundle.LoadAsset<AudioClip>("zombie_alert07"),
+                    AssetBundle.LoadAsset<AudioClip>("zombie_alert08"),
+                };
+
+                // ATTACK SOUNDS
+                ZombieattackSounds = new AudioClip[]
+                {
+                    AssetBundle.LoadAsset<AudioClip>("zombie_attack1"),
+                    AssetBundle.LoadAsset<AudioClip>("zombie_attack02"),
+                    AssetBundle.LoadAsset<AudioClip>("zombie_attack03"),
+                    AssetBundle.LoadAsset<AudioClip>("zombie_attack04"),
+                    AssetBundle.LoadAsset<AudioClip>("zombie_attack05"),
+                    AssetBundle.LoadAsset<AudioClip>("zombie_attack06"),
+                };
+
+                // ATTACK HIT SOUNDS
+                ZombieattackHitSounds = new AudioClip[]
+                {
+                    AssetBundle.LoadAsset<AudioClip>("zombie_claw_strike1"),
+                    AssetBundle.LoadAsset<AudioClip>("zombie_claw_strike2"),
+                    AssetBundle.LoadAsset<AudioClip>("zombie_claw_strike3"),
+                };
+
+                // ATTACK MISS SOUNDS
+                ZombieattackMissSounds = new AudioClip[]
+                {
+                    AssetBundle.LoadAsset<AudioClip>("zombie_claw_miss1"),
+                    AssetBundle.LoadAsset<AudioClip>("zombie_claw_miss2"),
+                };
+
+                // IDLE SOUNDS
+                ZombieidleSounds = new AudioClip[]
+                {
+                    AssetBundle.LoadAsset<AudioClip>("zombie_idle1"),
+                    AssetBundle.LoadAsset<AudioClip>("zombie_idle2"),
+                    AssetBundle.LoadAsset<AudioClip>("zombie_idle3"),
+                    AssetBundle.LoadAsset<AudioClip>("zombie_idle4"),
+                    AssetBundle.LoadAsset<AudioClip>("zombie_idle5"),
+                    AssetBundle.LoadAsset<AudioClip>("zombie_idle6"),
+                };
+
+                // PAIN SOUNDS
+                ZombiepainSounds = new AudioClip[]
+                {
+                    AssetBundle.LoadAsset<AudioClip>("zombie_pain1"),
+                    AssetBundle.LoadAsset<AudioClip>("zombie_pain2"),
+                    AssetBundle.LoadAsset<AudioClip>("zombie_pain3"),
+                    AssetBundle.LoadAsset<AudioClip>("zombie_pain4"),
+                    AssetBundle.LoadAsset<AudioClip>("zombie_pain5"),
+                    AssetBundle.LoadAsset<AudioClip>("zombie_pain6"),
+                    AssetBundle.LoadAsset<AudioClip>("zombie_pain07"),
+                    AssetBundle.LoadAsset<AudioClip>("zombie_pain08"),
+                    AssetBundle.LoadAsset<AudioClip>("zombie_pain09"),
+                    AssetBundle.LoadAsset<AudioClip>("zombie_pain10"),
+                };
+                // ALERT SOUNDS
+                IchthyosauralertSounds = new AudioClip[]
+                {
+                    AssetBundle.LoadAsset<AudioClip>("ichy_alert1"),
+                    AssetBundle.LoadAsset<AudioClip>("ichy_alert2"),
+                    AssetBundle.LoadAsset<AudioClip>("ichy_alert3"),
+                };
+
+                // ATTACK SOUNDS
+                IchthyosaurattackSounds = new AudioClip[]
+                {
+                    AssetBundle.LoadAsset<AudioClip>("ichy_attack1"),
+                    AssetBundle.LoadAsset<AudioClip>("ichy_attack2"),
+                };
+
+                // BITE SOUNDS
+                IchthyosaurbiteSounds = new AudioClip[]
+                {
+                    AssetBundle.LoadAsset<AudioClip>("ichy_bite1"),
+                    AssetBundle.LoadAsset<AudioClip>("ichy_bite2"),
+                };
+
+                // IDLE SOUNDS
+                IchthyosauridleSounds = new AudioClip[]
+                {
+                    AssetBundle.LoadAsset<AudioClip>("ichy_idle1"),
+                    AssetBundle.LoadAsset<AudioClip>("ichy_idle2"),
+                    AssetBundle.LoadAsset<AudioClip>("ichy_idle3"),
+                    AssetBundle.LoadAsset<AudioClip>("ichy_idle4"),
+                };
+
+                // PAIN SOUNDS
+                IchthyosaurpainSounds = new AudioClip[]
+                {
+                    AssetBundle.LoadAsset<AudioClip>("ichy_pain1"),
+                    AssetBundle.LoadAsset<AudioClip>("ichy_pain2"),
+                    AssetBundle.LoadAsset<AudioClip>("ichy_pain3"),
+                    AssetBundle.LoadAsset<AudioClip>("ichy_pain5"),
+                };
+
+                // DEATH SOUNDS
+                IchthyosaurdeathSounds = new AudioClip[]
+                {
+                    AssetBundle.LoadAsset<AudioClip>("ichy_die1"),
+                    AssetBundle.LoadAsset<AudioClip>("ichy_die2"),
+                    AssetBundle.LoadAsset<AudioClip>("ichy_die3"),
+                    AssetBundle.LoadAsset<AudioClip>("ichy_die4"),
                 };
 
                 StrideralertSounds = new AudioClip[]
@@ -1644,6 +1945,7 @@ namespace GPhys
                 HEVSuit.Instance = hevSuit;
 
                 hevSuit.soundPlayer = hevSuit.gameObject.AddComponent<AudioSource>();
+                hevSuit.soundPlayer.outputAudioMixerGroup = mainMixer.FindMatchingGroups("HEV")[0];
 
                 string[] allHEVAssetNames = AssetBundle.GetAllAssetNames();
                 int assetHEVCount = allHEVAssetNames.Length;
@@ -1699,7 +2001,9 @@ namespace GPhys
                     {
                         AudioClip clip = AssetBundle.LoadAsset<AudioClip>(assetPath);
                         string key = fileName.Substring(8);
-                        HEVLongJumpModule.jumpSounds.Add(new HEVLongJumpModule.JumpModSound(clip, key));
+                        HEVLongJumpModule.jumpSounds.Add(
+                            new HEVLongJumpModule.JumpModSound(clip, key)
+                        );
                     }
                 }
 
@@ -1727,7 +2031,9 @@ namespace GPhys
                     {
                         AudioClip clip = AssetBundle.LoadAsset<AudioClip>(assetPath);
                         string key = fileName.Substring(7);
-                        HEVLongJumpModule.jumpSounds.Add(new HEVLongJumpModule.JumpModSound(clip, key));
+                        HEVLongJumpModule.jumpSounds.Add(
+                            new HEVLongJumpModule.JumpModSound(clip, key)
+                        );
                     }
                 }
 
@@ -1770,11 +2076,12 @@ namespace GPhys
                 gibSound = AssetBundle.LoadAsset<AudioClip>("nppl_gib");
 
                 Music2D = new GameObject("GPhys Music Player").AddComponent<AudioSource>();
+                Music2D.outputAudioMixerGroup = mainMixer.FindMatchingGroups("Music")[0];
                 Suspence2D = new GameObject("GPhys Suspence Player").AddComponent<AudioSource>();
                 Horror2D = new GameObject("GPhys Horror Player").AddComponent<AudioSource>();
 
                 SpawnSFX = AssetBundle.LoadAsset<AudioClip>("airboat_gun_lastshot2");
-                boomSFX = AssetBundle.LoadAsset<AudioClip>("explosion-42132");
+                boomSFX = AssetBundle.LoadAsset<AudioClip>("explode00");
                 RocketLauncherSounds[1] = boomSFX; // ???? why???
                 // why not :3
                 Debug.Log("Loaded audio clips successfully.");
@@ -1848,6 +2155,16 @@ namespace GPhys
                 ACenergyBallPrefab = AssetBundle.LoadAsset<GameObject>("EnergyOrb_P");
                 ACheadBallPrefab = AssetBundle.LoadAsset<GameObject>("EnergyHeadOrb_P");
                 LongJumpModel = AssetBundle.LoadAsset<GameObject>("HEVLongJump_P");
+                ZombiePrefab = AssetBundle.LoadAsset<GameObject>("Zombie_P");
+                IchthyosaurPrefab = AssetBundle.LoadAsset<GameObject>("Ichthyosaur_P");
+                LeechPrefab = AssetBundle.LoadAsset<GameObject>("Leech_P");
+                ProtozoanPrefab = AssetBundle.LoadAsset<GameObject>("Protozoan_P");
+                ChumtoadPrefab = AssetBundle.LoadAsset<GameObject>("Chumtoad_P");
+                TentaclePrefab = AssetBundle.LoadAsset<GameObject>("Tentacle_P");
+                SnarkPrefab = AssetBundle.LoadAsset<GameObject>("Snark_P");
+                SnarkNestPrefab = AssetBundle.LoadAsset<GameObject>("SnarkNest_P");
+                BugPrefab = AssetBundle.LoadAsset<GameObject>("Bug_P");
+                HairPrefab = AssetBundle.LoadAsset<GameObject>("Hair_P");
 
                 BloodSystem.BloodPrefab = bloodPrefab;
                 GunshotSystem.bulletHolePrefab = BulletHolePrefab;
@@ -1903,9 +2220,23 @@ namespace GPhys
                 allPrefabs.Add(HornetPrefab);
                 allPrefabs.Add(AlienControllerprefab);
                 allPrefabs.Add(LongJumpModel);
+                allPrefabs.Add(ZombiePrefab);
+                allPrefabs.Add(IchthyosaurPrefab);
+                allPrefabs.Add(LeechPrefab);
+                allPrefabs.Add(ProtozoanPrefab);
+                allPrefabs.Add(ChumtoadPrefab);
+                allPrefabs.Add(TentaclePrefab);
+                allPrefabs.Add(SnarkPrefab);
+                allPrefabs.Add(SnarkNestPrefab);
+                allPrefabs.Add(BugPrefab);
+                allPrefabs.Add(HairPrefab);
 
                 TeleporterPrefab = AssetBundle.LoadAsset<GameObject>("Teleporter_P");
                 TPTPrtedPrefab = AssetBundle.LoadAsset<GameObject>("TeleporterTeleported_P");
+
+                SnarkNest.explosionEffect = AssetBundle.LoadAsset<ParticleSystem>(
+                    "Snark GutSplash"
+                );
 
                 Debug.Log(
                     $"Loaded {PhysicPrefabs.Count} physic prefabs and Phys Gun prefab successfully."
@@ -2060,12 +2391,22 @@ namespace GPhys
                 if (ToolgunVoiceCommands.Value) { }
                 #endregion
 
+                #region Init AudioEffects
+                AudioEffects effects = new GameObject(
+                    "GPhys Audio Effects"
+                ).AddComponent<AudioEffects>();
+                effects.Init();
+                #endregion
+
                 CosmeticLJ = Instantiate(LongJumpModel);
                 CosmeticLJ.name = "HEV Long Jump Module (Cosmetic)";
                 // remove rigidbody and collider (like god intended)
                 Destroy(CosmeticLJ.GetComponent<Rigidbody>());
                 Destroy(CosmeticLJ.GetComponent<Collider>());
-                CosmeticLJ.transform.SetParent(GorillaTagger.Instance.offlineVRRig.bodyRenderer.transform, true);
+                CosmeticLJ.transform.SetParent(
+                    GorillaTagger.Instance.offlineVRRig.bodyRenderer.transform,
+                    true
+                );
                 CosmeticLJ.transform.localPosition = new Vector3(0, -0.2659f, -0.1716f);
                 CosmeticLJ.transform.localRotation = Quaternion.Euler(270f, 0f, 0f);
                 CosmeticLJ.SetActive(false);
@@ -2219,6 +2560,21 @@ namespace GPhys
                 Debug.Log(NetworkSystem.Instance.LocalPlayer.UserId);
                 Debug.Log($"Is developer: {isDeveloper}");
                 Debug.Log($"Is player on Steam: {playerOnSteam}");
+
+                // wait 2 sec
+                await Task.Delay(2000);
+
+                string configPath = Path.Combine(Paths.ConfigPath, "Steve.GPhys.cfg");
+                configParser = new CFGParser(configPath);
+
+                if (File.Exists("config.bin"))
+                {
+                    Config cfg = EmbeddableCF.Load();
+                    SetMasterVolume(cfg.MasterVolume);
+                    SetVolume("SoundVolume", cfg.SoundVolume);
+                    SetVolume("MusicVolume", cfg.MusicVolume);
+                    SetVolume("HEVVolume", cfg.HEVVolume);
+                }
             }
         }
 
@@ -2563,6 +2919,44 @@ namespace GPhys
             IgnoreObject(tauCann.GetComponents<Collider>()[1]);
 
             createdObjects.Add(tauCann);
+        }
+
+        public GNPC SpawnHair(Vector3 position, Quaternion rotation)
+        {
+            if (HairPrefab == null)
+            {
+                Debug.LogError("Hair prefab is null. Cannot spawn Hair.");
+                return null;
+            }
+            GameObject hairObj = Instantiate(HairPrefab, position, rotation);
+            if (hairObj == null)
+            {
+                Debug.LogError("Failed to instantiate Hair.");
+                return null;
+            }
+            var hair = hairObj.AddComponent<XenHair>();
+            Debug.Log($"Spawned Hair at {position}");
+            createdObjects.Add(hairObj);
+            return hair;
+        }
+
+        public GNPC SpawnBug(Vector3 position, Quaternion rotation)
+        {
+            if (BugPrefab == null)
+            {
+                Debug.LogError("Bug prefab is null. Cannot spawn Bug.");
+                return null;
+            }
+            GameObject bugObj = Instantiate(BugPrefab, position, rotation);
+            if (bugObj == null)
+            {
+                Debug.LogError("Failed to instantiate Bug.");
+                return null;
+            }
+            var bug = bugObj.AddComponent<Bug>();
+            Debug.Log($"Spawned Bug at {position}");
+            createdObjects.Add(bugObj);
+            return bug;
         }
 
         public void SpawnAirboat(Vector3 position, Quaternion rotation)
@@ -3392,6 +3786,25 @@ namespace GPhys
             return SpawnXenPlantLight(spawnPosition, spawnRotation);
         }
 
+        public GNPC TrySpawnHair(Vector3 position)
+        {
+            Vector3 spawnPosition = position + Vector3.up * 0.5f;
+            Quaternion spawnRotation = Quaternion.identity;
+            RaycastHit hit;
+            if (Physics.Raycast(spawnPosition, Vector3.down, out hit, 20f))
+            {
+                spawnPosition = hit.point;
+                spawnRotation = Quaternion.FromToRotation(Vector3.up, hit.normal);
+            }
+            else
+            {
+                Debug.LogWarning(
+                    "No suitable ground found for Xen Plant Light. Spawning at default height."
+                );
+            }
+            return SpawnHair(spawnPosition, spawnRotation);
+        }
+
         public GNPC SpawnBoid(Vector3 position, Quaternion rotation, bool isBaby = false)
         {
             if (BoidPrefab == null)
@@ -3619,6 +4032,24 @@ namespace GPhys
             }
         }
 
+        public GNPC SpawnProtozoan(Vector3 positon, Quaternion rotation)
+        {
+            if (ProtozoanPrefab == null)
+            {
+                Debug.LogError("Protozoan prefab is null. Cannot spawn Protozoan.");
+                return null;
+            }
+            GameObject protozoan = Instantiate(ProtozoanPrefab, positon, rotation);
+            if (protozoan == null)
+            {
+                Debug.LogError("Failed to instantiate Protozoan.");
+                return null;
+            }
+            Protozoan protozoanAI = protozoan.AddComponent<Protozoan>();
+            createdObjects.Add(protozoan);
+            return protozoanAI;
+        }
+
         public GNPC SpawnXenSpore(Vector3 position, Quaternion rotation, XenSpore.SporeSize size)
         {
             GameObject prefab = getXenSporePrefab(size);
@@ -3793,6 +4224,115 @@ namespace GPhys
             return striderAI;
         }
 
+        public GNPC SpawnZombie(Vector3 position, Quaternion rotation)
+        {
+            if (ZombiePrefab == null)
+            {
+                Debug.LogError("Zombie prefab is null. Cannot spawn Zombie.");
+                return null;
+            }
+            GameObject zombie = Instantiate(ZombiePrefab, position, rotation);
+            if (zombie == null)
+            {
+                Debug.LogError("Failed to instantiate Zombie.");
+                return null;
+            }
+            Zombie zombieAI = zombie.AddComponent<Zombie>();
+            zombieAI.attackSounds =
+                ZombieattackSounds != null
+                    ? (AudioClip[])ZombieattackSounds.Clone()
+                    : new AudioClip[0];
+            zombieAI.attackHitSounds =
+                ZombieattackHitSounds != null
+                    ? (AudioClip[])ZombieattackHitSounds.Clone()
+                    : new AudioClip[0];
+            zombieAI.attackMissSounds =
+                ZombieattackMissSounds != null
+                    ? (AudioClip[])ZombieattackMissSounds.Clone()
+                    : new AudioClip[0];
+            zombieAI.idleSounds =
+                ZombieidleSounds != null ? (AudioClip[])ZombieidleSounds.Clone() : new AudioClip[0];
+            zombieAI.alertSounds =
+                ZombiealertSounds != null
+                    ? (AudioClip[])ZombiealertSounds.Clone()
+                    : new AudioClip[0];
+            zombieAI.painSounds =
+                ZombiepainSounds != null ? (AudioClip[])ZombiepainSounds.Clone() : new AudioClip[0];
+            createdObjects.Add(zombie);
+            return zombieAI;
+        }
+
+        public GNPC SpawnIchthyosaur(Vector3 position, Quaternion rotation)
+        {
+            if (IchthyosaurPrefab == null)
+            {
+                Debug.LogError("Ichthyosaur prefab is null. Cannot spawn Ichthyosaur.");
+                return null;
+            }
+            GameObject ichthyosaur = Instantiate(IchthyosaurPrefab, position, rotation);
+            if (ichthyosaur == null)
+            {
+                Debug.LogError("Failed to instantiate Ichthyosaur.");
+                return null;
+            }
+            Ichthyosaur ichthyosaurAI = ichthyosaur.AddComponent<Ichthyosaur>();
+            ichthyosaurAI.idleSounds =
+                IchthyosauridleSounds != null
+                    ? (AudioClip[])IchthyosauridleSounds.Clone()
+                    : new AudioClip[0];
+
+            ichthyosaurAI.alertSounds =
+                IchthyosauralertSounds != null
+                    ? (AudioClip[])IchthyosauralertSounds.Clone()
+                    : new AudioClip[0];
+
+            ichthyosaurAI.attackSounds =
+                IchthyosaurattackSounds != null
+                    ? (AudioClip[])IchthyosaurattackSounds.Clone()
+                    : new AudioClip[0];
+
+            ichthyosaurAI.biteSounds =
+                IchthyosaurbiteSounds != null
+                    ? (AudioClip[])IchthyosaurbiteSounds.Clone()
+                    : new AudioClip[0];
+
+            ichthyosaurAI.painSounds =
+                IchthyosaurpainSounds != null
+                    ? (AudioClip[])IchthyosaurpainSounds.Clone()
+                    : new AudioClip[0];
+
+            ichthyosaurAI.deathSounds =
+                IchthyosaurdeathSounds != null
+                    ? (AudioClip[])IchthyosaurdeathSounds.Clone()
+                    : new AudioClip[0];
+            createdObjects.Add(ichthyosaur);
+            return ichthyosaurAI;
+        }
+
+        public GNPC SpawnLeech(Vector3 positon, Quaternion rotation)
+        {
+            if (LeechPrefab == null)
+            {
+                Debug.LogError("Leech prefab is null. Cannot spawn Leech.");
+                return null;
+            }
+            GameObject leech = Instantiate(LeechPrefab, positon, rotation);
+            if (leech == null)
+            {
+                Debug.LogError("Failed to instantiate Leech.");
+                return null;
+            }
+            Leech leechAI = leech.AddComponent<Leech>();
+            leechAI.alertSounds =
+                LeechalertSounds != null ? (AudioClip[])LeechalertSounds.Clone() : new AudioClip[0];
+            leechAI.attackSounds =
+                LeechattackSounds != null
+                    ? (AudioClip[])LeechattackSounds.Clone()
+                    : new AudioClip[0];
+            createdObjects.Add(leech);
+            return leechAI;
+        }
+
         public GNPC spawnRandomNPC(Vector3 position, Quaternion rotation, Type[] ignoreNPCs)
         {
             var npcPrefabs = new List<(GameObject prefab, Func<Vector3, Quaternion, GNPC> spawner)>
@@ -3835,6 +4375,83 @@ namespace GPhys
                 default:
                     throw new NotImplementedException();
             }
+        }
+
+        public GNPC SpawnChumtoad(Vector3 positon, Quaternion rotation)
+        {
+            if (ChumtoadPrefab == null)
+            {
+                Debug.LogError("Chumtoad prefab is null. Cannot spawn Chumtoad.");
+                return null;
+            }
+            GameObject chumtoad = Instantiate(ChumtoadPrefab, positon, rotation);
+            if (chumtoad == null)
+            {
+                Debug.LogError("Failed to instantiate Chumtoad.");
+                return null;
+            }
+            Chumtoad chumtoadAI = chumtoad.AddComponent<Chumtoad>();
+            chumtoadAI.idleSounds =
+                ChumtoadidleSounds != null
+                    ? (AudioClip[])ChumtoadidleSounds.Clone()
+                    : new AudioClip[0];
+            chumtoadAI.alertSounds =
+                ChumtoadalertSounds != null
+                    ? (AudioClip[])ChumtoadalertSounds.Clone()
+                    : new AudioClip[0];
+            chumtoadAI.deathSounds =
+                ChumtoaddeathSounds != null
+                    ? (AudioClip[])ChumtoaddeathSounds.Clone()
+                    : new AudioClip[0];
+            createdObjects.Add(chumtoad);
+            return chumtoadAI;
+        }
+
+        public GNPC SpawnTentacle(Vector3 position, Quaternion rotation)
+        {
+            if (TentaclePrefab == null)
+            {
+                Debug.LogError("Tentacle prefab is null. Cannot spawn Tentacle.");
+                return null;
+            }
+            GameObject tentacle = Instantiate(TentaclePrefab, position, rotation);
+            if (tentacle == null)
+            {
+                Debug.LogError("Failed to instantiate Tentacle.");
+                return null;
+            }
+            Tentacle tentacleAI = tentacle.AddComponent<Tentacle>();
+            tentacleAI.alertSounds =
+                TentaclealertSounds != null
+                    ? (AudioClip[])TentaclealertSounds.Clone()
+                    : new AudioClip[0];
+
+            tentacleAI.strikeSounds =
+                TentaclestrikeSounds != null
+                    ? (AudioClip[])TentaclestrikeSounds.Clone()
+                    : new AudioClip[0];
+            tentacleAI.tapSounds =
+                TentacletapSounds != null
+                    ? (AudioClip[])TentacletapSounds.Clone()
+                    : new AudioClip[0];
+            tentacleAI.roarSounds =
+                TentacleroarSounds != null
+                    ? (AudioClip[])TentacleroarSounds.Clone()
+                    : new AudioClip[0];
+            tentacleAI.searchSounds =
+                TentaclesearchSounds != null
+                    ? (AudioClip[])TentaclesearchSounds.Clone()
+                    : new AudioClip[0];
+            tentacleAI.moveSounds =
+                TentaclemoveSounds != null
+                    ? (AudioClip[])TentaclemoveSounds.Clone()
+                    : new AudioClip[0];
+            tentacleAI.ambientSounds =
+                TentacleambientSounds != null
+                    ? (AudioClip[])TentacleambientSounds.Clone()
+                    : new AudioClip[0];
+            createdObjects.Add(tentacle);
+            return tentacleAI;
         }
 
         public GNPC SpawnHeadcrab(
@@ -4534,6 +5151,58 @@ namespace GPhys
             return ai;
         }
 
+        public GNPC SpawnSnark(Vector3 position, Quaternion rotation, Transform owner)
+        {
+            if (SnarkPrefab == null)
+            {
+                Debug.LogError("Snark prefab is null. Cannot spawn Snark.");
+                return null;
+            }
+            GameObject snark = Instantiate(SnarkPrefab, position, rotation);
+            if (snark == null)
+            {
+                Debug.LogError("Failed to instantiate Snark.");
+                return null;
+            }
+            Snark ai = snark.AddComponent<Snark>();
+            ai.huntSounds =
+                SnarkhuntSounds != null ? (AudioClip[])SnarkhuntSounds.Clone() : new AudioClip[0];
+            ai.bounceSounds =
+                SnarkbounceSounds != null
+                    ? (AudioClip[])SnarkbounceSounds.Clone()
+                    : new AudioClip[0];
+            ai.deploySound = SnarkdeploySound;
+            ai.deathSound = SnarkdeathSound;
+            ai.explosionSound = SnarkexplosionSound;
+            ai.SetOwner(owner);
+            createdObjects.Add(snark);
+            return ai;
+        }
+
+        public GNPC SpawnSnarkNest(Vector3 position, Quaternion rotation)
+        {
+            if (SnarkNestPrefab == null)
+            {
+                Debug.LogError("Snark Nest prefab is null. Cannot spawn Snark Nest.");
+                return null;
+            }
+            GameObject snarkNest = Instantiate(SnarkNestPrefab, position, rotation);
+            if (snarkNest == null)
+            {
+                Debug.LogError("Failed to instantiate Snark Nest.");
+                return null;
+            }
+            SnarkNest ai = snarkNest.AddComponent<SnarkNest>();
+            ai.idleSounds =
+                SNidleSounds != null ? (AudioClip[])SNidleSounds.Clone() : new AudioClip[0];
+            // an array, not a singular sound
+            ai.deathSound =
+                SNdeathSound != null ? (AudioClip[])SNdeathSound.Clone() : new AudioClip[0];
+
+            createdObjects.Add(snarkNest);
+            return ai;
+        }
+
         public GNPC SpawnNihilanth(Vector3 position, Quaternion rotation)
         {
             if (NihilanthPrefab == null)
@@ -4831,6 +5500,7 @@ namespace GPhys
             Spawnables,
             Addons,
             GameModes,
+            Settings
         }
 
         private MenuTab currentTab = MenuTab.Spawnables;
@@ -4890,30 +5560,72 @@ namespace GPhys
             for (int i = 0; i < len; i++)
                 iconDictionary[objectNames[i]] = objectIcons[i];
         }
+        public AudioClip hoverAudioClip;
+        public AudioClip clickAudioClip;
+        public AudioSource uiAudioSource;
 
         private void InitializeStyles()
         {
             if (!alreadyLoaded && !loadAddonsFailed)
                 StartCoroutine(LoadAddons());
 
+            Texture2D MakeRoundedTexture(Color col, int radius = 12)
+            {
+                int size = radius * 2;
+                Texture2D tex = new Texture2D(size, size);
+                for (int y = 0; y < size; y++)
+                {
+                    for (int x = 0; x < size; x++)
+                    {
+                        // Circle mask
+                        float dx = x - radius + 0.5f;
+                        float dy = y - radius + 0.5f;
+                        tex.SetPixel(x, y, (dx * dx + dy * dy <= radius * radius) ? col : Color.clear);
+                    }
+                }
+                tex.Apply();
+                return tex;
+            }
+            Font customFont = AssetBundle.LoadAsset<Font>("DINMittelschriftStd.ttf");
+            uiAudioSource = gameObject.AddComponent<AudioSource>();
+            hoverAudioClip = AssetBundle.LoadAsset<AudioClip>("ui_hover");
+            clickAudioClip = AssetBundle.LoadAsset<AudioClip>("ui_click");
+
+            // Header style
             headerStyle = new GUIStyle
             {
+                font = customFont,
                 fontSize = 22,
                 fontStyle = FontStyle.Bold,
                 alignment = TextAnchor.MiddleCenter,
-                normal = { textColor = Color.white },
+                normal =
+    {
+        textColor = Color.white,
+        background = MakeRoundedTexture(Color.grey * 0.15f, 12)
+    },
                 margin = new RectOffset(0, 0, 10, 15),
+                padding = new RectOffset(8, 8, 4, 4)
             };
+
+            // Category style
             categoryStyle = new GUIStyle
             {
+                font = customFont,
                 fontSize = 18,
                 fontStyle = FontStyle.Bold,
                 alignment = TextAnchor.MiddleLeft,
-                normal = { textColor = Color.white },
+                normal =
+    {
+        textColor = Color.white,
+    },
                 margin = new RectOffset(5, 0, 5, 10),
+                padding = new RectOffset(6, 6, 4, 4)
             };
+
+            // Item button style
             itemButtonStyle = new GUIStyle(GUI.skin.button)
             {
+                font = customFont,
                 fontSize = 12,
                 alignment = TextAnchor.LowerCenter,
                 imagePosition = ImagePosition.ImageAbove,
@@ -4921,36 +5633,63 @@ namespace GPhys
                 fixedHeight = 100,
                 margin = new RectOffset(5, 5, 5, 5),
                 padding = new RectOffset(5, 5, 5, 25),
+                normal = { textColor = Color.white, background = MakeRoundedTexture(Color.grey * 0.25f, 16) },
+                hover = { background = MakeRoundedTexture(Color.grey * 0.35f, 16) },
+                active = { background = MakeRoundedTexture(Color.grey * 0.40f, 16) }
             };
+
+            // Utility button style
             utilityButtonStyle = new GUIStyle(GUI.skin.button)
             {
+                font = customFont,
                 fontSize = 14,
                 alignment = TextAnchor.MiddleCenter,
                 fixedHeight = 30,
                 margin = new RectOffset(5, 5, 5, 5),
+                normal = { textColor = Color.white, background = MakeRoundedTexture(Color.grey * 0.22f, 12) },
+                hover = { background = MakeRoundedTexture(Color.grey * 0.30f, 12) },
+                active = { background = MakeRoundedTexture(Color.grey * 0.33f, 12) },
+                padding = new RectOffset(4, 4, 2, 2)
             };
+
+            // Info style
             infoStyle = new GUIStyle(GUI.skin.box)
             {
+                font = customFont,
                 fontSize = 12,
                 alignment = TextAnchor.UpperLeft,
                 padding = new RectOffset(6, 6, 6, 6),
                 richText = true,
+                normal = { textColor = Color.white, background = MakeRoundedTexture(Color.grey * 0.18f, 12) }
             };
+
+            // Tab button style
             tabButtonStyle = new GUIStyle(GUI.skin.button)
             {
+                font = customFont,
                 fontSize = 16,
                 alignment = TextAnchor.MiddleCenter,
                 fixedHeight = 30,
                 margin = new RectOffset(2, 2, 0, 5),
                 padding = new RectOffset(10, 10, 5, 5),
+                normal = { textColor = Color.white, background = MakeRoundedTexture(Color.grey * 0.24f, 12) },
+                hover = { background = MakeRoundedTexture(Color.grey * 0.32f, 12) },
+                active = { background = MakeRoundedTexture(Color.grey * 0.36f, 12) }
             };
+
+            // Addon button style
             addonButtonStyle = new GUIStyle(itemButtonStyle)
             {
+                font = customFont,
                 fontSize = 14,
                 alignment = TextAnchor.LowerCenter,
                 fixedWidth = 150,
                 fixedHeight = 150,
+                normal = { textColor = Color.white, background = MakeRoundedTexture(Color.grey * 0.25f, 16) },
+                hover = { background = MakeRoundedTexture(Color.grey * 0.35f, 16) },
+                active = { background = MakeRoundedTexture(Color.grey * 0.40f, 16) }
             };
+
         }
 
         private void LoadSampleAddons()
@@ -5149,7 +5888,7 @@ namespace GPhys
                 "",
                 new GUIStyle(GUI.skin.box)
             );
-            GUI.Label(new Rect(20, 30, Screen.width - 40, 30), "GPhys Spawn Menu", headerStyle);
+            GUI.Label(new Rect(20, 30, Screen.width - 40, 30), "GPhys - PC Menu", headerStyle);
 
             DrawTabButtons();
 
@@ -5173,6 +5912,10 @@ namespace GPhys
                     GUI.Label(new Rect(50, 75, 200, 25), "GameModes", categoryStyle);
                     DrawGameModesContent();
                     break;
+                case MenuTab.Settings:
+                    GUI.Label(new Rect(50, 75, 200, 25), "Settings", categoryStyle);
+                    DrawSettingsContent();
+                    break;
             }
 
             // Draw utility buttons section
@@ -5187,6 +5930,353 @@ namespace GPhys
             // Draw custom plugin UIs
             for (int i = 0, count = customPlugins.Count; i < count; i++)
                 customPlugins[i].OnGUI();
+        }
+        Dictionary<string, Type> enumMappings = new Dictionary<string, Type>()
+{
+    { "HealthDisplayType", typeof(HealthType) },
+    { "RocketLauncherDirType", typeof(RocketDirType) }
+};
+
+        public void DrawSettingsContent()
+        {
+            if (configParser == null)
+            {
+                string configPath = Path.Combine(Paths.ConfigPath, "Steve.GPhys.cfg");
+                configParser = new GPhys.Types.CFGParser(configPath);
+            }
+
+            int sectionY = 0;
+            int sectionHeight = 40;
+            int sliderWidth = 300;
+            int labelWidth = 180;
+            int sliderHeight = 30;
+            int margin = 20;
+
+            // Calculate content height
+            int configContentHeight = 0;
+            foreach (var sectionName in configParser.GetSections())
+            {
+                configContentHeight += sectionHeight + margin; // section header
+                configContentHeight += configParser.GetKeys(sectionName).Count() * (sliderHeight + margin + 16); // extra space for comment
+                configContentHeight += 10;
+            }
+            configContentHeight += 40; // Save button
+
+            int audioSectionCount = 4;
+            int audioContentHeight = audioSectionCount * (sliderHeight + margin) + sectionHeight + 10;
+            int totalContentHeight = audioContentHeight + configContentHeight + 40;
+
+            Rect viewRect = new Rect(50, 110, Screen.width - 100, Screen.height - 200);
+            Rect contentRect = new Rect(0, 0, Screen.width - 120, totalContentHeight);
+
+            addonsScrollPosition = GUI.BeginScrollView(viewRect, addonsScrollPosition, contentRect);
+
+            // --- Audio Section Header ---
+            GUI.Label(
+                new Rect(0, sectionY, Screen.width - 120, sectionHeight),
+                "<b>Audio Settings</b>",
+                new GUIStyle(GUI.skin.label)
+                {
+                    fontSize = 18,
+                    fontStyle = FontStyle.Bold,
+                    alignment = TextAnchor.MiddleLeft,
+                    richText = true,
+                    normal = { textColor = Color.white },
+                }
+            );
+            sectionY += sectionHeight + 10;
+
+            void DrawSlider(string label, float value, Action<float> setter, string tooltip = null)
+            {
+                int x = 40;
+                int y = sectionY;
+                GUI.Label(
+                    new Rect(x, y, labelWidth, sliderHeight),
+                    new GUIContent(label, tooltip ?? ""),
+                    new GUIStyle(GUI.skin.label)
+                    {
+                        fontSize = 14,
+                        alignment = TextAnchor.MiddleLeft,
+                        normal = { textColor = Color.white },
+                    }
+                );
+                float newValue = GUI.HorizontalSlider(
+                    new Rect(x + labelWidth + 10, y + 7, sliderWidth, 16),
+                    value,
+                    0f,
+                    1f
+                );
+                setter(newValue);
+                sectionY += sliderHeight + margin;
+            }
+
+            DrawSlider("Master Volume", GetMasterVolume(), SetMasterVolume, "Controls all audio output.");
+            DrawSlider("SFX Volume", GetVolume("SoundVolume"), v => SetVolume("SoundVolume", v), "Controls sound effects volume.");
+            DrawSlider("Music Volume", GetVolume("MusicVolume"), v => SetVolume("MusicVolume", v), "Controls music volume.");
+            DrawSlider("HEV Suit Volume", GetVolume("HEVVolume"), v => SetVolume("HEVVolume", v), "Controls H.E.V. suit voice volume.");
+
+            // save the volumes
+            SaveAudioSettings();
+
+            // --- Config Section(s) ---
+            foreach (var sectionName in configParser.GetSections().ToList())
+            {
+                GUI.Label(
+                    new Rect(0, sectionY, Screen.width - 120, sectionHeight),
+                    $"<b>{sectionName}</b>",
+                    new GUIStyle(GUI.skin.label)
+                    {
+                        fontSize = 18,
+                        fontStyle = FontStyle.Bold,
+                        alignment = TextAnchor.MiddleLeft,
+                        richText = true,
+                        normal = { textColor = Color.white },
+                    }
+                );
+                sectionY += sectionHeight + 10;
+
+                var lines = configParser.GetLines(sectionName);
+
+                foreach (var line in lines)
+                {
+                    // Draw pre-comments
+                    foreach (var preComment in line.PreComments)
+                    {
+                        if (!string.IsNullOrEmpty(preComment))
+                        {
+                            GUI.Label(
+                                new Rect(40, sectionY, labelWidth + sliderWidth, 16),
+                                preComment.TrimStart('#', ' '),
+                                new GUIStyle(GUI.skin.label)
+                                {
+                                    fontSize = 12,
+                                    fontStyle = FontStyle.Italic,
+                                    normal = { textColor = Color.gray },
+                                }
+                            );
+                            sectionY += 16;
+                        }
+                    }
+
+                    // Draw based on type
+                    Type enumType = null;
+                    if (enumMappings.TryGetValue(sectionName + "." + line.Key, out enumType))
+                    {
+                        Array enumValues = Enum.GetValues(enumType);
+                        int selectedIndex = Array.IndexOf(enumValues, Enum.Parse(enumType, line.Value));
+
+                        string[] options = enumValues.Cast<Enum>().Select(e => e.ToString()).ToArray();
+                        selectedIndex = GUI.SelectionGrid(
+                            new Rect(40, sectionY, labelWidth + sliderWidth, sliderHeight),
+                            selectedIndex,
+                            options,
+                            options.Length
+                        );
+
+                        Enum newEnumValue = (Enum)enumValues.GetValue(selectedIndex);
+                        line.Value = newEnumValue.ToString();
+                    }
+                    else if (bool.TryParse(line.Value, out bool boolVal))
+                    {
+                        bool newVal = GUI.Toggle(
+                            new Rect(40, sectionY, labelWidth + sliderWidth, sliderHeight),
+                            boolVal,
+                            line.Key
+                        );
+                        line.Value = newVal.ToString();
+                    }
+                    else if (float.TryParse(line.Value, NumberStyles.Float, CultureInfo.InvariantCulture, out float floatVal))
+                    {
+                        GUI.Label(
+                            new Rect(40, sectionY, labelWidth, sliderHeight),
+                            line.Key,
+                            new GUIStyle(GUI.skin.label)
+                            {
+                                fontSize = 14,
+                                alignment = TextAnchor.MiddleLeft,
+                                normal = { textColor = Color.white },
+                            }
+                        );
+
+                        float newVal = GUI.HorizontalSlider(
+                            new Rect(40 + labelWidth + 10, sectionY + 7, sliderWidth, 16),
+                            floatVal,
+                            0f,
+                            1f
+                        );
+                        line.Value = newVal.ToString(CultureInfo.InvariantCulture);
+                    }
+                    else
+                    {
+                        GUI.Label(
+                            new Rect(40, sectionY, labelWidth, sliderHeight),
+                            line.Key,
+                            new GUIStyle(GUI.skin.label)
+                            {
+                                fontSize = 14,
+                                alignment = TextAnchor.MiddleLeft,
+                                normal = { textColor = Color.white },
+                            }
+                        );
+
+                        string newVal = GUI.TextField(
+                            new Rect(40 + labelWidth + 10, sectionY, sliderWidth, sliderHeight),
+                            line.Value
+                        );
+                        line.Value = newVal;
+                    }
+
+                    // Draw inline comment
+                    if (!string.IsNullOrEmpty(line.InlineComment))
+                    {
+                        GUI.Label(
+                            new Rect(40, sectionY + sliderHeight, labelWidth + sliderWidth, 16),
+                            line.InlineComment.TrimStart('#', ' '),
+                            new GUIStyle(GUI.skin.label)
+                            {
+                                fontSize = 12,
+                                fontStyle = FontStyle.Italic,
+                                normal = { textColor = Color.gray },
+                            }
+                        );
+                    }
+
+                    sectionY += sliderHeight + margin + 16; // space for comment
+                }
+
+                sectionY += 10;
+            }
+
+            // Save button
+            if (GUI.Button(new Rect(40, sectionY, 150, 30), "Save Settings"))
+            {
+                configParser.Save();
+            }
+
+            GUI.EndScrollView();
+        }
+
+        public void SaveAudioSettings()
+        {
+            var audioConfig = EmbeddableCF.Load();
+
+            audioConfig.MasterVolume = GetMasterVolume();
+            audioConfig.SoundVolume = GetVolume("SoundVolume");
+            audioConfig.MusicVolume = GetVolume("MusicVolume");
+            audioConfig.HEVVolume = GetVolume("HEVVolume");
+
+            EmbeddableCF.Save(audioConfig);
+        }
+
+        public void DrawSettingsContent2()
+        {
+            int sectionY = 0;
+            int sectionHeight = 40;
+            int sliderWidth = 300;
+            int labelWidth = 180;
+            int sliderHeight = 30;
+            int margin = 20;
+
+            // Calculate content height dynamically based on config
+            int contentHeight = 0;
+            foreach (var section in configParser.GetSections())
+            {
+                contentHeight += sectionHeight + margin; // section header
+                contentHeight += configParser.GetKeys(section).Count() * (sliderHeight + margin);
+            }
+            contentHeight += 40;
+
+            Rect viewRect = new Rect(50, 110, Screen.width - 100, Screen.height - 200);
+            Rect contentRect = new Rect(0, 0, Screen.width - 120, contentHeight);
+
+            addonsScrollPosition = GUI.BeginScrollView(viewRect, addonsScrollPosition, contentRect);
+
+            foreach (var section in configParser.GetSections())
+            {
+                // Draw section header
+                GUI.Label(
+                    new Rect(0, sectionY, Screen.width - 120, sectionHeight),
+                    $"<b>{section}</b>",
+                    new GUIStyle(GUI.skin.label)
+                    {
+                        fontSize = 18,
+                        fontStyle = FontStyle.Bold,
+                        alignment = TextAnchor.MiddleLeft,
+                        richText = true,
+                        normal = { textColor = Color.white },
+                    }
+                );
+                sectionY += sectionHeight + 10;
+
+                foreach (var key in configParser.GetKeys(section))
+                {
+                    string value = configParser.GetValue(section, key);
+
+                    // Determine type automatically
+                    if (bool.TryParse(value, out bool boolVal))
+                    {
+                        bool newVal = GUI.Toggle(
+                            new Rect(40, sectionY, labelWidth + sliderWidth, sliderHeight),
+                            boolVal,
+                            key
+                        );
+                        configParser.SetValue(section, key, newVal.ToString());
+                    }
+                    else if (float.TryParse(value, out float floatVal))
+                    {
+                        GUI.Label(
+                            new Rect(40, sectionY, labelWidth, sliderHeight),
+                            key,
+                            new GUIStyle(GUI.skin.label)
+                            {
+                                fontSize = 14,
+                                alignment = TextAnchor.MiddleLeft,
+                                normal = { textColor = Color.white },
+                            }
+                        );
+
+                        float newVal = GUI.HorizontalSlider(
+                            new Rect(40 + labelWidth + 10, sectionY + 7, sliderWidth, 16),
+                            floatVal,
+                            0f,
+                            1f
+                        );
+                        configParser.SetValue(section, key, newVal.ToString());
+                    }
+                    else
+                    {
+                        // treat as string
+                        GUI.Label(
+                            new Rect(40, sectionY, labelWidth, sliderHeight),
+                            key,
+                            new GUIStyle(GUI.skin.label)
+                            {
+                                fontSize = 14,
+                                alignment = TextAnchor.MiddleLeft,
+                                normal = { textColor = Color.white },
+                            }
+                        );
+
+                        string newVal = GUI.TextField(
+                            new Rect(40 + labelWidth + 10, sectionY, sliderWidth, sliderHeight),
+                            value
+                        );
+                        configParser.SetValue(section, key, newVal);
+                    }
+
+                    sectionY += sliderHeight + margin;
+                }
+
+                sectionY += 10; // extra spacing between sections
+            }
+
+            // Save button
+            if (GUI.Button(new Rect(40, sectionY, 150, 30), "Save Settings"))
+            {
+                configParser.Save();
+            }
+
+            GUI.EndScrollView();
         }
 
         private void DrawCommandLine()
@@ -5295,7 +6385,7 @@ namespace GPhys
 
         private void DrawTabButtons()
         {
-            const int tabCount = 3,
+            const int tabCount = 4,
                 tabWidth = 160,
                 tabHeight = 36,
                 spacing = 12;
@@ -5349,6 +6439,15 @@ namespace GPhys
                 )
             )
                 currentTab = MenuTab.GameModes;
+
+            if (
+                GUI.Button(
+                    new Rect(startX + 3 * (tabWidth + spacing), startY, tabWidth, tabHeight),
+                    "Settings",
+                    currentTab == MenuTab.Settings ? activeTabStyle : inactiveTabStyle
+                )
+            )
+                currentTab = MenuTab.Settings;
         }
 
         private int lastCalculatedContentHeight = 600; // fallback value
@@ -5616,7 +6715,7 @@ namespace GPhys
         };
 
         public GameObject TPC;
-
+        public string currentHovered = "";
         private void DrawSpawnableButtons()
         {
             if (TPC == null)
@@ -5668,16 +6767,34 @@ namespace GPhys
                 if (!iconDictionary.TryGetValue(name, out Texture2D icon) || icon == null)
                     icon = MakeTexture(Color.gray);
 
-                if (
-                    GUI.Button(
-                        new Rect(x, y, buttonWidth, buttonWidth),
-                        new GUIContent(name, icon),
-                        itemButtonStyle
-                    )
-                )
+                Rect buttonRect = new Rect(x, y, buttonWidth, buttonWidth);
+
+                // Detect hover
+                bool isHover = buttonRect.Contains(Event.current.mousePosition);
+
+                // Optionally change style on hover
+                GUIStyle style = new GUIStyle(itemButtonStyle);
+                if (isHover)
+                {
+                    style.normal.textColor = Color.yellow; // example hover effect
+                                                           // You can also change background, fontStyle, etc.
+                }
+
+                if (GUI.Button(buttonRect, new GUIContent(name, icon), style))
                 {
                     action();
                     OnNetworkEventHappened();
+                    uiAudioSource.PlayOneShot(clickAudioClip);
+                }
+
+                // Optional: store the hovered button name somewhere
+                if (isHover)
+                {
+                    if (currentHovered != name)
+                    {
+                        uiAudioSource.PlayOneShot(hoverAudioClip);
+                        currentHovered = name;
+                    }
                 }
 
                 currentIndex++;
@@ -5718,7 +6835,10 @@ namespace GPhys
             );
             Draw("Crowbar", () => SpawnCrowbar(basePos, Quaternion.identity));
             Draw("Tau Cannon", () => SpawnTauCannon(basePos, Quaternion.identity));
-            Draw("HEV Long Jump Module",() => SpawnHEVLongJumpModule(basePos + new Vector3(0, 3, 5), Quaternion.identity));
+            Draw(
+                "HEV Long Jump Module",
+                () => SpawnHEVLongJumpModule(basePos + new Vector3(0, 3, 5), Quaternion.identity)
+            );
             EndSection();
 
             // Draw entities section
@@ -5802,6 +6922,24 @@ namespace GPhys
                 "Alien Controller",
                 () => SpawnAlienController(basePos + new Vector3(0, 2, 0), Quaternion.identity)
             );
+            Draw("Zombie", () => SpawnZombie(basePos + new Vector3(0, 2, 0), Quaternion.identity));
+            Draw(
+                "Ichthyosaur",
+                () => SpawnIchthyosaur(basePos + new Vector3(0, 5, 0), Quaternion.identity)
+            );
+            Draw("Leech", () => SpawnLeech(basePos + new Vector3(0, 2, 0), Quaternion.identity));
+            Draw(
+                "Tentacle",
+                () => SpawnTentacle(basePos + new Vector3(0, 0, 6), Quaternion.identity)
+            );
+            Draw(
+                "Snark",
+                () => SpawnSnark(basePos + new Vector3(0, 2, 0), Quaternion.identity, null)
+            );
+            Draw(
+                "Snark Nest",
+                () => SpawnSnarkNest(basePos + new Vector3(0, 0, 3), Quaternion.identity)
+            );
             EndSection();
 
             // Draw vehicles section
@@ -5853,6 +6991,16 @@ namespace GPhys
                 () => SpawnBoids(basePos + new Vector3(0, 4, 0), Quaternion.identity, 10)
             );
             Draw("Xen Plant Light", () => TrySpawnXenPlantLight(basePos));
+            Draw(
+                "Protozoan",
+                () => SpawnProtozoan(basePos + new Vector3(0, 2, 0), Quaternion.identity)
+            );
+            Draw(
+                "Chumtoad",
+                () => SpawnChumtoad(basePos + new Vector3(0, 2, 0), Quaternion.identity)
+            );
+            Draw("Hair", () => TrySpawnHair(basePos));
+            Draw("Bug", () => SpawnBug(basePos + new Vector3(0, 2, 0), Quaternion.identity));
             EndSection();
 
             // Draw custom spawnable section if any exist
@@ -6272,7 +7420,9 @@ namespace GPhys
             Camera camera,
             string outputPath = "",
             bool hasCombineEffects = false,
-            string name = ""
+            string name = "",
+            int width = 400,
+            int height = 300
         )
         {
             if (camera == null)
@@ -6286,9 +7436,6 @@ namespace GPhys
                 Debug.LogError("Output path is invalid or empty.");
                 return;
             }
-
-            int width = 400;
-            int height = 300;
 
             RenderTexture rt = null;
             try
@@ -6699,6 +7846,57 @@ namespace GPhys
             return Vector3.zero; // Default fallback
         }
         #endregion
+
+        #region AudioMixer Stuff
+        public void SetMasterVolume(float volume)
+        {
+            if (mainMixer != null)
+            {
+                float dB;
+                if (volume <= 0.0001f)
+                    dB = -80f; // Minimum dB value
+                else
+                    dB = 20f * Mathf.Log10(volume);
+                mainMixer.SetFloat("MasterVolume", dB);
+            }
+        }
+        public float GetMasterVolume()
+        {
+            if (mainMixer != null)
+            {
+                if (mainMixer.GetFloat("MasterVolume", out float dB))
+                {
+                    float volume = Mathf.Pow(10f, dB / 20f);
+                    return volume;
+                }
+            }
+            return 1f; // Default volume
+        }
+        public void SetVolume(string param, float volume)
+        {
+            if (mainMixer != null)
+            {
+                float dB;
+                if (volume <= 0.0001f)
+                    dB = -80f;
+                else
+                    dB = 20f * Mathf.Log10(volume);
+                mainMixer.SetFloat(param, dB);
+            }
+        }
+        public float GetVolume(string param)
+        {
+            if (mainMixer != null)
+            {
+                if (mainMixer.GetFloat(param, out float dB))
+                {
+                    float volume = Mathf.Pow(10f, dB / 20f);
+                    return volume;
+                }
+            }
+            return 1f;
+        }
+        #endregion
     }
 
     public class PluginInfo
@@ -6706,6 +7904,6 @@ namespace GPhys
         internal const string GUID = "Steve.GPhys",
             Name = "GPhys",
             BuildNumber = "8",
-            Version = "0.1";
+            Version = "0.2";
     }
 }

@@ -300,7 +300,7 @@ namespace GPhys.Types.Objects
 
         int GetNPCsInRange()
         {
-            var npcs = FindObjectsOfType<GNPC>();
+            var npcs = Plugin.SpawnedGNPCs_GNPCType.ToArray();
             int count = 0;
 
             for (int i = 0; i < npcs.Length && count < npcArray.Length; i++)
@@ -503,14 +503,7 @@ namespace GPhys.Types.Objects
 
                 targetPitch = Mathf.Clamp(targetPitch, minPitch, maxPitch);
 
-                if (ceilingMounted)
-                {
-                    goalAngles = new Vector3(180f, targetYaw + 180f, -targetPitch);
-                }
-                else
-                {
-                    goalAngles = new Vector3(0f, targetYaw, -targetPitch);
-                }
+  goalAngles = new Vector3(0f, targetYaw, -targetPitch);
 
                 TurnOnEye();
             }

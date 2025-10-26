@@ -45,11 +45,13 @@ namespace GPhys.Types.Campaign
                 new[] { "p1point", "p1poin2", "p1point3", "p1point4", "p1point5" },
                 new[] { "p2point", "p2point2", "p2point3", "p2point4", "p2point5" },
                 new[] { "p3point" },
+                new[] { "p4point" },
             };
             Gonarch.CampaignState[] states = {
                 Gonarch.CampaignState.Phase1,
                 Gonarch.CampaignState.Phase2,
                 Gonarch.CampaignState.Phase3,
+                Gonarch.CampaignState.Phase4,
             };
 
             for (int phase = 0; phase < names.Length; phase++)
@@ -75,17 +77,20 @@ namespace GPhys.Types.Campaign
                 new[] { "p1webwall" },
                 new[] { "p2webwall" },
                 new[] { "p3webwall" },
+                new[] { "p1webwall (1)" },
             };
             float[] health = {
                 14600f,
                 13000f,
-                -1f, // there is no web node in phase 3, gonarch is dead by then
+                6000f,
+                -1f,
             };
 
             Gonarch.CampaignState[] states = {
                 Gonarch.CampaignState.Phase1,
                 Gonarch.CampaignState.Phase2,
                 Gonarch.CampaignState.Phase3,
+                Gonarch.CampaignState.Phase4,
             };
             for (int phase = 0; phase < names.Length; phase++)
             {

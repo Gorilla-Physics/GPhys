@@ -1,0 +1,209 @@
+﻿using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text;
+
+namespace GPhys.Types
+{
+    public class CFGParser
+    {
+        public class ConfigLine
+        {
+            public string Key;
+            public string Value;
+            public List<string> PreComments = new List<string>(); // Comments before this line
+            public string InlineComment; // Comment after '='
+        }
+
+        public class Section
+        {
+            public string Name;
+            public List<ConfigLine> Lines = new List<ConfigLine>();
+            public List<string> PreComments = new List<string>(); // Comments above section
+        }
+
+        private readonly Dictionary<string, Section> sections = new Dictionary<string, Section>();
+        private readonly string configPath;
+
+        public CFGParser(string configFilePath)
+        {
+            configPath = configFilePath;
+            ParseConfig();
+        }
+
+        public IEnumerable<ConfigLine> GetLines(string section)
+        {
+            if (sections.TryGetValue(section, out var sec))
+                return sec.Lines;
+            return Enumerable.Empty<ConfigLine>();
+        }
+
+        private void ParseConfig()
+        {
+            if (!File.Exists(configPath))
+                return;
+
+            Section currentSection = null;
+            string[] lines = File.ReadAllLines(configPath);
+
+            List<string> pendingComments = new List<string>();
+
+            foreach (string rawLine in lines)
+            {
+                string line = rawLine.Trim();
+
+                if (string.IsNullOrEmpty(line))
+                {
+                    pendingComments.Add(""); // preserve empty lines
+                    continue;
+                }
+
+                if (line.StartsWith("#"))
+                {
+                    pendingComments.Add(line);
+                    continue;
+                }
+
+                if (line.StartsWith("[") && line.EndsWith("]"))
+                {
+                    string sectionName = line.Substring(1, line.Length - 2).Trim();
+                    currentSection = new Section { Name = sectionName };
+                    currentSection.PreComments.AddRange(pendingComments);
+                    pendingComments.Clear();
+                    sections[sectionName] = currentSection;
+                    continue;
+                }
+
+                if (line.Contains("=") && currentSection != null)
+                {
+                    string[] parts = line.Split(new[] { '=' }, 2);
+                    string key = parts[0].Trim();
+                    string valuePart = parts[1].Trim();
+
+                    string inlineComment = null;
+                    int commentIndex = valuePart.IndexOf('#');
+                    if (commentIndex >= 0)
+                    {
+                        inlineComment = valuePart.Substring(commentIndex).Trim();
+                        valuePart = valuePart.Substring(0, commentIndex).Trim();
+                    }
+
+                    var configLine = new ConfigLine
+                    {
+                        Key = key,
+                        Value = valuePart,
+                        InlineComment = inlineComment,
+                        PreComments = new List<string>(pendingComments)
+                    };
+
+                    pendingComments.Clear();
+                    currentSection.Lines.Add(configLine);
+                }
+                else
+                {
+                    // Any other non-key/value line is treated as a standalone comment
+                    pendingComments.Add(line);
+                }
+            }
+        }
+
+        public IEnumerable<string> GetSections() => sections.Keys.ToList();
+
+        public IEnumerable<string> GetKeys(string section)
+        {
+            if (sections.ContainsKey(section))
+                return sections[section].Lines.Select(l => l.Key);
+            return Enumerable.Empty<string>();
+        }
+
+        public string GetValue(string section, string key, string defaultValue = "")
+        {
+            if (sections.ContainsKey(section))
+            {
+                var line = sections[section].Lines.FirstOrDefault(l => l.Key == key);
+                if (line != null)
+                    return line.Value;
+            }
+            return defaultValue;
+        }
+
+        public bool GetBool(string section, string key, bool defaultValue = false)
+        {
+            string value = GetValue(section, key);
+            return string.IsNullOrEmpty(value) ? defaultValue : value.ToLower() == "true";
+        }
+
+        public int GetInt(string section, string key, int defaultValue = 0)
+        {
+            string value = GetValue(section, key);
+            return int.TryParse(value, out int result) ? result : defaultValue;
+        }
+
+        public float GetFloat(string section, string key, float defaultValue = 0f)
+        {
+            string value = GetValue(section, key);
+            return float.TryParse(value, out float result) ? result : defaultValue;
+        }
+
+        public T GetEnum<T>(string section, string key, T defaultValue) where T : struct, Enum
+        {
+            string value = GetValue(section, key);
+            if (Enum.TryParse<T>(value, true, out T result))
+                return result;
+            return defaultValue;
+        }
+
+        public void SetValue(string section, string key, string value, string comment = null)
+        {
+            if (!sections.ContainsKey(section))
+                sections[section] = new Section { Name = section };
+
+            var sectionObj = sections[section];
+            var line = sectionObj.Lines.FirstOrDefault(l => l.Key == key);
+            if (line != null)
+            {
+                line.Value = value;
+                if (comment != null)
+                    line.InlineComment = comment;
+            }
+            else
+            {
+                sectionObj.Lines.Add(new ConfigLine
+                {
+                    Key = key,
+                    Value = value,
+                    InlineComment = comment
+                });
+            }
+        }
+
+        public void Save(string path = null)
+        {
+            string savePath = path ?? configPath;
+            using (StreamWriter writer = new StreamWriter(savePath, false, Encoding.UTF8))
+            {
+                foreach (var section in sections.Values)
+                {
+                    foreach (var c in section.PreComments)
+                        writer.WriteLine(c);
+
+                    writer.WriteLine($"[{section.Name}]");
+
+                    foreach (var line in section.Lines)
+                    {
+                        foreach (var c in line.PreComments)
+                            writer.WriteLine(c);
+
+                        if (!string.IsNullOrEmpty(line.InlineComment))
+                            writer.WriteLine($"{line.Key} = {line.Value} {line.InlineComment}");
+                        else
+                            writer.WriteLine($"{line.Key} = {line.Value}");
+                    }
+
+                    writer.WriteLine();
+                }
+            }
+        }
+    }
+}

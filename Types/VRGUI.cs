@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.UI;
+using UnityEngine.XR;
 
 namespace GPhys.Types
 {
@@ -46,10 +48,14 @@ namespace GPhys.Types
         private float captionsTimer = 0f;
         private const float captionsDuration = 5f;
 
+        public Transform CameraTarget;
+        public bool matchCameraFOV = false;
+
         public Plugin.HealthType healthType = Plugin.HealthType.ShowHealthOnHarmAndRequest;
 
         private void Awake()
         {
+            CameraTarget = GorillaTagger.Instance.bodyCollider.transform;
             if (vrGuiCanvas != null)
             {
                 canvasGroup = vrGuiCanvas.GetComponent<CanvasGroup>();
@@ -83,7 +89,93 @@ namespace GPhys.Types
 
         public IEnumerator thingyfgdsg()
         {
-            yield return new WaitForSeconds(2f);
+            yield return new WaitForSeconds(1f);
+            if (!XRSettings.isDeviceActive)
+            {
+                vrGuiCanvas.renderMode = RenderMode.ScreenSpaceOverlay;
+                chapterTextCanvas.renderMode = RenderMode.ScreenSpaceOverlay;
+                captionsCanvas.renderMode = RenderMode.ScreenSpaceOverlay;
+                // make some PC adjustments, for example : the health bar should be in the bottom left corner of the screen
+                // normally the rect pos is -239.6871, -181.5249, but we should calculate it based on screen size and get the bottom left corner
+                // so it doesn’t just look like I lazily put it directly in the corner
+                RectTransform healthRect = healthMeter.rectTransform.parent as RectTransform;
+
+                if (healthRect != null)
+                {
+                    // Set anchor to bottom-left
+                    healthRect.anchorMin = new Vector2(0f, 0f);
+                    healthRect.anchorMax = new Vector2(0f, 0f);
+                    healthRect.pivot = new Vector2(0f, 0f);
+
+                    // Offset from screen edges
+                    float offsetX = 30f;
+                    float offsetY = 30f;
+
+                    // Apply position relative to screen size
+                    healthRect.anchoredPosition = new Vector2(offsetX, offsetY);
+
+                    // Dynamic scaling based on screen size, 4x bigger than before
+                    float referenceWidth = 1920f;
+                    float referenceHeight = 1080f;
+                    float scaleX = Screen.width / referenceWidth;
+                    float scaleY = Screen.height / referenceHeight;
+                    float scale = Mathf.Min(scaleX, scaleY) * 2.1f;
+
+                    healthRect.localScale = new Vector3(scale, scale, 1f);
+                }
+
+                // do the same for chapter text, but just make it larger and dont change the position unless its scaling related
+                RectTransform chapterRect = chapterText.rectTransform as RectTransform;
+
+                if (chapterRect != null)
+                {
+                    // Keep existing anchors, pivot, and position
+                    Vector2 originalAnchoredPos = chapterRect.anchoredPosition;
+
+                    // Move captions down 2x
+                    float moveDownAmount = 1.5f * Mathf.Abs(originalAnchoredPos.y);
+                    Vector2 newAnchoredPos = new Vector2(originalAnchoredPos.x, originalAnchoredPos.y - moveDownAmount);
+
+                    // Dynamic scaling based on screen size, 1.8x bigger
+                    float referenceWidth = 1920f;
+                    float referenceHeight = 1080f;
+                    float scaleX = Screen.width / referenceWidth;
+                    float scaleY = Screen.height / referenceHeight;
+                    float scale = Mathf.Min(scaleX, scaleY) * 1.2f;
+
+                    chapterRect.localScale = new Vector3(scale, scale, 1f);
+
+                    // Reapply original position in case scaling affects layout
+                    chapterRect.anchoredPosition = newAnchoredPos;
+                }
+
+                // and captions... do the same as chapter text, but move them down 2x
+                RectTransform captionsRect = captionsText.rectTransform.parent.parent as RectTransform;
+
+                if (captionsRect != null)
+                {
+                    // Keep existing anchors and pivot
+                    Vector2 originalAnchoredPos = captionsRect.anchoredPosition;
+
+                    // Move captions down 2x
+                    float moveDownAmount = 2f * Mathf.Abs(originalAnchoredPos.y);
+                    Vector2 newAnchoredPos = new Vector2(originalAnchoredPos.x, originalAnchoredPos.y - moveDownAmount);
+
+                    // Dynamic scaling based on screen size, 3x bigger
+                    float referenceWidth = 1920f;
+                    float referenceHeight = 1080f;
+                    float scaleX = Screen.width / referenceWidth;
+                    float scaleY = Screen.height / referenceHeight;
+                    float scale = Mathf.Min(scaleX, scaleY) * 3f;
+
+                    captionsRect.localScale = new Vector3(scale, scale, 1f);
+
+                    // Apply new position
+                    captionsRect.anchoredPosition = newAnchoredPos;
+                }
+            }
+
+            yield return new WaitForSeconds(1f);
             if (captionsCanvas != null)
             {
                 captionsCanvasGroup = captionsCanvas.GetComponent<CanvasGroup>();
@@ -107,8 +199,8 @@ namespace GPhys.Types
             }
             if (!isVRGuiEnabled)
                 return;
-            vrGuiObject.transform.position = GorillaTagger.Instance.bodyCollider.transform.position;
-            vrGuiObject.transform.rotation = GorillaTagger.Instance.bodyCollider.transform.rotation;
+            vrGuiObject.transform.position = CameraTarget.position;
+            vrGuiObject.transform.rotation = CameraTarget.rotation;
         }
 
         public void Update()
@@ -231,8 +323,8 @@ namespace GPhys.Types
                 }
             }
 
-            vrGuiObject.transform.position = GorillaTagger.Instance.bodyCollider.transform.position;
-            vrGuiObject.transform.rotation = GorillaTagger.Instance.bodyCollider.transform.rotation;
+            vrGuiObject.transform.position = CameraTarget.position;
+            vrGuiObject.transform.rotation = CameraTarget.rotation;
         }
 
         public Transform findBone(string name)

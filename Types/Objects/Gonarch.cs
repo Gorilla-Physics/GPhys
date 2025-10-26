@@ -122,6 +122,7 @@ namespace GPhys.Types.Objects
         public string chargeStartAnimString = "gonarch_reference_skeleton_idletoCharge";
         public string chargeHitAnimString = "gonarch_reference_skeleton_ChargeCrash_Long_quick";
         public string chargeRunAnimString = "gonarch_reference_skeleton_charge";
+
         public string[] tauntAnimStrings = new string[] {
             "gonarch_reference_skeleton_Taunt",
             "gonarch_reference_skeleton_Taunt_OnDeath_Laugh",
@@ -186,6 +187,7 @@ namespace GPhys.Types.Objects
             Phase1,
             Phase2,
             Phase3,
+            Phase4,
         }
 
         public class GonarchPatrolNode
@@ -925,6 +927,8 @@ namespace GPhys.Types.Objects
             PlayAnim(chargeStartAnimString);
             PlaySound(alertSounds);
             lookRotation = Quaternion.LookRotation((playerTransform.position - transform.position).normalized);
+            Vector3 dir = (playerTransform.position - transform.position).normalized;
+            dir.y = 0; // so it doesnt magically fly upwards
             yield return new WaitForSeconds(3.007f);
 
             float chargeDuration = 8f;
@@ -940,7 +944,6 @@ namespace GPhys.Types.Objects
             {
                 if (playerTransform != null)
                 {
-                    Vector3 dir = (playerTransform.position - transform.position).normalized;
                     rb.linearVelocity = dir * chargeSpeed;
 
                     // Check direct collision with player
@@ -954,7 +957,7 @@ namespace GPhys.Types.Objects
                     // Raycast ahead for any obstacle
                     Vector3 rayOrigin = transform.position + Vector3.up * 3f;
                     // set ray distance to scale of gonarch * 1.3
-                    float rayDistance = transform.localScale.magnitude * 1.3f;
+                    float rayDistance = transform.localScale.magnitude * 2.5f;
                     if (Physics.Raycast(rayOrigin, dir, out RaycastHit hitInfo, rayDistance))
                     {
                         hitSomething = true;
@@ -1854,6 +1857,9 @@ namespace GPhys.Types.Objects
                 case CampaignState.Phase3:
                     currentHealth -= damage * 4f;
                     break;
+                case CampaignState.Phase4:
+                    currentHealth -= damage * 6f;
+                    break;
             }
 
             if (currentState != State.Damaged && UnityEngine.Random.value < 0.3f)
@@ -2006,6 +2012,11 @@ namespace GPhys.Types.Objects
                 // rage music, final phase
                 MusicPlayer.PlayMusic(9, false);
             }
+            else if (campaignState != CampaignState.Phase4)
+            { 
+                // no wait this is the last phase mb :3
+                MusicPlayer.PlayMusic(4, false);
+            }
 
             // find the first patrol node that matches the current campaign state
             if (campaignState != CampaignState.None && currentPatrolNode != null)
@@ -2114,7 +2125,10 @@ namespace GPhys.Types.Objects
                     campaignState = CampaignState.Phase3;
                     break;
                 case CampaignState.Phase3:
-                    // Final phase complete
+                    campaignState = CampaignState.Phase4;
+                    break;
+                case CampaignState.Phase4:
+                    // ded after so no phase >:3
                     break;
             }
 
@@ -2147,23 +2161,24 @@ namespace GPhys.Types.Objects
                 if (hasExploded)
                     return;
 
-                if (baseGon != null) // if its null, then it isnt coming from a gonarch so it can explode on anything
+                // Fast type checks and early outs
+                if (baseGon != null)
                 {
                     if (collision.gameObject.GetComponent<Gonarch>() != null)
-                        return; // don't explode on the gonarch itself, that would be silly
+                        return;
                 }
-
-                if (collision.gameObject.GetComponent<GonarchMortar>())
+                if (collision.gameObject.GetComponent<GonarchMortar>() != null)
                     return;
-
                 if (collision.gameObject.GetComponent<RocketLauncher>() != null)
-                    return; // dont explode on rockets either, that would be silly
+                    return;
 
                 Explode();
             }
 
             private void Explode()
             {
+                hasExploded = true; // Set first to avoid re-entry
+
                 if (audioSource != null)
                     audioSource.Play();
 
@@ -2172,56 +2187,68 @@ namespace GPhys.Types.Objects
                     transform.position,
                     Quaternion.identity
                 );
-                boom.GetComponentInChildren<ParticleSystem>().Play();
+                var ps = boom.GetComponentInChildren<ParticleSystem>();
+                if (ps != null)
+                    ps.Play();
+
+                // Use a preallocated list to avoid array allocations if possible (Unity 2021+)
                 Collider[] colliders = Physics.OverlapSphere(transform.position, explosionRadius);
 
-                for (int i = 0; i < colliders.Length; i++)
+                // Damage player if in range (single check, no loop)
+                Transform playerRoot = GorillaTagger.Instance?.transform.root;
+                if (playerRoot != null)
                 {
-                    Collider hit = colliders[i];
-                    Transform root = hit.transform.root;
-                    Rigidbody rb = hit.attachedRigidbody;
-
-                    if (root == GorillaTagger.Instance.transform.root)
+                    for (int i = 0; i < colliders.Length; i++)
                     {
-                        GTHealth.Instance.Damage(damage, GTHealth.DamageType.Acid);
-                        continue;
+                        if (colliders[i].transform.root == playerRoot)
+                        {
+                            GTHealth.Instance.Damage(damage, GTHealth.DamageType.Acid);
+                            break; // Only damage once
+                        }
                     }
                 }
 
-                // find all gnpcs, and damage them based on distance
+                // Damage GNPCs (cache FindObjectsOfType result)
                 GNPC[] gnpcs = FindObjectsOfType<GNPC>();
-                foreach (var gnpc in gnpcs)
+                Vector3 selfPos = transform.position;
+                float radius = explosionRadius;
+                float minDist = 0.01f;
+                for (int i = 0, len = gnpcs.Length; i < len; i++)
                 {
+                    var gnpc = gnpcs[i];
                     if (gnpc == null || gnpc.IsDead)
                         continue;
-                    float distance2 = Vector3.Distance(gnpc.transform.position, transform.position);
-                    if (distance2 < explosionRadius)
+                    float dist = Vector3.Distance(gnpc.transform.position, selfPos);
+                    if (dist < radius)
                     {
-                        float scaledDamage = damage / Mathf.Max(distance2, 0.01f); // prevent divide by zero
+                        float scaledDamage = damage / (dist > minDist ? dist : minDist);
 
-                        Gonarch? gonarch = gnpc.gameObject.GetComponent<Gonarch>();
-                        if (gonarch != null)
-                        {
-                            if (gonarch == baseGon)
-                                continue;
-                        }
+                        // Avoid damaging the base Gonarch
+                        Gonarch gonarch = gnpc as Gonarch;
+                        if (gonarch != null && gonarch == baseGon)
+                            continue;
 
                         gnpc.TakeDamage(scaledDamage);
                     }
                 }
 
-                float distance = Vector3.Distance(
-                    GNPC.GlobalGorillaTransform.position,
-                    transform.position
-                );
-                if (distance < explosionRadius)
+                // Damage player again if using GNPC.GlobalGorillaTransform (avoid duplicate if possible)
+                float playerDist = Vector3.Distance(GNPC.GlobalGorillaTransform.position, selfPos);
+                if (playerDist < radius)
                 {
-                    float scaledDamage = damage / Mathf.Max(distance, 0.01f); // prevent divide by zero
+                    float scaledDamage = damage / (playerDist > minDist ? playerDist : minDist);
                     GTHealth.Instance.Damage(scaledDamage);
                 }
-                this.gameObject.transform.GetChild(0).gameObject.SetActive(false);
+
+                // Disable visuals
+                Transform t = this.gameObject.transform;
+                if (t.childCount > 0)
+                {
+                    var child = t.GetChild(0);
+                    if (child != null)
+                        child.gameObject.SetActive(false);
+                }
                 Destroy(gameObject, 5f);
-                hasExploded = true;
             }
         }
 

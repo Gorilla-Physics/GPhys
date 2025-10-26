@@ -6,6 +6,7 @@ using GPhys.Types.Campaign.Xen.Chapters;
 using GPhys.Types.Campaign.Xen.Maps.Rooms;
 using GPhys.Types.Campaign.Xen.Maps.Rooms;
 using System.Collections;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using UnityEngine;
@@ -79,14 +80,16 @@ namespace GPhys.Types.Campaign.Xen.Maps.Rooms
 
             Bounds playArea = new Bounds(Vector3.zero + new Vector3(0, 3, 0), new Vector3(40f, 1f, 40f));
 
+            List<GNPC> npcs = new List<GNPC>();
+
             // spawn 3 alien controllers, 13 alien grunts, 30 vortigaunts, 30 houndeyes, 4 bullsquids, and 20 headcrabs within the play area
-            for (int i = 0; i < 3; i++)
+            for (int i = 0; i < 2; i++)
             {
                 Vector3 spawnPos = playArea.center + new Vector3(
                     Random.Range(-playArea.extents.x, playArea.extents.x),
-                    9,
+                    11,
                     Random.Range(-playArea.extents.z, playArea.extents.z));
-                Plugin.Instance.SpawnAlienController(spawnPos, Quaternion.identity); 
+                npcs.Add(Plugin.Instance.SpawnAlienController(spawnPos, Quaternion.identity)); 
                 GameObject tpEffect = GameObject.Instantiate(Plugin.Instance.TPTPrtedPrefab, spawnPos, Quaternion.identity);
                 AudioSource source = tpEffect.AddComponent<AudioSource>();
                 source.clip = Plugin.Instance.TeleportSound;
@@ -100,25 +103,7 @@ namespace GPhys.Types.Campaign.Xen.Maps.Rooms
                     Random.Range(-playArea.extents.x, playArea.extents.x),
                     0,
                     Random.Range(-playArea.extents.z, playArea.extents.z));
-                Plugin.Instance.SpawnAlienGrunt(spawnPos, Quaternion.identity);
-                yield return new WaitForSeconds(Random.Range(0.01f, 0.2f));
-            }
-            for (int i = 0; i < 7; i++)
-            {
-                Vector3 spawnPos = playArea.center + new Vector3(
-                    Random.Range(-playArea.extents.x, playArea.extents.x),
-                    0,
-                    Random.Range(-playArea.extents.z, playArea.extents.z));
-                Plugin.Instance.SpawnVortigaunt(spawnPos, Quaternion.identity);
-                yield return new WaitForSeconds(Random.Range(0.01f, 0.2f));
-            }
-            for (int i = 0; i < 30; i++)
-            {
-                Vector3 spawnPos = playArea.center + new Vector3(
-                    Random.Range(-playArea.extents.x, playArea.extents.x),
-                    0,
-                    Random.Range(-playArea.extents.z, playArea.extents.z));
-                Plugin.Instance.SpawnHoundeye(spawnPos, Quaternion.identity);
+                npcs.Add(Plugin.Instance.SpawnAlienGrunt(spawnPos, Quaternion.identity));
                 yield return new WaitForSeconds(Random.Range(0.01f, 0.2f));
             }
             for (int i = 0; i < 4; i++)
@@ -127,7 +112,25 @@ namespace GPhys.Types.Campaign.Xen.Maps.Rooms
                     Random.Range(-playArea.extents.x, playArea.extents.x),
                     0,
                     Random.Range(-playArea.extents.z, playArea.extents.z));
-                Plugin.Instance.SpawnBullSquid(spawnPos, Quaternion.identity);
+                npcs.Add(Plugin.Instance.SpawnVortigaunt(spawnPos, Quaternion.identity));
+                yield return new WaitForSeconds(Random.Range(0.01f, 0.2f));
+            }
+            for (int i = 0; i < 30; i++)
+            {
+                Vector3 spawnPos = playArea.center + new Vector3(
+                    Random.Range(-playArea.extents.x, playArea.extents.x),
+                    0,
+                    Random.Range(-playArea.extents.z, playArea.extents.z));
+                npcs.Add(Plugin.Instance.SpawnHoundeye(spawnPos, Quaternion.identity));
+                yield return new WaitForSeconds(Random.Range(0.01f, 0.2f));
+            }
+            for (int i = 0; i < 2; i++)
+            {
+                Vector3 spawnPos = playArea.center + new Vector3(
+                    Random.Range(-playArea.extents.x, playArea.extents.x),
+                    0,
+                    Random.Range(-playArea.extents.z, playArea.extents.z));
+                npcs.Add(Plugin.Instance.SpawnBullSquid(spawnPos, Quaternion.identity));
                 yield return new WaitForSeconds(Random.Range(0.01f, 0.2f));
             }
             for (int i = 0; i < 60; i++)
@@ -136,9 +139,13 @@ namespace GPhys.Types.Campaign.Xen.Maps.Rooms
                     Random.Range(-playArea.extents.x, playArea.extents.x),
                     0,
                     Random.Range(-playArea.extents.z, playArea.extents.z));
-                Plugin.Instance.SpawnHeadcrab(spawnPos + new Vector3(1, 0, 1), Quaternion.identity, Objects.HeadcrabType.Normal);
+                npcs.Add(Plugin.Instance.SpawnHeadcrab(spawnPos + new Vector3(1, 0, 1), Quaternion.identity, Objects.HeadcrabType.Normal));
                 yield return new WaitForSeconds(Random.Range(0.01f, 0.2f));
             }
+
+            // wait until all npcs are dead
+            yield return new WaitUntil(() => npcs.All(npc => npc == null || npc.IsDead));
+
         }
 
         protected override void OnRoomUnload()

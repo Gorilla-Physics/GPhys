@@ -69,7 +69,11 @@ namespace GPhys.Types.Objects
                     chain.Add(eo);
             }
 
-            VibrationManager.ExplosionVibration(this.transform.position, explosionForce);
+            if (Vector3.Distance(GTPlayer.Instance.transform.position, pos) < explosionRadius)
+            {
+                VibrationManager.ExplosionVibration(this.transform.position, explosionForce);
+                AudioEffects.Instance.PlayEffect(AudioEffects.EffectType.EarRing);
+            }
 
             foreach (var eo in chain)
                 eo.TryExplode();

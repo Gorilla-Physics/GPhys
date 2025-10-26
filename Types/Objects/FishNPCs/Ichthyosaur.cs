@@ -23,19 +23,31 @@ namespace GPhys.Types.Objects.FishNPCs
         private State currentState = State.SwimAround;
         private State previousState;
 
-        public float swimmingSpeed = 150f;
-        public float minSpeed = 80f;
-        public float maxSpeed = 300f;
-        public float turnSpeed = 100f;
-        public float probeLength = 150f;
+        public float cruisingSpeed = 8f;
+        public float maxSpeed = 20f;
+        public float minSpeed = 3f;
+        public float acceleration = 5f;
+        public float turnSpeed = 999f;
+        public float bankingAngle = 15f;
+        public float verticalTurnSpeed = 1.5f;
 
-        public float detectRange = 384f;
-        public float loseTargetRange = 512f;
-        public float idealDistance = 384f;
-        public float maxDistance = 384f;
+        public float detectRange = 25f;
+        public float loseTargetRange = 35f;
+        public float meleeRange = 3f;
+        public float rangeAttackDistance = 12f;
+        public float idealDistance = 15f;
+        public float maxDistance = 20f;
+
         public float shakeDamage = 30f;
-        public float meleeRange = 64f;
-        public float rangeAttackDistance = 192f;
+        public float attackSpeed = 15f;
+
+        public float surfaceBuffer = 2f;
+        public float bottomBuffer = 2f;
+        public float waterBoundaryForce = 10f;
+
+        public float avoidanceRange = 5f;
+        public float avoidanceForce = 8f;
+        public LayerMask obstacleLayer;
 
         public Material eyeBaseMaterial;
         public Material eyeMadMaterial;
@@ -57,16 +69,23 @@ namespace GPhys.Types.Objects.FishNPCs
         public AudioClip[] painSounds;
         public AudioClip[] deathSounds;
 
+        private Vector3 targetVelocity;
+        private Vector3 steeringForce;
+        private float currentSpeed;
+        private Vector3 wanderTarget;
+        private float wanderAngle;
+        private Vector3 lastPosition;
+        private float stuckTimer;
+
         private Transform currentTarget;
         private Vector3 lastKnownTargetPosition;
-        private Vector3 saveVelocity;
-        private Vector3 steeringVector;
         private bool onAttack = false;
         private bool enemyTouched = false;
         private float enemyTouchedTime = -100f;
         private float lastAlertTime = -100f;
         private float lastSoundTime = -100f;
         private float lastStateChangeTime = 0f;
+        private float circleDirection = 1f;
 
         private float detectRangeSqr;
         private float loseTargetRangeSqr;
@@ -93,6 +112,17 @@ namespace GPhys.Types.Objects.FishNPCs
             meleeRangeSqr = meleeRange * meleeRange;
             rangeAttackDistanceSqr = rangeAttackDistance * rangeAttackDistance;
 
+            InitializeComponents();
+            FindWaterVolume();
+            InitializeMovement();
+            StartCoroutines();
+
+            if (obstacleLayer == 0)
+                obstacleLayer = groundLayer;
+        }
+
+        private void InitializeComponents()
+        {
             rb = GetComponent<Rigidbody>();
             if (rb == null)
                 rb = gameObject.AddComponent<Rigidbody>();
@@ -107,28 +137,32 @@ namespace GPhys.Types.Objects.FishNPCs
             if (rb != null)
             {
                 rb.useGravity = false;
-                rb.drag = 1f;
-                rb.angularDrag = 5f;
-                rb.mass = 100f;
+                rb.drag = 0.5f;
+                rb.angularDrag = 3f;
+                rb.mass = 50f;
+                rb.interpolation = RigidbodyInterpolation.Interpolate;
             }
 
             if (audioSource != null)
             {
                 audioSource.spatialBlend = 1f;
-                audioSource.minDistance = 10f;
-                audioSource.maxDistance = 100f;
+                audioSource.minDistance = 5f;
+                audioSource.maxDistance = 50f;
                 audioSource.rolloffMode = AudioRolloffMode.Linear;
             }
 
+            transform.localScale = Vector3.one * 0.4f;
+        }
+
+        private void FindWaterVolume()
+        {
             if (waterVolume == null)
             {
-                // check all water volumes in the scene and check if the ichthyosaur is inside one, else just find the closest one
                 var waterVolumes = GameObject.FindObjectsOfType<GPhysWaterVolume>();
-                int volumeCount = waterVolumes.Length;
                 float closestDistSqr = float.MaxValue;
                 Vector3 currentPos = transform.position;
 
-                for (int i = 0; i < volumeCount; i++)
+                for (int i = 0; i < waterVolumes.Length; i++)
                 {
                     var volume = waterVolumes[i];
                     if (volume.IsPointInsideXZ(currentPos))
@@ -137,8 +171,7 @@ namespace GPhys.Types.Objects.FishNPCs
                         break;
                     }
 
-                    Vector3 delta = currentPos - volume.transform.position;
-                    float distSqr = delta.x * delta.x + delta.y * delta.y + delta.z * delta.z;
+                    float distSqr = (currentPos - volume.transform.position).sqrMagnitude;
                     if (distSqr < closestDistSqr)
                     {
                         closestDistSqr = distSqr;
@@ -146,15 +179,23 @@ namespace GPhys.Types.Objects.FishNPCs
                     }
                 }
             }
+        }
 
-            saveVelocity = transform.forward * swimmingSpeed;
-            if (rb != null)
-                rb.velocity = saveVelocity;
+        private void InitializeMovement()
+        {
+            currentSpeed = cruisingSpeed;
+            targetVelocity = transform.forward * currentSpeed;
+            wanderTarget = transform.position + transform.forward * 10f;
+            wanderAngle = 0f;
+            lastPosition = transform.position;
+            circleDirection = Random.value > 0.5f ? 1f : -1f;
 
             lastStateChangeTime = Time.time;
-            individualTargetCheckTime = Time.time + UnityEngine.Random.Range(0f, individualTargetCheckInterval);
-            blinkTime = Time.time + UnityEngine.Random.Range(3f, 8f);
+            individualTargetCheckTime = Time.time + Random.Range(0f, individualTargetCheckInterval);
+        }
 
+        private void StartCoroutines()
+        {
             StartNamedCoroutine("BlinkingRoutine", BlinkingRoutine());
             StartNamedCoroutine("SoundRoutine", RandomSoundRoutine());
         }
@@ -168,8 +209,9 @@ namespace GPhys.Types.Objects.FishNPCs
             UpdateTargetDetection();
             UpdateState();
             HandleCurrentState();
-            UpdateSwimming();
+            UpdateMovement();
             UpdateVisuals();
+            CheckIfStuck();
         }
 
         #region Target Detection
@@ -195,9 +237,7 @@ namespace GPhys.Types.Objects.FishNPCs
             for (int i = 0; i < cachedNPCs.Count; i++)
             {
                 var npc = cachedNPCs[i];
-                if (npc == null || npc.IsDead)
-                    continue;
-                if (npc is Ichthyosaur)
+                if (npc == null || npc.IsDead || npc is Ichthyosaur)
                     continue;
 
                 sharedPotentialTargets.Add(npc.transform);
@@ -270,10 +310,7 @@ namespace GPhys.Types.Objects.FishNPCs
             Vector3 dirToTarget = (target.position - transform.position).normalized;
             float distance = Vector3.Distance(transform.position, target.position);
 
-            if (Physics.Raycast(transform.position, dirToTarget, distance, groundLayer))
-                return false;
-
-            return true;
+            return !Physics.Raycast(transform.position, dirToTarget, distance, obstacleLayer);
         }
 
         #endregion
@@ -315,7 +352,7 @@ namespace GPhys.Types.Objects.FishNPCs
 
                         if (enemyTouched && Time.time - enemyTouchedTime < 0.2f)
                             newState = State.MeleeAttack;
-                        else if (onAttack || (distSqr <= rangeAttackDistanceSqr && idealDistance <= rangeAttackDistance))
+                        else if (onAttack || (distSqr <= rangeAttackDistanceSqr && Random.value < 0.3f))
                             newState = State.RangeAttack;
                     }
                     break;
@@ -351,32 +388,305 @@ namespace GPhys.Types.Objects.FishNPCs
 
         protected override void HandleStateChange()
         {
+            onAttack = false;
+
             switch (currentState)
             {
+                case State.Idle:
+                    currentSpeed = 0f;
+                    break;
+
+                case State.SwimAround:
+                    currentSpeed = cruisingSpeed;
+                    break;
+
                 case State.Alert:
-                    swimmingSpeed = 150f;
+                    currentSpeed = cruisingSpeed * 0.7f;
                     break;
 
                 case State.CircleEnemy:
-                    swimmingSpeed = 200f;
+                    currentSpeed = cruisingSpeed * 1.2f;
                     break;
 
                 case State.RangeAttack:
+                    currentSpeed = attackSpeed;
                     StartNamedCoroutine("AttackSequence", PerformRangeAttack());
                     break;
 
                 case State.MeleeAttack:
+                    currentSpeed = attackSpeed;
                     StartNamedCoroutine("AttackSequence", PerformMeleeAttack());
                     break;
 
                 case State.SwimAgitated:
-                    swimmingSpeed = maxSpeed;
+                    currentSpeed = maxSpeed;
+                    break;
+            }
+        }
+
+        #endregion
+
+        #region Movement System
+
+        private void UpdateMovement()
+        {
+            if (rb == null || isDead)
+                return;
+
+            CalculateSteeringForces();
+            ApplyMovement();
+            ConstrainToWater();
+            UpdateRotation();
+        }
+
+        private void CalculateSteeringForces()
+        {
+            steeringForce = Vector3.zero;
+
+            switch (currentState)
+            {
+                case State.Idle:
+                    steeringForce += Seek(transform.position) * 0.1f;       
                     break;
 
                 case State.SwimAround:
-                    swimmingSpeed = 80f;
+                    steeringForce += Wander() * 1.0f;
+                    break;
+
+                case State.Alert:
+                    if (currentTarget != null)
+                        steeringForce += Seek(currentTarget.position) * 0.5f;
+                    break;
+
+                case State.CircleEnemy:
+                    if (currentTarget != null)
+                        steeringForce += CircleTarget(currentTarget.position) * 1.0f;
+                    break;
+
+                case State.RangeAttack:
+                    if (currentTarget != null)
+                        steeringForce += Seek(currentTarget.position) * 1.5f;
+                    break;
+
+                case State.MeleeAttack:
+                    if (currentTarget != null)
+                        steeringForce += Seek(currentTarget.position) * 2.0f;
+                    break;
+
+                case State.SwimAgitated:
+                    steeringForce += Flee(lastKnownTargetPosition) * 1.0f;
+                    steeringForce += Wander() * 0.5f;
                     break;
             }
+
+            steeringForce += AvoidObstacles() * 2.0f;
+            steeringForce += StayInWater() * 3.0f;
+
+            if (steeringForce.magnitude > maxSpeed)
+                steeringForce = steeringForce.normalized * maxSpeed;
+        }
+
+        private Vector3 Seek(Vector3 target)
+        {
+            Vector3 desired = (target - transform.position).normalized * currentSpeed;
+            return desired - rb.velocity;
+        }
+
+        private Vector3 Flee(Vector3 target)
+        {
+            Vector3 desired = (transform.position - target).normalized * currentSpeed;
+            return desired - rb.velocity;
+        }
+
+        private Vector3 Wander()
+        {
+            wanderAngle += Random.Range(-0.3f, 0.3f);
+
+            Vector3 circleCenter = transform.position + transform.forward * 5f;
+            Vector3 displacement = new Vector3(Mathf.Cos(wanderAngle), Random.Range(-0.3f, 0.3f), Mathf.Sin(wanderAngle)) * 3f;
+            wanderTarget = circleCenter + displacement;
+
+            return Seek(wanderTarget);
+        }
+
+        private Vector3 CircleTarget(Vector3 target)
+        {
+            Vector3 toTarget = target - transform.position;
+            float distance = toTarget.magnitude;
+
+            Vector3 desired = Vector3.zero;
+
+            if (distance > idealDistance)
+            {
+                desired = toTarget.normalized * currentSpeed;
+            }
+            else if (distance < idealDistance * 0.7f)
+            {
+                desired = -toTarget.normalized * currentSpeed;
+            }
+            else
+            {
+                Vector3 perpendicular = Vector3.Cross(toTarget.normalized, Vector3.up) * circleDirection;
+                desired = perpendicular.normalized * currentSpeed;
+
+                if (Random.value < 0.01f)
+                    circleDirection *= -1f;
+            }
+
+            return desired - rb.velocity;
+        }
+
+        private Vector3 AvoidObstacles()
+        {
+            Vector3 avoidanceForceVector = Vector3.zero;
+
+            Vector3[] directions = {
+                transform.forward,
+                transform.forward + transform.right * 0.5f,
+                transform.forward - transform.right * 0.5f,
+                transform.forward + transform.up * 0.3f,
+                transform.forward - transform.up * 0.3f
+            };
+
+            foreach (Vector3 direction in directions)
+            {
+                if (Physics.Raycast(transform.position, direction, out RaycastHit hit, avoidanceRange, obstacleLayer))
+                {
+                    if (currentTarget == null || hit.collider.transform != currentTarget)
+                    {
+                        Vector3 avoidDirection = Vector3.Reflect(direction, hit.normal);
+                        float strength = (avoidanceRange - hit.distance) / avoidanceRange;
+                        avoidanceForceVector += avoidDirection * strength * avoidanceForce;
+                    }
+                }
+            }
+
+            return avoidanceForceVector;
+        }
+
+        private Vector3 StayInWater()
+        {
+            if (waterVolume == null)
+                return Vector3.zero;
+
+            Vector3 force = Vector3.zero;
+            Vector3 position = transform.position;
+
+            float surfaceY = waterVolume.GetSurfaceY(position);
+            float bottomY = waterVolume.transform.position.y;      
+
+            if (position.y > surfaceY - surfaceBuffer)
+            {
+                float strength = (position.y - (surfaceY - surfaceBuffer)) / surfaceBuffer;
+                force += Vector3.down * strength * waterBoundaryForce;
+            }
+
+            if (position.y < bottomY + bottomBuffer)
+            {
+                float strength = ((bottomY + bottomBuffer) - position.y) / bottomBuffer;
+                force += Vector3.up * strength * waterBoundaryForce;
+            }
+
+            if (!waterVolume.IsPointInsideXZ(position))
+            {
+                Vector3 toCenter = waterVolume.transform.position - position;
+                toCenter.y = 0;    
+                force += toCenter.normalized * waterBoundaryForce;
+            }
+
+            return force;
+        }
+
+        private void ApplyMovement()
+        {
+            rb.velocity = Vector3.Lerp(rb.velocity, rb.velocity + steeringForce, acceleration * Time.deltaTime);
+
+            if (rb.velocity.magnitude > maxSpeed)
+                rb.velocity = rb.velocity.normalized * maxSpeed;
+            else if (rb.velocity.magnitude < minSpeed && currentState != State.Idle)
+                rb.velocity = rb.velocity.normalized * minSpeed;
+        }
+
+        private void ConstrainToWater()
+        {
+            if (waterVolume == null || isDead)
+                return;
+
+            Vector3 position = transform.position;
+            bool needsConstraint = false;
+
+            float surfaceY = waterVolume.GetSurfaceY(position);
+            float bottomY = waterVolume.transform.position.y;
+
+            if (position.y > surfaceY - surfaceBuffer)
+            {
+                position.y = surfaceY - surfaceBuffer;
+                needsConstraint = true;
+            }
+            else if (position.y < bottomY + bottomBuffer)
+            {
+                position.y = bottomY + bottomBuffer;
+                needsConstraint = true;
+            }
+
+            if (!waterVolume.IsPointInsideXZ(position))
+            {
+                Vector3 centerXZ = new Vector3(waterVolume.transform.position.x, position.y, waterVolume.transform.position.z);
+                Vector3 direction = (centerXZ - position).normalized;
+                position += direction * 2f;      
+                needsConstraint = true;
+            }
+
+            if (needsConstraint)
+            {
+                transform.position = position;
+
+                Vector3 velocity = rb.velocity;
+                if (position.y <= bottomY + bottomBuffer && velocity.y < 0)
+                    velocity.y = 0;
+                if (position.y >= surfaceY - surfaceBuffer && velocity.y > 0)
+                    velocity.y = 0;
+
+                rb.velocity = velocity;
+            }
+        }
+
+        private void UpdateRotation()
+        {
+            if (rb.velocity.magnitude < 0.1f)
+                return;
+
+            Vector3 targetDirection = rb.velocity.normalized;
+            Quaternion targetRotation = Quaternion.LookRotation(targetDirection, Vector3.up);
+
+            float bankAmount = Vector3.Dot(rb.velocity.normalized, transform.right) * bankingAngle;
+            targetRotation *= Quaternion.Euler(0, 0, -bankAmount);
+
+            float rotationSpeed = currentState == State.Alert ? turnSpeed * 0.5f : turnSpeed;
+            transform.rotation = Quaternion.Slerp(transform.rotation, targetRotation, rotationSpeed * Time.deltaTime);
+        }
+
+        private void CheckIfStuck()
+        {
+            float distanceMoved = Vector3.Distance(transform.position, lastPosition);
+
+            if (distanceMoved < 0.1f && rb.velocity.magnitude < 1f && currentState != State.Idle)
+            {
+                stuckTimer += Time.deltaTime;
+                if (stuckTimer > 2f)
+                {
+                    Vector3 randomDirection = Random.insideUnitSphere;
+                    randomDirection.y = Mathf.Clamp(randomDirection.y, -0.3f, 0.3f);
+                    rb.velocity = randomDirection.normalized * currentSpeed;
+                    stuckTimer = 0f;
+                }
+            }
+            else
+            {
+                stuckTimer = 0f;
+            }
+
+            lastPosition = transform.position;
         }
 
         #endregion
@@ -388,184 +698,53 @@ namespace GPhys.Types.Objects.FishNPCs
             switch (currentState)
             {
                 case State.Idle:
-                    HandleIdle();
+                    PlayAnim("idle");
                     break;
+
                 case State.SwimAround:
-                    HandleSwimAround();
+                    PlayAnim("swim");
                     break;
+
                 case State.Alert:
-                    HandleAlert();
+                    PlayAnim("idle");
+                    if (currentTarget != null)
+                        LookAt(currentTarget.position, turnSpeed * 2f);
                     break;
+
                 case State.CircleEnemy:
-                    HandleCircleEnemy();
+                    PlayAnim("swim");
+                    HandleCircleEnemyBehavior();
                     break;
+
                 case State.SwimAgitated:
-                    HandleSwimAgitated();
+                    PlayAnim("swim_fast");
                     break;
             }
         }
 
-        private void HandleIdle()
+        private void HandleCircleEnemyBehavior()
         {
-            PlayAnim("idle");
-            if (rb != null)
+            if (currentTarget == null)
+                return;
+
+            if (Time.time - lastAlertTime > Random.Range(3f, 7f))
             {
-                rb.velocity = Vector3.Lerp(rb.velocity, Vector3.zero, Time.deltaTime);
-            }
-        }
-
-        private void HandleSwimAround()
-        {
-            PlayAnim("swim");
-            if (UnityEngine.Random.value < 0.01f)
-            {
-                Vector3 randomDir = UnityEngine.Random.insideUnitSphere;
-                randomDir.y *= 0.5f;    
-                saveVelocity = randomDir.normalized * swimmingSpeed;
-            }
-        }
-
-        private void HandleAlert()
-        {
-            PlayAnim("idle");
-            if (currentTarget != null)
-            {
-                LookAt(currentTarget.position, turnSpeed);
-            }
-        }
-
-        private void HandleCircleEnemy()
-        {
-            PlayAnim("swim");
-            if (currentTarget != null)
-            {
-                CircleTarget();
-
-                if (Time.time - lastAlertTime > 0.1f)
-                {
-                    if (Vector3.Dot(transform.forward, (currentTarget.position - transform.position).normalized) > 0.5f)
-                    {
-                        if (idealDistance < maxDistance)
-                            idealDistance += 4f;
-                        if (swimmingSpeed > minSpeed)
-                            swimmingSpeed -= 2f;
-                    }
-                    else
-                    {
-                        if (idealDistance > 128f)
-                            idealDistance -= 4f;
-                        if (swimmingSpeed < maxSpeed)
-                            swimmingSpeed += 4f;
-                    }
-                }
-
-                if (Time.time - lastAlertTime > UnityEngine.Random.Range(3f, 5f))
-                {
-                    PlaySound(alertSounds);
-                    lastAlertTime = Time.time;
-                }
-            }
-        }
-
-        private void HandleSwimAgitated()
-        {
-            PlayAnim("swim_fast");
-            if (UnityEngine.Random.value < 0.02f)
-            {
-                Vector3 randomDir = UnityEngine.Random.insideUnitSphere;
-                saveVelocity = randomDir.normalized * swimmingSpeed;
-            }
-        }
-
-        private void CircleTarget()
-        {
-            if (currentTarget == null) return;
-
-            Vector3 vecFrom = currentTarget.position;
-            Vector3 vecDelta = (transform.position - vecFrom).normalized;
-            Vector3 vecSwim = Vector3.Cross(vecDelta, Vector3.up).normalized;
-
-            if (Vector3.Dot(vecSwim, saveVelocity) < 0)
-                vecSwim = -vecSwim;
-
-            Vector3 vecPos = vecFrom + vecDelta * idealDistance + vecSwim * 32f;
-
-            RaycastHit hit;
-            float totalDistance = Vector3.Distance(vecFrom, vecPos);
-            if (Physics.Raycast(vecFrom, vecPos - vecFrom, out hit, totalDistance, groundLayer))
-            {
-                float fraction = hit.distance / totalDistance;
-                if (fraction > 0.5f)
-                    vecPos = hit.point;
+                PlaySound(alertSounds);
+                lastAlertTime = Time.time;
             }
 
-            saveVelocity = Vector3.Lerp(saveVelocity, (vecPos - transform.position).normalized * swimmingSpeed, Time.deltaTime * 2f);
-        }
+            float distanceToTarget = Vector3.Distance(transform.position, currentTarget.position);
+            Vector3 dirToTarget = (currentTarget.position - transform.position).normalized;
+            float facingTarget = Vector3.Dot(transform.forward, dirToTarget);
 
-        #endregion
-
-        #region Swimming and Movement
-
-        private void UpdateSwimming()
-        {
-            if (rb == null) return;
-
-            Vector3 steering = DoEnvironmentProbes();
-            saveVelocity = (saveVelocity + steering * 0.5f).normalized * swimmingSpeed;
-
-            Vector3 forward = transform.forward;
-            float dot = Vector3.Dot(forward, saveVelocity.normalized);
-
-            if (dot > 0.5f)
-                rb.velocity = saveVelocity;
-            else if (dot > 0f)
-                rb.velocity = saveVelocity * (dot + 0.5f);
-            else
-                rb.velocity = saveVelocity * 0.3f;
-
-            if (saveVelocity.magnitude > 0.1f)
+            if (facingTarget > 0.7f && distanceToTarget < idealDistance)
             {
-                Quaternion targetRotation = Quaternion.LookRotation(saveVelocity);
-                transform.rotation = Quaternion.Slerp(transform.rotation, targetRotation, turnSpeed * Time.deltaTime * 0.01f);
+                idealDistance = Mathf.Min(idealDistance + Time.deltaTime * 2f, maxDistance);
             }
-        }
-
-        private Vector3 DoEnvironmentProbes()
-        {
-            Vector3 forward = transform.forward;
-            Vector3 right = transform.right;
-            Vector3 up = transform.up;
-
-            Vector3 f = DoProbe(transform.position + probeLength * forward);
-            Vector3 r = DoProbe(transform.position + probeLength / 3 * (forward + right));
-            Vector3 l = DoProbe(transform.position + probeLength / 3 * (forward - right));
-            Vector3 u = DoProbe(transform.position + probeLength / 3 * (forward + up));
-            Vector3 d = DoProbe(transform.position + probeLength / 3 * (forward - up));
-
-            return f + r + l + u + d;
-        }
-
-        private Vector3 DoProbe(Vector3 probePosition)
-        {
-            RaycastHit hit;
-            Vector3 probeDir = probePosition - transform.position;
-
-            if (Physics.Raycast(transform.position, probeDir.normalized, out hit, probeDir.magnitude, groundLayer))
+            else if (distanceToTarget > idealDistance * 1.5f)
             {
-                if (currentTarget == null || hit.collider.transform != currentTarget)
-                {
-                    Vector3 wallNormal = hit.normal;
-                    Vector3 normalToProbeAndWall = Vector3.Cross(probeDir, wallNormal);
-                    Vector3 steeringVector = Vector3.Cross(normalToProbeAndWall, probeDir);
-
-                    float steeringForce = swimmingSpeed * (1f - (hit.distance / probeDir.magnitude)) *
-                        Mathf.Abs(Vector3.Dot(wallNormal.normalized, saveVelocity.normalized));
-
-                    return steeringForce * steeringVector.normalized;
-                }
+                idealDistance = Mathf.Max(idealDistance - Time.deltaTime * 2f, meleeRange * 2f);
             }
-
-            return Vector3.zero;
         }
 
         #endregion
@@ -576,32 +755,35 @@ namespace GPhys.Types.Objects.FishNPCs
         {
             PlayAnim("attack");
             PlaySound(attackSounds);
+            onAttack = true;
 
-            yield return new WaitForSeconds(0.5f);
+            yield return new WaitForSeconds(0.3f);
 
-            if (currentTarget != null && Vector3.Distance(transform.position, currentTarget.position) <= meleeRange)
+            if (currentTarget != null && Vector3.Distance(transform.position, currentTarget.position) <= meleeRange * 1.5f)
             {
                 DealDamageToTarget(shakeDamage, true);
                 PlaySound(biteSounds);
             }
 
-            yield return new WaitForSeconds(1f);
+            yield return new WaitForSeconds(1.2f);
+            onAttack = false;
         }
 
         private IEnumerator PerformRangeAttack()
         {
             PlayAnim("attack");
             PlaySound(attackSounds);
+            onAttack = true;
 
-            float attackTime = 2f;
+            float attackTime = 1.5f;
             float elapsed = 0f;
+            Vector3 initialDirection = currentTarget != null ? (currentTarget.position - transform.position).normalized : transform.forward;
 
             while (elapsed < attackTime && currentTarget != null)
             {
-                Vector3 dirToTarget = (currentTarget.position - transform.position).normalized;
-                saveVelocity = dirToTarget * maxSpeed;
+                float distanceToTarget = Vector3.Distance(transform.position, currentTarget.position);
 
-                if (Vector3.Distance(transform.position, currentTarget.position) <= meleeRange)
+                if (distanceToTarget <= meleeRange * 1.2f)
                 {
                     DealDamageToTarget(shakeDamage, true);
                     PlaySound(biteSounds);
@@ -613,6 +795,7 @@ namespace GPhys.Types.Objects.FishNPCs
             }
 
             yield return new WaitForSeconds(0.5f);
+            onAttack = false;
         }
 
         private void DealDamageToTarget(float damage, bool applyKnockback)
@@ -626,9 +809,9 @@ namespace GPhys.Types.Objects.FishNPCs
                 if (applyKnockback)
                 {
                     Vector3 knockback = (currentTarget.position - transform.position).normalized;
-                    knockback += UnityEngine.Random.insideUnitSphere * 0.5f;
+                    knockback += Random.insideUnitSphere * 0.3f;
                     knockback.y = Mathf.Abs(knockback.y);
-                    GTPlayer.Instance.DoLaunch(knockback * 10f);
+                    GTPlayer.Instance.DoLaunch(knockback * 8f);
                 }
             }
             else if (currentTarget.GetComponent<GNPC>() != null)
@@ -654,36 +837,44 @@ namespace GPhys.Types.Objects.FishNPCs
 
         private void UpdateVisuals()
         {
-            if (eyeRenderer != null)
-            {
-                if (isBlinking)
-                {
-                    eyeRenderer.material = eyeClosedMaterial;
-                }
-                else if (onAttack || currentState == State.MeleeAttack || currentState == State.RangeAttack)
-                {
-                    eyeRenderer.material = eyeMadMaterial;
-                }
-                else
-                {
-                    eyeRenderer.material = eyeBaseMaterial;
-                }
-            }
+            UpdateEyeMaterial();
+            UpdateAnimatorSpeed();
+        }
 
-            if (animator != null)
+        private void UpdateEyeMaterial()
+        {
+            if (eyeRenderer == null) return;
+
+            if (isBlinking)
             {
-                animator.speed = Mathf.Clamp(swimmingSpeed / 150f, 0.5f, 2f);
+                eyeRenderer.material = eyeClosedMaterial;
             }
+            else if (onAttack || currentState == State.MeleeAttack || currentState == State.RangeAttack)
+            {
+                eyeRenderer.material = eyeMadMaterial;
+            }
+            else
+            {
+                eyeRenderer.material = eyeBaseMaterial;
+            }
+        }
+
+        private void UpdateAnimatorSpeed()
+        {
+            if (animator == null) return;
+
+            float normalizedSpeed = rb.velocity.magnitude / cruisingSpeed;
+            animator.speed = Mathf.Clamp(normalizedSpeed, 0.3f, 2.5f);
         }
 
         private IEnumerator BlinkingRoutine()
         {
             while (!isDead)
             {
-                yield return new WaitForSeconds(UnityEngine.Random.Range(3f, 8f));
+                yield return new WaitForSeconds(Random.Range(2f, 6f));
 
                 isBlinking = true;
-                yield return new WaitForSeconds(0.2f);
+                yield return new WaitForSeconds(0.15f);
                 isBlinking = false;
             }
         }
@@ -692,7 +883,7 @@ namespace GPhys.Types.Objects.FishNPCs
         {
             while (!isDead)
             {
-                yield return new WaitForSeconds(UnityEngine.Random.Range(8f, 15f));
+                yield return new WaitForSeconds(Random.Range(8f, 15f));
 
                 if (currentState == State.SwimAround || currentState == State.Idle)
                 {
@@ -712,7 +903,7 @@ namespace GPhys.Types.Objects.FishNPCs
             if (clips == null || clips.Length == 0 || audioSource == null)
                 return;
 
-            var clip = clips[UnityEngine.Random.Range(0, clips.Length)];
+            var clip = clips[Random.Range(0, clips.Length)];
             if (clip != null)
                 audioSource.PlayOneShot(clip);
         }
@@ -731,7 +922,7 @@ namespace GPhys.Types.Objects.FishNPCs
             PlaySound(painSounds);
             onAttack = true;
 
-            if (currentState != State.SwimAgitated && UnityEngine.Random.value < 0.4f)
+            if (currentState != State.SwimAgitated && Random.value < 0.4f)
                 ChangeState(State.SwimAgitated);
         }
 
@@ -747,36 +938,40 @@ namespace GPhys.Types.Objects.FishNPCs
             if (rb != null)
             {
                 rb.useGravity = true;
-                rb.drag = 2f;
+                rb.drag = 3f;
+                rb.mass = 20f;      
             }
 
             StopNamedCoroutine("BlinkingRoutine");
             StopNamedCoroutine("SoundRoutine");
+            StopNamedCoroutine("AttackSequence");
 
             StartNamedCoroutine("DeathFloat", DeathFloatSequence());
         }
 
         private IEnumerator DeathFloatSequence()
         {
-            float floatTime = 5f;
+            float floatTime = 8f;
             Vector3 surfaceDirection = Vector3.up;
 
             if (waterVolume != null)
             {
                 float surfaceY = waterVolume.GetSurfaceY(transform.position);
-                surfaceDirection = (Vector3.up * surfaceY - transform.position).normalized;
+                surfaceDirection = (Vector3.up * (surfaceY - 0.5f) - transform.position).normalized;
             }
 
             while (floatTime > 0f && rb != null)
             {
-                rb.velocity = Vector3.Lerp(rb.velocity, surfaceDirection * 2f, Time.deltaTime);
-                transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.identity, Time.deltaTime * 0.5f);
+                rb.velocity = Vector3.Lerp(rb.velocity, surfaceDirection * 1f, Time.deltaTime * 0.5f);
+
+                Quaternion targetRotation = Quaternion.LookRotation(Vector3.forward, Vector3.down);
+                transform.rotation = Quaternion.Slerp(transform.rotation, targetRotation, Time.deltaTime * 0.3f);
 
                 floatTime -= Time.deltaTime;
                 yield return null;
             }
 
-            Destroy(gameObject, 10f);
+            Destroy(gameObject, 12f);
         }
 
         #endregion
