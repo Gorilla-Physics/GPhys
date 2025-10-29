@@ -136,13 +136,6 @@
 </details>
 
 <details>
-<summary>📜 <b>License</b></summary>
-
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.  
-
-</details>
-
-<details>
 <summary>🙏 <b>Credits</b></summary>
 
 - **Half-Life Assets:** Valve Corporation  
