@@ -782,7 +782,7 @@ namespace GPhys.Types.Objects.FishNPCs
 
             if (currentTarget.root == GorillaTagger.Instance.transform.root)
             {
-                GTHealth.Instance.Damage(damage);
+                GTHealth.Instance.Damage(damage, GTHealth.DamageType.Bullet);
 
                 Vector3 knockback = (currentTarget.position - transform.position).normalized;
                 knockback += Random.insideUnitSphere * 0.2f;

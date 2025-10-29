@@ -606,7 +606,7 @@ namespace GPhys.Types.Objects
 
                 if (player.transform.root == GorillaTagger.Instance.transform.root)
                 {
-                    GTHealth.Instance.Damage(damage);
+                    GTHealth.Instance.Damage(damage, GTHealth.DamageType.Sonic);
                 }
                 else if (player.GetComponent<Scientist>() != null)
                 {
@@ -623,7 +623,7 @@ namespace GPhys.Types.Objects
 
         private void DealDamageToPlayer(float damage)
         {
-            GTHealth.Instance.Damage(damage);
+            GTHealth.Instance.Damage(damage, GTHealth.DamageType.Sonic);
         }
 
         private bool CanSeePlayer()
@@ -679,7 +679,7 @@ namespace GPhys.Types.Objects
             if (player.transform.root == GorillaTagger.Instance.transform.root)
             {
                 Debug.Log($"Houndeye [{name}] dealing {sonicAttackDamage} damage to player.");
-                GTHealth.Instance.Damage(sonicAttackDamage);
+                GTHealth.Instance.Damage(sonicAttackDamage, GTHealth.DamageType.Sonic);
             }
             else if (player.GetComponent<GNPC>() != null)
             {

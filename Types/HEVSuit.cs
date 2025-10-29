@@ -13,19 +13,26 @@ namespace GPhys.Types
         public static HEVSuit Instance;
         public AudioSource soundPlayer;
         public Dictionary<string, AudioClip> soundEffects = new Dictionary<string, AudioClip>();
-        // for captions
         public Dictionary<AudioClip, string> captionTokens = new Dictionary<AudioClip, string>();
         public List<HEVExtension> extensions = new List<HEVExtension>();
 
-        public void PlaySound(string name)
+        private Queue<HEVSuitSequence> scheduledSequences = new Queue<HEVSuitSequence>();
+        private bool sequencePlaying = false;
+
+        public void PlaySound(string name, float pitch = 1f)
         {
             if (soundEffects.TryGetValue(name, out AudioClip clip))
             {
+                soundPlayer.pitch = pitch;
                 soundPlayer.clip = clip;
                 soundPlayer.Play();
                 if (captionTokens.ContainsKey(clip))
                 {
-                    VRGUI.Instance.ShowCaptionsText(captionTokens.ContainsKey(clip) ? captionTokens[clip] : name, Color.orange, clip.length);
+                    VRGUI.Instance.ShowCaptionsText(
+                        captionTokens.ContainsKey(clip) ? captionTokens[clip] : name,
+                        Color.orange,
+                        clip.length
+                    );
                 }
             }
             else
@@ -34,7 +41,7 @@ namespace GPhys.Types
             }
         }
 
-        public void PlaySound(int index)
+        public void PlaySound(int index, float pitch = 1f)
         {
             if (index < 0 || index >= soundEffects.Count)
             {
@@ -42,13 +49,15 @@ namespace GPhys.Types
                 return;
             }
 
+            soundPlayer.pitch = pitch;
             var clip = soundEffects.ElementAt(index).Value;
             soundPlayer.clip = clip;
             soundPlayer.Play();
         }
 
-        public void PlaySound(AudioClip clip) // forced play
+        public void PlaySound(AudioClip clip, float pitch = 1f)
         {
+            soundPlayer.pitch = pitch;
             soundPlayer.PlayOneShot(clip);
         }
 
@@ -78,17 +87,47 @@ namespace GPhys.Types
             }
         }
 
+        public void PlaySequenceScheduled(HEVSuitSequence sequence, bool important = false)
+        {
+            if (important)
+            {
+                StopAllCoroutines();
+                scheduledSequences.Clear();
+                sequencePlaying = false;
+                StartCoroutine(PlaySequence(sequence));
+            }
+            else
+            {
+                scheduledSequences.Enqueue(sequence);
+                if (!sequencePlaying)
+                    StartCoroutine(ProcessSequenceQueue());
+            }
+        }
+
+        private IEnumerator ProcessSequenceQueue()
+        {
+            sequencePlaying = true;
+
+            while (scheduledSequences.Count > 0)
+            {
+                var nextSeq = scheduledSequences.Dequeue();
+                yield return StartCoroutine(PlaySequence(nextSeq));
+                yield return new WaitForSeconds(1f);
+            }
+
+            sequencePlaying = false;
+        }
+
         public IEnumerator PlaySequence(HEVSuitSequence sequence)
         {
-            for (int i = 0; i < sequence.soundNames.Count; ++i)
+            foreach (var step in sequence.steps)
             {
-                PlaySound(sequence.soundNames[i]);
-                yield return new WaitForSeconds(sequence.delays[i]);
-            }
-            for (int i = 0; i < sequence.soundClips.Count; ++i)
-            {
-                PlaySound(sequence.soundClips[i]);
-                yield return new WaitForSeconds(sequence.delays[i]);
+                if (!string.IsNullOrEmpty(step.soundName))
+                    PlaySound(step.soundName, step.pitch);
+                else if (step.soundClip != null)
+                    PlaySound(step.soundClip, step.pitch);
+
+                yield return new WaitForSeconds(step.delay);
             }
         }
 
@@ -107,34 +146,35 @@ namespace GPhys.Types
                 .AddStep("impr_beep", longBeep)
                 .AddStep("impr_flatline", 1f);
 
-            yield return StartCoroutine(PlaySequence(sequence));
+            PlaySequenceScheduled(sequence, true);
+            yield break;
         }
 
         public class HEVSuitSequence
         {
-            public List<string> soundNames = new List<string>();
-            public List<AudioClip> soundClips = new List<AudioClip>();
-            public List<float> delays = new List<float>();
-            public HEVSuitSequence AddStep(string soundName, float delay)
+            public struct Step
             {
-                soundNames.Add(soundName);
-                delays.Add(delay);
+                public string soundName;
+                public AudioClip soundClip;
+                public float pitch;
+                public float delay;
+            }
+            public List<Step> steps = new List<Step>();
+
+            public HEVSuitSequence AddStep(string soundName, float delay, float pitch = 1f)
+            {
+                steps.Add(new Step { soundName = soundName, soundClip = null, delay = delay, pitch = pitch });
                 return this;
             }
-            public HEVSuitSequence AddStep(AudioClip soundClip, float delay)
+
+            public HEVSuitSequence AddStep(AudioClip clip, float delay, float pitch = 1f)
             {
-                soundClips.Add(soundClip);
-                delays.Add(delay);
+                steps.Add(new Step { soundName = null, soundClip = clip, delay = delay, pitch = pitch });
                 return this;
             }
         }
     }
 
-    /// <summary>
-    /// Extension class for HEV Suit functionality.
-    /// Can be inherited to create custom HEV suit behaviors.
-    /// Like the long jump module.
-    /// </summary>
     public abstract class HEVExtension
     {
         public HEVSuit hevSuit;

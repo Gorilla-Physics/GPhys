@@ -691,7 +691,7 @@ namespace GPhys.Types.Objects
                     float damageMultiplier = 1f - (distance / shockwaveRange);
                     float damage = shockwaveDamage * damageMultiplier;
 
-                    GTHealth.Instance.Damage(damage);
+                    GTHealth.Instance.Damage(damage, GTHealth.DamageType.Crush);
 
                     Vector3 knockbackDir = (target.transform.position - transform.position).normalized;
                     knockbackDir.y = 0.5f;
@@ -730,7 +730,7 @@ namespace GPhys.Types.Objects
 
             if (playerTransform.transform.root == GorillaTagger.Instance.transform.root)
             {
-                GTHealth.Instance.Damage(damage);
+                GTHealth.Instance.Damage(damage, GTHealth.DamageType.Slash);
 
                 Vector3 knockback = (playerTransform.position - transform.position).normalized;
                 knockback.y = 0.4f;

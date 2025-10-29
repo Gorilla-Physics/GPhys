@@ -804,7 +804,7 @@ namespace GPhys.Types.Objects.FishNPCs
 
             if (currentTarget.root == GorillaTagger.Instance.transform.root)
             {
-                GTHealth.Instance.Damage(damage);
+                GTHealth.Instance.Damage(damage, GTHealth.DamageType.Vehicle);
 
                 if (applyKnockback)
                 {

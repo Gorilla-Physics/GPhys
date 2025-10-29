@@ -5,18 +5,54 @@ namespace GPhys.Types
 {
     public class GTHealth : MonoBehaviour
     {
+        public static class HEVLines
+        {
+            public const string MinorLacerations = "minor_lacerations";
+            public const string MajorLacerations = "major_lacerations";
+            public const string InternalBleeding = "internal_bleeding";
+            public const string BloodToxins = "blood_toxins";
+            public const string MinorFracture = "minor_fracture";
+            public const string MajorFracture = "major_fracture";
+            public const string BloodLoss = "blood_loss";
+            public const string SeekMedic = "seek_medic";
+            public const string NearDeath = "near_death";
+            public const string HealthCritical = "health_critical";
+            public const string HealthDropping = "health_dropping";
+            public const string ChemicalDetected = "chemical_detected";
+            public const string BiohazardDetected = "biohazard_detected";
+            public const string RadiationDetected = "radiation_detected";
+            public const string HeatDamage = "heat_damage";
+            public const string ShockDamage = "shock_damage";
+            public const string OxygenLow = "oxygen_low";
+            public const string PowerLow = "power_low";
+            public const string PowerRestored = "power_restored";
+        }
+
         public static GTHealth Instance { get; private set; }
 
         public enum DamageType
         {
             Normal,
+            Bullet,
+            Slash,
+            Crush,
+            Blast,
+            Burn,
+            Shock,
+            Fall,
+            Drown,
             Acid,
-            Fire,
-            Electric,
+            Sonic,
+            NerveGas,
+            Radiation,
+            Poison,
+            Freeze,
+            Vehicle,
+            EnergyBeam
         }
 
         public float maxHealth = 100f;
-        public float currentHealth = 100;
+        public float currentHealth = 100f;
 
         public AudioSource soundPlayer;
 
@@ -35,6 +71,14 @@ namespace GPhys.Types
         public static float PlayerSpawnProtectionDuration = 2f;
 
         public bool godMode = false;
+
+        private bool autoMedEnabled = false;
+        private float lastMorphineTime = -999f;
+        private float morphineCooldown = 60f; // seconds between morphine shots
+
+        private bool morphineActive = false;
+        private float morphineDuration = 10f;
+        private float morphineEndTime = 0f;
 
         public static void SetInstance(GTHealth instance)
         {
@@ -64,6 +108,7 @@ namespace GPhys.Types
                 Debug.LogError("GTHealth: Attempted to set health to an invalid value: " + amount);
                 return;
             }
+
             currentHealth = amount;
             VRGUI.Instance.UpdateHealth(currentHealth);
             Debug.Log($"GTHealth: Health set to {currentHealth}");
@@ -80,9 +125,7 @@ namespace GPhys.Types
                 return;
 
             VibrationManager.DamageVibration(amount);
-
             lastDamageTime = Time.time;
-
             currentHealth -= amount;
 
             if (currentHealth < 0f)
@@ -92,19 +135,23 @@ namespace GPhys.Types
 
             AudioClip clip = GetDamageSound(amount, type);
             if (clip != null)
-            {
                 soundPlayer.PlayOneShot(clip);
-            }
-            else
-            {
-                Debug.LogWarning("No damage sound clip found for damage amount: " + amount);
-            }
 
             string hevSound = GetHEVDamageName(amount, type);
+            float hevSoundLength = HEVSuit.Instance.soundEffects.ContainsKey(hevSound) ? HEVSuit.Instance.soundEffects[hevSound].length : 0f;
 
             if (!string.IsNullOrEmpty(hevSound) && Time.time - lastHEVVoiceTime >= hevVoiceCooldown)
             {
-                HEVSuit.Instance.PlaySound(hevSound);
+                HEVSuit.Instance.PlaySequenceScheduled(
+                    new HEVSuit.HEVSuitSequence()
+                        .AddStep("impr_boop", 0.5f, 1.5f)
+                        .AddStep("impr_boop", 0.5f, 1.5f)
+                        .AddStep("impr_boop", 0.5f, 1.5f)
+                        .AddStep("_period", 0.2f)
+                        .AddStep(hevSound, hevSoundLength + 0.03f),
+                    false
+                );
+
                 lastHEVVoiceTime = Time.time;
             }
 
@@ -113,16 +160,71 @@ namespace GPhys.Types
                 DeathMGR.KillPlayer();
             }
 
+            // Auto-medic activation
+            if (!autoMedEnabled && currentHealth <= 75f)
+            {
+                autoMedEnabled = true;
+                HEVSuit.Instance.PlaySequenceScheduled(
+                    new HEVSuit.HEVSuitSequence()
+                        .AddStep("impr_boop", 0.5f, 1.3f)
+                        .AddStep("impr_boop", 0.5f, 1.3f)
+                        .AddStep("impr_boop", 0.5f, 1.3f)
+                        .AddStep("_period", 0.2f)
+                        .AddStep("automedic_on", 0.5f),
+                    false
+                );
+            }
+
+            // Morphine shot trigger
+            if (autoMedEnabled && !morphineActive && Time.time - lastMorphineTime >= morphineCooldown)
+            {
+                if (currentHealth <= 30f)
+                {
+                    StartMorphineShot();
+                }
+            }
+
             VRGUI.Instance.UpdateHealth(currentHealth);
+        }
+
+        private void StartMorphineShot()
+        {
+            morphineActive = true;
+            morphineEndTime = Time.time + morphineDuration;
+            lastMorphineTime = Time.time;
+
+            HEVSuit.Instance.PlaySequenceScheduled(
+                new HEVSuit.HEVSuitSequence()
+                    .AddStep("impr_boop", 0.5f, 1.4f)
+                    .AddStep("impr_boop", 0.5f, 1.4f)
+                    .AddStep("impr_boop", 0.5f, 1.4f)
+                    .AddStep("_period", 0.2f)
+                    .AddStep("morphine_shot", 0.8f),
+                false
+            );
+
+            Debug.Log("HEV: Morphine shot administered");
+
+            StartCoroutine(MorphineEffect());
+        }
+        private System.Collections.IEnumerator MorphineEffect()
+        {
+            float start = Time.time;
+            while (Time.time < morphineEndTime)
+            {
+                yield return null;
+            }
+
+            morphineActive = false;
+            Debug.Log("HEV: Morphine effect expired");
         }
 
         public void Heal(float amount)
         {
             currentHealth += amount;
             if (currentHealth > maxHealth)
-            {
                 currentHealth = maxHealth;
-            }
+
             VRGUI.Instance.UpdateHealth(currentHealth);
         }
 
@@ -130,76 +232,100 @@ namespace GPhys.Types
         {
             AudioClip[] pool;
 
-            if (type == DamageType.Acid || type == DamageType.Electric)
-            {
+            if (type == DamageType.Acid || type == DamageType.Shock || type == DamageType.Burn)
                 pool = strongDamage;
-            }
+            else if (amount < 10f)
+                pool = weakDamage;
+            else if (amount < 30f)
+                pool = mediumDamage;
             else
-            {
-                if (amount < 10f)
-                {
-                    pool = weakDamage;
-                }
-                else if (amount < 30f)
-                {
-                    pool = mediumDamage;
-                }
-                else
-                {
-                    pool = strongDamage;
-                }
-            }
+                pool = strongDamage;
 
             if (pool == null || pool.Length == 0)
-            {
-                Debug.LogWarning("Damage sound pool is empty for amount: " + amount);
                 return null;
-            }
 
-            var clip = pool[UnityEngine.Random.Range(0, pool.Length)];
-            if (clip == null)
-            {
-                Debug.LogWarning("Damage clip is null in pool for amount: " + amount);
-            }
-
-            return clip;
+            return pool[UnityEngine.Random.Range(0, pool.Length)];
         }
 
         public string GetHEVDamageName(float amt, DamageType type)
         {
             float projectedHealth = currentHealth - amt;
 
-            if (currentHealth == 0)
-            {
+            if (currentHealth <= 0f)
                 return "";
-            }
-            if(type == DamageType.Acid)
+
+            // Damage-type specific logic
+            switch (type)
             {
-                return "chemical_detected";
+                case DamageType.Acid:
+                case DamageType.Poison:
+                case DamageType.NerveGas:
+                    return HEVLines.ChemicalDetected;
+
+                case DamageType.Radiation:
+                    return HEVLines.RadiationDetected;
+
+                case DamageType.Burn:
+                    return HEVLines.HeatDamage;
+
+                case DamageType.Shock:
+                    return HEVLines.ShockDamage;
+
+                case DamageType.Sonic:
+                    return HEVLines.InternalBleeding;
+
+                case DamageType.Freeze:
+                    return HEVLines.HealthCritical;
+
+                case DamageType.Drown:
+                    return HEVLines.OxygenLow;
+
+                case DamageType.Fall:
+                    if (amt >= 60f)
+                        return HEVLines.MajorFracture;
+                    if (amt >= 30f)
+                        return HEVLines.MinorFracture;
+                    break;
+
+                case DamageType.Crush:
+                case DamageType.Vehicle:
+                    if (amt >= 50f)
+                        return HEVLines.MajorFracture;
+                    else
+                        return HEVLines.MinorFracture;
             }
-            if (type == DamageType.Fire)
+
+            // Health threshold warnings
+            if (currentHealth <= 15f || projectedHealth <= 15f)
+                return HEVLines.NearDeath;
+
+            if (currentHealth <= 30f)
+                return HEVLines.HealthCritical;
+
+            if (currentHealth <= 50f)
+                return HEVLines.SeekMedic;
+
+            // Randomized general damage reactions
+            if (amt >= 40f)
+                return UnityEngine.Random.value > 0.5f ? HEVLines.MajorLacerations : HEVLines.MajorFracture;
+
+            if (amt >= 25f)
+                return UnityEngine.Random.value > 0.5f ? HEVLines.MinorLacerations : HEVLines.MinorFracture;
+
+            if (amt < 10f && UnityEngine.Random.value > 0.8f)
+                return HEVLines.HealthDropping;
+
+            if (type == DamageType.Poison || type == DamageType.NerveGas)
             {
-                return "heat_damage";
+                HEVSuit.Instance.PlaySequenceScheduled(
+                    new HEVSuit.HEVSuitSequence()
+                        .AddStep("impr_boop", 0.5f)
+                        .AddStep("impr_boop", 0.5f)
+                        .AddStep("_period", 0.2f)
+                        .AddStep("antitoxin_shot", 0.8f),
+                    false
+                );
             }
-            if (type == DamageType.Electric)
-            {
-                return "shock_damage";
-            }
-
-            if (projectedHealth <= 5f)
-                return "near_death";
-
-            if (projectedHealth <= 10f)
-                return "seek_medic";
-
-            if (amt >= 60f || projectedHealth <= 20f)
-                return "internal_bleeding";
-
-            if (amt >= 45f)
-                return UnityEngine.Random.value > 0.5f ? "major_fracture" : "major_lacerations";
-
-            if (amt >= 30f)
-                return UnityEngine.Random.value > 0.5f ? "minor_fracture" : "minor_lacerations";
 
             return "";
         }

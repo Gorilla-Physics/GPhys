@@ -567,7 +567,7 @@ namespace GPhys.Types.Objects
                 {
                     if (root == GorillaTagger.Instance.transform.root)
                     {
-                        GTHealth.Instance.Damage(damage, GTHealth.DamageType.Fire);
+                        GTHealth.Instance.Damage(damage, GTHealth.DamageType.Burn);
                     }
                     else
                     {

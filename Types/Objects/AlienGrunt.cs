@@ -641,7 +641,7 @@ namespace GPhys.Types.Objects
         {
             if (target.root == GorillaTagger.Instance.transform.root)
             {
-                GTHealth.Instance.Damage(damage);
+                GTHealth.Instance.Damage(damage, GTHealth.DamageType.Slash);
                 if (applyKnockback)
                 {
                     Vector3 knockback = (target.position - transform.position).normalized;
@@ -774,7 +774,7 @@ namespace GPhys.Types.Objects
         {
             if (other.transform.root == GorillaTagger.Instance.transform.root)
             {
-                GTHealth.Instance.Damage(damage);
+                GTHealth.Instance.Damage(damage, GTHealth.DamageType.Bullet);
                 Destroy(gameObject);
             }
             else if (other.GetComponent<GNPC>() != null && other.GetComponent<GNPC>() != owner)

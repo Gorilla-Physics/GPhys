@@ -336,7 +336,7 @@ namespace GPhys.Types.Objects
                 }
                 else
                 {
-                    GTHealth.Instance.Damage(damage);
+                    GTHealth.Instance.Damage(damage, GTHealth.DamageType.Slash);
                 }
 
                 Vector3 knockback = (currentTarget.position - transform.position).normalized;
@@ -923,7 +923,7 @@ namespace GPhys.Types.Objects
                     }
                     else if (currentTarget.root == GorillaTagger.Instance.transform.root)
                     {
-                        GTHealth.Instance.Damage(spitDamage);
+                        GTHealth.Instance.Damage(spitDamage, GTHealth.DamageType.Acid);
                     }
                 }
             }

@@ -374,7 +374,7 @@ namespace GPhys.Types.Objects.BossNPCs
                     AudioSource.PlayClipAtPoint(impactSound, transform.position);
 
                 if (collision.collider.transform.root == GTPlayer.Instance.transform.root)
-                    GTHealth.Instance.Damage(damage);
+                    GTHealth.Instance.Damage(damage, GTHealth.DamageType.Shock);
 
                 Destroy(gameObject);
             }

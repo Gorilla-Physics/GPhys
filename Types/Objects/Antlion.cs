@@ -1142,7 +1142,7 @@ namespace GPhys.Types.Objects
 
             if (playerTransform.root == GorillaTagger.Instance.transform.root)
             {
-                GTHealth.Instance.Damage(clawDamage);
+                GTHealth.Instance.Damage(clawDamage, GTHealth.DamageType.Slash);
 
                 Vector3 knockback = (playerTransform.position - transform.position).normalized;
                 knockback.y = 0.4f;
@@ -1172,7 +1172,7 @@ namespace GPhys.Types.Objects
         {
             if (isCharging && collision.collider.transform.root == playerTransform)
             {
-                GTHealth.Instance.Damage(chargeDamage);
+                GTHealth.Instance.Damage(chargeDamage, GTHealth.DamageType.Crush);
                 Vector3 knockback = (collision.transform.position - transform.position).normalized;
                 knockback.y = 0.6f;
                 GTPlayer.Instance.DoLaunch(knockback * 18f);
@@ -1186,7 +1186,7 @@ namespace GPhys.Types.Objects
         {
             if (isCharging && collision.root == playerTransform)
             {
-                GTHealth.Instance.Damage(chargeDamage);
+                GTHealth.Instance.Damage(chargeDamage, GTHealth.DamageType.Slash);
                 Vector3 knockback = (collision.transform.position - transform.position).normalized;
                 knockback.y = 0.6f;
                 GTPlayer.Instance.DoLaunch(knockback * 18f);
