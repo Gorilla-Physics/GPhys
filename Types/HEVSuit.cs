@@ -93,8 +93,8 @@ namespace GPhys.Types
             {
                 StopAllCoroutines();
                 scheduledSequences.Clear();
-                sequencePlaying = false;
-                StartCoroutine(PlaySequence(sequence));
+                sequencePlaying = true;
+                StartCoroutine(PlaySequence(sequence, true));
             }
             else
             {
@@ -118,7 +118,7 @@ namespace GPhys.Types
             sequencePlaying = false;
         }
 
-        public IEnumerator PlaySequence(HEVSuitSequence sequence)
+        public IEnumerator PlaySequence(HEVSuitSequence sequence, bool important = false)
         {
             foreach (var step in sequence.steps)
             {
@@ -128,6 +128,10 @@ namespace GPhys.Types
                     PlaySound(step.soundClip, step.pitch);
 
                 yield return new WaitForSeconds(step.delay);
+            }
+            if (important)
+            {
+                sequencePlaying = false;
             }
         }
 
