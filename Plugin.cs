@@ -3599,7 +3599,7 @@ namespace GPhys
             petRock.AddComponent<PetRock>();
 
             petRock.GetComponent<PetRock>().player = GorillaTagger.Instance.bodyCollider.transform;
-
+             
             Debug.Log($"Spawned Pet Rock: {petRock.name} at {position}");
             createdObjects.Add(petRock);
         }
