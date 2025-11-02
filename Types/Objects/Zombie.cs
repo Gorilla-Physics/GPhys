@@ -6,6 +6,13 @@ using UnityEngine;
 
 namespace GPhys.Types.Objects
 {
+    public enum ZombieType
+    {
+        Default,
+        HEV,
+        // ill add more types later
+    }
+
     public class Zombie : GNPC
     {
         private enum State
