@@ -4,7 +4,7 @@ using UnityEngine;
 
 namespace GPhys.Types.Objects
 {
-    public class DevHoldable : HoldableObject
+    public class GPhysHoldable : HoldableObject
     {
         public bool
             InHand = false,
@@ -32,6 +32,17 @@ namespace GPhys.Types.Objects
                 EquipmentInteractor.instance.leftHandHeldEquipment = null;
             else
                 EquipmentInteractor.instance.rightHandHeldEquipment = null;
+        }
+
+        public void ForceHold(bool isLeft)
+        {
+            InLeftHand = isLeft;
+            InHand = true;
+            transform.SetParent(isLeft ? GorillaTagger.Instance.offlineVRRig.leftHandTransform.parent : GorillaTagger.Instance.offlineVRRig.rightHandTransform.parent);
+            if (isLeft)
+                EquipmentInteractor.instance.leftHandHeldEquipment = this;
+            else
+                EquipmentInteractor.instance.rightHandHeldEquipment = this;
         }
 
         public void Update()

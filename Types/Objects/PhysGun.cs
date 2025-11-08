@@ -39,7 +39,7 @@ namespace GPhys.Types.Objects
                 }
             }
 
-            var devHoldable = gameObject.GetComponent<DevHoldable>();
+            var devHoldable = gameObject.GetComponent<GPhysHoldable>();
             bool inHand = devHoldable.InHand;
             bool inLeftHand = devHoldable.InLeftHand;
             var rb = gameObject.GetComponent<Rigidbody>();

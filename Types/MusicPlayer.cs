@@ -5,7 +5,7 @@ namespace GPhys.Types
 {
     public static class MusicPlayer
     {
-        public static void PlayMusic(int musicIndex, bool looped = false, float loopStart = 0f, float loopEnd = 0f, bool startFromLoop = true)
+        public static void PlayMusic(int musicIndex, bool looped = false, float loopStart = 0f, float loopEnd = 0f, bool startFromLoop = true, float volume = 1f)
         {
             if (musicIndex < 0 || musicIndex >= Plugin.Instance.MusicClips.Length)
             {
@@ -13,6 +13,7 @@ namespace GPhys.Types
             }
             Plugin.Instance.Music2D.clip = Plugin.Instance.MusicClips[musicIndex];
             Plugin.Instance.Music2D.loop = looped;
+            Plugin.Instance.Music2D.volume = volume;
             Plugin.Instance.Music2D.Play();
             if (looped)
             {

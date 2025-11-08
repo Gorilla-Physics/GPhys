@@ -2,6 +2,7 @@
 using GorillaLocomotion;
 using GPhys.Types.Abstracts;
 using System;
+using System.Buffers.Text;
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
@@ -193,6 +194,60 @@ namespace GPhys.Types.Objects
             jumpDistanceSqr = jumpDistance * jumpDistance;
 
             individualTargetCheckTime = Time.time + UnityEngine.Random.Range(0f, individualTargetCheckInterval);
+
+
+           // this.RagdollCounterpart = Plugin.Instance.SlowHeadcrabCounterpart;
+            switch(headcrabType)
+            {
+                case HeadcrabType.Fast:
+                    this.RagdollCounterpart = Plugin.Instance.HeadcrabCounterpart;
+                    break;
+                case HeadcrabType.Poison:
+                    this.RagdollCounterpart = Plugin.Instance.PoisonHeadcrabCounterpart;
+                    break;
+                case HeadcrabType.Baby:
+                    this.RagdollCounterpart = Plugin.Instance.BabyHeadcrabCounterpart;
+                    break;
+                case HeadcrabType.Normal:
+                    this.RagdollCounterpart = Plugin.Instance.SlowHeadcrabCounterpart;
+                    break;
+            }
+            this.CustomRagdollManag += (gameobject) =>
+            {
+                GameObject obj = (GameObject)gameobject;
+                Rigidbody baseRB = null;
+
+
+                switch(headcrabType)
+                {
+                    case HeadcrabType.Fast:
+                        baseRB = FindBone("HCfast.body", obj.transform)?.GetComponent<Rigidbody>();
+                        FindBone("headcrab_reference").gameObject.SetActive(false); // Disable original model
+                        break;
+                    case HeadcrabType.Poison:
+                        baseRB = FindBone("HCblack.body", obj.transform)?.GetComponent<Rigidbody>();
+                        FindBone("headcrabblack_reference").gameObject.SetActive(false); // Disable original model
+                        break;
+                    case HeadcrabType.Baby:
+                        baseRB = FindBone("bebcrab_root", obj.transform)?.GetComponent<Rigidbody>();
+                        FindBone("bebcrab_baby_headcrab").gameObject.SetActive(false); // Disable original model
+                        break;
+                    case HeadcrabType.Normal:
+                        baseRB = FindBone("HeadcrabClassic.HipControl", obj.transform)?.GetComponent<Rigidbody>();
+                        FindBone("headcrabclassic_reference").gameObject.SetActive(false); // Disable original model
+                        break;
+                }
+
+                baseRB.AddForce(rb.linearVelocity, ForceMode.VelocityChange);
+
+                obj.GetComponentsInChildren<SkinnedMeshRenderer>().ForEach((renderer) =>
+                {
+                    renderer.updateWhenOffscreen = true;
+                });
+
+                Destroy(obj.GetComponent<Collider>());
+                Destroy(obj.GetComponent<Rigidbody>());
+            };
         }
 
         protected override void Update()
@@ -259,9 +314,6 @@ namespace GPhys.Types.Objects
             currentState = State.Dead;
             SetAnimation(deathAnimation);
             PlaySound(HeadcrabdeathSounds);
-
-            if (bodyCollider != null) bodyCollider.enabled = false;
-            if (rb != null) rb.isKinematic = true;
 
             onDeathOrDestroyed?.Invoke();
             alreadyCalledEvent = true;
@@ -535,7 +587,26 @@ namespace GPhys.Types.Objects
                 transform.rotation = Quaternion.Slerp(transform.rotation, targetRotation, turnSpeed * Time.deltaTime);
             }
         }
+        private static List<Transform> boneSearchList = new List<Transform>(32);
+        Transform FindBone(string name, Transform targ = null)
+        {
+            boneSearchList.Clear();
+            boneSearchList.Add(targ == null ? transform : targ);
 
+            while (boneSearchList.Count > 0)
+            {
+                var current = boneSearchList[boneSearchList.Count - 1];
+                boneSearchList.RemoveAt(boneSearchList.Count - 1);
+                if (current.name == name)
+                    return current;
+
+                for (int i = 0, count = current.childCount; i < count; i++)
+                {
+                    boneSearchList.Add(current.GetChild(i));
+                }
+            }
+            return null;
+        }
         private IEnumerator PrepareToJump()
         {
             if(headcrabType == HeadcrabType.Fast)

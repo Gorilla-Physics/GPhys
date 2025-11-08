@@ -24,6 +24,15 @@ namespace GPhys.Types
             
             if (isMainBundle)
             {
+                // I was desperate, ok?
+                if (File.Exists("C:\\Users\\harlo\\GTAG mod URP\\Assets\\StreamingAssets\\gphys"))
+                {
+                    AssetBundle localBundle = AssetBundle.LoadFromFile("C:\\Users\\harlo\\GTAG mod URP\\Assets\\StreamingAssets\\gphys");
+                    progressCallback?.Invoke(1f, 0f);
+                    Debug.Log("Loaded local gphys bundle from StreamingAssets.");
+                    return (localBundle, 0f);
+                }
+
                 // request to quantumleapstudios.org/gt_bundles/gphysversion.json
                 // if the version is equal to the current version, then dont redownload
 

@@ -19,7 +19,7 @@ namespace GPhys.Types.Objects
         void Update()
         {
             float triggerValue = 0f;
-            var devHoldable = GetComponent<DevHoldable>();
+            var devHoldable = GetComponent<GPhysHoldable>();
             bool inLeftHand = devHoldable != null && devHoldable.InLeftHand;
             triggerValue = ControllerInputPoller.TriggerFloat(inLeftHand ? UnityEngine.XR.XRNode.LeftHand : UnityEngine.XR.XRNode.RightHand);
 

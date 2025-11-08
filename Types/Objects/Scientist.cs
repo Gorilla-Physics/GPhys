@@ -122,6 +122,58 @@ namespace GPhys.Types.Objects
             if (einsteinHead != null) einsteinHead.gameObject.SetActive(headType == ScientistHead.Einstein);
             if (slickHead != null) slickHead.gameObject.SetActive(headType == ScientistHead.Slick);
 
+            Transform headModel;
+            switch(headType)
+            {
+                case ScientistHead.Glasses:
+                    headModel = nerdHead;
+                    break;
+                case ScientistHead.Einstein:
+                    headModel = einsteinHead;
+                    break;
+                case ScientistHead.Slick:
+                    headModel = slickHead;
+                    break;
+                default:
+                    headModel = nerdHead;
+                    break;
+            }
+
+            this.RagdollCounterpart = Plugin.Instance.ScientistCounterpart;
+            this.CustomRagdollManag += (gameobject) =>
+            {
+                GameObject obj = (GameObject)gameobject;
+                Rigidbody baseRB = FindBone("Bip01 Pelvis", obj.transform)?.GetComponent<Rigidbody>();
+                baseRB.AddForce(rb.linearVelocity, ForceMode.VelocityChange);
+
+                // set head type in ragdoll
+                Transform ragdollNerdHead = FindBone("dc_sci_(head_NERD)", obj.transform);
+                Transform ragdollEinsteinHead = FindBone("dc_sci_(head_EINSTEIN)", obj.transform);
+                Transform ragdollSlickHead = FindBone("dc_sci_(head_SLICK)", obj.transform);
+                if (ragdollNerdHead != null) ragdollNerdHead.gameObject.SetActive(headType == ScientistHead.Glasses);
+                if (ragdollEinsteinHead != null) ragdollEinsteinHead.gameObject.SetActive(headType == ScientistHead.Einstein);
+                if (ragdollSlickHead != null) ragdollSlickHead.gameObject.SetActive(headType == ScientistHead.Slick);
+
+                FindBone("dc_sci_(headless_body)").gameObject.SetActive(false); // Disable original model
+
+                // disable og head mod
+                headModel.gameObject.SetActive(false);
+
+                // disable scientist_needle on both models
+                Transform ragdollNeedle = FindBone("scientist_needle", obj.transform);
+                if (ragdollNeedle != null)
+                    ragdollNeedle.gameObject.SetActive(false);
+                FindBone("scientist_needle").gameObject.SetActive(false);
+
+                obj.GetComponentsInChildren<SkinnedMeshRenderer>().ForEach((renderer) =>
+                {
+                    renderer.updateWhenOffscreen = true;
+                });
+
+                Destroy(obj.GetComponent<CapsuleCollider>());
+                Destroy(obj.GetComponent<Rigidbody>());
+            };
+
             lastLinearVelocity = velocityTracker.LinearVelocity;
             HandleStateChange();
 
@@ -129,10 +181,10 @@ namespace GPhys.Types.Objects
         }
 
         private static List<Transform> boneSearchList = new List<Transform>(32);
-        Transform FindBone(string name)
+        Transform FindBone(string name, Transform targ = null)
         {
             boneSearchList.Clear();
-            boneSearchList.Add(transform);
+            boneSearchList.Add(targ == null ? transform : targ);
 
             while (boneSearchList.Count > 0)
             {

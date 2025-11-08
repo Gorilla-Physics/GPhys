@@ -88,6 +88,8 @@ namespace GPhys.Types.Objects
         private float individualTargetCheckTime;
         private readonly float individualTargetCheckInterval = 0.4f;
 
+        public ZombieType zombieType = ZombieType.Default;
+        public bool wasHeadshotted = false;
         protected override void Start()
         {
             maxHealth = 50f;
@@ -121,9 +123,111 @@ namespace GPhys.Types.Objects
                 rb.angularDrag = 5f;
             }
 
-            StartNamedCoroutine("IdleSounds", IdleSoundRoutine());
-        }
+            switch(zombieType)
+            {
+                case ZombieType.Default:
+                    // default
+                    this.RagdollCounterpart = Plugin.Instance.ZombieCounterpart;
+                    break;
+                case ZombieType.HEV:
+                    maxHealth = 999f;
+                    currentHealth = maxHealth;
+                    meleeDamage = 30f;
+                    bulletDamageMultiplier = 0.2f;
+                    this.RagdollCounterpart = Plugin.Instance.HEVZombieCounterpart;
+                    break;
+            }
 
+            this.CustomRagdollManag += (gameobject) =>
+            {
+                GameObject obj = (GameObject)gameobject;
+                Rigidbody baseRB = null;
+
+
+                switch (zombieType)
+                {
+                    case ZombieType.Default:
+                        baseRB = FindBone("ValveBiped.Bip01_Pelvis", obj.transform)?.GetComponent<Rigidbody>();
+                        FindBone("classic_Headcrab_reference").gameObject.SetActive(false); // Disable original model
+                        FindBone("classic_Zombie_reference").gameObject.SetActive(false); // Disable original model
+
+                        if(wasHeadshotted)
+                        {
+                            // 50% dead headcrab, %50 live headcrab
+                            float roll = UnityEngine.Random.value;
+
+                            Vector3 spawnPos;
+                            Quaternion spawnRot;
+
+                            var headBone = FindBone("ValveBiped.HC_Body_Bone", obj.transform);
+                            spawnPos = headBone.position;
+                            spawnRot = headBone.rotation;
+
+                            if (roll < 0.5f)
+                            {
+                                var headcrab = GameObject.Instantiate(Plugin.Instance.SlowHeadcrabCounterpart, spawnPos, spawnRot);
+                            }
+                            else
+                            {
+                                Plugin.Instance.SpawnHeadcrab(
+                                    headBone.position,
+                                    headBone.rotation,
+                                    HeadcrabType.Normal
+                                );
+                            }
+
+                            FindBone("classic_Headcrab_reference", obj.transform).gameObject.SetActive(false); // Disable headcrab
+                        }
+
+                        break;
+
+                    case ZombieType.HEV:
+                        baseRB = FindBone("ValveBiped.Bip01_Pelvis_Root", obj.transform)?.GetComponent<Rigidbody>();
+                        FindBone("zombie_hev_mp_ref").gameObject.SetActive(false); // Disable original model
+                        FindBone("hev_longjump").gameObject.SetActive(false);
+                        FindBone("zombiesci_bg").gameObject.SetActive(false);
+                        break;
+                        /*case HeadcrabType.Fast:
+                            baseRB = FindBone("HCfast.body", obj.transform)?.GetComponent<Rigidbody>();
+                            FindBone("headcrab_reference").gameObject.SetActive(false); // Disable original model
+                            break;
+                        case HeadcrabType.Poison:
+                            baseRB = FindBone("HCblack.body", obj.transform)?.GetComponent<Rigidbody>();
+                            FindBone("headcrabblack_reference").gameObject.SetActive(false); // Disable original model
+                            break;
+                        case HeadcrabType.Baby:
+                            baseRB = FindBone("bebcrab_root", obj.transform)?.GetComponent<Rigidbody>();
+                            FindBone("bebcrab_baby_headcrab").gameObject.SetActive(false); // Disable original model
+                            break;
+                        case HeadcrabType.Normal:
+                            baseRB = FindBone("HeadcrabClassic.HipControl", obj.transform)?.GetComponent<Rigidbody>();
+                            FindBone("headcrabclassic_reference").gameObject.SetActive(false); // Disable original model
+                            break;*/
+                }
+            };
+
+                StartNamedCoroutine("IdleSounds", IdleSoundRoutine());
+        }
+        private static List<Transform> boneSearchList = new List<Transform>(32);
+       public  Transform FindBone(string name, Transform targ = null)
+        {
+            boneSearchList.Clear();
+            boneSearchList.Add(targ == null ? transform : targ);
+
+            while (boneSearchList.Count > 0)
+            {
+                var current = boneSearchList[boneSearchList.Count - 1];
+                boneSearchList.RemoveAt(boneSearchList.Count - 1);
+                if (current.name == name)
+                    return current;
+
+                for (int i = 0, count = current.childCount; i < count; i++)
+                {
+                    boneSearchList.Add(current.GetChild(i));
+                }
+            }
+            return null;
+        }
         protected override void Think()
         {
             if (isDead) return;
@@ -462,7 +566,18 @@ namespace GPhys.Types.Objects
         {
             while (!isDead)
             {
-                yield return new WaitForSeconds(UnityEngine.Random.Range(8f, 15f));
+                float minWait = 8f;
+                float maxWait = 15f;
+
+                switch(zombieType)
+                {
+                    case ZombieType.HEV:
+                        minWait = 4f;
+                        maxWait = 8f;
+                        break;
+                }
+
+                yield return new WaitForSeconds(UnityEngine.Random.Range(minWait, maxWait));
 
                 if (currentState == State.Idle && !isAttacking)
                 {
@@ -493,6 +608,12 @@ namespace GPhys.Types.Objects
             {
                 audioSource.pitch = UnityEngine.Random.Range(0.95f, 1.05f);
                 audioSource.PlayOneShot(clip);
+
+                if(zombieType == ZombieType.HEV)
+                {
+                    Debug.Log(clip.name);
+                    VRGUI.Instance.ShowCaptionsText(clip.name, Color.orangeRed, clip.length);
+                }
             }
         }
 

@@ -40,7 +40,11 @@ namespace GPhys.Types
                 Camera.main.cullingMask = 0;
 
 
-                HEVSuit.Instance.StartCoroutine(HEVSuit.Instance.PlayFlatline());
+                if (HEVSuit.Instance.hevEquiped)
+                {
+                    HEVSuit.Instance.StartCoroutine(HEVSuit.Instance.PlayFlatline());
+                }
+
                 tagger.StartCoroutine(ResetPlayerPos());
             }
             catch (Exception e)

@@ -90,7 +90,11 @@ namespace GPhys.Types.Abstracts
         /// </summary>
         public System.Action<GNPC> OnDeath;
 
+        public System.Action<GameObject> CustomRagdollManag;
+
         public bool isMachineryOrPowerful = false;
+
+        public GameObject RagdollCounterpart;
 
         /// <summary>
         /// Unity Start method. Initializes the NPC and starts the thinking system.
@@ -385,6 +389,31 @@ namespace GPhys.Types.Abstracts
 
             Plugin.SpawnedGNPCs.Remove(this.gameObject.name);
 
+            if(RagdollCounterpart != null)
+            {
+                GameObject ragdoll = Instantiate(RagdollCounterpart, this.transform.position, this.transform.rotation);
+
+                // find all of the bones and set their position/rotation to match the current npc
+                foreach (Transform bone in ragdoll.GetComponentsInChildren<Transform>())
+                {
+                    Transform correspondingBone = this.transform.Find(bone.name);
+                    if (correspondingBone != null)
+                    {
+                        bone.localPosition = correspondingBone.localPosition;
+                        bone.localRotation = correspondingBone.localRotation;
+                    }
+                }
+
+                // get all colliders and set their layer to all layers
+                foreach (Collider col in ragdoll.GetComponentsInChildren<Collider>())
+                {
+                    col.includeLayers = ~0;
+                }
+
+                Plugin.Instance.createdObjects.Add(ragdoll);
+                CustomRagdollManag.Invoke(ragdoll);
+            }
+
             OnDie();
         }
 
@@ -463,6 +492,8 @@ namespace GPhys.Types.Abstracts
         /// combine yeah
         /// 
         public bool IsCombine => isCombine;
+
+        public GameObject Ragdoll => RagdollCounterpart;
 
         public static Transform GlobalGorillaTransform;
         #endregion

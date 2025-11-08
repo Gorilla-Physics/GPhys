@@ -163,8 +163,8 @@ namespace GPhys.Types.Campaign
             Instance.CurrentRoom = Instance.CurrentMap.Rooms[0];
             Instance.CurrentRoom.LoadRoom();
 
-            GameObject.Find("Environment Objects/05Maze_PersistentObjects/").SetActive(false);
-            GameObject.Find("ToolGunPipe_P(Clone)").SetActive(false);
+            GameObject.Find("Environment Objects/").SetActive(false);
+          //  GameObject.Find("ToolGunPipe_P(Clone)").SetActive(false);
 
             Instance.isInCampaignMode = true;
 

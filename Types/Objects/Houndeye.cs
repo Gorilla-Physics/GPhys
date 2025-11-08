@@ -101,9 +101,50 @@ namespace GPhys.Types.Objects
                 rb.useGravity = true;
             }
 
+            this.RagdollCounterpart = Plugin.Instance.HoundeyeCounterpart;
+            this.CustomRagdollManag += (gameobject) =>
+            {
+                GameObject obj = (GameObject)gameobject;
+                Rigidbody baseRB = FindBone("ROOT", obj.transform)?.GetComponent<Rigidbody>();
+                baseRB.AddForce(rb.linearVelocity, ForceMode.VelocityChange);
+
+                FindBone("houndeye").gameObject.SetActive(false); // Disable original model
+                FindBone("houndeye_eye").gameObject.SetActive(false); // Disable original model
+
+                obj.GetComponentsInChildren<SkinnedMeshRenderer>().ForEach((renderer) =>
+                {
+                    renderer.updateWhenOffscreen = true;
+                });
+
+                Destroy(obj.GetComponent<CapsuleCollider>());
+                Destroy(obj.GetComponent<Rigidbody>());
+
+                Destroy(this.gameObject.GetComponent<Rigidbody>());
+                Destroy(this.gameObject.GetComponent<CapsuleCollider>());
+            };
+
             individualTargetCheckTime = Time.time + UnityEngine.Random.Range(0f, individualTargetCheckInterval);
         }
+        private static List<Transform> boneSearchList = new List<Transform>(32);
+        Transform FindBone(string name, Transform targ = null)
+        {
+            boneSearchList.Clear();
+            boneSearchList.Add(targ == null ? transform : targ);
 
+            while (boneSearchList.Count > 0)
+            {
+                var current = boneSearchList[boneSearchList.Count - 1];
+                boneSearchList.RemoveAt(boneSearchList.Count - 1);
+                if (current.name == name)
+                    return current;
+
+                for (int i = 0, count = current.childCount; i < count; i++)
+                {
+                    boneSearchList.Add(current.GetChild(i));
+                }
+            }
+            return null;
+        }
         protected override void OnDestroy()
         {
             allHoundeyes.Remove(this);

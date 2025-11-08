@@ -127,6 +127,11 @@ namespace GPhys.Types
             VibrationManager.DamageVibration(amount);
             lastDamageTime = Time.time;
             currentHealth -= amount;
+            if(!HEVSuit.Instance.hevEquiped)
+            {
+                // make damage heavier if no HEV suit is equipped
+                currentHealth -= amount * 2;
+            }
 
             if (currentHealth < 0f)
                 currentHealth = 0f;
@@ -137,51 +142,62 @@ namespace GPhys.Types
             if (clip != null)
                 soundPlayer.PlayOneShot(clip);
 
-            string hevSound = GetHEVDamageName(amount, type);
-            float hevSoundLength = HEVSuit.Instance.soundEffects.ContainsKey(hevSound) ? HEVSuit.Instance.soundEffects[hevSound].length : 0f;
 
-            if (!string.IsNullOrEmpty(hevSound) && Time.time - lastHEVVoiceTime >= hevVoiceCooldown)
-            {
-                HEVSuit.Instance.PlaySequenceScheduled(
-                    new HEVSuit.HEVSuitSequence()
-                        .AddStep("impr_boop", 0.5f, 1.5f)
-                        .AddStep("impr_boop", 0.5f, 1.5f)
-                        .AddStep("impr_boop", 0.5f, 1.5f)
-                        .AddStep("_period", 0.2f)
-                        .AddStep(hevSound, hevSoundLength + 0.03f),
-                    false
-                );
-
-                lastHEVVoiceTime = Time.time;
-            }
 
             if (currentHealth <= 0f)
             {
                 DeathMGR.KillPlayer();
             }
 
-            // Auto-medic activation
-            if (!autoMedEnabled && currentHealth <= 75f)
+            if (HEVSuit.Instance.hevEquiped)
             {
-                autoMedEnabled = true;
-                HEVSuit.Instance.PlaySequenceScheduled(
-                    new HEVSuit.HEVSuitSequence()
-                        .AddStep("impr_boop", 0.5f, 1.3f)
-                        .AddStep("impr_boop", 0.5f, 1.3f)
-                        .AddStep("impr_boop", 0.5f, 1.3f)
-                        .AddStep("_period", 0.2f)
-                        .AddStep("automedic_on", 0.5f),
-                    false
-                );
-            }
+                string hevSound = GetHEVDamageName(amount, type);
+                float hevSoundLength = HEVSuit.Instance.soundEffects.ContainsKey(hevSound) ? HEVSuit.Instance.soundEffects[hevSound].length : 0f;
 
-            // Morphine shot trigger
-            if (autoMedEnabled && !morphineActive && Time.time - lastMorphineTime >= morphineCooldown)
-            {
-                if (currentHealth <= 30f)
+                VRGUI.Instance.ShowDamageType(type);
+
+                if (!string.IsNullOrEmpty(hevSound) && Time.time - lastHEVVoiceTime >= hevVoiceCooldown)
                 {
-                    StartMorphineShot();
+                    HEVSuit.Instance.PlaySequenceScheduled(
+                        new HEVSuit.HEVSuitSequence()
+                            .AddStep("impr_boop", 0.5f, 1.5f)
+                            .AddStep("impr_boop", 0.5f, 1.5f)
+                            .AddStep("impr_boop", 0.5f, 1.5f)
+                            .AddStep("_period", 0.2f)
+                            .AddStep(hevSound, hevSoundLength + 0.03f),
+                        false
+                    );
+
+                    lastHEVVoiceTime = Time.time;
                 }
+
+                // Auto-medic activation
+                if (!autoMedEnabled && currentHealth <= 75f)
+                {
+                    autoMedEnabled = true;
+                    HEVSuit.Instance.PlaySequenceScheduled(
+                        new HEVSuit.HEVSuitSequence()
+                            .AddStep("impr_boop", 0.5f, 1.3f)
+                            .AddStep("impr_boop", 0.5f, 1.3f)
+                            .AddStep("impr_boop", 0.5f, 1.3f)
+                            .AddStep("_period", 0.2f)
+                            .AddStep("automedic_on", 0.5f),
+                        false
+                    );
+                }
+
+                // Morphine shot trigger
+                if (autoMedEnabled && !morphineActive && Time.time - lastMorphineTime >= morphineCooldown)
+                {
+                    if (currentHealth <= 30f)
+                    {
+                        StartMorphineShot();
+                    }
+                }
+            }
+            else
+            {
+                ScreenEffects.I.FlashScreen(0.3f, Color.red);
             }
 
             VRGUI.Instance.UpdateHealth(currentHealth);

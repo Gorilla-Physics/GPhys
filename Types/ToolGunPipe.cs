@@ -20,8 +20,8 @@ namespace GPhys.Types
             }
             if (ControllerInputPoller.instance.rightGrab || ControllerInputPoller.instance.leftGrab)
             {
-                if (Vector3.Distance(LeverTransform.position, GTPlayer.Instance.RightHand.controllerTransform.position) < 0.4f ||
-                    Vector3.Distance(LeverTransform.position, GTPlayer.Instance.LeftHand.controllerTransform.position) < 0.4f)
+                if (Vector3.Distance(LeverTransform.position, GTPlayer.Instance.RightHand.controllerTransform.position) < 0.8f ||
+                    Vector3.Distance(LeverTransform.position, GTPlayer.Instance.LeftHand.controllerTransform.position) < 0.8f)
                 {
                     SwitchLever();
                 }

@@ -19,7 +19,7 @@ namespace GPhys.Types.Objects
         public ParticleSystem sparkEffect;
         public GameObject impactPrefab;
 
-        private DevHoldable devHoldable;
+        private GPhysHoldable devHoldable;
         private Rigidbody rb;
         private bool canSwing = true;
         private float lastSwingTime = 0f;
@@ -38,7 +38,7 @@ namespace GPhys.Types.Objects
             if (audioSource == null)
                 audioSource = gameObject.AddComponent<AudioSource>();
 
-            devHoldable = GetComponent<DevHoldable>();
+            devHoldable = GetComponent<GPhysHoldable>();
             rb = GetComponent<Rigidbody>();
             VelocityTracker = gameObject.AddComponent<VelocityTracker>();
             lastPosition = transform.position;

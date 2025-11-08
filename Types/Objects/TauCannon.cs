@@ -32,7 +32,7 @@ namespace GPhys.Types.Objects
         public float beamWidth = 0.1f;
         public Material beamMaterial;
 
-        private DevHoldable devHoldable;
+        private GPhysHoldable devHoldable;
         private Rigidbody rb;
 
         private bool isCharging = false;
@@ -58,7 +58,7 @@ namespace GPhys.Types.Objects
             if (audioSource == null)
                 audioSource = gameObject.AddComponent<AudioSource>();
 
-            devHoldable = GetComponent<DevHoldable>();
+            devHoldable = GetComponent<GPhysHoldable>();
             rb = GetComponent<Rigidbody>();
 
             shootPoint = this.transform.Find("LR");

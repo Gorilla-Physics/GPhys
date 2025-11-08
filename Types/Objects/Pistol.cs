@@ -44,7 +44,7 @@ namespace GPhys.Types.Objects
         public float bulletHoleLifetime = 10f;
         public GameObject bulletHoleBloodPrefab;
 
-        private DevHoldable devHoldable;
+        private GPhysHoldable devHoldable;
         private Rigidbody rb;
         private Vector3? originalHandLocalPosition = null;
 
@@ -64,7 +64,7 @@ namespace GPhys.Types.Objects
             if (audioSource == null)
                 audioSource = gameObject.AddComponent<AudioSource>();
 
-            devHoldable = GetComponent<DevHoldable>();
+            devHoldable = GetComponent<GPhysHoldable>();
             rb = GetComponent<Rigidbody>();
         }
 
@@ -230,6 +230,20 @@ namespace GPhys.Types.Objects
         private void ProcessHit(RaycastHit hit)
         {
             GameObject hitObject = hit.collider.gameObject;
+
+            if(hitObject.TryGetComponent<Zombie>(out var zombie))
+            {
+                // Calculate collider top (head area)
+                Transform crab = zombie.FindBone("ValveBiped.HC_Head_Bone");
+                bool isHeadshot = Vector3.Distance(crab.position, hit.point) < 0.2f;
+
+                if (isHeadshot)
+                {
+                    zombie.wasHeadshotted = true;
+                    zombie.TakeDamage(float.MaxValue); // instant kill on headshot
+                    return;
+                }
+            }
 
             if (hitObject.TryGetComponent<GNPC>(out var npc))
             {

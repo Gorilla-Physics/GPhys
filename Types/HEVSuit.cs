@@ -1,4 +1,5 @@
-﻿using GPhys.Types.Objects;
+﻿using GorillaLocomotion;
+using GPhys.Types.Objects;
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -10,6 +11,13 @@ namespace GPhys.Types
 {
     public class HEVSuit : MonoBehaviour
     {
+        public enum SuitIntroStage
+        {
+            None,
+            Logon,
+            VitalSign, // show the health status
+        }
+
         public static HEVSuit Instance;
         public AudioSource soundPlayer;
         public Dictionary<string, AudioClip> soundEffects = new Dictionary<string, AudioClip>();
@@ -18,6 +26,19 @@ namespace GPhys.Types
 
         private Queue<HEVSuitSequence> scheduledSequences = new Queue<HEVSuitSequence>();
         private bool sequencePlaying = false;
+
+        public bool hevEquiped = false;
+
+        public Dictionary<string, HEVSuitSequence> predefinedSequences = new Dictionary<string, HEVSuitSequence>();
+        public SuitIntroStage currentIntroStage = SuitIntroStage.None;
+
+        public bool wasHandBehindBackLastFrame = false;
+
+        public HEVHand leftHEVHand;
+        public HEVHand rightHEVHand;
+        public HandPairs HEVHands => new HandPairs(leftHEVHand, rightHEVHand);
+
+        public bool debugHands = false;
 
         public void PlaySound(string name, float pitch = 1f)
         {
@@ -61,6 +82,20 @@ namespace GPhys.Types
             soundPlayer.PlayOneShot(clip);
         }
 
+        public void Start()
+        {
+            predefinedSequences.Add("logon", new HEVSuitSequence().AddStep("hev_logon").AddStep("_comma").AddStep("powerarmor_on").AddStep("_comma")
+                .AddStep("atmospherics_on").AddStep("_comma").AddStep("vitalsigns_on").AddStep("_comma")
+                .AddStep("automedic_on").AddStep("_comma").AddStep("weaponselect_on").AddStep("_comma").
+                AddStep("munitionview_on").AddStep("_comma").AddStep("communications_on").AddStep("_comma").AddStep("safe_day"));
+
+            leftHEVHand = new HEVHand(true, GTPlayer.Instance.LeftHand.controllerTransform);
+            rightHEVHand = new HEVHand(false, GTPlayer.Instance.RightHand.controllerTransform);
+        }
+
+        const float spawnCooldown = 0.5f;
+        static float lastSpawnTime = 0f;
+
         public void Update()
         {
             for (int i = 0, count = extensions.Count; i < count; ++i)
@@ -69,6 +104,95 @@ namespace GPhys.Types
                     extensions[i].OnHEVSuitUpdate();
                 else
                     extensions.RemoveAt(i--);
+            }
+
+            // hand stuff
+            leftHEVHand.lastPosition = leftHEVHand.handTransform.position;
+            leftHEVHand.lastRotation = leftHEVHand.handTransform.rotation;
+            rightHEVHand.lastPosition = rightHEVHand.handTransform.position;
+            rightHEVHand.lastRotation = rightHEVHand.handTransform.rotation;
+
+            // update hand inputs
+            leftHEVHand.manager.Update();
+            rightHEVHand.manager.Update();
+
+            if (debugHands)
+            {
+                // to test inputs
+                var hands = new[] { ("Left Hand", leftHEVHand), ("Right Hand", rightHEVHand) };
+
+                for (int h = 0; h < hands.Length; h++)
+                {
+                    var (name, hand) = hands[h];
+                    var inputs = hand.manager.CurrentInputs;
+                    for (int i = 0; i < inputs.Count; i++)
+                    {
+                        var input = inputs[i];
+                        Debug.Log($"[{name}] Input: {input.InputType}, Value: {input.Value}");
+                    }
+                }
+            }
+
+            if (hevEquiped)
+            {
+                if (!Campaign.CampaignManager.Instance.isInCampaignMode)
+                {
+                    Vector3 headPos = GTPlayer.Instance.headCollider.transform.position;
+                    Vector3 headForward = GTPlayer.Instance.headCollider.transform.forward;
+
+                    Vector3 leftHandPos = GTPlayer.Instance.LeftHand.controllerTransform.position;
+                    Vector3 rightHandPos = GTPlayer.Instance.RightHand.controllerTransform.position;
+
+                    bool leftGrip = leftHEVHand.manager.GetInput(HEVHand.HEVInput.HEVHandInputType.Grab) > 0.5f;
+                    bool rightGrip = rightHEVHand.manager.GetInput(HEVHand.HEVInput.HEVHandInputType.Grab) > 0.5f;
+
+                    // Check if hands are clearly behind the head (add a small buffer zone to prevent jitter)
+                    bool leftBehind = Vector3.Dot(headForward, leftHandPos - headPos) < -0.1f;
+                    bool rightBehind = Vector3.Dot(headForward, rightHandPos - headPos) < -0.1f;
+
+                    // do a distance check to make sure the hands are not too far away from the head
+                    bool leftClose = Vector3.Distance(leftHandPos, headPos) < 0.6f;
+                    bool rightClose = Vector3.Distance(rightHandPos, headPos) < 0.6f;
+                    leftBehind = leftBehind && leftClose;
+
+                    Transform hand = null;
+                    bool leftTrigger = leftBehind && leftGrip && leftClose;
+                    bool rightTrigger = rightBehind && rightGrip && rightClose;
+
+                    if (Time.time - lastSpawnTime >= spawnCooldown)
+                    {
+                        if (leftTrigger)
+                        {
+                            if (EquipmentInteractor.instance.leftHandHeldEquipment == null)
+                            {
+                                hand = GTPlayer.Instance.LeftHand.controllerTransform;
+                                Plugin.Instance.SpawnToolGun(hand.position, hand.rotation, true, true);
+                                lastSpawnTime = Time.time;
+                            }
+                        }
+                        else if (rightTrigger)
+                        {
+                            if (EquipmentInteractor.instance.rightHandHeldEquipment == null)
+                            {
+                                hand = GTPlayer.Instance.RightHand.controllerTransform;
+                                Plugin.Instance.SpawnToolGun(hand.position, hand.rotation, true, false);
+                                lastSpawnTime = Time.time;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        public void PlayPredefinedSequence(string name, bool important = false)
+        {
+            if (predefinedSequences.TryGetValue(name, out HEVSuitSequence sequence))
+            {
+                PlaySequenceScheduled(sequence, important);
+            }
+            else
+            {
+                Debug.LogWarning($"Predefined HEV Suit sequence '{name}' not found.");
             }
         }
 
@@ -127,11 +251,30 @@ namespace GPhys.Types
                 else if (step.soundClip != null)
                     PlaySound(step.soundClip, step.pitch);
 
+                ManageSequenceClip(step.soundName);
+
                 yield return new WaitForSeconds(step.delay);
             }
             if (important)
             {
                 sequencePlaying = false;
+            }
+        }
+
+        public void ManageSequenceClip(string clipName)
+        {
+            switch(clipName)
+            {
+                case "vitalsigns_on":
+                    currentIntroStage = SuitIntroStage.VitalSign;
+                    VRGUI.Instance.StartCoroutine(VRGUI.Instance.SmoothHealth(0f, GTHealth.Instance.currentHealth, 3f, 1.8f));
+                    break;
+                case "atmospherics_on":
+                    VRGUI.Instance.StartCoroutine(VRGUI.Instance.ShowAllDamageTypesSequentially());
+                    break;
+                case "safe_day":
+                    currentIntroStage = SuitIntroStage.None;
+                    break;
             }
         }
 
@@ -154,6 +297,169 @@ namespace GPhys.Types
             yield break;
         }
 
+        public class HandPairs
+        {
+            public HEVHand leftHand;
+            public HEVHand rightHand;
+
+            public HEVHand getClosestHandBasedOffOfPositionAndCondition(Vector3 position, Func<HEVHand, bool> condition)
+            {
+                HEVHand closestHand = null;
+                float closestDistanceSqr = float.MaxValue;
+                // use a for loop to avoid allocations
+                for (int i = 0; i < 2; i++)
+                {
+                    HEVHand hand = (i == 0) ? leftHand : rightHand;
+                    if (condition(hand))
+                    {
+                        float distanceSqr = (hand.handTransform.position - position).sqrMagnitude;
+                        if (distanceSqr < closestDistanceSqr)
+                        {
+                            closestDistanceSqr = distanceSqr;
+                            closestHand = hand;
+                        }
+                    }
+                }
+                return closestHand;
+            }
+
+            public HandPairs(HEVHand left, HEVHand right)
+            {
+                leftHand = left;
+                rightHand = right;
+            }
+        }
+
+        public class HEVHand
+        {
+            /// <summary>
+            /// Manages the inputs and detects them
+            /// </summary>
+            public class HEVInput
+            {
+                public enum HEVHandInputType
+                {
+                    Grab,
+                    Trigger,
+                    Primary,
+                    Secondary,
+                    Point,
+                    FlippingTheBird,
+                    ComeCloser
+                }
+
+                public HEVHand Hand { get; }
+                public HEVHandInputType InputType { get; }
+                public float Value { get; }
+
+                public HEVInput(HEVHand hand, HEVHandInputType inputType, float value)
+                {
+                    Hand = hand;
+                    InputType = inputType;
+                    Value = value;
+                }
+            }
+
+            public class HEVInputManager
+            {
+                public HEVHand Hand { get; set; }
+                public List<HEVInput> CurrentInputs { get; private set; } = new List<HEVInput>();
+
+                public void Update()
+                {
+                    CurrentInputs.Clear();
+
+                    float GetInputValue(float leftValue, float rightValue) => Hand.isLeft ? leftValue : rightValue;
+                    float GetInputValue_b(bool leftValue, bool rightValue) => Hand.isLeft ? (leftValue ? 1f : 0f) : (rightValue ? 1f : 0f);
+
+                    var rig = GorillaTagger.Instance.offlineVRRig;
+
+                    CurrentInputs.Add(new HEVInput(Hand, HEVInput.HEVHandInputType.Grab,
+                        GetInputValue(rig.leftMiddle.calcT, rig.rightMiddle.calcT)));
+
+                    CurrentInputs.Add(new HEVInput(Hand, HEVInput.HEVHandInputType.Trigger,
+                        GetInputValue(rig.leftIndex.calcT, rig.rightIndex.calcT)));
+
+                    CurrentInputs.Add(new HEVInput(Hand, HEVInput.HEVHandInputType.Secondary,
+                        GetInputValue_b(ControllerInputPoller.instance.leftControllerPrimaryButton, ControllerInputPoller.instance.rightControllerPrimaryButton)));
+
+                    // FlippingTheBird can be determined simply by checking the finger curl values, how convenient :3
+                    // We consider it "flipping the bird" trigger is pressed and the primary or secondary button is pressed
+                    CurrentInputs.Add(new HEVInput(Hand, HEVInput.HEVHandInputType.FlippingTheBird,
+                        GetInputValue_b(
+                            rig.leftIndex.calcT > 0.5f && (ControllerInputPoller.instance.leftControllerPrimaryButton || ControllerInputPoller.instance.leftControllerSecondaryButton),
+                            rig.rightIndex.calcT > 0.5f && (ControllerInputPoller.instance.rightControllerPrimaryButton || ControllerInputPoller.instance.rightControllerSecondaryButton)
+                        )));
+
+                    // Pointing is checking if grip and primary / secondary is down and the hand position is stable (not moving much)
+                    bool isGripping = GetInput(HEVInput.HEVHandInputType.Grab) > 0.5f;
+                    bool isPressingPrimary = GetInput(HEVInput.HEVHandInputType.Trigger) > 0.5f;
+                    bool isPressingSecondary = GetInput(HEVInput.HEVHandInputType.Secondary) > 0.5f;
+                    Vector3 handVelocity = Hand.Velocity;
+                    bool isStable = handVelocity.magnitude < 0.3f; // threshold for stability
+                    CurrentInputs.Add(new HEVInput(Hand, HEVInput.HEVHandInputType.Point,
+                        (isGripping && (isPressingPrimary || isPressingSecondary) && isStable) ? 1f : 0f));
+
+                    // come closer is determined by checking if the hand is moving towards the head a bit while pressing the trigger, or if the trigger is spammed twice
+                    Vector3 headPos = GTPlayer.Instance.headCollider.transform.position;
+                    Vector3 handPos = Hand.handTransform.position;
+                    Vector3 toHead = (headPos - handPos).normalized;
+                    float approachSpeed = Vector3.Dot(handVelocity, toHead);
+                    bool isApproaching = approachSpeed > 0.2f; // threshold for approaching
+                    CurrentInputs.Add(new HEVInput(Hand, HEVInput.HEVHandInputType.ComeCloser,
+                        (isPressingPrimary && isApproaching) ? 1f : 0f));
+                }
+
+                public float GetInput(HEVInput.HEVHandInputType type)
+                {
+                    return CurrentInputs.FirstOrDefault(i => i.InputType == type)?.Value ?? 0f;
+                }
+
+                public bool IsInputActive(HEVInput.HEVHandInputType type, float threshold = 0.5f)
+                {
+                    return GetInput(type) >= threshold;
+                }
+            }
+
+            public bool isLeft;
+            public Transform handTransform;
+            public Vector3 lastPosition;
+            public Quaternion lastRotation;
+
+            public HEVInputManager manager;
+
+            public Vector3 Velocity
+            {
+                get
+                {
+                    return (handTransform.position - lastPosition) / Time.deltaTime;
+                }
+            }
+
+            public Vector3 AngularVelocity
+            {
+                get
+                {
+                    Quaternion deltaRotation = handTransform.rotation * Quaternion.Inverse(lastRotation);
+                    deltaRotation.ToAngleAxis(out float angleInDegrees, out Vector3 rotationAxis);
+                    if (angleInDegrees > 180f)
+                        angleInDegrees -= 360f;
+                    return rotationAxis * (angleInDegrees * Mathf.Deg2Rad / Time.deltaTime);
+                }
+            }
+
+            public HEVHand(bool isLeft, Transform handTransform)
+            {
+                this.isLeft = isLeft;
+                this.handTransform = handTransform;
+                lastPosition = handTransform.position;
+                lastRotation = handTransform.rotation;
+
+                manager = new HEVInputManager();
+                manager.Hand = this;
+            }
+        }
+
         public class HEVSuitSequence
         {
             public struct Step
@@ -174,6 +480,19 @@ namespace GPhys.Types
             public HEVSuitSequence AddStep(AudioClip clip, float delay, float pitch = 1f)
             {
                 steps.Add(new Step { soundName = null, soundClip = clip, delay = delay, pitch = pitch });
+                return this;
+            }
+
+            // a bool is there jsut to differentiate the overloads, lol
+
+            public HEVSuitSequence AddStep(string soundName, bool a = false,float pitch = 1f, float addToLength = 0f)
+            {
+                steps.Add(new Step { soundName = soundName, soundClip = null, delay = HEVSuit.Instance.soundEffects[soundName].length + addToLength, pitch = pitch });
+                return this;
+            }
+            public HEVSuitSequence AddStep(AudioClip clip, bool a = false, float pitch = 1f, float addToLength = 0f)
+            {
+                steps.Add(new Step { soundName = null, soundClip = clip, delay = clip.length + addToLength, pitch = pitch });
                 return this;
             }
         }

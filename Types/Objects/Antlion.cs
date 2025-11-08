@@ -169,6 +169,28 @@ namespace GPhys.Types.Objects
             individualTargetCheckTime = Time.time + UnityEngine.Random.Range(0f, individualTargetCheckInterval);
 
             isEverythingSetup = true;
+
+            this.RagdollCounterpart = Plugin.Instance.AntlionCounterpart;
+            this.CustomRagdollManag += (gameobject) =>
+            {
+                GameObject obj = (GameObject)gameobject;
+                Rigidbody baseRB = FindBone("Antlion.Body_Bone", obj.transform)?.GetComponent<Rigidbody>();
+                baseRB.AddForce(rb.linearVelocity, ForceMode.VelocityChange);
+
+                FindBone("AntLion_reference").gameObject.SetActive(false); // Disable original model
+                FindBone("wings_reference").gameObject.SetActive(false); // Disable original model
+
+                obj.GetComponentsInChildren<SkinnedMeshRenderer>().ForEach((renderer) =>
+                {
+                    renderer.updateWhenOffscreen = true;
+                });
+
+                Destroy(obj.GetComponent<CapsuleCollider>());
+                Destroy(obj.GetComponent<Rigidbody>());
+
+                Destroy(this.gameObject.GetComponent<Rigidbody>());
+                Destroy(this.gameObject.GetComponent<CapsuleCollider>());
+            };
         }
 
         protected override void OnDestroy()
@@ -202,6 +224,26 @@ namespace GPhys.Types.Objects
             UpdateCombatState();
             UpdateState();
             HandleCurrentState();
+        }
+        private static List<Transform> boneSearchList = new List<Transform>(32);
+        Transform FindBone(string name, Transform targ = null)
+        {
+            boneSearchList.Clear();
+            boneSearchList.Add(targ == null ? transform : targ);
+
+            while (boneSearchList.Count > 0)
+            {
+                var current = boneSearchList[boneSearchList.Count - 1];
+                boneSearchList.RemoveAt(boneSearchList.Count - 1);
+                if (current.name == name)
+                    return current;
+
+                for (int i = 0, count = current.childCount; i < count; i++)
+                {
+                    boneSearchList.Add(current.GetChild(i));
+                }
+            }
+            return null;
         }
 
         private static void UpdateGlobalTargetCache()

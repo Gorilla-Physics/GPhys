@@ -53,6 +53,8 @@ namespace GPhys.Types
 
         public Plugin.HealthType healthType = Plugin.HealthType.ShowHealthOnHarmAndRequest;
 
+        public Dictionary<GTHealth.DamageType, GameObject> healthDict;
+
         private void Awake()
         {
             CameraTarget = GorillaTagger.Instance.bodyCollider.transform;
@@ -85,11 +87,43 @@ namespace GPhys.Types
             {
                 healthType = Plugin.HealthDisplayType.Value;
             }
+
         }
 
         public IEnumerator thingyfgdsg()
         {
             yield return new WaitForSeconds(1f);
+
+            /// Current gameobject names:
+            /// HeatDamage
+            /// DrownDamage
+            /// FallDamage
+            /// ColdDamage
+            /// PoisionDamage
+            /// RadiationDamage
+            /// ShockDamage
+            healthDict = new Dictionary<GTHealth.DamageType, GameObject>();
+
+            void AddDamageType(GTHealth.DamageType type, string name)
+            {
+                var bone = findBone(name);
+                if (bone != null)
+                    healthDict[type] = bone.gameObject;
+                else
+                    Debug.LogWarning($"Bone '{name}' not found for {type}");
+            }
+
+            AddDamageType(GTHealth.DamageType.Burn, "HeatDamage");
+            AddDamageType(GTHealth.DamageType.Drown, "DrownDamage");
+            AddDamageType(GTHealth.DamageType.Fall, "FallDamage");
+            AddDamageType(GTHealth.DamageType.Freeze, "ColdDamage");
+            AddDamageType(GTHealth.DamageType.Poison, "PoisonDamage");
+            AddDamageType(GTHealth.DamageType.Radiation, "RadiationDamage");
+            AddDamageType(GTHealth.DamageType.Shock, "ShockDamage");
+            AddDamageType(GTHealth.DamageType.Acid, "RadiationDamage");
+            AddDamageType(GTHealth.DamageType.Sonic, "ShockDamage");
+
+
             if (!XRSettings.isDeviceActive)
             {
                 vrGuiCanvas.renderMode = RenderMode.ScreenSpaceOverlay;
@@ -124,6 +158,38 @@ namespace GPhys.Types
                     healthRect.localScale = new Vector3(scale, scale, 1f);
                 }
 
+                // Warning setup above health bar
+                RectTransform goonRect = findBone("Warnings") as RectTransform;
+                // Warning setup
+                RectTransform goonRect2 = findBone("Warning") as RectTransform;
+
+                if (goonRect2 != null && healthRect != null)
+                {
+                    // Ensure canvas overlay
+                    Canvas canvas = goonRect2.GetComponentInParent<Canvas>();
+                    if (canvas != null) canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+
+                    // Anchor bottom-left
+                    goonRect2.anchorMin = new Vector2(0f, 0f);
+                    goonRect2.anchorMax = new Vector2(0f, 0f);
+                    goonRect2.pivot = new Vector2(0f, 0f);
+
+                    // Calculate offsets based on your manual placement
+                    // Your editor local position: (-616.8593, -191.619) at 1920x1080
+                    float manualX = -516.8593f;
+                    float manualY = -191.619f;
+
+                    // Convert to bottom-left anchored position
+                    // Health bar offset is already 30,30, so we offset relative to that
+                    float scaleX = Screen.width / 1920f;
+                    float scaleY = Screen.height / 1080f;
+
+                    goonRect2.anchoredPosition = new Vector2(manualX * scaleX + 30f, manualY * scaleY + 30f);
+
+                    // Match scaling
+                    float scale = Mathf.Min(scaleX, scaleY);
+                    goonRect2.localScale = new Vector3(scale, scale, 1f);
+                }
                 // do the same for chapter text, but just make it larger and dont change the position unless its scaling related
                 RectTransform chapterRect = chapterText.rectTransform as RectTransform;
 
@@ -134,7 +200,10 @@ namespace GPhys.Types
 
                     // Move captions down 2x
                     float moveDownAmount = 1.5f * Mathf.Abs(originalAnchoredPos.y);
-                    Vector2 newAnchoredPos = new Vector2(originalAnchoredPos.x, originalAnchoredPos.y - moveDownAmount);
+                    Vector2 newAnchoredPos = new Vector2(
+                        originalAnchoredPos.x,
+                        originalAnchoredPos.y - moveDownAmount
+                    );
 
                     // Dynamic scaling based on screen size, 1.8x bigger
                     float referenceWidth = 1920f;
@@ -150,7 +219,8 @@ namespace GPhys.Types
                 }
 
                 // and captions... do the same as chapter text, but move them down 2x
-                RectTransform captionsRect = captionsText.rectTransform.parent.parent as RectTransform;
+                RectTransform captionsRect =
+                    captionsText.rectTransform.parent.parent as RectTransform;
 
                 if (captionsRect != null)
                 {
@@ -159,7 +229,10 @@ namespace GPhys.Types
 
                     // Move captions down 2x
                     float moveDownAmount = 2f * Mathf.Abs(originalAnchoredPos.y);
-                    Vector2 newAnchoredPos = new Vector2(originalAnchoredPos.x, originalAnchoredPos.y - moveDownAmount);
+                    Vector2 newAnchoredPos = new Vector2(
+                        originalAnchoredPos.x,
+                        originalAnchoredPos.y - moveDownAmount
+                    );
 
                     // Dynamic scaling based on screen size, 3x bigger
                     float referenceWidth = 1920f;
@@ -212,26 +285,55 @@ namespace GPhys.Types
             }
 
             // Determine isVRGuiEnabled based on healthType
-            switch (healthType)
+            if (HEVSuit.Instance.hevEquiped)
             {
-                case Plugin.HealthType.NeverShowHealth:
-                    isVRGuiEnabled = false;
-                    break;
-                case Plugin.HealthType.OnlyShowHealthOnHarm:
-                    isVRGuiEnabled = wasHealthJustChanged;
-                    break;
-                case Plugin.HealthType.OnlyShowHealthWhenRequested:
-                    isVRGuiEnabled = Plugin.GetJoystickDown_NTS(false) || Keyboard.current.semicolonKey.isPressed;
-                    break;
-                case Plugin.HealthType.ShowHealthOnHarmAndRequest:
-                    isVRGuiEnabled = Plugin.GetJoystickDown_NTS(false) || wasHealthJustChanged || Keyboard.current.semicolonKey.isPressed;
-                    break;
-                case Plugin.HealthType.AlwaysShowHealth:
-                    isVRGuiEnabled = true;
-                    break;
-                default:
-                    isVRGuiEnabled = Plugin.GetJoystickDown_NTS(false) || wasHealthJustChanged || Keyboard.current.semicolonKey.isPressed;
-                    break;
+                if (
+                    HEVSuit.Instance.currentIntroStage == HEVSuit.SuitIntroStage.VitalSign
+                    || HEVSuit.Instance.currentIntroStage == HEVSuit.SuitIntroStage.None
+                )
+                {
+                    if (HEVSuit.Instance.currentIntroStage == HEVSuit.SuitIntroStage.VitalSign)
+                    {
+                        isVRGuiEnabled = true;
+                    }
+                    else
+                    {
+                        switch (healthType)
+                        {
+                            case Plugin.HealthType.NeverShowHealth:
+                                isVRGuiEnabled = false;
+                                break;
+                            case Plugin.HealthType.OnlyShowHealthOnHarm:
+                                isVRGuiEnabled = wasHealthJustChanged;
+                                break;
+                            case Plugin.HealthType.OnlyShowHealthWhenRequested:
+                                isVRGuiEnabled =
+                                    Plugin.GetJoystickDown_NTS(false)
+                                    || Keyboard.current.semicolonKey.isPressed;
+                                break;
+                            case Plugin.HealthType.ShowHealthOnHarmAndRequest:
+                                isVRGuiEnabled =
+                                    Plugin.GetJoystickDown_NTS(false)
+                                    || wasHealthJustChanged
+                                    || Keyboard.current.semicolonKey.isPressed;
+                                break;
+                            case Plugin.HealthType.AlwaysShowHealth:
+                                isVRGuiEnabled = true;
+                                break;
+                            default:
+                                isVRGuiEnabled =
+                                    Plugin.GetJoystickDown_NTS(false)
+                                    || wasHealthJustChanged
+                                    || Keyboard.current.semicolonKey.isPressed;
+                                break;
+                        }
+                    }
+                }
+            }
+            else
+            {
+                // If HEV suit is not equipped, dont show health
+                isVRGuiEnabled = false;
             }
 
             if (vrGuiObject == null)
@@ -250,7 +352,7 @@ namespace GPhys.Types
                 }
             }
 
-            if(isCaptionsVisible && captionsTimer > 0f)
+            if (isCaptionsVisible && captionsTimer > 0f)
             {
                 captionsTimer -= Time.deltaTime;
                 if (captionsTimer <= 0f)
@@ -277,7 +379,9 @@ namespace GPhys.Types
                 {
                     StopCoroutine(chapterFadeCoroutine);
                 }
-                chapterFadeCoroutine = StartCoroutine(FadeChapterText(isChapterTextVisible ? 1f : 0f, 0.5f));
+                chapterFadeCoroutine = StartCoroutine(
+                    FadeChapterText(isChapterTextVisible ? 1f : 0f, 0.5f)
+                );
                 lastIsChapterTextVisible = isChapterTextVisible;
             }
 
@@ -288,7 +392,9 @@ namespace GPhys.Types
                 {
                     StopCoroutine(captionsFadeCoroutine);
                 }
-                captionsFadeCoroutine = StartCoroutine(FadeCaptionsText(isCaptionsVisible ? 1f : 0f, 0.5f));
+                captionsFadeCoroutine = StartCoroutine(
+                    FadeCaptionsText(isCaptionsVisible ? 1f : 0f, 0.5f)
+                );
                 lastIsCaptionsVisible = isCaptionsVisible;
             }
 
@@ -351,6 +457,16 @@ namespace GPhys.Types
             healthMeter.text = health.ToString();
             wasHealthJustChanged = true;
             healthChangedTimer = healthChangedDuration;
+
+            // Clamp health between 0 and 100
+            float t = Mathf.Clamp01(health / 100f);
+
+            // Blend color: red at 0 health, yellow at full health
+            Color normalColor = new Color(245f / 255f, 221f / 255f, 54f / 255f);
+            Color lowHealthColor = Color.red;
+            healthMeter.color = Color.Lerp(lowHealthColor, normalColor, t);
+            findBone("HealthText").gameObject.GetComponent<TextMeshProUGUI>().color =
+                healthMeter.color;
         }
 
         public void UpdateHealth(float health)
@@ -358,6 +474,36 @@ namespace GPhys.Types
             healthMeter.text = ((int)health).ToString();
             wasHealthJustChanged = true;
             healthChangedTimer = healthChangedDuration;
+
+            // Clamp health between 0 and 100
+            float t = Mathf.Clamp01(health / 100f);
+
+            // Blend color: red at 0 health, yellow at full health
+            Color normalColor = new Color(245f / 255f, 221f / 255f, 54f / 255f);
+            Color lowHealthColor = Color.red;
+            healthMeter.color = Color.Lerp(lowHealthColor, normalColor, t);
+            findBone("HealthText").gameObject.GetComponent<TextMeshProUGUI>().color =
+                healthMeter.color;
+        }
+
+        public IEnumerator SmoothHealth(
+            float currentHealth,
+            float targetHealth,
+            float time,
+            float delay = 0f
+        )
+        {
+            UpdateHealth(currentHealth);
+            yield return new WaitForSeconds(delay);
+            float elapsedTime = 0f;
+            while (elapsedTime < time)
+            {
+                elapsedTime += Time.deltaTime;
+                float newHealth = Mathf.Lerp(currentHealth, targetHealth, elapsedTime / time);
+                UpdateHealth(newHealth);
+                yield return null;
+            }
+            UpdateHealth(targetHealth);
         }
 
         public void ShowChapterText(string text, float duration = 3f)
@@ -384,7 +530,84 @@ namespace GPhys.Types
             }
         }
 
-        public void ShowCaptionsText(string token, Color color, float duration = 5f, bool isToken = true)
+        public void ShowDamageType(GTHealth.DamageType damageType)
+        {
+            if (healthDict.ContainsKey(damageType))
+            {
+                GameObject damageObj = healthDict[damageType];
+                if (damageObj != null && !damageObj.activeSelf)
+                {
+                    damageObj.SetActive(true);
+                    StartCoroutine(FadeInDamageType(damageType));
+                    StartCoroutine(HideDamageTypeAfterDelay(damageType, 2f));
+                }
+            }
+        }
+
+        public IEnumerator FadeInDamageType(GTHealth.DamageType damageType)
+        {
+            if (!healthDict.ContainsKey(damageType)) yield break;
+
+            GameObject damageObj = healthDict[damageType];
+            if (damageObj == null) yield break;
+
+            RawImage img = damageObj.GetComponent<RawImage>();
+            float fadeDuration = 0.5f;
+            float elapsedTime = 0f;
+            Color originalColor = img.color;
+            img.color = new Color(originalColor.r, originalColor.g, originalColor.b, 0f);
+
+            while (elapsedTime < fadeDuration)
+            {
+                elapsedTime += Time.deltaTime;
+                float alpha = Mathf.Lerp(0f, 1f, elapsedTime / fadeDuration);
+                img.color = new Color(originalColor.r, originalColor.g, originalColor.b, alpha);
+                yield return null;
+            }
+
+            img.color = new Color(originalColor.r, originalColor.g, originalColor.b, 1f);
+        }
+
+        public IEnumerator HideDamageTypeAfterDelay(GTHealth.DamageType damageType, float delay = 2f)
+        {
+            yield return new WaitForSeconds(delay);
+
+            if (!healthDict.ContainsKey(damageType)) yield break;
+
+            GameObject damageObj = healthDict[damageType];
+            if (damageObj == null) yield break;
+
+            RawImage img = damageObj.GetComponent<RawImage>();
+            float fadeDuration = 0.5f;
+            float elapsedTime = 0f;
+            Color originalColor = img.color;
+
+            while (elapsedTime < fadeDuration)
+            {
+                elapsedTime += Time.deltaTime;
+                float alpha = Mathf.Lerp(1f, 0f, elapsedTime / fadeDuration);
+                img.color = new Color(originalColor.r, originalColor.g, originalColor.b, alpha);
+                yield return null;
+            }
+
+            damageObj.SetActive(false);
+            img.color = new Color(originalColor.r, originalColor.g, originalColor.b, 0f);
+        }
+        public IEnumerator ShowAllDamageTypesSequentially(float interval = 0.1f)
+        {
+            foreach (GTHealth.DamageType damageType in healthDict.Keys)
+            {
+                ShowDamageType(damageType);
+                yield return new WaitForSeconds(interval);
+            }
+        }
+
+        public void ShowCaptionsText(
+            string token,
+            Color color,
+            float duration = 5f,
+            bool isToken = true
+        )
         {
             if (captionsText != null && Plugin.ShouldUseCaptions.Value)
             {
