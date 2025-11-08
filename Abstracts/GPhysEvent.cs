@@ -1,6 +1,10 @@
-﻿using UnityEngine;
+﻿using GPhys;
+using GPhys.Abstracts;
+using GPhys.Types;
+using GPhys.Abstracts;
+using UnityEngine;
 
-namespace GPhys.Types.Abstracts
+namespace GPhys.Abstracts
 {
     /// <summary>
     /// Abstract base class for a scripted event, such as a live event or scenario ending.

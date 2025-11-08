@@ -1,4 +1,9 @@
-namespace GPhys.Types.Abstracts
+using GPhys;
+using GPhys.Abstracts;
+using GPhys.Types;
+using GPhys.Abstracts;
+
+namespace GPhys.Abstracts
 {
     public interface IGPhysPlugin
     {

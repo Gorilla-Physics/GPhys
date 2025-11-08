@@ -1,4 +1,4 @@
-﻿using GPhys.Types.Abstracts;
+﻿using GPhys.Abstracts;
 using UnityEngine;
 
 public class MyCustomPlugin : IGPhysPlugin

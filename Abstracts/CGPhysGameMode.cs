@@ -1,7 +1,11 @@
 ﻿using GorillaNetworking;
+using GPhys;
+using GPhys.Abstracts;
+using GPhys.Types;
+using GPhys.Abstracts;
 using UnityEngine;
 
-namespace GPhys.Types.Abstracts
+namespace GPhys.Abstracts
 {
     public abstract class CGPhysGameMode : MonoBehaviour
     {

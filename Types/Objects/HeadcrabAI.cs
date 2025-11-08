@@ -1,6 +1,7 @@
 ﻿using ExitGames.Client.Photon.StructWrapping;
 using GorillaLocomotion;
-using GPhys.Types.Abstracts;
+using GPhys.Abstracts;
+using GPhys.Abstracts;
 using System;
 using System.Buffers.Text;
 using System.Collections;

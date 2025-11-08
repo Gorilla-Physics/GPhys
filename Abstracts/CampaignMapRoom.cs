@@ -1,4 +1,8 @@
 ﻿using GorillaLocomotion;
+using GPhys;
+using GPhys.Abstracts;
+using GPhys.Types;
+using GPhys.Abstracts;
 using GPhys.Types.Campaign;
 using GPhys.Types.Objects;
 using GPhys.Types.Patches;
@@ -9,7 +13,7 @@ using UnityEngine;
 using UnityEngine.SceneManagement;
 using RenderSettings = UnityEngine.RenderSettings;
 
-namespace GPhys.Types.Abstracts
+namespace GPhys.Abstracts
 {
     /// <summary>
     /// Represents a room or area within a campaign map.
@@ -218,7 +222,7 @@ namespace GPhys.Types.Abstracts
 
         private void ProcessSceneObjects(Scene scene)
         {
-            Plugin.Instance.createdObjects.ForEach(GameObject.Destroy); // remove all objects created by the plugin, we are loading a new room so they should be gone.
+            Plugin.Instance.createdObjects.ForEach(UnityEngine.Object.Destroy); // remove all objects created by the plugin, we are loading a new room so they should be gone.
             _roomObjects = scene.GetRootGameObjects() != null ? new List<GameObject>(scene.GetRootGameObjects()) : new List<GameObject>();
             foreach (GameObject rootObj in scene.GetRootGameObjects())
             {
@@ -253,7 +257,7 @@ namespace GPhys.Types.Abstracts
 
                     if (child.name == "Teleporter|NextRoom ")
                     {
-                        var obj = GameObject.Instantiate(Plugin.Instance.TeleporterPrefab);
+                        var obj = UnityEngine.Object.Instantiate(Plugin.Instance.TeleporterPrefab);
                         obj.transform.position = child.position;
                         var teleporter = obj.AddComponent<Teleporter>();
                         teleporter.teleporterType = Teleporter.TeleporterType.NextRoom;
@@ -279,7 +283,7 @@ namespace GPhys.Types.Abstracts
 
                                 case "HEVLongJumpSpawn":
                                     Plugin.Instance.SpawnHEVLongJumpModule(GTPlayer.Instance.transform.position + GTPlayer.Instance.transform.forward * 2f, Quaternion.identity);
-                                    GameObject tpEffect = GameObject.Instantiate(Plugin.Instance.TPTPrtedPrefab, GTPlayer.Instance.transform.position + GTPlayer.Instance.transform.forward * 2f, Quaternion.identity);
+                                    GameObject tpEffect = UnityEngine.Object.Instantiate(Plugin.Instance.TPTPrtedPrefab, GTPlayer.Instance.transform.position + GTPlayer.Instance.transform.forward * 2f, Quaternion.identity);
                                     AudioSource source = tpEffect.AddComponent<AudioSource>();
                                     source.clip = Plugin.Instance.TeleportSound;
                                     source.spatialBlend = 1f;
@@ -305,7 +309,7 @@ namespace GPhys.Types.Abstracts
                         switch (typeStr)
                         {
                             case "Teleporter":
-                                var teleporter = GameObject.Instantiate(Plugin.Instance.TeleporterPrefab, child, true).AddComponent<Teleporter>();
+                                var teleporter = UnityEngine.Object.Instantiate(Plugin.Instance.TeleporterPrefab, child, true).AddComponent<Teleporter>();
                                 AudioSource audioSource = teleporter.AddComponent<AudioSource>();
                                 audioSource.clip = Plugin.Instance.TeleportSound;
 
@@ -315,14 +319,14 @@ namespace GPhys.Types.Abstracts
                                 if (parts.Length > 3 && parts[3] != "NextRoom")
                                 {
                                     teleporter.position = !string.IsNullOrEmpty(parts[2])
-                                        ? GPhys.Types.Util.VectorUtil.FromString(parts[2])
+                                        ? Types.Util.VectorUtil.FromString(parts[2])
                                         : Vector3.zero;
                                 }
                                 else
                                 {
                                     teleporter.teleporterType = Teleporter.TeleporterType.NextRoom;
                                 }
-                                GameObject.DontDestroyOnLoad(teleporter.gameObject);
+                                UnityEngine.Object.DontDestroyOnLoad(teleporter.gameObject);
                                 break;
 
                             case "Manta":
@@ -437,7 +441,7 @@ namespace GPhys.Types.Abstracts
                         if (!spawnHEVLongJumpModule)
                         {
                             Plugin.Instance.SpawnHEVLongJumpModule(GTPlayer.Instance.transform.position + GTPlayer.Instance.transform.forward * 2f, Quaternion.identity);
-                            GameObject tpEffect = GameObject.Instantiate(Plugin.Instance.TPTPrtedPrefab, GTPlayer.Instance.transform.position + GTPlayer.Instance.transform.forward * 2f, Quaternion.identity);
+                            GameObject tpEffect = UnityEngine.Object.Instantiate(Plugin.Instance.TPTPrtedPrefab, GTPlayer.Instance.transform.position + GTPlayer.Instance.transform.forward * 2f, Quaternion.identity);
                             AudioSource source = tpEffect.AddComponent<AudioSource>();
                             source.clip = Plugin.Instance.TeleportSound;
                             source.spatialBlend = 1f;

@@ -304,7 +304,6 @@
   </ItemGroup>
 
   <ItemGroup>
-    <Folder Include="LocalRes\" />
     <Folder Include="Types\Campaign\TechDemo\" />
     <Folder Include="Types\Objects\Nextbots\" />
   </ItemGroup>
@@ -319,6 +318,9 @@
 </ItemGroup>
 
 	<ItemGroup>
+  <Content Include="Logs\BuildInfo.log" />
+  <Content Include="Powershell\BuildInfo.ps1" />
+  <Content Include="Powershell\IncrementVersion.ps1" />
   <Content Include="Types\TextVisibilityUtil.cs" />
 </ItemGroup>
 

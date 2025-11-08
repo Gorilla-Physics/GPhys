@@ -1,4 +1,4 @@
-﻿using GPhys.Types.Abstracts;
+﻿using GPhys.Abstracts;
 using System.Collections.Generic;
 using System.Text;
 using UnityEngine;

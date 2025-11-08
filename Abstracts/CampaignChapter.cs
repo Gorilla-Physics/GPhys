@@ -1,9 +1,13 @@
-﻿using System;
+﻿using GPhys;
+using GPhys.Abstracts;
+using GPhys.Types;
+using GPhys.Abstracts;
+using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
 
-namespace GPhys.Types.Abstracts
+namespace GPhys.Abstracts
 {
     /// <summary>
     /// Represents a campaign chapter similar to those in Half-Life 1 and 2.

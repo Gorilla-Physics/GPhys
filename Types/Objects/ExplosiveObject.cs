@@ -1,5 +1,6 @@
 ﻿using GorillaLocomotion;
-using GPhys.Types.Abstracts;
+using GPhys.Abstracts;
+using GPhys.Abstracts;
 using GPhys.Types.Objects.FlyingNPCs;
 using System.Collections.Generic;
 using UnityEngine;

@@ -1,4 +1,5 @@
 ﻿using GorillaLocomotion;
+using GPhys.Abstracts;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -300,14 +301,14 @@ namespace GPhys.Types.Objects.Vehicles
         public void OnCollisionEnter(Collision collision)
         {
             if (collision == null) return;
-            if (collision.gameObject.GetComponent<GPhys.Types.Abstracts.GNPC>() != null) // npc type
+            if (collision.gameObject.GetComponent<GNPC>() != null) // npc type
             {
                 if (this.gameObject.GetComponent<Rigidbody>() != null)
                 {
                     // if the velocity is high enough, kill npc
                     if (this.gameObject.GetComponent<Rigidbody>().velocity.magnitude > 3f)
                     {
-                        var npc = collision.gameObject.GetComponent<GPhys.Types.Abstracts.GNPC>();
+                        var npc = collision.gameObject.GetComponent<GNPC>();
                         npc.TakeDamage(100f);
                     }
                 }

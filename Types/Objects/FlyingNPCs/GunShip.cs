@@ -1,4 +1,5 @@
-﻿using GPhys.Types.Abstracts;
+﻿using GPhys.Abstracts;
+using GPhys.Abstracts;
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;

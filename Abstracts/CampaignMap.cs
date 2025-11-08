@@ -1,9 +1,13 @@
-﻿using GPhys.Types.Campaign;
+﻿using GPhys;
+using GPhys.Abstracts;
+using GPhys.Types;
+using GPhys.Abstracts;
+using GPhys.Types.Campaign;
 using System;
 using System.Collections.Generic;
 using System.Linq;
 
-namespace GPhys.Types.Abstracts
+namespace GPhys.Abstracts
 {
     /// <summary>
     /// Represents a map or scene within a campaign chapter.

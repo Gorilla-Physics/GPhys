@@ -1,8 +1,12 @@
-﻿using System.Collections;
+﻿using GPhys;
+using GPhys.Abstracts;
+using GPhys.Types;
+using GPhys.Abstracts;
+using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 
-namespace GPhys.Types.Abstracts
+namespace GPhys.Abstracts
 {
     /// <summary>
     /// Abstract base class for generic NPCs, providing health, ground checking, thinking, and coroutine management.
@@ -104,7 +108,7 @@ namespace GPhys.Types.Abstracts
             InitializeGNPC();
             StartThinking();
 
-            Plugin.SpawnedGNPCs.Add(this.gameObject.name);
+            Plugin.SpawnedGNPCs.Add(gameObject.name);
             Plugin.SpawnedGNPCs_GNPCType.Add(this);
             Plugin.Instance.OnNetworkEventHappened();
         }
@@ -128,7 +132,7 @@ namespace GPhys.Types.Abstracts
             StopThinking();
             CleanupCoroutines();
 
-            Plugin.SpawnedGNPCs.Remove(this.gameObject.name);
+            Plugin.SpawnedGNPCs.Remove(gameObject.name);
             Plugin.SpawnedGNPCs_GNPCType.Remove(this);
             Plugin.Instance.OnNetworkEventHappened();
         }
@@ -388,18 +392,18 @@ namespace GPhys.Types.Abstracts
             OnDeath?.Invoke(this);
             StopThinking();
 
-            ScentManager.CreateScent(ScentManager.ScentType.Position, ScentManager.Scents.Gib, this.transform.position, 2f, 17, true);
+            ScentManager.CreateScent(ScentManager.ScentType.Position, ScentManager.Scents.Gib, transform.position, 2f, 17, true);
 
-            Plugin.SpawnedGNPCs.Remove(this.gameObject.name);
+            Plugin.SpawnedGNPCs.Remove(gameObject.name);
 
             if (RagdollCounterpart != null)
             {
-                GameObject ragdoll = Instantiate(RagdollCounterpart, this.transform.position, this.transform.rotation);
+                GameObject ragdoll = Instantiate(RagdollCounterpart, transform.position, transform.rotation);
 
                 // find all of the bones and set their position/rotation to match the current npc
                 foreach (Transform bone in ragdoll.GetComponentsInChildren<Transform>())
                 {
-                    Transform correspondingBone = this.transform.Find(bone.name);
+                    Transform correspondingBone = transform.Find(bone.name);
                     if (correspondingBone != null)
                     {
                         bone.localPosition = correspondingBone.localPosition;

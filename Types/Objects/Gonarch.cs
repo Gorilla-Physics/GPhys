@@ -1,5 +1,6 @@
 ﻿using GorillaLocomotion;
-using GPhys.Types.Abstracts;
+using GPhys.Abstracts;
+using GPhys.Abstracts;
 using GPhys.Types.Campaign;
 using Photon.Realtime;
 using System;

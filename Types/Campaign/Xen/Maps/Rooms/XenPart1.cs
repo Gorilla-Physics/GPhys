@@ -1,6 +1,7 @@
 ﻿using GPhys;
+using GPhys.Abstracts;
 using GPhys.Types;
-using GPhys.Types.Abstracts;
+using GPhys.Abstracts;
 using GPhys.Types.Campaign;
 using GPhys.Types.Campaign.Xen.Chapters;
 using GPhys.Types.Campaign.Xen.Maps.Rooms;

@@ -1,4 +1,5 @@
-﻿using GPhys.Types.Abstracts;
+﻿using GPhys.Abstracts;
+using GPhys.Abstracts;
 using UnityEngine;
 
 namespace GPhys.Types.GameModes

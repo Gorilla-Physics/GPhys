@@ -1,4 +1,5 @@
-﻿using GPhys.Types.Abstracts;
+﻿using GPhys.Abstracts;
+using GPhys.Abstracts;
 using GPhys.Types.Campaign.Test.Maps;
 using System.Collections.Generic;
 

@@ -48,7 +48,7 @@ Below is a minimal example showing how to define a chapter with a map and two ro
 ### 1. Define Your Rooms
 
 ```cs
-using GPhys.Types.Abstracts;
+using GPhys.Abstracts;
 using System;
 using System.Collections.Generic;
 using System.Text;
@@ -66,7 +66,7 @@ namespace GPhys.Types.Campaign.Test.Maps.Rooms
     }
 }
 
-using GPhys.Types.Abstracts;
+using GPhys.Abstracts;
 using System;
 using System.Collections.Generic;
 using System.Text;
@@ -89,7 +89,7 @@ namespace GPhys.Types.Campaign.Test.Maps.Rooms
 
 
 ```cs
-using GPhys.Types.Abstracts;
+using GPhys.Abstracts;
 using System;
 using System.Collections.Generic;
 using System.Text;
@@ -111,7 +111,7 @@ namespace GPhys.Types.Campaign.Test.Maps
 
 
 ```cs
-using GPhys.Types.Abstracts;
+using GPhys.Abstracts;
 using System;
 using System.Collections.Generic;
 using System.Text;
