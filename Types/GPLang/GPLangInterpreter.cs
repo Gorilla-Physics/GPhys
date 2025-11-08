@@ -22,8 +22,11 @@ namespace GPhys.Types.GPLang
         }
 
         public void RegisterSpawnables() => ExecuteBlock(_plugin.RegisterSpawnables);
+
         public void OnGUI() => ExecuteBlock(_plugin.OnGUI);
+
         public void Update() => ExecuteBlock(_plugin.Update);
+
         public void Cleanup() => ExecuteBlock(_plugin.Cleanup);
 
         private void ExecuteBlock(List<Statement> statements)

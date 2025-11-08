@@ -1,6 +1,6 @@
-﻿using UnityEngine;
-using GPhys.Types.Abstracts;
+﻿using GPhys.Types.Abstracts;
 using System.Collections;
+using UnityEngine;
 
 namespace GPhys.Types.Objects
 {
@@ -251,7 +251,6 @@ namespace GPhys.Types.Objects
 
                 // set loop point to 2.633 seconds into the audioclip
 
-
                 audioSource.Play();
                 hasPlayedSpinUp = true;
             }
@@ -360,7 +359,7 @@ namespace GPhys.Types.Objects
                 CreateImpactEffect(hit.point, hit.normal);
                 BloodSystem.SplashBlood(hit.point);
                 // if the tau cannon was being overcharged, destroy the gnpc and gib
-                if(wasLastAttackCharged && damage > npc.maxHealth)
+                if (wasLastAttackCharged && damage > npc.maxHealth)
                 {
                     GibSystem.SpawnGibExplosion("GorillaGib", hit.point, 7, Random.Range(3, 4), 15, 10);
                     Destroy(npc.gameObject, 0.0001f);
@@ -515,7 +514,7 @@ namespace GPhys.Types.Objects
         {
             if (aftershockSounds != null && aftershockSounds.Length > 0)
             {
-                int randomIndex = Random.Range(0, aftershockSounds.Length + 1);       
+                int randomIndex = Random.Range(0, aftershockSounds.Length + 1);
                 if (randomIndex < aftershockSounds.Length)
                 {
                     audioSource.PlayOneShot(aftershockSounds[randomIndex], Random.Range(0.7f, 0.8f));
@@ -533,6 +532,7 @@ namespace GPhys.Types.Objects
         }
 
         public bool IsCharging() => isCharging;
+
         public float GetChargePercent() => isCharging ? Mathf.Clamp01((Time.time - chargeStartTime) / chargeTime) : 0f;
     }
 }

@@ -12,7 +12,8 @@ public class MyCustomPlugin : IGPhysPlugin
 
     public void RegisterSpawnables()
     {
-        gphysInstance.RegisterCustomSpawnable("MyCustomObject", (pos, rot) => {
+        gphysInstance.RegisterCustomSpawnable("MyCustomObject", (pos, rot) =>
+        {
             return myGameObject;
         });
     }

@@ -57,7 +57,9 @@ namespace GPhys
         #region Fields
 
         // this causes huge file size, too bad!
+
         #region Assets & Prefabs
+
         public AssetBundle AssetBundle { get; private set; }
         public AudioClip[] HitSFX { get; private set; } = new AudioClip[4];
         public AudioClip[] PhysGunSFX { get; private set; } = new AudioClip[17];
@@ -111,6 +113,7 @@ namespace GPhys
 
         public List<GameObject> allPrefabs { get; private set; } = new List<GameObject>();
         public List<GameObject> createdObjects { get; private set; } = new List<GameObject>();
+
         public List<GPhysWaterVolume> allWaterVolumes { get; private set; } =
             new List<GPhysWaterVolume>();
 
@@ -179,6 +182,7 @@ namespace GPhys
         public GameObject MagnetPrefab { get; private set; } = null;
 
         public GameObject RocketLauncherPrefab { get; private set; } = null;
+
         public AudioClip[] RocketLauncherSounds { get; private set; } =
             new AudioClip[2]
             {
@@ -187,6 +191,7 @@ namespace GPhys
             };
 
         public GameObject CumLauncherPrefab { get; private set; } = null; // mortar launcher, just renamed it to be funny
+
         public AudioClip[] CumLauncherSounds { get; private set; } =
             new AudioClip[1]
             {
@@ -322,6 +327,7 @@ namespace GPhys
 
         // i spelt all these wrong, too lazy to change them
         public GameObject GargauntuaPrefab; // big boi, actually can make sounds so let's do it
+
         public AudioClip[] GargauntuaidleSounds;
         public AudioClip[] GargauntuaalertSounds;
         public AudioClip[] GargauntuaattackSounds;
@@ -466,6 +472,7 @@ namespace GPhys
         public AudioMixer mainMixer;
 
         #region Ragdoll Counterparts
+
         public GameObject ScientistCounterpart;
         public GameObject SlowHeadcrabCounterpart;
         public GameObject BarneyCalhounCounterpart;
@@ -477,16 +484,20 @@ namespace GPhys
         public GameObject ZombieCounterpart;
         public GameObject HEVZombieCounterpart;
         public GameObject AntlionCounterpart;
-        #endregion
 
-        #endregion
+        #endregion Ragdoll Counterparts
+
+        #endregion Assets & Prefabs
 
         #region Campaign Assets & Prefabs
+
         public AssetBundle ScenesBundle { get; private set; } = null;
         public string[] scenePaths;
-        #endregion
+
+        #endregion Campaign Assets & Prefabs
 
         #region Varibles & Enums
+
         public enum ObjectType
         {
             PhysicObject,
@@ -506,14 +517,20 @@ namespace GPhys
         public static bool isDeveloper;
         private static bool playerOnSteam;
         public bool didAcceptTOS = false;
-        #endregion
+
+        #endregion Varibles & Enums
+
         #region Tests
+
         public bool onGUITest = true;
-        #endregion
+
+        #endregion Tests
+
         #region Networking
 
         // never gonna use this lmao
         public const byte SPAWN_OBJECT_EVENT = 71;
+
         public const byte DESTROY_OBJECT_EVENT = 72;
         public const byte UPDATE_TRANSFORM_EVENT = 73;
         public const byte PHYSICS_INTERACTION_EVENT = 74;
@@ -525,6 +542,7 @@ namespace GPhys
 
         // 100% networking related trust me bro
         public List<IGPhysPlugin> customPlugins = new List<IGPhysPlugin>();
+
         public Dictionary<string, Func<Vector3, Quaternion, GameObject>> customSpawnables =
             new Dictionary<string, Func<Vector3, Quaternion, GameObject>>();
 
@@ -543,18 +561,24 @@ namespace GPhys
 
         private Dictionary<int, GameObject> networkedObjects = new Dictionary<int, GameObject>();
         private int nextNetworkId = 0;
-        #endregion
-        #endregion
+
+        #endregion Networking
+
+        #endregion Fields
+
         #region Config Values
+
         public static ConfigEntry<bool> HavePropKey { get; private set; } // If disabled, it will not have the Photon Custom Prop for GPhys.
         public static ConfigEntry<HealthType> HealthDisplayType { get; private set; } // How the health is displayed on the HUD.
 
         //public static ConfigEntry<bool> CityScannerTakePhoto { get; private set; } // If enabled, when the city scanner takes a photo, it will actually save it to the player's CityScanner folder in the bepinex folder.
         public static ConfigEntry<string> CityScannerWebhook { get; private set; } // If set, the city scanner will send a webhook to the specified URL when it takes a photo. (discord normally)
+
         public static ConfigEntry<RocketDirType> RocketLauncherDirType { get; private set; } // If the rocket launcher should follow the rotation of the head or the hand
         public static ConfigEntry<bool> ShouldUseCaptions { get; private set; } // pretty obvious, innit
         public static ConfigEntry<bool> ToolgunVoiceCommands { get; private set; } // if true, you can use voice commands with the toolgun
         public static ConfigEntry<bool> VehicleHeadRotation { get; private set; } // if false, the player will not rotate with vehicles
+
         public static Hashtable GPhysProperties { get; private set; } = new Hashtable
 {
     {
@@ -578,14 +602,16 @@ namespace GPhys
 
         // this sucks, but I don't care
         public static List<string> SpawnedGNPCs = new List<string>() { };
+
         public static List<GNPC> SpawnedGNPCs_GNPCType = new List<GNPC>() { };
-        #endregion
+
+        #endregion Config Values
 
         [DllImport("user32.dll")]
         private static extern IntPtr GetForegroundWindow();
 
         [DllImport("user32.dll", EntryPoint = "LoadImage", SetLastError = true, CharSet = CharSet.Auto, CallingConvention = CallingConvention.StdCall)]
-        static extern IntPtr LoadImage(IntPtr hinst, string lpszName, uint uType, int cxDesired, int cyDesired, uint fuLoad);
+        private static extern IntPtr LoadImage(IntPtr hinst, string lpszName, uint uType, int cxDesired, int cyDesired, uint fuLoad);
 
         [DllImport("user32.dll")]
         public static extern int SendMessage(IntPtr hwnd, int message, int wParam, IntPtr lParam);
@@ -601,6 +627,7 @@ namespace GPhys
         private static extern bool IsGenuineWindows();
 
         #region Initialization
+
         public void Start() => GorillaTagger.OnPlayerSpawned(Init); // this is the first method called when the player spawns, idk why gtag made it a method and not an event
 
         public void Init()
@@ -684,19 +711,23 @@ namespace GPhys
 
                 try
                 {
-
                     GNPC.GlobalGorillaTransform = Camera.main.transform; // will replace later, but for right now it should work
+
                     #region Load Error Prefab And Material (VERY IMPORTANT!!!)
+
                     ErrorPrefab = AssetBundle.LoadAsset<GameObject>("ERROR_P");
                     ErrorMaterial = AssetBundle.LoadAsset<Material>("Mat_null");
-                    #endregion
+
+                    #endregion Load Error Prefab And Material (VERY IMPORTANT!!!)
 
                     Combinelogo = AssetBundle.LoadAsset<Texture2D>("Combine_main_symbol");
 
                     mainMixer = AssetBundle.LoadAsset<AudioMixer>("MainMixer");
 
                     // oh dear
+
                     #region Load Audio
+
                     HitSFX[0] = AssetBundle.LoadAsset<AudioClip>(
                         "Hollywoodedge,_Bullet_Hits_Glass_Med_FS026201"
                     );
@@ -1815,6 +1846,7 @@ namespace GPhys
                     };
 
                     #region Scientist Sounds
+
                     // lowk dr kleiner is hot asf
                     ScientistidleSounds = new AudioClip[]
                     {
@@ -1897,8 +1929,11 @@ namespace GPhys
                     AssetBundle.LoadAsset<AudioClip>("stop4"),
                     AssetBundle.LoadAsset<AudioClip>("stop5"),
                     };
-                    #endregion
+
+                    #endregion Scientist Sounds
+
                     #region Barney Sounds
+
                     BC_greetingSounds = new AudioClip[]
                     {
                     AssetBundle.LoadAsset<AudioClip>("btfagget_hellonicesuit"),
@@ -1951,9 +1986,11 @@ namespace GPhys
                     {
                     AssetBundle.LoadAsset<AudioClip>("btfagget_ba_pissme"),
                     };
-                    #endregion
+
+                    #endregion Barney Sounds
 
                     #region Turret Stuff
+
                     TurretfireSounds = new AudioClip[]
                     {
                     AssetBundle.LoadAsset<AudioClip>("turr_tu_fire1"),
@@ -1993,7 +2030,8 @@ namespace GPhys
                     {
                     AssetBundle.LoadAsset<AudioClip>("turr_tu_alert"),
                     };
-                    #endregion
+
+                    #endregion Turret Stuff
 
                     var hevSuit = new GameObject("H.E.V MARK 4").AddComponent<HEVSuit>();
                     HEVSuit.Instance = hevSuit;
@@ -2054,7 +2092,6 @@ namespace GPhys
                     }
 
                     hevFailureSounds = tempHEV.ToArray();
-
 
                     for (int i = 0; i < assetHEVCount; i++)
                     {
@@ -2165,8 +2202,11 @@ namespace GPhys
                     RocketLauncherSounds[1] = boomSFX; // ???? why???
                                                        // why not :3
                     Debug.Log("Loaded audio clips successfully.");
-                    #endregion
+
+                    #endregion Load Audio
+
                     #region Load Prefabs
+
                     PhysicPrefabs.Add(AssetBundle.LoadAsset<GameObject>("Template"));
                     PhysicPrefabs.Add(AssetBundle.LoadAsset<GameObject>("Barrel_P"));
                     PhysicPrefabs.Add(AssetBundle.LoadAsset<GameObject>("TungstenCube"));
@@ -2248,6 +2288,7 @@ namespace GPhys
                     HairPrefab = AssetBundle.LoadAsset<GameObject>("Hair_P");
 
                     #region Ragdoll Counterparts (not spawnable)
+
                     ScientistCounterpart = AssetBundle.LoadAsset<GameObject>("ScientistRagdoll_P");
                     SlowHeadcrabCounterpart = AssetBundle.LoadAsset<GameObject>("SlowHeadcrabRagdoll_P");
                     BarneyCalhounCounterpart = AssetBundle.LoadAsset<GameObject>("BarneyCalhounRagdoll_P");
@@ -2259,7 +2300,8 @@ namespace GPhys
                     AntlionCounterpart = AssetBundle.LoadAsset<GameObject>("AntlionRagdoll_P");
                     ZombieCounterpart = AssetBundle.LoadAsset<GameObject>("ZombieRagdoll_P");
                     HEVZombieCounterpart = AssetBundle.LoadAsset<GameObject>("HEVZombieRagdoll_P");
-                    #endregion
+
+                    #endregion Ragdoll Counterparts (not spawnable)
 
                     BloodSystem.BloodPrefab = bloodPrefab;
                     GunshotSystem.bulletHolePrefab = BulletHolePrefab;
@@ -2327,7 +2369,6 @@ namespace GPhys
                     allPrefabs.Add(BugPrefab);
                     allPrefabs.Add(HairPrefab);
 
-
                     TeleporterPrefab = AssetBundle.LoadAsset<GameObject>("Teleporter_P");
                     TPTPrtedPrefab = AssetBundle.LoadAsset<GameObject>("TeleporterTeleported_P");
 
@@ -2338,7 +2379,9 @@ namespace GPhys
                     Debug.Log(
                         $"Loaded {PhysicPrefabs.Count} physic prefabs and Phys Gun prefab successfully."
                     ); // this is a lie
+
                     #region Setup Gibs
+
                     GibSystem.Init();
                     GibSystem.RegisterGibTypes(
                         "GorillaGib",
@@ -2350,10 +2393,13 @@ namespace GPhys
                         AssetBundle.LoadAsset<GameObject>("Gib4_P"),
                         }
                     );
-                    #endregion
 
-                    #endregion
+                    #endregion Setup Gibs
+
+                    #endregion Load Prefabs
+
                     #region Setup Pipe
+
                     PipeToolGun = Instantiate(
                         AssetBundle.LoadAsset<GameObject>("HEVSuitStationary_P"),
                         new Vector3(-63.1053f, 12.912f, -83.4507f),
@@ -2365,7 +2411,8 @@ namespace GPhys
                      pipe.ToolGunSpawn = PipeToolGun.transform.GetChild(2);
                      PipeToolGun.transform.localScale = new Vector3(0.3f, 0.3f, 0.3f);*/
                     PipeToolGun.transform.GetChild(0).GetChild(1).gameObject.AddComponent<GiveHEVer>();
-                    #endregion
+
+                    #endregion Setup Pipe
 
                     LoadingScreen.UpdateLoadingText("Setting up other systems, please wait...");
 
@@ -2394,6 +2441,7 @@ namespace GPhys
                     }
 
                     #region Setup GUI
+
                     try
                     {
                         MapIconsToPrefabs();
@@ -2402,13 +2450,18 @@ namespace GPhys
                     {
                         Debug.LogError($"Failed to initialize GUI: {e.Message}");
                     }
-                    #endregion
+
+                    #endregion Setup GUI
+
                     #region Setup Blood
 
                     // ohhh~ right there~!
                     GPBDecal.BloodMaterial = AssetBundle.LoadAsset<Material>("BloodMat");
-                    #endregion
+
+                    #endregion Setup Blood
+
                     #region Setup Damage Sounds
+
                     GTHealth.Instance.deathSound = AssetBundle.LoadAsset<AudioClip>("plyrdeath1"); // this is loud as FUCKKKK
                     GTHealth.Instance.weakDamage = new AudioClip[]
                     {
@@ -2424,8 +2477,11 @@ namespace GPhys
                     AssetBundle.LoadAsset<AudioClip>("pl_fallpain1"),
                     AssetBundle.LoadAsset<AudioClip>("pl_fallpain3"),
                     };
-                    #endregion
+
+                    #endregion Setup Damage Sounds
+
                     #region VR GUI Setup
+
                     VRGUI.Instance = new GameObject("GPhys VR GUI").AddComponent<VRGUI>();
                     VRGUI.Instance.vrGuiObject = Instantiate(
                         AssetBundle.LoadAsset<GameObject>("VRGUI_P")
@@ -2487,14 +2543,17 @@ namespace GPhys
                         "Whether or not the toolgun should use voice commands"
                     );
                     if (ToolgunVoiceCommands.Value) { }
-                    #endregion
+
+                    #endregion VR GUI Setup
 
                     #region Init AudioEffects
+
                     AudioEffects effects = new GameObject(
                         "GPhys Audio Effects"
                     ).AddComponent<AudioEffects>();
                     effects.Init();
-                    #endregion
+
+                    #endregion Init AudioEffects
 
                     CosmeticLJ = Instantiate(LongJumpModel);
                     CosmeticLJ.name = "HEV Long Jump Module (Cosmetic)";
@@ -2510,6 +2569,7 @@ namespace GPhys
                     CosmeticLJ.SetActive(false);
 
                     #region Captions Setup
+
                     CaptionsManager.Instance = new GameObject(
                         "GPhys Captions Manager"
                     ).AddComponent<CaptionsManager>();
@@ -2517,7 +2577,8 @@ namespace GPhys
                         .Instance.findBone("BGImage")
                         .GetComponent<Image>();
                     CaptionsManager.Instance.captionText = VRGUI.Instance.captionsText;
-                    #endregion
+
+                    #endregion Captions Setup
 
                     playerOnSteam =
                         Traverse
@@ -2528,6 +2589,7 @@ namespace GPhys
                             .ToLower() == "steam";
 
                     #region Campaign Teleport
+
                     GameObject tper = Instantiate(TeleporterPrefab);
 
                     // Add and configure teleporter
@@ -2545,9 +2607,11 @@ namespace GPhys
                     BoxCollider collider = tper.AddComponent<BoxCollider>();
                     collider.isTrigger = true;
                     collider.size = new Vector3(2f, 2f, 2f);
-                    #endregion
+
+                    #endregion Campaign Teleport
 
                     #region Setup HPI
+
                     // Implement Later, later as in never!! hehehe >:3
 
                     /*HandPhysicsInteractor.Instance = GorillaTagger.Instance.gameObject.AddComponent<HandPhysicsInteractor>();
@@ -2583,7 +2647,8 @@ namespace GPhys
                     IgnoreAllPlayerColliders(GTPlayer.Instance.gameObject, HandPhysicsInteractor.Instance.RightHandCollider);
                     IgnoreAllPlayerColliders(GTPlayer.Instance.gameObject, HandPhysicsInteractor.Instance.LeftFingerColliders);
                     IgnoreAllPlayerColliders(GTPlayer.Instance.gameObject, HandPhysicsInteractor.Instance.RightFingerColliders);*/
-                    #endregion
+
+                    #endregion Setup HPI
 
                     UpdateWaterVols(); // yummy water :water_wave:
                     SceneManager.sceneLoaded += OnSceneLoaded;
@@ -2593,12 +2658,14 @@ namespace GPhys
                     Console.Title = $"GPhys - {PluginInfo.Version}";
 
                     #region Setup Campaign Managers
+
                     CampaignManager managerCamp = new GameObject(
                         "CampaignManager"
                     ).AddComponent<CampaignManager>();
                     managerCamp.Init();
 
                     #region Load Test Room
+
                     var result2 = await ABUtilsServer_Memory.LoadAssetBundleFromServerAsync(
                         "https://quantumleapstudios.org/gt_bundles/camp_scenes",
                         (progress, estimatedSeconds) =>
@@ -2618,9 +2685,10 @@ namespace GPhys
                         LoadingScreen.UpdateLoadingText("Failed to load TestRoom1Bundle.");
                     }
                     scenePaths = ScenesBundle.GetAllScenePaths();
-                    #endregion
 
-                    #endregion
+                    #endregion Load Test Room
+
+                    #endregion Setup Campaign Managers
 
                     //LoadingScreen.UpdateLoadingText("Loading custom plugins...");
 
@@ -2705,8 +2773,8 @@ namespace GPhys
                     Debug.LogError($"Failed to set up window procedure hook: {e.Message}");
                 }
 
-             /*   DiscordRPCClient.Init("1414022953636724847");
-                DiscordRPCClient.UpdateActivity("GPhys", "test", 0, 0, "test", 1, 100);*/
+                /*   DiscordRPCClient.Init("1414022953636724847");
+                   DiscordRPCClient.UpdateActivity("GPhys", "test", 0, 0, "test", 1, 100);*/
             }
         }
 
@@ -2716,9 +2784,12 @@ namespace GPhys
         private float _lastUpdateTime = 0f;
 
         [DllImport("user32.dll", SetLastError = true, CharSet = CharSet.Auto)]
-        static extern bool SetWindowText(IntPtr hWnd, string lpString);
-        [DllImport("user32.dll")] static extern IntPtr SetWindowLongPtr(IntPtr hWnd, int nIndex, WndProc newProc);
-        [DllImport("user32.dll")] static extern IntPtr CallWindowProc(IntPtr lpPrevWndFunc, IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
+        private static extern bool SetWindowText(IntPtr hWnd, string lpString);
+
+        [DllImport("user32.dll")] private static extern IntPtr SetWindowLongPtr(IntPtr hWnd, int nIndex, WndProc newProc);
+
+        [DllImport("user32.dll")] private static extern IntPtr CallWindowProc(IntPtr lpPrevWndFunc, IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
+
         private const int GWL_WNDPROC = -4;
         private const uint WM_MOVE = 0x0003;
 
@@ -2727,14 +2798,15 @@ namespace GPhys
         private static IntPtr _originalWndProc = IntPtr.Zero;
         private static WndProc _newWndProc;
 
-
-
-        private IntPtr CustomWndProc(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam) {
+        private IntPtr CustomWndProc(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam)
+        {
             if (msg == WM_MOVE) { OnWindowMoved(); }
-            return CallWindowProc(_originalWndProc, hWnd, msg, wParam, lParam); 
+            return CallWindowProc(_originalWndProc, hWnd, msg, wParam, lParam);
         }
-        IntPtr currentWindow;
+
+        private IntPtr currentWindow;
         private bool _isUpdating = false;
+
         private void OnWindowMoved()
         {
             try
@@ -2775,7 +2847,8 @@ namespace GPhys
 
             _isUpdating = false; // allow future updates
         }
-        void ChangeWindowIcon(string iconPath, string icoPath2)
+
+        private void ChangeWindowIcon(string iconPath, string icoPath2)
         {
             IntPtr smallIconHandle = LoadImage(IntPtr.Zero, icoPath2, 1, 16, 16, 0x00008010);
             IntPtr bigIconHandle = LoadImage(IntPtr.Zero, iconPath, 1, 32, 32, 0x00008010);
@@ -2787,7 +2860,7 @@ namespace GPhys
             Debug.Log("Icon changed successfully.");
         }
 
-        void ChangeWindowTitle(string newTitle)
+        private void ChangeWindowTitle(string newTitle)
         {
             IntPtr hwnd = currentWindow;
             if (hwnd == IntPtr.Zero)
@@ -2806,9 +2879,10 @@ namespace GPhys
             }
         }
 
+        #endregion Initialization
 
-        #endregion
         #region Functions
+
         public void UpdateWaterVols() =>
             GameObject
                 .FindObjectsOfType<WaterVolume>()
@@ -2977,6 +3051,7 @@ namespace GPhys
             {
                 case RocketType.Normal:
                     return RocketLauncherPrefab;
+
                 case RocketType.Mortar:
                     return CumLauncherPrefab;
             }
@@ -3019,6 +3094,7 @@ namespace GPhys
                     rocketLauncher.GetComponent<RocketLauncher>().launchFireClip =
                         RocketLauncherSounds[0];
                     break;
+
                 case RocketType.Mortar:
                     rocketLauncher.GetComponent<RocketLauncher>().launchFireClip =
                         CumLauncherSounds[0];
@@ -3086,7 +3162,7 @@ namespace GPhys
             );
             Debug.Log("Spawned Tool Gun");
 
-            if(forceInHand)
+            if (forceInHand)
             {
                 GPhysHoldable holdable = toolGun.GetComponent<GPhysHoldable>();
                 holdable.ForceHold(leftHand ? VRRig.LocalRig.leftHandTransform : VRRig.LocalRig.rightHandTransform);
@@ -3836,7 +3912,7 @@ namespace GPhys
             petRock.AddComponent<PetRock>();
 
             petRock.GetComponent<PetRock>().player = GorillaTagger.Instance.bodyCollider.transform;
-             
+
             Debug.Log($"Spawned Pet Rock: {petRock.name} at {position}");
             createdObjects.Add(petRock);
         }
@@ -4260,10 +4336,13 @@ namespace GPhys
             {
                 case XenSpore.SporeSize.Small:
                     return XenSporeSmallPrefab;
+
                 case XenSpore.SporeSize.Medium:
                     return XenSporeMediumPrefab;
+
                 case XenSpore.SporeSize.Large:
                     return XenSporePrefab;
+
                 default:
                     return XenSporePrefab;
             }
@@ -4464,11 +4543,12 @@ namespace GPhys
         public GNPC SpawnZombie(Vector3 position, Quaternion rotation, ZombieType type = ZombieType.Default)
         {
             GameObject prefab = ZombiePrefab;
-            switch(type)
+            switch (type)
             {
                 case ZombieType.HEV:
                     prefab = ZombieHEVPrefab;
                     break;
+
                 case ZombieType.Default:
                     prefab = ZombiePrefab;
                     break;
@@ -4511,6 +4591,7 @@ namespace GPhys
                     zombieAI.painSounds =
                         hevFailureSounds != null ? (AudioClip[])hevFailureSounds.Clone() : new AudioClip[0];
                     break;
+
                 case ZombieType.Default:
                     zombieAI.attackSounds =
     ZombieattackSounds != null
@@ -4635,18 +4716,22 @@ namespace GPhys
             return null;
         }
 
-        ref GameObject GetHeadcrabPrefab(HeadcrabType type)
+        private ref GameObject GetHeadcrabPrefab(HeadcrabType type)
         {
             switch (type)
             {
                 case HeadcrabType.Fast:
                     return ref HeadcrabPrefab;
+
                 case HeadcrabType.Normal:
                     return ref HeadcrabSlowPrefab;
+
                 case HeadcrabType.Poison:
                     return ref HeadcrabPoisionPrefab;
+
                 case HeadcrabType.Baby:
                     return ref HeadcrabBabyPrefab;
+
                 default:
                     throw new NotImplementedException();
             }
@@ -4768,6 +4853,7 @@ namespace GPhys
                             ? (AudioClip[])HeadcrabSlowidleSounds.Clone()
                             : new AudioClip[0];
                     break;
+
                 case HeadcrabType.Baby:
                     ai.HeadcrabattackSounds =
                         HeadcrabSlowattackSounds != null
@@ -4782,6 +4868,7 @@ namespace GPhys
                             ? (AudioClip[])HeadcrabSlowidleSounds.Clone()
                             : new AudioClip[0];
                     break;
+
                 case HeadcrabType.Fast:
                     ai.HeadcrabattackSounds =
                         HeadcrabattackSounds != null
@@ -4796,6 +4883,7 @@ namespace GPhys
                             ? (AudioClip[])HeadcrabidleSounds.Clone()
                             : new AudioClip[0];
                     break;
+
                 case HeadcrabType.Poison:
                     ai.HeadcrabattackSounds =
                         HeadcrabPoisonattackSounds != null
@@ -5759,12 +5847,14 @@ namespace GPhys
             return rag;
         }
 
-        #endregion
+        #endregion Functions
 
         #region GUI
+
         public bool menuEnabled = false;
         public KeyCode menuKey = KeyCode.R;
         public Texture2D[] objectIcons;
+
         private readonly Dictionary<string, Texture2D> iconDictionary = new Dictionary<
             string,
             Texture2D
@@ -5787,8 +5877,10 @@ namespace GPhys
         }
 
         private MenuTab currentTab = MenuTab.Spawnables;
+
         private Vector2 addonsScrollPosition = Vector2.zero,
             spawnablesScrollPosition = Vector2.zero;
+
         private readonly List<AddonInfo> availableAddons = new List<AddonInfo>(16);
         public string jsonUrl = "https://quantumleapstudios.org/gphys_serv/adns/addons.json.php";
         private bool loadAddonsFailed = false;
@@ -5843,6 +5935,7 @@ namespace GPhys
             for (int i = 0; i < len; i++)
                 iconDictionary[objectNames[i]] = objectIcons[i];
         }
+
         public AudioClip hoverAudioClip;
         public AudioClip clickAudioClip;
         public AudioSource uiAudioSource;
@@ -5972,7 +6065,6 @@ namespace GPhys
                 hover = { background = MakeRoundedTexture(Color.grey * 0.35f, 16) },
                 active = { background = MakeRoundedTexture(Color.grey * 0.40f, 16) }
             };
-
         }
 
         private void LoadSampleAddons()
@@ -5987,7 +6079,7 @@ namespace GPhys
             }
         }
 
-        IEnumerator LoadAddons()
+        private IEnumerator LoadAddons()
         {
             if (alreadyLoaded || loadAddonsFailed)
                 yield break;
@@ -6140,7 +6232,7 @@ namespace GPhys
             PluginLoader.LoadPluginsFromDirectory(pluginsPath, this);
         }
 
-        bool focusInputField = false;
+        private bool focusInputField = false;
 
         public void OnGUI()
         {
@@ -6187,14 +6279,17 @@ namespace GPhys
                     GUI.Label(new Rect(50, 75, 200, 25), "Spawnables", categoryStyle);
                     DrawSpawnablesContent();
                     break;
+
                 case MenuTab.Addons:
                     GUI.Label(new Rect(50, 75, 200, 25), "Addons", categoryStyle);
                     DrawAddonsContent();
                     break;
+
                 case MenuTab.GameModes:
                     GUI.Label(new Rect(50, 75, 200, 25), "GameModes", categoryStyle);
                     DrawGameModesContent();
                     break;
+
                 case MenuTab.Settings:
                     GUI.Label(new Rect(50, 75, 200, 25), "Settings", categoryStyle);
                     DrawSettingsContent();
@@ -6214,7 +6309,8 @@ namespace GPhys
             for (int i = 0, count = customPlugins.Count; i < count; i++)
                 customPlugins[i].OnGUI();
         }
-        Dictionary<string, Type> enumMappings = new Dictionary<string, Type>()
+
+        private Dictionary<string, Type> enumMappings = new Dictionary<string, Type>()
 {
     { "HealthDisplayType", typeof(HealthType) },
     { "RocketLauncherDirType", typeof(RocketDirType) }
@@ -6999,6 +7095,7 @@ namespace GPhys
 
         public GameObject TPC;
         public string currentHovered = "";
+
         private void DrawSpawnableButtons()
         {
             if (TPC == null)
@@ -7517,8 +7614,7 @@ namespace GPhys
             return tex;
         }
 
-        #endregion
-
+        #endregion GUI
 
         public void SpawnObjectWithName(string name, Vector3 point, Quaternion rotation)
         {
@@ -7548,60 +7644,79 @@ namespace GPhys
                 case var _ when Plugin.Instance.PhysicPrefabs.Contains(prefab):
                     Plugin.Instance.SpawnPhysicObject(prefab, point, rotation);
                     break;
+
                 case var _ when Plugin.Instance.PhysGunPrefab == prefab:
                     Plugin.Instance.SpawnPhysGun(point, rotation);
                     break;
+
                 case var _ when Plugin.Instance.BombPrefab == prefab:
                     Plugin.Instance.SpawnBomb(point, rotation);
                     break;
+
                 case var _ when Plugin.Instance.HeadcrabPrefab == prefab:
                     Plugin.Instance.SpawnHeadcrab(point, Quaternion.identity);
                     break;
+
                 case var _ when Plugin.Instance.HeadcrabSlowPrefab == prefab:
                     Plugin.Instance.SpawnHeadcrab(point, Quaternion.identity, HeadcrabType.Normal);
                     break;
+
                 case var _ when Plugin.Instance.HeadcrabPoisionPrefab == prefab:
                     Plugin.Instance.SpawnHeadcrab(point, Quaternion.identity, HeadcrabType.Poison);
                     break;
+
                 case var _ when Plugin.Instance.HeadcrabBabyPrefab == prefab:
                     Plugin.Instance.SpawnHeadcrab(point, Quaternion.identity, HeadcrabType.Baby);
                     break;
+
                 case var _ when Plugin.Instance.HoundeyePrefab == prefab:
                     Plugin.Instance.SpawnHoundeye(point, Quaternion.identity);
                     break;
+
                 case var _ when Plugin.Instance.StarvedHoundeyePrefab == prefab:
                     Plugin.Instance.SpawnHoundeye(point, Quaternion.identity, HoundeyeType.Starved);
                     break;
+
                 case var _ when Plugin.Instance.BullsquidPrefab == prefab:
                     Plugin.Instance.SpawnBullSquid(point, Quaternion.identity);
                     break;
+
                 case var _ when Plugin.Instance.AirboatPrefab == prefab:
                     Plugin.Instance.SpawnAirboat(point, Quaternion.identity);
                     break;
+
                 case var _ when Plugin.Instance.petRockPrefab == prefab:
                     Plugin.Instance.SpawnPetRock(point, Quaternion.identity);
                     break;
+
                 case var _ when Plugin.Instance.ScoutCarPrefab == prefab:
                     Plugin.Instance.SpawnScoutCar(point, Quaternion.identity);
                     break;
+
                 case var _ when Plugin.Instance.PistolPrefab == prefab:
                     Plugin.Instance.SpawnPistol(point, Quaternion.identity);
                     break;
+
                 case var _ when Plugin.Instance.SCP173Prefab == prefab:
                     Plugin.Instance.SpawnSCP173(point, Quaternion.identity);
                     break;
+
                 case var _ when Plugin.Instance.SCP096Prefab == prefab:
                     Plugin.Instance.SpawnSCP096(point, Quaternion.identity);
                     break;
+
                 case var _ when Plugin.Instance.MagnetPrefab == prefab:
                     Plugin.Instance.SpawnMagnet(point + new Vector3(0, 9, 0), Quaternion.identity);
                     break;
+
                 case var _ when Plugin.Instance.StasisCannonPrefab == prefab:
                     Plugin.Instance.SpawnStasisCannon(point, Quaternion.identity);
                     break;
+
                 case var _ when Plugin.Instance.RocketLauncherPrefab == prefab:
                     Plugin.Instance.SpawnRocketLauncher(point, Quaternion.identity);
                     break;
+
                 case var _ when Plugin.Instance.BarnaclePrefab == prefab:
                     Vector3 origin = point;
                     Vector3 direction = Vector3.up;
@@ -7628,72 +7743,90 @@ namespace GPhys
                         Debug.LogWarning("No valid surface found above player to spawn Barnacle.");
                     }
                     break;
+
                 case var _ when Plugin.Instance.GunShipPrefab == prefab:
                     Plugin.Instance.SpawnGunship(
                         point + new Vector3(0, 12, 0),
                         Quaternion.identity
                     );
                     break;
+
                 case var _ when Plugin.Instance.StriderPrefab == prefab:
                     Plugin.Instance.SpawnStrider(
                         point + new Vector3(0, 64, 0),
                         Quaternion.identity
                     );
                     break;
+
                 case var _ when Plugin.Instance.GonarchPrefab == prefab:
                     Plugin.Instance.SpawnGonarch(point, Quaternion.identity);
                     break;
+
                 case var _ when Plugin.Instance.JalopyPrefab == prefab:
                     Plugin.Instance.SpawnJalopy(point, Quaternion.identity);
                     break;
+
                 case var _ when Plugin.Instance.NihilanthPrefab == prefab:
                     Plugin.Instance.SpawnNihilanth(
                         point + new Vector3(0, 64, 0),
                         Quaternion.identity
                     );
                     break;
+
                 case var _ when Plugin.Instance.ScientistPrefab == prefab:
                     Plugin.Instance.SpawnScientist(point, Quaternion.identity);
                     break;
+
                 case var _ when Plugin.Instance.CityScannerPrefab == prefab:
                     Plugin.Instance.SpawnCityScanner(
                         point + new Vector3(0, 2, 0),
                         Quaternion.identity
                     );
                     break;
+
                 case var _ when Plugin.Instance.ManHackPrefab == prefab:
                     Plugin.Instance.SpawnManHack(point + new Vector3(0, 2, 0), Quaternion.identity);
                     break;
+
                 case var _ when Plugin.Instance.AntlionPrefab == prefab:
                     Plugin.Instance.SpawnAntlion(point + new Vector3(0, 2, 0), Quaternion.identity);
                     break;
+
                 case var _ when Plugin.Instance.AntlionGuardPrefab == prefab:
                     Plugin.Instance.SpawnAntlionGuard(
                         point + new Vector3(0, 2, 0),
                         Quaternion.identity
                     );
                     break;
+
                 case var _ when Plugin.Instance.BarneyCalhounPrefab == prefab:
                     Plugin.Instance.SpawnBarneyCalhoun(point, Quaternion.identity);
                     break;
+
                 case var _ when Plugin.Instance.TurretPrefab == prefab:
                     Plugin.Instance.TrySpawnTurret(point);
                     break;
+
                 case var _ when Plugin.Instance.XenTreePrefab == prefab:
                     SpawnXenTree(point, rotation);
                     break;
+
                 case var _ when Plugin.Instance.XenPlantLightPrefab == prefab:
                     Plugin.Instance.SpawnXenPlantLight(point, rotation);
                     break;
+
                 case var _ when Plugin.Instance.GargauntuaPrefab == prefab:
                     Plugin.Instance.SpawnGargauntua(point, rotation);
                     break;
+
                 case var _ when Plugin.Instance.AlienGruntPrefab == prefab:
                     Plugin.Instance.SpawnAlienGrunt(point + new Vector3(0, 2, 0), rotation);
                     break;
+
                 case var _ when Plugin.Instance.VortigauntPrefab == prefab:
                     Plugin.Instance.SpawnVortigaunt(point + new Vector3(0, 2, 0), rotation);
                     break;
+
                 default:
                     Debug.LogError($"Prefab {prefab.name} is not registered in the spawn system.");
                     return;
@@ -7999,6 +8132,7 @@ namespace GPhys
         }
 
         #region Callbacks
+
         public void OnSceneLoaded(Scene scene, LoadSceneMode mode) => UpdateWaterVols();
 
         public void OnNetworkEventHappened() => UpdateProps();
@@ -8032,7 +8166,6 @@ namespace GPhys
             Debug.Log($"[GPhys] Current Props: {PhotonNetwork.LocalPlayer.CustomProperties}");
         }
 
-
         private static bool HasAnyEnv(string[] names) =>
             names.Any(n =>
             {
@@ -8062,6 +8195,7 @@ namespace GPhys
                     case "help":
                         commandOutput += "\nCommands:\nhelp\nspawn <object>\nkill\ncleanup\nlist\n";
                         break;
+
                     case "spawn":
                         if (args.Length == 0)
                         {
@@ -8082,6 +8216,7 @@ namespace GPhys
                             SpawnObjectWithName(objName, spawnPoint, spawnRotation);
                         }
                         break;
+
                     case "kill":
                         if (GTHealth.Instance != null)
                         {
@@ -8093,10 +8228,12 @@ namespace GPhys
                             commandOutput += "\nGTHealth.Instance is null.";
                         }
                         break;
+
                     case "cleanup":
                         Cleanup();
                         commandOutput += "\nCleaned up spawned objects.";
                         break;
+
                     case "list":
                         commandOutput += "\nAvailable objects:";
                         foreach (var p in allPrefabs)
@@ -8109,6 +8246,7 @@ namespace GPhys
                             commandOutput += $"\n- {k} (custom)";
                         }
                         break;
+
                     default:
                         commandOutput += $"\nUnknown command: {cmd}";
                         break;
@@ -8143,9 +8281,11 @@ namespace GPhys
             }
             return Vector3.zero; // Default fallback
         }
-        #endregion
+
+        #endregion Callbacks
 
         #region AudioMixer Stuff
+
         public void SetMasterVolume(float volume)
         {
             if (mainMixer != null)
@@ -8158,6 +8298,7 @@ namespace GPhys
                 mainMixer.SetFloat("MasterVolume", dB);
             }
         }
+
         public float GetMasterVolume()
         {
             if (mainMixer != null)
@@ -8170,6 +8311,7 @@ namespace GPhys
             }
             return 1f; // Default volume
         }
+
         public void SetVolume(string param, float volume)
         {
             if (mainMixer != null)
@@ -8182,6 +8324,7 @@ namespace GPhys
                 mainMixer.SetFloat(param, dB);
             }
         }
+
         public float GetVolume(string param)
         {
             if (mainMixer != null)
@@ -8194,7 +8337,8 @@ namespace GPhys
             }
             return 1f;
         }
-        #endregion
+
+        #endregion AudioMixer Stuff
     }
 
     public class PluginInfo

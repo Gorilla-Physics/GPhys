@@ -6,9 +6,13 @@ namespace GPhys.Types.Abstracts
         string Version { get; }
 
         void Initialize(Plugin gphysInstance);
+
         void RegisterSpawnables();
+
         void OnGUI();
+
         void Update();
+
         void Cleanup();
     }
 }

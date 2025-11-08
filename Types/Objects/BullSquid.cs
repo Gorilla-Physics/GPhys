@@ -1,7 +1,7 @@
-﻿using System.Collections;
-using System.Collections.Generic;
-using GorillaLocomotion;
+﻿using GorillaLocomotion;
 using GPhys.Types.Abstracts;
+using System.Collections;
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace GPhys.Types.Objects
@@ -185,8 +185,10 @@ namespace GPhys.Types.Objects
             StartNamedCoroutine("IdleAnimations", IdleAnimationRoutine());
             StartNamedCoroutine("BlinkRoutine", BlinkRoutine());
         }
+
         private static List<Transform> boneSearchList = new List<Transform>(32);
-        Transform FindBone(string name, Transform targ = null)
+
+        private Transform FindBone(string name, Transform targ = null)
         {
             boneSearchList.Clear();
             boneSearchList.Add(targ == null ? transform : targ);
@@ -205,6 +207,7 @@ namespace GPhys.Types.Objects
             }
             return null;
         }
+
         protected override void Think()
         {
             if (isDead)
@@ -678,20 +681,28 @@ namespace GPhys.Types.Objects
             {
                 case ScentManager.Scents.Meat:
                     return 900f;
+
                 case ScentManager.Scents.DeadBody:
                     return 700f;
+
                 case ScentManager.Scents.Gib:
                     return 800f;
+
                 case ScentManager.Scents.Headcrab:
                     return 600f;
+
                 case ScentManager.Scents.BloodHuman:
                     return 400f;
+
                 case ScentManager.Scents.BloodAlien:
                     return 500f;
+
                 case ScentManager.Scents.Garbage:
                     return 200f;
+
                 case ScentManager.Scents.SmellFood:
                     return 300f;
+
                 default:
                     return 0f;
             }
@@ -738,19 +749,24 @@ namespace GPhys.Types.Objects
                 case State.Idle:
                     HandleIdle();
                     break;
+
                 case State.Patrol:
                     HandlePatrol();
                     break;
+
                 case State.Alert:
                     HandleAlert();
                     break;
+
                 case State.Hunt:
                 case State.Chase:
                     HandleChase();
                     break;
+
                 case State.Searching:
                     HandleSearching();
                     break;
+
                 case State.Eating:
                     HandleEating();
                     break;
@@ -904,7 +920,7 @@ namespace GPhys.Types.Objects
             isAttacking = false;
         }
 
-        Transform findBone(string name)
+        private Transform findBone(string name)
         {
             var stack = new Stack<Transform>();
             stack.Push(transform);
@@ -1183,7 +1199,8 @@ namespace GPhys.Types.Objects
             base.TakeDamage(damage);
         }
 
-        protected override void OnTakeDamage(float damage) { }
+        protected override void OnTakeDamage(float damage)
+        { }
 
         protected override void OnDie()
         {

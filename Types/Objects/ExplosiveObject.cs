@@ -22,7 +22,7 @@ namespace GPhys.Types.Objects
         public List<Collider> ignoreColliders = new List<Collider>();
         public static List<Collider> ignoreColliders_Global = new List<Collider>();
 
-        void Start()
+        private void Start()
         {
             if (!manualDetonation)
                 Invoke(nameof(TryExplode), explosionDelay);
@@ -110,7 +110,7 @@ namespace GPhys.Types.Objects
             }
         }
 
-        void OnCollisionEnter(Collision collision)
+        private void OnCollisionEnter(Collision collision)
         {
             if (destructOnTouch && !manualDetonation && !hasExploded)
             {

@@ -1,6 +1,6 @@
-﻿using System;
+﻿using GPhys.Types.Patches;
+using System;
 using System.Collections.Generic;
-using GPhys.Types.Patches;
 using TMPro;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -44,6 +44,7 @@ namespace GPhys.Types.Objects
         public TextMeshProUGUI modeText;
 
         public ToolGunMode currentMode = ToolGunMode.Spawning;
+
         private static readonly string[] modeNames =
         {
             "Spawning",
@@ -183,18 +184,23 @@ namespace GPhys.Types.Objects
                     case ToolGunMode.Spawning:
                         HandleSpawning(triggerValue, inLeftHand, pcLeft, pcRight, pcEnter);
                         break;
+
                     case ToolGunMode.Removing:
                         HandleRemoving(triggerValue, pcEnter);
                         break;
+
                     case ToolGunMode.ClearingAll:
                         HandleClearingAll(triggerValue, pcEnter);
                         break;
+
                     case ToolGunMode.Teleporting:
                         HandleTeleporting(triggerValue, pcEnter);
                         break;
+
                     case ToolGunMode.WieldTool:
                         HandleWielding(triggerValue, pcEnter);
                         break;
+
                     case ToolGunMode.RopeTool:
                         HandleRope(triggerValue, pcEnter);
                         break;
@@ -210,7 +216,7 @@ namespace GPhys.Types.Objects
             UpdateParentConnections();
         }
 
-        void HandleWielding(float triggerValue, bool pcEnter)
+        private void HandleWielding(float triggerValue, bool pcEnter)
         {
             if (objectTypeText != null)
             {
@@ -269,7 +275,7 @@ namespace GPhys.Types.Objects
             }
         }
 
-        void HandleRope(float triggerValue, bool pcEnter)
+        private void HandleRope(float triggerValue, bool pcEnter)
         {
             if (objectTypeText != null)
             {
@@ -326,6 +332,7 @@ namespace GPhys.Types.Objects
                 lineRenderer.enabled = false;
             }
         }
+
         private void CreateParentConnection(GameObject parentObj, GameObject childObj)
         {
             GameObject connectionGO = new GameObject("ParentConnection");
@@ -349,7 +356,7 @@ namespace GPhys.Types.Objects
 
             FixedJoint joint = childObj.AddComponent<FixedJoint>();
             joint.connectedBody = parentRb;
-            joint.breakForce = Mathf.Infinity;        
+            joint.breakForce = Mathf.Infinity;
             joint.breakTorque = Mathf.Infinity;
 
             ParentConnection connection = connectionGO.AddComponent<ParentConnection>();
@@ -360,6 +367,7 @@ namespace GPhys.Types.Objects
             activeParentConnections.Add(connection);
             Plugin.Instance.createdObjects.Add(connectionGO);
         }
+
         private void UpdateParentConnections()
         {
             for (int i = activeParentConnections.Count - 1; i >= 0; i--)
@@ -470,7 +478,7 @@ namespace GPhys.Types.Objects
             }
         }
 
-        void HandleSpawning(
+        private void HandleSpawning(
             float triggerValue,
             bool inLeftHand,
             bool pcLeft,
@@ -559,7 +567,7 @@ namespace GPhys.Types.Objects
             }
         }
 
-        void HandleRemoving(float triggerValue, bool pcEnter)
+        private void HandleRemoving(float triggerValue, bool pcEnter)
         {
             if (objectTypeText != null)
                 objectTypeText.text = "Remove: Aim and pull trigger";
@@ -600,7 +608,7 @@ namespace GPhys.Types.Objects
             }
         }
 
-        void HandleClearingAll(float triggerValue, bool pcEnter)
+        private void HandleClearingAll(float triggerValue, bool pcEnter)
         {
             if (objectTypeText != null)
                 objectTypeText.text = "Clear All: Pull trigger";
@@ -614,7 +622,7 @@ namespace GPhys.Types.Objects
             lineRenderer.enabled = false;
         }
 
-        void HandleTeleporting(float triggerValue, bool pcEnter)
+        private void HandleTeleporting(float triggerValue, bool pcEnter)
         {
             if (objectTypeText != null)
                 objectTypeText.text = "Teleport: Aim and pull trigger";
@@ -649,7 +657,7 @@ namespace GPhys.Types.Objects
             }
         }
 
-        void TrySpawn()
+        private void TrySpawn()
         {
             if (spawnCooldownActive)
                 return;
@@ -726,60 +734,79 @@ namespace GPhys.Types.Objects
                         Quaternion.LookRotation(hit.normal)
                     );
                     break;
+
                 case var _ when Plugin.Instance.PhysGunPrefab == prefab:
                     Plugin.Instance.SpawnPhysGun(point, Quaternion.LookRotation(hit.normal));
                     break;
+
                 case var _ when Plugin.Instance.BombPrefab == prefab:
                     Plugin.Instance.SpawnBomb(point, Quaternion.LookRotation(hit.normal));
                     break;
+
                 case var _ when Plugin.Instance.HeadcrabPrefab == prefab:
                     Plugin.Instance.SpawnHeadcrab(point, Quaternion.identity);
                     break;
+
                 case var _ when Plugin.Instance.HeadcrabSlowPrefab == prefab:
                     Plugin.Instance.SpawnHeadcrab(point, Quaternion.identity, HeadcrabType.Normal);
                     break;
+
                 case var _ when Plugin.Instance.HeadcrabPoisionPrefab == prefab:
                     Plugin.Instance.SpawnHeadcrab(point, Quaternion.identity, HeadcrabType.Poison);
                     break;
+
                 case var _ when Plugin.Instance.HeadcrabBabyPrefab == prefab:
                     Plugin.Instance.SpawnHeadcrab(point, Quaternion.identity, HeadcrabType.Baby);
                     break;
+
                 case var _ when Plugin.Instance.HoundeyePrefab == prefab:
                     Plugin.Instance.SpawnHoundeye(point, Quaternion.identity);
                     break;
+
                 case var _ when Plugin.Instance.StarvedHoundeyePrefab == prefab:
                     Plugin.Instance.SpawnHoundeye(point, Quaternion.identity, HoundeyeType.Starved);
                     break;
+
                 case var _ when Plugin.Instance.BullsquidPrefab == prefab:
                     Plugin.Instance.SpawnBullSquid(point, Quaternion.identity);
                     break;
+
                 case var _ when Plugin.Instance.AirboatPrefab == prefab:
                     Plugin.Instance.SpawnAirboat(point, Quaternion.identity);
                     break;
+
                 case var _ when Plugin.Instance.petRockPrefab == prefab:
                     Plugin.Instance.SpawnPetRock(point, Quaternion.identity);
                     break;
+
                 case var _ when Plugin.Instance.ScoutCarPrefab == prefab:
                     Plugin.Instance.SpawnScoutCar(point, Quaternion.identity);
                     break;
+
                 case var _ when Plugin.Instance.PistolPrefab == prefab:
                     Plugin.Instance.SpawnPistol(point, Quaternion.identity);
                     break;
+
                 case var _ when Plugin.Instance.SCP173Prefab == prefab:
                     Plugin.Instance.SpawnSCP173(point, Quaternion.identity);
                     break;
+
                 case var _ when Plugin.Instance.SCP096Prefab == prefab:
                     Plugin.Instance.SpawnSCP096(point, Quaternion.identity);
                     break;
+
                 case var _ when Plugin.Instance.MagnetPrefab == prefab:
                     Plugin.Instance.SpawnMagnet(point + new Vector3(0, 9, 0), Quaternion.identity);
                     break;
+
                 case var _ when Plugin.Instance.StasisCannonPrefab == prefab:
                     Plugin.Instance.SpawnStasisCannon(point, Quaternion.identity);
                     break;
+
                 case var _ when Plugin.Instance.RocketLauncherPrefab == prefab:
                     Plugin.Instance.SpawnRocketLauncher(point, Quaternion.identity);
                     break;
+
                 case var _ when Plugin.Instance.CumLauncherPrefab == prefab:
                     Plugin.Instance.SpawnRocketLauncher(
                         point,
@@ -787,6 +814,7 @@ namespace GPhys.Types.Objects
                         RocketType.Mortar
                     );
                     break;
+
                 case var _ when Plugin.Instance.BarnaclePrefab == prefab:
                     Vector3 origin = hit.point;
                     Vector3 direction = Vector3.up;
@@ -813,126 +841,159 @@ namespace GPhys.Types.Objects
                         Debug.LogWarning("No valid surface found above player to spawn Barnacle.");
                     }
                     break;
+
                 case var _ when Plugin.Instance.GunShipPrefab == prefab:
                     Plugin.Instance.SpawnGunship(
                         point + new Vector3(0, 12, 0),
                         Quaternion.identity
                     );
                     break;
+
                 case var _ when Plugin.Instance.StriderPrefab == prefab:
                     Plugin.Instance.SpawnStrider(
                         point + new Vector3(0, 64, 0),
                         Quaternion.identity
                     );
                     break;
+
                 case var _ when Plugin.Instance.GonarchPrefab == prefab:
                     Plugin.Instance.SpawnGonarch(point, Quaternion.identity);
                     break;
+
                 case var _ when Plugin.Instance.JalopyPrefab == prefab:
                     Plugin.Instance.SpawnJalopy(point, Quaternion.identity);
                     break;
+
                 case var _ when Plugin.Instance.NihilanthPrefab == prefab:
                     Plugin.Instance.SpawnNihilanth(
                         point + new Vector3(0, 64, 0),
                         Quaternion.identity
                     );
                     break;
+
                 case var _ when Plugin.Instance.ScientistPrefab == prefab:
                     Plugin.Instance.SpawnScientist(point, Quaternion.identity);
                     break;
+
                 case var _ when Plugin.Instance.CityScannerPrefab == prefab:
                     Plugin.Instance.SpawnCityScanner(
                         point + new Vector3(0, 2, 0),
                         Quaternion.identity
                     );
                     break;
+
                 case var _ when Plugin.Instance.ManHackPrefab == prefab:
                     Plugin.Instance.SpawnManHack(point + new Vector3(0, 2, 0), Quaternion.identity);
                     break;
+
                 case var _ when Plugin.Instance.AntlionPrefab == prefab:
                     Plugin.Instance.SpawnAntlion(point + new Vector3(0, 2, 0), Quaternion.identity);
                     break;
+
                 case var _ when Plugin.Instance.AntlionGuardPrefab == prefab:
                     Plugin.Instance.SpawnAntlionGuard(
                         point + new Vector3(0, 2, 0),
                         Quaternion.identity
                     );
                     break;
+
                 case var _ when Plugin.Instance.BarneyCalhounPrefab == prefab:
                     Plugin.Instance.SpawnBarneyCalhoun(point, Quaternion.identity);
                     break;
+
                 case var _ when Plugin.Instance.TurretPrefab == prefab:
                     Plugin.Instance.TrySpawnTurret(point);
                     break;
+
                 case var _ when Plugin.Instance.MantaPrefab == prefab:
                     Plugin.Instance.SpawnManta(point + new Vector3(0, 20, 0), Quaternion.identity);
                     break;
+
                 case var _ when Plugin.Instance.BoidPrefab == prefab:
                     Plugin.Instance.SpawnBoid(point + new Vector3(0, 3, 0), Quaternion.identity);
                     break;
+
                 case var _ when Plugin.Instance.XenTreePrefab == prefab:
                     Plugin.Instance.TrySpawnXenTree(point);
                     break;
+
                 case var _ when Plugin.Instance.GargauntuaPrefab == prefab:
                     Plugin.Instance.SpawnGargauntua(
                         point + new Vector3(0, 0, 3),
                         Quaternion.identity
                     );
                     break;
+
                 case var _ when Plugin.Instance.RollerMinePrefab == prefab:
                     Plugin.Instance.SpawnRollerMine(point, Quaternion.identity);
                     break;
+
                 case var _ when Plugin.Instance.XenPlantLightPrefab == prefab:
                     Plugin.Instance.TrySpawnXenPlantLight(point);
                     break;
+
                 case var _ when Plugin.Instance.XenSporePrefab == prefab:
                     Plugin.Instance.TrySpawnXenSpore(point, XenSpore.SporeSize.Large);
                     break;
+
                 case var _ when Plugin.Instance.XenSporeMediumPrefab == prefab:
                     Plugin.Instance.TrySpawnXenSpore(point, XenSpore.SporeSize.Medium);
                     break;
+
                 case var _ when Plugin.Instance.XenSporeSmallPrefab == prefab:
                     Plugin.Instance.TrySpawnXenSpore(point, XenSpore.SporeSize.Small);
                     break;
+
                 case var _ when Plugin.Instance.VortigauntPrefab == prefab:
                     Plugin.Instance.SpawnVortigaunt(point, Quaternion.identity);
                     break;
+
                 case var _ when Plugin.Instance.TauCannonPrefab == prefab:
                     Plugin.Instance.SpawnTauCannon(point, Quaternion.identity);
                     break;
+
                 case var _ when Plugin.Instance.AlienGruntPrefab == prefab:
                     Plugin.Instance.SpawnAlienGrunt(point, Quaternion.identity);
                     break;
+
                 case var _ when Plugin.Instance.AlienControllerprefab == prefab:
                     Plugin.Instance.SpawnAlienController(point, Quaternion.identity);
                     break;
+
                 case var _ when Plugin.Instance.LongJumpModel == prefab:
                     Plugin.Instance.SpawnHEVLongJumpModule(point, Quaternion.identity);
                     break;
+
                 case var _ when Plugin.Instance.ZombiePrefab == prefab:
                     Plugin.Instance.SpawnZombie(point, Quaternion.identity);
                     break;
+
                 case var _ when Plugin.Instance.IchthyosaurPrefab == prefab:
                     Plugin.Instance.SpawnIchthyosaur(
                         point + new Vector3(0, 5, 0),
                         Quaternion.identity
                     );
                     break;
+
                 case var _ when Plugin.Instance.LeechPrefab == prefab:
                     Plugin.Instance.SpawnLeech(point + new Vector3(0, 1, 0), Quaternion.identity);
                     break;
+
                 case var _ when Plugin.Instance.ProtozoanPrefab == prefab:
                     Plugin.Instance.SpawnProtozoan(
                         point + new Vector3(0, 3, 0),
                         Quaternion.identity
                     );
                     break;
+
                 case var _ when Plugin.Instance.ChumtoadPrefab == prefab:
                     Plugin.Instance.SpawnChumtoad(point, Quaternion.identity);
                     break;
+
                 case var _ when Plugin.Instance.TentaclePrefab == prefab:
                     Plugin.Instance.SpawnTentacle(point, Quaternion.identity);
                     break;
+
                 case var _ when Plugin.Instance.SnarkPrefab == prefab:
                     Plugin.Instance.SpawnSnark(
                         point + new Vector3(0, 1, 0),
@@ -940,15 +1001,19 @@ namespace GPhys.Types.Objects
                         null
                     );
                     break;
+
                 case var _ when Plugin.Instance.SnarkNestPrefab == prefab:
                     Plugin.Instance.SpawnSnarkNest(point, Quaternion.identity);
                     break;
+
                 case var _ when Plugin.Instance.BugPrefab == prefab:
                     Plugin.Instance.SpawnBug(point + new Vector3(0, 2, 0), Quaternion.identity);
                     break;
+
                 case var _ when Plugin.Instance.HairPrefab == prefab:
                     Plugin.Instance.SpawnHair(point, Quaternion.identity);
                     break;
+
                 default:
                     Debug.LogError($"Prefab {prefab.name} is not registered in the spawn system.");
                     return;

@@ -1,7 +1,7 @@
-﻿using System.Collections;
-using System.Collections.Generic;
-using GorillaLocomotion;
+﻿using GorillaLocomotion;
 using GPhys.Types.Abstracts;
+using System.Collections;
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace GPhys.Types.Objects
@@ -86,6 +86,7 @@ namespace GPhys.Types.Objects
 
         // Animation states
         private const string ANIM_IDLE = "idle";
+
         private const string ANIM_WALK = "walk";
         private const string ANIM_RUN = "run";
         private const string ANIM_CROUCH = "crouch";
@@ -445,18 +446,23 @@ namespace GPhys.Types.Objects
                 case State.Idle:
                     HandleIdle();
                     break;
+
                 case State.Patrol:
                     HandlePatrol();
                     break;
+
                 case State.Alert:
                     HandleAlert();
                     break;
+
                 case State.Combat:
                     HandleCombat();
                     break;
+
                 case State.TakingCover:
                     HandleTakingCover();
                     break;
+
                 case State.Reloading:
                     HandleReloading();
                     break;

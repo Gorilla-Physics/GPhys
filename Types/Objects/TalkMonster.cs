@@ -43,7 +43,7 @@ namespace GPhys.Types.Objects
             return Mathf.Sqrt(sum / data.Length);
         }
 
-        void Update()
+        private void Update()
         {
             if (!audioSource.isPlaying) { if (jawBone.localRotation != initialRotation) { jawBone.localRotation = initialRotation; } return; }
             ;

@@ -9,6 +9,7 @@ namespace GPhys.Types
     public class ScreenEffects : MonoBehaviour
     {
         private static ScreenEffects Instance;
+
         public static ScreenEffects GetInstance()
         {
             if (Instance == null)
@@ -19,6 +20,7 @@ namespace GPhys.Types
             }
             return Instance;
         }
+
         public static ScreenEffects I => GetInstance();
 
         private void Awake()
@@ -72,6 +74,7 @@ namespace GPhys.Types
                     Destroy(overlays[i]);
             }
         }
+
         private IEnumerator FadeOutOverlay(Material mat, float duration)
         {
             float startTime = Time.time;

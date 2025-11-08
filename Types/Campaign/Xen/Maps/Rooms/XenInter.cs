@@ -4,7 +4,9 @@ using GPhys.Types.Abstracts;
 using GPhys.Types.Campaign;
 using GPhys.Types.Campaign.Xen.Chapters;
 using GPhys.Types.Campaign.Xen.Maps.Rooms;
+
 using GPhys.Types.Campaign.Xen.Maps.Rooms;
+
 using System.Collections;
 using System.Collections.Generic;
 using System.IO;
@@ -38,7 +40,6 @@ namespace GPhys.Types.Campaign.Xen.Maps.Rooms
         public IEnumerator InterFight()
         {
             MusicPlayer.PlayMusic(13, true);
-
 
             // spawn 5 rocket launchers around the player, 3 "cumlaunchers", and 4 tau cannons
             Vector3 playerPos = GorillaTagger.Instance.transform.position;
@@ -89,7 +90,7 @@ namespace GPhys.Types.Campaign.Xen.Maps.Rooms
                     Random.Range(-playArea.extents.x, playArea.extents.x),
                     11,
                     Random.Range(-playArea.extents.z, playArea.extents.z));
-                npcs.Add(Plugin.Instance.SpawnAlienController(spawnPos, Quaternion.identity)); 
+                npcs.Add(Plugin.Instance.SpawnAlienController(spawnPos, Quaternion.identity));
                 GameObject tpEffect = GameObject.Instantiate(Plugin.Instance.TPTPrtedPrefab, spawnPos, Quaternion.identity);
                 AudioSource source = tpEffect.AddComponent<AudioSource>();
                 source.clip = Plugin.Instance.TeleportSound;
@@ -145,7 +146,6 @@ namespace GPhys.Types.Campaign.Xen.Maps.Rooms
 
             // wait until all npcs are dead
             yield return new WaitUntil(() => npcs.All(npc => npc == null || npc.IsDead));
-
         }
 
         protected override void OnRoomUnload()

@@ -10,7 +10,9 @@ namespace GPhys.Types.Objects.FlyingNPCs
 {
     public class CityScanner : GNPC
     {
-        public enum State { Idle, Patrol, Alert, Chasing, FlashAttack, Dead }
+        public enum State
+        { Idle, Patrol, Alert, Chasing, FlashAttack, Dead }
+
         private State currentState = State.Idle;
         private State previousState;
 
@@ -81,6 +83,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
             LeftDown,
             RightDown
         }
+
         private PatrolDirection lastPatrolDirection = PatrolDirection.Up;
 
         private Vector3 swingStartDir;
@@ -141,6 +144,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
             PlayRandomSounds();
         }
+
         private void ScanForObstacles()
         {
             float rayLength = 3.5f;
@@ -256,12 +260,14 @@ namespace GPhys.Types.Objects.FlyingNPCs
                     else if (Time.time - lastStateChangeTime > patrolChangeInterval)
                         newState = State.Patrol;
                     break;
+
                 case State.Patrol:
                     if (player != null && CanSeePlayer() && distanceToPlayer <= detectRange)
                         newState = State.Alert;
                     else if (Time.time - lastStateChangeTime > patrolChangeInterval)
                         SetRandomPatrolTarget();
                     break;
+
                 case State.Alert:
                     if (player == null || distanceToPlayer > loseTargetRange)
                         newState = State.Patrol;
@@ -270,12 +276,14 @@ namespace GPhys.Types.Objects.FlyingNPCs
                     else if (distanceToPlayer <= detectRange * 0.7f)
                         newState = State.Chasing;
                     break;
+
                 case State.Chasing:
                     if (player == null || distanceToPlayer > loseTargetRange)
                         newState = State.Patrol;
                     else if (distanceToPlayer <= flashAttackRange && Time.time - lastFlashTime > flashCooldown * 1.5f && UnityEngine.Random.value < 0.3f)
                         newState = State.FlashAttack;
                     break;
+
                 case State.FlashAttack:
                     if (player == null || distanceToPlayer > loseTargetRange)
                         newState = State.Patrol;
@@ -311,6 +319,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
                 case State.Patrol:
                     SetRandomPatrolTarget();
                     break;
+
                 case State.FlashAttack:
                     StartNamedCoroutine("FlashAttack", PerformFlashAttack());
                     break;
@@ -325,6 +334,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
                     SetAnimation("Idle");
                     HoverInPlace();
                     break;
+
                 case State.Patrol:
                     SetAnimation("Patrol");
                     if (isEscapingAfterFlash)
@@ -332,18 +342,22 @@ namespace GPhys.Types.Objects.FlyingNPCs
                     else
                         Patrol();
                     break;
+
                 case State.Alert:
                     SetAnimation("Alert");
                     HoverNearPlayer();
                     break;
+
                 case State.Chasing:
                     SetAnimation("Chase");
                     ChasePlayer();
                     break;
+
                 case State.FlashAttack:
                     SetAnimation("FlashAttack");
                     HoverNearPlayer();
                     break;
+
                 case State.Dead:
                     SetAnimation("Dead");
                     break;
@@ -714,6 +728,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
             ManualLookAt(player.position, lookSpeed);
         }
+
         private Vector3 patrolDirectionVector = Vector3.forward;
 
         private Vector3 GetDirectionVector(PatrolDirection dir)

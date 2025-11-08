@@ -62,7 +62,9 @@ namespace GPhys.Types.Objects
         public AudioClip[] HeadcrabattackSounds;
         public AudioClip[] HeadcrabdeathSounds;
 
-        private enum State { Idle, Patrol, Alert, Chasing, Preparing, Jumping, Landing, Attacking, Dead }
+        private enum State
+        { Idle, Patrol, Alert, Chasing, Preparing, Jumping, Landing, Attacking, Dead }
+
         private State currentState = State.Idle;
         private State previousState;
 
@@ -195,19 +197,21 @@ namespace GPhys.Types.Objects
 
             individualTargetCheckTime = Time.time + UnityEngine.Random.Range(0f, individualTargetCheckInterval);
 
-
-           // this.RagdollCounterpart = Plugin.Instance.SlowHeadcrabCounterpart;
-            switch(headcrabType)
+            // this.RagdollCounterpart = Plugin.Instance.SlowHeadcrabCounterpart;
+            switch (headcrabType)
             {
                 case HeadcrabType.Fast:
                     this.RagdollCounterpart = Plugin.Instance.HeadcrabCounterpart;
                     break;
+
                 case HeadcrabType.Poison:
                     this.RagdollCounterpart = Plugin.Instance.PoisonHeadcrabCounterpart;
                     break;
+
                 case HeadcrabType.Baby:
                     this.RagdollCounterpart = Plugin.Instance.BabyHeadcrabCounterpart;
                     break;
+
                 case HeadcrabType.Normal:
                     this.RagdollCounterpart = Plugin.Instance.SlowHeadcrabCounterpart;
                     break;
@@ -217,21 +221,23 @@ namespace GPhys.Types.Objects
                 GameObject obj = (GameObject)gameobject;
                 Rigidbody baseRB = null;
 
-
-                switch(headcrabType)
+                switch (headcrabType)
                 {
                     case HeadcrabType.Fast:
                         baseRB = FindBone("HCfast.body", obj.transform)?.GetComponent<Rigidbody>();
                         FindBone("headcrab_reference").gameObject.SetActive(false); // Disable original model
                         break;
+
                     case HeadcrabType.Poison:
                         baseRB = FindBone("HCblack.body", obj.transform)?.GetComponent<Rigidbody>();
                         FindBone("headcrabblack_reference").gameObject.SetActive(false); // Disable original model
                         break;
+
                     case HeadcrabType.Baby:
                         baseRB = FindBone("bebcrab_root", obj.transform)?.GetComponent<Rigidbody>();
                         FindBone("bebcrab_baby_headcrab").gameObject.SetActive(false); // Disable original model
                         break;
+
                     case HeadcrabType.Normal:
                         baseRB = FindBone("HeadcrabClassic.HipControl", obj.transform)?.GetComponent<Rigidbody>();
                         FindBone("headcrabclassic_reference").gameObject.SetActive(false); // Disable original model
@@ -283,8 +289,8 @@ namespace GPhys.Types.Objects
             {
                 PlayRandomSounds();
             }
-
         }
+
         private float GetDistanceToPlayerSquared()
         {
             if (player == null) return float.MaxValue;
@@ -350,6 +356,7 @@ namespace GPhys.Types.Objects
                 case HeadcrabType.Fast:
                     jumpCooldown = 0.4f;
                     break;
+
                 case HeadcrabType.Normal:
                     walkSpeed = 1f;
                     runSpeed = 1.9f;
@@ -359,6 +366,7 @@ namespace GPhys.Types.Objects
                     maxHealth = 50;
                     currentHealth = maxHealth;
                     break;
+
                 case HeadcrabType.Baby:
                     walkSpeed = 2.5f;
                     runSpeed = 1f;
@@ -496,28 +504,35 @@ namespace GPhys.Types.Objects
                 case State.Idle:
                     SetAnimation(headcrabType == HeadcrabType.Fast ? idleAnimation : idleAnimation_s);
                     break;
+
                 case State.Patrol:
                     SetAnimation(headcrabType == HeadcrabType.Fast ? runAnimation : headcrabType == HeadcrabType.Poison ? walkAnimation_s : runAnimation_s);
                     Patrol();
                     break;
+
                 case State.Alert:
                     SetAnimation(headcrabType == HeadcrabType.Fast ? "headcrab_reference_skeleton_rearup" : idleAnimation_s);
                     LookAtPlayer();
                     break;
+
                 case State.Chasing:
                     SetAnimation(headcrabType == HeadcrabType.Fast ? runAnimation : runAnimation_s);
                     ChasePlayer();
                     break;
+
                 case State.Preparing:
                     SetAnimation(headcrabType == HeadcrabType.Fast ? "headcrab_reference_skeleton_rearup" : idleAnimation_s);
                     LookAtPlayer();
                     break;
+
                 case State.Jumping:
                     SetAnimation(headcrabType == HeadcrabType.Fast ? attackAnimation : attackAnimation_s);
                     break;
+
                 case State.Landing:
                     SetAnimation(headcrabType == HeadcrabType.Fast ? idleAnimation : idleAnimation_s);
                     break;
+
                 case State.Attacking:
                     SetAnimation(headcrabType == HeadcrabType.Fast ? attackAnimation : attackAnimation_s);
                     break;
@@ -587,8 +602,10 @@ namespace GPhys.Types.Objects
                 transform.rotation = Quaternion.Slerp(transform.rotation, targetRotation, turnSpeed * Time.deltaTime);
             }
         }
+
         private static List<Transform> boneSearchList = new List<Transform>(32);
-        Transform FindBone(string name, Transform targ = null)
+
+        private Transform FindBone(string name, Transform targ = null)
         {
             boneSearchList.Clear();
             boneSearchList.Add(targ == null ? transform : targ);
@@ -607,9 +624,10 @@ namespace GPhys.Types.Objects
             }
             return null;
         }
+
         private IEnumerator PrepareToJump()
         {
-            if(headcrabType == HeadcrabType.Fast)
+            if (headcrabType == HeadcrabType.Fast)
                 yield return new WaitForSeconds(0.05f);
             else
                 yield return new WaitForSeconds(0.3f);
@@ -627,7 +645,7 @@ namespace GPhys.Types.Objects
             preparingCoroutine = null;
         }
 
-        Vector3 lastJumpTraj;
+        private Vector3 lastJumpTraj;
 
         private void JumpAtPlayer()
         {
@@ -774,6 +792,7 @@ namespace GPhys.Types.Objects
                 Debug.LogWarning($"Headcrab [{name}] tried to attack an unsupported target: {player.name}");
             }
         }
+
         private bool CanSeePlayer()
         {
             if (player == null) return false;
@@ -807,6 +826,7 @@ namespace GPhys.Types.Objects
                 lastSoundTime = Time.time;
             }
         }
+
         protected override void OnTakeDamage(float damage)
         {
         }

@@ -38,6 +38,7 @@ namespace GPhys.Types.Networking
           }
 
           #region Spawning Methods
+
           public GameObject SpawnNetworkedObject(Plugin.NetworkedObjectType objectType, Vector3 position, Quaternion rotation, object[] additionalData = null)
           {
               int networkId = Plugin.Instance.GetNextNetworkId();
@@ -50,25 +51,32 @@ namespace GPhys.Types.Networking
                       int prefabIndex = additionalData != null ? (int)additionalData[0] : 0;
                       spawnedObject = SpawnNetworkedPhysicObject(prefabIndex, position, rotation, networkId);
                       break;
+
                   case Plugin.NetworkedObjectType.PhysGun:
                       spawnedObject = SpawnNetworkedPhysGun(position, rotation, networkId);
                       break;
+
                   case Plugin.NetworkedObjectType.ToolGun:
                       spawnedObject = SpawnNetworkedToolGun(position, rotation, networkId);
                       break;
+
                   case Plugin.NetworkedObjectType.Bomb:
                       spawnedObject = SpawnNetworkedBomb(position, rotation, networkId);
                       break;
+
                   case Plugin.NetworkedObjectType.Headcrab:
                       HeadcrabType headcrabType = additionalData != null ? (HeadcrabType)additionalData[0] : HeadcrabType.Normal;
                       spawnedObject = SpawnNetworkedHeadcrab(position, rotation, networkId, headcrabType);
                       break;
+
                   case Plugin.NetworkedObjectType.Houndeye:
                       spawnedObject = SpawnNetworkedHoundeye(position, rotation, networkId);
                       break;
+
                   case Plugin.NetworkedObjectType.BullSquid:
                       spawnedObject = SpawnNetworkedBullSquid(position, rotation, networkId);
                       break;
+
                   case Plugin.NetworkedObjectType.Airboat:
                       spawnedObject = SpawnNetworkedAirboat(position, rotation, networkId);
                       break;
@@ -121,9 +129,10 @@ namespace GPhys.Types.Networking
               return physGun;
           }
 
-          #endregion
+          #endregion Spawning Methods
 
           #region Event Handling
+
           public void OnEvent(EventData photonEvent)
           {
               switch (photonEvent.Code)
@@ -131,27 +140,35 @@ namespace GPhys.Types.Networking
                   case Plugin.SPAWN_OBJECT_EVENT:
                       HandleSpawnEvent(photonEvent);
                       break;
+
                   case Plugin.DESTROY_OBJECT_EVENT:
                       HandleDestroyEvent(photonEvent);
                       break;
+
                   case Plugin.UPDATE_TRANSFORM_EVENT:
                       HandleTransformUpdate(photonEvent);
                       break;
+
                   case Plugin.PHYSICS_INTERACTION_EVENT:
                       HandlePhysicsInteraction(photonEvent);
                       break;
+
                   case Plugin.AI_STATE_UPDATE_EVENT:
                       HandleAIStateUpdate(photonEvent);
                       break;
+
                   case Plugin.WEAPON_ACTION_EVENT:
                       HandleWeaponAction(photonEvent);
                       break;
+
                   case Plugin.VEHICLE_UPDATE_EVENT:
                       HandleVehicleUpdate(photonEvent);
                       break;
+
                   case Plugin.EXPLOSION_EVENT:
                       HandleExplosion(photonEvent);
                       break;
+
                   case Plugin.ACID_SPIT_EVENT:
                       HandleAcidSpit(photonEvent);
                       break;
@@ -208,9 +225,10 @@ namespace GPhys.Types.Networking
               }
           }
 
-          #endregion
+          #endregion Event Handling
 
           #region Custom Properties
+
           public void UpdateCustomProperties()
           {
               customProps["gphys_objects"] = SerializeSpawnedObjects();
@@ -235,9 +253,11 @@ namespace GPhys.Types.Networking
                   }
               }
           }
-          #endregion
+
+          #endregion Custom Properties
 
           #region Utility Methods
+
           private void RegisterNetworkedObject(int networkId, GameObject obj, Plugin.NetworkedObjectType objectType, Vector3 position, Quaternion rotation, object[] additionalData)
           {
               networkedObjects[networkId] = obj;
@@ -251,7 +271,8 @@ namespace GPhys.Types.Networking
                   AdditionalData = additionalData
               });
           }
-          #endregion
+
+          #endregion Utility Methods
 
           [Serializable]
           public struct SpawnedObjectData

@@ -34,6 +34,7 @@ namespace GPhys.Types
 
         // Chapter text state tracking
         private bool isChapterTextVisible = false;
+
         private bool lastIsChapterTextVisible = false;
         private CanvasGroup chapterCanvasGroup;
         private Coroutine chapterFadeCoroutine;
@@ -42,6 +43,7 @@ namespace GPhys.Types
 
         // caption stuff
         private bool isCaptionsVisible = false;
+
         private bool lastIsCaptionsVisible = false;
         private CanvasGroup captionsCanvasGroup;
         private Coroutine captionsFadeCoroutine;
@@ -87,7 +89,6 @@ namespace GPhys.Types
             {
                 healthType = Plugin.HealthDisplayType.Value;
             }
-
         }
 
         public IEnumerator thingyfgdsg()
@@ -122,7 +123,6 @@ namespace GPhys.Types
             AddDamageType(GTHealth.DamageType.Shock, "ShockDamage");
             AddDamageType(GTHealth.DamageType.Acid, "RadiationDamage");
             AddDamageType(GTHealth.DamageType.Sonic, "ShockDamage");
-
 
             if (!XRSettings.isDeviceActive)
             {
@@ -303,23 +303,28 @@ namespace GPhys.Types
                             case Plugin.HealthType.NeverShowHealth:
                                 isVRGuiEnabled = false;
                                 break;
+
                             case Plugin.HealthType.OnlyShowHealthOnHarm:
                                 isVRGuiEnabled = wasHealthJustChanged;
                                 break;
+
                             case Plugin.HealthType.OnlyShowHealthWhenRequested:
                                 isVRGuiEnabled =
                                     Plugin.GetJoystickDown_NTS(false)
                                     || Keyboard.current.semicolonKey.isPressed;
                                 break;
+
                             case Plugin.HealthType.ShowHealthOnHarmAndRequest:
                                 isVRGuiEnabled =
                                     Plugin.GetJoystickDown_NTS(false)
                                     || wasHealthJustChanged
                                     || Keyboard.current.semicolonKey.isPressed;
                                 break;
+
                             case Plugin.HealthType.AlwaysShowHealth:
                                 isVRGuiEnabled = true;
                                 break;
+
                             default:
                                 isVRGuiEnabled =
                                     Plugin.GetJoystickDown_NTS(false)
@@ -593,6 +598,7 @@ namespace GPhys.Types
             damageObj.SetActive(false);
             img.color = new Color(originalColor.r, originalColor.g, originalColor.b, 0f);
         }
+
         public IEnumerator ShowAllDamageTypesSequentially(float interval = 0.1f)
         {
             foreach (GTHealth.DamageType damageType in healthDict.Keys)

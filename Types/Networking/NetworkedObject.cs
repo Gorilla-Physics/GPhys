@@ -6,31 +6,31 @@ namespace GPhys.Types.Networking
         public int networkId;
         public int ownerActorNumber;
         public NetworkedObjectType objectType;
-        
+
         [Header("Sync Settings")]
         public bool syncPosition = true;
         public bool syncRotation = true;
         public bool syncPhysics = true;
-        public float sendRate = 20f;    
-        
+        public float sendRate = 20f;
+
         private Vector3 networkPosition;
         private Quaternion networkRotation;
         private Vector3 networkVelocity;
         private Vector3 networkAngularVelocity;
-        
+
         private float lastSendTime;
         private Rigidbody rb;
 
         private void Start()
         {
             rb = GetComponent<Rigidbody>();
-            
+
             if (PhotonNetwork.IsMasterClient && ownerActorNumber == 0)
             {
                 ownerActorNumber = PhotonNetwork.LocalPlayer.ActorNumber;
                 SendNetworkedSpawn();
             }
-            
+
             StartCoroutine(NetworkUpdateLoop());
         }
 
@@ -44,16 +44,16 @@ namespace GPhys.Types.Networking
                 transform.rotation,
                 ownerActorNumber
             };
-            
-            PhotonNetwork.RaiseEvent(Plugin.SPAWN_OBJECT_EVENT, content, 
-                new RaiseEventOptions { Receivers = ReceiverGroup.Others }, 
+
+            PhotonNetwork.RaiseEvent(Plugin.SPAWN_OBJECT_EVENT, content,
+                new RaiseEventOptions { Receivers = ReceiverGroup.Others },
                 SendOptions.SendReliable);
         }
 
         public void SendNetworkedDestroy()
         {
             object[] content = new object[] { networkId };
-            
+
             PhotonNetwork.RaiseEvent(Plugin.DESTROY_OBJECT_EVENT, content,
                 new RaiseEventOptions { Receivers = ReceiverGroup.Others },
                 SendOptions.SendReliable);
@@ -63,13 +63,13 @@ namespace GPhys.Types.Networking
         {
             while (gameObject != null)
             {
-                if (ownerActorNumber == PhotonNetwork.LocalPlayer.ActorNumber && 
+                if (ownerActorNumber == PhotonNetwork.LocalPlayer.ActorNumber &&
                     Time.time - lastSendTime >= 1f / sendRate)
                 {
                     SendTransformUpdate();
                     lastSendTime = Time.time;
                 }
-                
+
                 yield return new WaitForSeconds(1f / sendRate);
             }
         }
@@ -116,7 +116,7 @@ namespace GPhys.Types.Networking
                     transform.position = Vector3.Lerp(transform.position, networkPosition, Time.deltaTime * 10f);
                 if (syncRotation)
                     transform.rotation = Quaternion.Lerp(transform.rotation, networkRotation, Time.deltaTime * 10f);
-                
+
                 if (syncPhysics && rb)
                 {
                     rb.velocity = Vector3.Lerp(rb.velocity, networkVelocity, Time.deltaTime * 5f);

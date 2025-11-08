@@ -24,7 +24,7 @@ namespace GPhys.Types.Objects
         }
 
         protected override void Think()
-        { 
+        {
         }
     }
 }

@@ -123,17 +123,20 @@ namespace GPhys.Types.Objects
             if (slickHead != null) slickHead.gameObject.SetActive(headType == ScientistHead.Slick);
 
             Transform headModel;
-            switch(headType)
+            switch (headType)
             {
                 case ScientistHead.Glasses:
                     headModel = nerdHead;
                     break;
+
                 case ScientistHead.Einstein:
                     headModel = einsteinHead;
                     break;
+
                 case ScientistHead.Slick:
                     headModel = slickHead;
                     break;
+
                 default:
                     headModel = nerdHead;
                     break;
@@ -181,7 +184,8 @@ namespace GPhys.Types.Objects
         }
 
         private static List<Transform> boneSearchList = new List<Transform>(32);
-        Transform FindBone(string name, Transform targ = null)
+
+        private Transform FindBone(string name, Transform targ = null)
         {
             boneSearchList.Clear();
             boneSearchList.Add(targ == null ? transform : targ);
@@ -271,6 +275,7 @@ namespace GPhys.Types.Objects
                         currentState = ScientistState.Follow;
                     }
                     break;
+
                 case ScientistState.Follow:
                     if (!isFollowToggled || playerTransform == null || Vector3.SqrMagnitude(transform.position - playerTransform.position) > loseTargetRange * loseTargetRange)
                     {
@@ -281,8 +286,10 @@ namespace GPhys.Types.Objects
                         currentState = ScientistState.Heal;
                     }
                     break;
+
                 case ScientistState.Heal:
                     break;
+
                 case ScientistState.Panic:
                     break;
             }
@@ -327,11 +334,13 @@ namespace GPhys.Types.Objects
                     if (NeedleObject != null)
                         NeedleObject.SetActive(false);
                     break;
+
                 case ScientistState.Follow:
                     PlayAnim(isMoving ? "scientist_walk" : "scientist_qc_skeleton_idle1");
                     if (NeedleObject != null)
                         NeedleObject.SetActive(false);
                     break;
+
                 case ScientistState.Heal:
                     PlayAnim("scientist_heal");
                     PlaySound(healSounds);
@@ -339,6 +348,7 @@ namespace GPhys.Types.Objects
                         NeedleObject.SetActive(true);
                     lastHealTime = Time.time;
                     break;
+
                 case ScientistState.Panic:
                     panicAnimPlayed = false;
                     isPanic = false;
@@ -348,11 +358,13 @@ namespace GPhys.Types.Objects
                     if (NeedleObject != null)
                         NeedleObject.SetActive(false);
                     break;
+
                 case ScientistState.Hide:
                     PlayAnim("scientist.qc_skeleton_crouch_idle");
                     if (NeedleObject != null)
                         NeedleObject.SetActive(false);
                     break;
+
                 case ScientistState.Dead:
                     PlayAnim("scientist_death");
                     PlaySound(deathSounds);
@@ -368,6 +380,7 @@ namespace GPhys.Types.Objects
             {
                 case ScientistState.Idle:
                     break;
+
                 case ScientistState.Follow:
                     if (playerTransform != null && rb != null)
                     {
@@ -382,6 +395,7 @@ namespace GPhys.Types.Objects
                         }
                     }
                     break;
+
                 case ScientistState.Heal:
                     if (playerTransform == null || rb == null) return;
                     rb.velocity = Vector3.zero;
@@ -389,6 +403,7 @@ namespace GPhys.Types.Objects
                     if (!isHealing && Time.time - lastHealTime > healDebounce)
                         StartNamedCoroutine("HealPlayer", HealPlayerRoutine());
                     break;
+
                 case ScientistState.Panic:
                     if (!panicAnimPlayed)
                     {
@@ -435,10 +450,12 @@ namespace GPhys.Types.Objects
                         }
                     }
                     break;
+
                 case ScientistState.Hide:
                     if (rb != null)
                         rb.velocity = Vector3.zero;
                     break;
+
                 case ScientistState.Dead:
                     if (rb != null)
                         rb.velocity = Vector3.zero;
@@ -465,7 +482,7 @@ namespace GPhys.Types.Objects
         private Quaternion _startRotation;
         private float _rotationDuration = 0.5f;
 
-        void ImprovedLookAt(Vector3 targetPosition, float turnSpeed)
+        private void ImprovedLookAt(Vector3 targetPosition, float turnSpeed)
         {
             Vector3 dir = targetPosition - transform.position;
             dir.y = 0f;
@@ -478,7 +495,7 @@ namespace GPhys.Types.Objects
             );
         }
 
-        void StartRotation(Vector3 targetPosition, float duration)
+        private void StartRotation(Vector3 targetPosition, float duration)
         {
             Vector3 dir = targetPosition - transform.position;
             dir.y = 0f;
@@ -489,7 +506,7 @@ namespace GPhys.Types.Objects
             _rotationDuration = duration;
         }
 
-        void UpdateSlerpTurn()
+        private void UpdateSlerpTurn()
         {
             if (_turnProgress < 1f)
             {

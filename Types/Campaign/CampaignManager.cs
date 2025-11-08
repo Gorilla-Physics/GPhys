@@ -1,10 +1,10 @@
 ﻿using GPhys.Types.Abstracts;
-using GPhys.Types.Campaign.Xen.Chapters;
 using GPhys.Types.Campaign.Test.Chapters;
-using UnityEngine;
+using GPhys.Types.Campaign.Xen.Chapters;
+using GPhys.Types.Objects;
 using System;
 using System.Collections.Generic;
-using GPhys.Types.Objects;
+using UnityEngine;
 
 namespace GPhys.Types.Campaign
 {
@@ -15,6 +15,7 @@ namespace GPhys.Types.Campaign
         public CampaignMap CurrentMap { get; private set; } = null;
         public CampaignMapRoom CurrentRoom { get; private set; } = null;
         public bool isInCampaignMode { get; private set; } = false;
+
         public static bool IsInCampaignMode() => Instance != null && Instance.isInCampaignMode;
 
         private PlayerPosition playerPosition { get; set; } = PlayerPosition.Zero;
@@ -23,6 +24,7 @@ namespace GPhys.Types.Campaign
             GameObject.Find("Environment Objects/LocalObjects_Prefab"),
             GameObject.Find("Environment Objects/TriggerZones_Prefab")
         };
+
         public void Init()
         {
             if (Instance == null)
@@ -70,7 +72,7 @@ namespace GPhys.Types.Campaign
         }
 
         // there is only 1 web node per state, so we can just return a dictionary of them
-        public Dictionary<Gonarch.CampaignState, List<Gonarch.GonarchWebNode>>  GetGonarchWebNodes()
+        public Dictionary<Gonarch.CampaignState, List<Gonarch.GonarchWebNode>> GetGonarchWebNodes()
         {
             var webNodes = new Dictionary<Gonarch.CampaignState, List<Gonarch.GonarchWebNode>>();
             string[][] names = {
@@ -102,7 +104,7 @@ namespace GPhys.Types.Campaign
                     var obj = GameObject.Find(phaseNames[i]);
                     if (obj == null) continue;
                     var node = new Gonarch.GonarchWebNode(obj.transform.position, health[phase], obj, obj.transform.GetChild(0));
-                    if(i == 2) 
+                    if (i == 2)
                     {
                         node.warpPosition = GameObject.Find("p4point").transform;
                     }
@@ -164,7 +166,7 @@ namespace GPhys.Types.Campaign
             Instance.CurrentRoom.LoadRoom();
 
             GameObject.Find("Environment Objects/").SetActive(false);
-          //  GameObject.Find("ToolGunPipe_P(Clone)").SetActive(false);
+            //  GameObject.Find("ToolGunPipe_P(Clone)").SetActive(false);
 
             Instance.isInCampaignMode = true;
 
@@ -251,7 +253,6 @@ namespace GPhys.Types.Campaign
         }
 
         public static PlayerPosition Zero => new PlayerPosition(Vector3.zero, Quaternion.identity);
-
 
         public static PlayerPosition GetPlayerPos()
         {

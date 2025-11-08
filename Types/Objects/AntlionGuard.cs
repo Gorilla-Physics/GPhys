@@ -8,7 +8,9 @@ namespace GPhys.Types.Objects
 {
     public class AntlionGuard : GNPC
     {
-        private enum State { Idle, Patrol, Hunt, Charge, Slam, Shockwave, Rampage, Stunned, Attack, Dead }
+        private enum State
+        { Idle, Patrol, Hunt, Charge, Slam, Shockwave, Rampage, Stunned, Attack, Dead }
+
         private State currentState = State.Idle;
         private State previousState;
 
@@ -395,15 +397,19 @@ namespace GPhys.Types.Objects
                 case State.Charge:
                     StartNamedCoroutine("ChargeAttack", ChargeAttack());
                     break;
+
                 case State.Slam:
                     StartNamedCoroutine("SlamAttack", SlamAttack());
                     break;
+
                 case State.Shockwave:
                     StartNamedCoroutine("ShockwaveAttack", ShockwaveAttack());
                     break;
+
                 case State.Attack:
                     StartNamedCoroutine("AttackSequence", AttackSequence());
                     break;
+
                 case State.Stunned:
                     stunStartTime = Time.time;
                     break;
@@ -743,7 +749,7 @@ namespace GPhys.Types.Objects
             }
         }
 
-        void OnCollisionEnter(Collision collision)
+        private void OnCollisionEnter(Collision collision)
         {
             if (isCharging && collision.collider.transform.root == GorillaTagger.Instance.transform.root)
             {

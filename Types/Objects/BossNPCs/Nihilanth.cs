@@ -7,7 +7,8 @@ namespace GPhys.Types.Objects.BossNPCs
 {
     public class Nihilanth : GNPC
     {
-        private enum State { Idle, Startup, Hunt, Recharge, Attack, Teleport, Dying, Dead }
+        private enum State
+        { Idle, Startup, Hunt, Recharge, Attack, Teleport, Dying, Dead }
 
         private State currentState = State.Idle;
         private State previousState;
@@ -53,7 +54,7 @@ namespace GPhys.Types.Objects.BossNPCs
 
             if (bodyCollider != null)
             {
-                bodyCollider.enabled = false;   
+                bodyCollider.enabled = false;
             }
 
             playerTransform = GorillaTagger.Instance ? GorillaTagger.Instance.transform : null;
@@ -89,7 +90,7 @@ namespace GPhys.Types.Objects.BossNPCs
             HandleCurrentState();
         }
 
-        Transform FindBone(string name)
+        private Transform FindBone(string name)
         {
             var stack = new Stack<Transform>();
             stack.Push(transform);
@@ -103,7 +104,7 @@ namespace GPhys.Types.Objects.BossNPCs
             return null;
         }
 
-        Transform[] FindBones(string[] names)
+        private Transform[] FindBones(string[] names)
         {
             List<Transform> found = new List<Transform>();
             foreach (var name in names)
@@ -345,7 +346,7 @@ namespace GPhys.Types.Objects.BossNPCs
             private AudioSource audioSource;
             private Rigidbody rb;
 
-            void Start()
+            private void Start()
             {
                 rb = GetComponent<Rigidbody>();
                 if (humSound)
@@ -360,13 +361,13 @@ namespace GPhys.Types.Objects.BossNPCs
                 Destroy(gameObject, lifeTime);
             }
 
-            void Update()
+            private void Update()
             {
                 if (rb)
                     rb.velocity = transform.forward * speed;
             }
 
-            void OnCollisionEnter(Collision collision)
+            private void OnCollisionEnter(Collision collision)
             {
                 if (impactVFX)
                     Instantiate(impactVFX, transform.position, Quaternion.identity);

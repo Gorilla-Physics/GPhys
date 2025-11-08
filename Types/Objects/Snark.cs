@@ -1,7 +1,7 @@
-﻿using System.Collections;
-using System.Collections.Generic;
-using GorillaLocomotion;
+﻿using GorillaLocomotion;
 using GPhys.Types.Abstracts;
+using System.Collections;
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace GPhys.Types.Objects
@@ -320,6 +320,7 @@ namespace GPhys.Types.Objects
                 case State.Idle:
                     HandleIdleMovement();
                     break;
+
                 case State.Hunting:
                     HandleHuntingMovement();
                     break;
@@ -585,7 +586,8 @@ namespace GPhys.Types.Objects
                 Explode();
         }
 
-        protected override void OnTakeDamage(float damage) { }
+        protected override void OnTakeDamage(float damage)
+        { }
 
         protected override void OnDie()
         {
@@ -609,7 +611,8 @@ namespace GPhys.Types.Objects
             Destroy(gameObject, 0.5f);
         }
 
-        protected override void HandleStateChange() { }
+        protected override void HandleStateChange()
+        { }
 
         public override string GetCurrentState() => currentState.ToString();
 
@@ -622,6 +625,7 @@ namespace GPhys.Types.Objects
                 case State.Idle:
                     animator.Play(idleAnimation);
                     break;
+
                 case State.Hunting:
                     if (!isGrounded)
                     {
@@ -640,6 +644,7 @@ namespace GPhys.Types.Objects
                             animator.Play(idleAnimation);
                     }
                     break;
+
                 case State.Exploding:
                 case State.Dead:
                     break;

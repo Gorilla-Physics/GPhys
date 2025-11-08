@@ -1,7 +1,7 @@
-﻿using System.Collections;
-using System.Collections.Generic;
-using GorillaLocomotion;
+﻿using GorillaLocomotion;
 using GPhys.Types.Abstracts;
+using System.Collections;
+using System.Collections.Generic;
 using UnityEngine;
 using static UnityEngine.GraphicsBuffer;
 
@@ -19,7 +19,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
             RangeAttack,
             Head_Ball_Attack,
             TakeCover,
-            CommandVortigaunts,   
+            CommandVortigaunts,
             Dead,
         }
 
@@ -346,7 +346,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
                     if (currentTarget == null)
                         newState = State.Idle;
                     else if (timeSinceStateChange > 1f)
-                        newState = State.CommandVortigaunts;   
+                        newState = State.CommandVortigaunts;
                     break;
 
                 case State.CommandVortigaunts:
@@ -451,21 +451,27 @@ namespace GPhys.Types.Objects.FlyingNPCs
                 case State.Idle:
                     HandleIdle();
                     break;
+
                 case State.Patrol:
                     HandlePatrol();
                     break;
+
                 case State.Alert:
                     HandleAlert();
                     break;
+
                 case State.Hunt:
                     HandleHunt();
                     break;
+
                 case State.Strafe:
                     HandleStrafe();
                     break;
+
                 case State.TakeCover:
                     HandleTakeCover();
                     break;
+
                 case State.CommandVortigaunts:
                     HandleCommandVortigaunts();
                     break;
@@ -744,7 +750,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
             nextPatrolTime = Time.time + UnityEngine.Random.Range(5f, 10f);
         }
 
-        Transform FindBone(string name)
+        private Transform FindBone(string name)
         {
             var stack = new Stack<Transform>();
             stack.Push(transform);
@@ -759,7 +765,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
             return null;
         }
 
-        Transform[] FindBones(string[] names)
+        private Transform[] FindBones(string[] names)
         {
             List<Transform> found = new List<Transform>();
             foreach (var name in names)
@@ -830,6 +836,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
         {
             public float damage = 40f;
             public AlienController owner;
+
             private void Update()
             {
                 Collider[] hits = Physics.OverlapSphere(transform.position, 0.5f);
@@ -866,7 +873,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
                     if (npc != this.owner)
                         npc.TakeDamage(damage);
                     else
-                        return;       
+                        return;
                 }
 
                 Destroy(gameObject);

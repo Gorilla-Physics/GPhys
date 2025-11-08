@@ -1,14 +1,16 @@
-﻿using System.Collections;
-using System.Collections.Generic;
-using GorillaLocomotion;
+﻿using GorillaLocomotion;
 using GPhys.Types.Abstracts;
+using System.Collections;
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace GPhys.Types.Objects
 {
     public class Hornet : GNPC
     {
-        public enum State { Idle, Seeking, Homing, Attack, Dead }
+        public enum State
+        { Idle, Seeking, Homing, Attack, Dead }
+
         private State currentState = State.Seeking;
         private State previousState;
 
@@ -135,8 +137,8 @@ namespace GPhys.Types.Objects
             foreach (var npc in cachedNPCs)
             {
                 if (npc == null || npc.IsDead) continue;
-                if (npc is Hornet) continue;     
-                if (npc is AlienGrunt) continue;     
+                if (npc is Hornet) continue;
+                if (npc is AlienGrunt) continue;
 
                 if (npc is Scientist || npc is BarneyCalhoun || npc is HeadcrabAI || npc is BullSquid || npc is Houndeye)
                 {
@@ -195,7 +197,7 @@ namespace GPhys.Types.Objects
                     Vector3 currentDirection = rb != null ? rb.velocity.normalized : transform.forward;
 
                     float angle = Vector3.Angle(currentDirection, toTarget);
-                    if (angle < 120f)    
+                    if (angle < 120f)
                     {
                         minDistSqr = distSqr;
                         nearest = potentialTarget;
@@ -254,9 +256,11 @@ namespace GPhys.Types.Objects
                 case State.Seeking:
                     HandleSeeking();
                     break;
+
                 case State.Homing:
                     HandleHoming();
                     break;
+
                 case State.Attack:
                     HandleAttack();
                     break;
@@ -278,7 +282,7 @@ namespace GPhys.Types.Objects
         {
             if (rb == null || target == null) return;
 
-            Vector3 targetPos = target.position + Vector3.up * 0.5f;     
+            Vector3 targetPos = target.position + Vector3.up * 0.5f;
             Vector3 direction = (targetPos - transform.position).normalized;
 
             Vector3 randomOffset = UnityEngine.Random.insideUnitSphere * (1f - homingAccuracy);
@@ -314,7 +318,7 @@ namespace GPhys.Types.Objects
             if (target != null)
             {
                 float distance = Vector3.Distance(transform.position, target.position);
-                if (distance <= attackRange * 2f)     
+                if (distance <= attackRange * 2f)
                 {
                     if (target.root == GorillaTagger.Instance.transform.root)
                     {
@@ -409,7 +413,8 @@ namespace GPhys.Types.Objects
             }
         }
 
-        protected override void HandleStateChange() { }
+        protected override void HandleStateChange()
+        { }
 
         protected override void OnDie()
         {

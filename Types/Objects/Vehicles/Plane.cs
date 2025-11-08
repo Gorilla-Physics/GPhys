@@ -1,7 +1,7 @@
-﻿using System;
+﻿using GorillaLocomotion;
+using System;
 using System.Collections.Generic;
 using System.Text;
-using GorillaLocomotion;
 using UnityEngine;
 using UnityEngine.Events;
 using UnityEngine.InputSystem;
@@ -254,6 +254,7 @@ namespace GPhys.Types.Objects.Vehicles
                 engineAudio.Stop();
             }
         }
+
         private void CheckEnterInput()
         {
             if (!GPhysGorTag.isInVehicle)

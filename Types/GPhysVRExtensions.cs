@@ -1,7 +1,7 @@
-﻿using Valve.VR;
+﻿using OVR.OpenVR;
 using System;
 using UnityEngine;
-using OVR.OpenVR;
+using Valve.VR;
 
 namespace GPhys.Types
 {
@@ -13,6 +13,7 @@ namespace GPhys.Types
         private static ulong _loadingOverlayHandle = OpenVR.k_ulOverlayHandleInvalid;
 
         #region Loading Screen
+
         public static void ShowLoadingScreen(Texture targetTexture)
         {
             OpenVR.Compositor.FadeToColor(1f, 0f, 0f, 0f, 1f, false);
@@ -50,6 +51,7 @@ namespace GPhys.Types
                 OpenVR.Overlay.HideOverlay(_loadingOverlayHandle);
             }
         }
-        #endregion
+
+        #endregion Loading Screen
     }
 }

@@ -21,7 +21,7 @@ namespace GPhys.Types
         {
             string configBundlePath = Path.Combine(Paths.ConfigPath, "gphysbundle.dat");
             string versionUrl = "https://quantumleapstudios.org/gt_bundles/gphysversion.json";
-            
+
             if (isMainBundle)
             {
                 // I was desperate, ok?

@@ -1,7 +1,7 @@
 ﻿using System;
 using System.Collections;
-using System.Collections.Generic;
 using System.Collections.Concurrent;
+using System.Collections.Generic;
 using System.Text;
 using UnityEngine;
 using UnityEngine.Windows.Speech;
@@ -11,7 +11,9 @@ namespace GPhys.Types
     public class VDManager : MonoBehaviour
     {
         #region Singleton
+
         private static VDManager _instance;
+
         public static VDManager Instance
         {
             get
@@ -28,24 +30,30 @@ namespace GPhys.Types
                 return _instance;
             }
         }
-        #endregion
+
+        #endregion Singleton
 
         #region Variables
-        private KeywordRecognizer keywordRecognizer;     
-        private List<VDKeyword> VDKeywords = new List<VDKeyword>();      
-        private Dictionary<string, Action> keywordActions = new Dictionary<string, Action>();      
-        private ConcurrentQueue<Action> mainThreadActions = new ConcurrentQueue<Action>();    
+
+        private KeywordRecognizer keywordRecognizer;
+        private List<VDKeyword> VDKeywords = new List<VDKeyword>();
+        private Dictionary<string, Action> keywordActions = new Dictionary<string, Action>();
+        private ConcurrentQueue<Action> mainThreadActions = new ConcurrentQueue<Action>();
         private bool needsRecognizerRebuild = false;
         private bool isRegistrationBatchActive = false;
 
         public bool IsListening { get; private set; } = false;
 
         #region Events
+
         public event Action<string> OnPhraseRecognized;
-        #endregion
-        #endregion
+
+        #endregion Events
+
+        #endregion Variables
 
         #region Base Methods
+
         private void Start()
         {
             if (_instance == null)
@@ -106,9 +114,11 @@ namespace GPhys.Types
                 }
             }
         }
-        #endregion
+
+        #endregion Base Methods
 
         #region Public Methods
+
         public void BeginBatchRegistration()
         {
             isRegistrationBatchActive = true;
@@ -257,13 +267,16 @@ namespace GPhys.Types
         {
             return VDKeywords.Count;
         }
-        #endregion
+
+        #endregion Public Methods
 
         #region Classes
+
         [System.Serializable]
         public class VDKeyword
         {
             public string keyword;
+
             [System.NonSerialized]
             public Action action;
 
@@ -284,6 +297,7 @@ namespace GPhys.Types
                 this.keyword = keyword;
             }
         }
-        #endregion
+
+        #endregion Classes
     }
 }

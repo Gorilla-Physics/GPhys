@@ -1,5 +1,5 @@
-﻿using System.Collections.Generic;
-using GPhys.Types.Abstracts;
+﻿using GPhys.Types.Abstracts;
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace GPhys.Types.Objects
@@ -1269,6 +1269,7 @@ namespace GPhys.Types.Objects
                     case State.Migrating:
                         UpdateMigrationBehavior();
                         break;
+
                     default:
                         targetVelocity = cachedForward * normalFlySpeed;
                         break;
@@ -1595,19 +1596,24 @@ namespace GPhys.Types.Objects
             {
                 case State.Idle:
                     break;
+
                 case State.Flying:
                     goalSpeed = normalFlySpeed;
                     break;
+
                 case State.Migrating:
                     goalSpeed = migrationSpeed;
                     SetupMigrationTarget();
                     break;
+
                 case State.Flocking:
                     goalSpeed = normalFlySpeed;
                     break;
+
                 case State.Mating:
                     goalSpeed = normalFlySpeed * 0.7f;
                     break;
+
                 case State.Panicking:
                     goalSpeed = diveSpeed;
                     if (Time.time - lastPanicSoundTime > panicSoundInterval)
@@ -1616,6 +1622,7 @@ namespace GPhys.Types.Objects
                         lastPanicSoundTime = Time.time;
                     }
                     break;
+
                 case State.Avoiding:
                     if (Time.time - alertTime > 5f)
                     {
@@ -1624,6 +1631,7 @@ namespace GPhys.Types.Objects
                         AlertNearbyBoids();
                     }
                     break;
+
                 case State.Dead:
                     AlertNearbyBoids();
                     break;

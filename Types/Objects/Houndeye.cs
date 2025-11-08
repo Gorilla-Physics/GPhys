@@ -58,7 +58,9 @@ namespace GPhys.Types.Objects
         private float lastExpensiveUpdate = 0f;
         private const float expensiveUpdateInterval = 0.1f;
 
-        private enum State { Idle, Patrol, Alert, Chasing, Charging, SonicAttack, Dead }
+        private enum State
+        { Idle, Patrol, Alert, Chasing, Charging, SonicAttack, Dead }
+
         private State currentState = State.Idle;
         private State previousState;
         public HoundeyeType houndeyeType = HoundeyeType.Normal;
@@ -125,8 +127,10 @@ namespace GPhys.Types.Objects
 
             individualTargetCheckTime = Time.time + UnityEngine.Random.Range(0f, individualTargetCheckInterval);
         }
+
         private static List<Transform> boneSearchList = new List<Transform>(32);
-        Transform FindBone(string name, Transform targ = null)
+
+        private Transform FindBone(string name, Transform targ = null)
         {
             boneSearchList.Clear();
             boneSearchList.Add(targ == null ? transform : targ);
@@ -145,6 +149,7 @@ namespace GPhys.Types.Objects
             }
             return null;
         }
+
         protected override void OnDestroy()
         {
             allHoundeyes.Remove(this);
@@ -432,9 +437,11 @@ namespace GPhys.Types.Objects
                     patrolDirection = Quaternion.Euler(0, UnityEngine.Random.Range(-45f, 45f), 0) * transform.forward;
                     patrolDirectionChangeTime = Time.time + UnityEngine.Random.Range(3f, 8f);
                     break;
+
                 case State.Charging:
                     StartNamedCoroutine("ChargeAttack", ChargeAttack());
                     break;
+
                 case State.SonicAttack:
                     StartNamedCoroutine("SonicAttack", PerformSonicAttack());
                     break;
@@ -713,6 +720,7 @@ namespace GPhys.Types.Objects
                 lastSoundTime = Time.time;
             }
         }
+
         private void DealDamageToTarget()
         {
             if (player == null) return;
@@ -753,7 +761,7 @@ namespace GPhys.Types.Objects
             {
                 var npc = cachedNPCs[i];
                 if (npc == null || npc.IsDead) continue;
-                if(npc.gameObject.GetComponent<Houndeye>() != null) continue; // Don't target other houndeyes, they work together this isnt a boxing match
+                if (npc.gameObject.GetComponent<Houndeye>() != null) continue; // Don't target other houndeyes, they work together this isnt a boxing match
 
                 sharedPotentialTargets.Add(npc.transform);
             }

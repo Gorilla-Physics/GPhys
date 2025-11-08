@@ -9,7 +9,9 @@ namespace GPhys.Types.Objects
 {
     public class Antlion : GNPC
     {
-        private enum State { Idle, Patrol, Burrowed, Emerging, Hunt, Charge, Leap, Attack, Retreating, Flanking, Ambush, CombatBurrowed, Dead }
+        private enum State
+        { Idle, Patrol, Burrowed, Emerging, Hunt, Charge, Leap, Attack, Retreating, Flanking, Ambush, CombatBurrowed, Dead }
+
         private State currentState = State.Idle;
         private State previousState;
 
@@ -225,8 +227,10 @@ namespace GPhys.Types.Objects
             UpdateState();
             HandleCurrentState();
         }
+
         private static List<Transform> boneSearchList = new List<Transform>(32);
-        Transform FindBone(string name, Transform targ = null)
+
+        private Transform FindBone(string name, Transform targ = null)
         {
             boneSearchList.Clear();
             boneSearchList.Add(targ == null ? transform : targ);
@@ -697,37 +701,47 @@ namespace GPhys.Types.Objects
                 case State.Burrowed:
                     StartNamedCoroutine("BurrowSequence", BurrowSequence());
                     break;
+
                 case State.CombatBurrowed:
                     StartNamedCoroutine("CombatBurrowSequence", CombatBurrowSequence());
                     break;
+
                 case State.Emerging:
                     StartNamedCoroutine("EmergingSequence", EmergingSequence());
                     break;
+
                 case State.Hunt:
                     PlayAnim(isClimbing ? ANIM_CLIMB : ANIM_RUN);
                     break;
+
                 case State.Flanking:
                     CalculateFlankingPosition();
                     PlayAnim(ANIM_RUN);
                     break;
+
                 case State.Ambush:
                     PlayAnim(ANIM_IDLE);
                     break;
+
                 case State.Charge:
                     PlayAnim(ANIM_CHARGE);
                     PlaySound(chargeSounds);
                     chargeStartTime = Time.time;
                     isCharging = true;
                     break;
+
                 case State.Leap:
                     StartNamedCoroutine("LeapSequence", LeapSequence());
                     break;
+
                 case State.Attack:
                     StartNamedCoroutine("AttackSequence", AttackSequence());
                     break;
+
                 case State.Idle:
                     PlayAnim(ANIM_IDLE);
                     break;
+
                 case State.Patrol:
                     PlayAnim(ANIM_WALK);
                     break;
@@ -1237,7 +1251,8 @@ namespace GPhys.Types.Objects
                 ChangeState(State.Retreating);
             }
         }
-        void OnCollisionEnter(Collision collision)
+
+        private void OnCollisionEnter(Collision collision)
         {
             AttackTarget(collision);
         }

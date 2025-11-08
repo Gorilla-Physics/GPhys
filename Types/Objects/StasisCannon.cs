@@ -151,7 +151,7 @@ namespace GPhys.Types.Objects
             }
         }
 
-        void TryGrab()
+        private void TryGrab()
         {
             Ray ray = new Ray(gunPoint.position, gunPoint.forward);
             if (Physics.Raycast(ray, out RaycastHit hit, maxDistance))
@@ -169,7 +169,7 @@ namespace GPhys.Types.Objects
             }
         }
 
-        void MoveObject()
+        private void MoveObject()
         {
             if (isFrozen) return;
             Vector3 targetPos = gunPoint.position + gunPoint.forward * holdDistance - grabOffset;
@@ -177,7 +177,7 @@ namespace GPhys.Types.Objects
             grabbedRigidbody.velocity = direction * moveSpeed;
         }
 
-        void Release()
+        private void Release()
         {
             if (grabbedRigidbody != null)
             {
@@ -192,7 +192,7 @@ namespace GPhys.Types.Objects
             isGrabbing = false;
         }
 
-        void FreezeObject()
+        private void FreezeObject()
         {
             if (grabbedRigidbody != null && !isFrozen)
             {
@@ -205,7 +205,7 @@ namespace GPhys.Types.Objects
             }
         }
 
-        void UnfreezeObject()
+        private void UnfreezeObject()
         {
             if (grabbedRigidbody != null && isFrozen)
             {
@@ -216,7 +216,7 @@ namespace GPhys.Types.Objects
             }
         }
 
-        void DrawLine()
+        private void DrawLine()
         {
             lineRenderer.enabled = true;
             lineRenderer.SetPosition(0, gunPoint.position);

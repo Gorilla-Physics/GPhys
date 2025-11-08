@@ -8,7 +8,9 @@ namespace GPhys.Types.Objects.FlyingNPCs
 {
     public class ManHack : GNPC
     {
-        public enum State { Idle, Patrol, Hunt, Attack, Burst, Stunned, Dead }
+        public enum State
+        { Idle, Patrol, Hunt, Attack, Burst, Stunned, Dead }
+
         private State currentState = State.Patrol;
         private State previousState;
 
@@ -25,7 +27,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
         public float patrolRadius = 16f;
         public float patrolChangeInterval = 5f;
 
-        public float chargeMinDistance = 6f;      
+        public float chargeMinDistance = 6f;
         public float burstDuration = 1f;
         public float nextBurstCooldown = 2f;
         public float engineStallTime = 0.5f;
@@ -114,10 +116,10 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
             if (rb != null)
             {
-                rb.freezeRotation = false;      
+                rb.freezeRotation = false;
                 rb.mass = 7f;
                 rb.drag = 1.5f;
-                rb.useGravity = false;      
+                rb.useGravity = false;
             }
 
             allManhacks.RemoveAll(m => m == null);
@@ -158,7 +160,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
             }
 
             // check if it can damage based on distance
-            if(distanceToTarget <= attackRange && Time.time >= lastAttackTime + attackCooldown)
+            if (distanceToTarget <= attackRange && Time.time >= lastAttackTime + attackCooldown)
             {
                 // can damage
                 ChangeState(State.Attack);
@@ -187,7 +189,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
             if (Time.time < waterSuspendEndTime)
             {
-                enginePowerScale *= 0.1f;     
+                enginePowerScale *= 0.1f;
             }
 
             if (forceVelocity.magnitude > 0.1f)
@@ -215,7 +217,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
         private void MaintainGroundHeight()
         {
-            const float minGroundHeight = 1.5f;     
+            const float minGroundHeight = 1.5f;
 
             RaycastHit hit;
             if (Physics.Raycast(transform.position, Vector3.down, out hit, minGroundHeight, groundLayer))
@@ -232,7 +234,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
         private void UpdateWaterStatus()
         {
             bool wasInWater = inWater;
-            inWater = transform.position.y < 0;    
+            inWater = transform.position.y < 0;
 
             if (inWater != wasInWater)
             {
@@ -401,9 +403,11 @@ namespace GPhys.Types.Objects.FlyingNPCs
                 case State.Burst:
                     StartBurstAttack();
                     break;
+
                 case State.Attack:
                     StartNamedCoroutine("Attack", PerformAttack());
                     break;
+
                 case State.Stunned:
                     StunManhack();
                     break;
@@ -562,7 +566,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
             lastAttackTime = Time.time;
             PlaySound(attackSounds);
 
-            if(target.transform.root == GorillaTagger.Instance.transform.root)
+            if (target.transform.root == GorillaTagger.Instance.transform.root)
             {
                 GTHealth.Instance.Damage(attackDamage);
             }
@@ -602,7 +606,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
         private void OnCollisionEnter(Collision collision)
         {
-            if (Time.time - lastCollisionTime < 0.1f) return;   
+            if (Time.time - lastCollisionTime < 0.1f) return;
             lastCollisionTime = Time.time;
 
             var hitEntity = collision.gameObject;
@@ -715,7 +719,8 @@ namespace GPhys.Types.Objects.FlyingNPCs
             }
         }
 
-        protected override void Think() { }
+        protected override void Think()
+        { }
 
         protected override void OnDie()
         {

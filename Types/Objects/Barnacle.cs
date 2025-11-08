@@ -1,8 +1,8 @@
-﻿using System.Collections;
+﻿using GorillaLocomotion;
+using GPhys.Types.Abstracts;
+using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
-using GorillaLocomotion;
-using GPhys.Types.Abstracts;
 using UnityEngine;
 using UnityEngine.XR;
 using Collision = UnityEngine.Collision;
@@ -99,11 +99,13 @@ namespace GPhys.Types.Objects
 
         // Cache for target detection optimization
         private float lastTargetSearchTime = -10f;
+
         private Transform cachedNearestTarget = null;
         private const float targetSearchInterval = 2f;
 
         // Digestion state
         private float digestingStartTime;
+
         public float digestionDuration = 90f;
 
         public LayerMask lastLocoLayers;
@@ -261,21 +263,27 @@ namespace GPhys.Types.Objects
                 case State.Idle:
                     HandleIdle();
                     break;
+
                 case State.Extending:
                     HandleExtending();
                     break;
+
                 case State.Grabbing:
                     HandleGrabbing();
                     break;
+
                 case State.Pulling:
                     HandlePulling();
                     break;
+
                 case State.Eating:
                     HandleEating();
                     break;
+
                 case State.Digesting:
                     HandleDigesting();
                     break;
+
                 case State.Scat:
                     HandleScat();
                     break;
@@ -542,6 +550,7 @@ namespace GPhys.Types.Objects
                 case State.Pulling:
                     pullingBounceTimer = 0f;
                     break;
+
                 case State.Digesting:
                     digestingStartTime = Time.time;
                     break;
@@ -714,9 +723,11 @@ namespace GPhys.Types.Objects
                 case State.Extending:
                     UpdateTongueExtension();
                     break;
+
                 case State.Pulling:
                     UpdateTonguePulling();
                     break;
+
                 case State.Idle:
                     UpdateTongueRetraction();
                     break;
@@ -969,7 +980,7 @@ namespace GPhys.Types.Objects
             boxCollider.center = center;
         }
 
-        void OnTriggerEnter(Collider other)
+        private void OnTriggerEnter(Collider other)
         {
             if (currentState == State.Extending && tongueExtended)
             {
@@ -998,7 +1009,7 @@ namespace GPhys.Types.Objects
             }
         }
 
-        void OnCollisionEnter(Collision collision)
+        private void OnCollisionEnter(Collision collision)
         {
             if (currentState == State.Extending && tongueExtended)
             {

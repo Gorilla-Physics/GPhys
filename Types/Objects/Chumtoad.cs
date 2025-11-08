@@ -1,7 +1,7 @@
-﻿using System.Collections;
-using System.Collections.Generic;
-using GorillaLocomotion;
+﻿using GorillaLocomotion;
 using GPhys.Types.Abstracts;
+using System.Collections;
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace GPhys.Types.Objects
@@ -287,12 +287,15 @@ namespace GPhys.Types.Objects
                 case State.Idle:
                     HandleIdle();
                     break;
+
                 case State.Patrol:
                     HandlePatrol();
                     break;
+
                 case State.Hopping:
                     HandleHopping();
                     break;
+
                 case State.Swimming:
                     HandleSwimming();
                     break;
@@ -358,7 +361,7 @@ namespace GPhys.Types.Objects
             float clipLength = stateInfo.length;
             float currentTimeSeconds = stateInfo.normalizedTime % 1f * clipLength;
 
-            float frameWindow = 0.05f;   
+            float frameWindow = 0.05f;
             bool isClosest = Mathf.Abs(currentTimeSeconds - targetTimeSeconds) < frameWindow;
 
             Debug.Log($"Current Time: {currentTimeSeconds}, Target Time: {targetTimeSeconds}, IsClosest: {isClosest}");
@@ -531,6 +534,7 @@ namespace GPhys.Types.Objects
         }
 
         public string currentAnim = "";
+
         private void PlayAnim(string animName)
         {
             if (animator != null && !string.IsNullOrEmpty(animName))

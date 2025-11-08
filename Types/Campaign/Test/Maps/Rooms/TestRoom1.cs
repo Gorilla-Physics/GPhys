@@ -16,7 +16,6 @@ namespace GPhys.Types.Campaign.Test.Maps.Rooms
 
         protected override void OnRoomLoad()
         {
-
         }
 
         protected override void OnRoomUnload()

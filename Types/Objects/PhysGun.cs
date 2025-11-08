@@ -174,7 +174,7 @@ namespace GPhys.Types.Objects
             }
         }
 
-        void TryGrab()
+        private void TryGrab()
         {
             if (launchCooldownActive)
                 return;
@@ -193,7 +193,7 @@ namespace GPhys.Types.Objects
             }
         }
 
-        void LaunchObject()
+        private void LaunchObject()
         {
             if (grabbedRigidbody != null)
             {
@@ -222,14 +222,14 @@ namespace GPhys.Types.Objects
             }
         }
 
-        void MoveObject()
+        private void MoveObject()
         {
             Vector3 targetPos = gunPoint.position + gunPoint.forward * holdDistance - grabOffset;
             Vector3 direction = targetPos - grabbedRigidbody.position;
             grabbedRigidbody.velocity = direction * moveSpeed;
         }
 
-        void Release()
+        private void Release()
         {
             if (grabbedRigidbody != null)
             {
@@ -239,7 +239,7 @@ namespace GPhys.Types.Objects
             isGrabbing = false;
         }
 
-        void DrawLine()
+        private void DrawLine()
         {
             lineRenderer.enabled = true;
             lineRenderer.SetPosition(0, gunPoint.position);

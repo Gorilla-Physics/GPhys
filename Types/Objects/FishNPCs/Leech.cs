@@ -1,7 +1,7 @@
-﻿using System.Collections;
-using System.Collections.Generic;
-using GorillaLocomotion;
+﻿using GorillaLocomotion;
 using GPhys.Types.Abstracts;
+using System.Collections;
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace GPhys.Types.Objects.FishNPCs
@@ -311,7 +311,7 @@ namespace GPhys.Types.Objects.FishNPCs
             return !Physics.Raycast(transform.position, dirToTarget, distance, groundLayer);
         }
 
-        #endregion
+        #endregion Target Detection
 
         #region State Management
 
@@ -403,7 +403,7 @@ namespace GPhys.Types.Objects.FishNPCs
             }
         }
 
-        #endregion
+        #endregion State Management
 
         #region Movement System
 
@@ -723,7 +723,7 @@ namespace GPhys.Types.Objects.FishNPCs
             lastPosition = transform.position;
         }
 
-        #endregion
+        #endregion Movement System
 
         #region State Handlers
 
@@ -757,7 +757,7 @@ namespace GPhys.Types.Objects.FishNPCs
             }
         }
 
-        #endregion
+        #endregion State Handlers
 
         #region Combat
 
@@ -795,11 +795,12 @@ namespace GPhys.Types.Objects.FishNPCs
             }
         }
 
-        #endregion
+        #endregion Combat
 
         #region Audio and Animation
 
         public string lastAnim = ""; // so it doesnt spam crossfade
+
         private void PlayAnim(string animName)
         {
             if (animator != null && !string.IsNullOrEmpty(animName))
@@ -828,7 +829,7 @@ namespace GPhys.Types.Objects.FishNPCs
             }
         }
 
-        #endregion
+        #endregion Audio and Animation
 
         #region GNPC Implementation
 
@@ -893,6 +894,6 @@ namespace GPhys.Types.Objects.FishNPCs
             Destroy(gameObject, 8f);
         }
 
-        #endregion
+        #endregion GNPC Implementation
     }
 }

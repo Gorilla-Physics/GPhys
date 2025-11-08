@@ -136,6 +136,7 @@ namespace GPhys.Types.Objects.Vehicles
                 rb.AddForceAtPosition(force, transform.position);
             }
         }
+
         private void DetectWater()
         {
             Vector3 position = transform.position;

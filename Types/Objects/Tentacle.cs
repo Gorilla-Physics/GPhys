@@ -1,7 +1,7 @@
-﻿using System.Collections;
-using System.Collections.Generic;
-using GorillaLocomotion;
+﻿using GorillaLocomotion;
 using GPhys.Types.Abstracts;
+using System.Collections;
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace GPhys.Types.Objects
@@ -115,6 +115,7 @@ namespace GPhys.Types.Objects
 
             StartNamedCoroutine("AmbientSounds", AmbientSoundRoutine());
         }
+
         private Vector3 FindGroundPositionForAttack(Vector3 targetPosition)
         {
             RaycastHit hit;
@@ -276,6 +277,7 @@ namespace GPhys.Types.Objects
                 ProcessSoundDetection(loudestMovementPosition);
             }
         }
+
         private float CalculateEffectiveVolume(AudioSource audioSource, Vector3 soundPosition)
         {
             float distance = Vector3.Distance(transform.position, soundPosition);
@@ -311,7 +313,7 @@ namespace GPhys.Types.Objects
             if (clip != null && audioSource.isPlaying)
             {
                 int position = audioSource.timeSamples;
-                float[] samples = new float[256];   
+                float[] samples = new float[256];
                 clip.GetData(samples, position);
 
                 float sum = 0f;
@@ -319,7 +321,7 @@ namespace GPhys.Types.Objects
                     sum += Mathf.Abs(samples[i]);
 
                 float avgAmplitude = sum / samples.Length;
-                attenuatedVolume *= avgAmplitude;      
+                attenuatedVolume *= avgAmplitude;
             }
 
             return attenuatedVolume;

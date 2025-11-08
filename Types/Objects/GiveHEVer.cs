@@ -12,7 +12,7 @@ namespace GPhys.Types.Objects
     {
         public void Update()
         {
-            if(Vector3.Distance(this.transform.position, GPhys.Types.Abstracts.GNPC.GlobalGorillaTransform.position) < 1.7f)
+            if (Vector3.Distance(this.transform.position, GPhys.Types.Abstracts.GNPC.GlobalGorillaTransform.position) < 1.7f)
             {
                 HEVSuit.Instance.PlayPredefinedSequence("logon", true);
                 MusicPlayer.PlayMusic(14, false, 0f, 0f, false, 0.7f);

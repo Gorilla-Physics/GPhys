@@ -1,7 +1,7 @@
-﻿using System.Collections;
-using System.Collections.Generic;
-using GorillaLocomotion;
+﻿using GorillaLocomotion;
 using GPhys.Types.Abstracts;
+using System.Collections;
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace GPhys.Types.Objects
@@ -90,6 +90,7 @@ namespace GPhys.Types.Objects
 
         public ZombieType zombieType = ZombieType.Default;
         public bool wasHeadshotted = false;
+
         protected override void Start()
         {
             maxHealth = 50f;
@@ -123,12 +124,13 @@ namespace GPhys.Types.Objects
                 rb.angularDrag = 5f;
             }
 
-            switch(zombieType)
+            switch (zombieType)
             {
                 case ZombieType.Default:
                     // default
                     this.RagdollCounterpart = Plugin.Instance.ZombieCounterpart;
                     break;
+
                 case ZombieType.HEV:
                     maxHealth = 999f;
                     currentHealth = maxHealth;
@@ -143,7 +145,6 @@ namespace GPhys.Types.Objects
                 GameObject obj = (GameObject)gameobject;
                 Rigidbody baseRB = null;
 
-
                 switch (zombieType)
                 {
                     case ZombieType.Default:
@@ -151,7 +152,7 @@ namespace GPhys.Types.Objects
                         FindBone("classic_Headcrab_reference").gameObject.SetActive(false); // Disable original model
                         FindBone("classic_Zombie_reference").gameObject.SetActive(false); // Disable original model
 
-                        if(wasHeadshotted)
+                        if (wasHeadshotted)
                         {
                             // 50% dead headcrab, %50 live headcrab
                             float roll = UnityEngine.Random.value;
@@ -191,14 +192,17 @@ namespace GPhys.Types.Objects
                             baseRB = FindBone("HCfast.body", obj.transform)?.GetComponent<Rigidbody>();
                             FindBone("headcrab_reference").gameObject.SetActive(false); // Disable original model
                             break;
+
                         case HeadcrabType.Poison:
                             baseRB = FindBone("HCblack.body", obj.transform)?.GetComponent<Rigidbody>();
                             FindBone("headcrabblack_reference").gameObject.SetActive(false); // Disable original model
                             break;
+
                         case HeadcrabType.Baby:
                             baseRB = FindBone("bebcrab_root", obj.transform)?.GetComponent<Rigidbody>();
                             FindBone("bebcrab_baby_headcrab").gameObject.SetActive(false); // Disable original model
                             break;
+
                         case HeadcrabType.Normal:
                             baseRB = FindBone("HeadcrabClassic.HipControl", obj.transform)?.GetComponent<Rigidbody>();
                             FindBone("headcrabclassic_reference").gameObject.SetActive(false); // Disable original model
@@ -206,10 +210,12 @@ namespace GPhys.Types.Objects
                 }
             };
 
-                StartNamedCoroutine("IdleSounds", IdleSoundRoutine());
+            StartNamedCoroutine("IdleSounds", IdleSoundRoutine());
         }
+
         private static List<Transform> boneSearchList = new List<Transform>(32);
-       public  Transform FindBone(string name, Transform targ = null)
+
+        public Transform FindBone(string name, Transform targ = null)
         {
             boneSearchList.Clear();
             boneSearchList.Add(targ == null ? transform : targ);
@@ -228,6 +234,7 @@ namespace GPhys.Types.Objects
             }
             return null;
         }
+
         protected override void Think()
         {
             if (isDead) return;
@@ -415,12 +422,15 @@ namespace GPhys.Types.Objects
                 case State.Idle:
                     HandleIdle();
                     break;
+
                 case State.Patrol:
                     HandlePatrol();
                     break;
+
                 case State.Alert:
                     HandleAlert();
                     break;
+
                 case State.Chasing:
                     HandleChase();
                     break;
@@ -506,9 +516,11 @@ namespace GPhys.Types.Objects
                 case 0:
                     attackAnim = ANIM_ATTACK_LEFT;
                     break;
+
                 case 1:
                     attackAnim = ANIM_ATTACK_RIGHT;
                     break;
+
                 default:
                     attackAnim = ANIM_ATTACK_BOTH;
                     break;
@@ -549,7 +561,7 @@ namespace GPhys.Types.Objects
                 return;
 
             float damage = meleeDamage;
-            if (attackType == 2)    
+            if (attackType == 2)
                 damage *= 1.5f;
 
             if (currentTarget.root == GorillaTagger.Instance.transform.root)
@@ -569,7 +581,7 @@ namespace GPhys.Types.Objects
                 float minWait = 8f;
                 float maxWait = 15f;
 
-                switch(zombieType)
+                switch (zombieType)
                 {
                     case ZombieType.HEV:
                         minWait = 4f;
@@ -587,6 +599,7 @@ namespace GPhys.Types.Objects
         }
 
         public string currentAnim = "";
+
         private void PlayAnim(string animName)
         {
             if (animator != null && !string.IsNullOrEmpty(animName))
@@ -609,7 +622,7 @@ namespace GPhys.Types.Objects
                 audioSource.pitch = UnityEngine.Random.Range(0.95f, 1.05f);
                 audioSource.PlayOneShot(clip);
 
-                if(zombieType == ZombieType.HEV)
+                if (zombieType == ZombieType.HEV)
                 {
                     Debug.Log(clip.name);
                     VRGUI.Instance.ShowCaptionsText(clip.name, Color.orangeRed, clip.length);

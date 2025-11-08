@@ -22,7 +22,7 @@ namespace GPhys.Types.Objects
         }
 
         public virtual void OnDrop(bool isLeft)
-        {   
+        {
             InLeftHand = isLeft;
             InHand = false;
             transform.SetParent(null);

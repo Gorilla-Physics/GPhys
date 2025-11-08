@@ -22,6 +22,7 @@ namespace GPhys.Types
 
         // New properties for better control
         public bool IsActive = true;
+
         [System.NonSerialized]
         public bool IsInitialized = false;
 
@@ -74,7 +75,7 @@ namespace GPhys.Types
             IsInitialized = true;
         }
 
-        void LateUpdate()
+        private void LateUpdate()
         {
             if (!IsActive || IKBlendStrength <= 0f) return;
 
@@ -190,6 +191,7 @@ namespace GPhys.Types
             else
                 current.position = Root.rotation * position + Root.position;
         }
+
         private Quaternion GetRotationRootSpace(Transform current)
         {
             if (Root == null)
@@ -197,6 +199,7 @@ namespace GPhys.Types
             else
                 return Quaternion.Inverse(current.rotation) * Root.rotation;
         }
+
         private void SetRotationRootSpace(Transform current, Quaternion rotation)
         {
             if (Root == null)
@@ -204,6 +207,7 @@ namespace GPhys.Types
             else
                 current.rotation = Root.rotation * rotation;
         }
+
         protected void Awake()
         {
             if (!IsInitialized)

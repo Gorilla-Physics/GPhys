@@ -17,7 +17,7 @@ namespace uGIF
         [System.NonSerialized]
         public byte[] bytes = null;
 
-        void Start()
+        private void Start()
         {
             period = 1f / frameRate;
             colorBuffer = new Texture2D(Screen.width, Screen.height, TextureFormat.RGB24, false);
@@ -32,7 +32,7 @@ namespace uGIF
             StartCoroutine(WaitForBytes());
         }
 
-        IEnumerator WaitForBytes()
+        private IEnumerator WaitForBytes()
         {
             while (bytes == null) yield return null;
             System.IO.File.WriteAllBytes("recordings\\test.gif", bytes);
@@ -73,7 +73,7 @@ namespace uGIF
             stream.Close();
         }
 
-        void OnPostRender()
+        private void OnPostRender()
         {
             if (capture)
             {
@@ -92,11 +92,10 @@ namespace uGIF
             }
         }
 
-        List<Image> frames = new List<Image>();
-        Texture2D colorBuffer;
-        float period;
-        float T = 0;
-        float startTime = 0;
-
+        private List<Image> frames = new List<Image>();
+        private Texture2D colorBuffer;
+        private float period;
+        private float T = 0;
+        private float startTime = 0;
     }
 }

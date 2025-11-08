@@ -50,6 +50,7 @@ namespace GPhys.Types.GPLang
             tokens.Add(new Token(TokenType.EOF, ""));
             return tokens;
         }
+
         private string ReadNumber()
         {
             StringBuilder sb = new StringBuilder();
@@ -97,7 +98,9 @@ namespace GPhys.Types.GPLang
         }
 
         private char Advance() => _input[_position++];
+
         private char Peek() => _input[_position];
+
         private bool IsAtEnd() => _position >= _input.Length;
     }
 }

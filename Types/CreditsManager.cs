@@ -42,7 +42,6 @@ namespace GPhys.Types
 
             coroutineHost.StartCoroutine(waitUntilCreditsEnded());
 
-
             creditsText = creditsScreen.GetComponentInChildren<TextMeshProUGUI>(true);
 
             string users = "Loading credits...";

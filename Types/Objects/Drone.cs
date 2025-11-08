@@ -17,7 +17,7 @@ namespace GPhys.Types.Objects
         private Quaternion targetRotation;
         private float rotationVelocity;
 
-        void Update()
+        private void Update()
         {
             MoveTowardsTarget();
             RotateTowardsTarget();

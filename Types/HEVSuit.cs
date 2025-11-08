@@ -93,8 +93,8 @@ namespace GPhys.Types
             rightHEVHand = new HEVHand(false, GTPlayer.Instance.RightHand.controllerTransform);
         }
 
-        const float spawnCooldown = 0.5f;
-        static float lastSpawnTime = 0f;
+        private const float spawnCooldown = 0.5f;
+        private static float lastSpawnTime = 0f;
 
         public void Update()
         {
@@ -263,15 +263,17 @@ namespace GPhys.Types
 
         public void ManageSequenceClip(string clipName)
         {
-            switch(clipName)
+            switch (clipName)
             {
                 case "vitalsigns_on":
                     currentIntroStage = SuitIntroStage.VitalSign;
                     VRGUI.Instance.StartCoroutine(VRGUI.Instance.SmoothHealth(0f, GTHealth.Instance.currentHealth, 3f, 1.8f));
                     break;
+
                 case "atmospherics_on":
                     VRGUI.Instance.StartCoroutine(VRGUI.Instance.ShowAllDamageTypesSequentially());
                     break;
+
                 case "safe_day":
                     currentIntroStage = SuitIntroStage.None;
                     break;
@@ -469,6 +471,7 @@ namespace GPhys.Types
                 public float pitch;
                 public float delay;
             }
+
             public List<Step> steps = new List<Step>();
 
             public HEVSuitSequence AddStep(string soundName, float delay, float pitch = 1f)
@@ -485,11 +488,12 @@ namespace GPhys.Types
 
             // a bool is there jsut to differentiate the overloads, lol
 
-            public HEVSuitSequence AddStep(string soundName, bool a = false,float pitch = 1f, float addToLength = 0f)
+            public HEVSuitSequence AddStep(string soundName, bool a = false, float pitch = 1f, float addToLength = 0f)
             {
                 steps.Add(new Step { soundName = soundName, soundClip = null, delay = HEVSuit.Instance.soundEffects[soundName].length + addToLength, pitch = pitch });
                 return this;
             }
+
             public HEVSuitSequence AddStep(AudioClip clip, bool a = false, float pitch = 1f, float addToLength = 0f)
             {
                 steps.Add(new Step { soundName = null, soundClip = clip, delay = clip.length + addToLength, pitch = pitch });
@@ -501,7 +505,9 @@ namespace GPhys.Types
     public abstract class HEVExtension
     {
         public HEVSuit hevSuit;
+
         public abstract void OnExtensionEquiped();
+
         public abstract void OnHEVSuitUpdate();
     }
 }

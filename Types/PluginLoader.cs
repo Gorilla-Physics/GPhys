@@ -38,9 +38,11 @@ namespace GPhys.Types
                             if (!_loadContexts.ContainsKey(file))
                                 LoadPluginFromFile(file, gphysInstance);
                             break;
+
                         case ".gphys":
                             LoadScriptedPlugin(file, gphysInstance);
                             break;
+
                         default:
                             break;
                     }

@@ -20,6 +20,7 @@ namespace GPhys.Types
         //public Dictionary<AudioClip, string> captionTokens = new Dictionary<AudioClip, string>(); the sounds are simplistic enough to not need this
 
         public void PlaySound(string name) => PlaySound(name, out _);
+
         public void PlaySound(int index) => PlaySound(index, out _);
 
         public void PlaySound(string name, out AudioClip clip, bool doCaption = true)
@@ -76,6 +77,7 @@ namespace GPhys.Types
         }
 
         public void PlayStrings(string[] strings) => PlayStrings(string.Join(" ", strings));
+
         public void PlayStrings(string text)
         {
             string processedText = Regex.Replace(text, @"([,.])", match =>
@@ -150,7 +152,7 @@ namespace GPhys.Types
                     }
                     else
                     {
-                            yield return null;
+                        yield return null;
                     }
                 }
                 else

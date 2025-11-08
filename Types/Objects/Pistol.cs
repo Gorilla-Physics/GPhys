@@ -1,6 +1,6 @@
-﻿using System;
+﻿using GPhys.Types.Abstracts;
+using System;
 using System.Collections.Generic;
-using GPhys.Types.Abstracts;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -231,7 +231,7 @@ namespace GPhys.Types.Objects
         {
             GameObject hitObject = hit.collider.gameObject;
 
-            if(hitObject.TryGetComponent<Zombie>(out var zombie))
+            if (hitObject.TryGetComponent<Zombie>(out var zombie))
             {
                 // Calculate collider top (head area)
                 Transform crab = zombie.FindBone("ValveBiped.HC_Head_Bone");

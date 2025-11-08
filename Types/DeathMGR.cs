@@ -39,7 +39,6 @@ namespace GPhys.Types
                 ogLayer = Camera.main.cullingMask;
                 Camera.main.cullingMask = 0;
 
-
                 if (HEVSuit.Instance.hevEquiped)
                 {
                     HEVSuit.Instance.StartCoroutine(HEVSuit.Instance.PlayFlatline());
@@ -162,7 +161,7 @@ namespace GPhys.Types
     {
         public Camera oldCamera;
 
-        void LateUpdate()
+        private void LateUpdate()
         {
             transform.localRotation = oldCamera.transform.rotation;
         }
@@ -175,13 +174,13 @@ namespace GPhys.Types
 
         private Rigidbody rb;
 
-        void Start()
+        private void Start()
         {
             rb = GetComponent<Rigidbody>();
             rb.maxAngularVelocity = 100f;
         }
 
-        void FixedUpdate()
+        private void FixedUpdate()
         {
             Vector3 currentUp = transform.up;
             Vector3 targetUp = -Vector3.forward;

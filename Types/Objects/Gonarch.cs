@@ -129,6 +129,7 @@ namespace GPhys.Types.Objects
             "gonarch_reference_skeleton_Taunt_OnDeath_Laugh",
             "gonarch_reference_skeleton_Taunt_Quick",
         };
+
         public Dictionary<string, float> tauntAnimationLengths = new Dictionary<string, float>() {
             { "gonarch_reference_skeleton_Taunt", 3.018f },
             { "gonarch_reference_skeleton_Taunt_OnDeath_Laugh", 3.018f },
@@ -153,6 +154,7 @@ namespace GPhys.Types.Objects
             public bool isStepping = false;
             public FastIKFabric ikSolver;
         }
+
         public enum GonarchFootType
         {
             FLeft,
@@ -160,6 +162,7 @@ namespace GPhys.Types.Objects
             FRight,
             BRight
         }
+
         public Dictionary<GonarchFootType, GonarchIKFoot> ikFeet = new Dictionary<GonarchFootType, GonarchIKFoot>();
 
         public AudioClip introClip;
@@ -182,6 +185,7 @@ namespace GPhys.Types.Objects
         private bool isApproachingThrowable = false;
 
         #region Campaign Variables
+
         public enum CampaignState
         {
             None,
@@ -209,6 +213,7 @@ namespace GPhys.Types.Objects
             public float healthNeededToScareGonarch = 0f; // if the gonarchs health is below this value, it will go to this node and break the web. Similar to the hl1 gonarch fight
             public GameObject webObject = null; // the web object to destroy when the gonarch reaches this node
             public Transform warpPosition; // failsafe position to teleport to if it gets stuck trying to reach the web
+
             public GonarchWebNode(
                 Vector3 pos,
                 float healthNeededToScareGonarch,
@@ -226,15 +231,18 @@ namespace GPhys.Types.Objects
         public CampaignState campaignState = CampaignState.None;
         public List<GonarchPatrolNode> patrolNodes = new List<GonarchPatrolNode>();
         public GonarchPatrolNode currentPatrolNode = null;
+
         public Dictionary<CampaignState, List<GonarchWebNode>> webNodes =
             new Dictionary<CampaignState, List<GonarchWebNode>>();
+
         private bool isScurryingToWeb = false;
         private bool isDamagingWeb = false;
         private GonarchWebNode targetWebNode = null;
         private float webDamageTimer = 0f;
         private const float webDamageTime = 3f;
         public bool noNoAttacky = false; // completely ignores the player and focuses on whatever the current campaign objective is
-        #endregion
+
+        #endregion Campaign Variables
 
         protected override void Start()
         {
@@ -436,7 +444,7 @@ namespace GPhys.Types.Objects
             action?.Invoke();
         }
 
-        Transform findBone(string name)
+        private Transform findBone(string name)
         {
             var stack = new Stack<Transform>();
             stack.Push(transform);
@@ -568,23 +576,26 @@ namespace GPhys.Types.Objects
                             ChangeState(State.Idle);
                     }
                     break;
+
                 case State.Idle:
                     if (playerTransform != null && dist < 25f)
                         ChangeState(State.Hunt);
                     else if (UnityEngine.Random.value < 0.3f)
                         ChangeState(State.Patrol);
-                        break;
+                    break;
+
                 case State.Patrol:
                     if (playerTransform != null && dist < 25f)
                         ChangeState(State.Hunt);
                     break;
+
                 case State.Hunt:
                     // terrible if statment, checking health twice for some reason? whatever, it prevents spawn camping hopefully
                     if (playerTransform == null || dist > 35f || (GTHealth.Instance.currentHealth < 0 || GTHealth.Instance.currentHealth == 0))
                     {
                         ChangeState(State.Patrol);
                     }
-                    else if(isInAlert)
+                    else if (isInAlert)
                     {
                         // 25 percent chance to taunt when first spotting the player
                         if (UnityEngine.Random.value < 0.25f)
@@ -648,24 +659,29 @@ namespace GPhys.Types.Objects
                     }
 
                     break;
+
                 case State.Attack:
                     if (playerTransform == null || dist > attackRange * 1.5f)
                         ChangeState(State.Hunt);
                     break;
+
                 case State.MortarAttack:
                     if (playerTransform == null || dist > mortarRange * 1.5f)
                         ChangeState(State.Hunt);
                     break;
+
                 case State.LayCrab:
                     if (Time.time - lastLayCrabTime > layCrabCooldown && crabCount < maxChildren)
                         ChangeState(State.LayCrab);
                     else
                         ChangeState(State.Hunt);
                     break;
+
                 case State.Damaged:
                     if (Time.time > nextStateChangeTime)
                         ChangeState(playerTransform != null ? State.Hunt : State.Patrol);
                     break;
+
                 case State.ScurryingToWeb:
                     if (
                         targetWebNode != null
@@ -673,6 +689,7 @@ namespace GPhys.Types.Objects
                     )
                         ChangeState(State.DamagingWeb);
                     break;
+
                 case State.DamagingWeb:
                     if (webDamageTimer <= 0f)
                     {
@@ -680,6 +697,7 @@ namespace GPhys.Types.Objects
                         // ChangeState(State.Hunt);
                     }
                     break;
+
                 case State.ForceWalkTo:
                     if (!hasForceWalkToTarget)
                     {
@@ -760,8 +778,10 @@ namespace GPhys.Types.Objects
             currentState = newState;
             HandleStateChange();
         }
+
         public float currentScurryTime = 0f;
         public bool isInAlert = false;
+
         protected override void HandleStateChange()
         {
             isInAlert = false;
@@ -769,47 +789,60 @@ namespace GPhys.Types.Objects
             {
                 case State.Intro:
                     break;
+
                 case State.Patrol:
                     SetRandomPatrolTarget();
                     break;
+
                 case State.Hunt:
                     if (previousState == State.Patrol || previousState == State.Idle)
                     {
                         isInAlert = true;
                     }
                     break;
+
                 case State.Attack:
                     isAttacking = false;
                     break;
+
                 case State.MortarAttack:
                     isMortaring = false;
                     break;
+
                 case State.LayCrab:
                     isLayingCrab = false;
                     break;
+
                 case State.Damaged:
                     nextStateChangeTime = Time.time + 2f;
                     break;
+
                 case State.ScurryingToWeb:
                     isScurryingToWeb = true;
                     // basically what this does is if the gonarch doesnt reach the web in 20 seconds, it teleports to it
                     currentScurryTime = Time.time + 8f;
                     SetWebTarget();
                     break;
+
                 case State.DamagingWeb:
                     isDamagingWeb = true;
                     webDamageTimer = webDamageTime;
                     break;
+
                 case State.Dead:
                     break;
+
                 case State.ForceWalkTo:
                     break;
+
                 case State.LaunchChildAttack:
                     isAttacking = false;
                     break;
+
                 case State.SlamAttack:
                     isAttacking = false;
                     break;
+
                 case State.BallsackMortarAttack:
                     isMortaring = false;
                     break;
@@ -823,59 +856,76 @@ namespace GPhys.Types.Objects
                 case State.Intro:
                     HandleIntro();
                     break;
+
                 case State.Idle:
                     HandleIdle();
                     break;
+
                 case State.Patrol:
                     HandlePatrol();
                     break;
+
                 case State.Hunt:
                     HandleHunt();
                     break;
+
                 case State.Attack:
                     HandleAttack();
                     break;
+
                 case State.MortarAttack:
                     HandleMortarAttack();
                     break;
+
                 case State.LayCrab:
                     HandleLayCrab();
                     break;
+
                 case State.Damaged:
                     HandleDamaged();
                     break;
+
                 case State.ScurryingToWeb:
                     HandleScurryingToWeb();
                     break;
+
                 case State.DamagingWeb:
                     HandleDamagingWeb();
                     break;
+
                 case State.ForceWalkTo:
                     HandleForceWalkTo();
                     break;
+
                 case State.ThrowObject:
                     HandleThrowObject();
                     break;
+
                 case State.LaunchChildAttack:
                     if (!isAttacking)
                         StartNamedCoroutine("GonarchLaunchChild", PerformLaunchChildAttack());
                     break;
+
                 case State.SlamAttack:
                     if (!isAttacking)
                         StartNamedCoroutine("GonarchSlam", PerformSlamAttack());
                     break;
+
                 case State.BallsackMortarAttack:
                     if (!isMortaring)
                         StartNamedCoroutine("GonarchBallsackMortar", PerformBallsackMortarAttack());
                     break;
+
                 case State.HeadcrabSwarm:
                     if (!isAttacking)
                         StartNamedCoroutine("GonarchHeadcrabSwarm", PerformHeadcrabSwarm());
                     break;
+
                 case State.ChargeAttack:
                     if (!isAttacking)
                         StartNamedCoroutine("GonarchChargeAttack", PerformChargeAttack());
                     break;
+
                 case State.Taunt:
                     HandleTaunt();
                     break;
@@ -891,7 +941,9 @@ namespace GPhys.Types.Objects
 
             StartNamedCoroutine("GonarchTaunt", PerformTaunt());
         }
+
         public string forceTaunt = "";
+
         private IEnumerator PerformTaunt()
         {
             isTaunting = true;
@@ -941,6 +993,7 @@ namespace GPhys.Types.Objects
         }
 
         public Quaternion lookRotation = Quaternion.identity;
+
         private IEnumerator PerformChargeAttack()
         {
             isAttacking = true;
@@ -1198,7 +1251,6 @@ namespace GPhys.Types.Objects
             }
         }
 
-
         private IEnumerator PerformThrowObject()
         {
             isThrowing = true;
@@ -1388,7 +1440,7 @@ namespace GPhys.Types.Objects
                 {
                     animator.CrossFade(animName, 0.2f);
                 }
-                if(teleportToRootAfter)
+                if (teleportToRootAfter)
                 {
                     StartCoroutine(TeleportToRootAfterAnim(animName, lengthOfAnim));
                 }
@@ -1474,6 +1526,7 @@ namespace GPhys.Types.Objects
                     specialLaunchDirectionMult = this.transform.forward;
                     // attack range stays the same
                     break;
+
                 case AttackType.Hit1:
                     animToPlay = MeleStab1String;
                     damage = meleeDamage;
@@ -1481,6 +1534,7 @@ namespace GPhys.Types.Objects
                     specialLaunchDirectionMult = (this.transform.forward * 2) + Vector3.down * 0.2f;
                     attackRange += 2f;
                     break;
+
                 case AttackType.Hit2:
                     animToPlay = MeleStab2String;
                     damage = meleeDamage;
@@ -1689,6 +1743,7 @@ namespace GPhys.Types.Objects
                 turnSpeed * Time.deltaTime * 100f
             );
         }
+
         private void SmoothLookAt(Quaternion targetRotation, float turnSpeed)
         {
             Quaternion UpdatedTargDir = targetRotation;
@@ -1906,9 +1961,11 @@ namespace GPhys.Types.Objects
                     // take a bit more damage
                     currentHealth -= damage * 2f;
                     break;
+
                 case CampaignState.Phase3:
                     currentHealth -= damage * 4f;
                     break;
+
                 case CampaignState.Phase4:
                     currentHealth -= damage * 6f;
                     break;
@@ -1936,7 +1993,7 @@ namespace GPhys.Types.Objects
 
             Vector3 targetPos = campaignState == CampaignState.Phase4 ? targetWebNode.warpPosition.position : targetWebNode.position;
 
-            if(campaignState == CampaignState.Phase4)
+            if (campaignState == CampaignState.Phase4)
             {
                 targetPos = targetPos - new Vector3(targetPos.x - 2.4f, targetPos.y, targetPos.z);
             }
@@ -2007,6 +2064,7 @@ namespace GPhys.Types.Objects
         }
 
         public void Warp(Vector3 position) => StartCoroutine(FrameWarp(position));
+
         public void Warp(Transform t) => Warp(t.position);
 
         public IEnumerator FrameWarp(Vector3 p)
@@ -2072,7 +2130,7 @@ namespace GPhys.Types.Objects
                 MusicPlayer.PlayMusic(9, false);
             }
             else if (campaignState == CampaignState.Phase4)
-            { 
+            {
                 // no wait this is the last phase mb :3
                 MusicPlayer.PlayMusic(4, false);
             }
@@ -2092,6 +2150,7 @@ namespace GPhys.Types.Objects
 
             noNoAttacky = true;
         }
+
         private void HandleForceWalkTo()
         {
             if (rb == null || !hasForceWalkToTarget)
@@ -2103,7 +2162,7 @@ namespace GPhys.Types.Objects
                 return;
             }
 
-            if(stupid)
+            if (stupid)
             {
                 LookAt(new Vector3(79.99836f, 0.3494062f, -39.29903f), 999);
                 return;
@@ -2131,7 +2190,7 @@ namespace GPhys.Types.Objects
                     PlayAnim(lairJump, true, 3.18f);
                     stupid = true;
                 }
-                    return;
+                return;
             }
 
             dir.Normalize();
@@ -2197,12 +2256,15 @@ namespace GPhys.Types.Objects
                 case CampaignState.Phase1:
                     campaignState = CampaignState.Phase2;
                     break;
+
                 case CampaignState.Phase2:
                     campaignState = CampaignState.Phase3;
                     break;
+
                 case CampaignState.Phase3:
                     campaignState = CampaignState.Phase4;
                     break;
+
                 case CampaignState.Phase4:
                     // ded after so no phase >:3
                     break;
@@ -2337,6 +2399,7 @@ namespace GPhys.Types.Objects
             public static IReadOnlyList<GonarchThrowable> Instances => _instances;
 
             private void OnEnable() => _instances.Add(this);
+
             private void OnDisable() => _instances.Remove(this);
 
             public float damage = 50f;
@@ -2495,7 +2558,6 @@ namespace GPhys.Types.Objects
             }
         }
     }
-
 
     public class GonarchFoot : MonoBehaviour
     {

@@ -39,6 +39,7 @@ namespace GPhys.Types.Objects
 
         [Header("Debug Settings")]
         public bool enableLogging = true;
+
         public bool enableVerboseLogging = true;
 
         private enum State
@@ -141,10 +142,11 @@ namespace GPhys.Types.Objects
                 Destroy(this.gameObject.GetComponent<Rigidbody>());
                 Destroy(this.gameObject.GetComponent<CapsuleCollider>());
             };
-
         }
+
         private static List<Transform> boneSearchList = new List<Transform>(32);
-        Transform FindBone(string name, Transform targ = null)
+
+        private Transform FindBone(string name, Transform targ = null)
         {
             boneSearchList.Clear();
             boneSearchList.Add(targ == null ? transform : targ);
@@ -234,7 +236,7 @@ namespace GPhys.Types.Objects
             }
         }
 
-        Transform findBone(string name)
+        private Transform findBone(string name)
         {
             LogVerbose($"Searching for bone: {name}", "BONE_SEARCH");
 
@@ -260,7 +262,7 @@ namespace GPhys.Types.Objects
             return null;
         }
 
-        Transform[] findBones(string[] names)
+        private Transform[] findBones(string[] names)
         {
             LogVerbose($"Searching for multiple bones: {string.Join(", ", names)}", "BONE_SEARCH");
 
@@ -1186,14 +1188,16 @@ namespace GPhys.Types.Objects
             Destroy(gameObject, 5f);
         }
 
-        protected override void HandleStateChange() { }
+        protected override void HandleStateChange()
+        { }
 
         public override string GetCurrentState()
         {
             return currentState.ToString();
         }
 
-        protected override void OnTakeDamage(float damage) { }
+        protected override void OnTakeDamage(float damage)
+        { }
 
         public bool IsFollowing => isFollowToggled;
         public bool IsAngry => isAngry;

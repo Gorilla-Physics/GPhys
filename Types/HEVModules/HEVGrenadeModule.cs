@@ -48,7 +48,6 @@ namespace GPhys.Types.HEVModules
 
             Debug.Log("Grenade spawned (logic only, no prefab).");
             VRGUI.Instance.ShowCaptionsText($"Grenade spawned. Remaining: {currentGrenades}/{maxGrenades}", Color.yellow, 2f, false);
-
         }
 
         public void ThrowGrenade(Vector3 velocity)

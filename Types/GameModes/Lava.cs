@@ -10,14 +10,17 @@ namespace GPhys.Types.GameModes
         public Lava() : base("Lava")
         {
         }
+
         public override void OnGameStart()
         {
             base.OnGameStart();
         }
+
         public override void OnGameEnd()
         {
             base.OnGameEnd();
         }
+
         public override void GameUpdate()
         {
             base.GameUpdate();

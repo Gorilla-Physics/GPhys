@@ -22,14 +22,14 @@ namespace GPhys.Types.Objects.SCPs
         private static readonly int[] horrorIndices = { 0, 1, 2, 18 };
         private static readonly System.Random rng = new System.Random();
 
-        void Awake()
+        private void Awake()
         {
             rb = GetComponent<Rigidbody>();
             rb.isKinematic = false;
             rb.useGravity = true;
         }
 
-        void Update()
+        private void Update()
         {
             if (target == null) return;
 
@@ -62,12 +62,12 @@ namespace GPhys.Types.Objects.SCPs
             }
         }
 
-        bool CanBeSeenBy(Transform observer)
+        private bool CanBeSeenBy(Transform observer)
         {
             return Vector3.Dot(observer.forward, (transform.position - observer.position).normalized) >= 0.5f;
         }
 
-        void MoveTowardsTarget()
+        private void MoveTowardsTarget()
         {
             if (target == null) return;
 
@@ -85,7 +85,7 @@ namespace GPhys.Types.Objects.SCPs
             }
         }
 
-        void KillTarget()
+        private void KillTarget()
         {
             DeathMGR.KillPlayer();
         }

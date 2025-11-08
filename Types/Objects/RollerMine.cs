@@ -1,7 +1,7 @@
-﻿using System.Collections;
-using System.Collections.Generic;
-using GorillaLocomotion;
+﻿using GorillaLocomotion;
 using GPhys.Types.Abstracts;
+using System.Collections;
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace GPhys.Types.Objects
@@ -202,7 +202,7 @@ namespace GPhys.Types.Objects
             CheckGrounded();
         }
 
-        void FixedUpdate()
+        private void FixedUpdate()
         {
             if (isDead || !hasFinishSetup || rb == null)
                 return;
@@ -413,12 +413,15 @@ namespace GPhys.Types.Objects
                 case State.Attack:
                     StartNamedCoroutine("Attack", PerformAttack());
                     break;
+
                 case State.Shock:
                     StartNamedCoroutine("Shock", PerformShock());
                     break;
+
                 case State.PowerDown:
                     StartNamedCoroutine("PowerDown", PerformPowerDown());
                     break;
+
                 case State.Patrol:
                     ChangePatrolDirection();
                     break;
@@ -432,16 +435,20 @@ namespace GPhys.Types.Objects
                 case State.Idle:
                     HandleIdle();
                     break;
+
                 case State.Patrol:
                     HandlePatrol();
                     break;
+
                 case State.Buried:
                     HandleBuried();
                     break;
+
                 case State.Hunt:
                 case State.Chase:
                     HandleChase();
                     break;
+
                 case State.PowerDown:
                     HandlePowerDown();
                     break;

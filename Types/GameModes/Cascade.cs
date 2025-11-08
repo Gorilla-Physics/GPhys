@@ -40,7 +40,9 @@ namespace GPhys.Types.GameModes
                 new Vector3(-8f, 1.5f, -15f)
         };
 
-        public Cascade() : base("Cascade") { }
+        public Cascade() : base("Cascade")
+        {
+        }
 
         public override void OnGameStart()
         {

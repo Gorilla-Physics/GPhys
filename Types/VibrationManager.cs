@@ -1,8 +1,8 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Numerics;
-using UnityEngine;
 using System.Text;
+using UnityEngine;
 using Vector3 = UnityEngine.Vector3;
 
 namespace GPhys.Types
@@ -10,6 +10,7 @@ namespace GPhys.Types
     public static class VibrationManager
     {
         public static void Vibrate(float duration, float frequency, float amplitude, bool isLeftHand) => GorillaTagger.Instance.StartVibration(isLeftHand, amplitude, duration);
+
         public static System.Collections.IEnumerator RiseVibration(float duration, float frequency, float maxAmplitude, bool isLeftHand)
         {
             float elapsed = 0f;
@@ -22,10 +23,13 @@ namespace GPhys.Types
                 elapsed += step;
             }
         }
-        public static void GunshotVibration(bool isLeftHand) => Vibrate(0.1f, 1f, 0.5f, isLeftHand);
-        public static void RocketLaunchVibration(bool isLeftHand) => GorillaTagger.Instance.StartCoroutine(RiseVibration(0.5f, 1f, 1f, isLeftHand));
-        public static void ExplosionVibration(UnityEngine.Vector3 positon, float force) {
 
+        public static void GunshotVibration(bool isLeftHand) => Vibrate(0.1f, 1f, 0.5f, isLeftHand);
+
+        public static void RocketLaunchVibration(bool isLeftHand) => GorillaTagger.Instance.StartCoroutine(RiseVibration(0.5f, 1f, 1f, isLeftHand));
+
+        public static void ExplosionVibration(UnityEngine.Vector3 positon, float force)
+        {
             // due to the force being potentially very high due to physics, we need to reduce it to a manageable level
             float reducedForce = MathF.Min(force / 100f, 1f);
             float maxDistance = 20f; // maximum distance for vibration effect

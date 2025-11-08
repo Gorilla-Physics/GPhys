@@ -11,6 +11,7 @@ namespace GPhys.Types.Objects
         Head,
         Hand
     }
+
     public enum RocketType
     {
         Normal,
@@ -31,7 +32,7 @@ namespace GPhys.Types.Objects
         private float launchCooldownTimer = 0f;
         private List<GameObject> activeRockets = new List<GameObject>();
         private List<Rocket> activeRocketScripts = new List<Rocket>();
- 
+
         public RocketType rocketType = RocketType.Normal;
 
         private const float searchRadius = 15f;
@@ -83,7 +84,7 @@ namespace GPhys.Types.Objects
                     int hitCount = Plugin.SpawnedGNPCs.Count;
 
                     GNPC bestTarget = null;
-                    float bestScore = float.MinValue;    
+                    float bestScore = float.MinValue;
                     for (int h = 0; h < hitCount; h++)
                     {
                         GNPC npc = Plugin.SpawnedGNPCs_GNPCType[h];
@@ -107,7 +108,7 @@ namespace GPhys.Types.Objects
                     }
 
                     Transform head = GTPlayer.Instance.headCollider.transform;
-                    if(Plugin.RocketLauncherDirType.Value == RocketDirType.Hand)
+                    if (Plugin.RocketLauncherDirType.Value == RocketDirType.Hand)
                     {
                         rocketScript.SetTarget(head.position + head.forward * 1000f);
                     }
@@ -116,7 +117,7 @@ namespace GPhys.Types.Objects
             }
         }
 
-        void LaunchRocket()
+        private void LaunchRocket()
         {
             if (rocketPrefab == null || launchPoint == null)
                 return;
@@ -167,6 +168,7 @@ namespace GPhys.Types.Objects
                     activeRockets.Add(rocket);
                     activeRocketScripts.Add(rocketScript);
                     break;
+
                 case RocketType.Mortar:
                     Vector3 forward = launchPoint.up;
                     SpawnMortar(launchPoint.position, launchPoint.rotation, forward * 20);
@@ -190,6 +192,7 @@ namespace GPhys.Types.Objects
                     break;
             }
         }
+
         public void SpawnMortar(Vector3 spawn, Quaternion rotation, Vector3 velocity)
         {
             if (Plugin.Instance.mortarPrefab != null && launchPoint.position != null)
@@ -203,7 +206,6 @@ namespace GPhys.Types.Objects
                 GonarchMortar mortarScript = mortarObj.AddComponent<GonarchMortar>();
                 if (mortarRb != null)
                 {
-
                     mortarRb.AddForce(velocity, ForceMode.VelocityChange);
                 }
                 mortarScript.damage = 250;

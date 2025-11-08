@@ -1,7 +1,7 @@
-﻿using System.Collections;
-using System.Collections.Generic;
-using GorillaLocomotion;
+﻿using GorillaLocomotion;
 using GPhys.Types.Abstracts;
+using System.Collections;
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace GPhys.Types.Objects.FishNPCs
@@ -313,7 +313,7 @@ namespace GPhys.Types.Objects.FishNPCs
             return !Physics.Raycast(transform.position, dirToTarget, distance, obstacleLayer);
         }
 
-        #endregion
+        #endregion Target Detection
 
         #region State Management
 
@@ -424,7 +424,7 @@ namespace GPhys.Types.Objects.FishNPCs
             }
         }
 
-        #endregion
+        #endregion State Management
 
         #region Movement System
 
@@ -446,7 +446,7 @@ namespace GPhys.Types.Objects.FishNPCs
             switch (currentState)
             {
                 case State.Idle:
-                    steeringForce += Seek(transform.position) * 0.1f;       
+                    steeringForce += Seek(transform.position) * 0.1f;
                     break;
 
                 case State.SwimAround:
@@ -573,7 +573,7 @@ namespace GPhys.Types.Objects.FishNPCs
             Vector3 position = transform.position;
 
             float surfaceY = waterVolume.GetSurfaceY(position);
-            float bottomY = waterVolume.transform.position.y;      
+            float bottomY = waterVolume.transform.position.y;
 
             if (position.y > surfaceY - surfaceBuffer)
             {
@@ -590,7 +590,7 @@ namespace GPhys.Types.Objects.FishNPCs
             if (!waterVolume.IsPointInsideXZ(position))
             {
                 Vector3 toCenter = waterVolume.transform.position - position;
-                toCenter.y = 0;    
+                toCenter.y = 0;
                 force += toCenter.normalized * waterBoundaryForce;
             }
 
@@ -633,7 +633,7 @@ namespace GPhys.Types.Objects.FishNPCs
             {
                 Vector3 centerXZ = new Vector3(waterVolume.transform.position.x, position.y, waterVolume.transform.position.z);
                 Vector3 direction = (centerXZ - position).normalized;
-                position += direction * 2f;      
+                position += direction * 2f;
                 needsConstraint = true;
             }
 
@@ -689,7 +689,7 @@ namespace GPhys.Types.Objects.FishNPCs
             lastPosition = transform.position;
         }
 
-        #endregion
+        #endregion Movement System
 
         #region State Handlers
 
@@ -747,7 +747,7 @@ namespace GPhys.Types.Objects.FishNPCs
             }
         }
 
-        #endregion
+        #endregion State Handlers
 
         #region Combat
 
@@ -831,7 +831,7 @@ namespace GPhys.Types.Objects.FishNPCs
             }
         }
 
-        #endregion
+        #endregion Combat
 
         #region Visual and Audio
 
@@ -908,7 +908,7 @@ namespace GPhys.Types.Objects.FishNPCs
                 audioSource.PlayOneShot(clip);
         }
 
-        #endregion
+        #endregion Visual and Audio
 
         #region GNPC Implementation
 
@@ -939,7 +939,7 @@ namespace GPhys.Types.Objects.FishNPCs
             {
                 rb.useGravity = true;
                 rb.drag = 3f;
-                rb.mass = 20f;      
+                rb.mass = 20f;
             }
 
             StopNamedCoroutine("BlinkingRoutine");
@@ -974,6 +974,6 @@ namespace GPhys.Types.Objects.FishNPCs
             Destroy(gameObject, 12f);
         }
 
-        #endregion
+        #endregion GNPC Implementation
     }
 }

@@ -4,7 +4,8 @@ using UnityEngine;
 
 namespace GPhys.Types.Objects
 {
-    public class FetchToy : MonoBehaviour { }
+    public class FetchToy : MonoBehaviour
+    { }
 
     public class Fetchbot : GNPC
     {
@@ -65,7 +66,7 @@ namespace GPhys.Types.Objects
                 FindPlayer();
         }
 
-        void FindPlayer()
+        private void FindPlayer()
         {
             // should never be called in production or testing, i'm actually smart enough to assign the player transform when it is spawned via #Plugin.cs
             // Whoever made this use a tag and made it a marker, you have been warned!
@@ -303,18 +304,23 @@ namespace GPhys.Types.Objects
                 case AIState.Idle:
                     SetAnimation(AnimationType.Idle);
                     break;
+
                 case AIState.Following:
                     SetAnimation(AnimationType.Walk);
                     break;
+
                 case AIState.SeekingToy:
                     SetAnimation(AnimationType.Run);
                     break;
+
                 case AIState.CarryingToy:
                     SetAnimation(AnimationType.Grab);
                     break;
+
                 case AIState.ReturningToPlayer:
                     SetAnimation(AnimationType.Run);
                     break;
+
                 case AIState.Shutdown:
                     SetAnimation(AnimationType.Shutdown);
                     PlaySound(shutdownSounds);

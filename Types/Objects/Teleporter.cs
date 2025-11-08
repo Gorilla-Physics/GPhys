@@ -1,10 +1,10 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Text;
-using GPhys.Types.Abstracts;
+﻿using GPhys.Types.Abstracts;
 using GPhys.Types.Campaign;
 using GPhys.Types.Campaign.Xen.Chapters;
 using GPhys.Types.Patches;
+using System;
+using System.Collections.Generic;
+using System.Text;
 using UnityEngine;
 
 namespace GPhys.Types.Objects
@@ -84,12 +84,12 @@ namespace GPhys.Types.Objects
                 AudioSource audioSource = this.gameObject.GetComponent<AudioSource>();
                 if (audioSource != null)
                 {
-                    audioSource.transform.parent = new GameObject("yeah").transform;     
+                    audioSource.transform.parent = new GameObject("yeah").transform;
                     audioSource.Play();
-                    Destroy(audioSource.gameObject, audioSource.clip.length);       
+                    Destroy(audioSource.gameObject, audioSource.clip.length);
                 }
 
-                Destroy(this.gameObject, 0.0002f);     
+                Destroy(this.gameObject, 0.0002f);
                 return;
             }
             else

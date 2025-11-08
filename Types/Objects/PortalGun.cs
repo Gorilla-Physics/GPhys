@@ -91,7 +91,7 @@ namespace GPhys.Types.Objects
             }
         }
 
-        void TryPlacePortal()
+        private void TryPlacePortal()
         {
             Ray ray = new Ray(gunPoint.position, gunPoint.forward);
             if (Physics.Raycast(ray, out RaycastHit hit, maxDistance))
@@ -103,12 +103,12 @@ namespace GPhys.Types.Objects
             }
         }
 
-        bool IsValidPortalSurface(RaycastHit hit)
+        private bool IsValidPortalSurface(RaycastHit hit)
         {
             return true;
         }
 
-        void PlacePortal(Vector3 position, Quaternion rotation, bool isBlue)
+        private void PlacePortal(Vector3 position, Quaternion rotation, bool isBlue)
         {
             GameObject portalPrefab = isBlue ? bluePortalPrefab : orangePortalPrefab;
             ref GameObject portalInstance = ref (isBlue ? ref bluePortalInstance : ref orangePortalInstance);

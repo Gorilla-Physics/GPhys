@@ -1,7 +1,7 @@
-﻿using System.Collections;
-using System.Collections.Generic;
-using GorillaLocomotion;
+﻿using GorillaLocomotion;
 using GPhys.Types.Abstracts;
+using System.Collections;
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace GPhys.Types.Objects
@@ -24,23 +24,27 @@ namespace GPhys.Types.Objects
 
         [Header("Movement")]
         public float walkSpeed = 4f;
+
         public float runSpeed = 12f;
         public float chaseSpeed = 18f;
         public float turnSpeed = 15f;
 
         [Header("Detection")]
         public float detectionRange = 25f;
+
         public float loseTargetRange = 35f;
         public float attackRange = 2f;
         public float teleportRange = 50f;
 
         [Header("Combat")]
         public float attackDamage = 100f;
+
         public float attackCooldown = 0.5f;
         public float teleportCooldown = 5f;
 
         [Header("Audio")]
         public AudioClip[] idleSounds;
+
         public AudioClip[] huntSounds;
         public AudioClip[] attackSounds;
         public AudioClip[] teleportSounds;
@@ -48,6 +52,7 @@ namespace GPhys.Types.Objects
 
         [Header("Components")]
         public Animator animator;
+
         public AudioSource audioSource;
         public Rigidbody rb;
         public Collider bodyCollider;
@@ -317,13 +322,15 @@ namespace GPhys.Types.Objects
                 case State.Attack:
                     StartNamedCoroutine("AttackSequence", AttackSequence());
                     break;
+
                 case State.Teleport:
                     StartNamedCoroutine("TeleportSequence", TeleportSequence());
                     break;
             }
         }
 
-        protected override void HandleStateChange() { }
+        protected override void HandleStateChange()
+        { }
 
         private void HandleCurrentState()
         {
@@ -545,7 +552,6 @@ namespace GPhys.Types.Objects
 
         private void PlaySound(AudioClip[] clips)
         {
-
         }
 
         private void PlayMovementSounds()
@@ -566,7 +572,7 @@ namespace GPhys.Types.Objects
             }
         }
 
-        void OnCollisionEnter(Collision collision)
+        private void OnCollisionEnter(Collision collision)
         {
             if (
                 isAttacking

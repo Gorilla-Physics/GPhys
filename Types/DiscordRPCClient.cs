@@ -1,9 +1,9 @@
 ﻿using System;
+using System.Diagnostics;
 using System.IO;
 using System.IO.Pipes;
 using System.Text;
 using System.Threading;
-using System.Diagnostics;
 
 public static class DiscordRPCClient
 {
@@ -72,7 +72,7 @@ public static class DiscordRPCClient
 
         var envelope = $"{{\"cmd\":\"SET_ACTIVITY\",\"args\":{argsJson},\"nonce\":\"{GenerateNonce()}\"}}";
 
-        return _client.SendFrame(1, envelope);     
+        return _client.SendFrame(1, envelope);
     }
 
     public static void Shutdown()
@@ -106,7 +106,7 @@ public static class DiscordRPCClient
                 try
                 {
                     var pipe = new NamedPipeClientStream(".", $"discord-ipc-{i}", PipeDirection.InOut, PipeOptions.Asynchronous);
-                    pipe.Connect(100);    
+                    pipe.Connect(100);
                     if (!pipe.IsConnected) { pipe.Dispose(); continue; }
 
                     _pipe = pipe;
@@ -114,9 +114,9 @@ public static class DiscordRPCClient
                     StartReader();
                     return true;
                 }
-                catch (TimeoutException) {     }
-                catch (IOException) {     }
-                catch (Exception) {     }
+                catch (TimeoutException) { }
+                catch (IOException) { }
+                catch (Exception) { }
             }
 
             return false;
@@ -177,7 +177,7 @@ public static class DiscordRPCClient
             {
                 try
                 {
-                    var frame = ReadFrameBlocking(-1);   
+                    var frame = ReadFrameBlocking(-1);
                     if (frame.data == null) { Thread.Sleep(10); continue; }
                     _onEvent?.Invoke(frame.data);
                 }

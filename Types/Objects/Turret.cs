@@ -1,6 +1,6 @@
-﻿using System.Collections;
+﻿using GPhys.Types.Abstracts;
+using System.Collections;
 using System.Collections.Generic;
-using GPhys.Types.Abstracts;
 using UnityEngine;
 
 namespace GPhys.Types.Objects
@@ -118,7 +118,7 @@ namespace GPhys.Types.Objects
             InitializeTurret();
         }
 
-        void InitializeTurret()
+        private void InitializeTurret()
         {
             if (audioSource == null)
                 audioSource = gameObject.AddComponent<AudioSource>();
@@ -164,7 +164,7 @@ namespace GPhys.Types.Objects
                 spotLight.enabled = false;
         }
 
-        void ConfigureAudioSources()
+        private void ConfigureAudioSources()
         {
             var maxDist = detectionRange * 2f;
 
@@ -179,7 +179,7 @@ namespace GPhys.Types.Objects
             weaponAudioSource.maxDistance = maxDist;
         }
 
-        Transform FindBone(string name)
+        private Transform FindBone(string name)
         {
             var stack = new Stack<Transform>();
             stack.Push(cachedTransform);
@@ -216,7 +216,7 @@ namespace GPhys.Types.Objects
             HandleCurrentState();
         }
 
-        void UpdateTargetDetection()
+        private void UpdateTargetDetection()
         {
             Transform bestTarget = null;
             float closestDistanceSqr = float.MaxValue;
@@ -263,7 +263,7 @@ namespace GPhys.Types.Objects
             ProcessTargetResult(bestTarget);
         }
 
-        void ProcessTargetResult(Transform bestTarget)
+        private void ProcessTargetResult(Transform bestTarget)
         {
             if (bestTarget != null)
             {
@@ -298,7 +298,7 @@ namespace GPhys.Types.Objects
             }
         }
 
-        int GetNPCsInRange()
+        private int GetNPCsInRange()
         {
             var npcs = Plugin.SpawnedGNPCs_GNPCType.ToArray();
             int count = 0;
@@ -319,7 +319,7 @@ namespace GPhys.Types.Objects
             return count;
         }
 
-        bool CanSeeTarget(Transform target, float distanceSqr = -1f)
+        private bool CanSeeTarget(Transform target, float distanceSqr = -1f)
         {
             if (target == null)
                 return false;
@@ -344,7 +344,7 @@ namespace GPhys.Types.Objects
                 || hit.transform.root == target.root;
         }
 
-        void UpdateState()
+        private void UpdateState()
         {
             switch (currentState)
             {
@@ -385,7 +385,7 @@ namespace GPhys.Types.Objects
             }
         }
 
-        void ChangeState(TurretState newState)
+        private void ChangeState(TurretState newState)
         {
             if (currentState == newState)
                 return;
@@ -431,7 +431,7 @@ namespace GPhys.Types.Objects
             }
         }
 
-        void HandleCurrentState()
+        private void HandleCurrentState()
         {
             switch (currentState)
             {
@@ -458,14 +458,14 @@ namespace GPhys.Types.Objects
             }
         }
 
-        void HandleIdle()
+        private void HandleIdle()
         {
             SetTurretAnimation("idle");
             TurnOffEye();
             ResetTurretRotation();
         }
 
-        void HandleSearching()
+        private void HandleSearching()
         {
             SetTurretAnimation("Spin");
 
@@ -488,7 +488,7 @@ namespace GPhys.Types.Objects
             MoveTurret();
         }
 
-        void HandleTracking()
+        private void HandleTracking()
         {
             if (currentTarget != null)
             {
@@ -503,7 +503,7 @@ namespace GPhys.Types.Objects
 
                 targetPitch = Mathf.Clamp(targetPitch, minPitch, maxPitch);
 
-  goalAngles = new Vector3(0f, targetYaw, -targetPitch);
+                goalAngles = new Vector3(0f, targetYaw, -targetPitch);
 
                 TurnOnEye();
             }
@@ -511,13 +511,12 @@ namespace GPhys.Types.Objects
             MoveTurret();
         }
 
-
-        void HandleAttacking()
+        private void HandleAttacking()
         {
             HandleTracking();
         }
 
-        void HandleBerserk()
+        private void HandleBerserk()
         {
             TurnOnEye();
 
@@ -534,7 +533,7 @@ namespace GPhys.Types.Objects
             }
         }
 
-        bool IsTargetInRange()
+        private bool IsTargetInRange()
         {
             if (currentTarget == null)
                 return false;
@@ -542,7 +541,7 @@ namespace GPhys.Types.Objects
             return dirToTarget.sqrMagnitude <= detectionRangeSqr;
         }
 
-        bool CanAttackTarget()
+        private bool CanAttackTarget()
         {
             if (currentTarget == null)
                 return false;
@@ -558,7 +557,7 @@ namespace GPhys.Types.Objects
             );
         }
 
-        IEnumerator DeploySequence()
+        private IEnumerator DeploySequence()
         {
             isDeployed = false;
             SetTurretAnimation("Deploy");
@@ -570,7 +569,7 @@ namespace GPhys.Types.Objects
             ChangeState(TurretState.Searching);
         }
 
-        IEnumerator RetireSequence()
+        private IEnumerator RetireSequence()
         {
             goalAngles.x = ceilingMounted ? 180f : 0f;
             goalAngles.y = startYaw;
@@ -599,7 +598,7 @@ namespace GPhys.Types.Objects
             }
         }
 
-        IEnumerator AttackSequence()
+        private IEnumerator AttackSequence()
         {
             while (currentState == TurretState.Attacking && currentTarget != null)
             {
@@ -616,7 +615,7 @@ namespace GPhys.Types.Objects
             }
         }
 
-        IEnumerator BerserkSequence()
+        private IEnumerator BerserkSequence()
         {
             Debug.Log("Turret entering berserk mode!");
             float berserkDuration = 3f;
@@ -687,7 +686,7 @@ namespace GPhys.Types.Objects
             }
         }
 
-        IEnumerator DeathSequence()
+        private IEnumerator DeathSequence()
         {
             currentState = TurretState.Dead;
             SetTurretAnimation("Die");
@@ -706,7 +705,7 @@ namespace GPhys.Types.Objects
             Destroy(gameObject);
         }
 
-        void FireWeapon()
+        private void FireWeapon()
         {
             if (gunMuzzle == null)
                 return;
@@ -735,7 +734,7 @@ namespace GPhys.Types.Objects
             DealDamageToTarget();
         }
 
-        void DealDamageToTarget()
+        private void DealDamageToTarget()
         {
             if (currentTarget == null)
                 return;
@@ -756,12 +755,12 @@ namespace GPhys.Types.Objects
             }
         }
 
-        void LateUpdate()
+        private void LateUpdate()
         {
             MoveTurret();
         }
 
-        bool MoveTurret()
+        private bool MoveTurret()
         {
             bool changed = false;
             if (currentAngles != goalAngles)
@@ -785,13 +784,13 @@ namespace GPhys.Types.Objects
             return changed;
         }
 
-        void ResetTurretRotation()
+        private void ResetTurretRotation()
         {
             goalAngles.x = ceilingMounted ? 180f : 0f;
             goalAngles.y = startYaw;
         }
 
-        void SetTurretAnimation(string animationName)
+        private void SetTurretAnimation(string animationName)
         {
             if (animator != null)
             {
@@ -799,13 +798,13 @@ namespace GPhys.Types.Objects
             }
         }
 
-        void TurnOnEye()
+        private void TurnOnEye()
         {
             if (spotLight != null)
                 spotLight.enabled = true;
         }
 
-        void TurnOffEye()
+        private void TurnOffEye()
         {
             if (spotLight != null)
                 spotLight.enabled = false;
@@ -846,7 +845,7 @@ namespace GPhys.Types.Objects
             return currentState.ToString();
         }
 
-        void PlaySound(AudioClip[] clips)
+        private void PlaySound(AudioClip[] clips)
         {
             if (clips != null && clips.Length > 0 && audioSource != null)
             {
@@ -856,7 +855,7 @@ namespace GPhys.Types.Objects
             }
         }
 
-        void PlayWeaponSound(AudioClip[] clips)
+        private void PlayWeaponSound(AudioClip[] clips)
         {
             if (clips != null && clips.Length > 0 && weaponAudioSource != null)
             {

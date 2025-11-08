@@ -5,7 +5,6 @@ using System.Threading.Tasks;
 
 namespace GPhys.Types
 {
-
     public static class GPhys_Server
     {
         private static readonly HttpClient httpClient = new HttpClient();
@@ -35,5 +34,4 @@ namespace GPhys.Types
             public bool isDeveloper { get; set; }
         }
     }
-
 }

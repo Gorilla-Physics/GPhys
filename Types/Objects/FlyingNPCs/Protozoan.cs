@@ -1,7 +1,7 @@
-﻿using System.Collections;
-using System.Collections.Generic;
-using GorillaLocomotion;
+﻿using GorillaLocomotion;
 using GPhys.Types.Abstracts;
+using System.Collections;
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace GPhys.Types.Objects.FlyingNPCs
@@ -221,6 +221,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
                 case State.Idle:
                     HandleIdle();
                     break;
+
                 case State.SwimAround:
                     HandleSwimAround();
                     break;
@@ -238,7 +239,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
             float bob = Mathf.Sin((Time.time + bobOffset) * bobSpeed) * bobAmount;
             Vector3 bobDirection = Vector3.up * bob;
 
-            swimDirection = GetAnimationDirection();    
+            swimDirection = GetAnimationDirection();
 
             Vector3 targetVelocity = (swimDirection * swimSpeed) + (bobDirection * 0.5f);
             velocity = Vector3.Lerp(velocity, targetVelocity, Time.deltaTime * 2f);

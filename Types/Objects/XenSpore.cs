@@ -1,8 +1,8 @@
-﻿using System.Collections;
-using UnityEngine;
+﻿using GorillaLocomotion;
 using GPhys.Types.Abstracts;
-using GorillaLocomotion;
+using System.Collections;
 using System.Collections.Generic;
+using UnityEngine;
 
 namespace GPhys.Types.Objects
 {
@@ -59,7 +59,7 @@ namespace GPhys.Types.Objects
         protected override void Start()
         {
             ConfigureSporeSize();
-            isDangerous = false;      
+            isDangerous = false;
             base.Start();
 
             releaseRadius_sqr = releaseRadius * releaseRadius;
@@ -101,11 +101,13 @@ namespace GPhys.Types.Objects
                     releaseRadius = 6f;
                     sporeDamage = 10f;
                     break;
+
                 case SporeSize.Medium:
                     maxHealth = 50f;
                     releaseRadius = 8f;
                     sporeDamage = 15f;
                     break;
+
                 case SporeSize.Large:
                     maxHealth = 80f;
                     releaseRadius = 12f;
@@ -170,7 +172,7 @@ namespace GPhys.Types.Objects
                     continue;
 
                 float distSqr = (transform.position - target.position).sqrMagnitude;
-                if (distSqr <= releaseRadius_sqr * 0.5f)     
+                if (distSqr <= releaseRadius_sqr * 0.5f)
                 {
                     TriggerSporeRelease();
                     break;
@@ -313,7 +315,7 @@ namespace GPhys.Types.Objects
             }
             else if (target.TryGetComponent<GNPC>(out var npc))
             {
-                npc.TakeDamage(sporeDamage * 0.5f);      
+                npc.TakeDamage(sporeDamage * 0.5f);
             }
         }
 

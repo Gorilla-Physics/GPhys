@@ -15,10 +15,12 @@ namespace GPhys.Types.HEVModules
             public float maxValue = 100f;
             public bool IsFull => currentValue >= maxValue;
         }
+
         public class JumpModSound
         {
             public AudioClip clip;
             public string caption; // unused for now
+
             public JumpModSound(AudioClip clip, string caption)
             {
                 this.clip = clip;

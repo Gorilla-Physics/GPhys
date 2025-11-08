@@ -1,10 +1,10 @@
-﻿using System;
+﻿using GorillaLocomotion;
+using GPhys.Types.Abstracts;
+using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
-using GorillaLocomotion;
-using GPhys.Types.Abstracts;
 using UnityEngine;
 using static Photon.Pun.UtilityScripts.PunTeams;
 using Random = UnityEngine.Random;
@@ -177,11 +177,13 @@ namespace GPhys.Types.Objects
 
         // Optimization: Cache raycast results and LOS checks
         public bool cachedCanZap = false;
+
         public float lastLOSCheckTime = -100f;
         public readonly float losCheckInterval = 0.3f;
 
         // Optimization: Cache distance calculations
         public float cachedDistanceToTarget = float.MaxValue;
+
         public float lastDistanceCheckTime = -100f;
         public readonly float distanceCheckInterval = 0.1f;
 
@@ -514,12 +516,15 @@ namespace GPhys.Types.Objects
                 case State.Patrol:
                     SetRandomPatrolTarget();
                     break;
+
                 case State.MeleeAttack:
                     StartNamedCoroutine("MeleeAttack", PerformMeleeAttack());
                     break;
+
                 case State.RangedAttack:
                     StartNamedCoroutine("RangedAttack", PerformZapAttack());
                     break;
+
                 case State.Resurrect:
                     StartNamedCoroutine("ResurrectSequence", PerformResurrection());
                     break;
@@ -533,16 +538,20 @@ namespace GPhys.Types.Objects
                 case State.Idle:
                     HandleIdle();
                     break;
+
                 case State.Patrol:
                     HandlePatrol();
                     break;
+
                 case State.Alert:
                     HandleAlert();
                     break;
+
                 case State.Hunt:
                 case State.Chase:
                     HandleChase();
                     break;
+
                 case State.TakeCover:
                     HandleTakeCover();
                     break;
@@ -754,7 +763,7 @@ namespace GPhys.Types.Objects
                     var beam = beamRenderers[i];
                     if (beam != null)
                     {
-                        // do a raycast towards the target to see if we hit anything 
+                        // do a raycast towards the target to see if we hit anything
                         // if we do, set the beam end position to the hit point
                         Physics.Raycast(
                             beam.transform.position,

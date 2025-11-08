@@ -3,7 +3,8 @@ using System.Collections.Generic;
 
 namespace GPhys.Types.GPLang
 {
-    public abstract class Statement { }
+    public abstract class Statement
+    { }
 
     public class PluginStatement : Statement
     {
@@ -19,6 +20,7 @@ namespace GPhys.Types.GPLang
     public class PrintStatement : Statement
     {
         public string Message;
+
         public PrintStatement(string message) => Message = message;
     }
 
@@ -26,6 +28,7 @@ namespace GPhys.Types.GPLang
     {
         public string MethodPath;
         public List<object> Args;
+
         public CallStatement(string path, List<object> args)
         {
             MethodPath = path;
@@ -37,6 +40,7 @@ namespace GPhys.Types.GPLang
     {
         private readonly List<Token> _tokens;
         private int _position;
+
         private Token Previous() => _tokens[_position - 1];
 
         public Parser(List<Token> tokens) => _tokens = tokens;
@@ -134,6 +138,7 @@ namespace GPhys.Types.GPLang
         }
 
         private bool Check(TokenType type) => !IsAtEnd() && _tokens[_position].Type == type;
+
         private Token Consume(TokenType type)
         {
             if (!Check(type)) throw new Exception($"Expected {type} but got {_tokens[_position].Type}");
@@ -141,6 +146,7 @@ namespace GPhys.Types.GPLang
         }
 
         private Token Advance() => _tokens[_position++];
+
         private bool IsAtEnd() => _position >= _tokens.Count || _tokens[_position].Type == TokenType.EOF;
     }
 }

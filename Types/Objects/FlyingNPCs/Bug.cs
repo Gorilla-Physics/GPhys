@@ -1,6 +1,6 @@
-﻿using System.Collections;
+﻿using GPhys.Types.Abstracts;
+using System.Collections;
 using UnityEngine;
-using GPhys.Types.Abstracts;
 
 namespace GPhys.Types.Objects.FlyingNPCs
 {
@@ -83,6 +83,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
                 case State.Idle:
                     HandleIdle();
                     break;
+
                 case State.Flying:
                     HandleFlying();
                     break;

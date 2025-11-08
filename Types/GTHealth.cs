@@ -127,7 +127,7 @@ namespace GPhys.Types
             VibrationManager.DamageVibration(amount);
             lastDamageTime = Time.time;
             currentHealth -= amount;
-            if(!HEVSuit.Instance.hevEquiped)
+            if (!HEVSuit.Instance.hevEquiped)
             {
                 // make damage heavier if no HEV suit is equipped
                 currentHealth -= amount * 2;
@@ -141,8 +141,6 @@ namespace GPhys.Types
             AudioClip clip = GetDamageSound(amount, type);
             if (clip != null)
                 soundPlayer.PlayOneShot(clip);
-
-
 
             if (currentHealth <= 0f)
             {
@@ -223,6 +221,7 @@ namespace GPhys.Types
 
             StartCoroutine(MorphineEffect());
         }
+
         private System.Collections.IEnumerator MorphineEffect()
         {
             float start = Time.time;

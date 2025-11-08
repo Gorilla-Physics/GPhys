@@ -1,9 +1,9 @@
-﻿using System;
-using System.Collections;
-using System.Collections.Generic;
-using GorillaLocomotion;
+﻿using GorillaLocomotion;
 using GPhys.Types.Abstracts;
 using GPhys.Types.Campaign;
+using System;
+using System.Collections;
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace GPhys.Types.Objects
@@ -42,7 +42,7 @@ namespace GPhys.Types.Objects
         public float attackCooldown = 2f;
         public float hornetCooldown = 1.5f;
 
-        public float armorReduction = 0.5f;      
+        public float armorReduction = 0.5f;
 
         public Animator animator;
         public AudioSource audioSource;
@@ -100,7 +100,7 @@ namespace GPhys.Types.Objects
             isDangerous = true;
             base.Start();
 
-            if(CampaignManager.Instance.isInCampaignMode)
+            if (CampaignManager.Instance.isInCampaignMode)
             {
                 XenStealth.Instance.OnAlertAllNPCs += () =>
                 {
@@ -172,9 +172,9 @@ namespace GPhys.Types.Objects
             if (Time.time - lastGlobalTargetScanTime < globalTargetScanInterval)
                 return;
 
-            if(CampaignManager.Instance.isInCampaignMode)
+            if (CampaignManager.Instance.isInCampaignMode)
             {
-                if(CampaignManager.Instance.CurrentRoom != null &&
+                if (CampaignManager.Instance.CurrentRoom != null &&
                    CampaignManager.Instance.CurrentRoom.MapId == "xen_mines")
                 {
                     if (!XenStealth.Instance.hasAlerted)
@@ -370,22 +370,28 @@ namespace GPhys.Types.Objects
                 case State.Idle:
                     PlayAnimation("agrunt_idle");
                     break;
+
                 case State.Alert:
                     PlaySound(alertSounds);
                     PlayAnimation("agrunt_idle");
                     break;
+
                 case State.MeleeAttack:
                     StartNamedCoroutine("MeleeAttack", PerformMeleeAttack());
                     break;
+
                 case State.RangedAttack:
                     StartNamedCoroutine("RangedAttack", PerformHornetAttack());
                     break;
+
                 case State.ThreatDisplay:
                     StartNamedCoroutine("ThreatDisplay", PerformThreatDisplay());
                     break;
+
                 case State.VictoryDance:
                     StartNamedCoroutine("VictoryDance", PerformVictoryDance());
                     break;
+
                 case State.Patrol:
                     PlayAnimation("agrunt_walk");
                     if (Vector3.Distance(transform.position, patrolDestination) < 3f)
@@ -401,12 +407,15 @@ namespace GPhys.Types.Objects
                 case State.Idle:
                     HandleIdle();
                     break;
+
                 case State.Patrol:
                     HandlePatrol();
                     break;
+
                 case State.Alert:
                     HandleAlert();
                     break;
+
                 case State.Chasing:
                     HandleChasing();
                     break;
@@ -688,7 +697,7 @@ namespace GPhys.Types.Objects
             }
         }
 
-        Transform FindBoneTransform(string boneName)
+        private Transform FindBoneTransform(string boneName)
         {
             var stack = new Stack<Transform>();
             stack.Push(transform);
@@ -756,7 +765,8 @@ namespace GPhys.Types.Objects
             Destroy(gameObject, 5f);
         }
 
-        protected override void HandleStateChange() { }
+        protected override void HandleStateChange()
+        { }
 
         public override string GetCurrentState()
         {

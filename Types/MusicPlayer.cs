@@ -30,6 +30,7 @@ namespace GPhys.Types
                 }
             }
         }
+
         public static void StopMusic()
         {
             if (Plugin.Instance.Music2D.isPlaying)

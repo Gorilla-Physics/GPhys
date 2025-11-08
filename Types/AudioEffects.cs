@@ -8,7 +8,8 @@ namespace GPhys.Types
     {
         public static AudioEffects Instance { get; private set; }
 
-        public enum EffectType { EarRing }
+        public enum EffectType
+        { EarRing }
 
         private AudioSource source;
         private Dictionary<EffectType, AudioClip> generatedClips;

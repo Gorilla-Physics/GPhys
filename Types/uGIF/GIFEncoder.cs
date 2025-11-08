@@ -82,7 +82,7 @@ namespace uGIF
             WriteString("GIF89a");
         }
 
-        void RemapPixels()
+        private void RemapPixels()
         {
             int len = pixels.Length;
             indexedPixels = new byte[len];
@@ -123,7 +123,7 @@ namespace uGIF
                 prevIndexedPixels = indexedPixels.Clone() as byte[];
         }
 
-        int FindClosest(Color32 c)
+        private int FindClosest(Color32 c)
         {
             if (colorTab == null)
                 return -1;
@@ -133,7 +133,7 @@ namespace uGIF
             int minpos = 0;
             int dmin = 256 * 256 * 256;
             int len = colorTab.Length;
-            for (int i = 0; i < len; )
+            for (int i = 0; i < len;)
             {
                 int dr = r - (colorTab[i++] & 0xff);
                 int dg = g - (colorTab[i++] & 0xff);
@@ -150,7 +150,7 @@ namespace uGIF
             return minpos;
         }
 
-        void WriteGraphicCtrlExt()
+        private void WriteGraphicCtrlExt()
         {
             ms.WriteByte(0x21);
             ms.WriteByte(0xf9);
@@ -180,7 +180,7 @@ namespace uGIF
             ms.WriteByte(0);
         }
 
-        void WriteImageDesc()
+        private void WriteImageDesc()
         {
             ms.WriteByte(0x2c);
             WriteShort(0);
@@ -190,7 +190,7 @@ namespace uGIF
             ms.WriteByte(0);
         }
 
-        void WriteLSD()
+        private void WriteLSD()
         {
             WriteShort(width);
             WriteShort(height);
@@ -200,7 +200,7 @@ namespace uGIF
             ms.WriteByte(0);
         }
 
-        void WriteNetscapeExt()
+        private void WriteNetscapeExt()
         {
             ms.WriteByte(0x21);
             ms.WriteByte(0xff);
@@ -212,7 +212,7 @@ namespace uGIF
             ms.WriteByte(0);
         }
 
-        void WritePalette()
+        private void WritePalette()
         {
             ms.Write(colorTab, 0, colorTab.Length);
             int n = (3 * 256) - colorTab.Length;
@@ -222,19 +222,19 @@ namespace uGIF
             }
         }
 
-        void WritePixels()
+        private void WritePixels()
         {
             LZWEncoder encoder = new LZWEncoder(width, height, indexedPixels, colorDepth);
             encoder.Encode(ms);
         }
 
-        void WriteShort(int value)
+        private void WriteShort(int value)
         {
             ms.WriteByte(Convert.ToByte(value & 0xff));
             ms.WriteByte(Convert.ToByte((value >> 8) & 0xff));
         }
 
-        void WriteString(String s)
+        private void WriteString(String s)
         {
             char[] chars = s.ToCharArray();
             for (int i = 0; i < chars.Length; i++)
@@ -243,20 +243,20 @@ namespace uGIF
             }
         }
 
-        int delay = 0;
-        int width;
-        int height;
-        int transIndex;
-        bool started = false;
-        MemoryStream ms;
-        Color32[] pixels;
-        byte[] indexedPixels;
-        byte[] prevIndexedPixels;
-        int colorDepth;
-        byte[] colorTab;
-        bool[] usedEntry = new bool[256];
-        int palSize = 7;
-        bool firstFrame = true;
-        NeuQuant nq;
+        private int delay = 0;
+        private int width;
+        private int height;
+        private int transIndex;
+        private bool started = false;
+        private MemoryStream ms;
+        private Color32[] pixels;
+        private byte[] indexedPixels;
+        private byte[] prevIndexedPixels;
+        private int colorDepth;
+        private byte[] colorTab;
+        private bool[] usedEntry = new bool[256];
+        private int palSize = 7;
+        private bool firstFrame = true;
+        private NeuQuant nq;
     }
 }

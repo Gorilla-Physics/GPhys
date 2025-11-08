@@ -1,8 +1,8 @@
-﻿using System.Collections;
-using UnityEngine;
+﻿using GorillaLocomotion;
 using GPhys.Types.Abstracts;
-using GorillaLocomotion;
+using System.Collections;
 using System.Collections.Generic;
+using UnityEngine;
 
 namespace GPhys.Types.Objects
 {
@@ -91,7 +91,6 @@ namespace GPhys.Types.Objects
 
         private void ConfigureLight()
         {
-            
         }
 
         private void ConfigureAudioSource()
@@ -301,7 +300,8 @@ namespace GPhys.Types.Objects
             base.TakeDamage(damage);
         }
 
-        protected override void OnTakeDamage(float damage) { }
+        protected override void OnTakeDamage(float damage)
+        { }
 
         protected override void OnDie()
         {

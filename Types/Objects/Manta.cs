@@ -1,7 +1,7 @@
-﻿using System.Collections;
-using System.Collections.Generic;
-using GorillaLocomotion;
+﻿using GorillaLocomotion;
 using GPhys.Types.Abstracts;
+using System.Collections;
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace GPhys.Types.Objects
@@ -316,6 +316,7 @@ namespace GPhys.Types.Objects
                 case State.Attack:
                     StartNamedCoroutine("AttackSequence", AttackSequence());
                     break;
+
                 case State.Patrol:
                     if (Vector3.Distance(transform.position, patrolDestination) < 5f)
                     {
@@ -332,15 +333,19 @@ namespace GPhys.Types.Objects
                 case State.Idle:
                     HandleIdle();
                     break;
+
                 case State.Patrol:
                     HandlePatrol();
                     break;
+
                 case State.Circling:
                     HandleCircling();
                     break;
+
                 case State.Hunt:
                     HandleHunt();
                     break;
+
                 case State.Evade:
                     HandleEvade();
                     break;
@@ -438,7 +443,7 @@ namespace GPhys.Types.Objects
 
         [Unused]
         private void UpdateWingAnimation()
-        { 
+        {
             // unused
         }
 
@@ -524,7 +529,7 @@ namespace GPhys.Types.Objects
             if (clips == null || clips.Length == 0 || audioSource == null)
                 return;
 
-            if(Vector3.Distance(transform.position, GorillaTagger.Instance.bodyCollider.transform.position) > 20f)
+            if (Vector3.Distance(transform.position, GorillaTagger.Instance.bodyCollider.transform.position) > 20f)
                 return;
             AudioClip clip = clips[UnityEngine.Random.Range(0, clips.Length)];
             if (clip != null)
@@ -591,7 +596,8 @@ namespace GPhys.Types.Objects
             Destroy(gameObject, 8f);
         }
 
-        protected override void HandleStateChange() { }
+        protected override void HandleStateChange()
+        { }
 
         public override string GetCurrentState()
         {

@@ -17,7 +17,10 @@ namespace GPhys.Types.Objects
         private float lastSoundTime;
         private const float soundInterval = 4f;
         private Vector3 lastPlayerPosition;
-        private enum State { Idle, Following, Waiting }
+
+        private enum State
+        { Idle, Following, Waiting }
+
         private State currentState = State.Idle;
 
         protected override void Start()
@@ -49,10 +52,12 @@ namespace GPhys.Types.Objects
                     if (distanceToPlayer > followDistance + 0.5f)
                         currentState = State.Following;
                     break;
+
                 case State.Following:
                     if (distanceToPlayer <= stopDistance)
                         currentState = State.Waiting;
                     break;
+
                 case State.Waiting:
                     if (distanceToPlayer > stopDistance + 0.5f)
                         currentState = State.Following;
@@ -67,9 +72,11 @@ namespace GPhys.Types.Objects
                 case State.Idle:
                     StopMovement();
                     break;
+
                 case State.Following:
                     FollowPlayer();
                     break;
+
                 case State.Waiting:
                     StopMovement();
                     break;

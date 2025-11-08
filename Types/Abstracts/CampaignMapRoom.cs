@@ -66,7 +66,7 @@ namespace GPhys.Types.Abstracts
         protected abstract void OnRoomUnload();
 
         /// <summary>
-        /// Campaign Navigation 
+        /// Campaign Navigation
         /// </summary>
         public CampaignNavigation campaignNavigation;
 
@@ -152,6 +152,7 @@ namespace GPhys.Types.Abstracts
                                     GravityModif.SetGravity(4f);
                                     foreach (Camera cam in Camera.allCameras) { cam.farClipPlane = 9000f; }
                                     break;
+
                                 case string name when name.Contains("camp_xengonarchlair"):
                                     MusicPlayer.StopMusic(); // the gonarch plays the music, so we stop it here to prevent weird layering.
                                     GravityModif.SetGravity(4f);
@@ -160,6 +161,7 @@ namespace GPhys.Types.Abstracts
                                     campaignNavigation.Init();
                                     foreach (Camera cam in Camera.allCameras) { cam.farClipPlane = 9000f; }
                                     break;
+
                                 case string name when name.Contains("camp_xenmines"):
                                     GravityModif.SetGravity(5f);
                                     SuspenseManager.PlaySuspense(1);
@@ -214,7 +216,7 @@ namespace GPhys.Types.Abstracts
             return RenderSettings.skybox;
         }
 
-        void ProcessSceneObjects(Scene scene)
+        private void ProcessSceneObjects(Scene scene)
         {
             Plugin.Instance.createdObjects.ForEach(GameObject.Destroy); // remove all objects created by the plugin, we are loading a new room so they should be gone.
             _roomObjects = scene.GetRootGameObjects() != null ? new List<GameObject>(scene.GetRootGameObjects()) : new List<GameObject>();
@@ -263,17 +265,18 @@ namespace GPhys.Types.Abstracts
                         collider.size = new Vector3(2f, 2f, 2f);
                         continue;
                     }
-                    if(child.name.Contains("Trigger"))
+                    if (child.name.Contains("Trigger"))
                     {
                         CampaignTrigger trig = child.gameObject.AddComponent<CampaignTrigger>();
                         trig.triggerName = child.name.Replace("Trigger|", "");
                         trig.OnCampaignTriggerActivated += (sender, args) =>
                         {
-                            switch(args.TriggerName)
+                            switch (args.TriggerName)
                             {
                                 case "XenStealth":
                                     XenStealth.Instance.AlertAll();
                                     break;
+
                                 case "HEVLongJumpSpawn":
                                     Plugin.Instance.SpawnHEVLongJumpModule(GTPlayer.Instance.transform.position + GTPlayer.Instance.transform.forward * 2f, Quaternion.identity);
                                     GameObject tpEffect = GameObject.Instantiate(Plugin.Instance.TPTPrtedPrefab, GTPlayer.Instance.transform.position + GTPlayer.Instance.transform.forward * 2f, Quaternion.identity);
@@ -321,6 +324,7 @@ namespace GPhys.Types.Abstracts
                                 }
                                 GameObject.DontDestroyOnLoad(teleporter.gameObject);
                                 break;
+
                             case "Manta":
                                 bool isPassive = parts.Length > 3 && parts[3] == "Passive";
                                 bool isCircle = parts.Length > 4 && parts[4] == "Circle";
@@ -338,6 +342,7 @@ namespace GPhys.Types.Abstracts
                                     circleSpeed
                                 );
                                 break;
+
                             case "Boid":
                                 int count = parts.Length > 2 && int.TryParse(parts[2], out int c) ? c : 10;
                                 Plugin.Instance.SpawnBoids(child.position, child.rotation, count);
@@ -353,18 +358,20 @@ namespace GPhys.Types.Abstracts
                                 }
                                 // you can use this by naming an object "Spore|Type|Size"
                                 break;
+
                             case "RocketLauncher":
                                 RocketType rocketType = RocketType.Normal;
                                 if (parts.Length > 1 && Enum.TryParse(parts[1], out RocketType parsedType))
                                 {
                                     rocketType = parsedType;
                                 }
-                                if(parts.Length > 1 && parts[1] == "Cum")
+                                if (parts.Length > 1 && parts[1] == "Cum")
                                 {
                                     rocketType = RocketType.Mortar;
                                 }
                                 Plugin.Instance.SpawnRocketLauncher(child.position, child.rotation, rocketType);
                                 break;
+
                             default:
                                 Plugin.Instance.SpawnObjectWithName(typeStr, child.position, child.rotation);
                                 break;
@@ -399,12 +406,14 @@ namespace GPhys.Types.Abstracts
                 }
             }
         }
+
         public bool spawnHEVLongJumpModule = false;
+
         public void UpdateRoom()
         {
             // runs every frame when the room is loaded
             // switch case for specific rooms
-            switch(caseCheckedStringName)
+            switch (caseCheckedStringName)
             {
                 case string name when name.Contains("camp_xenintro"):
                     // check player position to see if they fell off the map
@@ -414,6 +423,7 @@ namespace GPhys.Types.Abstracts
                         GTHealth.Instance.Damage(999);
                     }
                     break;
+
                 case string name when name.Contains("camp_xenbeforegonarch"):
                     // check player position to see if they fell off the map
                     bool isOut2 = GorillaTagger.Instance.headCollider.transform.position.y < -50f;
@@ -436,6 +446,7 @@ namespace GPhys.Types.Abstracts
                         }
                     }
                     break;
+
                 case string name when name.Contains("camp_xengonarchlair"):
                     // check player position to see if they fell off the map
                     bool isOut3 = GorillaTagger.Instance.headCollider.transform.position.y < -50f;
@@ -444,6 +455,7 @@ namespace GPhys.Types.Abstracts
                         GTHealth.Instance.Damage(999);
                     }
                     break;
+
                 case string name when name.Contains("camp_xenmines"):
                     // check player position to see if they fell off the map
                     bool isOut4 = GorillaTagger.Instance.headCollider.transform.position.y < -80f;

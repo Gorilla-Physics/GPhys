@@ -1,6 +1,6 @@
-﻿using System.Collections;
+﻿using GPhys.Types.Abstracts;
+using System.Collections;
 using System.Collections.Generic;
-using GPhys.Types.Abstracts;
 using UnityEngine;
 
 namespace GPhys.Types.Objects
@@ -71,8 +71,10 @@ namespace GPhys.Types.Objects
         private bool waitingAtPatrol = false;
         private Vector3 targetVelocity;
         private float currentMoveSpeed;
+
         private Dictionary<string, Coroutine> activeCoroutines =
             new Dictionary<string, Coroutine>();
+
         private float ScaledBodyHeight => 15f * scaleMultiplier;
         private float ScaledDetectRange => detectRange * scaleMultiplier;
         private float ScaledAttackRange => attackRange * scaleMultiplier;
@@ -123,7 +125,7 @@ namespace GPhys.Types.Objects
             InitializeStrider();
         }
 
-        void DetectScale()
+        private void DetectScale()
         {
             Transform root = cachedTransform;
             Vector3 localScale = root.localScale;
@@ -160,7 +162,7 @@ namespace GPhys.Types.Objects
             }
         }
 
-        void SetupBodyTransform()
+        private void SetupBodyTransform()
         {
             if (bodyTransform == null)
             {
@@ -193,7 +195,7 @@ namespace GPhys.Types.Objects
             }
         }
 
-        Vector3 GetBodyPosition()
+        private Vector3 GetBodyPosition()
         {
             if (this.transform != null)
             {
@@ -207,7 +209,7 @@ namespace GPhys.Types.Objects
             return cachedTransform.position - cachedTransform.TransformDirection(scaledOffset);
         }
 
-        void InitializeStrider()
+        private void InitializeStrider()
         {
             LogInfo("Initializing Strider components");
 
@@ -274,7 +276,7 @@ namespace GPhys.Types.Objects
             LogInfo("Strider initialization complete");
         }
 
-        void UpdateTargetDetection()
+        private void UpdateTargetDetection()
         {
             Transform bestTarget = null;
             float highestThreat = 0f;
@@ -343,7 +345,7 @@ namespace GPhys.Types.Objects
 
         public bool hasStartedPlayingHalfHealthMusic = false;
 
-        void UpdateState()
+        private void UpdateState()
         {
             previousState = currentState;
             Vector3 bodyPos = GetBodyPosition();
@@ -495,7 +497,7 @@ namespace GPhys.Types.Objects
             }
         }
 
-        void HandlePatrol()
+        private void HandlePatrol()
         {
             Vector3 bodyPos = GetBodyPosition();
             Vector3 direction = (patrolTarget - bodyPos).normalized;
@@ -538,7 +540,7 @@ namespace GPhys.Types.Objects
             }
         }
 
-        void HandleHunt()
+        private void HandleHunt()
         {
             if (currentTarget == null)
             {
@@ -566,7 +568,7 @@ namespace GPhys.Types.Objects
             lastKnownTargetPosition = currentTarget.position;
         }
 
-        void HandleAttack()
+        private void HandleAttack()
         {
             if (currentTarget == null)
             {
@@ -595,7 +597,7 @@ namespace GPhys.Types.Objects
             }
         }
 
-        void HandleBerserk()
+        private void HandleBerserk()
         {
             if (currentTarget == null)
             {
@@ -639,7 +641,7 @@ namespace GPhys.Types.Objects
             }
         }
 
-        void LookAtWithBody(Vector3 targetPosition, float turnSpeed = 5f)
+        private void LookAtWithBody(Vector3 targetPosition, float turnSpeed = 5f)
         {
             Vector3 bodyPos = GetBodyPosition();
             Vector3 direction = (targetPosition - bodyPos).normalized;
@@ -668,7 +670,7 @@ namespace GPhys.Types.Objects
             }
         }
 
-        void UpdateBodyPosition()
+        private void UpdateBodyPosition()
         {
             if (isShooting && currentState != StriderState.Berserk)
             {
@@ -720,13 +722,13 @@ namespace GPhys.Types.Objects
             }
         }
 
-        void HandleIdle()
+        private void HandleIdle()
         {
             targetVelocity = Vector3.zero;
             isMoving = false;
         }
 
-        void HandleDamaged()
+        private void HandleDamaged()
         {
             if (currentTarget != null)
             {
@@ -744,7 +746,7 @@ namespace GPhys.Types.Objects
             }
         }
 
-        bool CanSeeTarget()
+        private bool CanSeeTarget()
         {
             if (currentTarget == null)
                 return false;
@@ -760,7 +762,7 @@ namespace GPhys.Types.Objects
             return true;
         }
 
-        void UpdateAnimations()
+        private void UpdateAnimations()
         {
             if (animator != null)
             {
@@ -803,7 +805,7 @@ namespace GPhys.Types.Objects
             }
         }
 
-        void SetRandomPatrolDirection()
+        private void SetRandomPatrolDirection()
         {
             float patrolDistance = 40f * scaleMultiplier * aggressionLevel;
             Vector2 randomDir = UnityEngine.Random.insideUnitCircle.normalized;
@@ -818,7 +820,7 @@ namespace GPhys.Types.Objects
             waitingAtPatrol = false;
         }
 
-        void PlaySound(AudioClip[] clips)
+        private void PlaySound(AudioClip[] clips)
         {
             if (clips == null || clips.Length == 0 || audioSource == null)
                 return;
@@ -853,7 +855,7 @@ namespace GPhys.Types.Objects
             UpdateTargetDetection();
         }
 
-        void ChangeState(StriderState newState)
+        private void ChangeState(StriderState newState)
         {
             if (currentState == newState)
                 return;
@@ -896,32 +898,37 @@ namespace GPhys.Types.Objects
             }
         }
 
-        void HandleCurrentState()
+        private void HandleCurrentState()
         {
             switch (currentState)
             {
                 case StriderState.Patrol:
                     HandlePatrol();
                     break;
+
                 case StriderState.Hunt:
                     HandleHunt();
                     break;
+
                 case StriderState.Attack:
                     HandleAttack();
                     break;
+
                 case StriderState.Berserk:
                     HandleBerserk();
                     break;
+
                 case StriderState.Damaged:
                     HandleDamaged();
                     break;
+
                 case StriderState.Search:
                     HandleSearch();
                     break;
             }
         }
 
-        Transform findBone(string name)
+        private Transform findBone(string name)
         {
             var stack = new Stack<Transform>();
             stack.Push(transform);
@@ -940,7 +947,7 @@ namespace GPhys.Types.Objects
             return null;
         }
 
-        void InitializeCannonSystem()
+        private void InitializeCannonSystem()
         {
             LogInfo("Initializing cannon system");
 
@@ -976,7 +983,7 @@ namespace GPhys.Types.Objects
             }
         }
 
-        void SetupBeamRenderer()
+        private void SetupBeamRenderer()
         {
             cannonBeam.enabled = false;
             cannonBeam.positionCount = 2;
@@ -1000,7 +1007,7 @@ namespace GPhys.Types.Objects
             cannonBeam.colorGradient = gradient;
         }
 
-        IEnumerator FireCannon()
+        private IEnumerator FireCannon()
         {
             isShooting = true;
             lastCannonTime = Time.time;
@@ -1033,7 +1040,7 @@ namespace GPhys.Types.Objects
                 cannonMuzzleFlash.Play();
 
             if (cannonBeam != null)
-            {                    
+            {
                 targetPos = currentTarget.position + new Vector3(
                         Random.Range(-0.1f, 0.1f),
                         Random.Range(-0.1f, 0.1f),
@@ -1042,7 +1049,6 @@ namespace GPhys.Types.Objects
 
                 StartNamedCoroutine("BeamEffect", ShowBeamEffect(cannonMount.position, targetPos));
             }
-
 
             PlaySound(cannonSounds);
 
@@ -1060,7 +1066,7 @@ namespace GPhys.Types.Objects
             isShooting = false;
         }
 
-        IEnumerator ShowBeamEffect(Vector3 start, Vector3 end)
+        private IEnumerator ShowBeamEffect(Vector3 start, Vector3 end)
         {
             cannonBeam.enabled = true;
             cannonBeam.SetPosition(0, start);
@@ -1072,7 +1078,7 @@ namespace GPhys.Types.Objects
             cannonBeam.enabled = false;
         }
 
-        void DealDamageToTarget(Transform target, float damage)
+        private void DealDamageToTarget(Transform target, float damage)
         {
             if (target == null)
                 return;
@@ -1090,7 +1096,7 @@ namespace GPhys.Types.Objects
             }
         }
 
-        void HandleSearch()
+        private void HandleSearch()
         {
             Vector3 bodyPos = GetBodyPosition();
             Vector3 direction = (lastKnownTargetPosition - bodyPos).normalized;
@@ -1145,7 +1151,8 @@ namespace GPhys.Types.Objects
             Destroy(gameObject, 8f);
         }
 
-        protected override void HandleStateChange() { }
+        protected override void HandleStateChange()
+        { }
 
         public override string GetCurrentState()
         {
@@ -1180,19 +1187,19 @@ namespace GPhys.Types.Objects
             base.TakeDamage(damage);
         }
 
-        void LogInfo(string message)
+        private void LogInfo(string message)
         {
             if (enableLogging)
                 Debug.Log($"[Strider {gameObject.name}] {message}");
         }
 
-        void LogWarning(string message)
+        private void LogWarning(string message)
         {
             if (enableLogging)
                 Debug.LogWarning($"[Strider {gameObject.name}] {message}");
         }
 
-        void LogError(string message)
+        private void LogError(string message)
         {
             if (enableLogging)
                 Debug.LogError($"[Strider {gameObject.name}] {message}");

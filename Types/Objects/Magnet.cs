@@ -16,7 +16,7 @@ namespace GPhys.Types.Objects
         private List<Rigidbody> affectedBodies = new List<Rigidbody>();
         private bool isActive = false;
 
-        void Update()
+        private void Update()
         {
             float triggerValue = 0f;
             var devHoldable = GetComponent<GPhysHoldable>();
@@ -38,7 +38,7 @@ namespace GPhys.Types.Objects
             }
         }
 
-        void ApplyOrbitForces()
+        private void ApplyOrbitForces()
         {
             Collider[] colliders = Physics.OverlapSphere(magnetPoint.position, maxDistance);
             foreach (var col in colliders)

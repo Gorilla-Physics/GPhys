@@ -10,6 +10,7 @@ namespace GPhys.Types
     public class XenStealth : MonoBehaviour
     {
         private static XenStealth instance = null;
+
         public static XenStealth Instance
         {
             get
@@ -25,12 +26,16 @@ namespace GPhys.Types
         }
 
         #region Stealth Bools
+
         public bool hasAlerted = false;
-        #endregion
+
+        #endregion Stealth Bools
 
         #region NPCs to Alert
+
         public event Action OnAlertAllNPCs;
-        #endregion
+
+        #endregion NPCs to Alert
 
         public void Init()
         {

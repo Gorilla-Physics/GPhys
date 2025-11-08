@@ -8,7 +8,8 @@ namespace GPhys.Types.Abstracts
         public string Name { get; private set; }
         public bool isGameActive { get; protected set; } = false;
 
-        public CGPhysGameMode(string name) { Name = name; }
+        public CGPhysGameMode(string name)
+        { Name = name; }
 
         public virtual void OnGameStart()
         {

@@ -22,7 +22,7 @@ namespace GPhys.Types.Objects
             Destroy(gameObject, lifetime);
         }
 
-        void OnCollisionEnter(Collision collision)
+        private void OnCollisionEnter(Collision collision)
         {
             if (collision.collider == GorillaTagger.Instance.headCollider || collision.collider == GorillaTagger.Instance.bodyCollider)
             {

@@ -145,7 +145,8 @@ namespace GPhys.Types.Abstracts
             if (groundCheckPoint == null)
                 groundCheckPoint = transform;
         }
-        #endregion
+
+        #endregion Initialization
 
         #region Thinking System
 
@@ -257,7 +258,8 @@ namespace GPhys.Types.Abstracts
         /// Called periodically by the thinking system. Must be implemented by derived classes.
         /// </summary>
         protected abstract void Think();
-        #endregion
+
+        #endregion Thinking System
 
         #region Named Coroutines
 
@@ -310,7 +312,8 @@ namespace GPhys.Types.Abstracts
             }
             namedCoroutines.Clear();
         }
-        #endregion
+
+        #endregion Named Coroutines
 
         #region Health System
 
@@ -389,7 +392,7 @@ namespace GPhys.Types.Abstracts
 
             Plugin.SpawnedGNPCs.Remove(this.gameObject.name);
 
-            if(RagdollCounterpart != null)
+            if (RagdollCounterpart != null)
             {
                 GameObject ragdoll = Instantiate(RagdollCounterpart, this.transform.position, this.transform.rotation);
 
@@ -421,7 +424,8 @@ namespace GPhys.Types.Abstracts
         /// Called when the NPC dies. Must be implemented by derived classes.
         /// </summary>
         protected abstract void OnDie();
-        #endregion
+
+        #endregion Health System
 
         #region Utility Methods
 
@@ -450,7 +454,7 @@ namespace GPhys.Types.Abstracts
             }
         }
 
-        #endregion
+        #endregion Utility Methods
 
         #region Abstract Methods
 
@@ -464,7 +468,8 @@ namespace GPhys.Types.Abstracts
         /// </summary>
         /// <returns>The current state.</returns>
         public abstract string GetCurrentState();
-        #endregion
+
+        #endregion Abstract Methods
 
         #region Properties
 
@@ -490,12 +495,13 @@ namespace GPhys.Types.Abstracts
 
         /// <summary>
         /// combine yeah
-        /// 
+        ///
         public bool IsCombine => isCombine;
 
         public GameObject Ragdoll => RagdollCounterpart;
 
         public static Transform GlobalGorillaTransform;
-        #endregion
+
+        #endregion Properties
     }
 }

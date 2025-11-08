@@ -24,7 +24,9 @@ namespace GPhys.Types.Objects.SCPs
         public AudioClip triggerScream;
         public AudioClip rageRunning;
 
-        private enum State { Calm, Wandering, Triggered, Enraged }
+        private enum State
+        { Calm, Wandering, Triggered, Enraged }
+
         private State currentState = State.Calm;
 
         private Transform target;
@@ -74,7 +76,7 @@ namespace GPhys.Types.Objects.SCPs
             FindTarget();
         }
 
-        void Update()
+        private void Update()
         {
             pathUpdateTimer += Time.deltaTime;
             directChaseTimer += Time.deltaTime;
@@ -96,7 +98,7 @@ namespace GPhys.Types.Objects.SCPs
             FollowPath();
         }
 
-        void HandleStateLogic()
+        private void HandleStateLogic()
         {
             switch (currentState)
             {
@@ -147,7 +149,7 @@ namespace GPhys.Types.Objects.SCPs
             }
         }
 
-        void SetState(State newState)
+        private void SetState(State newState)
         {
             if (currentState == newState) return;
 
@@ -190,12 +192,12 @@ namespace GPhys.Types.Objects.SCPs
             }
         }
 
-        void FindTarget()
+        private void FindTarget()
         {
             target = Camera.main != null ? Camera.main.transform : null;
         }
 
-        bool IsBeingWatched()
+        private bool IsBeingWatched()
         {
             if (target == null) return false;
 
@@ -211,7 +213,7 @@ namespace GPhys.Types.Objects.SCPs
             return false;
         }
 
-        void UpdatePath()
+        private void UpdatePath()
         {
             if (currentState == State.Calm) return;
 
@@ -268,7 +270,7 @@ namespace GPhys.Types.Objects.SCPs
             }
         }
 
-        void PickWanderTarget()
+        private void PickWanderTarget()
         {
             float wanderRadius = 10f;
             int attempts = 0;
@@ -293,7 +295,7 @@ namespace GPhys.Types.Objects.SCPs
             wanderTarget = transform.position;
         }
 
-        List<Vector3> FindPathAStar(Vector3 start, Vector3 end)
+        private List<Vector3> FindPathAStar(Vector3 start, Vector3 end)
         {
             Debug.Log($"Starting A* pathfinding from {start} to {end}");
             List<Vector3> path = new List<Vector3>();
@@ -361,7 +363,7 @@ namespace GPhys.Types.Objects.SCPs
             return path;
         }
 
-        Vector3 SnapToGrid(Vector3 position)
+        private Vector3 SnapToGrid(Vector3 position)
         {
             float x = Mathf.Round(position.x / gridSize) * gridSize;
             float y = position.y;
@@ -369,7 +371,7 @@ namespace GPhys.Types.Objects.SCPs
             return new Vector3(x, y, z);
         }
 
-        List<Vector3> GetNeighbors(Vector3 position)
+        private List<Vector3> GetNeighbors(Vector3 position)
         {
             List<Vector3> neighbors = new List<Vector3>();
             Vector3[] directions = {
@@ -386,12 +388,12 @@ namespace GPhys.Types.Objects.SCPs
             return neighbors;
         }
 
-        bool IsObstacle(Vector3 position)
+        private bool IsObstacle(Vector3 position)
         {
             return false;
         }
 
-        float GetDistance(Vector3 a, Vector3 b)
+        private float GetDistance(Vector3 a, Vector3 b)
         {
             float baseDist = Vector3.Distance(a, b);
 
@@ -412,7 +414,7 @@ namespace GPhys.Types.Objects.SCPs
             return baseDist;
         }
 
-        Node GetLowestFCost(List<Node> nodes)
+        private Node GetLowestFCost(List<Node> nodes)
         {
             Node lowest = nodes[0];
             foreach (Node node in nodes)
@@ -423,7 +425,7 @@ namespace GPhys.Types.Objects.SCPs
             return lowest;
         }
 
-        void FollowPath()
+        private void FollowPath()
         {
             if (isDirectChasing)
             {
@@ -458,7 +460,7 @@ namespace GPhys.Types.Objects.SCPs
             }
         }
 
-        void DirectChaseTarget()
+        private void DirectChaseTarget()
         {
             if (target == null) return;
 
@@ -504,7 +506,7 @@ namespace GPhys.Types.Objects.SCPs
             Debug.DrawLine(transform.position, targetPosition, Color.red, 0.1f);
         }
 
-        List<Vector3> SimplifyPath(List<Vector3> path)
+        private List<Vector3> SimplifyPath(List<Vector3> path)
         {
             if (path.Count < 3) return path;
 
@@ -530,7 +532,7 @@ namespace GPhys.Types.Objects.SCPs
             return simplified;
         }
 
-        void PlaySound(AudioClip clip, bool loop)
+        private void PlaySound(AudioClip clip, bool loop)
         {
             if (clip != null && audioSource != null)
             {
@@ -547,7 +549,7 @@ namespace GPhys.Types.Objects.SCPs
             }
         }
 
-        void KillTarget()
+        private void KillTarget()
         {
             DeathMGR.KillPlayer();
             SetState(State.Calm);

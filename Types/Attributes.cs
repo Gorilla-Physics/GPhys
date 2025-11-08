@@ -5,10 +5,11 @@ namespace GPhys.Types
     #region Cosmetic
 
     [System.AttributeUsage(AttributeTargets.All, Inherited = false, AllowMultiple = false)]
-    sealed class UnusedAttribute : Attribute
+    internal sealed class UnusedAttribute : Attribute
     {
-        public UnusedAttribute() { }
+        public UnusedAttribute()
+        { }
     }
 
-    #endregion
+    #endregion Cosmetic
 }

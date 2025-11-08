@@ -30,9 +30,12 @@ namespace GPhys.Types
         public static CaptionsManager Instance;
 
         #region UI stuff
+
         public UnityEngine.UI.Image backgroundImage;
         public TextMeshProUGUI captionText;
-        #endregion
+
+        #endregion UI stuff
+
         public void Update()
         {
             if (backgroundImage == null || captionText == null)

@@ -31,6 +31,7 @@ namespace GPhys.Types
     public class GPCallbacks : MonoBehaviourPunCallbacks
     {
         private static GPCallbacks _instance;
+
         public static GPCallbacks Instance
         {
             get

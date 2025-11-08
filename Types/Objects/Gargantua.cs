@@ -1,7 +1,7 @@
-﻿using System.Collections;
-using System.Collections.Generic;
-using GorillaLocomotion;
+﻿using GorillaLocomotion;
 using GPhys.Types.Abstracts;
+using System.Collections;
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace GPhys.Types.Objects
@@ -198,7 +198,7 @@ namespace GPhys.Types.Objects
             lastGlobalTargetScanTime = Time.time;
         }
 
-        Transform findBone(string name)
+        private Transform findBone(string name)
         {
             var stack = new Stack<Transform>();
             stack.Push(transform);
@@ -347,18 +347,23 @@ namespace GPhys.Types.Objects
                 case State.Idle:
                     PlayAnimation("garg_idle");
                     break;
+
                 case State.Alert:
                     PlaySound(alertSounds);
                     break;
+
                 case State.MeleeAttack:
                     StartNamedCoroutine("MeleeAttack", PerformMeleeAttack());
                     break;
+
                 case State.FlameAttack:
                     StartNamedCoroutine("FlameAttack", PerformFlameAttack());
                     break;
+
                 case State.StompAttack:
                     StartNamedCoroutine("StompAttack", PerformStompAttack());
                     break;
+
                 case State.Patrol:
                     PlayAnimation("garg_walk");
                     if (Vector3.Distance(transform.position, patrolDestination) < 3f)
@@ -376,12 +381,15 @@ namespace GPhys.Types.Objects
                 case State.Idle:
                     HandleIdle();
                     break;
+
                 case State.Patrol:
                     HandlePatrol();
                     break;
+
                 case State.Alert:
                     HandleAlert();
                     break;
+
                 case State.Chasing:
                     HandleChasing();
                     break;
@@ -793,7 +801,8 @@ namespace GPhys.Types.Objects
             Destroy(gameObject);
         }
 
-        protected override void HandleStateChange() { }
+        protected override void HandleStateChange()
+        { }
 
         public override string GetCurrentState()
         {

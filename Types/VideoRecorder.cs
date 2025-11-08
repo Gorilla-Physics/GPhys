@@ -3,8 +3,8 @@ using System.Collections.Generic;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
-using UnityEngine;
 using uGIF; // use your new encoder
+using UnityEngine;
 
 namespace GPhys.Types
 {
@@ -26,7 +26,7 @@ namespace GPhys.Types
         private List<Texture2D> _frames = new List<Texture2D>();
         private CaptureToGIF _gifEncoder;
 
-        void Start()
+        private void Start()
         {
             if (!Directory.Exists(OutputPath))
                 Directory.CreateDirectory(OutputPath);
@@ -61,7 +61,7 @@ namespace GPhys.Types
             Debug.Log("Recording stopped.");
         }
 
-        void LateUpdate()
+        private void LateUpdate()
         {
             if (!_isRecording) return;
             if (Time.time >= _nextFrameTime)
