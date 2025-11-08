@@ -8,12 +8,25 @@ using System.Threading;
 public static class DiscordRPCClient
 {
     private static RpcClient _client;
+    private static readonly object _lockObj = new object();
 
     public static bool Init(string clientId, Action<string> onEvent = null)
     {
-        if (_client != null) return true;
-        _client = new RpcClient(clientId, onEvent);
-        return _client.Connect();
+        lock (_lockObj)
+        {
+            if (_client != null)
+            {
+                Log("Client already initialized.");
+                return true;
+            }
+            _client = new RpcClient(clientId, onEvent);
+            bool connected = _client.Connect();
+            if (connected)
+                Log($"Successfully connected to Discord RPC with client ID: {clientId}");
+            else
+                Log($"Failed to connect to Discord RPC. Is Discord running?");
+            return connected;
+        }
     }
 
     public static bool UpdateActivity(
@@ -29,57 +42,129 @@ public static class DiscordRPCClient
         string smallImageKey = null,
         string smallImageText = null)
     {
-        if (_client == null || !_client.Connected) return false;
+        if (_client == null || !_client.Connected)
+        {
+            Log("Cannot update activity: client not connected.");
+            return false;
+        }
 
         var pid = Process.GetCurrentProcess().Id;
         var sb = new StringBuilder();
         sb.Append("{");
-        if (!string.IsNullOrEmpty(state)) { sb.Append("\"state\":"); sb.Append(JsonEscapeAndQuote(state)); sb.Append(","); }
-        if (!string.IsNullOrEmpty(details)) { sb.Append("\"details\":"); sb.Append(JsonEscapeAndQuote(details)); sb.Append(","); }
+
+        if (!string.IsNullOrEmpty(state))
+        {
+            sb.Append("\"state\":"); sb.Append(JsonEscapeAndQuote(state)); sb.Append(",");
+        }
+        if (!string.IsNullOrEmpty(details))
+        {
+            sb.Append("\"details\":"); sb.Append(JsonEscapeAndQuote(details)); sb.Append(",");
+        }
 
         if (startTimestamp != 0 || endTimestamp != 0)
         {
             sb.Append("\"timestamps\":{");
-            if (startTimestamp != 0) { sb.Append("\"start\":"); sb.Append(startTimestamp); if (endTimestamp != 0) sb.Append(","); }
-            if (endTimestamp != 0) { sb.Append("\"end\":"); sb.Append(endTimestamp); }
+            if (startTimestamp != 0)
+            {
+                sb.Append("\"start\":"); sb.Append(startTimestamp);
+                if (endTimestamp != 0) sb.Append(",");
+            }
+            if (endTimestamp != 0)
+            {
+                sb.Append("\"end\":"); sb.Append(endTimestamp);
+            }
             sb.Append("},");
         }
 
         if (!string.IsNullOrEmpty(partyId) || (partySize > 0 && partyMax > 0))
         {
             sb.Append("\"party\":{");
-            if (!string.IsNullOrEmpty(partyId)) { sb.Append("\"id\":"); sb.Append(JsonEscapeAndQuote(partyId)); if (partySize > 0 && partyMax > 0) sb.Append(","); }
-            if (partySize > 0 && partyMax > 0) { sb.Append("\"size\":["); sb.Append(partySize); sb.Append(","); sb.Append(partyMax); sb.Append("]"); }
+            if (!string.IsNullOrEmpty(partyId))
+            {
+                sb.Append("\"id\":"); sb.Append(JsonEscapeAndQuote(partyId));
+                if (partySize > 0 && partyMax > 0) sb.Append(",");
+            }
+            if (partySize > 0 && partyMax > 0)
+            {
+                sb.Append("\"size\":["); sb.Append(partySize); sb.Append(","); sb.Append(partyMax); sb.Append("]");
+            }
             sb.Append("},");
         }
 
-        if (!string.IsNullOrEmpty(largeImageKey) || !string.IsNullOrEmpty(smallImageKey) || !string.IsNullOrEmpty(largeImageText) || !string.IsNullOrEmpty(smallImageText))
+        if (!string.IsNullOrEmpty(largeImageKey) || !string.IsNullOrEmpty(largeImageText) ||
+            !string.IsNullOrEmpty(smallImageKey) || !string.IsNullOrEmpty(smallImageText))
         {
             sb.Append("\"assets\":{");
-            var wroteAsset = false;
-            if (!string.IsNullOrEmpty(largeImageKey)) { sb.Append("\"large_image\":"); sb.Append(JsonEscapeAndQuote(largeImageKey)); wroteAsset = true; }
-            if (!string.IsNullOrEmpty(largeImageText)) { if (wroteAsset) sb.Append(","); sb.Append("\"large_text\":"); sb.Append(JsonEscapeAndQuote(largeImageText)); wroteAsset = true; }
-            if (!string.IsNullOrEmpty(smallImageKey)) { if (wroteAsset) sb.Append(","); sb.Append("\"small_image\":"); sb.Append(JsonEscapeAndQuote(smallImageKey)); wroteAsset = true; }
-            if (!string.IsNullOrEmpty(smallImageText)) { if (wroteAsset) sb.Append(","); sb.Append("\"small_text\":"); sb.Append(JsonEscapeAndQuote(smallImageText)); wroteAsset = true; }
+            bool wrote = false;
+            if (!string.IsNullOrEmpty(largeImageKey))
+            {
+                sb.Append("\"large_image\":"); sb.Append(JsonEscapeAndQuote(largeImageKey)); wrote = true;
+            }
+            if (!string.IsNullOrEmpty(largeImageText))
+            {
+                if (wrote) sb.Append(",");
+                sb.Append("\"large_text\":"); sb.Append(JsonEscapeAndQuote(largeImageText)); wrote = true;
+            }
+            if (!string.IsNullOrEmpty(smallImageKey))
+            {
+                if (wrote) sb.Append(",");
+                sb.Append("\"small_image\":"); sb.Append(JsonEscapeAndQuote(smallImageKey)); wrote = true;
+            }
+            if (!string.IsNullOrEmpty(smallImageText))
+            {
+                if (wrote) sb.Append(",");
+                sb.Append("\"small_text\":"); sb.Append(JsonEscapeAndQuote(smallImageText)); wrote = true;
+            }
             sb.Append("},");
         }
 
-        if (sb.Length > 1 && sb[sb.Length - 1] == ',') sb.Length--;
-
+        if (sb.Length > 1 && sb[sb.Length - 1] == ',')
+        {
+            sb.Length--;
+        }
         sb.Append("}");
 
         var argsJson = $"{{\"pid\":{pid},\"activity\":{sb.ToString()}}}";
-
         var envelope = $"{{\"cmd\":\"SET_ACTIVITY\",\"args\":{argsJson},\"nonce\":\"{GenerateNonce()}\"}}";
 
-        return _client.SendFrame(1, envelope);
+        bool result = _client.SendFrame(1, envelope);
+        if (result)
+            Log($"Activity updated: state='{state}', details='{details}'");
+        else
+            Log("Failed to send activity update frame.");
+        return result;
+    }
+
+    public static bool ClearPresence()
+    {
+        if (_client == null || !_client.Connected)
+        {
+            Log("Cannot clear presence: client not connected.");
+            return false;
+        }
+
+        var pid = Process.GetCurrentProcess().Id;
+        var argsJson = $"{{\"pid\":{pid},\"activity\":null}}";
+        var envelope = $"{{\"cmd\":\"SET_ACTIVITY\",\"args\":{argsJson},\"nonce\":\"{GenerateNonce()}\"}}";
+
+        bool result = _client.SendFrame(1, envelope);
+        Log(result ? "Presence cleared." : "Failed to clear presence.");
+        return result;
     }
 
     public static void Shutdown()
     {
-        if (_client == null) return;
-        _client.Close();
-        _client = null;
+        lock (_lockObj)
+        {
+            if (_client == null)
+            {
+                Log("Client already null, nothing to shutdown.");
+                return;
+            }
+            _client.Close();
+            _client = null;
+            Log("Client shutdown complete.");
+        }
     }
 
     private class RpcClient
@@ -89,6 +174,7 @@ public static class DiscordRPCClient
         private NamedPipeClientStream _pipe;
         private Thread _readThread;
         private volatile bool _running;
+        public static readonly Random _rng = new Random();
 
         public bool Connected => _pipe != null && _pipe.IsConnected;
 
@@ -102,44 +188,112 @@ public static class DiscordRPCClient
         {
             for (int i = 0; i < 10; i++)
             {
-                var name = $@"\\.\pipe\discord-ipc-{i}";
                 try
                 {
-                    var pipe = new NamedPipeClientStream(".", $"discord-ipc-{i}", PipeDirection.InOut, PipeOptions.Asynchronous);
-                    pipe.Connect(100);
-                    if (!pipe.IsConnected) { pipe.Dispose(); continue; }
+                    Log($"Attempting to connect to discord-ipc-{i}...");
+                    _pipe = new NamedPipeClientStream(".", $"discord-ipc-{i}", PipeDirection.InOut);
+                    _pipe.Connect(1000);
 
-                    _pipe = pipe;
-                    if (!PerformHandshake()) { _pipe.Dispose(); _pipe = null; continue; }
+                    if (!_pipe.IsConnected)
+                    {
+                        Log($"discord-ipc-{i} not connected after timeout.");
+                        _pipe.Dispose();
+                        _pipe = null;
+                        continue;
+                    }
+
+                    Log($"Connected to discord-ipc-{i}. Performing handshake...");
+                    if (!PerformHandshake())
+                    {
+                        Log($"Handshake failed on discord-ipc-{i}.");
+                        _pipe.Dispose();
+                        _pipe = null;
+                        continue;
+                    }
+
+                    Log($"Handshake successful. Starting reader thread.");
                     StartReader();
                     return true;
                 }
-                catch (TimeoutException) { }
-                catch (IOException) { }
-                catch (Exception) { }
+                catch (TimeoutException ex)
+                {
+                    Log($"Timeout on discord-ipc-{i}: {ex.Message}");
+                }
+                catch (IOException ex)
+                {
+                    Log($"IO error on discord-ipc-{i}: {ex.Message}");
+                }
+                catch (Exception ex)
+                {
+                    Log($"Unexpected error on discord-ipc-{i}: {ex.Message}");
+                }
             }
-
+            Log("Failed to connect to any Discord IPC pipe.");
             return false;
         }
 
         private bool PerformHandshake()
         {
             var payload = $"{{\"v\":1,\"client_id\":\"{_clientId}\"}}";
-            var ok = SendFrameInternal(0, payload);
-            if (!ok) return false;
+            Log($"Sending handshake payload: {payload}");
+
+            if (!SendFrameInternal(0, payload))
+            {
+                Log("Failed to send handshake frame.");
+                return false;
+            }
 
             try
             {
-                var (opcode, data) = ReadFrameBlocking(1000);
-                return data != null;
+                var (opcode, data) = ReadFrameBlocking(5000);
+                if (data == null)
+                {
+                    Log("Handshake response data is null.");
+                    return false;
+                }
+                Log($"Handshake response received with opcode {opcode}: {data}");
+                return true;
             }
-            catch { return false; }
+            catch (Exception ex)
+            {
+                Log($"Handshake read failed: {ex.Message}");
+                return false;
+            }
         }
 
         public bool SendFrame(int opcode, string payload)
         {
-            if (_pipe == null || !_pipe.IsConnected) return false;
-            return SendFrameInternal(opcode, payload);
+            if (_pipe == null || !_pipe.IsConnected)
+            {
+                Log("Cannot send frame: pipe not connected.");
+                return false;
+            }
+
+            try
+            {
+                lock (_pipe)
+                {
+                    return SendFrameInternal(opcode, payload);
+                }
+            }
+            catch (IOException ex)
+            {
+                Log($"Pipe broke during SendFrame: {ex.Message}");
+                _running = false;
+                return false;
+            }
+            catch (ObjectDisposedException)
+            {
+                Log("Pipe was disposed during SendFrame.");
+                _running = false;
+                return false;
+            }
+            catch (Exception ex)
+            {
+                Log($"Unexpected SendFrame exception: {ex.Message}");
+                _running = false;
+                return false;
+            }
         }
 
         private bool SendFrameInternal(int opcode, string payload)
@@ -148,18 +302,22 @@ public static class DiscordRPCClient
             {
                 var payloadBytes = Encoding.UTF8.GetBytes(payload ?? "");
                 var header = new byte[8];
-                var opBytes = BitConverter.GetBytes((uint)opcode);
-                var lenBytes = BitConverter.GetBytes((uint)payloadBytes.Length);
-                Buffer.BlockCopy(opBytes, 0, header, 0, 4);
-                Buffer.BlockCopy(lenBytes, 0, header, 4, 4);
+                BitConverter.GetBytes((uint)opcode).CopyTo(header, 0);
+                BitConverter.GetBytes((uint)payloadBytes.Length).CopyTo(header, 4);
 
-                _pipe.Write(header, 0, header.Length);
-                if (payloadBytes.Length > 0) _pipe.Write(payloadBytes, 0, payloadBytes.Length);
+                Log($"Sending frame: opcode={opcode}, length={payloadBytes.Length}");
+                _pipe.Write(header, 0, 8);
+                if (payloadBytes.Length > 0)
+                {
+                    _pipe.Write(payloadBytes, 0, payloadBytes.Length);
+                }
                 _pipe.Flush();
+                Log($"Frame sent successfully.");
                 return true;
             }
-            catch
+            catch (Exception ex)
             {
+                Log($"SendFrameInternal failed: {ex.Message}");
                 return false;
             }
         }
@@ -167,8 +325,9 @@ public static class DiscordRPCClient
         private void StartReader()
         {
             _running = true;
-            _readThread = new Thread(ReadLoop) { IsBackground = true };
+            _readThread = new Thread(ReadLoop) { IsBackground = true, Name = "DiscordRPCReader" };
             _readThread.Start();
+            Log("Reader thread started.");
         }
 
         private void ReadLoop()
@@ -177,44 +336,88 @@ public static class DiscordRPCClient
             {
                 try
                 {
-                    var frame = ReadFrameBlocking(-1);
-                    if (frame.data == null) { Thread.Sleep(10); continue; }
-                    _onEvent?.Invoke(frame.data);
+                    var (opcode, data) = ReadFrameBlocking(-1);
+                    if (!_running) break;
+
+                    if (data != null)
+                    {
+                        Log($"Received frame with opcode {opcode}: {data}");
+                        _onEvent?.Invoke(data);
+                    }
                 }
-                catch
+                catch (IOException ex)
                 {
+                    Log($"IO error in read loop: {ex.Message}");
                     _running = false;
-                    break;
+                    return;
                 }
+                catch (TimeoutException)
+                {
+                    continue;
+                }
+                catch (Exception ex)
+                {
+                    Log($"Unexpected error in read loop: {ex.Message}");
+                    _running = false;
+                }
+            }
+
+            try
+            {
+                _pipe?.Close();
+                _pipe?.Dispose();
+                Log("Pipe closed and disposed.");
+            }
+            catch (Exception ex)
+            {
+                Log($"Error closing pipe: {ex.Message}");
             }
         }
 
         private (uint opcode, string data) ReadFrameBlocking(int timeoutMs)
         {
+            if (_pipe == null || !_pipe.IsConnected)
+                throw new IOException("Pipe not connected.");
+
             var header = new byte[8];
             int totalRead = 0;
-            int toRead = 8;
             var start = Environment.TickCount;
-            while (totalRead < toRead)
+
+            while (totalRead < 8)
             {
-                if (timeoutMs >= 0 && Environment.TickCount - start > timeoutMs) throw new TimeoutException();
-                int read = _pipe.Read(header, totalRead, toRead - totalRead);
-                if (read == 0) throw new IOException("Pipe closed.");
+                if (!_pipe.IsConnected)
+                    throw new IOException("Pipe disconnected while reading header.");
+                if (timeoutMs >= 0 && Environment.TickCount - start > timeoutMs)
+                    throw new TimeoutException();
+
+                int read = _pipe.Read(header, totalRead, 8 - totalRead);
+                if (read == 0)
+                    throw new IOException("Pipe closed during header read.");
                 totalRead += read;
             }
 
             uint opcode = BitConverter.ToUInt32(header, 0);
             uint length = BitConverter.ToUInt32(header, 4);
 
+            Log($"Header read: opcode={opcode}, length={length}");
+
+            if (length > 1024 * 1024)
+                throw new IOException($"Payload too large: {length} bytes.");
+
             var payload = new byte[length];
             totalRead = 0;
-            toRead = (int)length;
             start = Environment.TickCount;
-            while (totalRead < toRead)
+
+            while (totalRead < length)
             {
-                if (timeoutMs >= 0 && Environment.TickCount - start > timeoutMs) throw new TimeoutException();
-                int read = _pipe.Read(payload, totalRead, toRead - totalRead);
-                if (read == 0) throw new IOException("Pipe closed while reading payload.");
+                if (!_pipe.IsConnected)
+                    throw new IOException("Pipe disconnected while reading payload.");
+                if (timeoutMs >= 0 && Environment.TickCount - start > timeoutMs)
+                    throw new TimeoutException();
+
+                int read = _pipe.Read(payload, totalRead, (int)(length - totalRead));
+                if (read == 0)
+                    throw new IOException("Pipe closed during payload read.");
                 totalRead += read;
             }
 
@@ -228,12 +431,16 @@ public static class DiscordRPCClient
             try
             {
                 _pipe?.Close();
+                _pipe?.Dispose();
             }
             catch { }
             _pipe = null;
             try
             {
-                if (_readThread != null && _readThread.IsAlive) _readThread.Join(200);
+                if (_readThread != null && _readThread.IsAlive)
+                {
+                    _readThread.Join(1000);
+                }
             }
             catch { }
         }
@@ -271,6 +478,14 @@ public static class DiscordRPCClient
 
     private static string GenerateNonce()
     {
-        return DateTime.UtcNow.Ticks.ToString() + "_" + new Random().Next(100000, 999999).ToString();
+        return DateTime.UtcNow.Ticks.ToString() + "_" + RpcClient._rng.Next(100000, 999999).ToString();
+    }
+
+    private static void Log(string message)
+    {
+        string timestamp = DateTime.UtcNow.ToString("yyyy-MM-dd HH:mm:ss.fff");
+        string logEntry = $"[{timestamp}] [DiscordRPC] {message}";
+        System.Diagnostics.Debug.WriteLine(logEntry);
+        Console.WriteLine(logEntry);
     }
 }

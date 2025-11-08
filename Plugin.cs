@@ -4,8 +4,8 @@ using GorillaLocomotion;
 using GorillaLocomotion.Swimming;
 using GorillaNetworking;
 using GPhys.Abstracts;
-using GPhys.Types;
 using GPhys.Abstracts;
+using GPhys.Types;
 using GPhys.Types.Campaign;
 using GPhys.Types.Campaign.Xen.Chapters;
 using GPhys.Types.GameModes;
@@ -30,6 +30,7 @@ using System.Linq;
 using System.Net;
 using System.Net.Http;
 using System.Runtime.InteropServices;
+using System.Threading;
 using System.Threading.Tasks;
 using TMPro;
 using Unity.Mathematics;
@@ -2774,8 +2775,42 @@ namespace GPhys
                     Debug.LogError($"Failed to set up window procedure hook: {e.Message}");
                 }
 
-                /*   DiscordRPCClient.Init("1414022953636724847");
-                   DiscordRPCClient.UpdateActivity("GPhys", "test", 0, 0, "test", 1, 100);*/
+                // why was I trying to add a discordrpc? 
+
+                /*if (!DiscordRPCClient.Init("1414022953636724847"))
+                {
+                    Console.WriteLine("Failed to initialize Discord RPC client.");
+                    return;
+                }
+
+                await Task.Delay(500);
+                long start = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+                long end = start + 300; // +5 minutes
+
+                try
+                {
+                    bool updated = DiscordRPCClient.UpdateActivity(
+                        state: "GPhys",
+                        details: "test",
+                        startTimestamp: start,
+                        endTimestamp: end,
+                        largeImageKey: "gphys_source",
+                        largeImageText: "test"
+                    );
+
+                    if (updated)
+                    {
+                        Console.WriteLine("Activity updated successfully.");
+                    }
+                    else
+                    {
+                        Console.WriteLine("Failed to update activity.");
+                    }
+                }
+                catch (Exception e)
+                {
+                    Debug.LogError($"Failed to update Discord activity: {e.Message}");
+                }*/
             }
         }
 
