@@ -43,7 +43,7 @@ namespace GPhys.Types.Objects
         private const float soundInterval = 1.5f;
         private bool hasAttacked = false;
 
-        private static readonly List<Transform> sharedPotentialTargets = new List<Transform>(32);
+        public static List<Transform> sharedPotentialTargets = new List<Transform>(32);
         private static float lastGlobalTargetScanTime = -100f;
         private static readonly float globalTargetScanInterval = 1.5f;
         private static readonly List<GNPC> cachedNPCs = new List<GNPC>(64);

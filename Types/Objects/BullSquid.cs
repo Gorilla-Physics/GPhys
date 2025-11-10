@@ -113,7 +113,7 @@ namespace GPhys.Types.Objects
         private float gibDetectionRangeSqr;
         private float gibEatingRangeSqr;
 
-        private static readonly List<Transform> sharedPotentialTargets = new List<Transform>(32);
+        public static List<Transform> sharedPotentialTargets = new List<Transform>(32);
         private static float lastGlobalTargetScanTime = -100f;
         private static readonly float globalTargetScanInterval = 1.5f;
         private static readonly List<GNPC> cachedNPCs = new List<GNPC>(64);

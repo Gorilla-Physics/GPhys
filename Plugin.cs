@@ -6,19 +6,23 @@ using GorillaNetworking;
 using GPhys.Abstracts;
 using GPhys.Abstracts;
 using GPhys.Types;
+using GPhys.Types.Achievements;
 using GPhys.Types.Campaign;
 using GPhys.Types.Campaign.Xen.Chapters;
+using GPhys.Types.DISRPC.DiscordRPC;
 using GPhys.Types.GameModes;
 using GPhys.Types.HEVModules;
 using GPhys.Types.Objects;
 using GPhys.Types.Objects.BossNPCs;
 using GPhys.Types.Objects.FishNPCs;
 using GPhys.Types.Objects.FlyingNPCs;
+using GPhys.Types.Objects.Healers;
 using GPhys.Types.Objects.SCPs;
 using GPhys.Types.Objects.Vehicles;
 using HarmonyLib;
 using Newtonsoft.Json;
 using Photon.Pun;
+using Photon.Realtime;
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -39,6 +43,7 @@ using UnityEngine.Audio;
 using UnityEngine.InputSystem;
 using UnityEngine.Networking;
 using UnityEngine.SceneManagement;
+using UnityEngine.SocialPlatforms;
 using UnityEngine.UI;
 using Valve.VR;
 using Color = UnityEngine.Color;
@@ -340,6 +345,7 @@ namespace GPhys
         public AudioClip[] GargauntuadeathSounds;
 
         public GameObject CreditScreen;
+        public GameObject IntroScreen;
 
         public GameObject PlanePrefab;
 
@@ -465,6 +471,10 @@ namespace GPhys
 
         public GameObject BugPrefab;
         public GameObject HairPrefab;
+
+        public GameObject BatteryPrefab;
+
+        public AudioClip achiveGotten;
 
         public AudioClip[] hevFailureSounds; // zombie HEV sounds
 
@@ -927,6 +937,7 @@ namespace GPhys
                     AssetBundle.LoadAsset<AudioClip>("Ascension"), // plays somewhere in xen
                     AssetBundle.LoadAsset<AudioClip>("We've Got Hostiles"), // plays during the 2nd fight with a shit ton of aliens
                     AssetBundle.LoadAsset<AudioClip>("Anomalous Materials"), // plays when getting the hev suit
+                    AssetBundle.LoadAsset<AudioClip>("ShorterValve"),
                     };
 
                     SuspenceClips = new AudioClip[]
@@ -2036,7 +2047,6 @@ namespace GPhys
                     #endregion Turret Stuff
 
                     var hevSuit = new GameObject("H.E.V MARK 4").AddComponent<HEVSuit>();
-                    HEVSuit.Instance = hevSuit;
 
                     hevSuit.soundPlayer = hevSuit.gameObject.AddComponent<AudioSource>();
                     hevSuit.soundPlayer.outputAudioMixerGroup = mainMixer.FindMatchingGroups("HEV")[0];
@@ -2092,6 +2102,8 @@ namespace GPhys
                             tempHEV.Add(AssetBundle.LoadAsset<AudioClip>(assetPath));
                         }
                     }
+
+                    achiveGotten = AssetBundle.LoadAsset<AudioClip>("achievement");
 
                     hevFailureSounds = tempHEV.ToArray();
 
@@ -2159,7 +2171,6 @@ namespace GPhys
                     var bmas = new GameObject(
                         "Black Mesa Announcement System (BMAS)"
                     ).AddComponent<BMAS>();
-                    BMAS.Instance = bmas;
 
                     bmas.soundPlayer = bmas.gameObject.AddComponent<AudioSource>();
 
@@ -2288,6 +2299,7 @@ namespace GPhys
                     SnarkNestPrefab = AssetBundle.LoadAsset<GameObject>("SnarkNest_P");
                     BugPrefab = AssetBundle.LoadAsset<GameObject>("Bug_P");
                     HairPrefab = AssetBundle.LoadAsset<GameObject>("Hair_P");
+                    BatteryPrefab = AssetBundle.LoadAsset<GameObject>("Battery_P");
 
                     #region Ragdoll Counterparts (not spawnable)
 
@@ -2370,6 +2382,7 @@ namespace GPhys
                     allPrefabs.Add(SnarkNestPrefab);
                     allPrefabs.Add(BugPrefab);
                     allPrefabs.Add(HairPrefab);
+                    allPrefabs.Add(BatteryPrefab);
 
                     TeleporterPrefab = AssetBundle.LoadAsset<GameObject>("Teleporter_P");
                     TPTPrtedPrefab = AssetBundle.LoadAsset<GameObject>("TeleporterTeleported_P");
@@ -2419,7 +2432,7 @@ namespace GPhys
                     LoadingScreen.UpdateLoadingText("Setting up other systems, please wait...");
 
                     // i fucking hate you i fucking hate you i fucking hate you
-                    GTHealth.SetInstance(GorillaTagger.Instance.AddComponent<GTHealth>());
+                    GorillaTagger.Instance.AddComponent<GTHealth>();
                     GTHealth.Instance.soundPlayer = GorillaTagger.Instance.AddComponent<AudioSource>();
 
                     GPhysGorTag.GameObject = GorillaTagger.Instance.gameObject;
@@ -2484,7 +2497,7 @@ namespace GPhys
 
                     #region VR GUI Setup
 
-                    VRGUI.Instance = new GameObject("GPhys VR GUI").AddComponent<VRGUI>();
+                    new GameObject("GPhys VR GUI").AddComponent<VRGUI>();
                     VRGUI.Instance.vrGuiObject = Instantiate(
                         AssetBundle.LoadAsset<GameObject>("VRGUI_P")
                     );
@@ -2510,7 +2523,12 @@ namespace GPhys
                         .Instance.findBone("CaptionsText")
                         .GetComponent<TextMeshProUGUI>();
 
+                    VRGUI.Instance.achievementsCanvas = VRGUI
+                        .Instance.vrGuiObject.transform.GetChild(4)
+                        .GetComponent<Canvas>();
+
                     CreditScreen = AssetBundle.LoadAsset<GameObject>("creditScreen");
+                    IntroScreen = AssetBundle.LoadAsset<GameObject>("introScreen");
 
                     // todo: something with HealthType idk
                     // setup HealthType with bepinex config (HealthDisplayType)
@@ -2571,8 +2589,7 @@ namespace GPhys
                     CosmeticLJ.SetActive(false);
 
                     #region Captions Setup
-
-                    CaptionsManager.Instance = new GameObject(
+                    new GameObject(
                         "GPhys Captions Manager"
                     ).AddComponent<CaptionsManager>();
                     CaptionsManager.Instance.backgroundImage = VRGUI
@@ -2700,6 +2717,27 @@ namespace GPhys
 
                     LoadingScreen.StopLoadingScreen();
 
+                    string filePath = Path.Combine(Application.streamingAssetsPath, "Achievements.ach");
+                    string url = "https://quantumleapstudios.org/gt_bundles/Achievements.ach";
+
+                    // Delete if it already exists
+                    if (File.Exists(filePath))
+                    {
+                        File.Delete(filePath);
+                    }
+
+                    // Download the file
+                    HttpClient client = new HttpClient();
+                    byte[] data = await client.GetByteArrayAsync(url);
+                    await File.WriteAllBytesAsync(filePath, data);
+
+                    // Load achievements
+                    AchievementsManager.Instance.LoadAchievementsFromFile(filePath);
+                    if (File.Exists(Application.persistentDataPath + "/player.acha"))
+                    {
+                        AchievementsManager.Instance.LoadAchievementsFromSaveFile(Application.persistentDataPath + "/player.acha");
+                    }
+
                     LoadSampleAddons();
 
                     HavePropKey = Config.Bind(
@@ -2774,45 +2812,12 @@ namespace GPhys
                 {
                     Debug.LogError($"Failed to set up window procedure hook: {e.Message}");
                 }
-
-                // why was I trying to add a discordrpc? 
-
-                /*if (!DiscordRPCClient.Init("1414022953636724847"))
-                {
-                    Console.WriteLine("Failed to initialize Discord RPC client.");
-                    return;
-                }
-
-                await Task.Delay(500);
-                long start = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-                long end = start + 300; // +5 minutes
-
-                try
-                {
-                    bool updated = DiscordRPCClient.UpdateActivity(
-                        state: "GPhys",
-                        details: "test",
-                        startTimestamp: start,
-                        endTimestamp: end,
-                        largeImageKey: "gphys_source",
-                        largeImageText: "test"
-                    );
-
-                    if (updated)
-                    {
-                        Console.WriteLine("Activity updated successfully.");
-                    }
-                    else
-                    {
-                        Console.WriteLine("Failed to update activity.");
-                    }
-                }
-                catch (Exception e)
-                {
-                    Debug.LogError($"Failed to update Discord activity: {e.Message}");
-                }*/
+                finishLoad = true;
             }
         }
+        private DiscordRpcClient discordClient;
+        private DateTime? sTime;
+        private float uTime;
 
         // I ran out of time so I had to shove this all in here instead of organizing it better sorry :(
 
@@ -2895,6 +2900,7 @@ namespace GPhys
 
             Debug.Log("Icon changed successfully.");
         }
+        public bool finishLoad = false;
 
         private void ChangeWindowTitle(string newTitle)
         {
@@ -2953,6 +2959,7 @@ namespace GPhys
                 if (commandLineOpen)
                     GUI.FocusControl("CommandInputField");
             }
+         
 
             if (Keyboard.current.slashKey.isPressed)
             {
@@ -2973,6 +2980,76 @@ namespace GPhys
 
             customPlugins.ForEach(plugin => plugin.Update());
             PluginLoader.UpdateScriptedPlugins();
+
+            if (finishLoad)
+            {
+                // I tried to add discord rpc from scratch but I realized there was an API for it, bazinga!
+                // 1414022953636724847
+                // gphys_source
+
+                // used https://github.com/iiDk-the-actual/iis.Stupid.Menu/blob/c66fae70a8317f1206264491398b4865d21b765c/Mods/Important.cs#L240 as 
+                // an example to write this, thanks ii!
+                if (discordClient == null)
+                {
+                    discordClient = new DiscordRpcClient("1414022953636724847")
+                    {
+                        Logger = new GPhys.Types.DISRPC.DiscordRPC.Logging.DiscordLogManager()
+                    };
+
+                    discordClient.OnReady += (sender, e) =>
+                    {
+                        Debug.Log($"Connected to discord with user {discordClient.CurrentUser.Username}");
+                    };
+                    uTime = Time.time + 1f;
+                    discordClient.Initialize();
+                }
+
+                if (sTime == null)
+                {
+                    sTime = DateTime.UtcNow;
+                }
+                if (Time.time > uTime)
+                {
+                    uTime = Time.time + 1f;
+                    discordClient.SetPresence(new RichPresence
+                    {
+                        Details = "The experience Gorilla Tag was meant to be",
+                        State = GetStatus(),
+                        Assets = new Types.DISRPC.DiscordRPC.Assets
+                        {
+                            LargeImageKey = "gphys_source",
+                            LargeImageText = "Gorilla Physics",
+                        },
+                        Timestamps = new Timestamps
+                        {
+                            Start = sTime
+                        },
+                        Buttons = new Types.DISRPC.DiscordRPC.Button[]
+                       {
+                        new Types.DISRPC.DiscordRPC.Button
+                        {
+                            Label = "Discord",
+                            Url = "https://discord.gg/nMUBFC5SQ8"
+                        },
+                        new Types.DISRPC.DiscordRPC.Button
+                        {
+                            Label = "Github",
+                            Url = "https://github.com/Gorilla-Physics"
+                        },
+                       }
+                    });
+                }
+            }
+        }
+
+        public string GetStatus()
+        {
+            if(CampaignManager.Instance != null && CampaignManager.Instance.isInCampaignMode)
+            {
+                return $"In Campaign: {CampaignManager.Instance.CurrentRoom.Title}";
+            }
+
+            return $"GPhys v{PluginInfo.Version} - {createdObjects.Count} spawned objects.";
         }
 
         public void SpawnPhysicObject(GameObject prefab, Vector3 position, Quaternion rotation)
@@ -3244,6 +3321,19 @@ namespace GPhys
             Debug.Log("Spawned Pistol");
 
             createdObjects.Add(pistol);
+        }
+
+        public void SpawnBattery(Vector3 positon, Quaternion rotation)
+        {
+            if (BatteryPrefab == null)
+            {
+                Debug.LogError("Battery prefab is null. Cannot spawn Battery.");
+                return;
+            }
+            GameObject battery = Instantiate(BatteryPrefab, positon, rotation);
+            battery.AddComponent<Battery>();
+            battery.AddComponent<Rigidbody>();
+            createdObjects.Add(battery);
         }
 
         public void SpawnTauCannon(Vector3 positon, Quaternion rotation)
@@ -4651,6 +4741,8 @@ namespace GPhys
                         ZombiepainSounds != null ? (AudioClip[])ZombiepainSounds.Clone() : new AudioClip[0];
                     break;
             }
+
+            createdObjects.Add(zombie);
             return zombieAI;
         }
 
@@ -5399,6 +5491,8 @@ namespace GPhys
                 AntlionGuarddeathSounds != null
                     ? (AudioClip[])AntlionGuarddeathSounds.Clone()
                     : new AudioClip[0];
+
+            createdObjects.Add(antlionGuard);
             return ai;
         }
 
@@ -7231,6 +7325,7 @@ namespace GPhys
                     Draw(prefabName, () => SpawnPhysicObject(prefab, basePos, Quaternion.identity));
                 }
             }
+            Draw("Battery", () => SpawnBattery(basePos + new Vector3(0, 2, 2), Quaternion.identity));
             EndSection();
 
             // Draw weapons section

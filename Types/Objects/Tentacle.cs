@@ -65,7 +65,7 @@ namespace GPhys.Types.Objects
         private float frameRateAdjustment = 0f;
         private Vector3 basePosition;
 
-        private static readonly List<Transform> sharedPotentialTargets = new List<Transform>(32);
+        public static List<Transform> sharedPotentialTargets = new List<Transform>(32);
         private static float lastGlobalTargetScanTime = -100f;
         private static readonly float globalTargetScanInterval = 2.0f;
         private static readonly List<GNPC> cachedNPCs = new List<GNPC>(64);

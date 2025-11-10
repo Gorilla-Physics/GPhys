@@ -38,7 +38,7 @@ namespace GPhys.Types.Objects
         private float nextIdleVariation = 0f;
         private bool isAttacking = false;
 
-        private static readonly List<Transform> sharedPotentialTargets = new List<Transform>(16);
+        public static List<Transform> sharedPotentialTargets = new List<Transform>(16);
         private static float lastGlobalTargetScanTime = -100f;
         private static readonly float globalTargetScanInterval = 1.0f;
         private static readonly List<GNPC> cachedNPCs = new List<GNPC>(32);

@@ -1,9 +1,10 @@
-﻿using System;
+﻿using GPhys.Types.Achievements;
+using System;
 using UnityEngine;
 
 namespace GPhys.Types
 {
-    public class GTHealth : MonoBehaviour
+    public class GTHealth : Singleton<GTHealth>
     {
         public static class HEVLines
         {
@@ -27,8 +28,6 @@ namespace GPhys.Types
             public const string PowerLow = "power_low";
             public const string PowerRestored = "power_restored";
         }
-
-        public static GTHealth Instance { get; private set; }
 
         public enum DamageType
         {
@@ -79,18 +78,6 @@ namespace GPhys.Types
         private bool morphineActive = false;
         private float morphineDuration = 10f;
         private float morphineEndTime = 0f;
-
-        public static void SetInstance(GTHealth instance)
-        {
-            if (Instance == null)
-            {
-                Instance = instance;
-            }
-            else
-            {
-                Debug.LogWarning("GTHealth instance already set. Ignoring new instance.");
-            }
-        }
 
         public float GetHealthPercentage(float min, float max)
         {
@@ -145,6 +132,11 @@ namespace GPhys.Types
             if (currentHealth <= 0f)
             {
                 DeathMGR.KillPlayer();
+
+                if (type == DamageType.Slash)
+                {
+                    AchievementsManager.Instance.UnlockAchievement("ach_bit_the_curb");
+                }
             }
 
             if (HEVSuit.Instance.hevEquiped)
@@ -195,7 +187,7 @@ namespace GPhys.Types
             }
             else
             {
-                ScreenEffects.I.FlashScreen(0.3f, Color.red);
+                ScreenEffects.Instance.FlashScreen(0.3f, Color.red);
             }
 
             VRGUI.Instance.UpdateHealth(currentHealth);
@@ -236,6 +228,8 @@ namespace GPhys.Types
 
         public void Heal(float amount)
         {
+            HEVSuit.Instance.Heal(currentHealth + amount, currentHealth);
+
             currentHealth += amount;
             if (currentHealth > maxHealth)
                 currentHealth = maxHealth;

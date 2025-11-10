@@ -12,9 +12,8 @@ namespace GPhys.Types
     /// <summary>
     /// Black Mesa Announcement System (BMAS) related types and utilities.
     /// </summary>
-    public class BMAS : MonoBehaviour
+    public class BMAS : Singleton<BMAS>
     {
-        public static BMAS Instance;
         public AudioSource soundPlayer;
         public Dictionary<string, AudioClip> soundEffects = new Dictionary<string, AudioClip>();
         //public Dictionary<AudioClip, string> captionTokens = new Dictionary<AudioClip, string>(); the sounds are simplistic enough to not need this

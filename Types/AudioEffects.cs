@@ -4,10 +4,8 @@ using UnityEngine;
 namespace GPhys.Types
 {
     [DisallowMultipleComponent]
-    public class AudioEffects : MonoBehaviour
+    public class AudioEffects : Singleton<AudioEffects>
     {
-        public static AudioEffects Instance { get; private set; }
-
         public enum EffectType
         { EarRing }
 
@@ -23,13 +21,6 @@ namespace GPhys.Types
 
         public void Init()
         {
-            if (Instance != null && Instance != this)
-            {
-                Destroy(gameObject);
-                return;
-            }
-
-            Instance = this;
             DontDestroyOnLoad(gameObject);
 
             source = gameObject.AddComponent<AudioSource>();

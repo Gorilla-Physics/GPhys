@@ -7,23 +7,8 @@ using UnityEngine;
 
 namespace GPhys.Types
 {
-    public class XenStealth : MonoBehaviour
+    public class XenStealth : Singleton<XenStealth>
     {
-        private static XenStealth instance = null;
-
-        public static XenStealth Instance
-        {
-            get
-            {
-                if (instance == null)
-                {
-                    var obj = new GameObject("XenStealth");
-                    instance = obj.AddComponent<XenStealth>();
-                    instance.Init();
-                }
-                return instance;
-            }
-        }
 
         #region Stealth Bools
 
@@ -39,7 +24,6 @@ namespace GPhys.Types
 
         public void Init()
         {
-            instance = this;
             DontDestroyOnLoad(this.gameObject);
         }
 

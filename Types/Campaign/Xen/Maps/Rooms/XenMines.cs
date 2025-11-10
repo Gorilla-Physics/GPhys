@@ -30,7 +30,7 @@ namespace GPhys.Types.Campaign.Xen.Maps.Rooms
         {
             Debug.Log("Mines loaded.");
             VRGUI.Instance.ShowCaptionsText("Die... you all die... you all die...", Color.brown, 8.55f, false);
-            ScreenEffects.I.FlashScreen(12f, Color.black);
+            ScreenEffects.Instance.FlashScreen(12f, Color.black);
             _ = RunAfterDelay(8550, () => VRGUI.Instance.ShowChapterText("INTERLOPER", 6f));
             _ = RunAfterDelay(5550, () => MusicPlayer.PlayMusic(10, true));
             XenStealth.Instance.OnAlertAllNPCs += () =>

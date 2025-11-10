@@ -9,9 +9,8 @@ using UnityEngine;
 
 namespace GPhys.Types.Campaign
 {
-    public class CampaignManager : MonoBehaviour
+    public class CampaignManager : Singleton<CampaignManager>
     {
-        public static CampaignManager Instance { get; private set; }
         public CampaignChapter CurrentChapter { get; private set; } = null;
         public CampaignMap CurrentMap { get; private set; } = null;
         public CampaignMapRoom CurrentRoom { get; private set; } = null;
@@ -30,7 +29,6 @@ namespace GPhys.Types.Campaign
         {
             if (Instance == null)
             {
-                Instance = this;
                 DontDestroyOnLoad(gameObject);
                 Debug.Log("[CampaignManager] Initialized CampaignManager.");
             }

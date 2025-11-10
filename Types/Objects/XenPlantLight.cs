@@ -45,7 +45,7 @@ namespace GPhys.Types.Objects
         private const string ANIM_STAND = "xenplant_stand";
         private const string ANIM_DEATH = "xenplant_death";
 
-        private static readonly List<Transform> sharedPotentialTargets = new List<Transform>(16);
+        public static List<Transform> sharedPotentialTargets = new List<Transform>(16);
         private static float lastGlobalTargetScanTime = -100f;
         private static readonly float globalTargetScanInterval = 1.0f;
 

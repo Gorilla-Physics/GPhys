@@ -1,4 +1,5 @@
-﻿using System.Collections;
+﻿using GPhys.Types.Achievements;
+using System.Collections;
 using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
@@ -8,10 +9,8 @@ using UnityEngine.XR;
 
 namespace GPhys.Types
 {
-    public class VRGUI : MonoBehaviour
+    public class VRGUI : Singleton<VRGUI>
     {
-        public static VRGUI Instance;
-
         public GameObject vrGuiObject;
         public Canvas vrGuiCanvas;
         public TextMeshProUGUI healthMeter;
@@ -31,6 +30,12 @@ namespace GPhys.Types
 
         public Canvas captionsCanvas;
         public TextMeshProUGUI captionsText;
+
+        public Canvas achievementsCanvas;
+        public TextMeshProUGUI achievementTitle;
+        public TextMeshProUGUI achievementDesc;
+        public RawImage achievementImage;
+        public GameObject achievementRoot;
 
         // Chapter text state tracking
         private bool isChapterTextVisible = false;
@@ -70,6 +75,7 @@ namespace GPhys.Types
                 canvasGroup.alpha = isVRGuiEnabled ? 1f : 0f;
             }
 
+
             // Initialize chapter text canvas group
             if (chapterTextCanvas != null)
             {
@@ -94,6 +100,31 @@ namespace GPhys.Types
         public IEnumerator thingyfgdsg()
         {
             yield return new WaitForSeconds(1f);
+
+            if (vrGuiObject != null)
+            {
+                achievementRoot = findBone("Achievements")?.gameObject;
+                if (achievementRoot != null)
+                {
+                    achievementTitle = findBone("Title")?.GetComponent<TextMeshProUGUI>();
+                    achievementDesc = findBone("Desc")?.GetComponent<TextMeshProUGUI>();
+                    achievementImage = findBone("Icon")?.GetComponent<RawImage>();
+                }
+            }
+            else
+            {
+                Debug.LogError("[VRGUI] vrGuiObject is not assigned! Please assign it in the Inspector.");
+            }
+            if (achievementsCanvas != null)
+            {
+                Debug.Log("[VRGUI] achievementsCanvas found.");
+                var canvasGroup = achievementsCanvas.AddComponent<CanvasGroup>();
+                if (canvasGroup != null)
+                {
+                    canvasGroup.alpha = 0f;
+                }
+                achievementsCanvas.gameObject.SetActive(false);
+            }
 
             /// Current gameobject names:
             /// HeatDamage
@@ -129,6 +160,7 @@ namespace GPhys.Types
                 vrGuiCanvas.renderMode = RenderMode.ScreenSpaceOverlay;
                 chapterTextCanvas.renderMode = RenderMode.ScreenSpaceOverlay;
                 captionsCanvas.renderMode = RenderMode.ScreenSpaceOverlay;
+                achievementsCanvas.renderMode = RenderMode.ScreenSpaceOverlay;
                 // make some PC adjustments, for example : the health bar should be in the bottom left corner of the screen
                 // normally the rect pos is -239.6871, -181.5249, but we should calculate it based on screen size and get the bottom left corner
                 // so it doesn’t just look like I lazily put it directly in the corner
@@ -157,6 +189,32 @@ namespace GPhys.Types
 
                     healthRect.localScale = new Vector3(scale, scale, 1f);
                 }
+
+                // exactly the same as healthbar, but its on the right instead of the left
+                RectTransform achievementRect = findBone("Achived") as RectTransform;
+                Debug.Log("[VRGUI] achievementRect: " + achievementRect);
+
+                if (achievementRect != null)
+                {
+                    // Set anchor to bottom-right
+                    achievementRect.anchorMin = new Vector2(1f, 0f);
+                    achievementRect.anchorMax = new Vector2(1f, 0f);
+                    achievementRect.pivot = new Vector2(1f, 0f);
+                    // Offset from screen edges
+                    float offsetX = -30f;
+                    float offsetY = 30f;
+                    // Apply position relative to screen size
+                    achievementRect.anchoredPosition = new Vector2(offsetX, offsetY);
+                    // Dynamic scaling based on screen size, 4x bigger than before
+                    float referenceWidth = 1920f;
+                    float referenceHeight = 1080f;
+                    float scaleX = Screen.width / referenceWidth;
+                    float scaleY = Screen.height / referenceHeight;
+                    float scale = Mathf.Min(scaleX, scaleY) * 2.1f;
+                    achievementRect.localScale = new Vector3(scale, scale, 1f);
+                }
+
+
 
                 // Warning setup above health bar
                 RectTransform goonRect = findBone("Warnings") as RectTransform;
@@ -420,6 +478,47 @@ namespace GPhys.Types
                     vrGuiCanvas.gameObject.SetActive(false);
                 }
             }
+        }
+        public void ShowAchievement(string title, string desc, Texture2D texture, float duration = 3f)
+        {
+            if (achievementRoot == null) return;
+
+            achievementTitle.text = title;
+            achievementDesc.text = desc;
+            achievementImage.texture = texture;
+            achievementsCanvas.gameObject.SetActive(true);
+
+            Plugin.Instance.gameObject.GetComponent<AudioSource>().PlayOneShot(
+                Plugin.Instance.achiveGotten
+            );
+
+            StartCoroutine(FadeAchievement(1f, 0.5f));
+            StartCoroutine(HideAchievementAfterDelay(duration));
+        }
+
+        private IEnumerator HideAchievementAfterDelay(float delay)
+        {
+            yield return new WaitForSeconds(delay);
+            StartCoroutine(FadeAchievement(0f, 0.5f));
+        }
+
+        private IEnumerator FadeAchievement(float targetAlpha, float duration)
+        {
+            var group = achievementsCanvas.GetComponent<CanvasGroup>();
+            if (group == null) yield break;
+            float startAlpha = group.alpha;
+            float t = 0f;
+            while (t < duration)
+            {
+                t += Time.deltaTime;
+                group.alpha = Mathf.Lerp(startAlpha, targetAlpha, t / duration);
+                yield return null;
+            }
+            group.alpha = targetAlpha;
+            if (targetAlpha == 0f)
+                achievementsCanvas.gameObject.SetActive(false);
+
+            AchievementsManager.Instance.SaveAchievementsToFile(Application.persistentDataPath + "/player.acha");
         }
 
         private void LateUpdate()

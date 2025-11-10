@@ -2,9 +2,8 @@
 
 namespace GPhys.Types
 {
-    public class HandPhysicsInteractor : MonoBehaviour
+    public class HandPhysicsInteractor : Singleton<HandPhysicsInteractor>
     {
-        public static HandPhysicsInteractor Instance;
         public SphereCollider LeftHandCollider;
         public CapsuleCollider[] LeftFingerColliders;
 

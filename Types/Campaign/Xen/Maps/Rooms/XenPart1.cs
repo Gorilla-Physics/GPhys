@@ -30,7 +30,7 @@ namespace GPhys.Types.Campaign.Xen.Maps.Rooms
         {
             Debug.Log("Xen Part 1 loaded.");
             VRGUI.Instance.ShowChapterText("XEN", 6f);
-            ScreenEffects.I.FlashScreen(4.14f, Color.black);
+            ScreenEffects.Instance.FlashScreen(4.14f, Color.black);
 
             // I was gonna add the caption for the nihilant here but ehhh
         }

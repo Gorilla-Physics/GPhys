@@ -97,7 +97,7 @@ namespace GPhys.Types.Objects
         private const string ANIM_THROW_GRENADE = "throw_grenade";
         private const string ANIM_DEATH = "death";
 
-        private static readonly List<Transform> sharedPotentialTargets = new List<Transform>(32);
+        public static List<Transform> sharedPotentialTargets = new List<Transform>(32);
         private static float lastGlobalTargetScanTime = -100f;
         private static readonly float globalTargetScanInterval = 1.5f;
         private static readonly List<GNPC> cachedNPCs = new List<GNPC>(64);

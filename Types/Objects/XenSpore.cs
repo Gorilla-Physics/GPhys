@@ -53,7 +53,7 @@ namespace GPhys.Types.Objects
         private const string ANIM_RELEASE = "sporerelease";
         private const string ANIM_DAMAGED = "sporeflinch";
 
-        private static readonly List<Transform> sharedPotentialTargets = new List<Transform>(16);
+        public static List<Transform> sharedPotentialTargets = new List<Transform>(16);
         private static float lastGlobalTargetScanTime = -100f;
         private static readonly float globalTargetScanInterval = 2.0f;
 

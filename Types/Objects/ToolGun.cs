@@ -1013,6 +1013,9 @@ namespace GPhys.Types.Objects
                 case var _ when Plugin.Instance.HairPrefab == prefab:
                     Plugin.Instance.SpawnHair(point, Quaternion.identity);
                     break;
+                case var _ when Plugin.Instance.BatteryPrefab == prefab:
+                    Plugin.Instance.SpawnBattery(point, Quaternion.identity);
+                    break;
 
                 default:
                     Debug.LogError($"Prefab {prefab.name} is not registered in the spawn system.");

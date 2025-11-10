@@ -9,7 +9,7 @@ using UnityEngine;
 
 namespace GPhys.Types
 {
-    public class HEVSuit : MonoBehaviour
+    public class HEVSuit : Singleton<HEVSuit>
     {
         public enum SuitIntroStage
         {
@@ -18,7 +18,6 @@ namespace GPhys.Types
             VitalSign, // show the health status
         }
 
-        public static HEVSuit Instance;
         public AudioSource soundPlayer;
         public Dictionary<string, AudioClip> soundEffects = new Dictionary<string, AudioClip>();
         public Dictionary<AudioClip, string> captionTokens = new Dictionary<AudioClip, string>();
@@ -40,7 +39,7 @@ namespace GPhys.Types
 
         public bool debugHands = false;
 
-        public void PlaySound(string name, float pitch = 1f)
+        public void PlaySound(string name, float pitch = 1f, bool showCaption = false)
         {
             if (soundEffects.TryGetValue(name, out AudioClip clip))
             {
@@ -49,11 +48,14 @@ namespace GPhys.Types
                 soundPlayer.Play();
                 if (captionTokens.ContainsKey(clip))
                 {
-                    VRGUI.Instance.ShowCaptionsText(
-                        captionTokens.ContainsKey(clip) ? captionTokens[clip] : name,
-                        Color.orange,
-                        clip.length
-                    );
+                    if (showCaption)
+                    {
+                        VRGUI.Instance.ShowCaptionsText(
+                            captionTokens.ContainsKey(clip) ? captionTokens[clip] : name,
+                            Color.orange,
+                            clip.length
+                        );
+                    }
                 }
             }
             else
@@ -89,8 +91,66 @@ namespace GPhys.Types
                 .AddStep("automedic_on").AddStep("_comma").AddStep("weaponselect_on").AddStep("_comma").
                 AddStep("munitionview_on").AddStep("_comma").AddStep("communications_on").AddStep("_comma").AddStep("safe_day"));
 
+            predefinedSequences.Add("powerup", new HEVSuitSequence().AddStep("battery_pickup").AddStep("power_level_is"));
+
             leftHEVHand = new HEVHand(true, GTPlayer.Instance.LeftHand.controllerTransform);
             rightHEVHand = new HEVHand(false, GTPlayer.Instance.RightHand.controllerTransform);
+        }
+
+        public void Heal(float health, float currentHealth)
+        {
+            string[] healthTokens = GetHealth(health);
+            HEVSuitSequence heal = predefinedSequences["powerup"].Clone();
+            for (int i = 0; i < healthTokens.Length; i++)
+            {
+                heal.AddStep(healthTokens[i]);
+            }
+            heal.AddStep("percent");
+            PlaySequenceScheduled(heal, true, false);
+        }
+
+        public string[] GetHealth(float targ)
+        {
+            // Converts a float health value to a string array of spoken number tokens.
+            // For example, 1 -> ["one"], 10 -> ["ten"], 100 -> ["one", "hundred"]
+            int value = Mathf.RoundToInt(targ);
+            if (value < 0) value = 0;
+            if (value > 999) value = 999;
+
+            // Simple English number words for 0-19, tens, and hundreds
+            string[] units = { "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine",
+                               "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen" };
+            string[] tens = { "", "", "twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety" };
+
+            List<string> tokens = new List<string>();
+
+            if (value == 0)
+            {
+                tokens.Add(units[0]);
+            }
+            else
+            {
+                if (value >= 100)
+                {
+                    tokens.Add("onehundred");
+                }
+                if (value >= 20)
+                {
+                    int t = value / 10;
+                    tokens.Add(tens[t]);
+                    value %= 10;
+                    if (value > 0)
+                        tokens.Add(units[value]);
+                }
+                else if (value > 0)
+                {
+                    tokens.Add(units[value]);
+                }
+            }
+
+            // example, 99 -> ["ninety", "nine"]
+
+            return tokens.ToArray();
         }
 
         private const float spawnCooldown = 0.5f;
@@ -211,14 +271,14 @@ namespace GPhys.Types
             }
         }
 
-        public void PlaySequenceScheduled(HEVSuitSequence sequence, bool important = false)
+        public void PlaySequenceScheduled(HEVSuitSequence sequence, bool important = false, bool showCaption = true)
         {
             if (important)
             {
                 StopAllCoroutines();
                 scheduledSequences.Clear();
                 sequencePlaying = true;
-                StartCoroutine(PlaySequence(sequence, true));
+                StartCoroutine(PlaySequence(sequence, true, showCaption));
             }
             else
             {
@@ -242,12 +302,12 @@ namespace GPhys.Types
             sequencePlaying = false;
         }
 
-        public IEnumerator PlaySequence(HEVSuitSequence sequence, bool important = false)
+        public IEnumerator PlaySequence(HEVSuitSequence sequence, bool important = false, bool showCaption = true)
         {
             foreach (var step in sequence.steps)
             {
                 if (!string.IsNullOrEmpty(step.soundName))
-                    PlaySound(step.soundName, step.pitch);
+                    PlaySound(step.soundName, step.pitch, showCaption);
                 else if (step.soundClip != null)
                     PlaySound(step.soundClip, step.pitch);
 
@@ -276,6 +336,9 @@ namespace GPhys.Types
 
                 case "safe_day":
                     currentIntroStage = SuitIntroStage.None;
+                    break;
+                case "power_level_is":
+                    VRGUI.Instance.ShowCaptionsText($"Power level is {GTHealth.Instance.currentHealth} percent", Color.orange, 6f, false);
                     break;
             }
         }
@@ -498,6 +561,13 @@ namespace GPhys.Types
             {
                 steps.Add(new Step { soundName = null, soundClip = clip, delay = clip.length + addToLength, pitch = pitch });
                 return this;
+            }
+
+            public HEVSuitSequence Clone()
+            {
+                HEVSuitSequence newSeq = new HEVSuitSequence();
+                newSeq.steps = new List<Step>(this.steps);
+                return newSeq;
             }
         }
     }

@@ -8,31 +8,8 @@ using UnityEngine.Windows.Speech;
 
 namespace GPhys.Types
 {
-    public class VDManager : MonoBehaviour
+    public class VDManager : Singleton<VDManager>
     {
-        #region Singleton
-
-        private static VDManager _instance;
-
-        public static VDManager Instance
-        {
-            get
-            {
-                if (_instance == null)
-                {
-                    _instance = FindObjectOfType<VDManager>();
-                    if (_instance == null)
-                    {
-                        GameObject go = new GameObject("VDManager");
-                        _instance = go.AddComponent<VDManager>();
-                    }
-                }
-                return _instance;
-            }
-        }
-
-        #endregion Singleton
-
         #region Variables
 
         private KeywordRecognizer keywordRecognizer;
@@ -56,17 +33,6 @@ namespace GPhys.Types
 
         private void Start()
         {
-            if (_instance == null)
-            {
-                _instance = this;
-                DontDestroyOnLoad(gameObject);
-            }
-            else
-            {
-                Destroy(gameObject);
-                return;
-            }
-
             StartCoroutine(DeferredStart());
         }
 

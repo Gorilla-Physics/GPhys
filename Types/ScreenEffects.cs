@@ -6,32 +6,11 @@ using UnityEngine;
 
 namespace GPhys.Types
 {
-    public class ScreenEffects : MonoBehaviour
+    public class ScreenEffects : Singleton<ScreenEffects>
     {
-        private static ScreenEffects Instance;
-
-        public static ScreenEffects GetInstance()
-        {
-            if (Instance == null)
-            {
-                var obj = new GameObject("ScreenEffects");
-                Instance = obj.AddComponent<ScreenEffects>();
-                DontDestroyOnLoad(obj);
-            }
-            return Instance;
-        }
-
-        public static ScreenEffects I => GetInstance();
-
         private void Awake()
         {
-            if (Instance != null && Instance != this)
-            {
-                Destroy(this.gameObject);
-                return;
-            }
-            Instance = this;
-            DontDestroyOnLoad(this.gameObject);
+
         }
 
         public void FlashScreen(float duration, Color color)

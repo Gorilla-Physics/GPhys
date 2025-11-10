@@ -290,6 +290,8 @@ public static class LoadingScreen
         CleanupLoadingScreen();
     }
 
+    public static bool firstLoad = true;
+
     private static void CleanupLoadingScreen()
     {
         if (loadingAudioSource != null)
@@ -310,6 +312,13 @@ public static class LoadingScreen
         GTPlayer.Instance.disableMovement = false;
 
         Console.WriteLine("[LoadingScreen] Loading screen stopped and destroyed.");
+
+        if(firstLoad)
+        {
+            IntroManager.StartCreditsScreen();
+        }
+
+        firstLoad = false;
     }
 
     public static AssetBundle LoadAssetBundle(string path, Assembly assembly)

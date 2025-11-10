@@ -7,7 +7,7 @@ namespace GPhys.Types.Objects
     public class Crowbar : MonoBehaviour
     {
         public float damage = 50f;
-        public float swingCooldown = 0.5f;
+        public float swingCooldown = 0.1f;
         public float hitRange = 1.5f;
         public float minSwingVelocity = 3f;
         public LayerMask hitLayers = -1;
@@ -28,7 +28,7 @@ namespace GPhys.Types.Objects
         private Vector3 velocity;
         private bool hasSwung = false;
 
-        private const float VELOCITY_CHECK_THRESHOLD = 2f;
+        private const float VELOCITY_CHECK_THRESHOLD = 0.4f;
         private const float IMPACT_OFFSET = 0.01f;
 
         public VelocityTracker VelocityTracker { get; private set; }

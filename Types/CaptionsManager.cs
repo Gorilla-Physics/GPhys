@@ -17,7 +17,7 @@ namespace GPhys.Types
     ///   <item><description>Image scaling for the TMPUGUI captions background</description></item>
     /// </list>
     /// </summary>
-    public class CaptionsManager : MonoBehaviour
+    public class CaptionsManager : Singleton<CaptionsManager>
     {
         [Serializable]
         public class CaptionData
@@ -27,7 +27,6 @@ namespace GPhys.Types
         }
 
         private CaptionData currentCaptions;
-        public static CaptionsManager Instance;
 
         #region UI stuff
 
