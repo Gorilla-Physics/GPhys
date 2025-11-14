@@ -1,7 +1,7 @@
 ﻿using GPhys;
 using GPhys.Abstracts;
-using GPhys.Types;
 using GPhys.Abstracts;
+using GPhys.Types;
 using UnityEngine;
 
 namespace GPhys.Abstracts

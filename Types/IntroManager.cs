@@ -42,7 +42,7 @@ namespace GPhys.Types
             coroutineHost.StartCoroutine(StartCredits2());
         }
 
-       static IEnumerator StartCredits2()
+        static IEnumerator StartCredits2()
         {
             MusicPlayer.PlayMusic(15);
 

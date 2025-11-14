@@ -1,10 +1,10 @@
-﻿using System;
+﻿using GPhys.Abstracts;
+using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Text;
-using UnityEngine.InputSystem;
 using UnityEngine;
-using GPhys.Abstracts;
+using UnityEngine.InputSystem;
 
 namespace GPhys.Types.Objects
 {

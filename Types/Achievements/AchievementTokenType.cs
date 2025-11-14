@@ -38,7 +38,7 @@ namespace GPhys.Types.Achievements
 
         public int Position => _pos;
 
-        public AchievementLexer(string source) 
+        public AchievementLexer(string source)
         {
             _source = source ?? throw new ArgumentNullException(nameof(source));
         }
@@ -85,7 +85,7 @@ namespace GPhys.Types.Achievements
                     _pos++;
                     continue;
                 }
-                
+
                 // Single-line comments
                 if (_source[_pos] == '/' && _pos + 1 < _source.Length && _source[_pos + 1] == '/')
                 {
@@ -94,7 +94,7 @@ namespace GPhys.Types.Achievements
                         _pos++;
                     continue;
                 }
-                
+
                 // Multi-line comments
                 if (_source[_pos] == '/' && _pos + 1 < _source.Length && _source[_pos + 1] == '*')
                 {
@@ -110,7 +110,7 @@ namespace GPhys.Types.Achievements
                     }
                     continue;
                 }
-                
+
                 break;
             }
         }
@@ -150,7 +150,7 @@ namespace GPhys.Types.Achievements
         {
             _pos++; // skip opening quote
             var sb = new StringBuilder();
-            
+
             while (_pos < _source.Length && _source[_pos] != '"')
             {
                 if (_source[_pos] == '\\' && _pos + 1 < _source.Length)
@@ -173,10 +173,10 @@ namespace GPhys.Types.Achievements
                 }
                 _pos++;
             }
-            
+
             if (_pos >= _source.Length)
                 throw new Exception($"Unterminated string literal at position {_pos}");
-                
+
             string value = sb.ToString();
             _pos++; // skip closing quote
             return new AchievementToken(AchievementTokenType.String, value);

@@ -23,14 +23,14 @@ namespace GPhys.Types.Achievements
             public string Name;
             public string Description;
             public bool Unlocked;
-            public DateTime? UnlockedAt;                
+            public DateTime? UnlockedAt;
             public Texture2D Icon;
             public string IconURL;
-            public string IconCachePath;               
-            public float Progress;                       
-            public float ProgressTarget;                 
-            public string Category;                   
-            public int Version;                        
+            public string IconCachePath;
+            public float Progress;
+            public float ProgressTarget;
+            public string Category;
+            public int Version;
 
             public Achievement(string id, string name, string description, string iconURL)
             {
@@ -130,7 +130,7 @@ namespace GPhys.Types.Achievements
                 {
                     a.Unlocked = true;
                     a.UnlockedAt = timestampUtc ?? DateTime.UtcNow;
-                    a.Progress = a.ProgressTarget;   
+                    a.Progress = a.ProgressTarget;
                     ShowAchievementUnlocked(a);
                     OnAchievementUnlocked?.Invoke(a);
 
@@ -230,7 +230,7 @@ namespace GPhys.Types.Achievements
             if (string.IsNullOrEmpty(url)) yield break;
 
             string cacheDir = GetIconCacheDirectory();
-            try { if (!Directory.Exists(cacheDir)) Directory.CreateDirectory(cacheDir); } catch {    }
+            try { if (!Directory.Exists(cacheDir)) Directory.CreateDirectory(cacheDir); } catch { }
 
             string safeName = ConvertToSafeFileName(achievementId + "_" + url);
             string cachedPath = Path.Combine(cacheDir, safeName + ".png");
@@ -483,7 +483,7 @@ namespace GPhys.Types.Achievements
 
             private AchievementToken ReadString()
             {
-                _pos++;    
+                _pos++;
                 int start = _pos;
                 var sb = new StringBuilder();
                 bool escape = false;
@@ -784,7 +784,7 @@ namespace GPhys.Types.Achievements
 
             private AchaToken ReadString()
             {
-                _pos++;   
+                _pos++;
                 var sb = new StringBuilder();
                 bool esc = false;
                 while (_pos < _src.Length)
@@ -857,7 +857,7 @@ namespace GPhys.Types.Achievements
 
             private AchaSaveEntry ParseEntry()
             {
-                Eat(AchaTokenType.Identifier);  
+                Eat(AchaTokenType.Identifier);
                 Eat(AchaTokenType.LeftBrace);
                 var e = new AchaSaveEntry { Progress = 0f, Unlocked = false, UnlockedAt = null };
 
@@ -867,7 +867,7 @@ namespace GPhys.Types.Achievements
                         throw new Exception("Malformed .acha: expected property name as identifier or string");
 
                     string key = _cur.Value;
-                    if (_cur.Type == AchaTokenType.String) key = _cur.Value;    
+                    if (_cur.Type == AchaTokenType.String) key = _cur.Value;
                     _cur = _lexer.NextToken();
 
                     if (_cur.Type != AchaTokenType.String)

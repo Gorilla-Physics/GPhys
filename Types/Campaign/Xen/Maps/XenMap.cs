@@ -1,13 +1,11 @@
 ﻿using GPhys;
 using GPhys.Abstracts;
-using GPhys.Types;
 using GPhys.Abstracts;
+using GPhys.Types;
 using GPhys.Types.Campaign;
 using GPhys.Types.Campaign.Test.Maps.Rooms;
 using GPhys.Types.Campaign.Xen.Maps;
-
 using GPhys.Types.Campaign.Xen.Maps;
-
 using GPhys.Types.Campaign.Xen.Maps.Rooms;
 using System.Collections.Generic;
 

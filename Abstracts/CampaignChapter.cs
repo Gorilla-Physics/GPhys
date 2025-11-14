@@ -1,7 +1,7 @@
 ﻿using GPhys;
 using GPhys.Abstracts;
-using GPhys.Types;
 using GPhys.Abstracts;
+using GPhys.Types;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;

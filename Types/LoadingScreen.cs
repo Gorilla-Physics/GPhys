@@ -313,7 +313,7 @@ public static class LoadingScreen
 
         Console.WriteLine("[LoadingScreen] Loading screen stopped and destroyed.");
 
-        if(firstLoad)
+        if (firstLoad)
         {
             IntroManager.StartCreditsScreen();
         }

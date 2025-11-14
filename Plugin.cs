@@ -2971,7 +2971,7 @@ namespace GPhys
                 if (commandLineOpen)
                     GUI.FocusControl("CommandInputField");
             }
-         
+
 
             if (Keyboard.current.slashKey.isPressed)
             {
@@ -3056,7 +3056,7 @@ namespace GPhys
 
         public string GetStatus()
         {
-            if(CampaignManager.Instance != null && CampaignManager.Instance.isInCampaignMode)
+            if (CampaignManager.Instance != null && CampaignManager.Instance.isInCampaignMode)
             {
                 return $"In Campaign: {CampaignManager.Instance.CurrentRoom.Title}";
             }
@@ -3104,7 +3104,7 @@ namespace GPhys
         public void SpawnDisplacerCannon(Vector3 position, Quaternion rotation)
         {
             GameObject obj = GameObject.Instantiate(displacerCannonObject);
-            
+
             obj.transform.position = position;
             obj.transform.rotation = rotation;
             DisplacerCannon cann = obj.AddComponent<DisplacerCannon>();
