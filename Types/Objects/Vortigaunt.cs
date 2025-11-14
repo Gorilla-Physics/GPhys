@@ -188,6 +188,8 @@ namespace GPhys.Types.Objects
         public float lastDistanceCheckTime = -100f;
         public readonly float distanceCheckInterval = 0.1f;
 
+        public GameObject savedDoll;
+
         protected override void Start()
         {
             maxHealth = 60f;
@@ -205,6 +207,52 @@ namespace GPhys.Types.Objects
 
             VortigauntManager.RegisterVortigaunt(this);
             StartNamedCoroutine("IdleSounds", IdleSoundRoutine());
+
+            this.RagdollCounterpart = Plugin.Instance.VortigauntCounterpart;
+            this.CustomRagdollManag += (gameobject) =>
+            {
+                GameObject obj = (GameObject)gameobject;
+                Rigidbody baseRB = FindBone("Bip01 Pelvis", obj.transform)?.GetComponent<Rigidbody>();
+                baseRB.AddForce(rb.linearVelocity, ForceMode.VelocityChange);
+
+                FindBone("ps2_slave_reference").gameObject.SetActive(false); // Disable original model
+                FindBone("ps2_slave_collar_reference").gameObject.SetActive(false);
+
+                obj.GetComponentsInChildren<SkinnedMeshRenderer>().ForEach((renderer) =>
+                {
+                    renderer.updateWhenOffscreen = true;
+                });
+
+                Destroy(obj.GetComponent<CapsuleCollider>());
+                Destroy(obj.GetComponent<Rigidbody>());
+
+                Destroy(this.gameObject.GetComponent<Rigidbody>());
+                Destroy(this.gameObject.GetComponent<CapsuleCollider>());
+
+                savedDoll = obj;
+            };
+        }
+
+        private static List<Transform> boneSearchList = new List<Transform>(32);
+
+        private Transform FindBone(string name, Transform targ = null)
+        {
+            boneSearchList.Clear();
+            boneSearchList.Add(targ == null ? transform : targ);
+
+            while (boneSearchList.Count > 0)
+            {
+                var current = boneSearchList[boneSearchList.Count - 1];
+                boneSearchList.RemoveAt(boneSearchList.Count - 1);
+                if (current.name == name)
+                    return current;
+
+                for (int i = 0, count = current.childCount; i < count; i++)
+                {
+                    boneSearchList.Add(current.GetChild(i));
+                }
+            }
+            return null;
         }
 
         public void InitializeComponents()
@@ -747,7 +795,9 @@ namespace GPhys.Types.Objects
             {
                 Debug.Log("Vortigaunt resurrection attempted");
 
-                // to lazy to implement lol, once I finish adding the vortigaunt fully I'll come back to this
+                Destroy(deadVortigaunt.gameObject, 0.002f);
+                Destroy(deadVortigaunt.savedDoll, 0.002f);
+                Plugin.Instance.SpawnVortigaunt(deadVortigaunt.savedDoll.transform.position, deadVortigaunt.savedDoll.transform.rotation);
             }
 
             ClearBeams();
@@ -1073,7 +1123,7 @@ namespace GPhys.Types.Objects
             VortigauntManager.MarkAsDead(this);
             StopNamedCoroutine("IdleSounds");
 
-            Destroy(gameObject, 5f);
+            //Destroy(gameObject, 5f);
         }
 
         protected override void OnDestroy()
