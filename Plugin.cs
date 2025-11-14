@@ -23,6 +23,7 @@ using HarmonyLib;
 using Newtonsoft.Json;
 using Photon.Pun;
 using Photon.Realtime;
+using Photon.Voice;
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -477,6 +478,11 @@ namespace GPhys
         public AudioClip achiveGotten;
 
         public AudioClip[] hevFailureSounds; // zombie HEV sounds
+
+        public static GameObject displacerCannonObject;
+        public static GameObject displacerCannonProjectilePrefab;
+        public static GameObject displacerCannonBoomPrefab;
+        public static Dictionary<string, AudioClip> displacerCannonAudioClips = new Dictionary<string, AudioClip>();
 
         // ive done it, ive added all of the xen creatures from half life 1!
         // im so proud of myself :3
@@ -2079,6 +2085,11 @@ namespace GPhys
                             hevSuit.captionTokens[clip] = key;
                         }
                     }
+                    displacerCannonObject = AssetBundle.LoadAsset<GameObject>("Displacer_P");
+                    displacerCannonProjectilePrefab = AssetBundle.LoadAsset<GameObject>("DisplacerShot_P");
+                    displacerCannonBoomPrefab = AssetBundle.LoadAsset<GameObject>("DisplacerCumshot_P");
+                    displacerCannonAudioClips.Add("displacer_self", AssetBundle.LoadAsset<AudioClip>("displacer_self"));
+                    displacerCannonAudioClips.Add("displacer_spin", AssetBundle.LoadAsset<AudioClip>("displacer_spin"));
 
                     List<AudioClip> tempHEV = new List<AudioClip>();
                     for (int i = 0; i < assetHEVCount; i++)
@@ -2383,6 +2394,7 @@ namespace GPhys
                     allPrefabs.Add(BugPrefab);
                     allPrefabs.Add(HairPrefab);
                     allPrefabs.Add(BatteryPrefab);
+                    allPrefabs.Add(displacerCannonObject);
 
                     TeleporterPrefab = AssetBundle.LoadAsset<GameObject>("Teleporter_P");
                     TPTPrtedPrefab = AssetBundle.LoadAsset<GameObject>("TeleporterTeleported_P");
@@ -3087,6 +3099,30 @@ namespace GPhys
             Debug.Log($"Spawned physic object: {physicObject.name} at {position}");
 
             createdObjects.Add(physicObject);
+        }
+
+        public void SpawnDisplacerCannon(Vector3 position, Quaternion rotation)
+        {
+            GameObject obj = GameObject.Instantiate(displacerCannonObject);
+            
+            obj.transform.position = position;
+            obj.transform.rotation = rotation;
+            DisplacerCannon cann = obj.AddComponent<DisplacerCannon>();
+            cann.holdable = obj.AddComponent<GPhysHoldable>();
+            cann.shootSound = displacerCannonAudioClips["displacer_self"];
+            cann.chargeSound = displacerCannonAudioClips["displacer_spin"];
+            cann.audioSource = obj.AddComponent<AudioSource>();
+            cann.animator = obj.GetComponentInChildren<Animator>();
+            cann.shoot = DisplacerCannon.FindBone("Launch", obj.transform).GetComponent<ParticleSystem>();
+            cann.charge = DisplacerCannon.FindBone("Charge", obj.transform).GetComponent<ParticleSystem>();
+            cann.displacerCannonProjectilePrefab = displacerCannonProjectilePrefab;
+            cann.gameObject.layer = 18;
+            DisplacerCannon.displacerCannonBoomPrefab = displacerCannonBoomPrefab;
+
+            IgnoreObject(obj.GetComponents<Collider>()[0]);
+            IgnoreObject(obj.GetComponents<Collider>()[1]);
+            cann.Init();
+            createdObjects.Add(obj);
         }
 
         public void SpawnPhysGun(Vector3 position, Quaternion rotation)
@@ -7350,6 +7386,7 @@ namespace GPhys
                 "HEV Long Jump Module",
                 () => SpawnHEVLongJumpModule(basePos + new Vector3(0, 3, 5), Quaternion.identity)
             );
+            Draw("Displacer Cannon", () => SpawnDisplacerCannon(basePos + new Vector3(0, 2, 0), Quaternion.identity));
             EndSection();
 
             // Draw entities section
