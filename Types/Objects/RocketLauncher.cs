@@ -135,6 +135,10 @@ namespace GPhys.Types.Objects
                     rocketBoom.effect = rocket.transform.GetChild(0).GetComponent<ParticleSystem>();
                     rocketBoom.source = rocket.gameObject.GetComponent<AudioSource>();
                     rocketBoom.explosionDelay = 12f;
+                    rocketBoom.frameBeforeDestroy = () =>
+                    {
+                        rocketBoom.transform.Find("Missile Rocket").Find("Fire Small").SetParent(null);
+                    };
 
                     VibrationManager.RocketLaunchVibration(true);
                     VibrationManager.RocketLaunchVibration(false);

@@ -3,6 +3,7 @@ using GPhys.Abstracts;
 using GPhys.Abstracts;
 using System.Collections;
 using System.Collections.Generic;
+using System.Linq;
 using UnityEngine;
 using Random = UnityEngine.Random;
 
@@ -10,7 +11,9 @@ public enum HoundeyeType
 {
     Normal,
     Starved,
-    Combine
+    Combine,
+    Suicidal, // Houndeye will charge at you to explode.
+    Knockback // Houndeyes will not inflict damage to you but knocks you off.
 }
 
 namespace GPhys.Types.Objects
@@ -78,10 +81,16 @@ namespace GPhys.Types.Objects
         private float individualTargetCheckTime;
         private readonly float individualTargetCheckInterval = 0.5f;
 
+        private float spawnTime;
+        private const float suicidalExplosionDelay = 1.2f;
+        private const float suicidalExplosionRange = 2.1f;
+
         protected override void Start()
         {
             maxHealth = 35f;
             base.Start();
+
+            spawnTime = Time.time; // Track when this houndeye was spawned
 
             rb = GetComponent<Rigidbody>();
             audioSource = GetComponent<AudioSource>();
@@ -104,30 +113,53 @@ namespace GPhys.Types.Objects
                 rb.useGravity = true;
             }
 
-            this.RagdollCounterpart = Plugin.Instance.HoundeyeCounterpart;
-            this.CustomRagdollManag += (gameobject) =>
+            Debug.Log($"Houndeye of type [{houndeyeType}] spawned.");
+
+            if (houndeyeType != HoundeyeType.Suicidal)
             {
-                GameObject obj = (GameObject)gameobject;
-                Rigidbody baseRB = FindBone("ROOT", obj.transform)?.GetComponent<Rigidbody>();
-                baseRB.AddForce(rb.linearVelocity, ForceMode.VelocityChange);
-
-                FindBone("houndeye").gameObject.SetActive(false); // Disable original model
-                FindBone("houndeye_eye").gameObject.SetActive(false); // Disable original model
-
-                obj.GetComponentsInChildren<SkinnedMeshRenderer>().ForEach((renderer) =>
+                this.RagdollCounterpart = houndeyeType == HoundeyeType.Normal ? Plugin.Instance.HoundeyeCounterpart : Plugin.Instance.KBHoundeyeCounterpart;
+                this.CustomRagdollManag += (gameobject) =>
                 {
-                    renderer.updateWhenOffscreen = true;
-                });
+                    GameObject obj = (GameObject)gameobject;
+                    if (houndeyeType == HoundeyeType.Normal)
+                    {
+                        Rigidbody baseRB = FindBone("ROOT", obj.transform)?.GetComponent<Rigidbody>();
+                        baseRB.AddForce(rb.linearVelocity, ForceMode.VelocityChange);
 
-                Destroy(obj.GetComponent<CapsuleCollider>());
-                Destroy(obj.GetComponent<Rigidbody>());
+                        FindBone("houndeye").gameObject.SetActive(false); // Disable original model
+                        FindBone("houndeye_eye").gameObject.SetActive(false); // Disable original model
+                    }
+                    else if (houndeyeType == HoundeyeType.Starved)
+                    {
+                    }
+                    else if (houndeyeType == HoundeyeType.Combine)
+                    {
+                    }
+                    else if (houndeyeType == HoundeyeType.Knockback)
+                    {
+                        // houndeye_knockback.smd and houndeye_knockback_eye.smd need to be disabled
+                        FindBone("houndeye_knockback.smd").gameObject.SetActive(false); // Disable original model
+                        FindBone("houndeye_knockback_eye.smd").gameObject.SetActive(false); // Disable original model
+                    }
 
-                Destroy(this.gameObject.GetComponent<Rigidbody>());
-                Destroy(this.gameObject.GetComponent<CapsuleCollider>());
-            };
+                    obj.GetComponentsInChildren<SkinnedMeshRenderer>().ForEach((renderer) =>
+                    {
+                        renderer.updateWhenOffscreen = true;
+                    });
+
+                    Destroy(obj.GetComponent<CapsuleCollider>());
+                    Destroy(obj.GetComponent<Rigidbody>());
+
+                    Destroy(this.gameObject.GetComponent<Rigidbody>());
+                    Destroy(this.gameObject.GetComponent<CapsuleCollider>());
+                };
+            }
+
+            sonicChargeEffect = FindBone("vfx_Shockwave_01").GetComponent<ParticleSystem>();
 
             individualTargetCheckTime = Time.time + UnityEngine.Random.Range(0f, individualTargetCheckInterval);
         }
+
 
         private static List<Transform> boneSearchList = new List<Transform>(32);
 
@@ -162,6 +194,17 @@ namespace GPhys.Types.Objects
             if (isDead) return;
 
             base.Update();
+
+            // Handle suicidal explosion logic
+            if (houndeyeType == HoundeyeType.Suicidal && Time.time - spawnTime >= suicidalExplosionDelay)
+            {
+                if (player != null && Vector3.Distance(transform.position, player.position) <= suicidalExplosionRange)
+                {
+                    DealDamageToPlayer(60f);
+                    OnDie();
+                    return;
+                }
+            }
 
             UpdateGlobalTargetCache();
 
@@ -225,6 +268,15 @@ namespace GPhys.Types.Objects
             ChangeState(State.Dead);
             SetAnimation("houndeye_death");
             PlaySound(Plugin.Instance.HoundeyedeathSounds);
+
+            if (houndeyeType == HoundeyeType.Suicidal)
+            {
+                Transform shockwave = FindBone("vfx_Shockwave_01");
+                shockwave.SetParent(null);
+                var ps = shockwave.GetComponent<ParticleSystem>();
+                ps.Play();
+                Destroy(gameObject, 0.005f);
+            }
 
             if (bodyCollider != null)
             {
@@ -302,6 +354,67 @@ namespace GPhys.Types.Objects
             State newState = currentState;
             bool isAlone = allHoundeyes.Count == 1;
 
+            // Suicidal houndeyes cannot charge or attack, only chase
+            if (houndeyeType == HoundeyeType.Suicidal)
+            {
+                switch (currentState)
+                {
+                    case State.Idle:
+                        if (CanSeePlayer() && distanceToPlayer <= 96f)
+                        {
+                            newState = State.Chasing;
+                        }
+                        else if (Time.time - lastStateChangeTime > patrolStateChangeInterval && UnityEngine.Random.Range(0f, 1f) < 0.4f)
+                        {
+                            newState = State.Patrol;
+                        }
+                        break;
+
+                    case State.Patrol:
+                        if (CanSeePlayer() && distanceToPlayer <= 96f)
+                        {
+                            newState = State.Chasing;
+                        }
+                        else if (Time.time - lastStateChangeTime > patrolStateChangeInterval && UnityEngine.Random.Range(0f, 1f) < 0.3f)
+                        {
+                            newState = State.Idle;
+                        }
+                        break;
+
+                    case State.Alert:
+                        if (distanceToPlayer <= 96f)
+                        {
+                            newState = State.Chasing;
+                        }
+                        else if (distanceToPlayer > loseTargetRange)
+                        {
+                            newState = State.Idle;
+                        }
+                        break;
+
+                    case State.Chasing:
+                        if (distanceToPlayer > 360f)
+                        {
+                            newState = State.Idle;
+                        }
+                        // Suicidal houndeyes don't change to charging state
+                        break;
+
+                    case State.Charging:
+                    case State.SonicAttack:
+                        // Should never be in these states for suicidal type
+                        newState = State.Chasing;
+                        break;
+                }
+
+                if (newState != currentState)
+                {
+                    ChangeState(newState);
+                }
+                return;
+            }
+
+            // Original logic for non-suicidal types
             switch (currentState)
             {
                 case State.Idle:
@@ -557,13 +670,16 @@ namespace GPhys.Types.Objects
                 return;
             }
 
-            float distance = Vector3.Distance(transform.position, player.position);
-            if (distance < sonicAttackRange && canAttack)
+            if (houndeyeType != HoundeyeType.Suicidal)
             {
-                if (distance <= sonicAttackRange * 0.8f && ShouldInitiatePackAttack())
+                float distance = Vector3.Distance(transform.position, player.position);
+                if (distance < sonicAttackRange && canAttack)
                 {
-                    ChangeState(State.Charging);
-                    return;
+                    if (distance <= sonicAttackRange * 0.8f && ShouldInitiatePackAttack())
+                    {
+                        ChangeState(State.Charging);
+                        return;
+                    }
                 }
             }
 
@@ -603,14 +719,34 @@ namespace GPhys.Types.Objects
 
         private IEnumerator ChargeAttack()
         {
+            if (houndeyeType == HoundeyeType.Suicidal)
+            {
+                if (Vector3.Distance(this.transform.position, player.position) < 3f)
+                {
+                    DealDamageToPlayer(60f);
+                    OnDie();
+                }
+                else
+                {
+                    ChangeState(State.Chasing);
+                    yield break;
+                }
+                yield break;
+            }
+
             chargeStartTime = Time.time;
 
-            var sound = Plugin.Instance.HoundeyechargeSounds[Random.Range(0, Plugin.Instance.HoundeyechargeSounds.Length)];
+            var sound = houndeyeType == HoundeyeType.Normal ? Plugin.Instance.HoundeyechargeSounds[Random.Range(0, Plugin.Instance.HoundeyechargeSounds.Length)] : Plugin.Instance.HoundeyeAltchargeSounds[Random.Range(0, Plugin.Instance.HoundeyeAltchargeSounds.Length)];
 
             PlaySound(new AudioClip[] { sound });
 
             float packMultiplier = isPackLeader ? 0f : packAttackDelay;
             float totalChargeTime = sound.length;
+
+            if (houndeyeType == HoundeyeType.Knockback)
+            {
+                totalChargeTime *= 0.5f; // Knockback houndeyes half charge time
+            }
 
             yield return new WaitForSeconds(totalChargeTime);
 
@@ -650,24 +786,89 @@ namespace GPhys.Types.Objects
 
             if (distanceToPlayer <= sonicAttackRange)
             {
-                float proximityMultiplier = 1f - Mathf.Clamp01(distanceToPlayer / sonicAttackRange);
-                float damage = baseDamage * (0.5f + proximityMultiplier * 0.5f);
-
-                if (player.transform.root == GorillaTagger.Instance.transform.root)
+                if (houndeyeType == HoundeyeType.Knockback)
                 {
-                    GTHealth.Instance.Damage(damage, GTHealth.DamageType.Sonic);
+                    Vector3 knockbackDirection = (player.position - transform.position).normalized;
+                    knockbackDirection.y = 0.5f; // Add some upward force
+                    var playerRb = player.transform.root == GorillaTagger.Instance.transform.root ? GorillaTagger.Instance.rigidbody : player.GetComponent<Rigidbody>();
+                    if (playerRb != null)
+                    {
+                        playerRb.AddForce(knockbackDirection * 500f, ForceMode.Impulse);
+                    }
                 }
-                else if (player.GetComponent<Scientist>() != null)
+                else
                 {
-                    var sci = player.GetComponent<Scientist>();
-                    sci.TakeDamage(damage);
+                    float proximityMultiplier = 1f - Mathf.Clamp01(distanceToPlayer / sonicAttackRange);
+                    float damage = baseDamage * (0.5f + proximityMultiplier * 0.5f);
+
+                    if (player.transform.root == GorillaTagger.Instance.transform.root)
+                    {
+                        GTHealth.Instance.Damage(damage, GTHealth.DamageType.Sonic);
+                    }
+                    else if (player.GetComponent<GNPC>() != null)
+                    {
+                        var sci = player.GetComponent<GNPC>();
+                        sci.TakeDamage(damage);
+                    }
                 }
             }
 
             yield return new WaitForSeconds(sonicAttackCooldown);
-
-            canAttack = true;
             ChangeState(State.Chasing);
+            canAttack = true;
+        }
+
+        public float fadeDuration = 1f;
+
+        public IEnumerator manageParticleFade()
+        {
+            ParticleSystem[] childSystems = sonicChargeEffect.GetComponentsInChildren<ParticleSystem>();
+            var shockwaveSystems = new System.Collections.Generic.List<ParticleSystem>();
+
+            foreach (var ps in childSystems)
+            {
+                if (ps.name.StartsWith("Shockwave"))
+                    shockwaveSystems.Add(ps);
+            }
+
+            // Cache initial material colors
+            Material[] materials = new Material[shockwaveSystems.Count];
+            Color[] initialColors = new Color[shockwaveSystems.Count];
+
+            for (int i = 0; i < shockwaveSystems.Count; i++)
+            {
+                var renderer = shockwaveSystems[i].GetComponent<ParticleSystemRenderer>();
+                if (renderer == null) continue;
+
+                // Use material instance to avoid modifying the shared material
+                renderer.material = new Material(renderer.material);
+                materials[i] = renderer.material;
+                initialColors[i] = renderer.material.color;
+            }
+
+            float elapsed = 0f;
+
+            while (elapsed < fadeDuration)
+            {
+                elapsed += Time.deltaTime;
+                float t = Mathf.Clamp01(elapsed / fadeDuration);
+
+                for (int i = 0; i < materials.Length; i++)
+                {
+                    if (materials[i] == null) continue;
+                    Color c = initialColors[i];
+                    c.a = Mathf.Lerp(initialColors[i].a, 0f, t);
+                    materials[i].color = c;
+                }
+
+                yield return null;
+            }
+
+            // Stop particle systems after fade
+            foreach (var ps in shockwaveSystems)
+            {
+                ps.Stop();
+            }
         }
 
         private void DealDamageToPlayer(float damage)
@@ -706,6 +907,39 @@ namespace GPhys.Types.Objects
 
         private void PlaySound(AudioClip[] sounds)
         {
+            if(houndeyeType == HoundeyeType.Knockback || houndeyeType == HoundeyeType.Suicidal)
+            {
+                // use alt sounds, try to find them.
+                AudioClip[] altSounds = null;
+                if (sounds == Plugin.Instance.HoundeyeidleSounds)
+                {
+                    altSounds = Plugin.Instance.HoundeyeAltidleSounds;
+                }
+                else if (sounds == Plugin.Instance.HoundeyechargeSounds)
+                {
+                    altSounds = Plugin.Instance.HoundeyeAltchargeSounds;
+                }
+                else if (sounds == Plugin.Instance.HoundeyeboomSounds)
+                {
+                    altSounds = Plugin.Instance.HoundeyeAltboomSounds;
+                }
+                else if (sounds == Plugin.Instance.HoundeyedeathSounds)
+                {
+                    altSounds = Plugin.Instance.HoundeyeAltdeathSounds;
+                }
+                else
+                {
+                    altSounds = sounds;
+                }
+
+                if (audioSource != null && altSounds != null && altSounds.Length > 0)
+                {
+                    AudioClip clip = altSounds[UnityEngine.Random.Range(0, altSounds.Length)];
+                    audioSource.PlayOneShot(clip);
+                }
+
+                return; 
+            }
             if (audioSource != null && sounds != null && sounds.Length > 0)
             {
                 AudioClip clip = sounds[UnityEngine.Random.Range(0, sounds.Length)];

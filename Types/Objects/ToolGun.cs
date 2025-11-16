@@ -1017,6 +1017,17 @@ namespace GPhys.Types.Objects
                     Plugin.Instance.SpawnBattery(point, Quaternion.identity);
                     break;
 
+                case var _ when Plugin.Instance.humanGruntPrefab == prefab:
+                    Plugin.Instance.SpawnHumanGrunt(point, Quaternion.identity);
+                    break;
+                case var _ when Plugin.Instance.KBHoundeyeCounterpart == prefab:
+                    Plugin.Instance.SpawnHoundeye(point, Quaternion.identity, HoundeyeType.Knockback);
+                    break;
+
+                    case var _ when Plugin.Instance.HotDogHoundeyePrefab == prefab:
+                    Plugin.Instance.SpawnHoundeye(point, Quaternion.identity, HoundeyeType.Suicidal);
+                    break;
+
                 default:
                     Debug.LogError($"Prefab {prefab.name} is not registered in the spawn system.");
                     return;

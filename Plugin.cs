@@ -15,7 +15,7 @@ using GPhys.Types.HEVModules;
 using GPhys.Types.Objects;
 using GPhys.Types.Objects.BossNPCs;
 using GPhys.Types.Objects.FishNPCs;
-using GPhys.Types.Objects.FlyingNPCs;
+using GPhys.Types.Objects.FlyingNPCs; 
 using GPhys.Types.Objects.Healers;
 using GPhys.Types.Objects.SCPs;
 using GPhys.Types.Objects.Vehicles;
@@ -91,12 +91,20 @@ namespace GPhys
         public AudioClip[] HeadcrabPoisonattackSounds;
         public AudioClip[] HeadcrabPoisondeathSounds;
         public GameObject HoundeyePrefab;
+        public GameObject HotDogHoundeyePrefab;
+        public GameObject KnockbackHoundeyePrefab;
         public GameObject StarvedHoundeyePrefab;
         public AudioClip[] HoundeyeidleSounds;
         public AudioClip[] HoundeyeattackSounds;
         public AudioClip[] HoundeyedeathSounds;
         public AudioClip[] HoundeyechargeSounds;
         public AudioClip[] HoundeyeboomSounds;
+
+        public AudioClip[] HoundeyeAltidleSounds;
+        public AudioClip[] HoundeyeAltattackSounds;
+        public AudioClip[] HoundeyeAltdeathSounds;
+        public AudioClip[] HoundeyeAltchargeSounds;
+        public AudioClip[] HoundeyeAltboomSounds;
 
         public GameObject BullsquidPrefab { get; private set; } = null;
         public GameObject HawkTuahPrefab { get; private set; } = null; // hawk, tuah!
@@ -479,6 +487,26 @@ namespace GPhys
 
         public AudioClip[] hevFailureSounds; // zombie HEV sounds
 
+        public GameObject humanGruntPrefab;
+        public AudioClip[] humanGruntidleQuestions;
+        public AudioClip[] humanGruntidleAnswers;
+        public AudioClip[] humanGruntcheckInSounds;
+        public AudioClip[] humanGruntclearSounds;
+        public AudioClip[] humanGruntplayerSpottedSounds;
+        public AudioClip[] humanGruntalienSpottedSounds;
+        public AudioClip[] humanGruntchargingSounds;
+        public AudioClip[] humanGrunttauntSounds;
+        public AudioClip[] humanGruntcoverSounds;
+        public AudioClip[] humanGruntgrenadeThrowSounds;
+        public AudioClip[] humanGruntgrenadeWarningSounds;
+        public AudioClip[] humanGruntshootSounds;
+        public AudioClip[] humanGruntreloadSounds;
+        public AudioClip[] humanGruntpainSounds;
+        public AudioClip[] humanGruntdeathSounds;
+        public AudioClip[] humanGruntfootstepSounds;
+
+        public GameObject GrenadePrefab;
+
         public static GameObject displacerCannonObject;
         public static GameObject displacerCannonProjectilePrefab;
         public static GameObject displacerCannonBoomPrefab;
@@ -499,10 +527,12 @@ namespace GPhys
         public GameObject BabyHeadcrabCounterpart;
         public GameObject BullsquidCounterpart;
         public GameObject HoundeyeCounterpart;
+        public GameObject KBHoundeyeCounterpart;
         public GameObject ZombieCounterpart;
         public GameObject HEVZombieCounterpart;
         public GameObject AntlionCounterpart;
         public GameObject VortigauntCounterpart;
+        public GameObject HumanGruntCounterpart;
 
         #endregion Ragdoll Counterparts
 
@@ -890,6 +920,46 @@ namespace GPhys
                     AssetBundle.LoadAsset<AudioClip>("he_blast3"),
                     };
 
+                    HoundeyeAltidleSounds = new AudioClip[]
+                    {
+                        // 10 idles
+                    AssetBundle.LoadAsset<AudioClip>("heyealt_he_idle1"),
+                    AssetBundle.LoadAsset<AudioClip>("heyealt_he_idle2"),
+                    AssetBundle.LoadAsset<AudioClip>("heyealt_he_idle3"),
+                    AssetBundle.LoadAsset<AudioClip>("heyealt_he_idle4"),
+
+                    AssetBundle.LoadAsset<AudioClip>("heyealt_he_idle5"),
+                    AssetBundle.LoadAsset<AudioClip>("heyealt_he_idle6"),
+                    AssetBundle.LoadAsset<AudioClip>("heyealt_he_idle7"),
+                    AssetBundle.LoadAsset<AudioClip>("heyealt_he_idle8"),
+                    AssetBundle.LoadAsset<AudioClip>("heyealt_he_idle9"),
+                    AssetBundle.LoadAsset<AudioClip>("heyealt_he_idle10"),
+                    AssetBundle.LoadAsset<AudioClip>("heyealt_he_alert1"),
+                    AssetBundle.LoadAsset<AudioClip>("heyealt_he_alert2"),
+                    AssetBundle.LoadAsset<AudioClip>("heyealt_he_alert3"),
+
+                    };
+                    HoundeyeAltattackSounds = new AudioClip[]
+                    {
+                    AssetBundle.LoadAsset<AudioClip>("heyealt_charge1"),
+                    AssetBundle.LoadAsset<AudioClip>("heyealt_charge2"),
+                    AssetBundle.LoadAsset<AudioClip>("heyealt_charge3"),
+                    };
+                    HoundeyeAltdeathSounds = new AudioClip[]
+                    {
+                    AssetBundle.LoadAsset<AudioClip>("heyealt_die1"),
+                    };
+                    HoundeyeAltchargeSounds = new AudioClip[]
+                    {
+                    AssetBundle.LoadAsset<AudioClip>("heyealt_charge1"),
+                    AssetBundle.LoadAsset<AudioClip>("heyealt_charge2"),
+                    AssetBundle.LoadAsset<AudioClip>("heyealt_charge3"),
+                    };
+                    HoundeyeAltboomSounds = new AudioClip[]
+                    {
+                    AssetBundle.LoadAsset<AudioClip>("heyealt_blast1"),
+                    };
+
                     BullSquidgrowlSounds = new AudioClip[]
                     {
                     AssetBundle.LoadAsset<AudioClip>("bc_idle1"),
@@ -1137,6 +1207,141 @@ namespace GPhys
                     PistolemptyClickSounds = new AudioClip[]
                     {
                     AssetBundle.LoadAsset<AudioClip>("pistol_empty"),
+                    };
+
+                    humanGruntidleQuestions = new AudioClip[]
+        {
+            AssetBundle.LoadAsset<AudioClip>("hg_question01"),
+            AssetBundle.LoadAsset<AudioClip>("hg_question02"),
+            AssetBundle.LoadAsset<AudioClip>("hg_question03"),
+            AssetBundle.LoadAsset<AudioClip>("hg_question04"),
+            AssetBundle.LoadAsset<AudioClip>("hg_question05")
+        };
+
+                    humanGruntidleAnswers = new AudioClip[]
+                    {
+            AssetBundle.LoadAsset<AudioClip>("hg_answer01"),
+            AssetBundle.LoadAsset<AudioClip>("hg_answer02"),
+            AssetBundle.LoadAsset<AudioClip>("hg_answer03"),
+            AssetBundle.LoadAsset<AudioClip>("hg_answer04"),
+            AssetBundle.LoadAsset<AudioClip>("hg_answer05_var01")
+                    };
+
+                    humanGruntcheckInSounds = new AudioClip[]
+                    {
+            AssetBundle.LoadAsset<AudioClip>("hg_check01"),
+            AssetBundle.LoadAsset<AudioClip>("hg_check02"),
+            AssetBundle.LoadAsset<AudioClip>("hg_check03"),
+            AssetBundle.LoadAsset<AudioClip>("hg_check04")
+                    };
+
+                    humanGruntclearSounds = new AudioClip[]
+                    {
+            AssetBundle.LoadAsset<AudioClip>("hg_clear01"),
+            AssetBundle.LoadAsset<AudioClip>("hg_clear02"),
+            AssetBundle.LoadAsset<AudioClip>("hg_clear07"),
+            AssetBundle.LoadAsset<AudioClip>("hg_clear08")
+                    };
+
+                    humanGruntplayerSpottedSounds = new AudioClip[]
+                    {
+            AssetBundle.LoadAsset<AudioClip>("hg_alert01"),
+            AssetBundle.LoadAsset<AudioClip>("hg_alert02"),
+            AssetBundle.LoadAsset<AudioClip>("hg_alert03"),
+            AssetBundle.LoadAsset<AudioClip>("hg_alert04")
+                    };
+
+                    humanGruntalienSpottedSounds = new AudioClip[]
+                    {
+            AssetBundle.LoadAsset<AudioClip>("hg_monst01"),
+            AssetBundle.LoadAsset<AudioClip>("hg_monst02"),
+            AssetBundle.LoadAsset<AudioClip>("hg_monst03"),
+            AssetBundle.LoadAsset<AudioClip>("hg_monst04")
+                    };
+
+                    humanGruntchargingSounds = new AudioClip[]
+                    {
+            AssetBundle.LoadAsset<AudioClip>("hg_charge01"),
+            AssetBundle.LoadAsset<AudioClip>("hg_charge02"),
+            AssetBundle.LoadAsset<AudioClip>("hg_charge03"),
+            AssetBundle.LoadAsset<AudioClip>("hg_charge04"),
+            AssetBundle.LoadAsset<AudioClip>("hg_charge05")
+                    };
+
+                    humanGrunttauntSounds = new AudioClip[]
+                    {
+            AssetBundle.LoadAsset<AudioClip>("hg_taunt01"),
+            AssetBundle.LoadAsset<AudioClip>("hg_taunt03"),
+            AssetBundle.LoadAsset<AudioClip>("hg_taunt04"),
+            AssetBundle.LoadAsset<AudioClip>("hg_taunt05"),
+            AssetBundle.LoadAsset<AudioClip>("hg_taunt06"),
+            AssetBundle.LoadAsset<AudioClip>("hg_taunt07")
+                    };
+
+                    humanGruntcoverSounds = new AudioClip[]
+                    {
+            AssetBundle.LoadAsset<AudioClip>("hg_cover01"),
+            AssetBundle.LoadAsset<AudioClip>("hg_cover02"),
+            AssetBundle.LoadAsset<AudioClip>("hg_cover03"),
+            AssetBundle.LoadAsset<AudioClip>("hg_cover04"),
+            AssetBundle.LoadAsset<AudioClip>("hg_cover05")
+                    };
+
+                    humanGruntgrenadeThrowSounds = new AudioClip[]
+                    {
+            AssetBundle.LoadAsset<AudioClip>("hg_throw01"),
+            AssetBundle.LoadAsset<AudioClip>("hg_throw02"),
+            AssetBundle.LoadAsset<AudioClip>("hg_throw03"),
+            AssetBundle.LoadAsset<AudioClip>("hg_throw04"),
+            AssetBundle.LoadAsset<AudioClip>("hg_throw05"),
+            AssetBundle.LoadAsset<AudioClip>("hg_throw06")
+                    };
+
+                    humanGruntgrenadeWarningSounds = new AudioClip[]
+                    {
+            AssetBundle.LoadAsset<AudioClip>("hg_gren01"),
+            AssetBundle.LoadAsset<AudioClip>("hg_gren02"),
+            AssetBundle.LoadAsset<AudioClip>("hg_gren03"),
+            AssetBundle.LoadAsset<AudioClip>("hg_gren04"),
+            AssetBundle.LoadAsset<AudioClip>("hg_gren05")
+                    };
+
+                    humanGruntshootSounds = new AudioClip[]
+                    {
+                        // TODO: no hg_shoot## clips exist
+                    };
+
+                    humanGruntreloadSounds = new AudioClip[]
+                    {
+                        // TODO: no hg_reload## clips exist
+                    };
+
+                    humanGruntpainSounds = new AudioClip[]
+                    {
+            AssetBundle.LoadAsset<AudioClip>("hg_pain01"),
+            AssetBundle.LoadAsset<AudioClip>("hg_pain02"),
+            AssetBundle.LoadAsset<AudioClip>("hg_pain03"),
+            AssetBundle.LoadAsset<AudioClip>("hg_pain04"),
+            AssetBundle.LoadAsset<AudioClip>("hg_pain05"),
+            AssetBundle.LoadAsset<AudioClip>("hg_pain06"),
+            AssetBundle.LoadAsset<AudioClip>("hg_pain07")
+                    };
+
+                    humanGruntdeathSounds = new AudioClip[]
+                    {
+            AssetBundle.LoadAsset<AudioClip>("hg_gibdeath01"),
+            AssetBundle.LoadAsset<AudioClip>("hg_gibdeath02"),
+            AssetBundle.LoadAsset<AudioClip>("hg_gibdeath03"),
+            AssetBundle.LoadAsset<AudioClip>("hg_gibdeath04"),
+            AssetBundle.LoadAsset<AudioClip>("hg_gibdeath05"),
+            AssetBundle.LoadAsset<AudioClip>("hg_gibdeath06"),
+            AssetBundle.LoadAsset<AudioClip>("hg_gibdeath07"),
+            AssetBundle.LoadAsset<AudioClip>("hg_gibdeath08")
+                    };
+
+                    humanGruntfootstepSounds = new AudioClip[]
+                    {
+                        // TODO: no hg_footstep## clips exist
                     };
 
                     GSalertSounds = new AudioClip[]
@@ -2243,6 +2448,8 @@ namespace GPhys
                     HeadcrabPoisionPrefab = AssetBundle.LoadAsset<GameObject>("PoisonHeadcrab_P");
                     HeadcrabBabyPrefab = AssetBundle.LoadAsset<GameObject>("BabyHeadcrab_P"); // used by gonarch but is spawnable by toolgun
                     HoundeyePrefab = AssetBundle.LoadAsset<GameObject>("Houndeye_P");
+                    HotDogHoundeyePrefab = AssetBundle.LoadAsset<GameObject>("Hoteye_P"); // houndeye with a hotdog costume, adorable (or a suicidal houndeye)
+                    KnockbackHoundeyePrefab = AssetBundle.LoadAsset<GameObject>("KnockbackHoundeye_P"); // idk
                     StarvedHoundeyePrefab = AssetBundle.LoadAsset<GameObject>("StarvedHoundeye_P"); // skinny houndeye, someone should've fed him, he looks like he needs food badly
                     BullsquidPrefab = AssetBundle.LoadAsset<GameObject>("Bullsquid_P");
                     HawkTuahPrefab = AssetBundle.LoadAsset<GameObject>("HawkTuah_P"); // used by bullsquid for acid spit, not for toolgun or all prefabs
@@ -2312,6 +2519,8 @@ namespace GPhys
                     BugPrefab = AssetBundle.LoadAsset<GameObject>("Bug_P");
                     HairPrefab = AssetBundle.LoadAsset<GameObject>("Hair_P");
                     BatteryPrefab = AssetBundle.LoadAsset<GameObject>("Battery_P");
+                    humanGruntPrefab = AssetBundle.LoadAsset<GameObject>("HumanGrunt_P");
+                    GrenadePrefab = AssetBundle.LoadAsset<GameObject>("Grenade_P");
 
                     #region Ragdoll Counterparts (not spawnable)
 
@@ -2322,11 +2531,13 @@ namespace GPhys
                     PoisonHeadcrabCounterpart = AssetBundle.LoadAsset<GameObject>("PoisonHeadcrabRagdoll_P");
                     BabyHeadcrabCounterpart = AssetBundle.LoadAsset<GameObject>("BabyHeadcrabRagdoll_P");
                     HoundeyeCounterpart = AssetBundle.LoadAsset<GameObject>("HoundeyeRagdoll_P");
+                    KBHoundeyeCounterpart = AssetBundle.LoadAsset<GameObject>("KnockbackHoundeyeRagdoll_P");
                     BullsquidCounterpart = AssetBundle.LoadAsset<GameObject>("BullsquidRagdoll_P");
                     AntlionCounterpart = AssetBundle.LoadAsset<GameObject>("AntlionRagdoll_P");
                     ZombieCounterpart = AssetBundle.LoadAsset<GameObject>("ZombieRagdoll_P");
                     HEVZombieCounterpart = AssetBundle.LoadAsset<GameObject>("HEVZombieRagdoll_P");
                     VortigauntCounterpart = AssetBundle.LoadAsset<GameObject>("VortigauntRagdoll_P");
+                    HumanGruntCounterpart = AssetBundle.LoadAsset<GameObject>("HumanGruntRagdoll_P");
 
                     #endregion Ragdoll Counterparts (not spawnable)
 
@@ -2342,6 +2553,8 @@ namespace GPhys
                     allPrefabs.Add(HeadcrabPoisionPrefab);
                     allPrefabs.Add(HeadcrabBabyPrefab);
                     allPrefabs.Add(HoundeyePrefab);
+                    allPrefabs.Add(HotDogHoundeyePrefab);
+                    allPrefabs.Add(KnockbackHoundeyePrefab);
                     allPrefabs.Add(StarvedHoundeyePrefab);
                     allPrefabs.Add(BullsquidPrefab);
                     allPrefabs.Add(AirboatPrefab);
@@ -2397,6 +2610,7 @@ namespace GPhys
                     allPrefabs.Add(HairPrefab);
                     allPrefabs.Add(BatteryPrefab);
                     allPrefabs.Add(displacerCannonObject);
+                    allPrefabs.Add(humanGruntPrefab);
 
                     TeleporterPrefab = AssetBundle.LoadAsset<GameObject>("Teleporter_P");
                     TPTPrtedPrefab = AssetBundle.LoadAsset<GameObject>("TeleporterTeleported_P");
@@ -3506,8 +3720,11 @@ namespace GPhys
                     if (rigCol != null)
                         IgnoreObject(rigCol);
 
-                    foreach (Transform child in VRRig.LocalRig.transform)
+                    Transform vrRigTransform = VRRig.LocalRig.transform;
+                    int childCount = vrRigTransform.childCount;
+                    for (int i = 0; i < childCount; i++)
                     {
+                        Transform child = vrRigTransform.GetChild(i);
                         Collider childCol = child.GetComponent<Collider>();
                         if (childCol != null)
                             IgnoreObject(childCol, airboat.GetComponent<Collider>());
@@ -3516,8 +3733,11 @@ namespace GPhys
 
                 if (GTPlayer.Instance != null)
                 {
-                    foreach (Transform child in GTPlayer.Instance.transform)
+                    Transform gtPlayerTransform = GTPlayer.Instance.transform;
+                    int childCount = gtPlayerTransform.childCount;
+                    for (int i = 0; i < childCount; i++)
                     {
+                        Transform child = gtPlayerTransform.GetChild(i);
                         Collider childCol = child.GetComponent<Collider>();
                         if (childCol != null)
                             IgnoreObject(childCol, airboat.GetComponent<Collider>());
@@ -3639,8 +3859,9 @@ namespace GPhys
             var boostEffects = new List<ParticleSystem>();
             void FindBoostEffects(Transform parent, HashSet<Transform> foundParents)
             {
-                foreach (Transform child in parent)
+                for (int i = 0, childCount = parent.childCount; i < childCount; i++)
                 {
+                    Transform child = parent.GetChild(i);
                     if (child.name == "BoostEffect_P" && !foundParents.Contains(child.parent))
                     {
                         var ps = child.GetComponentInChildren<ParticleSystem>();
@@ -4305,6 +4526,105 @@ namespace GPhys
 
             createdObjects.Add(boid);
             return boidAI;
+        }
+
+        public GNPC SpawnHumanGrunt(Vector3 position, Quaternion rotation)
+        {
+            if (humanGruntPrefab == null)
+            {
+                Debug.LogError("Human Grunt prefab is null. Cannot spawn Human Grunt.");
+                return null;
+            }
+            GameObject humanGrunt = Instantiate(humanGruntPrefab, position, rotation);
+            if (humanGrunt == null)
+            {
+                Debug.LogError("Failed to instantiate Human Grunt.");
+                return null;
+            }
+            HumanGrunt humanGruntAI = humanGrunt.AddComponent<HumanGrunt>();
+            humanGruntAI.idleQuestions =
+                humanGruntidleQuestions != null
+                    ? (AudioClip[])humanGruntidleQuestions.Clone()
+                    : new AudioClip[0];
+
+            humanGruntAI.idleAnswers =
+                humanGruntidleAnswers != null
+                    ? (AudioClip[])humanGruntidleAnswers.Clone()
+                    : new AudioClip[0];
+
+            humanGruntAI.checkInSounds =
+                humanGruntcheckInSounds != null
+                    ? (AudioClip[])humanGruntcheckInSounds.Clone()
+                    : new AudioClip[0];
+
+            humanGruntAI.clearSounds =
+                humanGruntclearSounds != null
+                    ? (AudioClip[])humanGruntclearSounds.Clone()
+                    : new AudioClip[0];
+
+            humanGruntAI.playerSpottedSounds =
+                humanGruntplayerSpottedSounds != null
+                    ? (AudioClip[])humanGruntplayerSpottedSounds.Clone()
+                    : new AudioClip[0];
+
+            humanGruntAI.alienSpottedSounds =
+                humanGruntalienSpottedSounds != null
+                    ? (AudioClip[])humanGruntalienSpottedSounds.Clone()
+                    : new AudioClip[0];
+
+            humanGruntAI.chargingSounds =
+                humanGruntchargingSounds != null
+                    ? (AudioClip[])humanGruntchargingSounds.Clone()
+                    : new AudioClip[0];
+
+            humanGruntAI.tauntSounds =
+                humanGrunttauntSounds != null
+                    ? (AudioClip[])humanGrunttauntSounds.Clone()
+                    : new AudioClip[0];
+
+            humanGruntAI.coverSounds =
+                humanGruntcoverSounds != null
+                    ? (AudioClip[])humanGruntcoverSounds.Clone()
+                    : new AudioClip[0];
+
+            humanGruntAI.grenadeThrowSounds =
+                humanGruntgrenadeThrowSounds != null
+                    ? (AudioClip[])humanGruntgrenadeThrowSounds.Clone()
+                    : new AudioClip[0];
+
+            humanGruntAI.grenadeWarningSounds =
+                humanGruntgrenadeWarningSounds != null
+                    ? (AudioClip[])humanGruntgrenadeWarningSounds.Clone()
+                    : new AudioClip[0];
+
+            humanGruntAI.shootSounds =
+                humanGruntshootSounds != null
+                    ? (AudioClip[])humanGruntshootSounds.Clone()
+                    : new AudioClip[0];
+
+            humanGruntAI.reloadSounds =
+                humanGruntreloadSounds != null
+                    ? (AudioClip[])humanGruntreloadSounds.Clone()
+                    : new AudioClip[0];
+
+            humanGruntAI.painSounds =
+                humanGruntpainSounds != null
+                    ? (AudioClip[])humanGruntpainSounds.Clone()
+                    : new AudioClip[0];
+
+            humanGruntAI.deathSounds =
+                humanGruntdeathSounds != null
+                    ? (AudioClip[])humanGruntdeathSounds.Clone()
+                    : new AudioClip[0];
+
+            humanGruntAI.footstepSounds =
+                humanGruntfootstepSounds != null
+                    ? (AudioClip[])humanGruntfootstepSounds.Clone()
+                    : new AudioClip[0];
+
+            humanGruntAI.grenadePrefab = GrenadePrefab;
+            createdObjects.Add(humanGrunt);
+            return humanGruntAI;
         }
 
         public GNPC[] SpawnBoids(
@@ -5137,6 +5457,8 @@ namespace GPhys
             {
                 HoundeyeType.Normal => HoundeyePrefab,
                 HoundeyeType.Starved => StarvedHoundeyePrefab,
+                HoundeyeType.Suicidal => HotDogHoundeyePrefab,
+                HoundeyeType.Knockback => KnockbackHoundeyePrefab,
                 _ => throw new NotImplementedException($"Houndeye type {type} not implemented"),
             };
 
@@ -5154,6 +5476,7 @@ namespace GPhys
             }
 
             Houndeye ai = houndeye.AddComponent<Houndeye>();
+            ai.houndeyeType = type;
 
             if (ai.player == null && GorillaTagger.Instance != null)
                 ai.player = GorillaTagger.Instance.bodyCollider.transform;
@@ -7407,6 +7730,8 @@ namespace GPhys
                 () => SpawnHeadcrab(basePos, Quaternion.identity, HeadcrabType.Baby)
             );
             Draw("Houndeye", () => SpawnHoundeye(basePos, Quaternion.identity));
+            Draw("Hoteye", () => SpawnHoundeye(basePos, Quaternion.identity, HoundeyeType.Suicidal));
+            Draw("Knockback Houndeye", () => SpawnHoundeye(basePos, Quaternion.identity, HoundeyeType.Knockback));
             Draw(
                 "Starved Houndeye",
                 () => SpawnHoundeye(basePos, Quaternion.identity, HoundeyeType.Starved)
@@ -7491,6 +7816,7 @@ namespace GPhys
                 "Snark Nest",
                 () => SpawnSnarkNest(basePos + new Vector3(0, 0, 3), Quaternion.identity)
             );
+            Draw("Human Grunt", () => SpawnHumanGrunt(basePos + new Vector3(0, 2, 0), Quaternion.identity));
             EndSection();
 
             // Draw vehicles section

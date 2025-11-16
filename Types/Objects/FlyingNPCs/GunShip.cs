@@ -280,6 +280,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
             {
                 MusicPlayer.StopMusic();
             }
+            GameObject.Destroy(findBone("deathAndPain"));
             base.OnDestroy();
         }
 

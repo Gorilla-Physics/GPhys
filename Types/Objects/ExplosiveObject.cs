@@ -2,8 +2,10 @@
 using GPhys.Abstracts;
 using GPhys.Abstracts;
 using GPhys.Types.Objects.FlyingNPCs;
+using System;
 using System.Collections.Generic;
 using UnityEngine;
+using Random = UnityEngine.Random;
 
 namespace GPhys.Types.Objects
 {
@@ -20,8 +22,15 @@ namespace GPhys.Types.Objects
         private bool hasExploded = false;
         public bool dontDestroy = false;
 
+        public Action onExplode;
+        public Action frameBeforeDestroy;
+
         public List<Collider> ignoreColliders = new List<Collider>();
         public static List<Collider> ignoreColliders_Global = new List<Collider>();
+
+        public bool damagePlayer = false;
+        public bool isLethal = true; // if true, will gib most GNPCs on explosion
+        public float damageAmount = 30f; // amount of damage to deal to player or npc if damagePlayer is true
 
         private void Start()
         {
@@ -40,6 +49,8 @@ namespace GPhys.Types.Objects
             if (hasExploded) return;
             hasExploded = true;
 
+            frameBeforeDestroy?.Invoke();
+
             var chain = new List<ExplosiveObject>();
             Vector3 pos = transform.position;
 
@@ -52,17 +63,34 @@ namespace GPhys.Types.Objects
                     otherRb.AddExplosionForce(explosionForce, pos, explosionRadius);
                 }
 
-                if (hit.TryGetComponent(out GNPC npc))
+                if (isLethal)
                 {
-                    if (npc.maxHealth > 120 || npc.IsCombine || npc.isMachineryOrPowerful)
+                    if (hit.TryGetComponent(out GNPC npc))
                     {
-                        npc.TakeDamage(120);
+                        if (npc.maxHealth > 120 || npc.IsCombine || npc.isMachineryOrPowerful)
+                        {
+                            npc.TakeDamage(120);
+                        }
+                        else
+                        {
+                            BloodSystem.SplashBlood(npc.transform.position, 1f);
+                            GibSystem.SpawnGibExplosion("GorillaGib", npc.transform.position, Random.Range(3, 4), 15, 10);
+                            npc.gameObject.Destroy();
+                        }
                     }
-                    else
+                }
+                else
+                {
+                    if (hit.TryGetComponent(out GNPC npc))
                     {
-                        BloodSystem.SplashBlood(npc.transform.position, 1f);
-                        GibSystem.SpawnGibExplosion("GorillaGib", npc.transform.position, Random.Range(3, 4), 15, 10);
-                        npc.gameObject.Destroy();
+                        npc.TakeDamage(damageAmount);
+                    }
+                    if(hit.transform.root == GorillaTagger.Instance.transform.root)
+                    {
+                        if(damagePlayer)
+                        {
+                            GTHealth.Instance.Damage(damageAmount, GTHealth.DamageType.Slash);
+                        }
                     }
                 }
 
@@ -109,6 +137,8 @@ namespace GPhys.Types.Objects
             {
                 Destroy(gameObject, 0.1f);
             }
+
+            onExplode?.Invoke();
         }
 
         private void OnCollisionEnter(Collision collision)

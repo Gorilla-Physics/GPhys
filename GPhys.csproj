@@ -316,6 +316,12 @@
 </ItemGroup>
 
 <ItemGroup>
+  <Compile Remove="Types\NewFolder\**" />
+  <EmbeddedResource Remove="Types\NewFolder\**" />
+  <None Remove="Types\NewFolder\**" />
+</ItemGroup>
+
+<ItemGroup>
   <Compile Remove="DevInfo\Templates\MyCustomPlugin.cs" />
   <Compile Remove="DevInfo\TextVisibilityUtil.cs" />
 </ItemGroup>
