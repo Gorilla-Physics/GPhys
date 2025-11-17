@@ -873,7 +873,10 @@ namespace GPhys.Types.Objects
 
         private void DealDamageToPlayer(float damage)
         {
-            GTHealth.Instance.Damage(damage, GTHealth.DamageType.Sonic);
+            if (player.transform.root == GorillaTagger.Instance.transform.root)
+            {
+                GTHealth.Instance.Damage(damage, GTHealth.DamageType.Sonic);
+            }
         }
 
         private bool CanSeePlayer()

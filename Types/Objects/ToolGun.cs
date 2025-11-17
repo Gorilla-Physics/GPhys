@@ -1020,7 +1020,7 @@ namespace GPhys.Types.Objects
                 case var _ when Plugin.Instance.humanGruntPrefab == prefab:
                     Plugin.Instance.SpawnHumanGrunt(point, Quaternion.identity);
                     break;
-                case var _ when Plugin.Instance.KBHoundeyeCounterpart == prefab:
+                case var _ when Plugin.Instance.KnockbackHoundeyePrefab == prefab:
                     Plugin.Instance.SpawnHoundeye(point, Quaternion.identity, HoundeyeType.Knockback);
                     break;
 
