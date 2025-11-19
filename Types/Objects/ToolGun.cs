@@ -723,6 +723,7 @@ namespace GPhys.Types.Objects
             return -1;
         }
 
+        // todo: for the love of god please stop making different objects seperate functions please :3
         private void SpawnBuiltInPrefab(GameObject prefab, Vector3 point, RaycastHit hit)
         {
             switch (prefab)

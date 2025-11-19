@@ -533,6 +533,7 @@ namespace GPhys
         public GameObject AntlionCounterpart;
         public GameObject VortigauntCounterpart;
         public GameObject HumanGruntCounterpart;
+        public GameObject StriderCounterpart;
 
         #endregion Ragdoll Counterparts
 
@@ -2538,6 +2539,7 @@ namespace GPhys
                     HEVZombieCounterpart = AssetBundle.LoadAsset<GameObject>("HEVZombieRagdoll_P");
                     VortigauntCounterpart = AssetBundle.LoadAsset<GameObject>("VortigauntRagdoll_P");
                     HumanGruntCounterpart = AssetBundle.LoadAsset<GameObject>("HumanGruntRagdoll_P");
+                    StriderCounterpart = AssetBundle.LoadAsset<GameObject>("StriderRagdoll_P");
 
                     #endregion Ragdoll Counterparts (not spawnable)
 
