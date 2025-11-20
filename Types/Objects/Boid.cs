@@ -2,6 +2,7 @@
 using GPhys.Abstracts;
 using System.Collections.Generic;
 using UnityEngine;
+using Random = UnityEngine.Random;
 
 namespace GPhys.Types.Objects
 {
