@@ -365,3 +365,4 @@ FodyWeavers.xsd
 # Others
 *.log
 *.dat
+/Powershell/commitgen.ps1
