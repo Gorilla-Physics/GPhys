@@ -335,6 +335,5 @@
 
 	<Target Name="PostBuild" AfterTargets="PostBuildEvent">
 		<Exec Command="powershell -ExecutionPolicy Bypass -File &quot;$(ProjectDir)\Powershell\BuildInfo.ps1&quot;" />
-		<Exec Command="powershell -ExecutionPolicy Bypass -File &quot;$(ProjectDir)\Powershell\commitgen.ps1&quot;" />
 	</Target>
 </Project>

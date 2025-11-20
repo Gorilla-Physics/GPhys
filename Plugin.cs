@@ -578,8 +578,6 @@ namespace GPhys
 
         #region Networking
 
-        // haii :3
-        // testing gemini
 
         // never gonna use this lmao
         public const byte SPAWN_OBJECT_EVENT = 71;
