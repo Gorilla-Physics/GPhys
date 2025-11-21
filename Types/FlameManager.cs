@@ -1,0 +1,444 @@
+﻿using System;
+using System.Collections.Generic;
+using System.Text;
+using UnityEngine;
+using Object = UnityEngine.Object;
+using Random = UnityEngine.Random;
+using System.Linq;
+
+namespace GPhys.Types
+{
+    public class FlameManager : Singleton<FlameManager>
+    {
+        public struct FlameData
+        {
+            public GameObject flameObject;
+            public float expireTime;
+        }
+
+        public struct BurningEntity
+        {
+            public GameObject entity;
+            public GameObject fireEffect;
+            public float ignitionTime;
+            public float lastDamageTime;
+            public bool isPlayer;
+        }
+
+        private static bool initialized;
+        private static Transform containerTransform;
+        private static float defaultFlameLifetime = 10f;
+        private static int maxActiveFlames = 50;
+        private static float fireDetectionRadius = 2f;
+        private static float fireDamagePerSecond = 10f;
+        private static float fireSpreadCheckInterval = 0.5f;
+        private static float burnDuration = 8f;
+        private static float nextFireSpreadCheck = 0f;
+
+        private static Dictionary<string, List<GameObject>> flamePrefabs = new Dictionary<string, List<GameObject>>();
+        public static List<FlameData> activeFlames = new List<FlameData>();
+        private static List<BurningEntity> burningEntities = new List<BurningEntity>();
+        private static List<GameObject> npcFirePrefabs = new List<GameObject>();
+        private static List<GameObject> playerFirePrefabs = new List<GameObject>();
+
+        protected override void Awake()
+        {
+            base.Awake();
+            Init();
+        }
+
+        private void Update()
+        {
+            if (!initialized) return;
+
+            ProcessBurningEntities();
+
+            if (Time.time >= nextFireSpreadCheck)
+            {
+                CheckForFireSpread();
+                nextFireSpreadCheck = Time.time + fireSpreadCheckInterval;
+            }
+        }
+
+        public static void Init()
+        {
+            if (initialized) return;
+
+            GameObject container = new GameObject("_FlameManagerContainer");
+            containerTransform = container.transform;
+            Object.DontDestroyOnLoad(container);
+            initialized = true;
+        }
+
+        public static void RegisterFlameType(string id, GameObject prefab)
+        {
+            if (!initialized) Init();
+
+            if (!flamePrefabs.ContainsKey(id))
+            {
+                flamePrefabs[id] = new List<GameObject>();
+            }
+
+            if (!flamePrefabs[id].Contains(prefab))
+            {
+                flamePrefabs[id].Add(prefab);
+            }
+        }
+
+        public static void RegisterFlameTypes(string id, IEnumerable<GameObject> prefabs)
+        {
+            if (!initialized) Init();
+
+            if (!flamePrefabs.ContainsKey(id))
+            {
+                flamePrefabs[id] = new List<GameObject>();
+            }
+
+            foreach (var prefab in prefabs)
+            {
+                if (prefab != null && !flamePrefabs[id].Contains(prefab))
+                {
+                    flamePrefabs[id].Add(prefab);
+                }
+            }
+        }
+
+        public static void RegisterNPCFirePrefab(GameObject firePrefab)
+        {
+            if (!initialized) Init();
+
+            if (firePrefab != null && !npcFirePrefabs.Contains(firePrefab))
+            {
+                npcFirePrefabs.Add(firePrefab);
+            }
+        }
+
+        public static void RegisterPlayerFirePrefab(GameObject firePrefab)
+        {
+            if (!initialized) Init();
+
+            if (firePrefab != null && !playerFirePrefabs.Contains(firePrefab))
+            {
+                playerFirePrefabs.Add(firePrefab);
+            }
+        }
+
+        public static GameObject SpawnFlame(string flameType, Vector3 position, Quaternion rotation, float lifetime = -1f)
+        {
+            if (!initialized) Init();
+
+            if (!flamePrefabs.ContainsKey(flameType) || flamePrefabs[flameType].Count == 0)
+                return null;
+
+            CleanExpiredFlames();
+            if (activeFlames.Count >= maxActiveFlames)
+                RemoveOldestFlame();
+
+            int prefabIndex = Random.Range(0, flamePrefabs[flameType].Count);
+            GameObject selectedPrefab = flamePrefabs[flameType][prefabIndex];
+
+            GameObject flameObj = Object.Instantiate(selectedPrefab, position, rotation, containerTransform);
+
+            FlameData data = new FlameData
+            {
+                flameObject = flameObj,
+                expireTime = Time.time + (lifetime > 0 ? lifetime : defaultFlameLifetime)
+            };
+            activeFlames.Add(data);
+
+            return flameObj;
+        }
+
+        public static void SpawnFlames(string flameType, Vector3 position, int count,
+                                       float force = 5f, float torque = 2f, float lifetime = -1f)
+        {
+            if (!initialized) Init();
+
+            count = Mathf.Min(count, 20);
+
+            for (int i = 0; i < count; i++)
+            {
+                Vector3 direction = Random.onUnitSphere;
+                float magnitude = force * Random.Range(0.8f, 1.2f);
+                Vector3 spawnPos = position + direction * magnitude;
+                Quaternion rotation = Random.rotation;
+
+                RaycastHit hit;
+                if (Physics.Raycast(spawnPos + Vector3.up * 5f, Vector3.down, out hit, 120f, LayerMask.GetMask("Gorilla Object", "Default", "NoMirror")))
+                {
+                    spawnPos = hit.point;
+                }
+
+                SpawnFlame(flameType, spawnPos, rotation, lifetime);
+            }
+        }
+
+        public static void SpawnFlameExplosion(string flameType, Vector3 position, int count,
+                                               float explosionForce, float explosionRadius,
+                                               float upwardModifier = 1f, float lifetime = -1f)
+        {
+            if (!initialized) Init();
+
+            count = Mathf.Min(count, 30);
+
+            for (int i = 0; i < count; i++)
+            {
+                Vector3 dir = Random.onUnitSphere;
+                float dist = explosionRadius * Random.Range(0.8f, 1.2f);
+                Vector3 offset = dir * dist;
+                offset.y += upwardModifier * Random.Range(0.5f, 1.5f);
+                Vector3 spawnPos = position + offset;
+                Quaternion rotation = Random.rotation;
+
+                RaycastHit hit;
+                if (Physics.Raycast(spawnPos + Vector3.up * 5f, Vector3.down, out hit, 120f, LayerMask.GetMask("Gorilla Object", "Default", "NoMirror")))
+                {
+                    spawnPos = hit.point;
+                }
+
+                SpawnFlame(flameType, spawnPos, rotation, lifetime);
+            }
+        }
+
+        private static void CheckForFireSpread()
+        {
+            var npcs = Plugin.SpawnedGNPCs_GNPCType;
+            var player = GPhys.Abstracts.GNPC.GlobalGorillaTransform;
+
+            for (int i = 0; npcs != null && i < npcs.Count; i++)
+            {
+                var npc = npcs[i];
+                if (npc != null && !npc.IsDead && !IsEntityBurning(npc.gameObject))
+                {
+                    if (IsNearFlame(npc.transform.position))
+                    {
+                        IgniteEntity(npc.gameObject, false);
+                    }
+                }
+            }
+
+            if (player != null && !IsEntityBurning(player.gameObject))
+            {
+                if (IsNearFlame(player.position))
+                {
+                    IgniteEntity(player.gameObject, true);
+                }
+            }
+        }
+
+        private static bool IsNearFlame(Vector3 position)
+        {
+            foreach (var flame in activeFlames)
+            {
+                if (flame.flameObject != null)
+                {
+                    float distance = Vector3.Distance(position, flame.flameObject.transform.position);
+                    if (distance <= fireDetectionRadius)
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            return false;
+        }
+
+        private static bool IsEntityBurning(GameObject entity)
+        {
+            return burningEntities.Any(b => b.entity == entity);
+        }
+
+        public static void IgniteEntity(GameObject entity, bool isPlayer)
+        {
+            if (IsEntityBurning(entity)) return;
+
+            List<GameObject> firePrefabList = isPlayer ? playerFirePrefabs : npcFirePrefabs;
+            if (firePrefabList.Count == 0) return;
+
+            int prefabIndex = Random.Range(0, firePrefabList.Count);
+            GameObject selectedFirePrefab = firePrefabList[prefabIndex];
+
+            GameObject fireEffect = Object.Instantiate(selectedFirePrefab, !isPlayer ? entity.transform : GorillaTagger.Instance.offlineVRRig.bodyTransform);
+            fireEffect.transform.localPosition = Vector3.zero;
+
+            BurningEntity burningEntity = new BurningEntity
+            {
+                entity = entity,
+                fireEffect = fireEffect,
+                ignitionTime = Time.time,
+                lastDamageTime = Time.time,
+                isPlayer = isPlayer
+            };
+
+            burningEntities.Add(burningEntity);
+        }
+
+        private static void ProcessBurningEntities()
+        {
+            float currentTime = Time.time;
+
+            for (int i = burningEntities.Count - 1; i >= 0; i--)
+            {
+                var burningEntity = burningEntities[i];
+
+                if (burningEntity.entity == null)
+                {
+                    if (burningEntity.fireEffect != null)
+                        Object.Destroy(burningEntity.fireEffect);
+                    burningEntities.RemoveAt(i);
+                    continue;
+                }
+
+                if (currentTime - burningEntity.ignitionTime > burnDuration)
+                {
+                    ExtinguishEntity(i);
+                    continue;
+                }
+
+                if (currentTime - burningEntity.lastDamageTime >= 1f)
+                {
+                    ApplyFireDamage(burningEntity);
+
+                    var updatedEntity = burningEntity;
+                    updatedEntity.lastDamageTime = currentTime;
+                    burningEntities[i] = updatedEntity;
+                }
+            }
+        }
+
+        private static void ApplyFireDamage(BurningEntity burningEntity)
+        {
+            if (!burningEntity.isPlayer)
+            {
+                var npc = burningEntity.entity.GetComponent<GPhys.Abstracts.GNPC>();
+                if (npc != null && !npc.IsDead)
+                {
+                    npc.TakeDamage(fireDamagePerSecond);
+                }
+            }
+            else
+            {
+                ApplyPlayerFireDamage(burningEntity.entity);
+            }
+        }
+
+        private static void ApplyPlayerFireDamage(GameObject player)
+        {
+            GTHealth.Instance.Damage(fireDamagePerSecond, GTHealth.DamageType.Burn);
+            Debug.Log($"Player {player.name} taking fire damage!");
+        }
+
+        private static void ExtinguishEntity(int index)
+        {
+            var burningEntity = burningEntities[index];
+
+            if (burningEntity.fireEffect != null)
+                Object.Destroy(burningEntity.fireEffect);
+
+            burningEntities.RemoveAt(index);
+        }
+
+        public static void ExtinguishEntity(GameObject entity)
+        {
+            for (int i = 0; i < burningEntities.Count; i++)
+            {
+                if (burningEntities[i].entity == entity)
+                {
+                    ExtinguishEntity(i);
+                    break;
+                }
+            }
+        }
+        private static void CleanExpiredFlames()
+        {
+            float currentTime = Time.time;
+            for (int i = activeFlames.Count - 1; i >= 0; i--)
+            {
+                if (activeFlames[i].flameObject == null || currentTime > activeFlames[i].expireTime)
+                {
+                    if (activeFlames[i].flameObject != null)
+                        Object.Destroy(activeFlames[i].flameObject);
+
+                    activeFlames.RemoveAt(i);
+                }
+            }
+        }
+
+        private static void RemoveOldestFlame()
+        {
+            if (activeFlames.Count > 0)
+            {
+                if (activeFlames[0].flameObject != null)
+                    Object.Destroy(activeFlames[0].flameObject);
+
+                activeFlames.RemoveAt(0);
+            }
+        }
+
+        public static void SetMaxActiveFlames(int max)
+        {
+            maxActiveFlames = Mathf.Max(10, max);
+        }
+
+        public static void SetDefaultLifetime(float seconds)
+        {
+            defaultFlameLifetime = Mathf.Max(0.5f, seconds);
+        }
+
+        public static void SetFireDetectionRadius(float radius)
+        {
+            fireDetectionRadius = Mathf.Max(0.1f, radius);
+        }
+
+        public static void SetFireDamagePerSecond(float damage)
+        {
+            fireDamagePerSecond = Mathf.Max(0f, damage);
+        }
+
+        public static void SetBurnDuration(float duration)
+        {
+            burnDuration = Mathf.Max(0.5f, duration);
+        }
+
+        public static void ClearAllFlames()
+        {
+            foreach (var flame in activeFlames)
+            {
+                if (flame.flameObject != null)
+                    Object.Destroy(flame.flameObject);
+            }
+
+            activeFlames.Clear();
+        }
+
+        public static void ClearAllBurningEntities()
+        {
+            for (int i = burningEntities.Count - 1; i >= 0; i--)
+            {
+                ExtinguishEntity(i);
+            }
+        }
+
+        public static void ClearFlameType(string flameType)
+        {
+            if (flamePrefabs.ContainsKey(flameType))
+            {
+                flamePrefabs[flameType].Clear();
+            }
+        }
+
+        public static int GetFlameTypeCount(string flameType)
+        {
+            if (flamePrefabs.ContainsKey(flameType))
+            {
+                return flamePrefabs[flameType].Count;
+            }
+            return 0;
+        }
+
+        public static int GetBurningEntityCount()
+        {
+            return burningEntities.Count;
+        }
+    }
+}
