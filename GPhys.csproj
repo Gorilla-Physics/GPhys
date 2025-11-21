@@ -335,5 +335,6 @@
 
 	<Target Name="PostBuild" AfterTargets="PostBuildEvent">
 		<Exec Command="powershell -ExecutionPolicy Bypass -File &quot;$(ProjectDir)\Powershell\BuildInfo.ps1&quot;" />
+		<Exec Command="powershell -ExecutionPolicy Bypass -File $(ProjectDir)run-aicommits.ps1" />
 	</Target>
 </Project>

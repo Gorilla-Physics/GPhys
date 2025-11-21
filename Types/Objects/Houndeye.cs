@@ -31,7 +31,7 @@ namespace GPhys.Types.Objects
 
         public float sonicAttackDamage = 50f;
         public float sonicAttackRange = 8f;
-        public float sonicAttackCooldown = 3f;
+        public float sonicAttackCooldown = 0.8f;
         public float chargeTime = 2f;
         public AnimationCurve sonicChargeCurve = AnimationCurve.EaseInOut(0, 0, 1, 1);
 
@@ -230,6 +230,11 @@ namespace GPhys.Types.Objects
                 HandleState(0f);
                 canAttack = true; // Reset attack state if no player is found
                 return;
+            }
+
+            if(curreentSATime < Time.time)
+            {
+                canAttack = true;
             }
 
             if (Time.time - lastExpensiveUpdate >= expensiveUpdateInterval)
@@ -531,11 +536,6 @@ namespace GPhys.Types.Objects
             StopNamedCoroutine("ChargeAttack");
             StopNamedCoroutine("SonicAttack");
 
-            if (sonicChargeEffect != null && sonicChargeEffect.isPlaying)
-            {
-                sonicChargeEffect.Stop();
-            }
-
             if (sonicChargeLight != null)
             {
                 sonicChargeLight.enabled = false;
@@ -590,14 +590,7 @@ namespace GPhys.Types.Objects
             {
                 nearbyPack.RemoveAll(h => h == null || h.isDead);
 
-                foreach (var houndeye in nearbyPack)
-                {
-                    if (houndeye.isPackLeader && houndeye.currentState == State.Charging)
-                    {
-                        return true;
-                    }
-                }
-                return false;
+                return true;
             }
         }
 
@@ -607,12 +600,18 @@ namespace GPhys.Types.Objects
             {
                 case State.Idle:
                     SetAnimation("houndeye_skeleton_idle2");
+                    if(Random.Range(0, 50) == Random.Range(0, 50))
+                    {
+                        string[] randomAnims = new string[] { "houndeye_skeleton_idle1", "houndeye_skeleton_idle3", "houndeye_skeleton_idle5", "houndeye_skeleton_idle6", "houndeye_skeleton_idle7", "houndeye_skeleton_idle8" };
+                        StartNamedCoroutine("RandomIdleAnim", playRandomAnimAndGoBackToNormalAfter(randomAnims));
+                    }
                     if (rb != null) rb.velocity = new Vector3(0, rb.velocity.y, 0);
                     break;
 
                 case State.Patrol:
                     SetAnimation("houndeye_skeleton_walk");
                     Patrol();
+                    StopNamedCoroutine("RandomIdleAnim");
                     break;
 
                 case State.Alert:
@@ -637,6 +636,19 @@ namespace GPhys.Types.Objects
                     if (rb != null) rb.velocity = new Vector3(0, rb.velocity.y, 0);
                     break;
             }
+        }
+
+        public IEnumerator playRandomAnimAndGoBackToNormalAfter(string[] anims)
+        {
+            // random anim
+            string
+                chosenAnim = anims[Random.Range(0, anims.Length)];
+            // get length
+            float animLength = animator.GetCurrentAnimatorClipInfo(0).FirstOrDefault(info => info.clip.name == chosenAnim).clip.length;
+            SetAnimation(chosenAnim);
+            yield return new WaitForSeconds(animLength);
+            // go back to normal
+            SetAnimation("houndeye_skeleton_idle2");
         }
 
         private void ChasePlayer()
@@ -812,11 +824,11 @@ namespace GPhys.Types.Objects
                     }
                 }
             }
-
-            yield return new WaitForSeconds(sonicAttackCooldown);
             ChangeState(State.Chasing);
-            canAttack = true;
+            curreentSATime = Time.time + sonicAttackCooldown;
         }
+
+        public float curreentSATime;
 
         public float fadeDuration = 1f;
 

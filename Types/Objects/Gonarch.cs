@@ -115,7 +115,7 @@ namespace GPhys.Types.Objects
         public string mortarAnimString = "gonarch_reference_skeleton_MortarSpit";
         public string layCrabAnimString = "gonarch_reference_skeleton_BebcrabSpawn";
         public string painAnimString = "gonarch_reference_skeleton_PhysHit_FL";
-        public string deathAnimString = "gonarch_reference_skeleton_death";
+        public string deathAnimString = "gonarch_reference_skeleton_death_gas";
         public string MeleStab1String = "gonarch_reference_skeleton_MeleeStab1";
         public string MeleStab2String = "gonarch_reference_skeleton_MeleeStab2";
         public string introAnimString = "gonarch_reference_skeleton_Intro 1";

@@ -14,12 +14,16 @@ namespace GPhys.Types
         public GameObject vrGuiObject;
         public Canvas vrGuiCanvas;
         public TextMeshProUGUI healthMeter;
+        public TextMeshProUGUI shieldMeter;
 
         public bool isVRGuiEnabled = true;
         public bool wasHealthJustChanged = false;
+        public bool wasShieldJustChanged = false;
 
         private float healthChangedTimer = 0f;
         private const float healthChangedDuration = 5f;
+        private float shieldChangedTimer = 0f;
+        private const float shieldChangedDuration = 5f;
 
         private Coroutine fadeCoroutine;
         private bool lastIsVRGuiEnabled = true;
@@ -164,7 +168,7 @@ namespace GPhys.Types
                 // make some PC adjustments, for example : the health bar should be in the bottom left corner of the screen
                 // normally the rect pos is -239.6871, -181.5249, but we should calculate it based on screen size and get the bottom left corner
                 // so it doesn’t just look like I lazily put it directly in the corner
-                RectTransform healthRect = healthMeter.rectTransform.parent as RectTransform;
+                RectTransform healthRect = healthMeter.transform.parent as RectTransform;
 
                 if (healthRect != null)
                 {
@@ -189,6 +193,33 @@ namespace GPhys.Types
 
                     healthRect.localScale = new Vector3(scale, scale, 1f);
                 }
+
+                // shield is the exact same as healthrect, just moved -170.71696 in X axis (-239.6871 (health meter parent x) minus -68.97014 (shield meter parent x))
+                RectTransform shieldRect = shieldMeter.transform.parent as RectTransform;
+                if (shieldRect != null)
+                {
+                    // be right next to health rect (which would be -170.71696 change in x axis, and the end result normally (on vr) is -68.97014)
+                    // now lets make that work on PC
+
+                    // Set anchor to bottom-left
+                    shieldRect.anchorMin = new Vector2(0f, 0f);
+                    shieldRect.anchorMax = new Vector2(0f, 0f);
+
+                    shieldRect.pivot = new Vector2(0f, 0f);
+                    // Offset from screen edges
+                    float offsetX = 30f + (310.71696f * (Screen.width / 1920f));
+                    float offsetY = 30f;
+                    // Apply position relative to screen size
+                    shieldRect.anchoredPosition = new Vector2(offsetX, offsetY);
+                    // Dynamic scaling based on screen size, 4x bigger than before
+                    float referenceWidth = 1920f;
+                    float referenceHeight = 1080f;
+                    float scaleX = Screen.width / referenceWidth;
+                    float scaleY = Screen.height / referenceHeight;
+                    float scale = Mathf.Min(scaleX, scaleY) * 2.1f;
+                    shieldRect.localScale = new Vector3(scale, scale, 1f);
+                }
+
 
                 // exactly the same as healthbar, but its on the right instead of the left
                 RectTransform achievementRect = findBone("Achived") as RectTransform;
@@ -556,22 +587,7 @@ namespace GPhys.Types
             return null;
         }
 
-        public void UpdateHealth(int health)
-        {
-            healthMeter.text = health.ToString();
-            wasHealthJustChanged = true;
-            healthChangedTimer = healthChangedDuration;
-
-            // Clamp health between 0 and 100
-            float t = Mathf.Clamp01(health / 100f);
-
-            // Blend color: red at 0 health, yellow at full health
-            Color normalColor = new Color(245f / 255f, 221f / 255f, 54f / 255f);
-            Color lowHealthColor = Color.red;
-            healthMeter.color = Color.Lerp(lowHealthColor, normalColor, t);
-            findBone("HealthText").gameObject.GetComponent<TextMeshProUGUI>().color =
-                healthMeter.color;
-        }
+        public void UpdateHealth(int health) => UpdateHealth((float)health);
 
         public void UpdateHealth(float health)
         {
@@ -590,6 +606,34 @@ namespace GPhys.Types
                 healthMeter.color;
         }
 
+        public void UpdateShield(int shield) => UpdateShield((float)shield);
+
+        public void UpdateShield(float shield)
+        {
+            shieldMeter.text = ((int)shield).ToString();
+            wasShieldJustChanged = true;
+            shieldChangedTimer = shieldChangedDuration;
+
+            // Clamp shield between 0 and 100
+            float t = Mathf.Clamp01(shield / 100f);
+            // EXACTLY the same as health
+            Color normalColor = new Color(245f / 255f, 221f / 255f, 54f / 255f);
+            Color lowShieldColor = Color.red;
+            shieldMeter.color = Color.Lerp(lowShieldColor, normalColor, t);
+            findBone("ShieldText").gameObject.GetComponent<TextMeshProUGUI>().color =
+                shieldMeter.color;
+
+            if(shield <= 0f)
+            {
+                shieldMeter.text = "0";
+                shieldMeter.transform.parent.gameObject.SetActive(false);
+            }
+            else
+            {
+                shieldMeter.transform.parent.gameObject.SetActive(true);
+            }
+        }
+
         public IEnumerator SmoothHealth(
             float currentHealth,
             float targetHealth,
@@ -598,6 +642,7 @@ namespace GPhys.Types
         )
         {
             UpdateHealth(currentHealth);
+            UpdateShield(currentHealth);
             yield return new WaitForSeconds(delay);
             float elapsedTime = 0f;
             while (elapsedTime < time)
@@ -605,9 +650,11 @@ namespace GPhys.Types
                 elapsedTime += Time.deltaTime;
                 float newHealth = Mathf.Lerp(currentHealth, targetHealth, elapsedTime / time);
                 UpdateHealth(newHealth);
+                UpdateShield(newHealth);
                 yield return null;
             }
             UpdateHealth(targetHealth);
+            UpdateShield(targetHealth);
         }
 
         public void ShowChapterText(string text, float duration = 3f)

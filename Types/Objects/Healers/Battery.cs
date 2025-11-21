@@ -17,7 +17,7 @@ namespace GPhys.Types.Objects.Healers
             {
                 return;
             }
-            GTHealth.Instance.Heal(Random.Range(25f, 45f));
+            GTHealth.Instance.PowerUpShield(Random.Range(25f, 45f));
             Destroy(this.gameObject, 0.0001f);
         }
     }

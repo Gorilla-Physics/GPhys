@@ -153,7 +153,9 @@ namespace GPhys.Types
             GTHealth.LastPlayerSpawnTime = Time.time;
 
             GTHealth.Instance.currentHealth = GTHealth.Instance.maxHealth;
+            GTHealth.Instance.currentShield = GTHealth.Instance.maxShield;
             VRGUI.Instance.UpdateHealth(GTHealth.Instance.currentHealth);
+            VRGUI.Instance.UpdateShield(GTHealth.Instance.currentShield);
         }
     }
 

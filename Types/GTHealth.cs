@@ -53,6 +53,10 @@ namespace GPhys.Types
         public float maxHealth = 100f;
         public float currentHealth = 100f;
 
+        // hev power / shield
+        public float maxShield = 100f;
+        public float currentShield = 100f;
+
         public AudioSource soundPlayer;
 
         public AudioClip[] weakDamage;
@@ -113,15 +117,25 @@ namespace GPhys.Types
 
             VibrationManager.DamageVibration(amount);
             lastDamageTime = Time.time;
-            currentHealth -= amount;
-            if (!HEVSuit.Instance.hevEquiped)
+
+            float shieldAbsorb = 0f;
+
+            if (currentShield > 0f)
             {
-                // make damage heavier if no HEV suit is equipped
-                currentHealth -= amount * 2;
+                float absorbAttempt = amount * 0.6f;
+                shieldAbsorb = Mathf.Min(currentShield, absorbAttempt);
+                currentShield -= shieldAbsorb;
             }
 
+            float healthDamage = amount - shieldAbsorb;
+
+            if (!HEVSuit.Instance.hevEquiped)
+                healthDamage += healthDamage * 2f;
+
+            currentHealth -= healthDamage;
             if (currentHealth < 0f)
                 currentHealth = 0f;
+
 
             Debug.Log("GTHealth: Current health after damage: " + currentHealth);
 
@@ -191,6 +205,7 @@ namespace GPhys.Types
             }
 
             VRGUI.Instance.UpdateHealth(currentHealth);
+            VRGUI.Instance.UpdateShield(currentShield);
         }
 
         private void StartMorphineShot()
@@ -228,13 +243,23 @@ namespace GPhys.Types
 
         public void Heal(float amount)
         {
-            HEVSuit.Instance.Heal(currentHealth + amount, currentHealth);
-
             currentHealth += amount;
             if (currentHealth > maxHealth)
                 currentHealth = maxHealth;
 
             VRGUI.Instance.UpdateHealth(currentHealth);
+        }
+
+        public void PowerUpShield(float amount)
+        {
+            HEVSuit.Instance.Heal(currentHealth + amount, currentHealth);
+
+            currentShield += amount;
+
+            if (currentShield > maxShield)
+                currentShield = maxShield;
+
+            VRGUI.Instance.UpdateShield(currentShield);
         }
 
         private AudioClip GetDamageSound(float amount, DamageType type)

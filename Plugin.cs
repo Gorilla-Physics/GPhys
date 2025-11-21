@@ -2735,6 +2735,9 @@ namespace GPhys
                     VRGUI.Instance.healthMeter = VRGUI
                         .Instance.findBone("HealthAmount")
                         .GetComponent<TextMeshProUGUI>();
+                    VRGUI.Instance.shieldMeter = VRGUI
+                        .Instance.findBone("ShieldAmount")
+                        .GetComponent<TextMeshProUGUI>();
                     VRGUI.Instance.vrGuiCanvas = VRGUI
                         .Instance.vrGuiObject.transform.GetChild(0)
                         .GetComponent<Canvas>();

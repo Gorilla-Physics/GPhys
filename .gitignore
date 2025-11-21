@@ -366,3 +366,4 @@ FodyWeavers.xsd
 *.log
 *.dat
 /Powershell/commitgen.ps1
+/Powershell/run-aicommits.ps1
