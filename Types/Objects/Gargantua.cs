@@ -33,7 +33,7 @@ namespace GPhys.Types.Objects
         public float meleeAttackRange = 4f;
         public float meleeAttackDamage = 30f;
         public float flameAttackRange = 25f;
-        public float flameAttackDamage = 80f;
+        public float flameAttackDamage = 40f;
         public float stompAttackRange = 3f;
         public float stompAttackDamage = 50f;
         public float attackCooldown = 2f;
@@ -87,6 +87,8 @@ namespace GPhys.Types.Objects
         private float flameAttackRangeSqr;
         private float stompAttackRangeSqr;
 
+        public Collider flameCollider;
+
         protected override void Start()
         {
             maxHealth = 800f;
@@ -132,6 +134,10 @@ namespace GPhys.Types.Objects
             audioSource.rolloffMode = AudioRolloffMode.Linear;
             audioSource.maxDistance = 50f;
             audioSource.volume = 1f;
+
+            flameCollider = findBone("FireCollider").GetComponent<Collider>();
+            Plugin.Instance.IgnoreAllPlayerColliders(GTPlayer.Instance.gameObject, flameCollider);
+            flameCollider.gameObject.layer = 18;
 
             leftFlameEffect = findBone("FireRealistic_P").GetComponentInChildren<ParticleSystem>();
             rightFlameEffect = findBone("FireRealistic_P_2")
@@ -541,51 +547,31 @@ namespace GPhys.Types.Objects
             if (!flameSource.isPlaying)
                 flameSource.Play();
 
-            if (leftFlameEffect != null)
-                DealFlameDamage(leftFlameEffect);
-            if (rightFlameEffect != null)
-                DealFlameDamage(rightFlameEffect);
+            DealFlameDamage();
         }
 
-        private void DealFlameDamage(ParticleSystem system)
+        // now deals damage with a collider, instead of using a funky raycast system
+        private void DealFlameDamage()
         {
-            var sysTransform = system.transform;
-            Vector3 forward = -sysTransform.right;
-            Vector3 sysPos = sysTransform.position;
-            Quaternion sysRot = sysTransform.rotation;
-
-            // FOV in degrees, e.g. 60 degrees
-            float flameFOV = 60f;
-            float halfFOVCos = Mathf.Cos(flameFOV * 0.5f * Mathf.Deg2Rad);
-
-            Vector3 boxSize = new Vector3(4f, 4f, flameAttackRange * 4);
-            Vector3 boxCenter = sysPos + forward * (boxSize.z * 0.5f);
-
-            Collider[] colliders = Physics.OverlapBox(boxCenter, boxSize, sysRot);
-
-            float damage = flameAttackDamage;
-
-            for (int i = 0, len = colliders.Length; i < len; ++i)
+            // get all npcs and the player and check if they are in bounds of fireCollider
+            Collider[] colliders = Physics.OverlapBox(
+                flameCollider.bounds.center,
+                flameCollider.bounds.extents,
+                flameCollider.transform.rotation
+            );
+            for ( int i = 0; i < colliders.Length; i++)
             {
                 var collider = colliders[i];
-                var root = collider.transform.root;
-                Vector3 toTarget = (collider.transform.position - sysPos).normalized;
-                float dot = Vector3.Dot(forward, toTarget);
-
-                if (dot >= halfFOVCos)
+                if (collider.transform.root == GorillaTagger.Instance.transform.root)
                 {
-                    if (root == GorillaTagger.Instance.transform.root)
+                    GTHealth.Instance.Damage(flameAttackDamage * Time.deltaTime, GTHealth.DamageType.Burn);
+                }
+                else if (collider.GetComponent<GNPC>() != null)
+                {
+                    var npc = collider.GetComponent<GNPC>();
+                    if (npc != this)
                     {
-                        GTHealth.Instance.Damage(damage, GTHealth.DamageType.Burn);
-                    }
-                    else
-                    {
-                        GNPC npc = null;
-                        collider.TryGetComponent<GNPC>(out npc);
-                        if (npc != null && npc != this)
-                        {
-                            npc.TakeDamage(damage);
-                        }
+                        npc.TakeDamage(flameAttackDamage * Time.deltaTime);
                     }
                 }
             }

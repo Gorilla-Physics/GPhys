@@ -3,6 +3,7 @@ using BepInEx.Configuration;
 using GorillaLocomotion;
 using GorillaLocomotion.Swimming;
 using GorillaNetworking;
+using GorillaTag.Reactions;
 using GPhys.Abstracts;
 using GPhys.Abstracts;
 using GPhys.Types;
@@ -2638,6 +2639,15 @@ namespace GPhys
                         AssetBundle.LoadAsset<GameObject>("Gib3_P"),
                         AssetBundle.LoadAsset<GameObject>("Gib4_P"),
                         }
+                    );
+
+                    FlameManager.Init();
+                    FlameManager.RegisterFlameType("Default", AssetBundle.LoadAsset<GameObject>("FirePrefab_P"));
+                    FlameManager.RegisterNPCFirePrefab(
+                        AssetBundle.LoadAsset<GameObject>("NPCFireEntity_P")
+                    );
+                    FlameManager.RegisterPlayerFirePrefab(
+                        AssetBundle.LoadAsset<GameObject>("NPCFireEntity_P")
                     );
 
                     #endregion Setup Gibs
@@ -8004,23 +8014,26 @@ namespace GPhys
             { "Test Campaign", () => CampaignManager.EnterCampaignMode(typeof(XenChapter)) },
             { "Exit Campaign", () => CampaignManager.ExitCampaignMode() },
             {
-                "Spawn Gibs",
+                "Spawn Fire",
                 () =>
-                    GibSystem.SpawnGib(
-                        "GorillaGib",
-                        GorillaTagger.Instance.offlineVRRig.bodyTransform.position,
-                        Quaternion.identity
+                    FlameManager.SpawnFlame(
+                        "Default",
+                        GorillaTagger.Instance.offlineVRRig.bodyTransform.position + new Vector3(0, 0, 2),
+                        Quaternion.identity,
+                        15f
                     )
             },
             {
-                "Explosion Gibs",
+                "Explosion Fire",
                 () =>
-                    GibSystem.SpawnGibExplosion(
-                        "GorillaGib",
-                        GorillaTagger.Instance.offlineVRRig.bodyTransform.position,
-                        5,
-                        15,
-                        10
+                    FlameManager.SpawnFlameExplosion(
+                        "Default",
+                        GorillaTagger.Instance.offlineVRRig.bodyTransform.position + new Vector3(0, 0, 2),
+                        6,
+                        15f,
+                        5f,
+                        1f,
+                        15f
                     )
             },
             { "Play Credits", () => _ = CreditsManager.StartCreditsScreen() },
