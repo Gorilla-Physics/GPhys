@@ -34,8 +34,6 @@ namespace GPhys.Types
 
                 TeleportPatch.TeleportGTPlayer(new Vector3(0, 300, 0), false);
 
-                //GTHealth.Instance.soundPlayer.PlayOneShot(GTHealth.Instance.deathSound);
-
                 ogLayer = Camera.main.cullingMask;
                 Camera.main.cullingMask = 0;
 
@@ -65,21 +63,18 @@ namespace GPhys.Types
                 deathCameraObj.transform.position = camOg.transform.position;
                 deathCameraObj.transform.rotation = camOg.transform.rotation;
 
-                // Rigidbody setup
                 deathCameraRb = deathCameraObj.AddComponent<Rigidbody>();
                 deathCameraRb.mass = 1f;
                 deathCameraRb.useGravity = true;
                 deathCameraRb.collisionDetectionMode = CollisionDetectionMode.Continuous;
                 deathCameraRb.AddForce(vel * 2, ForceMode.Impulse);
 
-                // BoxCollider as before
                 var boxCollider = deathCameraObj.AddComponent<BoxCollider>();
                 boxCollider.includeLayers = -1;
                 boxCollider.size = new Vector3(0.5f, 0.5f, 0.5f);
 
                 deathCameraObj.AddComponent<UprightAligner>();
 
-                // Create child camera object
                 GameObject vrCameraObj = new GameObject("DeathCameraVR");
                 vrCameraObj.transform.SetParent(deathCameraObj.transform);
                 vrCameraObj.transform.localPosition = Vector3.zero;
@@ -93,7 +88,6 @@ namespace GPhys.Types
                 cam.nearClipPlane = camOg.nearClipPlane;
                 cam.farClipPlane = camOg.farClipPlane;
 
-                // Add VR look script to child camera ONLY
                 vrCameraObj.AddComponent<DeathCamVRLook>().oldCamera = camOg;
             }
             catch (Exception e)

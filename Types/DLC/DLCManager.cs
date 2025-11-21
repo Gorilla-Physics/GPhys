@@ -7,6 +7,7 @@ using UnityEngine.Networking;
 
 namespace GPhys.Types.DLC
 {
+    [Unused]
     public class DLCManager
     {
         private const string ServerUrl = "https://quantumleapstudios.org/gphys_dlc/dlc_api.php";
