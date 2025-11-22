@@ -23,6 +23,7 @@ namespace GPhys.Types
             public float ignitionTime;
             public float lastDamageTime;
             public bool isPlayer;
+            public bool didPlayEndEffect;
         }
 
         private static bool initialized;
@@ -44,7 +45,6 @@ namespace GPhys.Types
         protected override void Awake()
         {
             base.Awake();
-            Init();
         }
 
         private void Update()
@@ -65,6 +65,7 @@ namespace GPhys.Types
             if (initialized) return;
 
             GameObject container = new GameObject("_FlameManagerContainer");
+            container.AddComponent<FlameManager>(); 
             containerTransform = container.transform;
             Object.DontDestroyOnLoad(container);
             initialized = true;
@@ -258,7 +259,7 @@ namespace GPhys.Types
             int prefabIndex = Random.Range(0, firePrefabList.Count);
             GameObject selectedFirePrefab = firePrefabList[prefabIndex];
 
-            GameObject fireEffect = Object.Instantiate(selectedFirePrefab, !isPlayer ? entity.transform : GorillaTagger.Instance.offlineVRRig.bodyTransform);
+            GameObject fireEffect = Object.Instantiate(selectedFirePrefab, !isPlayer ? entity.transform : GorillaTagger.Instance.bodyCollider.transform);
             fireEffect.transform.localPosition = Vector3.zero;
 
             BurningEntity burningEntity = new BurningEntity
@@ -305,7 +306,6 @@ namespace GPhys.Types
                 }
             }
         }
-
         private static void ApplyFireDamage(BurningEntity burningEntity)
         {
             if (!burningEntity.isPlayer)

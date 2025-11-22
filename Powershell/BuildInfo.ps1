@@ -23,3 +23,5 @@ Build Timestamp: $lastBuildTime
 
 Write-Host $log
 $log | Out-File -FilePath "$projectPath\Logs\BuildInfo.log" -Encoding UTF8
+
+git add -A
