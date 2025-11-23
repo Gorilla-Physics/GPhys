@@ -7,6 +7,7 @@ using UnityEngine;
 
 namespace GPhys.Types.Objects
 {
+    [Unused]
     public class Boykisser : GNPC
     {
         private enum State

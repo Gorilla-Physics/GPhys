@@ -252,6 +252,7 @@ namespace GPhys
         public AudioClip[] GonarchbirthSounds;
         public AudioClip[] GonarchalertSounds;
         public AudioClip[] GonarchpainSounds;
+        public AudioClip[] GonarchLairSounds;
 
         public GameObject mortarPrefab;
         public GameObject mortarBoomPrefab;
@@ -1966,6 +1967,18 @@ namespace GPhys
                     AssetBundle.LoadAsset<AudioClip>("gon_pain6"),
                     AssetBundle.LoadAsset<AudioClip>("gon_pain7"),
                     AssetBundle.LoadAsset<AudioClip>("gon_pain8"),
+                    };
+
+                    GonarchLairSounds = new AudioClip[]
+                    {
+                        AssetBundle.LoadAsset<AudioClip>("gon_shield1"),
+                        AssetBundle.LoadAsset<AudioClip>("homing_beacon_h01"),
+                        AssetBundle.LoadAsset<AudioClip>("hub_energyburst02"),
+                        AssetBundle.LoadAsset<AudioClip>("tc_12_portalsuck"),
+                        AssetBundle.LoadAsset<AudioClip>("tc_14_beamhit"),
+                        AssetBundle.LoadAsset<AudioClip>("gon_breath3"),
+                        AssetBundle.LoadAsset<AudioClip>("gon_breath4"),
+                        AssetBundle.LoadAsset<AudioClip>("gon_roar1"),
                     };
 
                     // there are 9 idle sounds, the first one being vort_bm_idle01
@@ -5717,6 +5730,10 @@ namespace GPhys
                 GonarchpainSounds != null
                     ? (AudioClip[])GonarchpainSounds.Clone()
                     : new AudioClip[0];
+            ai.GonarchLairSounds =
+                GonarchLairSounds != null
+                    ? (AudioClip[])GonarchLairSounds.Clone()
+                    : new AudioClip[0];
             Debug.Log($"Spawned Gonarch: {gonarch.name} at {position}");
             createdObjects.Add(gonarch);
             return ai;
@@ -8036,7 +8053,7 @@ namespace GPhys
                         15f
                     )
             },
-            { "Play Credits", () => _ = CreditsManager.StartCreditsScreen() },
+            { "Give HEV", () => HEVSuit.Instance.hevEquiped = true },
             { "Give HEV LJM", () => HEVSuit.Instance.AddExtension(new HEVLongJumpModule()) },
             { "Kill All GNPCs", () => KillAllNPCs() },
             { "Toggle GodMode", () => GTHealth.Instance.godMode = !GTHealth.Instance.godMode },

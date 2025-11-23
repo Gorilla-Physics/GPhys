@@ -115,6 +115,32 @@ namespace GPhys.Types.Campaign
             return webNodes;
         }
 
+        public List<Gonarch.GonarchSpawnNode> GetSpawnNodes(Gonarch callingGonarch)
+        {
+            // thing starts with ActivatableThing, alien button nodes, 3 of them.
+            var spawnNodes = new List<Gonarch.GonarchSpawnNode>(3);
+            for (int i = 1; i <= 3; i++)
+            {
+                var obj = GameObject.Find($"ActivatableThing{i}");
+                if (obj == null) continue;
+                var node = obj.AddComponent<Gonarch.GonarchSpawnNode>();
+                node.animator = obj.GetComponent<Animator>();
+                node.parentGonarch = callingGonarch;
+                node.finalNode = i == 3 ? true : false; // if the node (i) is 3, it's the final node.
+                if(node.finalNode)
+                {
+                    node.OnButtonPress += () =>
+                    {
+                        
+                    };
+                }
+                spawnNodes.Add(node);
+            }
+            return spawnNodes;
+        }
+
+        public Transform findGonarchCamera() => GameObject.Find("TelleCameraPoint").transform; // this sucks :3
+
         private static void ToggleZones()
         {
             foreach (var zone in Instance.zones)

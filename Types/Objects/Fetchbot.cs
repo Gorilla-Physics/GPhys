@@ -5,9 +5,11 @@ using UnityEngine;
 
 namespace GPhys.Types.Objects
 {
+    [Unused]
     public class FetchToy : MonoBehaviour
     { }
 
+    [Unused]
     public class Fetchbot : GNPC
     {
         private enum AIState

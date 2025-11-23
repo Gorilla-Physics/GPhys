@@ -6,6 +6,7 @@ using System.Text;
 
 namespace GPhys.Types.Objects
 {
+    [Unused]
     public class Citizen : GNPC
     {
         public override string GetCurrentState()

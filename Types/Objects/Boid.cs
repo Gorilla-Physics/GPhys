@@ -59,9 +59,9 @@ namespace GPhys.Types.Objects
         public float gestationTime = 10f;
         public float matingUrge = 0f;
         public float matingUrgeThreshold = 80f;
-        public float matingUrgeIncreaseRate = 1f;
+        public float matingUrgeIncreaseRate = 9f;
         public int maxOffspring = 3;
-        public float matingSuccessChance = 0.7f;
+        public float matingSuccessChance = 0.9f;
         public float maxMatingDistance = 20f;
 
         public bool enableLogging = false;
@@ -626,6 +626,8 @@ namespace GPhys.Types.Objects
             LogDebug("Ended mating");
         }
 
+        public LineRenderer[] debugLineRenderers;
+
         private void ScanForObstacles()
         {
             float checkDistance = obstacleAvoidanceDistance;
@@ -718,43 +720,40 @@ namespace GPhys.Types.Objects
 
             if (drawDebugRays)
             {
-                Debug.DrawRay(
-                    cachedPosition,
-                    cachedForward * checkDistance,
-                    obstacleFront ? Color.red : Color.green,
-                    0.1f
-                );
-                Debug.DrawRay(
-                    cachedPosition,
-                    -cachedRight * checkDistance,
-                    obstacleLeft ? Color.red : Color.green,
-                    0.1f
-                );
-                Debug.DrawRay(
-                    cachedPosition,
-                    cachedRight * checkDistance,
-                    obstacleRight ? Color.red : Color.green,
-                    0.1f
-                );
-                Debug.DrawRay(
-                    cachedPosition + cachedRight * 1.2f,
-                    cachedForward * checkDistance,
-                    Color.yellow,
-                    0.1f
-                );
-                Debug.DrawRay(
-                    cachedPosition - cachedRight * 1.2f,
-                    cachedForward * checkDistance,
-                    Color.yellow,
-                    0.1f
-                );
-                Debug.DrawRay(
-                    cachedPosition,
-                    down * 2f,
-                    obstacleDown ? Color.red : Color.blue,
-                    0.1f
-                );
+                if (debugLineRenderers == null || debugLineRenderers.Length < 4)
+                {
+                    debugLineRenderers = new LineRenderer[4];
+
+                    debugLineRenderers[0] = CreateDebugLineRenderer("FrontRay", Color.red);
+                    debugLineRenderers[1] = CreateDebugLineRenderer("LeftRay", Color.green);
+                    debugLineRenderers[2] = CreateDebugLineRenderer("RightRay", Color.blue);
+                    debugLineRenderers[3] = CreateDebugLineRenderer("DownRay", Color.yellow);
+                }
+                else
+                {
+                    // do raycasts and update line renderers
+                    debugLineRenderers[0].SetPosition(0, cachedPosition);
+                    debugLineRenderers[0].SetPosition(1, cachedPosition + cachedForward * checkDistance);
+                    debugLineRenderers[1].SetPosition(0, cachedPosition);
+                    debugLineRenderers[1].SetPosition(1, cachedPosition - cachedRight * checkDistance);
+                    debugLineRenderers[2].SetPosition(0, cachedPosition);
+                    debugLineRenderers[2].SetPosition(1, cachedPosition + cachedRight * checkDistance);
+                    debugLineRenderers[3].SetPosition(0, cachedPosition);
+                    debugLineRenderers[3].SetPosition(1, cachedPosition - cachedUp * 2f);
+                }
             }
+        }
+
+        public LineRenderer CreateDebugLineRenderer(string name, Color color)
+        {
+            GameObject lineObj = new GameObject(name);
+            lineObj.transform.parent = this.transform;
+            LineRenderer lr = lineObj.AddComponent<LineRenderer>();
+            lr.startWidth = 0.1f;
+            lr.endWidth = 0.1f;
+            lr.material = new Material(Shader.Find("GUI/Text Shader"));
+            lr.material.color = color;
+            return lr;
         }
 
         private bool IsPathBlocked()

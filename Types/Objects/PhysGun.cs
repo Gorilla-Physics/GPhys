@@ -204,6 +204,11 @@ namespace GPhys.Types.Objects
                 grabbedRigidbody.velocity = Vector3.zero;
                 grabbedRigidbody.AddForce(launchDirection * launchForce, ForceMode.Impulse);
 
+                if(grabbedRigidbody.transform.root.gameObject.GetComponent<ExplosiveObject>() != null)
+                {
+                    grabbedRigidbody.transform.root.gameObject.GetComponent<ExplosiveObject>().destructOnTouch = true;
+                }
+
                 Release();
 
                 launchParticles.Play();

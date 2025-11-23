@@ -447,32 +447,7 @@ namespace GPhys.Types.Objects
 
         private bool ShouldReflect(Collider collider)
         {
-            var surfaceOverride = collider.GetComponent<GorillaSurfaceOverride>();
-            Debug.Log(surfaceOverride != null ? surfaceOverride.overrideIndex.ToString() : "");
-
-            // List of override indices for metal/rust surfaces
-            // These are taken from the provided handtap sound data
-            // metalbare: 18
-            // metalpattern: 19
-            // bronze: 24
-            // rusty: 26
-            // bronzeslide: 57
-            // metalslide: 58
-            // hutcontainer: 151
-            // metalhandtap: 142
-            // BasementHeater: 170
-            // BasementLight: 185
-            // BasementPipes: 186
-            // ToyTrain: 149
-            // TV: 146
-            // racebell: 255
-
-            int[] metalIndices = new int[]
-            {
-                18, 19, 24, 26, 57, 58, 142, 151, 170, 185, 186, 149, 146, 255
-            };
-
-            return surfaceOverride != null && System.Array.IndexOf(metalIndices, surfaceOverride.overrideIndex) >= 0;
+            return true;
         }
 
         private void DrawBeam(Vector3 start, Vector3 end)

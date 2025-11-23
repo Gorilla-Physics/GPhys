@@ -1,6 +1,9 @@
-﻿using System;
+﻿using GorillaLocomotion;
+using GPhys.Types.HEVModules;
+using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text;
 using UnityEngine;
 
@@ -8,10 +11,181 @@ namespace GPhys.Types
 {
     public class ScreenEffects : Singleton<ScreenEffects>
     {
-        private void Awake()
-        {
+        public bool isFollowingObject = false;
+        public GameObject objectToFollow = null;
+        public Quaternion rotationLast;
+        public bool smoothPlayer = false;
 
+        private float smoothTime = 0.35f;
+        private float rotSmooth = 0.35f;
+        private Vector3 vel = Vector3.zero;
+        private float rotVel = 0f;
+        public bool foreverFollowing = false;
+
+        public void FollowObject(GameObject obj, bool smooth = false)
+        {
+            isFollowingObject = true;
+            objectToFollow = obj;
+            rotationLast = GTPlayer.Instance.turnParent.transform.rotation;
+            smoothPlayer = smooth;
+
+            if (smoothPlayer)
+            {
+                StopAllCoroutines();
+                StartCoroutine(SmoothFollowIn());
+            }
         }
+
+        public void StopFollowingObject(bool smoothOut = false)
+        {
+            if (smoothOut && smoothPlayer)
+            {
+                StopAllCoroutines();
+                StartCoroutine(SmoothFollowOut());
+            }
+            else
+            {
+                isFollowingObject = false;
+                objectToFollow = null;
+                // keep the left and right of the rotation, but no up and down or anything else
+                GTPlayer.Instance.turnParent.transform.rotation = Quaternion.Euler(0f, GTPlayer.Instance.turnParent.transform.rotation.eulerAngles.y, 0f);
+            }
+        }
+
+        public void RestartFollowing(bool setAsForever)
+        {
+            // used for a rigidbody that makes the player look funky without smoothing
+            isFollowingObject = true;
+            smoothPlayer = true;
+            foreverFollowing = setAsForever;
+            StartCoroutine(SmoothFollowIn());
+        }
+
+        private IEnumerator SmoothFollowIn()
+        {
+            Vector3 startPos = GTPlayer.Instance.transform.position;
+            Quaternion startRot = GTPlayer.Instance.turnParent.transform.rotation;
+
+            while (objectToFollow != null)
+            {
+                Vector3 headOffset = Camera.main.transform.position - GTPlayer.Instance.transform.position;
+                Vector3 targetPos = objectToFollow.transform.position - headOffset;
+
+                GTPlayer.Instance.transform.position =
+                    Vector3.SmoothDamp(
+                        GTPlayer.Instance.transform.position,
+                        targetPos,
+                        ref vel,
+                        smoothTime
+                    );
+
+                GTPlayer.Instance.turnParent.transform.rotation =
+                    SmoothDampRotation(
+                        GTPlayer.Instance.turnParent.transform.rotation,
+                        objectToFollow.transform.rotation,
+                        ref rotVel,
+                        rotSmooth
+                    );
+
+                if (!foreverFollowing)
+                {
+                    GTPlayer.Instance.DoLaunch(Vector3.zero);
+                    if (Vector3.Distance(GTPlayer.Instance.transform.position, targetPos) < 0.05f)
+                    {
+                        GTPlayer.Instance.transform.position = targetPos;
+                        GTPlayer.Instance.turnParent.transform.rotation = objectToFollow.transform.rotation;
+                        Debug.Log("Finished smoothing follow in.");
+                        smoothPlayer = false;
+                        break;
+                    }
+                }
+
+
+                yield return null;
+            }
+
+            smoothPlayer = false;
+            Debug.Log("Exiting SmoothFollowIn coroutine.");
+        }
+
+        private IEnumerator SmoothFollowOut()
+        {
+            Vector3 targetPos = GTPlayer.Instance.lastHeadPosition;
+            Quaternion targetRot = rotationLast;
+
+            while (true)
+            {
+                GTPlayer.Instance.transform.position =
+                    Vector3.SmoothDamp(
+                        GTPlayer.Instance.transform.position,
+                        targetPos,
+                        ref vel,
+                        smoothTime
+                    );
+
+                GTPlayer.Instance.turnParent.transform.rotation =
+                    SmoothDampRotation(
+                        GTPlayer.Instance.turnParent.transform.rotation,
+                        targetRot,
+                        ref rotVel,
+                        rotSmooth
+                    );
+
+                if (Vector3.Distance(GTPlayer.Instance.transform.position, targetPos) < 0.01f)
+                    break;
+
+                yield return null;
+            }
+        }
+
+        private Quaternion SmoothDampRotation(Quaternion current, Quaternion target, ref float vel, float time)
+        {
+            float angle = Quaternion.Angle(current, target);
+            float smoothed = Mathf.SmoothDamp(angle, 0f, ref vel, time);
+            float t = 1f - (smoothed / angle);
+            if (float.IsNaN(t)) t = 1f;
+            return Quaternion.Slerp(current, target, t);
+        }
+
+        public void HidePlayerAndCosmetics() => TogglePlayerAndCosmeticsVisibility(false);
+        public void ShowPlayerAndCosmetics() => TogglePlayerAndCosmeticsVisibility(true);
+        public void TogglePlayerAndCosmeticsVisibility(bool visible)
+        {
+            GameObject skin = GameObject.Find("Player Objects/Local VRRig/Local Gorilla Player/gorilla_new/");
+            GameObject cosmetics = GameObject.Find("Player Objects/Local VRRig/Local Gorilla Player/GorillaPlayerNetworkedRigAnchor/rig/body/");
+
+            if (skin != null)
+                skin.SetActive(visible);
+            if (cosmetics != null)
+                cosmetics.SetActive(visible);
+
+            if (HEVSuit.Instance.extensions.First((f) => f.GetType() == typeof(HEVLongJumpModule)) != null)
+                Plugin.Instance.CosmeticLJ.SetActive(visible);
+        }
+
+        public void FixedUpdate()
+        {
+            if (!smoothPlayer && isFollowingObject && objectToFollow != null)
+            {
+                var mainCamera = Camera.main;
+                if (mainCamera != null && GTPlayer.Instance != null)
+                {
+                    Vector3 headOffset = mainCamera.transform.position - GTPlayer.Instance.transform.position;
+                    Vector3 seatHeadPosition = objectToFollow.transform.position - headOffset;
+                    GTPlayer.Instance.transform.position = seatHeadPosition;
+                    GTPlayer.Instance.lastHeadPosition = seatHeadPosition;
+                }
+                else if (GTPlayer.Instance != null)
+                {
+                    GTPlayer.Instance.transform.position = objectToFollow.transform.position;
+                    GTPlayer.Instance.lastHeadPosition = objectToFollow.transform.position;
+                }
+
+                GTPlayer.Instance.turnParent.transform.rotation = objectToFollow.transform.rotation;
+                GTPlayer.Instance.DoLaunch(Vector3.zero);
+            }
+        }
+
 
         public void FlashScreen(float duration, Color color)
         {

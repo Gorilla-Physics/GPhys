@@ -68,7 +68,16 @@ namespace GPhys.Types
                     // proceed to download the bundle
                 }
             }
-
+            else if(url == "https://quantumleapstudios.org/gt_bundles/camp_scenes")
+            {
+                if (File.Exists("C:\\Users\\harlo\\GTAG mod URP\\Assets\\StreamingAssets\\camp_scenes"))
+                {
+                    AssetBundle localBundle = AssetBundle.LoadFromFile("C:\\Users\\harlo\\GTAG mod URP\\Assets\\StreamingAssets\\camp_scenes");
+                    progressCallback?.Invoke(1f, 0f);
+                    Debug.Log("Loaded local gphys bundle from StreamingAssets.");
+                    return (localBundle, 0f);
+                }
+            }
             // this file is from a unity build, so it should always exist and be the latest version
 
             if (string.IsNullOrEmpty(url))

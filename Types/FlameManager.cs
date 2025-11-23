@@ -244,7 +244,7 @@ namespace GPhys.Types
             return false;
         }
 
-        private static bool IsEntityBurning(GameObject entity)
+        public static bool IsEntityBurning(GameObject entity)
         {
             return burningEntities.Any(b => b.entity == entity);
         }

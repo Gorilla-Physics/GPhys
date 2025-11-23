@@ -564,14 +564,16 @@ namespace GPhys.Types.Objects
                 var collider = colliders[i];
                 if (collider.transform.root == GorillaTagger.Instance.transform.root)
                 {
-                    GTHealth.Instance.Damage(flameAttackDamage * Time.deltaTime, GTHealth.DamageType.Burn);
+                    GTHealth.Instance.Damage(flameAttackDamage, GTHealth.DamageType.Burn);
+                    FlameManager.IgniteEntity(GTPlayer.Instance.gameObject, true);
                 }
                 else if (collider.GetComponent<GNPC>() != null)
                 {
                     var npc = collider.GetComponent<GNPC>();
                     if (npc != this)
                     {
-                        npc.TakeDamage(flameAttackDamage * Time.deltaTime);
+                        npc.TakeDamage(flameAttackDamage);
+                        FlameManager.IgniteEntity(npc.gameObject, false);
                     }
                 }
             }

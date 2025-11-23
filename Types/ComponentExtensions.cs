@@ -18,22 +18,44 @@ namespace GPhys.Types
             return component;
         }
 
-        public static Dictionary<MonoBehaviour, Coroutine> _delayedActions = new Dictionary<MonoBehaviour, Coroutine>();
         public static Dictionary<MonoBehaviour, List<Transform>> _cachedChildTransforms = new Dictionary<MonoBehaviour, List<Transform>>();
+        public static Dictionary<MonoBehaviour, List<Coroutine>> _delayedActions
+                = new Dictionary<MonoBehaviour, List<Coroutine>>();
 
-        public static void DelayedAction(this MonoBehaviour mb, float delaySeconds, Action action) => _delayedActions.Add(mb, mb.StartCoroutine(DelayedActionCoroutine(delaySeconds, action)));
-        public static void StopDelayedActions(this MonoBehaviour mb, Action action = null) 
+        public static void DelayedAction(this MonoBehaviour mb, float delaySeconds, Action action)
         {
-            if (_delayedActions.TryGetValue(mb, out Coroutine coroutine))
+            if (!_delayedActions.TryGetValue(mb, out var list))
             {
-                mb.StopCoroutine(coroutine);
+                list = new List<Coroutine>();
+                _delayedActions[mb] = list;
+            }
+
+            Coroutine c = mb.StartCoroutine(DelayedActionCoroutine(mb, delaySeconds, action));
+            list.Add(c);
+        }
+
+        public static void StopDelayedActions(this MonoBehaviour mb)
+        {
+            if (_delayedActions.TryGetValue(mb, out var list))
+            {
+                foreach (var c in list)
+                    mb.StopCoroutine(c);
+
                 _delayedActions.Remove(mb);
             }
         }
-        private static System.Collections.IEnumerator DelayedActionCoroutine(float delaySeconds, Action action)
+
+        private static IEnumerator DelayedActionCoroutine(MonoBehaviour mb, float delaySeconds, Action action)
         {
             yield return new WaitForSeconds(delaySeconds);
             action?.Invoke();
+
+            if (_delayedActions.TryGetValue(mb, out var list))
+            {
+                list.RemoveAll(x => x == null);
+                if (list.Count == 0)
+                    _delayedActions.Remove(mb);
+            }
         }
 
         public static Transform FindBone(this MonoBehaviour mb, string name, Transform targ = null)

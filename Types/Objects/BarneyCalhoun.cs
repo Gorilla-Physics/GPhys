@@ -19,7 +19,7 @@ namespace GPhys.Types.Objects
         public float followDistance = 3f;
         public float shootingRange = 20f;
         public float pistolDamage = 15f;
-        public float shootCooldown = 0.8f;
+        public float shootCooldown = 1.7f;
 
         public AudioClip[] greetingSounds;
         public AudioClip[] idleTalkSounds;
@@ -38,10 +38,9 @@ namespace GPhys.Types.Objects
         public LineRenderer muzzleFlash;
         public ParticleSystem muzzleEffect;
 
-        [Header("Debug Settings")]
-        public bool enableLogging = true;
+        public bool enableLogging = false;
 
-        public bool enableVerboseLogging = true;
+        public bool enableVerboseLogging = false;
 
         private enum State
         {

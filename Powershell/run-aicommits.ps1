@@ -1,1 +1,1 @@
-node "C:\Users\harlo\AppData\Roaming\npm\node_modules\aicommits\dist\cli.mjs" -- --all
+node "C:\Users\harlo\AppData\Roaming\npm\node_modules\aicommits\dist\cli.mjs" 
