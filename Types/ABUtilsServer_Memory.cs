@@ -14,7 +14,7 @@ namespace GPhys.Types
         public delegate void ProgressCallback(float progress, float estimatedSeconds);
 
         private const int ChunkSize = 4 * 1024 * 1024;
-        private const int MaxParallelDownloads = 12; // may cause stress on some systems, but those "some systems" probably cant run gphys anyway so who cares?
+        private const int MaxParallelDownloads = 18; // may cause stress on some systems, but those "some systems" probably cant run gphys anyway so who cares?
 
         public static async Task<(AssetBundle bundle, float estimatedSeconds)> LoadAssetBundleFromServerAsync(
             string url, ProgressCallback progressCallback = null, bool isMainBundle = false)

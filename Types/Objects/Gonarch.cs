@@ -454,6 +454,7 @@ namespace GPhys.Types.Objects
             GameObject gonTele = GameObject.Find("TempTelle");
             gonTele.GetComponent<AudioSource>().PlayOneShot(GonarchLairSounds[2]);
             gonTele.GetComponent<AudioSource>().volume = 0.7f;
+            
             this.DelayedAction(0.5f, () =>
             {
                 gonTele.GetComponent<AudioSource>().Play();
