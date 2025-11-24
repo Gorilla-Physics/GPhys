@@ -234,7 +234,7 @@ namespace GPhys.Abstracts
                         continue;
                     }
 
-                    if (child.name == "mapparent" || child.name == "scenaaa")
+                    if (child.name == "mapparent" || child.name == "scenaaa" || child.name == "MainScene")
                     {
                         MapObjectParent = child.gameObject;
                         continue;

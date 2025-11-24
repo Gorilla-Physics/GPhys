@@ -256,7 +256,7 @@ namespace GPhys.Types.Objects
             public void Activate()
             {
                 isUsed = true;
-                animator.Play("test");
+                animator.Play("ActivateCrystal");
                 OnButtonPress?.Invoke();
                 parentGonarch.spawnNodes.Remove(this);
             }
@@ -278,6 +278,8 @@ namespace GPhys.Types.Objects
         public bool noNoAttacky = false; // completely ignores the player and focuses on whatever the current campaign objective is
         public AudioClip[] GonarchLairSounds;
         public List<Transform> Feet;
+        public GameObject FootstepPrefab;
+        public ParticleSystem IntroParticle;
 
         #endregion Campaign Variables
 
@@ -302,6 +304,15 @@ namespace GPhys.Types.Objects
             crabSpawnPoints[0] = findBone("Birther1");
             crabSpawnPoints[1] = findBone("Birther2");
             crabSpawnPoints[2] = findBone("Birther3");
+
+            IntroParticle = findBone("Escape").GetComponent<ParticleSystem>();
+
+            for (int i = 0; i < PoolSize; i++)
+            {
+                var obj = Instantiate(FootstepPrefab, Vector3.zero, _identity);
+                obj.SetActive(false);
+                _pool.Enqueue(obj);
+            }
 
             if (animator == null)
                 Debug.LogError("[Gonarch] Initialization error: Animator component is missing from this GameObject or its children. Gonarch will not animate properly without it.");
@@ -454,7 +465,23 @@ namespace GPhys.Types.Objects
             GameObject gonTele = GameObject.Find("TempTelle");
             gonTele.GetComponent<AudioSource>().PlayOneShot(GonarchLairSounds[2]);
             gonTele.GetComponent<AudioSource>().volume = 0.7f;
-            
+
+            // get all children named something like "Flame-2-Particles"
+
+            ParticleSystem[] parts = gonTele.GetComponentsInChildren<ParticleSystem>();
+            ParticleSystem explosion = null;
+            for (int i = 0; parts != null && i < parts.Length; i++)
+            {
+                if(parts[i].gameObject.name.IndexOf("Flame-2-Particles", StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    parts[i].Play();
+                }
+                else if (parts[i].gameObject.name.IndexOf("BigExplosion", StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    explosion = parts[i];
+                }
+            }
+
             this.DelayedAction(0.5f, () =>
             {
                 gonTele.GetComponent<AudioSource>().Play();
@@ -471,6 +498,7 @@ namespace GPhys.Types.Objects
                 {
                     gonTele.GetComponent<AudioSource>().PlayOneShot(GonarchLairSounds[3]);
                 });
+
 
                 this.DelayedAction(9.21f, () => {
                     if (cam == null)
@@ -525,6 +553,7 @@ namespace GPhys.Types.Objects
                     ScreenEffects.Instance.RestartFollowing(true);
 
                     PlaySound(new AudioClip[] { painSounds[3] });
+                    explosion.Play();
 
                     this.DelayedAction(3f, () =>
                     {
@@ -893,6 +922,25 @@ namespace GPhys.Types.Objects
             previousState = currentState;
             currentState = newState;
             HandleStateChange();
+        }
+
+        private int PoolSize = 32;
+        private readonly Queue<GameObject> _pool = new Queue<GameObject>();
+        private static readonly Quaternion _identity = Quaternion.identity;
+
+        public void Footstep(Vector3 position)
+        {
+            if (_pool.Count == 0) return;
+
+            var obj = _pool.Dequeue();
+            obj.transform.position = position;
+            obj.SetActive(true);
+
+            this.DelayedAction(2f, () =>
+            {
+                obj.SetActive(false);
+                _pool.Enqueue(obj);
+            });
         }
 
         public float currentScurryTime = 0f;
@@ -2090,8 +2138,11 @@ namespace GPhys.Types.Objects
                     break;
             }
 
-            if (currentState != State.Damaged && UnityEngine.Random.value < 0.3f)
-                ChangeState(State.Damaged);
+            if (currentState != State.ForceWalkTo)
+            {
+                if (currentState != State.Damaged && (UnityEngine.Random.value < 0.3f || damage > 80))
+                    ChangeState(State.Damaged);
+            }
         }
 
         private void HandleIntro()
@@ -2691,6 +2742,7 @@ namespace GPhys.Types.Objects
                     UnityEngine.Random.Range(0, gonarch.footstepSounds.Length)
                 ];
                 if (clip != null) audioSource.PlayOneShot(clip);
+                gonarch.Footstep(this.transform.position);
             }
         }
     }

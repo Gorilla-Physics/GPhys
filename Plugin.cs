@@ -253,6 +253,7 @@ namespace GPhys
         public AudioClip[] GonarchalertSounds;
         public AudioClip[] GonarchpainSounds;
         public AudioClip[] GonarchLairSounds;
+        public GameObject GonarchFootParticlePrefab;
 
         public GameObject mortarPrefab;
         public GameObject mortarBoomPrefab;
@@ -2488,6 +2489,7 @@ namespace GPhys
                     StriderPrefab = AssetBundle.LoadAsset<GameObject>("Strider_P");
                     JalopyPrefab = AssetBundle.LoadAsset<GameObject>("Jalopy_P");
                     GonarchPrefab = AssetBundle.LoadAsset<GameObject>("Gonarch_P");
+                    GonarchFootParticlePrefab = AssetBundle.LoadAsset<GameObject>("GonarchStep_P");
                     mortarPrefab = AssetBundle.LoadAsset<GameObject>("Mortar_P"); // looks ass tbh
                     mortarBoomPrefab = AssetBundle.LoadAsset<GameObject>("MortarBoom_P");
                     NihilanthPrefab = AssetBundle.LoadAsset<GameObject>("Nihilanth_P");
@@ -5734,6 +5736,7 @@ namespace GPhys
                 GonarchLairSounds != null
                     ? (AudioClip[])GonarchLairSounds.Clone()
                     : new AudioClip[0];
+            ai.FootstepPrefab = GonarchFootParticlePrefab;
             Debug.Log($"Spawned Gonarch: {gonarch.name} at {position}");
             createdObjects.Add(gonarch);
             return ai;
