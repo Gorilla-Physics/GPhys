@@ -3,6 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Text;
 using UnityEngine;
+using Random = UnityEngine.Random;
 
 namespace GPhys.Types
 {
@@ -17,6 +18,8 @@ namespace GPhys.Types
             }
             return component;
         }
+
+        #region Mono Behaviour
 
         public static Dictionary<MonoBehaviour, List<Transform>> _cachedChildTransforms = new Dictionary<MonoBehaviour, List<Transform>>();
         public static Dictionary<MonoBehaviour, List<Coroutine>> _delayedActions
@@ -84,5 +87,36 @@ namespace GPhys.Types
 
             return null;
         }
+        #endregion
+
+        #region Particle System
+
+        public static void CalculateEndPointToRandomPointInRaycastedSphere(
+            Vector3 origin,
+            float radius,
+            int particleCount,
+            ParticleSystem system,
+            LayerMask mask
+        )
+        {
+            var emitParams = new ParticleSystem.EmitParams();
+            for (int i = 0; i < particleCount; i++)
+            {
+                Vector3 dir = Random.onUnitSphere;
+                Vector3 target = origin + dir * radius;
+
+                if (Physics.Raycast(origin, dir, out RaycastHit hit, radius, mask))
+                    target = hit.point;
+
+                Vector3 velocity = (target - origin) / Time.fixedDeltaTime;
+
+                emitParams.position = origin;
+                emitParams.velocity = velocity;
+                emitParams.applyShapeToPosition = true;
+                system.Emit(emitParams, 1);
+            }
+        }
+
+        #endregion
     }
 }

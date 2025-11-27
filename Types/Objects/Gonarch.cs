@@ -74,7 +74,7 @@ namespace GPhys.Types.Objects
         public float mortarCooldown = 18f;
         public float layCrabCooldown = 2.5f;
         public float crabSpawnRadius = 2.5f;
-        public int maxChildren = 80;
+        public int maxChildren = 300;
         public float healthPerNode = 400f;
         public float nodeWaitTime = 3f;
 
@@ -1163,16 +1163,17 @@ namespace GPhys.Types.Objects
             isAttacking = true;
             PlayAnim(chargeStartAnimString);
             PlaySound(alertSounds);
+            yield return new WaitForSeconds(3.007f);
             lookRotation = Quaternion.LookRotation((playerTransform.position - transform.position).normalized);
             Vector3 dir = (playerTransform.position - transform.position).normalized;
             dir.y = 0; // so it doesnt magically fly upwards
-            yield return new WaitForSeconds(3.007f);
 
             float chargeDuration = 8f;
             float chargeSpeed = runSpeed * 1.2f;
             float chargeRange = 20f;
             bool hitSomething = false;
             bool hitPlayer = false;
+            bool exceededRange = false;
 
             PlayAnim(chargeRunAnimString);
 
@@ -1183,6 +1184,10 @@ namespace GPhys.Types.Objects
                 {
                     rb.linearVelocity = dir * chargeSpeed;
 
+                    // make dir slowly adjust to face the player over time
+                    Vector3 toPlayer = (playerTransform.position - transform.position).normalized;
+                    dir = Vector3.Slerp(dir, toPlayer, Time.deltaTime * 0.5f);
+
                     // Check direct collision with player
                     if (Vector3.Distance(transform.position, playerTransform.position) < 3f)
                     {
@@ -1191,8 +1196,15 @@ namespace GPhys.Types.Objects
                         break;
                     }
 
+                    // if the gonarch passed the player, stop the charge and play "gonarch_reference_skeleton_ChargeStop" (looks like its stumbling and cant stop until it finally does)
+                    if (Vector3.Dot(dir, toPlayer) < 0)
+                    {
+                        exceededRange = true;
+                        break;
+                    }
+
                     // Raycast ahead for any obstacle
-                    Vector3 rayOrigin = transform.position + Vector3.up * 3f;
+                    Vector3 rayOrigin = transform.position + Vector3.up * 1.2f;
                     // set ray distance to scale of gonarch * 1.3
                     float rayDistance = transform.localScale.magnitude * 2.5f;
                     if (Physics.Raycast(rayOrigin, dir, out RaycastHit hitInfo, rayDistance))
@@ -1210,8 +1222,8 @@ namespace GPhys.Types.Objects
 
             if (hitPlayer && playerTransform != null)
             {
-                GTHealth.Instance.Damage(meleeDamage * 2f); // Heavy damage only if player was hit
-                Vector3 knockbackDir = (playerTransform.position - transform.position).normalized + Vector3.up * 1.5f;
+                GTHealth.Instance.Damage(80f); // Heavy damage only if player was hit
+                Vector3 knockbackDir = (playerTransform.position - transform.position).normalized;
                 GTPlayer.Instance.DoLaunch(knockbackDir * 25f);
                 PlayAnim(attackAnimString);
             }
@@ -1220,12 +1232,22 @@ namespace GPhys.Types.Objects
                 // do nothing
                 PlayAnim(chargeHitAnimString);
             }
+            else if (exceededRange)
+            {
+                PlayAnim("gonarch_reference_skeleton_ChargeStop");
+                // anim length is 4.04f, add force to rb to simulate it sliding from the speed
+                rb.AddForce(dir * (chargeSpeed * 0.5f), ForceMode.VelocityChange);
+                yield return new WaitForSeconds(4.04f);
+            }
             else
             {
-                // prob a canceled charge
+                PlayAnim("gonarch_reference_skeleton_ChargeCancel");
             }
 
-            yield return new WaitForSeconds(3f);
+            if (!exceededRange)
+            {
+                yield return new WaitForSeconds(3f);
+            }
             isAttacking = false;
             ChangeState(State.Hunt);
         }
@@ -2742,7 +2764,10 @@ namespace GPhys.Types.Objects
                     UnityEngine.Random.Range(0, gonarch.footstepSounds.Length)
                 ];
                 if (clip != null) audioSource.PlayOneShot(clip);
-                gonarch.Footstep(this.transform.position);
+                if (Physics.Raycast(this.transform.position, Vector3.down, out RaycastHit hit, 5f))
+                   gonarch.Footstep(hit.point);
+                else
+                   gonarch.Footstep(this.transform.position);
             }
         }
     }

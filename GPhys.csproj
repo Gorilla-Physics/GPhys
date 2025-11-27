@@ -309,6 +309,7 @@
   <ItemGroup>
     <Folder Include="Types\Campaign\TechDemo\" />
     <Folder Include="Types\Objects\Nextbots\" />
+    <Folder Include="Types\Objects\RaceX\StandFamily\" />
   </ItemGroup>
 
 <ItemGroup>

@@ -65,7 +65,7 @@ namespace GPhys.Types
         public AudioClip deathSound;
 
         private float lastDamageTime = -999f;
-        private float damageCooldown = 0.5f;
+        private float damageCooldown = 0.01f; // so you don't get instakilled by multiple damage sources in one frame
 
         private float hevVoiceCooldown = 4f;
         private float lastHEVVoiceTime = -999f;

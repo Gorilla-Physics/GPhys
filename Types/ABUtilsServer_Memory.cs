@@ -14,7 +14,7 @@ namespace GPhys.Types
         public delegate void ProgressCallback(float progress, float estimatedSeconds);
 
         private const int ChunkSize = 4 * 1024 * 1024;
-        private const int MaxParallelDownloads = 18; // may cause stress on some systems, but those "some systems" probably cant run gphys anyway so who cares?
+        private const int MaxParallelDownloads = 12; // may cause stress on some systems, but those "some systems" probably cant run gphys anyway so who cares?
 
         public static async Task<(AssetBundle bundle, float estimatedSeconds)> LoadAssetBundleFromServerAsync(
             string url, ProgressCallback progressCallback = null, bool isMainBundle = false)
@@ -25,9 +25,9 @@ namespace GPhys.Types
             if (isMainBundle)
             {
                 // I was desperate, ok?
-                if (File.Exists("C:\\Users\\harlo\\GTAG mod URP\\Assets\\StreamingAssets\\gphys"))
+                if (File.Exists($"C:\\Users\\{Environment.UserName}\\GTAG mod URP\\Assets\\StreamingAssets\\gphys"))
                 {
-                    AssetBundle localBundle = AssetBundle.LoadFromFile("C:\\Users\\harlo\\GTAG mod URP\\Assets\\StreamingAssets\\gphys");
+                    AssetBundle localBundle = AssetBundle.LoadFromFile($"C:\\Users\\{Environment.UserName}\\GTAG mod URP\\Assets\\StreamingAssets\\gphys");
                     progressCallback?.Invoke(1f, 0f);
                     Debug.Log("Loaded local gphys bundle from StreamingAssets.");
                     return (localBundle, 0f);
@@ -68,11 +68,11 @@ namespace GPhys.Types
                     // proceed to download the bundle
                 }
             }
-            else if(url == "https://quantumleapstudios.org/gt_bundles/camp_scenes")
+            else if(url == Plugin.Instance.buildType.bundleURL + "camp_scenes")
             {
-                if (File.Exists("C:\\Users\\harlo\\GTAG mod URP\\Assets\\StreamingAssets\\camp_scenes"))
+                if (File.Exists($"C:\\Users\\{Environment.UserName}\\GTAG mod URP\\Assets\\StreamingAssets\\camp_scenes"))
                 {
-                    AssetBundle localBundle = AssetBundle.LoadFromFile("C:\\Users\\harlo\\GTAG mod URP\\Assets\\StreamingAssets\\camp_scenes");
+                    AssetBundle localBundle = AssetBundle.LoadFromFile($"C:\\Users\\{Environment.UserName}\\GTAG mod URP\\Assets\\StreamingAssets\\camp_scenes");
                     progressCallback?.Invoke(1f, 0f);
                     Debug.Log("Loaded local gphys bundle from StreamingAssets.");
                     return (localBundle, 0f);

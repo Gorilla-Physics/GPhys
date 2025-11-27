@@ -100,6 +100,8 @@ namespace GPhys.Abstracts
 
         public GameObject RagdollCounterpart;
 
+        public Mesh[] BakedMeshCache;
+
         /// <summary>
         /// Unity Start method. Initializes the NPC and starts the thinking system.
         /// </summary>
@@ -107,6 +109,8 @@ namespace GPhys.Abstracts
         {
             InitializeGNPC();
             StartThinking();
+
+            BakedMeshCache = new Mesh[GetComponentsInChildren<SkinnedMeshRenderer>().Length];
 
             Plugin.SpawnedGNPCs.Add(gameObject.name);
             Plugin.SpawnedGNPCs_GNPCType.Add(this);

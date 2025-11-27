@@ -401,6 +401,46 @@ namespace GPhys.Types.Objects
                 return;
             }
 
+            Collider[] nearby = Physics.OverlapSphere(hit.point, 8f);
+            for (int i = 0; i < nearby.Length; i++)
+            {
+                if (!nearby[i].TryGetComponent<GNPC>(out var npc2)) continue;
+
+                Debug.Log($"Performing mesh hit test on NPC {npc2.name}");
+
+                SkinnedMeshRenderer[] meshes = npc2.GetComponentsInChildren<SkinnedMeshRenderer>();
+
+                for (int m = 0; m < meshes.Length; m++)
+                {
+                    Bounds worldBounds = meshes[m].bounds;
+
+                    // Check if the raycast would hit the world bounds
+                    bool hitConfirmed = false;
+                    Ray ray = new Ray(shootPoint.position, shootPoint.forward);
+
+                    // Check intersection between the ray and world bounds
+                    if (worldBounds.IntersectRay(ray, out float distanceToBounds))
+                    {
+                        // Make sure the intersection is within the actual hit distance
+                        if (distanceToBounds <= hit.distance)
+                        {
+                            hitConfirmed = true;
+                            Debug.Log($"Confirmed hit on NPC {npc2.name} via raycast-world bounds intersection");
+                            npc2.TakeDamage(damage);
+                            Vector3 intersectPoint = ray.GetPoint(distanceToBounds);
+                            BloodSystem.SplashBlood(intersectPoint);
+                        }
+                    }
+
+                    // Fallback if raycast doesn't intersect world bounds
+                    if (!hitConfirmed)
+                    {
+                        Debug.Log($"Hit on NPC {npc2.name} ignored, raycast outside world bounds");
+                    }
+
+                }
+            }
+
             if (ShouldReflect(hit.collider))
             {
                 Vector3 reflectedDir = Vector3.Reflect(direction, hit.normal);

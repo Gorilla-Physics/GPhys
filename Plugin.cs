@@ -18,6 +18,10 @@ using GPhys.Types.Objects.BossNPCs;
 using GPhys.Types.Objects.FishNPCs;
 using GPhys.Types.Objects.FlyingNPCs; 
 using GPhys.Types.Objects.Healers;
+using GPhys.Types.Objects.RaceX;
+using GPhys.Types.Objects.RaceX.PitFamily;
+using GPhys.Types.Objects.RaceX.ShockFamily;
+using GPhys.Types.Objects.RaceX.ShockFamily.Heavy;
 using GPhys.Types.Objects.SCPs;
 using GPhys.Types.Objects.Vehicles;
 using HarmonyLib;
@@ -515,6 +519,37 @@ namespace GPhys
         public static GameObject displacerCannonBoomPrefab;
         public static Dictionary<string, AudioClip> displacerCannonAudioClips = new Dictionary<string, AudioClip>();
 
+        public GameObject PitdronePrefab;
+        public AudioClip[] PitdroneidleSounds;
+        public AudioClip[] PitdronecombatIdleSounds;
+        public AudioClip[] PitdronealertSounds;
+        public AudioClip[] PitdronemeleeAttackSounds;
+        public AudioClip[] PitdronerangedAttackSounds;
+        public AudioClip[] PitdronepainSounds;
+        public AudioClip[] PitdronedeathSounds;
+        public AudioClip[] PitdronefootstepSounds;
+        public AudioClip PitdroneeatSound;
+
+        public GameObject ShockRoachPrefab;
+        public AudioClip[] ShockRoachidleSounds;
+        public AudioClip[] ShockRoachalertSounds;
+        public AudioClip[] ShockRoachjumpSounds;
+        public AudioClip[] ShockRoachattackSounds;
+        public AudioClip[] ShockRoachpainSounds;
+        public AudioClip[] ShockRoachdeathSounds;
+        public AudioClip[] ShockRoachfootstepSounds;
+
+        public GameObject VortigorePrefab;
+        public AudioClip[] VortigoreidleSounds;
+        public AudioClip[] VortigorealertSounds;
+        public AudioClip[] VortigorecommunicateSounds;
+        public AudioClip[] VortigoremeleeAttackSounds;
+        public AudioClip[] VortigorerangedAttackSounds;
+        public AudioClip[] VortigorepainSounds;
+        public AudioClip[] VortigoredeathSounds;
+        public AudioClip[] VortigorefootstepSounds;
+        // not implementing baby for a bit
+
         // ive done it, ive added all of the xen creatures from half life 1!
         // im so proud of myself :3
 
@@ -537,6 +572,10 @@ namespace GPhys
         public GameObject VortigauntCounterpart;
         public GameObject HumanGruntCounterpart;
         public GameObject StriderCounterpart;
+        public GameObject PitdroneCounterpart;
+        public GameObject ShockRoachCounterpart;
+        public GameObject VortigoreCounterpart;
+        public GameObject BabyVortigoreCounterpart;
 
         #endregion Ragdoll Counterparts
 
@@ -619,7 +658,6 @@ namespace GPhys
         #endregion Networking
 
         #endregion Fields
-
         #region Config Values
 
         public static ConfigEntry<bool> HavePropKey { get; private set; } // If disabled, it will not have the Photon Custom Prop for GPhys.
@@ -650,6 +688,8 @@ namespace GPhys
     }
 };
 
+        public GPhysBuildType buildType = GPhysBuildType.Lambda;
+
         public static string discordStatusString = "Object Count - 0 | GNPC Count - 0";
 
         private PlayerCountManager playerCountManager;
@@ -660,7 +700,7 @@ namespace GPhys
         public static List<GNPC> SpawnedGNPCs_GNPCType = new List<GNPC>() { };
 
         #endregion Config Values
-
+        #region DLL Import
         [DllImport("user32.dll")]
         private static extern IntPtr GetForegroundWindow();
 
@@ -679,7 +719,7 @@ namespace GPhys
         public CFGParser configParser;
 
         private static extern bool IsGenuineWindows();
-
+        #endregion
         #region Initialization
 
         public void Start() => GorillaTagger.OnPlayerSpawned(Init); // this is the first method called when the player spawns, idk why gtag made it a method and not an event
@@ -726,7 +766,7 @@ namespace GPhys
                     await LoadingScreen.StartLoadingScreen();
                     LoadingScreen.UpdateLoadingText("Downloading AssetBundle...");
                     var result = await ABUtilsServer_Memory.LoadAssetBundleFromServerAsync(
-                        "https://quantumleapstudios.org/gt_bundles/gphys",
+                        buildType.bundleURL + "gphys",
                         (progress, estimatedSeconds) =>
                         {
                             LoadingScreen.UpdateLoadingProgress(progress, estimatedSeconds);
@@ -964,6 +1004,50 @@ namespace GPhys
                     {
                     AssetBundle.LoadAsset<AudioClip>("heyealt_blast1"),
                     };
+                    // IDLE
+                    ShockRoachidleSounds = new AudioClip[]
+                    {
+    AssetBundle.LoadAsset<AudioClip>("shock_idle1"),
+    AssetBundle.LoadAsset<AudioClip>("shock_idle2"),
+    AssetBundle.LoadAsset<AudioClip>("shock_idle3"),
+                    };
+
+                    // ALERT / ANGRY
+                    ShockRoachalertSounds = new AudioClip[]
+                    {
+    AssetBundle.LoadAsset<AudioClip>("shock_angry"),
+                    };
+
+                    // JUMP
+                    ShockRoachjumpSounds = new AudioClip[]
+                    {
+    AssetBundle.LoadAsset<AudioClip>("shock_jump1"),
+    AssetBundle.LoadAsset<AudioClip>("shock_jump2"),
+                    };
+
+                    // ATTACK / BITE
+                    ShockRoachattackSounds = new AudioClip[]
+                    {
+    AssetBundle.LoadAsset<AudioClip>("shock_bite"),
+                    };
+
+                    // PAIN / FLINCH
+                    ShockRoachpainSounds = new AudioClip[]
+                    {
+    AssetBundle.LoadAsset<AudioClip>("shock_flinch"),
+                    };
+
+                    // DEATH
+                    ShockRoachdeathSounds = new AudioClip[]
+                    {
+    AssetBundle.LoadAsset<AudioClip>("shock_die"),
+                    };
+
+                    // FOOTSTEP / WALK
+                    ShockRoachfootstepSounds = new AudioClip[]
+                    {
+    AssetBundle.LoadAsset<AudioClip>("shock_walk"),
+                    };
 
                     BullSquidgrowlSounds = new AudioClip[]
                     {
@@ -1123,6 +1207,73 @@ namespace GPhys
                     AssetBundle.LoadAsset<AudioClip>("sn_break01"),
                     AssetBundle.LoadAsset<AudioClip>("sn_break02"),
                     };
+
+                    // IDLE
+                    PitdroneidleSounds = new AudioClip[]
+                    {
+    AssetBundle.LoadAsset<AudioClip>("pit_drone_idle1"),
+    AssetBundle.LoadAsset<AudioClip>("pit_drone_idle2"),
+    AssetBundle.LoadAsset<AudioClip>("pit_drone_idle3"),
+                    };
+
+                    // COMBAT IDLE (COMMUNICATION)
+                    PitdronecombatIdleSounds = new AudioClip[]
+                    {
+    AssetBundle.LoadAsset<AudioClip>("pit_drone_communicate1"),
+    AssetBundle.LoadAsset<AudioClip>("pit_drone_communicate2"),
+    AssetBundle.LoadAsset<AudioClip>("pit_drone_communicate3"),
+    AssetBundle.LoadAsset<AudioClip>("pit_drone_communicate4"),
+                    };
+
+                    // ALERT
+                    PitdronealertSounds = new AudioClip[]
+                    {
+    AssetBundle.LoadAsset<AudioClip>("pit_drone_alert1"),
+    AssetBundle.LoadAsset<AudioClip>("pit_drone_alert2"),
+    AssetBundle.LoadAsset<AudioClip>("pit_drone_alert3"),
+                    };
+
+                    // MELEE ATTACK
+                    PitdronemeleeAttackSounds = new AudioClip[]
+                    {
+    AssetBundle.LoadAsset<AudioClip>("pit_drone_melee_attack1"),
+    AssetBundle.LoadAsset<AudioClip>("pit_drone_melee_attack2"),
+                    };
+
+                    // RANGED ATTACK (SPIKE)
+                    PitdronerangedAttackSounds = new AudioClip[]
+                    {
+    AssetBundle.LoadAsset<AudioClip>("pit_drone_attack_spike1"),
+    AssetBundle.LoadAsset<AudioClip>("pit_drone_attack_spike2"),
+                    };
+
+                    // PAIN
+                    PitdronepainSounds = new AudioClip[]
+                    {
+    AssetBundle.LoadAsset<AudioClip>("pit_drone_pain1"),
+    AssetBundle.LoadAsset<AudioClip>("pit_drone_pain2"),
+    AssetBundle.LoadAsset<AudioClip>("pit_drone_pain3"),
+    AssetBundle.LoadAsset<AudioClip>("pit_drone_pain4"),
+                    };
+
+                    // DEATH
+                    PitdronedeathSounds = new AudioClip[]
+                    {
+    AssetBundle.LoadAsset<AudioClip>("pit_drone_die1"),
+    AssetBundle.LoadAsset<AudioClip>("pit_drone_die2"),
+    AssetBundle.LoadAsset<AudioClip>("pit_drone_die3"),
+                    };
+
+                    // HUNT / TRACKING
+                    PitdronefootstepSounds = new AudioClip[]
+                    {
+    AssetBundle.LoadAsset<AudioClip>("pit_drone_hunt1"),
+    AssetBundle.LoadAsset<AudioClip>("pit_drone_hunt2"),
+    AssetBundle.LoadAsset<AudioClip>("pit_drone_hunt3"),
+                    };
+
+                    // EAT
+                    PitdroneeatSound = AssetBundle.LoadAsset<AudioClip>("pit_drone_eat");
 
                     TentaclealertSounds = new AudioClip[]
                     {
@@ -1982,6 +2133,71 @@ namespace GPhys
                         AssetBundle.LoadAsset<AudioClip>("gon_roar1"),
                     };
 
+                    // IDLE
+                    VortigoreidleSounds = new AudioClip[]
+                    {
+    AssetBundle.LoadAsset<AudioClip>("voltigore_idle1"),
+    AssetBundle.LoadAsset<AudioClip>("voltigore_idle2"),
+    AssetBundle.LoadAsset<AudioClip>("voltigore_idle3"),
+                    };
+
+                    // ALERT
+                    VortigorealertSounds = new AudioClip[]
+                    {
+    AssetBundle.LoadAsset<AudioClip>("voltigore_alert1"),
+    AssetBundle.LoadAsset<AudioClip>("voltigore_alert2"),
+    AssetBundle.LoadAsset<AudioClip>("voltigore_alert3"),
+                    };
+
+                    // COMMUNICATION
+                    VortigorecommunicateSounds = new AudioClip[]
+                    {
+    AssetBundle.LoadAsset<AudioClip>("voltigore_communicate1"),
+    AssetBundle.LoadAsset<AudioClip>("voltigore_communicate2"),
+    AssetBundle.LoadAsset<AudioClip>("voltigore_communicate3"),
+                    };
+
+                    // MELEE ATTACK
+                    VortigoremeleeAttackSounds = new AudioClip[]
+                    {
+    AssetBundle.LoadAsset<AudioClip>("voltigore_attack_melee1"),
+    AssetBundle.LoadAsset<AudioClip>("voltigore_attack_melee2"),
+                    };
+
+                    // RANGED ATTACK (SHOCK)
+                    VortigorerangedAttackSounds = new AudioClip[]
+                    {
+    AssetBundle.LoadAsset<AudioClip>("voltigore_attack_shock"),
+                    };
+
+                    // PAIN
+                    VortigorepainSounds = new AudioClip[]
+                    {
+    AssetBundle.LoadAsset<AudioClip>("voltigore_pain1"),
+    AssetBundle.LoadAsset<AudioClip>("voltigore_pain2"),
+    AssetBundle.LoadAsset<AudioClip>("voltigore_pain3"),
+    AssetBundle.LoadAsset<AudioClip>("voltigore_pain4"),
+                    };
+
+                    // DEATH
+                    VortigoredeathSounds = new AudioClip[]
+                    {
+    AssetBundle.LoadAsset<AudioClip>("voltigore_die1"),
+    AssetBundle.LoadAsset<AudioClip>("voltigore_die2"),
+    AssetBundle.LoadAsset<AudioClip>("voltigore_die3"),
+                    };
+
+                    // FOOTSTEPS + RUN GRUNTS
+                    VortigorefootstepSounds = new AudioClip[]
+                    {
+    AssetBundle.LoadAsset<AudioClip>("voltigore_footstep1"),
+    AssetBundle.LoadAsset<AudioClip>("voltigore_footstep2"),
+    AssetBundle.LoadAsset<AudioClip>("voltigore_footstep3"),
+    AssetBundle.LoadAsset<AudioClip>("voltigore_run_grunt1"),
+    AssetBundle.LoadAsset<AudioClip>("voltigore_run_grunt2"),
+                    };
+
+
                     // there are 9 idle sounds, the first one being vort_bm_idle01
                     // automatically add them to VortigauntidleSounds array
                     VortigauntidleSounds = new AudioClip[8];
@@ -2539,6 +2755,12 @@ namespace GPhys
                     BatteryPrefab = AssetBundle.LoadAsset<GameObject>("Battery_P");
                     humanGruntPrefab = AssetBundle.LoadAsset<GameObject>("HumanGrunt_P");
                     GrenadePrefab = AssetBundle.LoadAsset<GameObject>("Grenade_P");
+                    PitdronePrefab = AssetBundle.LoadAsset<GameObject>("PitDrone_P");
+                    Pitdrone.spikeProjectilePrefab = AssetBundle.LoadAsset<GameObject>("PitdroneHorn_P");
+                    ShockRoachPrefab = AssetBundle.LoadAsset<GameObject>("ShockRoach_P");
+                    VortigorePrefab = AssetBundle.LoadAsset<GameObject>("Vortigore_P");
+                    Vortigore.electricBallPrefab = AssetBundle.LoadAsset<GameObject>("VortigoreProjectile_P");
+                    Vortigore.electricBallExplosionPrefab = AssetBundle.LoadAsset<GameObject>("VortigoreProjectileBoom_P");
 
                     #region Ragdoll Counterparts (not spawnable)
 
@@ -2557,6 +2779,9 @@ namespace GPhys
                     VortigauntCounterpart = AssetBundle.LoadAsset<GameObject>("VortigauntRagdoll_P");
                     HumanGruntCounterpart = AssetBundle.LoadAsset<GameObject>("HumanGruntRagdoll_P");
                     StriderCounterpart = AssetBundle.LoadAsset<GameObject>("StriderRagdoll_P");
+                    PitdroneCounterpart = AssetBundle.LoadAsset<GameObject>("PitdroneRagdoll_P");
+                    ShockRoachCounterpart = AssetBundle.LoadAsset<GameObject>("ShockRoachRagdoll_P");
+                    VortigoreCounterpart = AssetBundle.LoadAsset<GameObject>("VortigoreRagdoll_P");
 
                     #endregion Ragdoll Counterparts (not spawnable)
 
@@ -2630,6 +2855,9 @@ namespace GPhys
                     allPrefabs.Add(BatteryPrefab);
                     allPrefabs.Add(displacerCannonObject);
                     allPrefabs.Add(humanGruntPrefab);
+                    allPrefabs.Add(PitdronePrefab);
+                    allPrefabs.Add(ShockRoachPrefab);
+                    allPrefabs.Add(VortigorePrefab);
 
                     TeleporterPrefab = AssetBundle.LoadAsset<GameObject>("Teleporter_P");
                     TPTPrtedPrefab = AssetBundle.LoadAsset<GameObject>("TeleporterTeleported_P");
@@ -2945,7 +3173,7 @@ namespace GPhys
                     #region Load Test Room
 
                     var result2 = await ABUtilsServer_Memory.LoadAssetBundleFromServerAsync(
-                        "https://quantumleapstudios.org/gt_bundles/camp_scenes",
+                        buildType.bundleURL + "camp_scenes",
                         (progress, estimatedSeconds) =>
                         {
                             LoadingScreen.UpdateLoadingProgress(progress, estimatedSeconds);
@@ -3181,7 +3409,6 @@ namespace GPhys
         }
 
         #endregion Initialization
-
         #region Functions
 
         public void UpdateWaterVols() =>
@@ -4657,6 +4884,98 @@ namespace GPhys
             createdObjects.Add(humanGrunt);
             return humanGruntAI;
         }
+
+        public GNPC SpawnPitdrone(Vector3 position, Quaternion rotation)
+        {
+            if (PitdronePrefab == null)
+            {
+                Debug.LogError("Pitdrone prefab is null. Cannot spawn Pitdrone.");
+                return null;
+            }
+
+            GameObject pitdrone = Instantiate(PitdronePrefab, position, rotation);
+            if (pitdrone == null)
+            {
+                Debug.LogError("Failed to instantiate Pitdrone.");
+                return null;
+            }
+
+            Pitdrone pitdroneAI = pitdrone.AddComponent<Pitdrone>();
+
+            pitdroneAI.idleSounds = PitdroneidleSounds != null ? (AudioClip[])PitdroneidleSounds.Clone() : new AudioClip[0];
+            pitdroneAI.combatIdleSounds = PitdronecombatIdleSounds != null ? (AudioClip[])PitdronecombatIdleSounds.Clone() : new AudioClip[0];
+            pitdroneAI.alertSounds = PitdronealertSounds != null ? (AudioClip[])PitdronealertSounds.Clone() : new AudioClip[0];
+            pitdroneAI.meleeAttackSounds = PitdronemeleeAttackSounds != null ? (AudioClip[])PitdronemeleeAttackSounds.Clone() : new AudioClip[0];
+            pitdroneAI.rangedAttackSounds = PitdronerangedAttackSounds != null ? (AudioClip[])PitdronerangedAttackSounds.Clone() : new AudioClip[0];
+            pitdroneAI.painSounds = PitdronepainSounds != null ? (AudioClip[])PitdronepainSounds.Clone() : new AudioClip[0];
+            pitdroneAI.deathSounds = PitdronedeathSounds != null ? (AudioClip[])PitdronedeathSounds.Clone() : new AudioClip[0];
+            pitdroneAI.footstepSounds = PitdronefootstepSounds != null ? (AudioClip[])PitdronefootstepSounds.Clone() : new AudioClip[0];
+            pitdroneAI.eatSound = PitdroneeatSound;
+
+            createdObjects.Add(pitdrone);
+            return pitdroneAI;
+        }
+
+        public GNPC SpawnVortigore(Vector3 position, Quaternion rotation)
+        {
+            if (VortigorePrefab == null)
+            {
+                Debug.LogError("Vortigore prefab is null. Cannot spawn Vortigore.");
+                return null;
+            }
+
+            GameObject vortigore = Instantiate(VortigorePrefab, position, rotation);
+            if (vortigore == null)
+            {
+                Debug.LogError("Failed to instantiate Vortigore.");
+                return null;
+            }
+
+            Vortigore vortigoreAI = vortigore.AddComponent<Vortigore>();
+
+            vortigoreAI.idleSounds = VortigoreidleSounds != null ? (AudioClip[])VortigoreidleSounds.Clone() : new AudioClip[0];
+            vortigoreAI.alertSounds = VortigorealertSounds != null ? (AudioClip[])VortigorealertSounds.Clone() : new AudioClip[0];
+            vortigoreAI.communicateSounds = VortigorecommunicateSounds != null ? (AudioClip[])VortigorecommunicateSounds.Clone() : new AudioClip[0];
+            vortigoreAI.meleeAttackSounds = VortigoremeleeAttackSounds != null ? (AudioClip[])VortigoremeleeAttackSounds.Clone() : new AudioClip[0];
+            vortigoreAI.rangedAttackSounds = VortigorerangedAttackSounds != null ? (AudioClip[])VortigorerangedAttackSounds.Clone() : new AudioClip[0];
+            vortigoreAI.painSounds = VortigorepainSounds != null ? (AudioClip[])VortigorepainSounds.Clone() : new AudioClip[0];
+            vortigoreAI.deathSounds = VortigoredeathSounds != null ? (AudioClip[])VortigoredeathSounds.Clone() : new AudioClip[0];
+            vortigoreAI.footstepSounds = VortigorefootstepSounds != null ? (AudioClip[])VortigorefootstepSounds.Clone() : new AudioClip[0];
+
+            createdObjects.Add(vortigore);
+            return vortigoreAI;
+        }
+
+
+        public GNPC SpawnShockRoach(Vector3 position, Quaternion rotation)
+        {
+            if (ShockRoachPrefab == null)
+            {
+                Debug.LogError("Shock Roach prefab is null. Cannot spawn Shock Roach.");
+                return null;
+            }
+
+            GameObject shockRoach = Instantiate(ShockRoachPrefab, position, rotation);
+            if (shockRoach == null)
+            {
+                Debug.LogError("Failed to instantiate Shock Roach.");
+                return null;
+            }
+
+            ShockRoach shockRoachAI = shockRoach.AddComponent<ShockRoach>();
+
+            shockRoachAI.idleSounds = ShockRoachidleSounds != null ? (AudioClip[])ShockRoachidleSounds.Clone() : new AudioClip[0];
+            shockRoachAI.alertSounds = ShockRoachalertSounds != null ? (AudioClip[])ShockRoachalertSounds.Clone() : new AudioClip[0];
+            shockRoachAI.jumpSounds = ShockRoachjumpSounds != null ? (AudioClip[])ShockRoachjumpSounds.Clone() : new AudioClip[0];
+            shockRoachAI.attackSounds = ShockRoachattackSounds != null ? (AudioClip[])ShockRoachattackSounds.Clone() : new AudioClip[0];
+            shockRoachAI.painSounds = ShockRoachpainSounds != null ? (AudioClip[])ShockRoachpainSounds.Clone() : new AudioClip[0];
+            shockRoachAI.deathSounds = ShockRoachdeathSounds != null ? (AudioClip[])ShockRoachdeathSounds.Clone() : new AudioClip[0];
+            shockRoachAI.footstepSounds = ShockRoachfootstepSounds != null ? (AudioClip[])ShockRoachfootstepSounds.Clone() : new AudioClip[0];
+
+            createdObjects.Add(shockRoach);
+            return shockRoachAI;
+        }
+
 
         public GNPC[] SpawnBoids(
             Vector3 positon,
@@ -6375,7 +6694,6 @@ namespace GPhys
         }
 
         #endregion Functions
-
         #region GUI
 
         public bool menuEnabled = false;
@@ -7853,6 +8171,9 @@ namespace GPhys
                 () => SpawnSnarkNest(basePos + new Vector3(0, 0, 3), Quaternion.identity)
             );
             Draw("Human Grunt", () => SpawnHumanGrunt(basePos + new Vector3(0, 2, 0), Quaternion.identity));
+            Draw("Pitdrone", () => SpawnPitdrone(basePos + new Vector3(0, 2, 0), Quaternion.identity));
+            Draw("Shock Roach", () => SpawnShockRoach(basePos + new Vector3(0, 2, 0), Quaternion.identity));
+            Draw("Vortigore", () => SpawnVortigore(basePos + new Vector3(0, 2, 0), Quaternion.identity));
             EndSection();
 
             // Draw vehicles section
@@ -8150,7 +8471,7 @@ namespace GPhys
         }
 
         #endregion GUI
-
+        #region Utilities
         public void SpawnObjectWithName(string name, Vector3 point, Quaternion rotation)
         {
             GameObject prefab = allPrefabs.Find(p =>
@@ -8665,7 +8986,7 @@ namespace GPhys
                 );
             return isPressed;
         }
-
+        #endregion
         #region Callbacks
 
         public void OnSceneLoaded(Scene scene, LoadSceneMode mode) => UpdateWaterVols();
@@ -8818,7 +9139,6 @@ namespace GPhys
         }
 
         #endregion Callbacks
-
         #region AudioMixer Stuff
 
         public void SetMasterVolume(float volume)

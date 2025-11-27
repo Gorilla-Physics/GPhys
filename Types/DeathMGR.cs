@@ -11,11 +11,17 @@ namespace GPhys.Types
         public static LayerMask ogLayer;
         private static GameObject deathCameraObj;
         private static Rigidbody deathCameraRb;
+        public static bool alreadyDed = false;
 
         public static void KillPlayer()
         {
             try
             {
+                if(alreadyDed)
+                {
+                    return;
+                }
+                alreadyDed = true;
                 GTPlayer player = GTPlayer.Instance;
                 GorillaTagger tagger = GorillaTagger.Instance;
 
@@ -150,6 +156,7 @@ namespace GPhys.Types
             GTHealth.Instance.currentShield = GTHealth.Instance.maxShield;
             VRGUI.Instance.UpdateHealth(GTHealth.Instance.currentHealth);
             VRGUI.Instance.UpdateShield(GTHealth.Instance.currentShield);
+            alreadyDed = false;
         }
     }
 

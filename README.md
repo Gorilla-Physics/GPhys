@@ -1,156 +1,153 @@
 ﻿# ![GPhys](https://quantumleapstudios.org/gphys_assets/GPhysBanner.png)
-## The experience Gorilla Tag was meant to be
+# The experience Gorilla Tag was meant to be
 
 ---
 
 ## 🌟 Features
 
 ### 🤖 Advanced AI System
-- **50+ NPCs** from the Half-Life universe including Headcrabs, Houndeyes, Striders, and more  
-- **Intelligent behaviors** with state machines and dynamic interactions  
-- **Faction system** with Combine forces, Xen creatures, and allied characters  
-- **Boss encounters** featuring Gonarch, Nihilanth, and other iconic enemies  
+- 50+ NPCs from the Half-Life universe (Headcrabs, Houndeyes, Striders, etc.)
+- Intelligent state-machine behavior with reactive decision making
+- Dynamic faction alignment Combine, Xen, Race-X, Allies, etc!
+- Major boss encounters like Gonarch, Nihilanth
 
-### 🔧 Physics & Tools
-- **Physics Gun** for grabbing and manipulating objects  
-- **Tool Gun** for spawning entities and modifying the world  
-- **Advanced weapons** including Tau Cannon, Rocket Launcher, and SCP equipment  
-- **Vehicle system** with Airboats, Scout Cars, Jalopy, and aircraft  
+### 🔧 Physics, Tools & Weapons
+- Physics Gun for object physics manipulation (Yes! it can move ragdolls!)
+- Tool Gun for spawning and manipulating world entities
+- Hard hittin' weapons including Tau Cannon and Rocket Launcher
+- Vehicle support: Airboats, Jalopy, Scout Cars, aircraft
 
 ### 🏗️ Campaign System
-- **Full campaign mode** with Xen chapters and custom maps  
-- **Scripted sequences** and interactive storytelling  
-- **Custom game modes** including Cascade Resonance scenarios  
-- **Teleportation system** for seamless level transitions  
+- Full story campaign with playable chapters and boss fights!
+- Scriptdriven events! So innovative!
 
 ---
 
 <details>
-<summary>📋 <b>System Requirements</b></summary>
+<summary>📋 System Requirements</summary>
 
-### Minimum Requirements
-- **OS:** Windows 10 64-bit (Version 1903 or later)  
-- **Processor:** Intel i5-8400 / AMD Ryzen 5 2600  
-- **Memory:** 8 GB RAM  
-- **Graphics:** NVIDIA GTX 1060 6GB / AMD RX 580 8GB  
-- **DirectX:** Version 11  
-- **Network:** Broadband Internet connection  
-- **Storage:** 2 GB available space  
-- **VR:** Compatible VR headset (see compatibility list below)  
+### Minimum
+- Windows 10 64-bit (1903 or later)
+- Intel i5-8400 / AMD Ryzen 5 2600
+- 8 GB RAM
+- NVIDIA GTX 1060 6GB / AMD RX 580 8GB
+- DirectX 11
+- Broadband Internet connection
+- 2 GB storage required
+- VR-ready PC headset
 
-### Recommended Requirements
-- **OS:** Windows 11 64-bit  
-- **Processor:** Intel i7-10700K / AMD Ryzen 7 3700X or better  
-- **Memory:** 16 GB RAM  
-- **Graphics:** NVIDIA RTX 3070 / AMD RX 6700 XT or better  
-- **DirectX:** Version 12  
-- **Network:** Broadband Internet connection  
-- **Storage:** 4 GB available space (SSD recommended)  
-- **VR:** High-end VR headset with hand tracking  
+### Recommended
+- Windows 11 64-bit
+- Intel i7-10700K / Ryzen 7 3700X or better
+- 16 GB RAM
+- NVIDIA RTX 3070 / AMD RX 6700 XT+
+- DirectX 12
+- SSD recommended (4 GB space)
+- High-end VR w/ hand tracking support
 
 </details>
 
 <details>
-<summary>🖥️ <b>System Compatibility</b></summary>
+<summary>🖥️ Compatibility</summary>
 
 ### Operating Systems
-- ✅ **Windows 10** (1903+) - Fully Supported  
-- ✅ **Windows 11** - Fully Supported  
-- ⚠️ **macOS** - Not Supported Officially
-- ⚠️ **Linux** - Not Supported Officially
+- ✅ Windows 10+ Fully Supported
+- ✅ Windows 11 Fully Supported
+- ⚠️ macOS Unofficial
+- ⚠️ Linux Not officially supported
 
-### .NET Framework
-- **Target Framework:** .NET Standard 2.1  
-- **Runtime Requirements:** .NET Framework 4.7.2 or later  
+### Runtime
+- Target Framework: .NET Standard 2.1
+- Requires .NET Framework 4.7.2+
 
 </details>
 
 <details>
-<summary>🥽 <b>VR Headset Compatibility</b></summary>
+<summary>🥽 VR Support</summary>
 
-### Fully Supported
-- ✅ **Meta Quest 2** (via Link/Air Link)  
-- ✅ **Meta Quest 3/3S** (via Link/Air Link)  
-- ✅ **Meta Quest Pro** (via Link/Air Link)  
-- ✅ **Valve Index** - Native SteamVR  
-- ✅ **HTC Vive** - Native SteamVR  
-- ✅ **HTC Vive Pro/Pro 2** - Native SteamVR  
-- ✅ **Windows Mixed Reality** headsets  
-- ✅ **Pico 4** (via SteamVR)  
-- ✅ **Oculus Rift/Rift S** - Native support  
+### Fully Supported Devices
+- ✅ Meta Quest 2 (Link/Air Link)
+- ✅ Meta Quest 3 / 3S (Link/Air Link)
+- ✅ Meta Quest Pro (Link/Air Link)
+- ✅ Valve Index
+- ✅ HTC Vive
+- ✅ HTC Vive Pro / Pro 2
+- ✅ Windows Mixed Reality Headsets
+- ✅ Pico 4 (SteamVR)
+- ✅ Oculus Rift / Rift S
 
-### Partial Support
-- ⚠️ **PSVR** (via third-party drivers) - Limited functionality  
-- ❌ **Standalone Quest** - Not recommended, use PC Link instead  
+### Partial / Limited
+- ⚠️ PSVR (3rd-party drivers only)
+- ❌ Standalone Quest without PC link
 
 ### Input Methods
-- **Controllers** - All standard VR controllers supported  
+- Standard VR controllers supported
 
 </details>
 
 <details>
-<summary>🚀 <b>Installation</b></summary>
+<summary>🚀 Installation</summary>
 
-1. **Install Prerequisites:**  
-   - Ensure Gorilla Tag is installed via Steam  
-   - Download and install [BepInEx 5.4.22+](https://github.com/BepInEx/BepInEx)  
+1. Install prerequisites
+   - Gorilla Tag (Steam)
+   - BepInEx 5.4.22+
 
-2. **Download GPhys:**  
-   - Get the latest release from our [releases page](https://github.com/YourRepo/GPhys/releases)  
-   - Or install via the in-game addon system  
+2. Download GPhys
+   - Latest release from GitHub Releases
+   - Or install via in-game addon system
 
-3. **Installation:**  
-   - Extract `GPhys.dll` to `BepInEx/plugins/`  
-   - Launch Gorilla Tag and wait for asset download  
-   - Press **R** in-game to open the GPhys menu  
-
-</details>
-
-<details>
-<summary>🎯 <b>Quick Start</b></summary>
-
-1. **Open the Menu:** Press `R` key while in-game  
-2. **Spawn Objects:** Navigate to the Spawnables tab  
-3. **Get Tools:** Spawn a Physics Gun or Tool Gun  
-4. **Explore NPCs:** Try spawning Headcrabs or other creatures  
-5. **Start Campaign:** Use the GameModes tab to begin the Xen campaign  
+3. Install
+   - Place `GPhys.dll` into `BepInEx/plugins/`
+   - Launch Gorilla Tag
+   - Press **R** in-game to open GPhys menu
 
 </details>
 
 <details>
-<summary>📖 <b>Documentation</b></summary>
+<summary>🎯 Quick Start</summary>
 
-- [Creating Custom Chapters](DevInfo/creatingAChapter.md)  
-- [Plugin Development Guide](DevInfo/Templates/MyCustomPlugin.cs)  
-- [Audio System Reference](DevInfo/audioInfo.txt)  
-
-</details>
-
-<details>
-<summary>⚠️ <b>Important Notes</b></summary>
-
-- **Mod Compatibility:** GPhys may conflict with other physics-based mods  
-- **Performance:** Complex scenes with many NPCs may impact framerate  
-- **Updates:** Assets are automatically downloaded and cached  
+1. Press **R** to open menu
+2. Go to **Spawnables**
+3. Spawn Physics Gun or Tool Gun
+4. Try spawning NPCs (Headcrabs, Houndeyes, etc.)
+5. Start Xen campaign via **GameModes**
 
 </details>
 
 <details>
-<summary>🙏 <b>Credits</b></summary>
+<summary>📖 Documentation</summary>
 
-- **Half-Life Assets:** Valve Corporation  
-- **Black-Mesa Assets:** Crowbar Collective
-- **Gorilla Tag:** Another Axiom  
-- **Community Contributors:** See [CONTRIBUTORS.md](CONTRIBUTORS.md)  
+- Creating Custom Chapters
+- Plugin Development Guide
+- Audio System Reference
+
+</details>
+
+<details>
+<summary>⚠️ Notes</summary>
+
+- May conflict with other physics-heavy mods
+- Large NPC numbers can impact performance
+- Assets download & cache automatically
+
+</details>
+
+<details>
+<summary>🙏 Credits</summary>
+
+- Half-Life assets © Valve Corporation
+- Black Mesa © Crowbar Collective
+- Gorilla Tag © Another Axiom
+- Community contributors
 
 </details>
 
 ---
 
-## 🤝 Community & Support
+## 🤝 Community
 
-- **Discord:** [Join our community](https://discord.gg/gphys)  
-- **Issues:** Report bugs on our GitHub Issues page  
-- **Wiki:** [Comprehensive documentation](https://github.com/YourRepo/GPhys/wiki)  
+- [Discord server](https://discord.gg/nMUBFC5SQ8)
+- [GitHub issue tracker](https://github.com/Gorilla-Physics/GPhys/issues)
+- [Official Wiki](https://quantumleapstudios.org/gphyswiki/)
 
 ---

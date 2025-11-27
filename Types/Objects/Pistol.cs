@@ -58,6 +58,10 @@ namespace GPhys.Types.Objects
         private Dictionary<Texture2D, Texture2D> readableCache =
             new Dictionary<Texture2D, Texture2D>();
 
+
+        public LineRenderer[] debugLines;
+        public bool enableDebugLines = false;
+
         private void Start()
         {
             currentAmmo = maxAmmo;
@@ -285,8 +289,118 @@ namespace GPhys.Types.Objects
                 CreateBulletHole(hit, true);
                 return;
             }
+            Collider[] nearby = Physics.OverlapSphere(hit.point, 8f);
+            for (int i = 0; i < nearby.Length; i++)
+            {
+                if (!nearby[i].TryGetComponent<GNPC>(out var npc2)) continue;
 
+                Debug.Log($"Performing mesh hit test on NPC {npc2.name}");
+
+                SkinnedMeshRenderer[] meshes = npc2.GetComponentsInChildren<SkinnedMeshRenderer>();
+
+                for (int m = 0; m < meshes.Length; m++)
+                {
+                    Bounds worldBounds = meshes[m].bounds;
+                    if (enableDebugLines)
+                    {
+                        if (debugRenderes == null || debugRenderes.Length == 0)
+                        {
+                            GameObject lineObj = new GameObject("DebugLineRenderer");
+                            var lineRenderer = lineObj.AddComponent<LineRenderer>();
+                            lineRenderer.loop = true; // optional, keeps it connected
+                            lineRenderer.widthMultiplier = 0.02f;
+                            lineRenderer.material = new Material(Shader.Find("GUI/Text Shader"));
+                            debugRenderes = new LineRenderer[] { lineRenderer };
+                        }
+
+                        if (debugRenderes != null && debugRenderes.Length > 0)
+                        {
+                            var lineRenderer = debugRenderes[0];
+
+                            // Calculate the 8 corners of the bounds
+                            Vector3 min = worldBounds.min;
+                            Vector3 max = worldBounds.max;
+
+                            Vector3[] corners = new Vector3[8]
+                            {
+            new Vector3(min.x, min.y, min.z),
+            new Vector3(max.x, min.y, min.z),
+            new Vector3(max.x, max.y, min.z),
+            new Vector3(min.x, max.y, min.z),
+            new Vector3(min.x, min.y, max.z),
+            new Vector3(max.x, min.y, max.z),
+            new Vector3(max.x, max.y, max.z),
+            new Vector3(min.x, max.y, max.z)
+                            };
+
+                            // Define the edges of the box
+                            Vector3[] linePositions = new Vector3[]
+                            {
+            corners[0], corners[1],
+            corners[1], corners[2],
+            corners[2], corners[3],
+            corners[3], corners[0],
+
+            corners[4], corners[5],
+            corners[5], corners[6],
+            corners[6], corners[7],
+            corners[7], corners[4],
+
+            corners[0], corners[4],
+            corners[1], corners[5],
+            corners[2], corners[6],
+            corners[3], corners[7]
+                            };
+
+                            lineRenderer.positionCount = linePositions.Length;
+                            lineRenderer.SetPositions(linePositions);
+                            lineRenderer.startColor = Color.red;
+                            lineRenderer.endColor = Color.red;
+                            lineRenderer.enabled = true;
+
+                            Invoke(nameof(DisableDebugLine), 2f);
+                        }
+                    }
+                    // Check if the raycast would hit the world bounds
+                    bool hitConfirmed = false;
+                    Ray ray = new Ray(shootPoint.position, shootPoint.forward);
+
+                    // Check intersection between the ray and world bounds
+                    if (worldBounds.IntersectRay(ray, out float distanceToBounds))
+                    {
+                        // Make sure the intersection is within the actual hit distance
+                        if (distanceToBounds <= hit.distance)
+                        {
+                            hitConfirmed = true;
+                            Debug.Log($"Confirmed hit on NPC {npc2.name} via raycast-world bounds intersection");
+                            npc2.TakeDamage(damage);
+                            CreateBulletHole(hit, true);
+                            Vector3 intersectPoint = ray.GetPoint(distanceToBounds);
+                            BloodSystem.SplashBlood(intersectPoint);
+                        }
+                    }
+
+                    // Fallback if raycast doesn't intersect world bounds
+                    if (!hitConfirmed)
+                    {
+                        Debug.Log($"Hit on NPC {npc2.name} ignored, raycast outside world bounds");
+                    }
+
+                }
+            }
             CreateBulletHole(hit);
+        }
+
+        private LineRenderer[] debugRenderes;
+        private void DisableDebugLine()
+        {
+            if (debugRenderes != null)
+            {
+                foreach (var lineRenderer in debugRenderes)
+                {
+                    lineRenderer.enabled = false;
+                }
+            }
         }
 
         private Texture2D GetReadableTexture(Texture2D original)
