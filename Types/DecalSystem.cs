@@ -5,7 +5,7 @@ using UnityEngine;
 
 namespace GPhys.Types
 {
-    public static class GunshotSystem
+    public static class DecalSystem
     {
         public static GameObject bulletHolePrefab;
         public static float bulletHoleLifetime = 10f;

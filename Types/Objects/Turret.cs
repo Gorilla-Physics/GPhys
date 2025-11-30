@@ -730,7 +730,7 @@ namespace GPhys.Types.Objects
                 )
             )
             {
-                GunshotSystem.CreateBulletHole(hit);
+                DecalSystem.CreateBulletHole(hit);
             }
 
             DealDamageToTarget();

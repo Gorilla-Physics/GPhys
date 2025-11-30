@@ -239,12 +239,22 @@ namespace GPhys.Abstracts
             scheduledTasks.Enqueue(task);
         }
 
+        public void ScheduleTaskPublic(System.Action task)
+        {
+            scheduledTasks.Enqueue(task);
+        }
+
         /// <summary>
         /// Schedules a task to be executed after a delay.
         /// </summary>
         /// <param name="task">The action to schedule.</param>
         /// <param name="delay">Delay in seconds before execution.</param>
         protected void ScheduleTask(System.Action task, float delay)
+        {
+            StartCoroutine(DelayedTask(task, delay));
+        }
+
+        public void ScheduleTaskPublic(System.Action task, float delay)
         {
             StartCoroutine(DelayedTask(task, delay));
         }

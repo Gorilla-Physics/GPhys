@@ -241,8 +241,8 @@ namespace GPhys.Types.Objects.RaceX.ShockFamily.Heavy
                     maxHealth = 60f;
                     meleeDamage = 15f;
                     rangedAttackDamage = 20f;
-                    walkSpeed = 3f;
-                    runSpeed = 6f;
+                    walkSpeed = 1.8f;
+                    runSpeed = 4.8f;
                     meleeRange = 2f;
                     rangedAttackRange = 15f;
                     rangedAttackCooldown = 15f;      
@@ -686,7 +686,7 @@ namespace GPhys.Types.Objects.RaceX.ShockFamily.Heavy
                 electricChargeEffect.transform : this.transform;
 
             Vector3 firePosition = firePoint.position;
-            Vector3 targetPosition = currentTarget.position + Vector3.up * 1f;
+            Vector3 targetPosition = currentTarget.position; // why was there an offset ???
             Vector3 direction = (targetPosition - firePosition).normalized;
 
             GameObject electricBall = Instantiate(electricBallPrefab, firePosition, Quaternion.LookRotation(direction));

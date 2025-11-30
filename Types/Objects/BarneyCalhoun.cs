@@ -925,7 +925,7 @@ namespace GPhys.Types.Objects
                     LogInfo($"Shot hit target: {currentTarget.name}", "WEAPON");
                     DealDamageToTarget();
                 }
-                GunshotSystem.CreateBulletHole(hit);
+                DecalSystem.CreateBulletHole(hit);
             }
             else
             {

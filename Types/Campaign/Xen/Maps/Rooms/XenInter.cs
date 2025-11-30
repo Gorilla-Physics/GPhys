@@ -6,6 +6,7 @@ using GPhys.Types.Campaign;
 using GPhys.Types.Campaign.Xen.Chapters;
 using GPhys.Types.Campaign.Xen.Maps.Rooms;
 using GPhys.Types.Campaign.Xen.Maps.Rooms;
+using GPhys.Types.Objects;
 using System.Collections;
 using System.Collections.Generic;
 using System.IO;
@@ -42,7 +43,7 @@ namespace GPhys.Types.Campaign.Xen.Maps.Rooms
             MusicPlayer.PlayMusic(13, true);
 
             // spawn 5 rocket launchers around the player, 3 "cumlaunchers", and 4 tau cannons
-            Vector3 playerPos = GorillaTagger.Instance.transform.position;
+            Vector3 playerPos = GorillaTagger.Instance.transform.position + new Vector3(0, 5f, 0f);
             for (int i = 0; i < 5; i++)
             {
                 Vector3 spawnPos = playerPos + Random.onUnitSphere * Random.Range(5f, 10f);
@@ -144,8 +145,19 @@ namespace GPhys.Types.Campaign.Xen.Maps.Rooms
                 yield return new WaitForSeconds(Random.Range(0.01f, 0.2f));
             }
 
-            // wait until all npcs are dead
-            yield return new WaitUntil(() => npcs.All(npc => npc == null || npc.IsDead));
+            yield return new WaitForSeconds(40f);
+            // spawn a teleporter effect above the playe
+            Vector3 tpPos = GorillaTagger.Instance.transform.position + new Vector3(0, 5f, 0f);
+            var obj = GameObject.Instantiate(Plugin.Instance.TeleporterPrefab);
+            obj.transform.position = tpPos;
+            var teleporter = obj.AddComponent<Teleporter>();
+            teleporter.teleporterType = Teleporter.TeleporterType.NextRoom;
+            AudioSource audioSource = teleporter.AddComponent<AudioSource>();
+            audioSource.clip = Plugin.Instance.TeleportSound;
+
+            BoxCollider collider = teleporter.AddComponent<BoxCollider>();
+            collider.isTrigger = true;
+            collider.size = new Vector3(2f, 2f, 2f);
         }
 
         protected override void OnRoomUnload()

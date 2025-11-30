@@ -1,4 +1,5 @@
 ﻿using GPhys.Abstracts;
+using Photon.Pun;
 using System.Collections.Generic;
 using System.Text;
 using UnityEngine;
@@ -13,6 +14,8 @@ namespace GPhys.Types.HEVModules
         public int maxGrenades = 5;
         private int currentGrenades;
         public CapsuleCollider bodyCollider;
+        public bool isHoldingGrenade = false;
+        public GameObject currentGrenade;
 
         public override void OnExtensionEquiped()
         {
@@ -30,13 +33,14 @@ namespace GPhys.Types.HEVModules
 
         public override void OnHEVSuitUpdate()
         {
-            if (PlayerGrabbedGrenade())
+            if (PlayerGrabbedGrenade(out HEVSuit.HEVHand hand))
             {
-                TrySpawnGrenade();
+                if (hand == null)
+                    TrySpawnGrenade(hand);
             }
         }
 
-        private void TrySpawnGrenade()
+        private void TrySpawnGrenade(HEVSuit.HEVHand hand)
         {
             if (currentGrenades <= 0)
             {
@@ -46,6 +50,12 @@ namespace GPhys.Types.HEVModules
 
             currentGrenades--;
 
+            GameObject gren = GameObject.Instantiate(Plugin.Instance.GrenadePrefab);
+            gren.transform.SetParent(hand.handTransform, true);
+            gren.transform.localPosition = Vector3.zero;
+            gren.transform.localRotation = Quaternion.identity;
+            currentGrenade = gren;
+
             Debug.Log("Grenade spawned (logic only, no prefab).");
             VRGUI.Instance.ShowCaptionsText($"Grenade spawned. Remaining: {currentGrenades}/{maxGrenades}", Color.yellow, 2f, false);
         }
@@ -53,16 +63,23 @@ namespace GPhys.Types.HEVModules
         public void ThrowGrenade(Vector3 velocity)
         {
             Debug.Log($"Grenade thrown with velocity: {velocity}");
-            VRGUI.Instance.ShowCaptionsText($"Grenade thrown (logic only).", Color.cyan, 2f, false);
         }
 
-        private bool PlayerGrabbedGrenade()
+        private bool PlayerGrabbedGrenade(out HEVSuit.HEVHand hand)
         {
             // get the bodyCollider bottom based off of bounds, but not the exact bottom, more like the waist/chest area
             Vector3 chestPosition = bodyCollider.transform.position + Vector3.up * (bodyCollider.height * 0.5f - bodyCollider.radius);
             float grabRadius = 0.6f; // radius around chest to detect grab
             HEVSuit.HEVHand ClosestHand = hevSuit.HEVHands.getClosestHandBasedOffOfPositionAndCondition(chestPosition, (hand) => hand.manager.GetInput(HEVSuit.HEVHand.HEVInput.HEVHandInputType.Grab) > 0.5f);
 
+            if (ClosestHand != null)
+            {
+                hand = ClosestHand;
+            }
+            else
+            {
+                hand = null;
+            }
             return ClosestHand != null && Vector3.Distance(ClosestHand.handTransform.position, chestPosition) <= grabRadius;
         }
 
