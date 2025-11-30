@@ -20,7 +20,7 @@ namespace GPhys.Types
             string url, ProgressCallback progressCallback = null, bool isMainBundle = false)
         {
             string configBundlePath = Path.Combine(Paths.ConfigPath, "gphysbundle.dat");
-            string versionUrl = "https://quantumleapstudios.org/gt_bundles/gphysversion.json";
+            string versionUrl = Plugin.Instance.buildType.bundleURL + "gphysversion.json";
 
             if (isMainBundle)
             {
