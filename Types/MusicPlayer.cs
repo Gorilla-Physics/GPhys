@@ -6,76 +6,139 @@ namespace GPhys.Types
     public static class MusicPlayer
     {
         private static int _currentIndex = -1;
+        private static Coroutine _fadeRoutine;
+
         public static int CurrentIndex => _currentIndex;
-        public static AudioClip CurrentClip => (_currentIndex >= 0 && _currentIndex < Plugin.Instance.MusicClips.Length) ? Plugin.Instance.MusicClips[_currentIndex] : null;
+
+        public static AudioClip CurrentClip
+        {
+            get
+            {
+                var clips = Plugin.Instance.MusicClips;
+                return (_currentIndex >= 0 && _currentIndex < clips.Length) ? clips[_currentIndex] : null;
+            }
+        }
+
         public static AudioSource Source => Plugin.Instance.Music2D;
 
         public static event Action<int, AudioClip> OnTrackChanged;
 
-        public static void PlayMusic(int musicIndex, bool looped = false, float loopStart = 0f, float loopEnd = 0f, bool startFromLoop = true, float volume = 1f)
+        public static void PlayMusic(int index, bool loop = false, float loopStart = 0f, float loopEnd = 0f, bool startFromLoop = true, float volume = 1f)
         {
-            if (musicIndex < 0 || musicIndex >= Plugin.Instance.MusicClips.Length)
-                throw new ArgumentOutOfRangeException(nameof(musicIndex), "Invalid music index.");
+            var clips = Plugin.Instance.MusicClips;
+            if (index < 0 || index >= clips.Length)
+                throw new ArgumentOutOfRangeException(nameof(index));
 
-            _currentIndex = musicIndex;
-            Source.clip = Plugin.Instance.MusicClips[musicIndex];
-            Source.loop = looped;
-            Source.volume = volume;
-            Source.Play();
-            if (looped && (loopStart > 0f || loopEnd > 0f))
+            _currentIndex = index;
+
+            var src = Source;
+            src.clip = clips[index];
+            src.loop = loop;
+            src.volume = Mathf.Clamp01(volume);
+            src.Play();
+
+            if (loop && (loopStart > 0f || loopEnd > 0f))
             {
                 if (startFromLoop)
-                    Source.time = loopStart;
+                    src.time = Mathf.Clamp(loopStart, 0f, src.clip.length);
+
                 if (loopEnd > 0f)
-                    Source.SetScheduledEndTime(AudioSettings.dspTime + (loopEnd - loopStart));
+                {
+                    double duration = Mathf.Max(loopEnd - loopStart, 0f);
+                    src.SetScheduledEndTime(AudioSettings.dspTime + duration);
+                }
             }
-            OnTrackChanged?.Invoke(_currentIndex, Source.clip);
+
+            OnTrackChanged?.Invoke(_currentIndex, src.clip);
+        }
+
+        public static void FadeIn(float duration, float targetVolume = 1f)
+        {
+            var src = Source;
+            if (src.clip == null)
+                return;
+
+            StopFade();
+            _fadeRoutine = Plugin.Instance.StartCoroutine(FadeRoutine(src, 0f, Mathf.Clamp01(targetVolume), duration));
+        }
+
+        public static void FadeOut(float duration, bool stopAfter = true)
+        {
+            var src = Source;
+            if (src.clip == null)
+                return;
+
+            StopFade();
+            _fadeRoutine = Plugin.Instance.StartCoroutine(FadeRoutine(src, src.volume, 0f, duration, stopAfter));
+        }
+
+        public static void CrossFade(int nextIndex, float duration)
+        {
+            var clips = Plugin.Instance.MusicClips;
+            if (nextIndex < 0 || nextIndex >= clips.Length)
+                return;
+
+            var src = Source;
+            var oldClip = src.clip;
+
+            StopFade();
+            _fadeRoutine = Plugin.Instance.StartCoroutine(CrossFadeRoutine(oldClip, clips[nextIndex], duration));
         }
 
         public static void Play()
         {
-            if (Source.clip != null)
-                Source.Play();
+            var s = Source;
+            if (s.clip != null)
+                s.Play();
         }
 
         public static void Pause()
         {
-            if (Source.isPlaying)
-                Source.Pause();
+            var s = Source;
+            if (s.isPlaying)
+                s.Pause();
         }
 
         public static void StopMusic()
         {
-            if (Source.isPlaying)
-            {
-                Source.Stop();
-                Source.loop = false;
-                Source.clip = null;
-                Source.SetScheduledEndTime(0);
-            }
+            StopFade();
+
+            var s = Source;
+            if (s.isPlaying)
+                s.Stop();
+
+            s.loop = false;
+            s.clip = null;
+            s.SetScheduledEndTime(0);
+
             _currentIndex = -1;
         }
 
         public static void Next()
         {
-            if (Plugin.Instance.MusicClips == null || Plugin.Instance.MusicClips.Length == 0)
+            var clips = Plugin.Instance.MusicClips;
+            if (clips == null || clips.Length == 0)
                 return;
-            int nextIndex = (_currentIndex + 1) % Plugin.Instance.MusicClips.Length;
-            PlayMusic(nextIndex);
+
+            int next = (_currentIndex + 1 + clips.Length) % clips.Length;
+            PlayMusic(next);
         }
 
         public static void Previous()
         {
-            if (Plugin.Instance.MusicClips == null || Plugin.Instance.MusicClips.Length == 0)
+            var clips = Plugin.Instance.MusicClips;
+            if (clips == null || clips.Length == 0)
                 return;
-            int prevIndex = (_currentIndex - 1 + Plugin.Instance.MusicClips.Length) % Plugin.Instance.MusicClips.Length;
-            PlayMusic(prevIndex);
+
+            int prev = (_currentIndex - 1 + clips.Length) % clips.Length;
+            PlayMusic(prev);
         }
 
         public static void SetTime(float time)
         {
-            if (Source.clip != null)
-                Source.time = Mathf.Clamp(time, 0f, Source.clip.length);
+            var s = Source;
+            if (s.clip != null)
+                s.time = Mathf.Clamp(time, 0f, s.clip.length);
         }
 
         public static float GetTime()
@@ -85,7 +148,8 @@ namespace GPhys.Types
 
         public static float GetLength()
         {
-            return Source.clip != null ? Source.clip.length : 0f;
+            var c = Source.clip;
+            return c != null ? c.length : 0f;
         }
 
         public static void SetVolume(float volume)
@@ -101,6 +165,72 @@ namespace GPhys.Types
         public static bool IsPlaying()
         {
             return Source.isPlaying;
+        }
+
+        private static void StopFade()
+        {
+            if (_fadeRoutine != null)
+            {
+                Plugin.Instance.StopCoroutine(_fadeRoutine);
+                _fadeRoutine = null;
+            }
+        }
+
+        private static System.Collections.IEnumerator FadeRoutine(AudioSource src, float start, float end, float duration, bool stopAfter = false)
+        {
+            float t = 0f;
+            src.volume = start;
+
+            while (t < duration)
+            {
+                t += Time.deltaTime;
+                src.volume = Mathf.Lerp(start, end, t / duration);
+                yield return null;
+            }
+
+            src.volume = end;
+
+            if (stopAfter && end <= 0f)
+            {
+                src.Stop();
+                src.clip = null;
+                _currentIndex = -1;
+            }
+
+            _fadeRoutine = null;
+        }
+
+        private static System.Collections.IEnumerator CrossFadeRoutine(AudioClip oldClip, AudioClip newClip, float duration)
+        {
+            var src = Source;
+
+            float startVol = src.volume;
+            float t = 0f;
+
+            AudioSource temp = Plugin.Instance.gameObject.AddComponent<AudioSource>();
+            temp.clip = newClip;
+            temp.volume = 0f;
+            temp.Play();
+
+            while (t < duration)
+            {
+                t += Time.deltaTime;
+                float p = t / duration;
+
+                src.volume = Mathf.Lerp(startVol, 0f, p);
+                temp.volume = Mathf.Lerp(0f, startVol, p);
+
+                yield return null;
+            }
+
+            src.Stop();
+            src.clip = newClip;
+            src.volume = startVol;
+            src.Play();
+
+            UnityEngine.Object.Destroy(temp);
+
+            _fadeRoutine = null;
         }
     }
 }

@@ -1,4 +1,5 @@
 ﻿using GPhys.Abstracts;
+using GPhys.Types.Objects;
 using Photon.Pun;
 using System.Collections.Generic;
 using System.Text;
@@ -38,6 +39,22 @@ namespace GPhys.Types.HEVModules
                 if (hand == null)
                     TrySpawnGrenade(hand);
             }
+
+            if (isHoldingGrenade && currentGrenade != null)
+            {
+                if (hand.manager.GetInput(HEVSuit.HEVHand.HEVInput.HEVHandInputType.Grab) < 0.5f)
+                {
+                    // throw grenade
+                    isHoldingGrenade = false;
+                    currentGrenade.transform.SetParent(null, true);
+                    Rigidbody rb = currentGrenade.GetComponent<Rigidbody>();
+                    rb.isKinematic = false;
+                    Vector3 throwVelocity = hand.Velocity * 1.5f;
+                    rb.velocity = throwVelocity;
+                    ThrowGrenade(throwVelocity, currentGrenade);
+                    currentGrenade = null;
+                }
+            }
         }
 
         private void TrySpawnGrenade(HEVSuit.HEVHand hand)
@@ -54,14 +71,20 @@ namespace GPhys.Types.HEVModules
             gren.transform.SetParent(hand.handTransform, true);
             gren.transform.localPosition = Vector3.zero;
             gren.transform.localRotation = Quaternion.identity;
+            gren.GetComponent<Rigidbody>().isKinematic = true;
             currentGrenade = gren;
 
             Debug.Log("Grenade spawned (logic only, no prefab).");
             VRGUI.Instance.ShowCaptionsText($"Grenade spawned. Remaining: {currentGrenades}/{maxGrenades}", Color.yellow, 2f, false);
         }
 
-        public void ThrowGrenade(Vector3 velocity)
+        public void ThrowGrenade(Vector3 velocity, GameObject gren)
         {
+            ExplosiveObject ex = gren.AddComponent<ExplosiveObject>();
+            ex.isLethal = false;
+            ex.damageAmount = 30f;
+            ex.explosionRadius = 5f;
+            ex.explosionDelay = 3f;
             Debug.Log($"Grenade thrown with velocity: {velocity}");
         }
 

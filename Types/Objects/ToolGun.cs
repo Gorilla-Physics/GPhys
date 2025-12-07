@@ -732,7 +732,7 @@ namespace GPhys.Types.Objects
                 PlaySpawnEffects();
                 return;
             }
-            prefab.SpawnAction(point, Quaternion.LookRotation(hit.normal));
+            prefab.SpawnAction(point, Quaternion.identity);
             PlaySpawnEffects();
         }
 

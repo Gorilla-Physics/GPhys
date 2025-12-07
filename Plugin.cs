@@ -18,10 +18,12 @@ using GPhys.Types.Objects.BossNPCs;
 using GPhys.Types.Objects.FishNPCs;
 using GPhys.Types.Objects.FlyingNPCs; 
 using GPhys.Types.Objects.Healers;
+using GPhys.Types.Objects.Insect;
 using GPhys.Types.Objects.RaceX;
 using GPhys.Types.Objects.RaceX.PitFamily;
 using GPhys.Types.Objects.RaceX.ShockFamily;
 using GPhys.Types.Objects.RaceX.ShockFamily.Heavy;
+using GPhys.Types.Objects.RaceX.StandFamily;
 using GPhys.Types.Objects.SCPs;
 using GPhys.Types.Objects.Vehicles;
 using HarmonyLib;
@@ -584,6 +586,37 @@ namespace GPhys
         public AudioClip[] PitwormrangedAttackSounds;
         public AudioClip[] PitwormpainSounds;
         public AudioClip[] PitwormdeathSounds;
+
+        public GameObject GenewormPrefab;
+        public AudioClip[] GenewormidleSounds;
+        public AudioClip[] GenewormalertSounds;
+        public AudioClip[] GenewormattackSounds;
+        public AudioClip[] GenewormpainSounds;
+        public AudioClip[] GenewormdeathSounds;
+        public AudioClip GenewormentrySound;
+        public AudioClip GenewormeyePainSound;
+        public AudioClip GenewormfinalPainSound;
+        public AudioClip GenewormfinalPainLoopSound;
+        public AudioClip GenewormfinalPainDestroySound;
+        public Texture2D GenewormbothEyesOpen;
+        public Texture2D GenewormleftEyeClosed;
+        public Texture2D GenewormrightEyeClosed;
+        public Texture2D GenewormbothEyesClosed;
+
+        public GameObject RoachPrefab;
+        public AudioClip[] RoachwalkSounds;
+        public AudioClip[] RoachdeathSounds;
+        public AudioClip[] RoachsmashSounds;
+
+        public Material vortiGauntShockMat;
+
+        public GameObject ControlSpherePrefab;
+        public AudioClip[] ControlSphereidleSounds;
+        public AudioClip[] ControlSpherealertSounds;
+        public AudioClip[] ControlSphereattackSounds;
+        public AudioClip[] ControlSpherepainSounds;
+        public AudioClip[] ControlSpheredeathSounds;
+        public AudioClip ControlSpheremotorSound;
 
         public AudioMixer mainMixer;
 
@@ -1295,6 +1328,34 @@ namespace GPhys
                     AssetBundle.LoadAsset<AudioClip>("sn_break02"),
                     };
 
+                    ControlSphereidleSounds = new AudioClip[]
+{
+    AssetBundle.LoadAsset<AudioClip>("sph_idle1"),
+    AssetBundle.LoadAsset<AudioClip>("sph_idle2"),
+};
+
+                    ControlSpherealertSounds = new AudioClip[]
+                    {
+    AssetBundle.LoadAsset<AudioClip>("sph_alert1"),
+                    };
+
+                    ControlSphereattackSounds = new AudioClip[]
+                    {
+                        // none listed — leave empty unless you add attack clips
+                    };
+
+                    ControlSpherepainSounds = new AudioClip[]
+                    {
+    AssetBundle.LoadAsset<AudioClip>("sph_pain1"),
+                    };
+
+                    ControlSpheredeathSounds = new AudioClip[]
+                    {
+                        // none listed — leave empty unless you add death clips
+                    };
+
+                    ControlSpheremotorSound = AssetBundle.LoadAsset<AudioClip>("sph_motor1");
+
                     // IDLE
                     PitdroneidleSounds = new AudioClip[]
                     {
@@ -1606,6 +1667,48 @@ namespace GPhys
                     AssetBundle.LoadAsset<AudioClip>("attack_start2"),
                     AssetBundle.LoadAsset<AudioClip>("attack_stop2"),
                     };
+
+                    GenewormidleSounds = new AudioClip[]
+{
+    AssetBundle.LoadAsset<AudioClip>("geneworm_idle1"),
+    AssetBundle.LoadAsset<AudioClip>("geneworm_idle2"),
+    AssetBundle.LoadAsset<AudioClip>("geneworm_idle3"),
+    AssetBundle.LoadAsset<AudioClip>("geneworm_idle4"),
+};
+
+                    GenewormalertSounds = new AudioClip[]
+                    {
+                        // No separate alert files listed, could reuse idle or leave empty
+                    };
+
+                    GenewormattackSounds = new AudioClip[]
+                    {
+    AssetBundle.LoadAsset<AudioClip>("geneworm_attack_mounted_gun"),
+    AssetBundle.LoadAsset<AudioClip>("geneworm_attack_mounted_rocket"),
+    AssetBundle.LoadAsset<AudioClip>("geneworm_beam_attack"),
+    AssetBundle.LoadAsset<AudioClip>("geneworm_big_attack_forward"),
+                    };
+
+                    GenewormpainSounds = new AudioClip[]
+                    {
+    AssetBundle.LoadAsset<AudioClip>("geneworm_shot_in_eye"),
+                    };
+
+                    GenewormdeathSounds = new AudioClip[]
+                    {
+    AssetBundle.LoadAsset<AudioClip>("geneworm_death"),
+                    };
+
+                    GenewormentrySound = AssetBundle.LoadAsset<AudioClip>("geneworm_entry");
+
+                    GenewormeyePainSound = AssetBundle.LoadAsset<AudioClip>("geneworm_shot_in_eye");
+
+                    GenewormfinalPainSound = AssetBundle.LoadAsset<AudioClip>("geneworm_final_pain1");
+
+                    GenewormfinalPainLoopSound = AssetBundle.LoadAsset<AudioClip>("geneworm_final_pain2");
+
+                    GenewormfinalPainDestroySound = AssetBundle.LoadAsset<AudioClip>("geneworm_final_pain3");
+
 
                     GargauntuaidleSounds = new AudioClip[]
                     {
@@ -2376,6 +2479,19 @@ namespace GPhys
                     VortigauntzapSounds = VortigauntattackHitSounds;
                     vorticahrge = AssetBundle.LoadAsset<AudioClip>("warning_short_dry");
 
+                    RoachwalkSounds = new AudioClip[]
+                    {
+                        AssetBundle.LoadAsset<AudioClip>("rch_walk"),
+                    };
+                    RoachsmashSounds = new AudioClip[]
+                    {
+                        AssetBundle.LoadAsset<AudioClip>("rch_smash"),
+                    };
+                    RoachdeathSounds = new AudioClip[]
+                    {
+                        AssetBundle.LoadAsset<AudioClip>("rch_die"),
+                    };
+
                     TauCannonchargeSounds = new AudioClip[]
                     {
                     AssetBundle.LoadAsset<AudioClip>("tau_gauss_spinup"),
@@ -2898,6 +3014,14 @@ namespace GPhys
                     ShockTrooper.shockBeamPrefabBoom = AssetBundle.LoadAsset<GameObject>("ShockProjectileBoom_P");
                     SpritePrefab = AssetBundle.LoadAsset<GameObject>("Sprite_P");
                     PitwormPrefab = AssetBundle.LoadAsset<GameObject>("Pitworm_P"); // finally! an npc that DOESNT need a ragdoll counterpart! or any static props for that matter!
+                    GenewormPrefab = AssetBundle.LoadAsset<GameObject>("Geneworm_P");
+                    GenewormbothEyesOpen = AssetBundle.LoadAsset<Texture2D>("geneworm_eye1");
+                    GenewormbothEyesClosed = AssetBundle.LoadAsset<Texture2D>("geneworm_eye4");
+                    GenewormleftEyeClosed = AssetBundle.LoadAsset<Texture2D>("geneworm_lefteyeclosed");
+                    GenewormrightEyeClosed = AssetBundle.LoadAsset<Texture2D>("geneworm_righteyeclosed");
+                    Geneworm.biotoxinProjectilePrefab = AssetBundle.LoadAsset<GameObject>("BiotoxinProjectile_P");
+                    RoachPrefab = AssetBundle.LoadAsset<GameObject>("Roach_P");
+                    ControlSpherePrefab = AssetBundle.LoadAsset<GameObject>("ControlSphere_P");
 
                     #region Ragdoll Counterparts (not spawnable)
 
@@ -3007,6 +3131,8 @@ namespace GPhys
                     allPrefabs.Add(CreateGPhysObject(ShockTrooperPrefab, (pos, rot) => SpawnShockTrooper(pos + new Vector3(0, 2, 0), rot), new GPhysObject.Data { NickName = "Shock Trooper", ObjectType = "Entities" }));
                     allPrefabs.Add(CreateGPhysObject(SpritePrefab, (pos, rot) => SpawnSprite(pos + new Vector3(0, 2, 0), rot), new GPhysObject.Data { NickName = "Sprite", ObjectType = "Entities" }));
                     allPrefabs.Add(CreateGPhysObject(PitwormPrefab, (pos, rot) => SpawnPitworm(pos + new Vector3(0, -2, 5), rot), new GPhysObject.Data { NickName = "Pitworm", ObjectType = "Entities" }));
+                    allPrefabs.Add(CreateGPhysObject(GenewormPrefab, (pos, rot) => SpawnGeneworm(pos + new Vector3(0, 2, 0), rot), new GPhysObject.Data { NickName = "Geneworm", ObjectType = "Entities" }));
+                    allPrefabs.Add(CreateGPhysObject(ControlSpherePrefab, (pos, rot) => SpawnControlSphere(pos + new Vector3(0, 2, 0), rot), new GPhysObject.Data { NickName = "Control Sphere", ObjectType = "Entities" }));
 
                     // Vehicles
                     allPrefabs.Add(CreateGPhysObject(AirboatPrefab, (pos, rot) => SpawnAirboat(pos, rot), new GPhysObject.Data { NickName = "Airboat", ObjectType = "Vehicles" }));
@@ -3024,7 +3150,7 @@ namespace GPhys
                     allPrefabs.Add(CreateGPhysObject(ChumtoadPrefab, (pos, rot) => SpawnChumtoad(pos + new Vector3(0, 2, 0), rot), new GPhysObject.Data { NickName = "Chumtoad", ObjectType = "Allies" }));
                     allPrefabs.Add(CreateGPhysObject(HairPrefab, (pos, rot) => SpawnHair(pos, rot), new GPhysObject.Data { NickName = "Hair", ObjectType = "Allies" }, (pos) => TrySpawnHair(pos)));
                     allPrefabs.Add(CreateGPhysObject(BugPrefab, (pos, rot) => SpawnBug(pos + new Vector3(0, 2, 0), rot), new GPhysObject.Data { NickName = "Bug", ObjectType = "Allies" }));
-
+                    allPrefabs.Add(CreateGPhysObject(RoachPrefab, (pos, rot) => SpawnRoach(pos + new Vector3(0, 2, 0), rot), new GPhysObject.Data { NickName = "Roach", ObjectType = "Allies" }));
 
                     TeleporterPrefab = AssetBundle.LoadAsset<GameObject>("Teleporter_P");
                     TPTPrtedPrefab = AssetBundle.LoadAsset<GameObject>("TeleporterTeleported_P");
@@ -3217,6 +3343,8 @@ namespace GPhys
                         "Whether or not the toolgun should use voice commands"
                     );
                     if (ToolgunVoiceCommands.Value) { }
+
+                    vortiGauntShockMat = AssetBundle.LoadAsset<Material>("Chrome_1.bmp 1");
 
                     #endregion VR GUI Setup
 
@@ -4689,6 +4817,56 @@ namespace GPhys
             createdObjects.Add(jalopy);
         }
 
+        public GNPC SpawnControlSphere(Vector3 position, Quaternion rotation)
+        {
+            if (ControlSpherePrefab == null)
+            {
+                Debug.LogError("Control Sphere prefab is null. Cannot spawn Control Sphere.");
+                return null;
+            }
+
+            GameObject controlSphereObj = Instantiate(ControlSpherePrefab, position, rotation);
+            if (controlSphereObj == null)
+            {
+                Debug.LogError("Failed to instantiate Control Sphere.");
+                return null;
+            }
+
+            ControlSphere ai = controlSphereObj.AddComponent<ControlSphere>();
+
+            ai.idleSounds =
+                ControlSphereidleSounds != null
+                ? (AudioClip[])ControlSphereidleSounds.Clone()
+                : new AudioClip[0];
+
+            ai.alertSounds =
+                ControlSpherealertSounds != null
+                ? (AudioClip[])ControlSpherealertSounds.Clone()
+                : new AudioClip[0];
+
+            ai.attackSounds =
+                ControlSphereattackSounds != null
+                ? (AudioClip[])ControlSphereattackSounds.Clone()
+                : new AudioClip[0];
+
+            ai.painSounds =
+                ControlSpherepainSounds != null
+                ? (AudioClip[])ControlSpherepainSounds.Clone()
+                : new AudioClip[0];
+
+            ai.deathSounds =
+                ControlSpheredeathSounds != null
+                ? (AudioClip[])ControlSpheredeathSounds.Clone()
+                : new AudioClip[0];
+
+            ai.motorSound = ControlSpheremotorSound;
+
+            Debug.Log($"Spawned Control Sphere at {position}");
+            createdObjects.Add(controlSphereObj);
+            return ai;
+        }
+
+
         public void SpawnBomb(Vector3 position, Quaternion rotation)
         {
             GameObject bomb = Instantiate(BombPrefab, position, rotation);
@@ -4936,6 +5114,94 @@ namespace GPhys
             }
             return SpawnHair(spawnPosition, spawnRotation);
         }
+
+        public GNPC SpawnRoach(Vector3 position, Quaternion rotation)
+        {
+            if(RoachPrefab == null)
+            {
+                Debug.LogError("Roach prefab is null. Cannot spawn Roach.");
+                return null;
+            }
+            GameObject roach = Instantiate(RoachPrefab, position, rotation);
+            if (roach == null)
+            {
+                Debug.LogError("Failed to instantiate Roach.");
+                return null;
+            }
+            Roach roachAI = roach.AddComponent<Roach>();
+            roachAI.walkSounds =
+                RoachwalkSounds != null
+                ? (AudioClip[])RoachwalkSounds.Clone()
+                : new AudioClip[0];
+            roachAI.deathSounds =
+                RoachdeathSounds != null
+                ? (AudioClip[])RoachdeathSounds.Clone()
+                : new AudioClip[0];
+            roachAI.smashSounds =
+                RoachsmashSounds != null
+                ? (AudioClip[])RoachsmashSounds.Clone()
+                : new AudioClip[0];
+            createdObjects.Add(roach);
+            return roachAI;
+        }
+
+        public GNPC SpawnGeneworm(Vector3 position, Quaternion rotation)
+        {
+            if (GenewormPrefab == null)
+            {
+                Debug.LogError("Geneworm prefab is null. Cannot spawn Geneworm.");
+                return null;
+            }
+
+            GameObject geneworm = Instantiate(GenewormPrefab, position, rotation);
+            if (geneworm == null)
+            {
+                Debug.LogError("Failed to instantiate Geneworm.");
+                return null;
+            }
+
+            Geneworm ai = geneworm.AddComponent<Geneworm>();
+
+            ai.bothEyesOpen = GenewormbothEyesOpen;
+            ai.bothEyesClosed = GenewormbothEyesClosed;
+            ai.leftEyeClosed = GenewormrightEyeClosed;
+            ai.rightEyeClosed = GenewormleftEyeClosed;
+
+            ai.idleSounds =
+                GenewormidleSounds != null
+                ? (AudioClip[])GenewormidleSounds.Clone()
+                : new AudioClip[0];
+
+            ai.alertSounds =
+                GenewormalertSounds != null
+                ? (AudioClip[])GenewormalertSounds.Clone()
+                : new AudioClip[0];
+
+            ai.attackSounds =
+                GenewormattackSounds != null
+                ? (AudioClip[])GenewormattackSounds.Clone()
+                : new AudioClip[0];
+
+            ai.painSounds =
+                GenewormpainSounds != null
+                ? (AudioClip[])GenewormpainSounds.Clone()
+                : new AudioClip[0];
+
+            ai.deathSounds =
+                GenewormdeathSounds != null
+                ? (AudioClip[])GenewormdeathSounds.Clone()
+                : new AudioClip[0];
+
+            ai.entrySound = GenewormentrySound;
+            ai.eyePainSound = GenewormeyePainSound;
+            ai.finalPainSound = GenewormfinalPainSound;
+            ai.finalPainLoopSound = GenewormfinalPainLoopSound;
+            ai.finalPainDestroySound = GenewormfinalPainDestroySound;
+
+            createdObjects.Add(geneworm);
+            return ai;
+        }
+
         public GNPC SpawnPitworm(Vector3 position, Quaternion rotation)
         {
             if (PitwormPrefab == null)

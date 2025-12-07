@@ -10,6 +10,7 @@ using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
 using UnityEngine.AI;
+using UnityEngine.Animations.Rigging;
 using UnityEngine.InputSystem.HID;
 using Valve.VR.InteractionSystem;
 using Random = UnityEngine.Random;
@@ -144,20 +145,43 @@ namespace GPhys.Types.Objects
         private Vector3 forceWalkToTarget;
         private bool hasForceWalkToTarget = false;
 
-        public class GonarchIKFoot
+        public class GonarchIKFoot : MonoBehaviour
         {
             public Transform footTransform;
-            public Transform poleTransform;
-            public Vector3 currentIKPosition;
-            public Quaternion currentIKRotation;
-            public Transform targetIKTransform;
-            public Vector3 targetIKPosition;
-            public Quaternion targetIKRotation;
-            public Vector3 lastIKPosition;
-            public float stepHeight = 0.3f;
-            public float stepSpeed = 6f;
-            public bool isStepping = false;
-            public FastIKFabric ikSolver;
+            public TwoBoneIKConstraint ikConstraint;
+            public Transform rayOrigin;
+            public LayerMask groundMask;
+            public float rayDistance = 2f;
+            public float stickSpeed = 12f;
+
+            Vector3 lastGroundedPos;
+            bool grounded;
+
+            void Start()
+            {
+                lastGroundedPos = footTransform.position;
+                grounded = false;
+            }
+
+            void FixedUpdate()
+            {
+                RaycastHit hit;
+
+                if (Physics.Raycast(rayOrigin.position, -rayOrigin.up, out hit, rayDistance, groundMask))
+                {
+                    grounded = true;
+                    Vector3 targetPos = hit.point;
+
+                    lastGroundedPos = Vector3.Lerp(lastGroundedPos, targetPos, Time.deltaTime * stickSpeed);
+                    ikConstraint.data.target.position = lastGroundedPos;
+                    ikConstraint.weight = 1f;
+                }
+                else
+                {
+                    grounded = false;
+                    ikConstraint.weight = 0f;
+                }
+            }
         }
 
         public enum GonarchFootType
@@ -243,10 +267,10 @@ namespace GPhys.Types.Objects
 
             public void Update()
             {
-                if(!isUsed)
+                if (!isUsed)
                 {
-                    if((HEVSuit.Instance.leftHEVHand.manager.GetInput(HEVSuit.HEVHand.HEVInput.HEVHandInputType.Trigger) > 0.5f 
-                        && Vector3.Distance(HEVSuit.Instance.leftHEVHand.handTransform.position, this.transform.position) < 2f) || (HEVSuit.Instance.rightHEVHand.manager.GetInput(HEVSuit.HEVHand.HEVInput.HEVHandInputType.Trigger) > 0.5f 
+                    if ((HEVSuit.Instance.leftHEVHand.manager.GetInput(HEVSuit.HEVHand.HEVInput.HEVHandInputType.Trigger) > 0.5f
+                        && Vector3.Distance(HEVSuit.Instance.leftHEVHand.handTransform.position, this.transform.position) < 2f) || (HEVSuit.Instance.rightHEVHand.manager.GetInput(HEVSuit.HEVHand.HEVInput.HEVHandInputType.Trigger) > 0.5f
                         && Vector3.Distance(HEVSuit.Instance.rightHEVHand.handTransform.position, this.transform.position) < 2f))
                     {
                         Activate();
@@ -362,7 +386,7 @@ namespace GPhys.Types.Objects
                     {
                         Physics.IgnoreCollision(bodyCollider, col);
                     }
-                    else if(this.GetComponent<Collider>() != null && col != null)
+                    else if (this.GetComponent<Collider>() != null && col != null)
                     {
                         Physics.IgnoreCollision(this.GetComponent<Collider>(), col);
                     }
@@ -472,7 +496,7 @@ namespace GPhys.Types.Objects
             ParticleSystem explosion = null;
             for (int i = 0; parts != null && i < parts.Length; i++)
             {
-                if(parts[i].gameObject.name.IndexOf("Flame-2-Particles", StringComparison.OrdinalIgnoreCase) >= 0)
+                if (parts[i].gameObject.name.IndexOf("Flame-2-Particles", StringComparison.OrdinalIgnoreCase) >= 0)
                 {
                     parts[i].Play();
                 }
@@ -490,7 +514,8 @@ namespace GPhys.Types.Objects
             {
                 PlaySound(new AudioClip[] { attackSounds[1] });
             });
-            this.DelayedAction(3f, () => {
+            this.DelayedAction(3f, () =>
+            {
                 CampaignStart();
                 this.DelayedAction(6f, () => PlaySound(new AudioClip[] { GonarchLairSounds[7] }));
 
@@ -500,7 +525,8 @@ namespace GPhys.Types.Objects
                 });
 
 
-                this.DelayedAction(9.21f, () => {
+                this.DelayedAction(9.21f, () =>
+                {
                     if (cam == null)
                     {
                         Debug.Log("Camera was destroyed before callback");
@@ -527,7 +553,7 @@ namespace GPhys.Types.Objects
                     // get all of the rigidbodies in gontele child 0 and add a bit of force to them out from the center
                     List<Rigidbody> ls = gonTele.transform.GetChild(0).GetComponentsInChildren<Rigidbody>().ToList();
                     //foreach (Rigidbody r in gonTele.transform.GetChild(0).GetComponentsInChildren<Rigidbody>())
-                    for(int i = 0; i < ls.Count; i++)
+                    for (int i = 0; i < ls.Count; i++)
                     {
                         Rigidbody r = ls[i];
                         Vector3 dir = (r.transform.position - gonTele.transform.position).normalized;
@@ -562,7 +588,7 @@ namespace GPhys.Types.Objects
                         ScreenEffects.Instance.ShowPlayerAndCosmetics();
                     });
                 });
-            } );     
+            });
         }
 
         public void WaitInvoke(Action action, float delay)
@@ -1658,7 +1684,7 @@ namespace GPhys.Types.Objects
                     didDamageWebThisFrame = false;
                     // force a taunt
                 }
-                if(animName.Contains("thegoon"))
+                if (animName.Contains("thegoon"))
                 {
                     ChangeState(State.HeadcrabSwarm);
                 }
@@ -2765,9 +2791,9 @@ namespace GPhys.Types.Objects
                 ];
                 if (clip != null) audioSource.PlayOneShot(clip);
                 if (Physics.Raycast(this.transform.position, Vector3.down, out RaycastHit hit, 5f))
-                   gonarch.Footstep(hit.point);
+                    gonarch.Footstep(hit.point);
                 else
-                   gonarch.Footstep(this.transform.position);
+                    gonarch.Footstep(this.transform.position);
             }
         }
     }

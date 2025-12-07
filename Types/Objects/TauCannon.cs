@@ -1,5 +1,6 @@
 ﻿using GPhys.Abstracts;
 using GPhys.Abstracts;
+using GPhys.Types.Objects.RaceX.StandFamily;
 using System.Collections;
 using UnityEngine;
 using Random = UnityEngine.Random;
@@ -439,6 +440,23 @@ namespace GPhys.Types.Objects
                     }
 
                 }
+            }
+
+            if (hitObject.TryGetComponent<Geneworm.GenewormEye>(out Geneworm.GenewormEye eye))
+            {
+                eye.TakeDamage(damage);
+                Debug.Log($"Hit Geneworm Eye for {damage} damage");
+                return;
+            }
+            if (hitObject.TryGetComponent<Geneworm.GenewormOrb>(out Geneworm.GenewormOrb orbit))
+            {
+                orbit.TakeDamage(damage);
+                Debug.Log($"Hit Geneworm Orbit for {damage} damage");
+                return;
+            }
+            if (hitObject.TryGetComponent<Geneworm>(out Geneworm geneworm))
+            {
+                return;
             }
 
             if (ShouldReflect(hit.collider))

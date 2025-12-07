@@ -1,5 +1,6 @@
 ﻿using GPhys.Abstracts;
 using GPhys.Abstracts;
+using GPhys.Types.Objects.RaceX.StandFamily;
 using System;
 using System.Collections.Generic;
 using UnityEngine;
@@ -293,6 +294,7 @@ namespace GPhys.Types.Objects
             for (int i = 0; i < nearby.Length; i++)
             {
                 if (!nearby[i].TryGetComponent<GNPC>(out var npc2)) continue;
+                if (npc2.GetType() == typeof(Geneworm)) continue;
 
                 Debug.Log($"Performing mesh hit test on NPC {npc2.name}");
 
@@ -387,6 +389,25 @@ namespace GPhys.Types.Objects
                     }
 
                 }
+            }
+
+            if(hitObject.TryGetComponent<Geneworm.GenewormEye>(out Geneworm.GenewormEye eye))
+            {
+                eye.TakeDamage(damage);
+                Debug.Log($"Hit Geneworm Eye for {damage} damage");
+                CreateBulletHole(hit, true);
+                return;
+            }
+            if(hitObject.TryGetComponent<Geneworm.GenewormOrb>(out Geneworm.GenewormOrb orbit))
+            {
+                orbit.TakeDamage(damage);
+                Debug.Log($"Hit Geneworm Orbit for {damage} damage");
+                CreateBulletHole(hit, true);
+                return;
+            }
+            if (hitObject.TryGetComponent<Geneworm>(out Geneworm geneworm))
+            {
+                return;
             }
             CreateBulletHole(hit);
         }

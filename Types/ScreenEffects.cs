@@ -6,6 +6,8 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using UnityEngine;
+using UnityEngine.XR;
+using Random = UnityEngine.Random;
 
 namespace GPhys.Types
 {
@@ -183,6 +185,94 @@ namespace GPhys.Types
 
                 GTPlayer.Instance.turnParent.transform.rotation = objectToFollow.transform.rotation;
                 GTPlayer.Instance.DoLaunch(Vector3.zero);
+            }
+        }
+
+        public void DoShake(float duration, float amplitude, float frequency, Vector3 direction, bool oneShot)
+        {
+            StartCoroutine(ShakeRoutine(duration, amplitude, frequency, direction, oneShot));
+        }
+
+        public void DoShake(float duration)
+        {
+            DoShake(duration, 1f, 20f, Vector3.one, false);
+        }
+
+        public void DoShake(float duration, float amplitude)
+        {
+            DoShake(duration, amplitude, 20f, Vector3.one, false);
+        }
+
+        public void DoShake()
+        {
+            DoShake(0.5f, 1f, 20f, Vector3.one, false);
+        }
+
+        public void DamageShake(float damage, Vector3 direction)
+        {
+            float duration = Mathf.Clamp(damage * 0.05f, 0.2f, 1f);
+            float amplitude = Mathf.Clamp(damage * 0.1f, 0.5f, 3f);
+            DoShake(duration, amplitude, 25f, direction.normalized, true);
+        }
+
+        public void DamageShake(float damage)
+        {
+            Vector3 dir = Random.onUnitSphere;
+            DamageShake(damage, dir);
+        }
+
+        IEnumerator ShakeRoutine(float duration, float amplitude, float frequency, Vector3 direction, bool oneShot)
+        {
+            var cams = Camera.allCameras;
+            Quaternion[] originalRot = new Quaternion[cams.Length];
+            bool vrActive = UnityEngine.XR.XRSettings.isDeviceActive;
+
+            for (int i = 0; i < cams.Length; i++)
+            {
+                originalRot[i] = cams[i].transform.localRotation;
+            }
+
+            float elapsed = 0f;
+
+            while (elapsed < duration)
+            {
+                float progress = elapsed / duration;
+                float fade = oneShot ? (1f - progress) : 1f;
+
+                float shakeX = Mathf.Sin(elapsed * frequency) * amplitude * fade * direction.x;
+                float shakeY = Mathf.Cos(elapsed * frequency) * amplitude * fade * direction.y;
+                float shakeZ = Mathf.Sin(elapsed * frequency) * amplitude * fade * direction.z;
+
+                Vector3 baseEuler;
+
+                if (vrActive)
+                {
+                    baseEuler = InputTracking.GetLocalRotation(UnityEngine.XR.XRNode.Head).eulerAngles;
+                }
+                else
+                {
+                    baseEuler = cams[0].transform.localRotation.eulerAngles - originalRot[0].eulerAngles;
+                }
+
+                Quaternion offset = Quaternion.Euler(
+                    baseEuler.x + shakeX,
+                    baseEuler.y + shakeY,
+                    baseEuler.z + shakeZ
+                );
+
+                for (int i = 0; i < cams.Length; i++)
+                {
+                    cams[i].transform.localRotation = originalRot[i] * offset;
+                }
+
+                elapsed += Time.deltaTime;
+                yield return null;
+            }
+
+            // restore
+            for (int i = 0; i < cams.Length; i++)
+            {
+                cams[i].transform.localRotation = originalRot[i];
             }
         }
 
