@@ -1,6 +1,7 @@
 ﻿using GorillaLocomotion;
 using GPhys.Abstracts;
 using GPhys.Abstracts;
+using System;
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
@@ -142,7 +143,6 @@ namespace GPhys.Types.Objects.FishNPCs
                 rb.drag = 0.5f;
                 rb.angularDrag = 3f;
                 rb.mass = 50f;
-                rb.interpolation = RigidbodyInterpolation.Interpolate;
             }
 
             if (audioSource != null)
@@ -155,7 +155,14 @@ namespace GPhys.Types.Objects.FishNPCs
 
             transform.localScale = Vector3.one * 0.4f;
         }
-
+        public override void HandleForceChangeState(string newState)
+        {
+            // find the state enum value
+            if (Enum.TryParse<State>(newState, out State parsedState))
+            {
+                ChangeState(parsedState);
+            }
+        }
         private void FindWaterVolume()
         {
             if (waterVolume == null)
@@ -430,6 +437,9 @@ namespace GPhys.Types.Objects.FishNPCs
 
         #region Movement System
 
+        public void FixedUpdate() => UpdateMovement();
+        public void LateUpdate() => UpdateMovement();
+
         private void UpdateMovement()
         {
             if (rb == null || isDead)
@@ -665,7 +675,7 @@ namespace GPhys.Types.Objects.FishNPCs
             targetRotation *= Quaternion.Euler(0, 0, -bankAmount);
 
             float rotationSpeed = currentState == State.Alert ? turnSpeed * 0.5f : turnSpeed;
-            transform.rotation = Quaternion.Slerp(transform.rotation, targetRotation, rotationSpeed * Time.deltaTime);
+            transform.rotation = targetRotation; // slerping is too buggy now 3:
         }
 
         private void CheckIfStuck()
@@ -813,7 +823,7 @@ namespace GPhys.Types.Objects.FishNPCs
                     Vector3 knockback = (currentTarget.position - transform.position).normalized;
                     knockback += Random.insideUnitSphere * 0.3f;
                     knockback.y = Mathf.Abs(knockback.y);
-                    GTPlayer.Instance.DoLaunch(knockback * 8f);
+                    GTHealth.Instance.DoLaunch(knockback * 8f);
                 }
             }
             else if (currentTarget.GetComponent<GNPC>() != null)

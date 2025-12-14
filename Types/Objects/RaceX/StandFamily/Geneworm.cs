@@ -1,6 +1,7 @@
 ﻿using GorillaLocomotion;
 using GPhys.Abstracts;
 using GPhys.Types;
+using System;
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
@@ -189,7 +190,14 @@ namespace GPhys.Types.Objects.RaceX.StandFamily
             // Play entry sequence
             StartNamedCoroutine("EntrySequence", EntrySequence());
         }
-
+        public override void HandleForceChangeState(string newState)
+        {
+            // find the state enum value
+            if (Enum.TryParse<State>(newState, out State parsedState))
+            {
+                ChangeState(parsedState);
+            }
+        }
         private void InitializeLights()
         {
             if (eyeLeftLight == null)
@@ -645,7 +653,7 @@ namespace GPhys.Types.Objects.RaceX.StandFamily
 
                     Vector3 knockback = (currentTarget.position - transform.position).normalized;
                     knockback.y = 0.8f;
-                    GTPlayer.Instance.DoLaunch(knockback * slamKnockback);
+                    GTHealth.Instance.DoLaunch(knockback * slamKnockback);
                 }
                 else if (currentTarget.TryGetComponent(out GNPC npc))
                 {

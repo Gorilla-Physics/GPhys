@@ -187,6 +187,7 @@ namespace GPhys.Types.Objects
             fallbackTarget.position = new Vector3(9999f, -999f, 9999f); // Somewhere unreachable
 
             rb = GetComponent<Rigidbody>();
+            rb.interpolation = RigidbodyInterpolation.None;
             audioSource = gameObject.GetComponent<AudioSource>();
             lastStateChangeTime = Time.time;
             lastChaseDecisionTime = Time.time;
@@ -349,7 +350,15 @@ namespace GPhys.Types.Objects
         {
             return currentState.ToString();
         }
-
+        public override void HandleForceChangeState(string newState)
+        {
+            // find the state enum value
+            if (Enum.TryParse<State>(newState, out State parsedState))
+            {
+                currentState = parsedState;
+                HandleStateChange();
+            }
+        }
         public void ApplyHeadcrab()
         {
             switch (headcrabType)

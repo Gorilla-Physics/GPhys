@@ -1,8 +1,10 @@
 ﻿using GorillaLocomotion;
 using GPhys.Abstracts;
+using System;
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
+using Random = UnityEngine.Random;
 
 namespace GPhys.Types.Objects
 {
@@ -134,7 +136,14 @@ namespace GPhys.Types.Objects
                 audioSource.Play();
             }
         }
-
+        public override void HandleForceChangeState(string newState)
+        {
+            // find the state enum value
+            if (Enum.TryParse<State>(newState, out State parsedState))
+            {
+                ChangeState(parsedState);
+            }
+        }
         protected override void Think()
         {
             if (isDead)
@@ -527,6 +536,7 @@ namespace GPhys.Types.Objects
 
             isAttacking = false;
         }
+
         private void FireElectricalBolts()
         {
             if (electricalBolts == null || currentTarget == null)

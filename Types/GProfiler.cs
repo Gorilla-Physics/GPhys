@@ -3,118 +3,154 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Text;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using GPhys; // For Plugin
+using GPhys.Abstracts; // For GNPC
 
 namespace GPhys.Types
 {
-    /// <summary>
-    /// Performs lightweight profiling of methods and code sections.
-    /// Easy to integrate: GProfiler.Start("Name"); ... GProfiler.Stop("Name");
-    /// Reports are logged to file with section headers.
-    /// </summary>
-    public static class GProfiler
+    public class GProfiler : Singleton<GProfiler>
     {
-        private class ProfileData
+        private class Entry
         {
-            public Stopwatch Watch = new Stopwatch();
-            public int CallCount = 0;
-            public double TotalTime = 0; // seconds
-            public double WorstTime = 0; // seconds
+            public int Count;
+            public double Total;
+            public double Worst;
+            public double Current;
+            public bool Running;
+            public DateTime Start;
         }
 
-        private static readonly Dictionary<string, ProfileData> _profiles = new Dictionary<string, ProfileData>();
-        private static readonly object _lock = new object();
-        private static readonly string _logPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "GProfiler.log");
+        private static readonly Dictionary<string, Entry> _sections = new Dictionary<string, Entry>();
+        private static readonly List<string> _logs = new List<string>();
 
-        /// <summary>
-        /// Starts profiling a section with the given name.
-        /// </summary>
-        public static void Start(string name)
+        private static bool _visible;
+        private Vector2 _scrollA;
+        private Vector2 _scrollB;
+        private Vector2 _scrollC;
+
+        public void Init() => Application.logMessageReceived += HandleLog;
+        public void OnDestroy() => Application.logMessageReceived -= HandleLog;
+
+        public void Update()
         {
-            lock (_lock)
+            if (Keyboard.current.f12Key.wasPressedThisFrame)
+                _visible = !_visible;
+        }
+
+        public static void Begin(string name)
+        {
+            if (!_sections.TryGetValue(name, out var e))
             {
-                if (!_profiles.TryGetValue(name, out var data))
+                e = new Entry();
+                _sections[name] = e;
+            }
+
+            if (e.Running) return;
+
+            e.Running = true;
+            e.Start = DateTime.UtcNow;
+        }
+
+        public static void End(string name)
+        {
+            if (!_sections.TryGetValue(name, out var e)) return;
+            if (!e.Running) return;
+
+            e.Running = false;
+
+            var span = (DateTime.UtcNow - e.Start).TotalMilliseconds;
+            e.Current = span;
+            e.Count++;
+            e.Total += span;
+
+            if (span > e.Worst)
+                e.Worst = span;
+        }
+
+        private void HandleLog(string msg, string stack, LogType type)
+        {
+            _logs.Add($"{type}: {msg}");
+            if (_logs.Count > 200)
+                _logs.RemoveAt(0);
+        }
+
+        public void OnGUI()
+        {
+            if (!_visible) return;
+
+            GUI.Box(new Rect(10, 10, 900, 350), "");
+
+            GUILayout.BeginArea(new Rect(20, 20, 880, 330));
+            GUILayout.BeginHorizontal();
+
+            // Performance Section
+            GUILayout.BeginVertical(GUILayout.Width(280));
+            GUILayout.Label("Performance");
+            _scrollA = GUILayout.BeginScrollView(_scrollA);
+
+            foreach (var kv in _sections)
+            {
+                var e = kv.Value;
+                double avg = e.Count > 0 ? e.Total / e.Count : 0;
+                GUILayout.Label(
+                    $"{kv.Key}\n" +
+                    $"Calls: {e.Count}\n" +
+                    $"Last: {e.Current:F3} ms\n" +
+                    $"Avg:  {avg:F3} ms\n" +
+                    $"Worst:{e.Worst:F3} ms\n");
+            }
+
+            GUILayout.EndScrollView();
+            GUILayout.EndVertical();
+
+            // Console Section
+            GUILayout.BeginVertical(GUILayout.Width(280));
+            GUILayout.Label("Console");
+            _scrollB = GUILayout.BeginScrollView(_scrollB);
+
+            for (int i = 0; i < _logs.Count; i++)
+                GUILayout.Label(_logs[i]);
+
+            GUILayout.EndScrollView();
+            GUILayout.EndVertical();
+
+            // Game State Section
+            GUILayout.BeginVertical(GUILayout.Width(300));
+            GUILayout.Label("Game State");
+            _scrollC = GUILayout.BeginScrollView(_scrollC);
+
+            // Show object and GNPC counts
+            int objCount = Plugin.Instance?.createdObjects?.Count ?? 0;
+            int gnpcCount = Plugin.SpawnedGNPCs_GNPCType?.Count ?? 0;
+            GUILayout.Label($"Spawned Objects: {objCount}");
+            GUILayout.Label($"Spawned GNPCs: {gnpcCount}");
+            GNPC.globalDisableThinking = GUILayout.Toggle(GNPC.globalDisableThinking, "Disable thinking");
+
+            // Show GNPC health and state summary
+            if (Plugin.SpawnedGNPCs_GNPCType != null && Plugin.SpawnedGNPCs_GNPCType.Count > 0)
+            {
+                GUILayout.Label("GNPCs:");
+                foreach (var gnpc in Plugin.SpawnedGNPCs_GNPCType)
                 {
-                    data = new ProfileData();
-                    _profiles[name] = data;
+                    if (gnpc == null) continue;
+                    GUILayout.Label(
+                        $"{gnpc.gameObject.name} | Health: {gnpc.CurrentHealth:F1}/{gnpc.maxHealth:F1} | " +
+                        $"State: {gnpc.GetCurrentState()} | Dead: {gnpc.IsDead} | Grounded: {gnpc.IsGrounded}");
+                    gnpc.disableThinking = GUILayout.Toggle(gnpc.disableThinking, "  Disable thinking for this GNPC");
                 }
-
-                if (data.Watch.IsRunning)
-                    throw new InvalidOperationException($"Profiler for '{name}' already started without stopping.");
-
-                data.Watch.Restart();
             }
-        }
-
-        /// <summary>
-        /// Stops profiling a section with the given name and records the result.
-        /// </summary>
-        public static void Stop(string name)
-        {
-            lock (_lock)
+            else
             {
-                if (!_profiles.TryGetValue(name, out var data) || !data.Watch.IsRunning)
-                    throw new InvalidOperationException($"Profiler for '{name}' was not started.");
-
-                data.Watch.Stop();
-
-                double elapsed = data.Watch.Elapsed.TotalSeconds;
-                data.CallCount++;
-                data.TotalTime += elapsed;
-                if (elapsed > data.WorstTime)
-                    data.WorstTime = elapsed;
-            }
-        }
-
-        /// <summary>
-        /// Clears all profiling data.
-        /// </summary>
-        public static void Reset()
-        {
-            lock (_lock)
-            {
-                _profiles.Clear();
-            }
-        }
-
-        /// <summary>
-        /// Returns a summary of all profiling results as a string.
-        /// </summary>
-        public static string Report()
-        {
-            var sb = new StringBuilder();
-            sb.AppendLine("=== GProfiler Report ===");
-
-            foreach (var kvp in _profiles)
-            {
-                string name = kvp.Key;
-                ProfileData data = kvp.Value;
-                double avg = data.CallCount > 0 ? data.TotalTime / data.CallCount : 0;
-
-                sb.AppendLine(
-                    $"{name} | Calls: {data.CallCount} | Total: {data.TotalTime:F6}s | " +
-                    $"Avg: {avg:F6}s | Worst: {data.WorstTime:F6}s");
+                GUILayout.Label("No GNPCs spawned.");
             }
 
-            return sb.ToString();
-        }
+            GUILayout.EndScrollView();
+            GUILayout.EndVertical();
 
-        /// <summary>
-        /// Writes the report to the GProfiler.log file, appending a new section.
-        /// </summary>
-        public static void SaveReport(string sectionName = null)
-        {
-            lock (_lock)
-            {
-                var sb = new StringBuilder();
-                sb.AppendLine();
-                sb.AppendLine("====================================================");
-                sb.AppendLine($"GProfiler Section: {sectionName ?? "Unnamed"}");
-                sb.AppendLine($"Timestamp: {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
-                sb.AppendLine("====================================================");
-                sb.AppendLine(Report());
-
-                File.AppendAllText(_logPath, sb.ToString());
-            }
+            GUILayout.EndHorizontal();
+            GUILayout.EndArea();
         }
     }
 }

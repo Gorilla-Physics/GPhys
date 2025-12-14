@@ -1,6 +1,7 @@
 ﻿using GorillaLocomotion;
 using GPhys.Abstracts;
 using GPhys.Abstracts;
+using System;
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
@@ -218,7 +219,15 @@ namespace GPhys.Types.Objects
                 rb.velocity += Vector3.up * 8f * Time.deltaTime;
             }
         }
-
+        public override void HandleForceChangeState(string newState)
+        {
+            // find the state enum value
+            if (Enum.TryParse<State>(newState, out State parsedState))
+            {
+                currentState = parsedState;
+                HandleStateChange();
+            }
+        }
         private static void UpdateGlobalTargetCache()
         {
             if (Time.time - lastGlobalTargetScanTime < globalTargetScanInterval)

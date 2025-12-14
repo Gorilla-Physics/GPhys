@@ -91,7 +91,7 @@ namespace GPhys.Types
 
                 if (!foreverFollowing)
                 {
-                    GTPlayer.Instance.DoLaunch(Vector3.zero);
+                    GTHealth.Instance.DoLaunch(Vector3.zero);
                     if (Vector3.Distance(GTPlayer.Instance.transform.position, targetPos) < 0.05f)
                     {
                         GTPlayer.Instance.transform.position = targetPos;
@@ -184,7 +184,7 @@ namespace GPhys.Types
                 }
 
                 GTPlayer.Instance.turnParent.transform.rotation = objectToFollow.transform.rotation;
-                GTPlayer.Instance.DoLaunch(Vector3.zero);
+                GTHealth.Instance.DoLaunch(Vector3.zero);
             }
         }
 

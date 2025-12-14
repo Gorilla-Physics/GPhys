@@ -143,7 +143,14 @@ namespace GPhys.Types.Objects
                 Destroy(this.gameObject.GetComponent<CapsuleCollider>());
             };
         }
-
+        public override void HandleForceChangeState(string newState)
+        {
+            // find the state enum value
+            if (Enum.TryParse<State>(newState, out State parsedState))
+            {
+                ChangeState(parsedState);
+            }
+        }
         private static List<Transform> boneSearchList = new List<Transform>(32);
 
         private Transform FindBone(string name, Transform targ = null)

@@ -1,6 +1,7 @@
 ﻿using GorillaLocomotion;
 using GPhys.Abstracts;
 using GPhys.Abstracts;
+using System;
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
@@ -185,6 +186,14 @@ namespace GPhys.Types.Objects
 
             StartNamedCoroutine("IdleAnimations", IdleAnimationRoutine());
             StartNamedCoroutine("BlinkRoutine", BlinkRoutine());
+        }
+        public override void HandleForceChangeState(string newState)
+        {
+            // find the state enum value
+            if (Enum.TryParse<State>(newState, out State parsedState))
+            {
+                ChangeState(parsedState);
+            }
         }
 
         private static List<Transform> boneSearchList = new List<Transform>(32);
@@ -388,12 +397,12 @@ namespace GPhys.Types.Objects
                 {
                     knockback += transform.right * 2f;
                     knockback.y = 1f;
-                    GTPlayer.Instance.DoLaunch(knockback * 15f);
+                    GTHealth.Instance.DoLaunch(knockback * 15f);
                 }
                 else
                 {
                     knockback.y = 0.5f;
-                    GTPlayer.Instance.DoLaunch(knockback * 10f);
+                    GTHealth.Instance.DoLaunch(knockback * 10f);
                 }
             }
             else if (currentTarget.GetComponent<GNPC>() != null)

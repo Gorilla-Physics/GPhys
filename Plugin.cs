@@ -13,6 +13,7 @@ using GPhys.Types.Campaign.Xen.Chapters;
 using GPhys.Types.DISRPC.DiscordRPC;
 using GPhys.Types.GameModes;
 using GPhys.Types.HEVModules;
+using GPhys.Types.Networking;
 using GPhys.Types.Objects;
 using GPhys.Types.Objects.BossNPCs;
 using GPhys.Types.Objects.FishNPCs;
@@ -146,6 +147,7 @@ namespace GPhys
             public GameObject Prefab;
             public Action<Vector3, Quaternion> SpawnAction;
             public Action<Vector3>? RaycastedSpawnAction;
+            public Func<Vector3, Quaternion, GameObject> SpawnFunc;
             public Data Info;
         }
 
@@ -618,6 +620,23 @@ namespace GPhys
         public AudioClip[] ControlSpheredeathSounds;
         public AudioClip ControlSpheremotorSound;
 
+        public GameObject ArcherPrefab;
+        public AudioClip[] ArcheridleSounds;
+        public AudioClip[] ArcheralertSounds;
+        public AudioClip[] ArcherattackSounds;
+        public AudioClip[] ArcherbiteSounds;
+        public AudioClip[] ArcherpainSounds;
+        public AudioClip[] ArcherdeathSounds;
+        public AudioClip ArcherspitSound;
+
+        public GameObject ApachePrefab;
+        public GameObject ApacheRocketPrefab;
+        public AudioClip[] ApacherotorSounds;
+        public AudioClip[] ApachechainGunSounds;
+        public AudioClip[] ApacherocketSounds;
+        public AudioClip[] ApachealertSounds;
+        public AudioClip[] ApachedeathSounds;
+
         public AudioMixer mainMixer;
 
         #region Ragdoll Counterparts
@@ -1070,7 +1089,71 @@ namespace GPhys
                     {
                     AssetBundle.LoadAsset<AudioClip>("heyealt_blast1"),
                     };
+                    ArcheridleSounds = new AudioClip[]
+{
+    AssetBundle.LoadAsset<AudioClip>("arch_idle1"),
+    AssetBundle.LoadAsset<AudioClip>("arch_idle2"),
+    AssetBundle.LoadAsset<AudioClip>("arch_idle3"),
+};
 
+                    ArcheralertSounds = new AudioClip[]
+                    {
+    AssetBundle.LoadAsset<AudioClip>("arch_alert1"),
+    AssetBundle.LoadAsset<AudioClip>("arch_alert2"),
+                    };
+
+                    ArcherattackSounds = new AudioClip[]
+                    {
+    AssetBundle.LoadAsset<AudioClip>("arch_attack1"),
+    AssetBundle.LoadAsset<AudioClip>("arch_attack2"),
+                    };
+
+                    ArcherbiteSounds = new AudioClip[]
+                    {
+    AssetBundle.LoadAsset<AudioClip>("arch_bite1"),
+    AssetBundle.LoadAsset<AudioClip>("arch_bite2"),
+                    };
+
+                    ArcherpainSounds = new AudioClip[]
+                    {
+    AssetBundle.LoadAsset<AudioClip>("arch_pain1"),
+    AssetBundle.LoadAsset<AudioClip>("arch_pain2"),
+    AssetBundle.LoadAsset<AudioClip>("arch_pain3"),
+    AssetBundle.LoadAsset<AudioClip>("arch_pain4"),
+                    };
+
+                    ArcherdeathSounds = new AudioClip[]
+                    {
+    AssetBundle.LoadAsset<AudioClip>("arch_die1"),
+    AssetBundle.LoadAsset<AudioClip>("arch_die2"),
+    AssetBundle.LoadAsset<AudioClip>("arch_die3"),
+                    };
+
+                    ArcherspitSound = AssetBundle.LoadAsset<AudioClip>("arch_attack2");
+
+                    ApacherotorSounds = new AudioClip[]
+{
+    AssetBundle.LoadAsset<AudioClip>("apache_hover"),
+};
+
+                    ApachechainGunSounds = new AudioClip[]
+                    {
+    AssetBundle.LoadAsset<AudioClip>("apache_single1"),
+    AssetBundle.LoadAsset<AudioClip>("apache_single1_looped"),
+                    };
+
+                    ApacherocketSounds = new AudioClip[]
+                    {
+    AssetBundle.LoadAsset<AudioClip>("apatche_firerockets"),
+                    };
+
+                    ApachealertSounds = new AudioClip[]
+                    {
+    AssetBundle.LoadAsset<AudioClip>("apache_warn"),
+    AssetBundle.LoadAsset<AudioClip>("apache_damage_alarm"),
+                    };
+
+                    ApachedeathSounds = ApachealertSounds.Clone() as AudioClip[];
 
                     // Melee attack sounds
                     STattackSounds = new AudioClip[] {
@@ -3022,6 +3105,10 @@ namespace GPhys
                     Geneworm.biotoxinProjectilePrefab = AssetBundle.LoadAsset<GameObject>("BiotoxinProjectile_P");
                     RoachPrefab = AssetBundle.LoadAsset<GameObject>("Roach_P");
                     ControlSpherePrefab = AssetBundle.LoadAsset<GameObject>("ControlSphere_P");
+                    ArcherPrefab = AssetBundle.LoadAsset<GameObject>("Archer_P");
+                    ApachePrefab = AssetBundle.LoadAsset<GameObject>("Apache_P");
+                    ApacheRocketPrefab = AssetBundle.LoadAsset<GameObject>("ApacheMissile_P");
+                    Apache.RocketPrefab = ApacheRocketPrefab;
 
                     #region Ragdoll Counterparts (not spawnable)
 
@@ -3053,104 +3140,125 @@ namespace GPhys
                     DecalSystem.bulletHoleBloodPrefab = BulletHoleBloodPrefab;
 
                     // porting over to GPhysObject so its cleaner
-                    // porting over to GPhysObject so its cleaner
-                    GPhysObject CreateGPhysObject(GameObject prefab, Action<Vector3, Quaternion> onSpawn, GPhysObject.Data data, Action<Vector3> raycastedSpawn = null)
+                    GPhysObject CreateGPhysObject(GameObject prefab, Action<Vector3, Quaternion> onSpawn, GPhysObject.Data data, Func<Vector3, Quaternion, GameObject> spawnFunc, Action<Vector3> raycastedSpawn = null)
                     {
                         var gphysObj = new GPhysObject();
                         gphysObj.Prefab = prefab;
                         gphysObj.SpawnAction = onSpawn;
                         gphysObj.RaycastedSpawnAction = raycastedSpawn;
                         gphysObj.Info = data;
+                        gphysObj.SpawnFunc = spawnFunc;
                         return gphysObj;
                     }
 
                     // all actions are something like Spawn* (* is the name of the thing)
-                    allPrefabs.AddRange(PhysicPrefabs.Select(p => CreateGPhysObject(p, (pos, rot) => SpawnPhysicObject(p, pos, rot), new GPhysObject.Data { NickName = spawnableNames.TryGetValue(p.name, out var n) ? n : p.name, ObjectType = "Phys Objects" })));
-                    allPrefabs.Add(CreateGPhysObject(BatteryPrefab, (pos, rot) => SpawnBattery(pos + new Vector3(0, 2, 2), rot), new GPhysObject.Data { NickName = "Battery", ObjectType = "Phys Objects" }));
+                    allPrefabs.AddRange(
+                        PhysicPrefabs.Select(p =>
+                            CreateGPhysObject(
+                                p,
+                                (pos, rot) => SpawnPhysicObject(p, pos, rot),
+                                new GPhysObject.Data
+                                {
+                                    NickName = spawnableNames.TryGetValue(p.name, out var n) ? n : p.name,
+                                    ObjectType = "Phys Objects"
+                                },
+                                (pos, rot) => SpawnPhysicObject(p, pos, rot)
+                            )
+                        )
+                    );
+
+                    allPrefabs.Add(CreateGPhysObject(
+                        BatteryPrefab,
+                        (pos, rot) => SpawnBattery(pos + new Vector3(0, 2, 2), rot),
+                        new GPhysObject.Data { NickName = "Battery", ObjectType = "Phys Objects" },
+                        (pos, rot) => SpawnBattery(pos + new Vector3(0, 2, 2), rot)
+                    ));
 
                     // Weapons
-                    allPrefabs.Add(CreateGPhysObject(PhysGunPrefab, (pos, rot) => SpawnPhysGun(pos, rot), new GPhysObject.Data { NickName = "PhysGun", ObjectType = "Weapons" }));
-                    allPrefabs.Add(CreateGPhysObject(ToolGunPrefab, (pos, rot) => SpawnToolGun(pos, rot), new GPhysObject.Data { NickName = "ToolGun", ObjectType = "Weapons" }));
-                    allPrefabs.Add(CreateGPhysObject(BombPrefab, (pos, rot) => SpawnBomb(pos, rot), new GPhysObject.Data { NickName = "Bomb", ObjectType = "Weapons" }));
-                    allPrefabs.Add(CreateGPhysObject(PistolPrefab, (pos, rot) => SpawnPistol(pos, rot), new GPhysObject.Data { NickName = "Pistol", ObjectType = "Weapons" }));
-                    allPrefabs.Add(CreateGPhysObject(RocketLauncherPrefab, (pos, rot) => SpawnRocketLauncher(pos, rot), new GPhysObject.Data { NickName = "RocketLauncher", ObjectType = "Weapons" }));
-                    allPrefabs.Add(CreateGPhysObject(CumLauncherPrefab, (pos, rot) => SpawnRocketLauncher(pos, rot, RocketType.Mortar), new GPhysObject.Data { NickName = "CumLauncher", ObjectType = "Weapons" }));
-                    allPrefabs.Add(CreateGPhysObject(StasisCannonPrefab, (pos, rot) => SpawnStasisCannon(pos, rot), new GPhysObject.Data { NickName = "StasisCannon", ObjectType = "Weapons" }));
-                    allPrefabs.Add(CreateGPhysObject(MagnetPrefab, (pos, rot) => SpawnMagnet(pos + new Vector3(0, 8.6f, 0), rot), new GPhysObject.Data { NickName = "Magnet", ObjectType = "Weapons" }));
-                    allPrefabs.Add(CreateGPhysObject(CrowbarPrefab, (pos, rot) => SpawnCrowbar(pos, rot), new GPhysObject.Data { NickName = "Crowbar", ObjectType = "Weapons" }));
-                    allPrefabs.Add(CreateGPhysObject(TauCannonPrefab, (pos, rot) => SpawnTauCannon(pos, rot), new GPhysObject.Data { NickName = "Tau Cannon", ObjectType = "Weapons" }));
-                    allPrefabs.Add(CreateGPhysObject(LongJumpModel, (pos, rot) => SpawnHEVLongJumpModule(pos + new Vector3(0, 3, 5), rot), new GPhysObject.Data { NickName = "HEV Long Jump Module", ObjectType = "Weapons" }));
-                    allPrefabs.Add(CreateGPhysObject(displacerCannonObject, (pos, rot) => SpawnDisplacerCannon(pos + new Vector3(0, 2, 0), rot), new GPhysObject.Data { NickName = "Displacer Cannon", ObjectType = "Weapons" }));
+                    allPrefabs.Add(CreateGPhysObject(PhysGunPrefab, (pos, rot) => SpawnPhysGun(pos, rot), new GPhysObject.Data { NickName = "PhysGun", ObjectType = "Weapons" }, (pos, rot) => SpawnPhysGun(pos, rot)));
+                    allPrefabs.Add(CreateGPhysObject(ToolGunPrefab, (pos, rot) => SpawnToolGun(pos, rot), new GPhysObject.Data { NickName = "ToolGun", ObjectType = "Weapons" }, (pos, rot) => SpawnToolGun(pos, rot)));
+                    allPrefabs.Add(CreateGPhysObject(BombPrefab, (pos, rot) => SpawnBomb(pos, rot), new GPhysObject.Data { NickName = "Bomb", ObjectType = "Weapons" }, (pos, rot) => SpawnBomb(pos, rot)));
+                    allPrefabs.Add(CreateGPhysObject(PistolPrefab, (pos, rot) => SpawnPistol(pos, rot), new GPhysObject.Data { NickName = "Pistol", ObjectType = "Weapons" }, (pos, rot) => SpawnPistol(pos, rot)));
+                    allPrefabs.Add(CreateGPhysObject(RocketLauncherPrefab, (pos, rot) => SpawnRocketLauncher(pos, rot), new GPhysObject.Data { NickName = "RocketLauncher", ObjectType = "Weapons" }, (pos, rot) => SpawnRocketLauncher(pos, rot)));
+                    allPrefabs.Add(CreateGPhysObject(CumLauncherPrefab, (pos, rot) => SpawnRocketLauncher(pos, rot, RocketType.Mortar), new GPhysObject.Data { NickName = "CumLauncher", ObjectType = "Weapons" }, (pos, rot) => SpawnRocketLauncher(pos, rot, RocketType.Mortar)));
+                    allPrefabs.Add(CreateGPhysObject(StasisCannonPrefab, (pos, rot) => SpawnStasisCannon(pos, rot), new GPhysObject.Data { NickName = "StasisCannon", ObjectType = "Weapons" }, (pos, rot) => SpawnStasisCannon(pos, rot)));
+                    allPrefabs.Add(CreateGPhysObject(MagnetPrefab, (pos, rot) => SpawnMagnet(pos + new Vector3(0, 8.6f, 0), rot), new GPhysObject.Data { NickName = "Magnet", ObjectType = "Weapons" }, (pos, rot) => SpawnMagnet(pos + new Vector3(0, 8.6f, 0), rot)));
+                    allPrefabs.Add(CreateGPhysObject(CrowbarPrefab, (pos, rot) => SpawnCrowbar(pos, rot), new GPhysObject.Data { NickName = "Crowbar", ObjectType = "Weapons" }, (pos, rot) => SpawnCrowbar(pos, rot)));
+                    allPrefabs.Add(CreateGPhysObject(TauCannonPrefab, (pos, rot) => SpawnTauCannon(pos, rot), new GPhysObject.Data { NickName = "Tau Cannon", ObjectType = "Weapons" }, (pos, rot) => SpawnTauCannon(pos, rot)));
+                    allPrefabs.Add(CreateGPhysObject(LongJumpModel, (pos, rot) => SpawnHEVLongJumpModule(pos + new Vector3(0, 3, 5), rot), new GPhysObject.Data { NickName = "HEV Long Jump Module", ObjectType = "Weapons" }, (pos, rot) => SpawnHEVLongJumpModule(pos + new Vector3(0, 3, 5), rot)));
+                    allPrefabs.Add(CreateGPhysObject(displacerCannonObject, (pos, rot) => SpawnDisplacerCannon(pos + new Vector3(0, 2, 0), rot), new GPhysObject.Data { NickName = "Displacer Cannon", ObjectType = "Weapons" }, (pos, rot) => SpawnDisplacerCannon(pos + new Vector3(0, 2, 0), rot)));
 
                     // Entities
-                    allPrefabs.Add(CreateGPhysObject(HeadcrabPrefab, (pos, rot) => SpawnHeadcrab(pos, rot), new GPhysObject.Data { NickName = "Fast Headcrab", ObjectType = "Entities" }));
-                    allPrefabs.Add(CreateGPhysObject(HeadcrabSlowPrefab, (pos, rot) => SpawnHeadcrab(pos, rot, HeadcrabType.Normal), new GPhysObject.Data { NickName = "Headcrab", ObjectType = "Entities" }));
-                    allPrefabs.Add(CreateGPhysObject(HeadcrabPoisionPrefab, (pos, rot) => SpawnHeadcrab(pos, rot, HeadcrabType.Poison), new GPhysObject.Data { NickName = "Poison Headcrab", ObjectType = "Entities" }));
-                    allPrefabs.Add(CreateGPhysObject(HeadcrabBabyPrefab, (pos, rot) => SpawnHeadcrab(pos, rot, HeadcrabType.Baby), new GPhysObject.Data { NickName = "Baby Headcrab", ObjectType = "Entities" }));
-                    allPrefabs.Add(CreateGPhysObject(HoundeyePrefab, (pos, rot) => SpawnHoundeye(pos, rot, HoundeyeType.Normal), new GPhysObject.Data { NickName = "Houndeye", ObjectType = "Entities" }));
-                    allPrefabs.Add(CreateGPhysObject(HotDogHoundeyePrefab, (pos, rot) => SpawnHoundeye(pos, rot, HoundeyeType.Suicidal), new GPhysObject.Data { NickName = "Hoteye", ObjectType = "Entities" }));
-                    allPrefabs.Add(CreateGPhysObject(KnockbackHoundeyePrefab, (pos, rot) => SpawnHoundeye(pos, rot, HoundeyeType.Knockback), new GPhysObject.Data { NickName = "Knockback Houndeye", ObjectType = "Entities" }));
-                    allPrefabs.Add(CreateGPhysObject(StarvedHoundeyePrefab, (pos, rot) => SpawnHoundeye(pos, rot, HoundeyeType.Starved), new GPhysObject.Data { NickName = "Starved Houndeye", ObjectType = "Entities" }));
-                    allPrefabs.Add(CreateGPhysObject(BullsquidPrefab, (pos, rot) => SpawnBullSquid(pos, rot), new GPhysObject.Data { NickName = "BullSquid", ObjectType = "Entities" }));
-                    allPrefabs.Add(CreateGPhysObject(petRockPrefab, (pos, rot) => SpawnPetRock(pos, rot), new GPhysObject.Data { NickName = "PetRock", ObjectType = "Entities" }));
-                    allPrefabs.Add(CreateGPhysObject(BarnaclePrefab, (pos, rot) => SpawnBarnacle(pos, rot, BarnacleType.Default), new GPhysObject.Data { NickName = "Barnacle", ObjectType = "Entities" }, (pos) => TrySpawnBarnacle(pos)));
-                    allPrefabs.Add(CreateGPhysObject(SCP173Prefab, (pos, rot) => SpawnSCP173(pos + new Vector3(0, 0, 3), rot), new GPhysObject.Data { NickName = "SCP173", ObjectType = "Entities" }));
-                    allPrefabs.Add(CreateGPhysObject(SCP096Prefab, (pos, rot) => SpawnSCP096(pos + new Vector3(0, 0, 3), rot), new GPhysObject.Data { NickName = "SCP096", ObjectType = "Entities" }));
-                    allPrefabs.Add(CreateGPhysObject(GunShipPrefab, (pos, rot) => SpawnGunship(pos + new Vector3(0, 12, 0), rot), new GPhysObject.Data { NickName = "GunShip", ObjectType = "Entities" }));
-                    allPrefabs.Add(CreateGPhysObject(StriderPrefab, (pos, rot) => SpawnStrider(pos + new Vector3(0, 64, 0), rot), new GPhysObject.Data { NickName = "Strider", ObjectType = "Entities" }));
-                    allPrefabs.Add(CreateGPhysObject(GonarchPrefab, (pos, rot) => SpawnGonarch(pos + new Vector3(0, 0, 3), rot), new GPhysObject.Data { NickName = "Gonarch", ObjectType = "Entities" }));
-                    allPrefabs.Add(CreateGPhysObject(NihilanthPrefab, (pos, rot) => SpawnNihilanth(pos + new Vector3(0, 34, 0), rot), new GPhysObject.Data { NickName = "Nihilanth", ObjectType = "Entities" }));
-                    allPrefabs.Add(CreateGPhysObject(CityScannerPrefab, (pos, rot) => SpawnCityScanner(pos + new Vector3(0, 2, 0), rot), new GPhysObject.Data { NickName = "City Scanner", ObjectType = "Entities" }));
-                    allPrefabs.Add(CreateGPhysObject(ManHackPrefab, (pos, rot) => SpawnManHack(pos + new Vector3(0, 2, 0), rot), new GPhysObject.Data { NickName = "ManHack", ObjectType = "Entities" }));
-                    allPrefabs.Add(CreateGPhysObject(AntlionPrefab, (pos, rot) => SpawnAntlion(pos + new Vector3(0, 2, 0), rot), new GPhysObject.Data { NickName = "Antlion", ObjectType = "Entities" }));
-                    allPrefabs.Add(CreateGPhysObject(AntlionGuardPrefab, (pos, rot) => SpawnAntlionGuard(pos + new Vector3(0, 2, 0), rot), new GPhysObject.Data { NickName = "Antlion Guard", ObjectType = "Entities" }));
-                    allPrefabs.Add(CreateGPhysObject(TurretPrefab, (pos, rot) => SpawnTurret(pos, rot), new GPhysObject.Data { NickName = "Turret", ObjectType = "Entities" }, (pos) => TrySpawnTurret(pos)));
-                    allPrefabs.Add(CreateGPhysObject(MantaPrefab, (pos, rot) => SpawnManta(pos + new Vector3(0, 10, 0), rot), new GPhysObject.Data { NickName = "Manta", ObjectType = "Entities" }));
-                    allPrefabs.Add(CreateGPhysObject(XenTreePrefab, (pos, rot) => SpawnXenTree(pos, rot), new GPhysObject.Data { NickName = "Xen Tree", ObjectType = "Entities" }, (pos) => TrySpawnXenTree(pos)));
-                    allPrefabs.Add(CreateGPhysObject(GargauntuaPrefab, (pos, rot) => SpawnGargauntua(pos + new Vector3(0, 0, 3), rot), new GPhysObject.Data { NickName = "Gargantua", ObjectType = "Entities" }));
-                    allPrefabs.Add(CreateGPhysObject(RollerMinePrefab, (pos, rot) => SpawnRollerMine(pos, rot), new GPhysObject.Data { NickName = "RollerMine", ObjectType = "Entities" }));
-                    allPrefabs.Add(CreateGPhysObject(XenSporePrefab, (pos, rot) => SpawnXenSpore(pos, rot, XenSpore.SporeSize.Large), new GPhysObject.Data { NickName = "Xen Spore (Large)", ObjectType = "Entities" }, (pos) => TrySpawnXenSpore(pos, XenSpore.SporeSize.Large)));
-                    allPrefabs.Add(CreateGPhysObject(XenSporeMediumPrefab, (pos, rot) => SpawnXenSpore(pos, rot, XenSpore.SporeSize.Medium), new GPhysObject.Data { NickName = "Xen Spore (Medium)", ObjectType = "Entities" }, (pos) => TrySpawnXenSpore(pos, XenSpore.SporeSize.Medium)));
-                    allPrefabs.Add(CreateGPhysObject(XenSporeSmallPrefab, (pos, rot) => SpawnXenSpore(pos, rot, XenSpore.SporeSize.Small), new GPhysObject.Data { NickName = "Xen Spore (Small)", ObjectType = "Entities" }, (pos) => TrySpawnXenSpore(pos, XenSpore.SporeSize.Small)));
-                    allPrefabs.Add(CreateGPhysObject(VortigauntPrefab, (pos, rot) => SpawnVortigaunt(pos + new Vector3(0, 2, 0), rot), new GPhysObject.Data { NickName = "Vortigaunt", ObjectType = "Entities" }));
-                    allPrefabs.Add(CreateGPhysObject(AlienGruntPrefab, (pos, rot) => SpawnAlienGrunt(pos + new Vector3(0, 2, 0), rot), new GPhysObject.Data { NickName = "Alien Grunt", ObjectType = "Entities" }));
-                    allPrefabs.Add(CreateGPhysObject(HornetPrefab, (pos, rot) => SpawnHornet(pos + new Vector3(0, 2, 0), rot), new GPhysObject.Data { NickName = "Hornet", ObjectType = "Entities" }));
-                    allPrefabs.Add(CreateGPhysObject(AlienControllerprefab, (pos, rot) => SpawnAlienController(pos + new Vector3(0, 2, 0), rot), new GPhysObject.Data { NickName = "Alien Controller", ObjectType = "Entities" }));
-                    allPrefabs.Add(CreateGPhysObject(ZombiePrefab, (pos, rot) => SpawnZombie(pos + new Vector3(0, 2, 0), rot), new GPhysObject.Data { NickName = "Zombie", ObjectType = "Entities" }));
-                    allPrefabs.Add(CreateGPhysObject(ZombieHEVPrefab, (pos, rot) => SpawnZombie(pos + new Vector3(0, 2, 0), rot, ZombieType.HEV), new GPhysObject.Data { NickName = "HEV Zombie", ObjectType = "Entities" }));
-                    allPrefabs.Add(CreateGPhysObject(IchthyosaurPrefab, (pos, rot) => SpawnIchthyosaur(pos + new Vector3(0, 5, 0), rot), new GPhysObject.Data { NickName = "Ichthyosaur", ObjectType = "Entities" }));
-                    allPrefabs.Add(CreateGPhysObject(LeechPrefab, (pos, rot) => SpawnLeech(pos + new Vector3(0, 2, 0), rot), new GPhysObject.Data { NickName = "Leech", ObjectType = "Entities" }));
-                    allPrefabs.Add(CreateGPhysObject(TentaclePrefab, (pos, rot) => SpawnTentacle(pos + new Vector3(0, 0, 6), rot), new GPhysObject.Data { NickName = "Tentacle", ObjectType = "Entities" }));
-                    allPrefabs.Add(CreateGPhysObject(SnarkPrefab, (pos, rot) => SpawnSnark(pos + new Vector3(0, 2, 0), rot, null), new GPhysObject.Data { NickName = "Snark", ObjectType = "Entities" }));
-                    allPrefabs.Add(CreateGPhysObject(SnarkNestPrefab, (pos, rot) => SpawnSnarkNest(pos + new Vector3(0, 0, 3), rot), new GPhysObject.Data { NickName = "Snark Nest", ObjectType = "Entities" }));
-                    allPrefabs.Add(CreateGPhysObject(humanGruntPrefab, (pos, rot) => SpawnHumanGrunt(pos + new Vector3(0, 2, 0), rot), new GPhysObject.Data { NickName = "Human Grunt", ObjectType = "Entities" }));
-                    allPrefabs.Add(CreateGPhysObject(PitdronePrefab, (pos, rot) => SpawnPitdrone(pos + new Vector3(0, 2, 0), rot), new GPhysObject.Data { NickName = "Pitdrone", ObjectType = "Entities" }));
-                    allPrefabs.Add(CreateGPhysObject(ShockRoachPrefab, (pos, rot) => SpawnShockRoach(pos + new Vector3(0, 2, 0), rot), new GPhysObject.Data { NickName = "Shock Roach", ObjectType = "Entities" }));
-                    allPrefabs.Add(CreateGPhysObject(VortigorePrefab, (pos, rot) => SpawnVortigore(pos + new Vector3(0, 2, 0), rot, Vortigore.VortigoreType.Adult), new GPhysObject.Data { NickName = "Vortigore", ObjectType = "Entities" }));
-                    allPrefabs.Add(CreateGPhysObject(BabyVortigorePrefab, (pos, rot) => SpawnVortigore(pos + new Vector3(0, 2, 0), rot, Vortigore.VortigoreType.Baby), new GPhysObject.Data { NickName = "Vortigore (Baby)", ObjectType = "Entities" }));
-                    allPrefabs.Add(CreateGPhysObject(ShockTrooperPrefab, (pos, rot) => SpawnShockTrooper(pos + new Vector3(0, 2, 0), rot), new GPhysObject.Data { NickName = "Shock Trooper", ObjectType = "Entities" }));
-                    allPrefabs.Add(CreateGPhysObject(SpritePrefab, (pos, rot) => SpawnSprite(pos + new Vector3(0, 2, 0), rot), new GPhysObject.Data { NickName = "Sprite", ObjectType = "Entities" }));
-                    allPrefabs.Add(CreateGPhysObject(PitwormPrefab, (pos, rot) => SpawnPitworm(pos + new Vector3(0, -2, 5), rot), new GPhysObject.Data { NickName = "Pitworm", ObjectType = "Entities" }));
-                    allPrefabs.Add(CreateGPhysObject(GenewormPrefab, (pos, rot) => SpawnGeneworm(pos + new Vector3(0, 2, 0), rot), new GPhysObject.Data { NickName = "Geneworm", ObjectType = "Entities" }));
-                    allPrefabs.Add(CreateGPhysObject(ControlSpherePrefab, (pos, rot) => SpawnControlSphere(pos + new Vector3(0, 2, 0), rot), new GPhysObject.Data { NickName = "Control Sphere", ObjectType = "Entities" }));
+                    allPrefabs.Add(CreateGPhysObject(HeadcrabPrefab, (pos, rot) => SpawnHeadcrab(pos, rot), new GPhysObject.Data { NickName = "Fast Headcrab", ObjectType = "Entities" }, (pos, rot) => SpawnHeadcrab(pos, rot).gameObject));
+                    allPrefabs.Add(CreateGPhysObject(HeadcrabSlowPrefab, (pos, rot) => SpawnHeadcrab(pos, rot, HeadcrabType.Normal), new GPhysObject.Data { NickName = "Headcrab", ObjectType = "Entities" }, (pos, rot) => SpawnHeadcrab(pos, rot, HeadcrabType.Normal).gameObject));
+                    allPrefabs.Add(CreateGPhysObject(HeadcrabPoisionPrefab, (pos, rot) => SpawnHeadcrab(pos, rot, HeadcrabType.Poison), new GPhysObject.Data { NickName = "Poison Headcrab", ObjectType = "Entities" }, (pos, rot) => SpawnHeadcrab(pos, rot, HeadcrabType.Poison).gameObject));
+                    allPrefabs.Add(CreateGPhysObject(HeadcrabBabyPrefab, (pos, rot) => SpawnHeadcrab(pos, rot, HeadcrabType.Baby), new GPhysObject.Data { NickName = "Baby Headcrab", ObjectType = "Entities" }, (pos, rot) => SpawnHeadcrab(pos, rot, HeadcrabType.Baby).gameObject));
+                    allPrefabs.Add(CreateGPhysObject(HoundeyePrefab, (pos, rot) => SpawnHoundeye(pos, rot, HoundeyeType.Normal), new GPhysObject.Data { NickName = "Houndeye", ObjectType = "Entities" }, (pos, rot) => SpawnHoundeye(pos, rot, HoundeyeType.Normal).gameObject));
+                    allPrefabs.Add(CreateGPhysObject(HotDogHoundeyePrefab, (pos, rot) => SpawnHoundeye(pos, rot, HoundeyeType.Suicidal), new GPhysObject.Data { NickName = "Hoteye", ObjectType = "Entities" }, (pos, rot) => SpawnHoundeye(pos, rot, HoundeyeType.Suicidal).gameObject));
+                    allPrefabs.Add(CreateGPhysObject(KnockbackHoundeyePrefab, (pos, rot) => SpawnHoundeye(pos, rot, HoundeyeType.Knockback), new GPhysObject.Data { NickName = "Knockback Houndeye", ObjectType = "Entities" }, (pos, rot) => SpawnHoundeye(pos, rot, HoundeyeType.Knockback).gameObject));
+                    allPrefabs.Add(CreateGPhysObject(StarvedHoundeyePrefab, (pos, rot) => SpawnHoundeye(pos, rot, HoundeyeType.Starved), new GPhysObject.Data { NickName = "Starved Houndeye", ObjectType = "Entities" }, (pos, rot) => SpawnHoundeye(pos, rot, HoundeyeType.Starved).gameObject));
+                    allPrefabs.Add(CreateGPhysObject(BullsquidPrefab, (pos, rot) => SpawnBullSquid(pos, rot), new GPhysObject.Data { NickName = "BullSquid", ObjectType = "Entities" }, (pos, rot) => SpawnBullSquid(pos, rot).gameObject));
+                    allPrefabs.Add(CreateGPhysObject(petRockPrefab, (pos, rot) => SpawnPetRock(pos, rot), new GPhysObject.Data { NickName = "PetRock", ObjectType = "Entities" }, (pos, rot) => SpawnPetRock(pos, rot).gameObject));
+                    allPrefabs.Add(CreateGPhysObject(BarnaclePrefab, (pos, rot) => SpawnBarnacle(pos, rot, BarnacleType.Default), new GPhysObject.Data { NickName = "Barnacle", ObjectType = "Entities" }, (pos, rot) => SpawnBarnacle(pos, rot, BarnacleType.Default).gameObject, (pos) => TrySpawnBarnacle(pos)));
+                    allPrefabs.Add(CreateGPhysObject(SCP173Prefab, (pos, rot) => SpawnSCP173(pos + new Vector3(0, 0, 3), rot), new GPhysObject.Data { NickName = "SCP173", ObjectType = "Entities" }, (pos, rot) => SpawnSCP173(pos + new Vector3(0, 0, 3), rot)));
+                    allPrefabs.Add(CreateGPhysObject(SCP096Prefab, (pos, rot) => SpawnSCP096(pos + new Vector3(0, 0, 3), rot), new GPhysObject.Data { NickName = "SCP096", ObjectType = "Entities" }, (pos, rot) => SpawnSCP096(pos + new Vector3(0, 0, 3), rot)));
+                    allPrefabs.Add(CreateGPhysObject(GunShipPrefab, (pos, rot) => SpawnGunship(pos + new Vector3(0, 12, 0), rot), new GPhysObject.Data { NickName = "GunShip", ObjectType = "Entities" }, (pos, rot) => SpawnGunship(pos + new Vector3(0, 12, 0), rot).gameObject));
+                    allPrefabs.Add(CreateGPhysObject(StriderPrefab, (pos, rot) => SpawnStrider(pos + new Vector3(0, 64, 0), rot), new GPhysObject.Data { NickName = "Strider", ObjectType = "Entities" }, (pos, rot) => SpawnStrider(pos + new Vector3(0, 64, 0), rot).gameObject));
+                    allPrefabs.Add(CreateGPhysObject(GonarchPrefab, (pos, rot) => SpawnGonarch(pos + new Vector3(0, 0, 3), rot), new GPhysObject.Data { NickName = "Gonarch", ObjectType = "Entities" }, (pos, rot) => SpawnGonarch(pos + new Vector3(0, 0, 3), rot).gameObject));
+                    allPrefabs.Add(CreateGPhysObject(NihilanthPrefab, (pos, rot) => SpawnNihilanth(pos + new Vector3(0, 34, 0), rot), new GPhysObject.Data { NickName = "Nihilanth", ObjectType = "Entities" }, (pos, rot) => SpawnNihilanth(pos + new Vector3(0, 34, 0), rot).gameObject));
+                    allPrefabs.Add(CreateGPhysObject(CityScannerPrefab, (pos, rot) => SpawnCityScanner(pos + new Vector3(0, 2, 0), rot), new GPhysObject.Data { NickName = "City Scanner", ObjectType = "Entities" }, (pos, rot) => SpawnCityScanner(pos + new Vector3(0, 2, 0), rot).gameObject));
+                    allPrefabs.Add(CreateGPhysObject(ManHackPrefab, (pos, rot) => SpawnManHack(pos + new Vector3(0, 2, 0), rot), new GPhysObject.Data { NickName = "ManHack", ObjectType = "Entities" }, (pos, rot) => SpawnManHack(pos + new Vector3(0, 2, 0), rot).gameObject));
+                    allPrefabs.Add(CreateGPhysObject(AntlionPrefab, (pos, rot) => SpawnAntlion(pos + new Vector3(0, 2, 0), rot), new GPhysObject.Data { NickName = "Antlion", ObjectType = "Entities" }, (pos, rot) => SpawnAntlion(pos + new Vector3(0, 2, 0), rot).gameObject));
+                    allPrefabs.Add(CreateGPhysObject(AntlionGuardPrefab, (pos, rot) => SpawnAntlionGuard(pos + new Vector3(0, 2, 0), rot), new GPhysObject.Data { NickName = "Antlion Guard", ObjectType = "Entities" }, (pos, rot) => SpawnAntlionGuard(pos + new Vector3(0, 2, 0), rot).gameObject));
+                    allPrefabs.Add(CreateGPhysObject(TurretPrefab, (pos, rot) => SpawnTurret(pos, rot), new GPhysObject.Data { NickName = "Turret", ObjectType = "Entities" }, (pos, rot) => SpawnTurret(pos, rot).gameObject, (pos) => TrySpawnTurret(pos)));
+                    allPrefabs.Add(CreateGPhysObject(MantaPrefab, (pos, rot) => SpawnManta(pos + new Vector3(0, 10, 0), rot), new GPhysObject.Data { NickName = "Manta", ObjectType = "Entities" }, (pos, rot) => SpawnManta(pos + new Vector3(0, 10, 0), rot).gameObject));
+                    allPrefabs.Add(CreateGPhysObject(XenTreePrefab, (pos, rot) => SpawnXenTree(pos, rot), new GPhysObject.Data { NickName = "Xen Tree", ObjectType = "Entities" }, (pos, rot) => SpawnXenTree(pos, rot).gameObject, (pos) => TrySpawnXenTree(pos)));
+                    allPrefabs.Add(CreateGPhysObject(GargauntuaPrefab, (pos, rot) => SpawnGargauntua(pos + new Vector3(0, 0, 3), rot), new GPhysObject.Data { NickName = "Gargantua", ObjectType = "Entities" }, (pos, rot) => SpawnGargauntua(pos + new Vector3(0, 0, 3), rot).gameObject));
+                    allPrefabs.Add(CreateGPhysObject(RollerMinePrefab, (pos, rot) => SpawnRollerMine(pos, rot), new GPhysObject.Data { NickName = "RollerMine", ObjectType = "Entities" }, (pos, rot) => SpawnRollerMine(pos, rot).gameObject));
+                    allPrefabs.Add(CreateGPhysObject(XenSporePrefab, (pos, rot) => SpawnXenSpore(pos, rot, XenSpore.SporeSize.Large), new GPhysObject.Data { NickName = "Xen Spore (Large)", ObjectType = "Entities" }, (pos, rot) => SpawnXenSpore(pos, rot, XenSpore.SporeSize.Large).gameObject, (pos) => TrySpawnXenSpore(pos, XenSpore.SporeSize.Large)));
+                    allPrefabs.Add(CreateGPhysObject(XenSporeMediumPrefab, (pos, rot) => SpawnXenSpore(pos, rot, XenSpore.SporeSize.Medium), new GPhysObject.Data { NickName = "Xen Spore (Medium)", ObjectType = "Entities" }, (pos, rot) => SpawnXenSpore(pos, rot, XenSpore.SporeSize.Medium).gameObject, (pos) => TrySpawnXenSpore(pos, XenSpore.SporeSize.Medium)));
+                    allPrefabs.Add(CreateGPhysObject(XenSporeSmallPrefab, (pos, rot) => SpawnXenSpore(pos, rot, XenSpore.SporeSize.Small), new GPhysObject.Data { NickName = "Xen Spore (Small)", ObjectType = "Entities" }, (pos, rot) => SpawnXenSpore(pos, rot, XenSpore.SporeSize.Small).gameObject, (pos) => TrySpawnXenSpore(pos, XenSpore.SporeSize.Small)));
+                    allPrefabs.Add(CreateGPhysObject(VortigauntPrefab, (pos, rot) => SpawnVortigaunt(pos + new Vector3(0, 2, 0), rot), new GPhysObject.Data { NickName = "Vortigaunt", ObjectType = "Entities" }, (pos, rot) => SpawnVortigaunt(pos + new Vector3(0, 2, 0), rot).gameObject));
+                    allPrefabs.Add(CreateGPhysObject(AlienGruntPrefab, (pos, rot) => SpawnAlienGrunt(pos + new Vector3(0, 2, 0), rot), new GPhysObject.Data { NickName = "Alien Grunt", ObjectType = "Entities" }, (pos, rot) => SpawnAlienGrunt(pos + new Vector3(0, 2, 0), rot).gameObject));
+                    allPrefabs.Add(CreateGPhysObject(HornetPrefab, (pos, rot) => SpawnHornet(pos + new Vector3(0, 2, 0), rot), new GPhysObject.Data { NickName = "Hornet", ObjectType = "Entities" }, (pos, rot) => SpawnHornet(pos + new Vector3(0, 2, 0), rot).gameObject));
+                    allPrefabs.Add(CreateGPhysObject(AlienControllerprefab, (pos, rot) => SpawnAlienController(pos + new Vector3(0, 2, 0), rot), new GPhysObject.Data { NickName = "Alien Controller", ObjectType = "Entities" }, (pos, rot) => SpawnAlienController(pos + new Vector3(0, 2, 0), rot).gameObject));
+                    allPrefabs.Add(CreateGPhysObject(ZombiePrefab, (pos, rot) => SpawnZombie(pos + new Vector3(0, 2, 0), rot), new GPhysObject.Data { NickName = "Zombie", ObjectType = "Entities" }, (pos, rot) => SpawnZombie(pos + new Vector3(0, 2, 0), rot).gameObject));
+                    allPrefabs.Add(CreateGPhysObject(ZombieHEVPrefab, (pos, rot) => SpawnZombie(pos + new Vector3(0, 2, 0), rot, ZombieType.HEV), new GPhysObject.Data { NickName = "HEV Zombie", ObjectType = "Entities" }, (pos, rot) => SpawnZombie(pos + new Vector3(0, 2, 0), rot, ZombieType.HEV).gameObject));
+                    allPrefabs.Add(CreateGPhysObject(IchthyosaurPrefab, (pos, rot) => SpawnIchthyosaur(pos + new Vector3(0, 5, 0), rot), new GPhysObject.Data { NickName = "Ichthyosaur", ObjectType = "Entities" }, (pos, rot) => SpawnIchthyosaur(pos + new Vector3(0, 5, 0), rot).gameObject));
+                    allPrefabs.Add(CreateGPhysObject(LeechPrefab, (pos, rot) => SpawnLeech(pos + new Vector3(0, 2, 0), rot), new GPhysObject.Data { NickName = "Leech", ObjectType = "Entities" }, (pos, rot) => SpawnLeech(pos + new Vector3(0, 2, 0), rot).gameObject));
+                    allPrefabs.Add(CreateGPhysObject(TentaclePrefab, (pos, rot) => SpawnTentacle(pos + new Vector3(0, 0, 6), rot), new GPhysObject.Data { NickName = "Tentacle", ObjectType = "Entities" }, (pos, rot) => SpawnTentacle(pos + new Vector3(0, 0, 6), rot).gameObject));
+                    allPrefabs.Add(CreateGPhysObject(SnarkPrefab, (pos, rot) => SpawnSnark(pos + new Vector3(0, 2, 0), rot, null), new GPhysObject.Data { NickName = "Snark", ObjectType = "Entities" }, (pos, rot) => SpawnSnark(pos + new Vector3(0, 2, 0), rot, null).gameObject));
+                    allPrefabs.Add(CreateGPhysObject(SnarkNestPrefab, (pos, rot) => SpawnSnarkNest(pos + new Vector3(0, 0, 3), rot), new GPhysObject.Data { NickName = "Snark Nest", ObjectType = "Entities" }, (pos, rot) => SpawnSnarkNest(pos + new Vector3(0, 0, 3), rot).gameObject));
+                    allPrefabs.Add(CreateGPhysObject(humanGruntPrefab, (pos, rot) => SpawnHumanGrunt(pos + new Vector3(0, 2, 0), rot), new GPhysObject.Data { NickName = "Human Grunt", ObjectType = "Entities" }, (pos, rot) => SpawnHumanGrunt(pos + new Vector3(0, 2, 0), rot).gameObject));
+                    allPrefabs.Add(CreateGPhysObject(PitdronePrefab, (pos, rot) => SpawnPitdrone(pos + new Vector3(0, 2, 0), rot), new GPhysObject.Data { NickName = "Pitdrone", ObjectType = "Entities" }, (pos, rot) => SpawnPitdrone(pos + new Vector3(0, 2, 0), rot).gameObject));
+                    allPrefabs.Add(CreateGPhysObject(ShockRoachPrefab, (pos, rot) => SpawnShockRoach(pos + new Vector3(0, 2, 0), rot), new GPhysObject.Data { NickName = "Shock Roach", ObjectType = "Entities" }, (pos, rot) => SpawnShockRoach(pos + new Vector3(0, 2, 0), rot).gameObject));
+                    allPrefabs.Add(CreateGPhysObject(VortigorePrefab, (pos, rot) => SpawnVortigore(pos + new Vector3(0, 2, 0), rot, Vortigore.VortigoreType.Adult), new GPhysObject.Data { NickName = "Vortigore", ObjectType = "Entities" }, (pos, rot) => SpawnVortigore(pos + new Vector3(0, 2, 0), rot, Vortigore.VortigoreType.Adult).gameObject));
+                    allPrefabs.Add(CreateGPhysObject(BabyVortigorePrefab, (pos, rot) => SpawnVortigore(pos + new Vector3(0, 2, 0), rot, Vortigore.VortigoreType.Baby), new GPhysObject.Data { NickName = "Vortigore (Baby)", ObjectType = "Entities" }, (pos, rot) => SpawnVortigore(pos + new Vector3(0, 2, 0), rot, Vortigore.VortigoreType.Baby).gameObject));
+                    allPrefabs.Add(CreateGPhysObject(ShockTrooperPrefab, (pos, rot) => SpawnShockTrooper(pos + new Vector3(0, 2, 0), rot), new GPhysObject.Data { NickName = "Shock Trooper", ObjectType = "Entities" }, (pos, rot) => SpawnShockTrooper(pos + new Vector3(0, 2, 0), rot).gameObject));
+                    allPrefabs.Add(CreateGPhysObject(SpritePrefab, (pos, rot) => SpawnSprite(pos + new Vector3(0, 2, 0), rot), new GPhysObject.Data { NickName = "Sprite", ObjectType = "Entities" }, (pos, rot) => SpawnSprite(pos + new Vector3(0, 2, 0), rot).gameObject));
+                    allPrefabs.Add(CreateGPhysObject(PitwormPrefab, (pos, rot) => SpawnPitworm(pos + new Vector3(0, -2, 5), rot), new GPhysObject.Data { NickName = "Pitworm", ObjectType = "Entities" }, (pos, rot) => SpawnPitworm(pos + new Vector3(0, -2, 5), rot).gameObject));
+                    allPrefabs.Add(CreateGPhysObject(GenewormPrefab, (pos, rot) => SpawnGeneworm(pos + new Vector3(0, 2, 0), rot), new GPhysObject.Data { NickName = "Geneworm", ObjectType = "Entities" }, (pos, rot) => SpawnGeneworm(pos + new Vector3(0, 2, 0), rot).gameObject));
+                    allPrefabs.Add(CreateGPhysObject(ControlSpherePrefab, (pos, rot) => SpawnControlSphere(pos + new Vector3(0, 2, 0), rot), new GPhysObject.Data { NickName = "Control Sphere", ObjectType = "Entities" }, (pos, rot) => SpawnControlSphere(pos + new Vector3(0, 2, 0), rot).gameObject));
+                    allPrefabs.Add(CreateGPhysObject(ArcherPrefab, (pos, rot) => SpawnArcher(pos + new Vector3(0, 2, 0), rot), new GPhysObject.Data { NickName = "Archer", ObjectType = "Entities" }, (pos, rot) => SpawnArcher(pos + new Vector3(0, 2, 0), rot).gameObject));
+                    allPrefabs.Add(CreateGPhysObject(ApachePrefab, (pos, rot) => SpawnApache(pos + new Vector3(0, 12, 0), rot), new GPhysObject.Data { NickName = "Apache", ObjectType = "Entities" }, (pos, rot) => SpawnApache(pos + new Vector3(0, 12, 0), rot).gameObject));
 
                     // Vehicles
-                    allPrefabs.Add(CreateGPhysObject(AirboatPrefab, (pos, rot) => SpawnAirboat(pos, rot), new GPhysObject.Data { NickName = "Airboat", ObjectType = "Vehicles" }));
-                    allPrefabs.Add(CreateGPhysObject(ScoutCarPrefab, (pos, rot) => SpawnScoutCar(pos, rot), new GPhysObject.Data { NickName = "ScoutCar", ObjectType = "Vehicles" }));
-                    allPrefabs.Add(CreateGPhysObject(JalopyPrefab, (pos, rot) => SpawnJalopy(pos, rot), new GPhysObject.Data { NickName = "Jalopy", ObjectType = "Vehicles" }));
-                    allPrefabs.Add(CreateGPhysObject(PlanePrefab, (pos, rot) => SpawnPlane(pos + new Vector3(0, 10, 0), rot), new GPhysObject.Data { NickName = "Plane", ObjectType = "Vehicles" }));
+                    allPrefabs.Add(CreateGPhysObject(AirboatPrefab, (pos, rot) => SpawnAirboat(pos, rot), new GPhysObject.Data { NickName = "Airboat", ObjectType = "Vehicles" }, (pos, rot) => SpawnAirboat(pos, rot)));
+                    allPrefabs.Add(CreateGPhysObject(ScoutCarPrefab, (pos, rot) => SpawnScoutCar(pos, rot), new GPhysObject.Data { NickName = "ScoutCar", ObjectType = "Vehicles" }, (pos, rot) => SpawnScoutCar(pos, rot)));
+                    allPrefabs.Add(CreateGPhysObject(JalopyPrefab, (pos, rot) => SpawnJalopy(pos, rot), new GPhysObject.Data { NickName = "Jalopy", ObjectType = "Vehicles" }, (pos, rot) => SpawnJalopy(pos, rot)));
+                    allPrefabs.Add(CreateGPhysObject(PlanePrefab, (pos, rot) => SpawnPlane(pos + new Vector3(0, 10, 0), rot), new GPhysObject.Data { NickName = "Plane", ObjectType = "Vehicles" }, (pos, rot) => SpawnPlane(pos + new Vector3(0, 10, 0), rot)));
 
                     // Allies
-                    allPrefabs.Add(CreateGPhysObject(ScientistPrefab, (pos, rot) => SpawnScientist(pos + new Vector3(0, 2, 0), rot), new GPhysObject.Data { NickName = "Scientist", ObjectType = "Allies" }));
-                    allPrefabs.Add(CreateGPhysObject(BarneyCalhounPrefab, (pos, rot) => SpawnBarneyCalhoun(pos + new Vector3(0, 2, 0), rot), new GPhysObject.Data { NickName = "Barney Calhoun", ObjectType = "Allies" }));
-                    allPrefabs.Add(CreateGPhysObject(MantaPrefab, (pos, rot) => SpawnManta(pos + new Vector3(0, 10, 0), rot, true), new GPhysObject.Data { NickName = "Manta (Passive)", ObjectType = "Allies" }));
-                    allPrefabs.Add(CreateGPhysObject(BoidPrefab, (pos, rot) => SpawnBoid(pos + new Vector3(0, 4, 0), rot), new GPhysObject.Data { NickName = "Boid", ObjectType = "Allies" }));
-                    allPrefabs.Add(CreateGPhysObject(XenPlantLightPrefab, (pos, rot) => SpawnXenPlantLight(pos, rot), new GPhysObject.Data { NickName = "Xen Plant Light", ObjectType = "Allies" }, (pos) => TrySpawnXenPlantLight(pos)));
-                    allPrefabs.Add(CreateGPhysObject(ProtozoanPrefab, (pos, rot) => SpawnProtozoan(pos + new Vector3(0, 2, 0), rot), new GPhysObject.Data { NickName = "Protozoan", ObjectType = "Allies" }));
-                    allPrefabs.Add(CreateGPhysObject(ChumtoadPrefab, (pos, rot) => SpawnChumtoad(pos + new Vector3(0, 2, 0), rot), new GPhysObject.Data { NickName = "Chumtoad", ObjectType = "Allies" }));
-                    allPrefabs.Add(CreateGPhysObject(HairPrefab, (pos, rot) => SpawnHair(pos, rot), new GPhysObject.Data { NickName = "Hair", ObjectType = "Allies" }, (pos) => TrySpawnHair(pos)));
-                    allPrefabs.Add(CreateGPhysObject(BugPrefab, (pos, rot) => SpawnBug(pos + new Vector3(0, 2, 0), rot), new GPhysObject.Data { NickName = "Bug", ObjectType = "Allies" }));
-                    allPrefabs.Add(CreateGPhysObject(RoachPrefab, (pos, rot) => SpawnRoach(pos + new Vector3(0, 2, 0), rot), new GPhysObject.Data { NickName = "Roach", ObjectType = "Allies" }));
+                    allPrefabs.Add(CreateGPhysObject(ScientistPrefab, (pos, rot) => SpawnScientist(pos + new Vector3(0, 2, 0), rot), new GPhysObject.Data { NickName = "Scientist", ObjectType = "Allies" }, (pos, rot) => SpawnScientist(pos + new Vector3(0, 2, 0), rot).gameObject));
+                    allPrefabs.Add(CreateGPhysObject(BarneyCalhounPrefab, (pos, rot) => SpawnBarneyCalhoun(pos + new Vector3(0, 2, 0), rot), new GPhysObject.Data { NickName = "Barney Calhoun", ObjectType = "Allies" }, (pos, rot) => SpawnBarneyCalhoun(pos + new Vector3(0, 2, 0), rot).gameObject));
+                    allPrefabs.Add(CreateGPhysObject(MantaPrefab, (pos, rot) => SpawnManta(pos + new Vector3(0, 10, 0), rot, true), new GPhysObject.Data { NickName = "Manta (Passive)", ObjectType = "Allies" }, (pos, rot) => SpawnManta(pos + new Vector3(0, 10, 0), rot, true).gameObject));
+                    allPrefabs.Add(CreateGPhysObject(BoidPrefab, (pos, rot) => SpawnBoid(pos + new Vector3(0, 4, 0), rot), new GPhysObject.Data { NickName = "Boid", ObjectType = "Allies" }, (pos, rot) => SpawnBoid(pos + new Vector3(0, 4, 0), rot).gameObject));
+                    allPrefabs.Add(CreateGPhysObject(XenPlantLightPrefab, (pos, rot) => SpawnXenPlantLight(pos, rot), new GPhysObject.Data { NickName = "Xen Plant Light", ObjectType = "Allies" }, (pos, rot) => SpawnXenPlantLight(pos, rot).gameObject, (pos) => TrySpawnXenPlantLight(pos)));
+                    allPrefabs.Add(CreateGPhysObject(ProtozoanPrefab, (pos, rot) => SpawnProtozoan(pos + new Vector3(0, 2, 0), rot), new GPhysObject.Data { NickName = "Protozoan", ObjectType = "Allies" }, (pos, rot) => SpawnProtozoan(pos + new Vector3(0, 2, 0), rot).gameObject));
+                    allPrefabs.Add(CreateGPhysObject(ChumtoadPrefab, (pos, rot) => SpawnChumtoad(pos + new Vector3(0, 2, 0), rot), new GPhysObject.Data { NickName = "Chumtoad", ObjectType = "Allies" }, (pos, rot) => SpawnChumtoad(pos + new Vector3(0, 2, 0), rot).gameObject));
+                    allPrefabs.Add(CreateGPhysObject(HairPrefab, (pos, rot) => SpawnHair(pos, rot), new GPhysObject.Data { NickName = "Hair", ObjectType = "Allies" }, (pos, rot) => SpawnHair(pos, rot).gameObject, (pos) => TrySpawnHair(pos)));
+                    allPrefabs.Add(CreateGPhysObject(BugPrefab, (pos, rot) => SpawnBug(pos + new Vector3(0, 2, 0), rot), new GPhysObject.Data { NickName = "Bug", ObjectType = "Allies" }, (pos, rot) => SpawnBug(pos + new Vector3(0, 2, 0), rot).gameObject));
+                    allPrefabs.Add(CreateGPhysObject(RoachPrefab, (pos, rot) => SpawnRoach(pos + new Vector3(0, 2, 0), rot), new GPhysObject.Data { NickName = "Roach", ObjectType = "Allies" }, (pos, rot) => SpawnRoach(pos + new Vector3(0, 2, 0), rot).gameObject));
 
                     TeleporterPrefab = AssetBundle.LoadAsset<GameObject>("Teleporter_P");
                     TPTPrtedPrefab = AssetBundle.LoadAsset<GameObject>("TeleporterTeleported_P");
@@ -3529,7 +3637,11 @@ namespace GPhys
                     SentencesSystem.CreateInstance();
                     SentencesSystem.Instance.LoadSentences(pathSentences);
 
+                    GProfiler.Instance.Init();
+
                     LoadSampleAddons();
+                    await GPhysNetworkWS.Instance.Connect();
+                    RegisterCustomPlugin(new PhysNetwork.AddonMain());
 
                     HavePropKey = Config.Bind(
                         "GPhys",
@@ -3540,11 +3652,17 @@ namespace GPhys
 
                     GPCallbacks.Instance.AddCallback(
                         CallBackType.OnJoinedRoom,
-                        () => OnNetworkEventHappened()
+                        () => {
+                            OnNetworkEventHappened(); 
+                            if(!ModdingLockedMeasures.isInModdedLobby)
+                            {
+                                VRGUI.Instance.ShowCaptionsText($"WARNING: You are NOT in a modded lobby!\nFeatures will be limited!", Color.red, 7f, false);
+                            }
+                        }
                     );
                     GPCallbacks.Instance.AddCallback(
                         CallBackType.OnLeftRoom,
-                        () => OnNetworkEventHappened()
+                        () => { OnNetworkEventHappened(); Cleanup(); }
                     );
                     GPCallbacks.Instance.AddCallback(
                         CallBackType.OnPlayerEnteredRoom,
@@ -3842,18 +3960,18 @@ namespace GPhys
             return $"GPhys v{PluginInfo.Version} - {createdObjects.Count} spawned objects.";
         }
 
-        public void SpawnPhysicObject(GameObject prefab, Vector3 position, Quaternion rotation)
+        public GameObject SpawnPhysicObject(GameObject prefab, Vector3 position, Quaternion rotation)
         {
             if (prefab == null)
             {
                 Debug.LogError("Prefab is null. Cannot spawn physic object.");
-                return;
+                return null;
             }
             GameObject physicObject = Instantiate(prefab, position, rotation);
             if (physicObject == null)
             {
                 Debug.LogError("Failed to instantiate physic object.");
-                return;
+                return null;
             }
 
             physicObject.AddComponent<PhysicObject>();
@@ -3877,9 +3995,10 @@ namespace GPhys
             Debug.Log($"Spawned physic object: {physicObject.name} at {position}");
 
             createdObjects.Add(physicObject);
+            return physicObject;
         }
 
-        public void SpawnDisplacerCannon(Vector3 position, Quaternion rotation)
+        public GameObject SpawnDisplacerCannon(Vector3 position, Quaternion rotation)
         {
             GameObject obj = GameObject.Instantiate(displacerCannonObject);
 
@@ -3901,15 +4020,16 @@ namespace GPhys
             IgnoreObject(obj.GetComponents<Collider>()[1]);
             cann.Init();
             createdObjects.Add(obj);
+            return obj;
         }
 
-        public void SpawnPhysGun(Vector3 position, Quaternion rotation)
+        public GameObject SpawnPhysGun(Vector3 position, Quaternion rotation)
         {
             GameObject physGun = Instantiate(PhysGunPrefab, position, rotation);
             if (physGun == null)
             {
                 Debug.LogError("Failed to instantiate Phys Gun.");
-                return;
+                return null;
             }
             physGun.AddComponent<PhysGun>();
             physGun.GetComponent<PhysGun>().gunPoint = physGun.transform.GetChild(1);
@@ -3932,15 +4052,16 @@ namespace GPhys
             Debug.Log("Spawned Phys Gun");
 
             createdObjects.Add(physGun);
+            return physGun;
         }
 
-        public void SpawnStasisCannon(Vector3 position, Quaternion rotation)
+        public GameObject SpawnStasisCannon(Vector3 position, Quaternion rotation)
         {
             GameObject stasisCann = Instantiate(StasisCannonPrefab, position, rotation);
             if (stasisCann == null)
             {
                 Debug.LogError("Failed to instantiate Stasis Cannon Gun Thingy.");
-                return;
+                return null;
             }
             stasisCann.AddComponent<StasisCannon>();
             stasisCann.GetComponent<StasisCannon>().gunPoint = stasisCann.transform.GetChild(1);
@@ -3970,6 +4091,7 @@ namespace GPhys
             Debug.Log("Spawned Stasis Cannon");
 
             createdObjects.Add(stasisCann);
+            return stasisCann;
         }
 
         public GameObject getRocketLauncherPrefab(RocketType type)
@@ -3985,7 +4107,7 @@ namespace GPhys
             return RocketLauncherPrefab;
         }
 
-        public void SpawnRocketLauncher(
+        public GameObject SpawnRocketLauncher(
             Vector3 position,
             Quaternion rotation,
             RocketType rocketType = RocketType.Normal
@@ -3995,13 +4117,13 @@ namespace GPhys
             if (RocketLauncherPrefab == null)
             {
                 Debug.LogError("Rocket Launcher prefab is null. Cannot spawn Rocket Launcher.");
-                return;
+                return null;
             }
             GameObject rocketLauncher = Instantiate(RocketLauncherPrefab, position, rotation);
             if (rocketLauncher == null)
             {
                 Debug.LogError("Failed to instantiate Rocket Launcher.");
-                return;
+                return null;
             }
             rocketLauncher.AddComponent<RocketLauncher>();
             rocketLauncher.GetComponent<RocketLauncher>().launchPoint =
@@ -4035,15 +4157,16 @@ namespace GPhys
             Debug.Log("Spawned Rocket Launcher");
 
             createdObjects.Add(rocketLauncher);
+            return rocketLauncher;
         }
 
-        public void SpawnMagnet(Vector3 position, Quaternion rotation)
+        public GameObject SpawnMagnet(Vector3 position, Quaternion rotation)
         {
             GameObject magnet = Instantiate(MagnetPrefab, position, rotation);
             if (magnet == null)
             {
                 Debug.LogError("Failed to instantiate Magnet.");
-                return;
+                return null;
             }
             magnet.AddComponent<Magnet>();
             magnet.AddComponent<GPhysHoldable>();
@@ -4053,15 +4176,16 @@ namespace GPhys
             IgnoreObject(magnet.GetComponents<Collider>()[1]);
             Debug.Log("Spawned Magnet");
             createdObjects.Add(magnet);
+            return magnet;
         }
 
-        public void SpawnToolGun(Vector3 position, Quaternion rotation, bool forceInHand = false, bool leftHand = false)
+        public GameObject SpawnToolGun(Vector3 position, Quaternion rotation, bool forceInHand = false, bool leftHand = false)
         {
             GameObject toolGun = Instantiate(ToolGunPrefab, position, rotation);
             if (toolGun == null)
             {
                 Debug.LogError("Failed to instantiate Tool Gun.");
-                return;
+                return null;
             }
             toolGun.AddComponent<ToolGun>();
             toolGun.GetComponent<ToolGun>().gunPoint = toolGun.transform.GetChild(1);
@@ -4096,15 +4220,16 @@ namespace GPhys
             }
 
             createdObjects.Add(toolGun);
+            return toolGun;
         }
 
-        public void SpawnPistol(Vector3 position, Quaternion rotation)
+        public GameObject SpawnPistol(Vector3 position, Quaternion rotation)
         {
             GameObject pistol = Instantiate(PistolPrefab, position, rotation);
             if (pistol == null)
             {
                 Debug.LogError("Failed to instantiate Tool Gun.");
-                return;
+                return null;
             }
             pistol.AddComponent<Pistol>();
             pistol.GetComponent<Pistol>().shootPoint = pistol.transform.GetChild(0);
@@ -4135,22 +4260,24 @@ namespace GPhys
             Debug.Log("Spawned Pistol");
 
             createdObjects.Add(pistol);
+            return pistol;
         }
 
-        public void SpawnBattery(Vector3 positon, Quaternion rotation)
+        public GameObject SpawnBattery(Vector3 positon, Quaternion rotation)
         {
             if (BatteryPrefab == null)
             {
                 Debug.LogError("Battery prefab is null. Cannot spawn Battery.");
-                return;
+                return null;
             }
             GameObject battery = Instantiate(BatteryPrefab, positon, rotation);
             battery.AddComponent<Battery>();
             battery.AddComponent<Rigidbody>();
             createdObjects.Add(battery);
+            return battery;
         }
 
-        public void SpawnTauCannon(Vector3 positon, Quaternion rotation)
+        public GameObject SpawnTauCannon(Vector3 positon, Quaternion rotation)
         {
             if (TauCannonPrefab == null)
             {
@@ -4172,6 +4299,7 @@ namespace GPhys
             IgnoreObject(tauCann.GetComponents<Collider>()[1]);
 
             createdObjects.Add(tauCann);
+            return tauCann;
         }
 
         public GNPC SpawnHair(Vector3 position, Quaternion rotation)
@@ -4212,19 +4340,19 @@ namespace GPhys
             return bug;
         }
 
-        public void SpawnAirboat(Vector3 position, Quaternion rotation)
+        public GameObject SpawnAirboat(Vector3 position, Quaternion rotation)
         {
             if (AirboatPrefab == null)
             {
                 Debug.LogError("Airboat prefab is null. Cannot spawn Airboat.");
-                return;
+                return null;
             }
 
             GameObject airboat = Instantiate(AirboatPrefab, position, rotation);
             if (airboat == null)
             {
                 Debug.LogError("Failed to instantiate Airboat.");
-                return;
+                return null;
             }
 
             var airboatController = airboat.AddComponent<AirboatController>();
@@ -4323,21 +4451,22 @@ namespace GPhys
 
             Debug.Log($"Spawned Airboat at {position}");
             createdObjects.Add(airboat);
+            return airboat;
         }
 
-        public void SpawnScoutCar(Vector3 position, Quaternion rotation)
+        public GameObject SpawnScoutCar(Vector3 position, Quaternion rotation)
         {
             if (ScoutCarPrefab == null)
             {
                 Debug.LogError("scoutcar prefab is null. Cannot spawn scoutcar.");
-                return;
+                return null;
             }
 
             GameObject scoutcar = Instantiate(ScoutCarPrefab, position, rotation);
             if (scoutcar == null)
             {
                 Debug.LogError("Failed to instantiate scoutcar.");
-                return;
+                return null;
             }
 
             var scoutcarController = scoutcar.AddComponent<ScoutCar>();
@@ -4557,20 +4686,21 @@ namespace GPhys
 
             Debug.Log($"Spawned scoutcar at {position}");
             createdObjects.Add(scoutcar);
+            return scoutcar;
         }
 
-        public void SpawnPlane(Vector3 position, Quaternion rotation)
+        public GameObject SpawnPlane(Vector3 position, Quaternion rotation)
         {
             if (PlanePrefab == null)
             {
                 Debug.LogError("Plane prefab is null. Cannot spawn plane.");
-                return;
+                return null;
             }
             GameObject plane = Instantiate(PlanePrefab, position, rotation);
             if (plane == null)
             {
                 Debug.LogError("Failed to instantiate Plane.");
-                return;
+                return null;
             }
             var planeController = plane.AddComponent<Plane>();
             planeController.rb = plane.GetComponent<Rigidbody>();
@@ -4602,21 +4732,22 @@ namespace GPhys
             planeController.planeCollider.includeLayers = -1;
 
             createdObjects.Add(plane);
+            return plane;
         }
 
-        public void SpawnJalopy(Vector3 position, Quaternion rotation)
+        public GameObject SpawnJalopy(Vector3 position, Quaternion rotation)
         {
             if (JalopyPrefab == null)
             {
                 Debug.LogError("JalopyPrefab prefab is null. Cannot spawn jalopy.");
-                return;
+                return null;
             }
 
             GameObject jalopy = Instantiate(JalopyPrefab, position, rotation);
             if (jalopy == null)
             {
                 Debug.LogError("Failed to instantiate JalopyPrefab.");
-                return;
+                return null;
             }
 
             var jalopyController = jalopy.AddComponent<Jalopy>();
@@ -4815,6 +4946,7 @@ namespace GPhys
 
             Debug.Log($"Spawned jalopy at {position}");
             createdObjects.Add(jalopy);
+            return jalopy;
         }
 
         public GNPC SpawnControlSphere(Vector3 position, Quaternion rotation)
@@ -4867,13 +4999,13 @@ namespace GPhys
         }
 
 
-        public void SpawnBomb(Vector3 position, Quaternion rotation)
+        public GameObject SpawnBomb(Vector3 position, Quaternion rotation)
         {
             GameObject bomb = Instantiate(BombPrefab, position, rotation);
             if (bomb == null)
             {
                 Debug.LogError("Failed to instantiate Bomb.");
-                return;
+                return null;
             }
             bomb.AddComponent<ExplosiveObject>();
             bomb.AddComponent<GPhysHoldable>();
@@ -4891,20 +5023,21 @@ namespace GPhys
             Debug.Log($"Spawned Bomb: {bomb.name} at {position}");
 
             createdObjects.Add(bomb);
+            return bomb;
         }
 
-        public void SpawnPetRock(Vector3 position, Quaternion rotation)
+        public GNPC SpawnPetRock(Vector3 position, Quaternion rotation)
         {
             if (petRockPrefab == null)
             {
                 Debug.LogError("Pet Rock prefab is null. Cannot spawn Pet Rock.");
-                return;
+                return null;
             }
             GameObject petRock = Instantiate(petRockPrefab, position, rotation);
             if (petRock == null)
             {
                 Debug.LogError("Failed to instantiate Pet Rock.");
-                return;
+                return null;
             }
             petRock.AddComponent<PetRock>();
 
@@ -4912,6 +5045,7 @@ namespace GPhys
 
             Debug.Log($"Spawned Pet Rock: {petRock.name} at {position}");
             createdObjects.Add(petRock);
+            return petRock.GetComponent<PetRock>();
         }
 
         public void RegisterCustomPlugin(IGPhysPlugin plugin)
@@ -4978,18 +5112,18 @@ namespace GPhys
             return null;
         }
 
-        public void SpawnSCP096(Vector3 position, Quaternion rotation)
+        public GameObject SpawnSCP096(Vector3 position, Quaternion rotation)
         {
             if (SCP096Prefab == null)
             {
                 Debug.LogError("SCP-096 prefab is null. Cannot spawn SCP-096.");
-                return;
+                return null;
             }
             GameObject scp096 = Instantiate(SCP096Prefab, position, rotation);
             if (scp096 == null)
             {
                 Debug.LogError("Failed to instantiate SCP-096.");
-                return;
+                return null;
             }
             SCP096 scp096AI = scp096.AddComponent<SCP096>();
             scp096AI.InitiateBoom();
@@ -4997,25 +5131,27 @@ namespace GPhys
             scp096AI.triggerScream = scp096Sounds[1];
             scp096AI.rageRunning = scp096Sounds[2];
             createdObjects.Add(scp096);
+            return scp096;
         }
 
-        public void SpawnSCP173(Vector3 position, Quaternion rotation)
+        public GameObject SpawnSCP173(Vector3 position, Quaternion rotation)
         {
             if (SCP173Prefab == null)
             {
                 Debug.LogError("SCP-173 prefab is null. Cannot spawn SCP-173.");
-                return;
+                return null;
             }
             GameObject scp173 = Instantiate(SCP173Prefab, position, rotation);
             if (scp173 == null)
             {
                 Debug.LogError("Failed to instantiate SCP-173.");
-                return;
+                return null;
             }
             SCP173 scp173AI = scp173.AddComponent<SCP173>();
             scp173AI.target = Camera.main.transform;
 
             createdObjects.Add(scp173);
+            return scp173;
         }
 
         public GNPC SpawnGunship(Vector3 position, Quaternion rotation, bool noMusic = false)
@@ -5534,22 +5670,23 @@ namespace GPhys
             return boids;
         }
 
-        public void SpawnHEVLongJumpModule(Vector3 position, Quaternion rotation)
+        public GameObject SpawnHEVLongJumpModule(Vector3 position, Quaternion rotation)
         {
             if (LongJumpModel == null)
             {
                 Debug.LogError("Long Jump Module prefab is null. Cannot spawn Long Jump Module.");
-                return;
+                return null;
             }
             GameObject longJumpModule = Instantiate(LongJumpModel, position, rotation);
             if (longJumpModule == null)
             {
                 Debug.LogError("Failed to instantiate Long Jump Module.");
-                return;
+                return null;
             }
             longJumpModule.AddComponent<LJModuleObject>();
             Debug.Log($"Spawned Long Jump Module: {longJumpModule.name} at {position}");
             createdObjects.Add(longJumpModule);
+            return longJumpModule;
         }
 
         public GNPC SpawnGargauntua(Vector3 position, Quaternion rotation)
@@ -5860,18 +5997,18 @@ namespace GPhys
             return xenTreeAI;
         }
 
-        public void SpawnCrowbar(Vector3 position, Quaternion rotation)
+        public GameObject SpawnCrowbar(Vector3 position, Quaternion rotation)
         {
             if (CrowbarPrefab == null)
             {
                 Debug.LogError("Crowbar prefab is null. Cannot spawn Crowbar.");
-                return;
+                return null;
             }
             GameObject crowbar = Instantiate(CrowbarPrefab, position, rotation);
             if (crowbar == null)
             {
                 Debug.LogError("Failed to instantiate Crowbar.");
-                return;
+                return null;
             }
             crowbar.AddComponent<Crowbar>();
             crowbar.AddComponent<GPhysHoldable>();
@@ -5883,6 +6020,7 @@ namespace GPhys
             IgnoreObject(crowbar.GetComponents<Collider>()[1]);
             Debug.Log("Spawned Crowbar");
             createdObjects.Add(crowbar);
+            return crowbar;
         }
 
         public GNPC SpawnStrider(Vector3 position, Quaternion rotation)
@@ -6308,6 +6446,106 @@ namespace GPhys
             return ai;
         }
 
+        public GNPC SpawnApache(Vector3 position, Quaternion rotation)
+        {
+            if (ApachePrefab == null)
+            {
+                Debug.LogError("Apache prefab is null. Cannot spawn Apache.");
+                return null;
+            }
+
+            GameObject apache = Instantiate(ApachePrefab, position, rotation);
+            if (apache == null)
+            {
+                Debug.LogError("Failed to instantiate Apache.");
+                return null;
+            }
+
+            Apache apacheAI = apache.AddComponent<Apache>();
+
+            apacheAI.rotorSounds =
+                ApacherotorSounds != null
+                ? (AudioClip[])ApacherotorSounds.Clone()
+                : new AudioClip[0];
+
+            apacheAI.chainGunSounds =
+                ApachechainGunSounds != null
+                ? (AudioClip[])ApachechainGunSounds.Clone()
+                : new AudioClip[0];
+
+            apacheAI.rocketSounds =
+                ApacherocketSounds != null
+                ? (AudioClip[])ApacherocketSounds.Clone()
+                : new AudioClip[0];
+
+            apacheAI.alertSounds =
+                ApachealertSounds != null
+                ? (AudioClip[])ApachealertSounds.Clone()
+                : new AudioClip[0];
+
+            apacheAI.deathSounds =
+                ApachedeathSounds != null
+                ? (AudioClip[])ApachedeathSounds.Clone()
+                : new AudioClip[0];
+
+            createdObjects.Add(apache);
+            return apacheAI;
+        }
+
+
+        public GNPC SpawnArcher(Vector3 position, Quaternion rotation)
+        {
+            if (ArcherPrefab == null)
+            {
+                Debug.LogError("Archer prefab is null. Cannot spawn Archer.");
+                return null;
+            }
+
+            GameObject archer = Instantiate(ArcherPrefab, position, rotation);
+            if (archer == null)
+            {
+                Debug.LogError("Failed to instantiate Archer.");
+                return null;
+            }
+
+            Archer archerAI = archer.AddComponent<Archer>();
+
+            archerAI.idleSounds =
+                ArcheridleSounds != null
+                ? (AudioClip[])ArcheridleSounds.Clone()
+                : new AudioClip[0];
+
+            archerAI.alertSounds =
+                ArcheralertSounds != null
+                ? (AudioClip[])ArcheralertSounds.Clone()
+                : new AudioClip[0];
+
+            archerAI.attackSounds =
+                ArcherattackSounds != null
+                ? (AudioClip[])ArcherattackSounds.Clone()
+                : new AudioClip[0];
+
+            archerAI.biteSounds =
+                ArcherbiteSounds != null
+                ? (AudioClip[])ArcherbiteSounds.Clone()
+                : new AudioClip[0];
+
+            archerAI.painSounds =
+                ArcherpainSounds != null
+                ? (AudioClip[])ArcherpainSounds.Clone()
+                : new AudioClip[0];
+
+            archerAI.deathSounds =
+                ArcherdeathSounds != null
+                ? (AudioClip[])ArcherdeathSounds.Clone()
+                : new AudioClip[0];
+
+            archerAI.spitSound = ArcherspitSound;
+
+            createdObjects.Add(archer);
+            return archerAI;
+        }
+
         public GNPC SpawnScientist(Vector3 position, Quaternion rotation)
         {
             if (ScientistPrefab == null)
@@ -6436,18 +6674,18 @@ namespace GPhys
             return ai;
         }
 
-        public void SpawnBarnacle(Vector3 position, Quaternion rotation, BarnacleType type)
+        public GNPC SpawnBarnacle(Vector3 position, Quaternion rotation, BarnacleType type)
         {
             if (BarnaclePrefab == null)
             {
                 Debug.LogError("Barnacle prefab is null. Cannot spawn Barnacle.");
-                return;
+                return null;
             }
             GameObject barnacle = Instantiate(BarnaclePrefab, position, rotation);
             if (barnacle == null)
             {
                 Debug.LogError("Failed to instantiate Barnacle.");
-                return;
+                return null;
             }
             Barnacle barnacleAI = barnacle.AddComponent<Barnacle>();
             barnacleAI.BarnacleType = type;
@@ -6501,6 +6739,7 @@ namespace GPhys
             Debug.Log($"Spawned Barnacle: {barnacle.name} at {position}");
 
             createdObjects.Add(barnacle);
+            return barnacleAI;
         }
 
         public GNPC SpawnBarneyCalhoun(Vector3 position, Quaternion rotation)
@@ -8906,26 +9145,27 @@ namespace GPhys
             return tex;
         }
 
-        public void SpawnObjectWithName(string name, Vector3 position, Quaternion rotation)
+        public GameObject SpawnObjectWithName(string name, Vector3 position, Quaternion rotation)
         {
             var gphysObj = allPrefabs.FirstOrDefault(obj => obj.Prefab != null &&
                 (obj.Prefab.name.Equals(name, StringComparison.OrdinalIgnoreCase) ||
                  obj.Prefab.name.Replace("_P", "").Equals(name, StringComparison.OrdinalIgnoreCase) ||
                  obj.Prefab.name.Replace("Prefab", "").Equals(name, StringComparison.OrdinalIgnoreCase)));
 
-            if (gphysObj != null && gphysObj.SpawnAction != null)
+            if (gphysObj != null && gphysObj.SpawnFunc != null)
             {
-                gphysObj.SpawnAction(position, rotation);
-                return;
+                var obj = gphysObj.SpawnFunc(position, rotation);
+                return obj;
             }
 
             if (customSpawnables.TryGetValue(name, out var spawnFunc))
             {
                 var obj = spawnFunc(position, rotation);
-                return;
+                return obj;
             }
 
             Debug.LogWarning($"SpawnObjectWithName: No prefab or custom spawnable found for '{name}'.");
+            return null;
         }
 
         public static async Task TakePhotoAsync(

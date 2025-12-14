@@ -117,7 +117,7 @@ namespace GPhys.Types.HEVModules
             barToUse.currentValue = 0f;
 
             Vector3 launchDir = (GTPlayer.Instance.bodyCollider.transform.forward + Vector3.up * 0.3f).normalized;
-            GTPlayer.Instance.DoLaunch(launchDir * jumpForce + Vector3.up * upwardBoost);
+            GTHealth.Instance.DoLaunch(launchDir * jumpForce + Vector3.up * upwardBoost);
 
             string[] boostClips = { "boost1", "boost2" };
             string selectedClip = boostClips[Random.Range(0, boostClips.Length)];

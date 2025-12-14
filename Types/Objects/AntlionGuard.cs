@@ -1,6 +1,7 @@
 ﻿using GorillaLocomotion;
 using GPhys.Abstracts;
 using GPhys.Abstracts;
+using System;
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
@@ -245,7 +246,14 @@ namespace GPhys.Types.Objects
                 ChangeState(State.Patrol);
             }
         }
-
+        public override void HandleForceChangeState(string newState)
+        {
+            // find the state enum value
+            if (Enum.TryParse<State>(newState, out State parsedState))
+            {
+                ChangeState(parsedState);
+            }
+        }
         private void UpdateRampageState()
         {
             if (currentHealth <= maxHealth * rampageHealthThreshold && !isInRampage && !isDead)
@@ -597,7 +605,7 @@ namespace GPhys.Types.Objects
                     DealDamageToTarget(chargeDamage);
                     Vector3 knockbackDir = (playerTransform.position - transform.position).normalized;
                     knockbackDir.y = 0.4f;
-                    GTPlayer.Instance.DoLaunch(knockbackDir * knockbackForce);
+                    GTHealth.Instance.DoLaunch(knockbackDir * knockbackForce);
 
                     isCharging = false;
                     ChangeState(State.Attack);
@@ -663,7 +671,7 @@ namespace GPhys.Types.Objects
 
                 Vector3 knockbackDir = (playerTransform.position - transform.position).normalized;
                 knockbackDir.y = 0.3f;
-                GTPlayer.Instance.DoLaunch(knockbackDir * knockbackForce);
+                GTHealth.Instance.DoLaunch(knockbackDir * knockbackForce);
             }
 
             if (slamEffect != null)
@@ -702,7 +710,7 @@ namespace GPhys.Types.Objects
 
                     Vector3 knockbackDir = (target.transform.position - transform.position).normalized;
                     knockbackDir.y = 0.5f;
-                    GTPlayer.Instance.DoLaunch(knockbackDir * (knockbackForce * 1.5f));
+                    GTHealth.Instance.DoLaunch(knockbackDir * (knockbackForce * 1.5f));
                 }
             }
 
@@ -741,7 +749,7 @@ namespace GPhys.Types.Objects
 
                 Vector3 knockback = (playerTransform.position - transform.position).normalized;
                 knockback.y = 0.4f;
-                GTPlayer.Instance.DoLaunch(knockback * 10f);
+                GTHealth.Instance.DoLaunch(knockback * 10f);
             }
             else if (playerTransform.GetComponent<Scientist>() != null)
             {
@@ -757,7 +765,7 @@ namespace GPhys.Types.Objects
                 DealDamageToTarget(chargeDamage);
                 Vector3 knockbackDir = (collision.transform.position - transform.position).normalized;
                 knockbackDir.y = 0.4f;
-                GTPlayer.Instance.DoLaunch(knockbackDir * knockbackForce);
+                GTHealth.Instance.DoLaunch(knockbackDir * knockbackForce);
 
                 isCharging = false;
                 ChangeState(State.Attack);

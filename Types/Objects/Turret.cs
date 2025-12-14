@@ -1,5 +1,6 @@
 ﻿using GPhys.Abstracts;
 using GPhys.Abstracts;
+using System;
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
@@ -180,7 +181,14 @@ namespace GPhys.Types.Objects
             weaponAudioSource.rolloffMode = AudioRolloffMode.Linear;
             weaponAudioSource.maxDistance = maxDist;
         }
-
+        public override void HandleForceChangeState(string newState)
+        {
+            // find the state enum value
+            if (Enum.TryParse<TurretState>(newState, out TurretState parsedState))
+            {
+                ChangeState(parsedState);
+            }
+        }
         private Transform FindBone(string name)
         {
             var stack = new Stack<Transform>();

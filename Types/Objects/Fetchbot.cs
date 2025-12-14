@@ -1,5 +1,6 @@
 ﻿using GPhys.Abstracts;
 using GPhys.Abstracts;
+using System;
 using System.Collections;
 using UnityEngine;
 
@@ -262,7 +263,10 @@ namespace GPhys.Types.Objects
                 rb.isKinematic = true;
             }
         }
-
+        public override void HandleForceChangeState(string newState)
+        {
+            
+        }
         private IEnumerator DropToyRoutine()
         {
             SetAnimation(AnimationType.Drop);

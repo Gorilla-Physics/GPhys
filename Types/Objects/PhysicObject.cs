@@ -1,4 +1,5 @@
-﻿using UnityEngine;
+﻿using GorillaLocomotion;
+using UnityEngine;
 
 namespace GPhys.Types.Objects
 {
@@ -6,6 +7,15 @@ namespace GPhys.Types.Objects
     {
         public AudioSource source;
         public Rigidbody rb;
+
+        public void Start()
+        {
+            if(!ModdingLockedMeasures.isInModdedLobby)
+            {
+                Plugin.Instance.IgnoreAllPlayerColliders(GTPlayer.Instance.gameObject, this.gameObject.GetComponent<Collider>());
+                this.gameObject.layer = 18;
+            }
+        }
 
         public void OnCollisionEnter(Collision collision)
         {

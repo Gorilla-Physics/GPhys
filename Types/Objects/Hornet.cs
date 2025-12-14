@@ -1,6 +1,7 @@
 ﻿using GorillaLocomotion;
 using GPhys.Abstracts;
 using GPhys.Abstracts;
+using System;
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
@@ -104,7 +105,14 @@ namespace GPhys.Types.Objects
 
             StartNamedCoroutine("LifetimeCheck", LifetimeCoroutine());
         }
-
+        public override void HandleForceChangeState(string newState)
+        {
+            // find the state enum value
+            if (Enum.TryParse<State>(newState, out State parsedState))
+            {
+                ChangeState(parsedState);
+            }
+        }
         protected override void Think()
         {
             if (isDead) return;
@@ -327,7 +335,7 @@ namespace GPhys.Types.Objects
 
                         Vector3 knockback = (target.position - transform.position).normalized;
                         knockback.y = 0.3f;
-                        GTPlayer.Instance.DoLaunch(knockback * 5f);
+                        GTHealth.Instance.DoLaunch(knockback * 5f);
                     }
                     else if (target.GetComponent<GNPC>() != null)
                     {

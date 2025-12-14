@@ -28,5 +28,9 @@ namespace GPhys.Types.Objects
         {
             throw new NotImplementedException();
         }
+        public override void HandleForceChangeState(string state)
+        {
+            throw new NotImplementedException();
+        }
     }
 }

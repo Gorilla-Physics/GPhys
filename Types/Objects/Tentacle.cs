@@ -1,6 +1,7 @@
 ﻿using GorillaLocomotion;
 using GPhys.Abstracts;
 using GPhys.Abstracts;
+using System;
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
@@ -205,7 +206,14 @@ namespace GPhys.Types.Objects
 
             lastGlobalTargetScanTime = Time.time;
         }
-
+        public override void HandleForceChangeState(string newState)
+        {
+            // find the state enum value
+            if (Enum.TryParse<State>(newState, out State parsedState))
+            {
+                ChangeState(parsedState);
+            }
+        }
         private void UpdateSoundDetection()
         {
             if (Time.time < individualTargetCheckTime)
@@ -651,7 +659,7 @@ namespace GPhys.Types.Objects
                         collider.transform.position - strikePoint.position
                     ).normalized;
                     knockback.y = 0.5f;
-                    GTPlayer.Instance.DoLaunch(knockback * 15f);
+                    GTHealth.Instance.DoLaunch(knockback * 15f);
                 }
                 else if (collider.TryGetComponent<GNPC>(out var npc) && npc != this)
                 {

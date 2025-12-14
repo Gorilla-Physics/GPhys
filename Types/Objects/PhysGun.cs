@@ -185,6 +185,11 @@ namespace GPhys.Types.Objects
                 Rigidbody rb = hit.collider.attachedRigidbody;
                 if (rb != null && !rb.isKinematic)
                 {
+                    if(!ModdingLockedMeasures.isInModdedLobby && rb.transform.root == GorillaTagger.Instance.transform.root)
+                    {
+                        return;
+                    }
+
                     grabbedRigidbody = rb;
                     grabbedRigidbody.useGravity = false;
                     grabOffset = hit.point - rb.position;

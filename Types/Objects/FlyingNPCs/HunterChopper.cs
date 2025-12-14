@@ -1,5 +1,6 @@
 ﻿using GPhys.Abstracts;
 using GPhys.Abstracts;
+using System;
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
@@ -252,7 +253,10 @@ namespace GPhys.Types.Objects.FlyingNPCs
             }
             UpdateRotor();
         }
+        public override void HandleForceChangeState(string newState)
+        {
 
+        }
         private void FixedUpdate()
         {
             if (isDead || !isInitialized || rb == null) return;

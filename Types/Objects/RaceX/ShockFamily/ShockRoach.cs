@@ -1,8 +1,10 @@
 ﻿using GorillaLocomotion;
 using GPhys.Abstracts;
+using System;
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
+using Random = UnityEngine.Random;
 
 namespace GPhys.Types.Objects.RaceX.ShockFamily
 {
@@ -228,7 +230,14 @@ namespace GPhys.Types.Objects.RaceX.ShockFamily
 
             lastGlobalTargetScanTime = Time.time;
         }
-
+        public override void HandleForceChangeState(string newState)
+        {
+            // find the state enum value
+            if (Enum.TryParse<State>(newState, out State parsedState))
+            {
+                ChangeState(parsedState);
+            }
+        }
         private void DetectTargets()
         {
             Transform bestTarget = null;

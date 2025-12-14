@@ -364,7 +364,14 @@ namespace GPhys.Types.Objects.FlyingNPCs
                     break;
             }
         }
-
+        public override void HandleForceChangeState(string newState)
+        {
+            // find the state enum value
+            if (Enum.TryParse<State>(newState, out State parsedState))
+            {
+                ChangeState(parsedState);
+            }
+        }
         private void EscapeFromTarget()
         {
             if (player == null)

@@ -295,7 +295,14 @@ namespace GPhys.Types.Objects.Insect
                 }
             }
         }
-
+        public override void HandleForceChangeState(string newState)
+        {
+            // find the state enum value
+            if (Enum.TryParse<State>(newState, out State parsedState))
+            {
+                ChangeState(parsedState);
+            }
+        }
         private void SetRandomDestination(State reason)
         {
             Vector3 randomDir;

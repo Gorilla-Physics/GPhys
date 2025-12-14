@@ -1,6 +1,7 @@
 ﻿using GorillaLocomotion;
 using GPhys.Abstracts;
 using GPhys.Abstracts;
+using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
@@ -175,7 +176,14 @@ namespace GPhys.Types.Objects
                 SetupTongueBones();
             }
         }
-
+        public override void HandleForceChangeState(string newState)
+        {
+            // find the state enum value
+            if (Enum.TryParse<State>(newState, out State parsedState))
+            {
+                ChangeState(parsedState);
+            }
+        }
         private void SetupTongueBones()
         {
             var bones = new List<Transform>();
@@ -807,7 +815,7 @@ namespace GPhys.Types.Objects
                 GTPlayer.Instance.lastHeadPosition = tongueHeadPosition;
 
                 GTPlayer.Instance.turnParent.transform.rotation = originalPlayerRotation;
-                GTPlayer.Instance.DoLaunch(Vector3.zero);
+                GTHealth.Instance.DoLaunch(Vector3.zero);
             }
             else if (grabbedRigidbody != null && grabbedTargetTransform != null)
             {

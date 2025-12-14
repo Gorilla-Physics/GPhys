@@ -1,6 +1,7 @@
 ﻿using GorillaLocomotion;
 using GPhys.Abstracts;
 using GPhys.Abstracts;
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -182,6 +183,16 @@ namespace GPhys.Types.Objects
             HandleStateChange();
 
             initTime = Time.time;
+        }
+
+        public override void HandleForceChangeState(string newState)
+        {
+            // find the state enum value
+            if (Enum.TryParse<ScientistState>(newState, out ScientistState parsedState))
+            {
+                currentState = parsedState;
+                HandleStateChange();
+            }
         }
 
         private static List<Transform> boneSearchList = new List<Transform>(32);

@@ -1,6 +1,7 @@
 ﻿using GorillaLocomotion;
 using GPhys.Abstracts;
 using GPhys.Abstracts;
+using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
@@ -267,7 +268,14 @@ namespace GPhys.Types.Objects
         {
             PlaySound(Plugin.Instance.HoundeyedeathSounds);
         }
-
+        public override void HandleForceChangeState(string newState)
+        {
+            // find the state enum value
+            if (Enum.TryParse<State>(newState, out State parsedState))
+            {
+                ChangeState(parsedState);
+            }
+        }
         protected override void OnDie()
         {
             ChangeState(State.Dead);

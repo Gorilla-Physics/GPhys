@@ -1,6 +1,7 @@
 ﻿using GorillaLocomotion;
 using GPhys.Abstracts;
 using GPhys.Abstracts;
+using System;
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
@@ -143,7 +144,14 @@ namespace GPhys.Types.Objects.FishNPCs
                 audioSource.rolloffMode = AudioRolloffMode.Linear;
             }
         }
-
+        public override void HandleForceChangeState(string newState)
+        {
+            // find the state enum value
+            if (Enum.TryParse<State>(newState, out State parsedState))
+            {
+                ChangeState(parsedState);
+            }
+        }
         private void FindWaterVolume()
         {
             if (waterVolume == null)
@@ -408,6 +416,8 @@ namespace GPhys.Types.Objects.FishNPCs
         #endregion State Management
 
         #region Movement System
+        public void FixedUpdate() => UpdateMovement();
+        public void LateUpdate() => UpdateMovement();
 
         private void UpdateMovement()
         {
@@ -699,7 +709,7 @@ namespace GPhys.Types.Objects.FishNPCs
             Quaternion targetRotation = Quaternion.LookRotation(targetDirection, Vector3.up);
 
             float rotationSpeed = pathBlocked ? turnRate * 0.3f : turnRate;
-            transform.rotation = Quaternion.Slerp(transform.rotation, targetRotation, rotationSpeed * Time.deltaTime);
+            transform.rotation = targetRotation;
         }
 
         private void CheckIfStuck()
@@ -788,7 +798,7 @@ namespace GPhys.Types.Objects.FishNPCs
 
                 Vector3 knockback = (currentTarget.position - transform.position).normalized;
                 knockback += Random.insideUnitSphere * 0.2f;
-                GTPlayer.Instance.DoLaunch(knockback * 3f);
+                GTHealth.Instance.DoLaunch(knockback * 3f);
             }
             else if (currentTarget.GetComponent<GNPC>() != null)
             {

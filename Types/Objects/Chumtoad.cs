@@ -1,6 +1,7 @@
 ﻿using GorillaLocomotion;
 using GPhys.Abstracts;
 using GPhys.Abstracts;
+using System;
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
@@ -146,7 +147,15 @@ namespace GPhys.Types.Objects
                 }
             }
         }
-
+        public override void HandleForceChangeState(string newState)
+        {
+            // find the state enum value
+            if (Enum.TryParse<State>(newState, out State parsedState))
+            {
+                currentState = parsedState;
+                HandleStateChange();
+            }
+        }
         private void UpdateThreatDetection()
         {
             if (Time.time - lastThreatScanTime < threatScanInterval)

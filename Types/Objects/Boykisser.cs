@@ -1,6 +1,7 @@
 ﻿using GorillaLocomotion;
 using GPhys.Abstracts;
 using GPhys.Abstracts;
+using System;
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
@@ -88,7 +89,14 @@ namespace GPhys.Types.Objects
         private static readonly float npcCacheInterval = 5.0f;
         private float individualTargetCheckTime;
         private readonly float individualTargetCheckInterval = 0.2f;
-
+        public override void HandleForceChangeState(string newState)
+        {
+            // find the state enum value
+            if (Enum.TryParse<State>(newState, out State parsedState))
+            {
+                ChangeState(parsedState);
+            }
+        }
         protected override void Start()
         {
             maxHealth = 150f;
@@ -526,7 +534,7 @@ namespace GPhys.Types.Objects
 
                 Vector3 knockback = (currentTarget.position - transform.position).normalized;
                 knockback.y = 0.3f;
-                GTPlayer.Instance.DoLaunch(knockback * 15f);
+                GTHealth.Instance.DoLaunch(knockback * 15f);
             }
             else if (currentTarget.GetComponent<Scientist>() != null)
             {

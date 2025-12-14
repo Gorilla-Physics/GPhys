@@ -27,5 +27,10 @@ namespace GPhys.Types.Objects
         protected override void Think()
         {
         }
+
+        public override void HandleForceChangeState(string newState)
+        {
+
+        }
     }
 }

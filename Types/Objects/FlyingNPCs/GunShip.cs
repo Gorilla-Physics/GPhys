@@ -1,5 +1,6 @@
 ﻿using GPhys.Abstracts;
 using GPhys.Abstracts;
+using System;
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
@@ -51,10 +52,10 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
         public float targetDetectionInterval = 0.3f;
 
-        private enum AIState
+        private enum State
         { Patrol, Hunt, Attack, Evade, Dead }
 
-        private AIState currentState = AIState.Patrol;
+        private State currentState = State.Patrol;
 
         private Transform currentTarget;
         private Vector3 patrolTarget;
@@ -308,19 +309,19 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
             switch (currentState)
             {
-                case AIState.Patrol:
+                case State.Patrol:
                     HandlePatrol();
                     break;
 
-                case AIState.Hunt:
+                case State.Hunt:
                     HandleHunt();
                     break;
 
-                case AIState.Attack:
+                case State.Attack:
                     HandleAttack();
                     break;
 
-                case AIState.Evade:
+                case State.Evade:
                     HandleEvade();
                     break;
             }
@@ -370,7 +371,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
         protected override void OnDie()
         {
-            currentState = AIState.Dead;
+            currentState = State.Dead;
             StopNamedCoroutine("EngineSound");
             StopNamedCoroutine("MachineGunBurst");
 
@@ -422,9 +423,9 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
         public override void TakeDamage(float damage)
         {
-            if (currentState != AIState.Evade && UnityEngine.Random.value < 0.3f)
+            if (currentState != State.Evade && UnityEngine.Random.value < 0.3f)
             {
-                currentState = AIState.Evade;
+                currentState = State.Evade;
                 evasionTimer = 3f;
             }
             PlaySound(alertSounds);
@@ -489,9 +490,9 @@ namespace GPhys.Types.Objects.FlyingNPCs
                 lastKnownTargetPosition = bestTarget.position;
                 hasLostTarget = false;
 
-                if (currentState == AIState.Patrol)
+                if (currentState == State.Patrol)
                 {
-                    currentState = AIState.Hunt;
+                    currentState = State.Hunt;
                     isIn2DMode = false;
                     PlaySound(alertSounds);
                 }
@@ -590,7 +591,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
                     if (searchTimer <= 0f)
                     {
-                        currentState = AIState.Patrol;
+                        currentState = State.Patrol;
                         hasLostTarget = false;
                         isIn2DMode = true;
                         lockedYPosition = transform.position.y;
@@ -599,7 +600,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
                 }
                 else
                 {
-                    currentState = AIState.Patrol;
+                    currentState = State.Patrol;
                     isIn2DMode = true;
                     lockedYPosition = transform.position.y;
                     SetRandomPatrolTarget();
@@ -614,7 +615,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
             if (distanceToTarget <= attackRange)
             {
-                currentState = AIState.Attack;
+                currentState = State.Attack;
                 isIn2DMode = false;
             }
             else
@@ -627,7 +628,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
         {
             if (currentTarget == null)
             {
-                currentState = AIState.Hunt;
+                currentState = State.Hunt;
                 return;
             }
 
@@ -635,7 +636,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
             if (distanceToTarget > attackRange + 15f)
             {
-                currentState = AIState.Hunt;
+                currentState = State.Hunt;
                 return;
             }
 
@@ -688,7 +689,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
             if (evasionTimer <= 0f)
             {
-                currentState = currentTarget != null ? AIState.Attack : AIState.Patrol;
+                currentState = currentTarget != null ? State.Attack : State.Patrol;
             }
         }
 
@@ -886,7 +887,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
                 rb.AddForce(dragForce, ForceMode.Force);
             }
 
-            if (currentState == AIState.Attack || currentState == AIState.Patrol)
+            if (currentState == State.Attack || currentState == State.Patrol)
             {
                 Vector3 stabilityForce = -rb.velocity * 0.5f;
 
@@ -997,7 +998,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
             isAttacking = true;
             currentBurstCount = burstCount;
 
-            while (currentBurstCount > 0 && currentTarget != null && currentState == AIState.Attack)
+            while (currentBurstCount > 0 && currentTarget != null && currentState == State.Attack)
             {
                 FireMachineGun();
                 currentBurstCount--;
@@ -1091,7 +1092,15 @@ namespace GPhys.Types.Objects.FlyingNPCs
                 yield return new WaitForSeconds(engineSoundInterval);
             }
         }
-
+        public override void HandleForceChangeState(string newState)
+        {
+            // find the state enum value
+            if (Enum.TryParse<State>(newState, out State parsedState))
+            {
+                currentState = parsedState;
+                HandleStateChange();
+            }
+        }
         private IEnumerator UpdateActiveTargets()
         {
             while (!isDead)

@@ -1,6 +1,7 @@
 ﻿using GorillaLocomotion;
 using GPhys.Abstracts;
 using GPhys.Abstracts;
+using System;
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
@@ -163,7 +164,14 @@ namespace GPhys.Types.Objects
             HandleCurrentState();
             UpdateFlameAttack();
         }
-
+        public override void HandleForceChangeState(string newState)
+        {
+            // find the state enum value
+            if (Enum.TryParse<State>(newState, out State parsedState))
+            {
+                ChangeState(parsedState);
+            }
+        }
         protected override void Update()
         {
             if (isDead)
@@ -592,7 +600,7 @@ namespace GPhys.Types.Objects
                         collider.transform.position - transform.position
                     ).normalized;
                     knockback.y = 0.5f;
-                    GTPlayer.Instance.DoLaunch(knockback * 20f);
+                    GTHealth.Instance.DoLaunch(knockback * 20f);
                 }
                 else if (collider.GetComponent<GNPC>() != null)
                 {
@@ -638,7 +646,7 @@ namespace GPhys.Types.Objects
         {
             if (target.root == GorillaTagger.Instance.transform.root)
             {
-                GTPlayer.Instance.DoLaunch(force);
+                GTHealth.Instance.DoLaunch(force);
             }
             else if (target.GetComponent<Rigidbody>() != null)
             {

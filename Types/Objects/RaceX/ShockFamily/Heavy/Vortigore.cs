@@ -221,7 +221,14 @@ namespace GPhys.Types.Objects.RaceX.ShockFamily.Heavy
                 Destroy(gameObject.GetComponent<Collider>());
             };
         }
-
+        public override void HandleForceChangeState(string newState)
+        {
+            // find the state enum value
+            if (Enum.TryParse<State>(newState, out State parsedState))
+            {
+                ChangeState(parsedState);
+            }
+        }
         private void ApplyVortigoreType()
         {
             switch (vortigoreType)
@@ -719,7 +726,7 @@ namespace GPhys.Types.Objects.RaceX.ShockFamily.Heavy
 
                 Vector3 knockback = (currentTarget.position - transform.position).normalized;
                 knockback.y = 0.5f;
-                GTPlayer.Instance.DoLaunch(knockback * 12f);
+                GTHealth.Instance.DoLaunch(knockback * 12f);
             }
             else if (currentTarget.TryGetComponent(out GNPC npc))
             {

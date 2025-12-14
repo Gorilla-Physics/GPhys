@@ -1,4 +1,5 @@
-﻿using GPhys.Types.Achievements;
+﻿using GorillaLocomotion;
+using GPhys.Types.Achievements;
 using System;
 using UnityEngine;
 
@@ -82,6 +83,25 @@ namespace GPhys.Types
         private bool morphineActive = false;
         private float morphineDuration = 10f;
         private float morphineEndTime = 0f;
+
+        public void DoLaunch(Vector3 launchVelocity)
+        {
+            if(ModdingLockedMeasures.isInModdedLobby)
+            {
+                GTPlayer.Instance.DoLaunch(launchVelocity);
+            }
+            else
+            {
+                // if the velocity flings the player or moves them in a way that could be considered cheating, ignore it. 
+                // example: if the velocity is like 0.01f in all axis, its ok, but if its like 2+f in any axis, ignore it.
+                if (launchVelocity.magnitude > 1f)
+                {
+                    Debug.Log("GTHealth: Launch velocity too high, ignoring launch to prevent cheating.");
+                    return;
+                }
+                GTPlayer.Instance.DoLaunch(launchVelocity);
+            }
+        }
 
         public float GetHealthPercentage(float min, float max)
         {

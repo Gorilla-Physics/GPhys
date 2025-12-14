@@ -55,7 +55,7 @@ namespace GPhys.Types.Objects.Vehicles
                 if (GTPlayer.Instance != null)
                 {
                     GTPlayer.Instance.turnParent.transform.rotation = seat.rotation;
-                    GTPlayer.Instance.DoLaunch(Vector3.zero);
+                    GTHealth.Instance.DoLaunch(Vector3.zero);
                 }
                 else
                 {
@@ -213,7 +213,13 @@ namespace GPhys.Types.Objects.Vehicles
 
         public void OnPlayerEnter()
         {
-            isPlayerControlling = true;
+            if(!ModdingLockedMeasures.isInModdedLobby)
+			{
+				Debug.Log("Non Modded lobbies are not allowed to use vehicles.");
+				return;
+			}
+
+			isPlayerControlling = true;
             rotationLast = GTPlayer.Instance.turnParent.transform.rotation;
 
             foreach (GameObject cosmetic in VRRig.LocalRig.cosmetics)

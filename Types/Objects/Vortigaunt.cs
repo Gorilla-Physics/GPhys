@@ -374,7 +374,14 @@ namespace GPhys.Types.Objects
 
             lastGlobalTargetScanTime = Time.time;
         }
-
+        public override void HandleForceChangeState(string newState)
+        {
+            // find the state enum value
+            if (Enum.TryParse<State>(newState, out State parsedState))
+            {
+                ChangeState(parsedState);
+            }
+        }
         public void DetectTargets()
         {
             Transform bestTarget = null;
@@ -1016,7 +1023,7 @@ namespace GPhys.Types.Objects
 
                 Vector3 knockback = (currentTarget.position - transform.position).normalized;
                 knockback.y = 0.5f;
-                GTPlayer.Instance.DoLaunch(knockback * 8f);
+                GTHealth.Instance.DoLaunch(knockback * 8f);
             }
             else if (currentTarget.GetComponent<GNPC>() != null)
             {

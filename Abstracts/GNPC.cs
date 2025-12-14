@@ -1,6 +1,8 @@
-﻿using GPhys;
+﻿using GorillaLocomotion;
+using GPhys;
 using GPhys.Abstracts;
 using GPhys.Abstracts;
+using GPhys.PhysNetwork;
 using GPhys.Types;
 using System.Collections;
 using System.Collections.Generic;
@@ -102,6 +104,18 @@ namespace GPhys.Abstracts
 
         public Mesh[] BakedMeshCache;
 
+        public static bool globalDisableThinking = false;
+        public bool disableThinking = false;
+
+        public bool canThink
+        {
+            get
+            {
+                if (globalDisableThinking) return false;
+                return !disableThinking;
+            }
+        }
+
         /// <summary>
         /// Unity Start method. Initializes the NPC and starts the thinking system.
         /// </summary>
@@ -111,6 +125,30 @@ namespace GPhys.Abstracts
             StartThinking();
 
             BakedMeshCache = new Mesh[GetComponentsInChildren<SkinnedMeshRenderer>().Length];
+
+            if(!ModdingLockedMeasures.isInModdedLobby)
+            {
+                // spit, tape, and a prayer to god
+                Plugin.Instance.IgnoreAllPlayerColliders(GTPlayer.Instance.gameObject, this.gameObject.GetComponent<Collider>());
+                this.gameObject.layer = 18;
+            }
+
+            // get all audioclips in this object and add the mixer group to them
+            AudioSource[] audioSources = GetComponentsInChildren<AudioSource>();
+            for(int i = 0; i < audioSources.Length; i++)
+            {
+                audioSources[i].outputAudioMixerGroup = Plugin.Instance.mainMixer.FindMatchingGroups("Sound")[0];
+            }
+            this.gameObject.TryGetComponent<AudioSource>(out AudioSource mainAudioSource);
+            if (mainAudioSource != null)
+            {
+                mainAudioSource.outputAudioMixerGroup = Plugin.Instance.mainMixer.FindMatchingGroups("Sound")[0];
+            }
+
+            if(this.gameObject.TryGetComponent<Rigidbody>(out Rigidbody rb))
+            {
+                rb.interpolation = RigidbodyInterpolation.None; // now causes issues with physics, so disabling for now
+            }
 
             Plugin.SpawnedGNPCs.Add(gameObject.name);
             Plugin.SpawnedGNPCs_GNPCType.Add(this);
@@ -126,6 +164,18 @@ namespace GPhys.Abstracts
 
             UpdateGrounded();
             UpdateThinking();
+        }
+
+        public virtual void FixedUpdate()
+        {
+            if (isDead) return;
+            // look at target smoothing
+            if (currentTargetLookAt != Vector3.zero)
+            {
+                currentLookAtTime += Time.fixedDeltaTime * currentTargetLookAtSpeed;
+                Quaternion targetRotation = Quaternion.LookRotation(currentTargetLookAt);
+                transform.rotation = Quaternion.Slerp(transform.rotation, targetRotation, currentLookAtTime);
+            }
         }
 
         /// <summary>
@@ -203,6 +253,7 @@ namespace GPhys.Abstracts
         /// </summary>
         private void UpdateThinking()
         {
+            if(!canThink) return;
             if (Time.time >= nextThinkTime)
             {
                 ProcessScheduledTasks();
@@ -214,6 +265,7 @@ namespace GPhys.Abstracts
         /// </summary>
         private void ProcessScheduledTasks()
         {
+            if(!canThink) return;
             while (scheduledTasks.Count > 0)
             {
                 var task = scheduledTasks.Dequeue();
@@ -227,6 +279,7 @@ namespace GPhys.Abstracts
         /// <param name="delay">Delay in seconds until the next think.</param>
         protected void SetNextThink(float delay)
         {
+            if (!canThink) return;
             nextThinkTime = Time.time + delay;
         }
 
@@ -236,11 +289,13 @@ namespace GPhys.Abstracts
         /// <param name="task">The action to schedule.</param>
         protected void ScheduleTask(System.Action task)
         {
+            if (!canThink) return;
             scheduledTasks.Enqueue(task);
         }
 
         public void ScheduleTaskPublic(System.Action task)
         {
+            if (!canThink) return;
             scheduledTasks.Enqueue(task);
         }
 
@@ -251,11 +306,13 @@ namespace GPhys.Abstracts
         /// <param name="delay">Delay in seconds before execution.</param>
         protected void ScheduleTask(System.Action task, float delay)
         {
+            if (!canThink) return;
             StartCoroutine(DelayedTask(task, delay));
         }
 
         public void ScheduleTaskPublic(System.Action task, float delay)
         {
+            if (!canThink) return;
             StartCoroutine(DelayedTask(task, delay));
         }
 
@@ -267,6 +324,7 @@ namespace GPhys.Abstracts
         /// <returns>IEnumerator for coroutine.</returns>
         private IEnumerator DelayedTask(System.Action task, float delay)
         {
+            if (!canThink) yield return null;
             yield return new WaitForSeconds(delay);
             if (!isDead)
                 task?.Invoke();
@@ -342,6 +400,12 @@ namespace GPhys.Abstracts
         public virtual void TakeDamage(float damage)
         {
             if (isDead) return;
+
+            if (gameObject.TryGetComponent<NetworkedObject>(out var nobj))
+            {
+                Debug.Log("[NETW] " + damage + " damage detected for object " + this.name);
+                AddonMain.SendNetwEvent("harm", this.name, damage.ToString());
+            }
 
             currentHealth -= damage;
             OnTakeDamage(damage);
@@ -455,6 +519,10 @@ namespace GPhys.Abstracts
             isGrounded = Physics.Raycast(groundCheckPoint.position, Vector3.down, groundCheckDistance, groundLayer);
         }
 
+        public Vector3 currentTargetLookAt;
+        public float currentTargetLookAtSpeed = 5f;
+        public float currentLookAtTime = 0f;
+
         /// <summary>
         /// Rotates the NPC to look at a target position, with optional turn speed.
         /// </summary>
@@ -462,15 +530,22 @@ namespace GPhys.Abstracts
         /// <param name="turnSpeed">The speed of rotation.</param>
         protected void LookAt(Vector3 targetPosition, float turnSpeed = 5f)
         {
-            Vector3 direction = (targetPosition - transform.position).normalized;
+            /*Vector3 direction = (targetPosition - transform.position).normalized;
             direction.y = 0;
 
             if (direction != Vector3.zero)
             {
                 Quaternion targetRotation = Quaternion.LookRotation(direction);
                 transform.rotation = Quaternion.Slerp(transform.rotation, targetRotation, turnSpeed * Time.deltaTime);
-            }
+            }*/
+            Vector3 direction = (targetPosition - transform.position).normalized;
+            direction.y = 0;
+            currentTargetLookAt = direction;
+            currentTargetLookAtSpeed = turnSpeed;
+            currentLookAtTime = 0f;
         }
+
+        public void ForceChangeState(string newState) => HandleForceChangeState(newState);
 
         #endregion Utility Methods
 
@@ -486,6 +561,8 @@ namespace GPhys.Abstracts
         /// </summary>
         /// <returns>The current state.</returns>
         public abstract string GetCurrentState();
+
+        public abstract void HandleForceChangeState(string newState);
 
         #endregion Abstract Methods
 

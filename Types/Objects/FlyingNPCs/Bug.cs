@@ -1,5 +1,6 @@
 ﻿using GPhys.Abstracts;
 using GPhys.Abstracts;
+using System;
 using System.Collections;
 using UnityEngine;
 
@@ -64,7 +65,15 @@ namespace GPhys.Types.Objects.FlyingNPCs
             UpdateState();
             HandleCurrentState();
         }
-
+        public override void HandleForceChangeState(string newState)
+        {
+            // find the state enum value
+            if (Enum.TryParse<State>(newState, out State parsedState))
+            {
+                currentState = parsedState;
+                HandleStateChange();
+            }
+        }
         private void UpdateState()
         {
             if (currentState == State.Flying)

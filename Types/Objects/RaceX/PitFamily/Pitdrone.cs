@@ -719,7 +719,14 @@ namespace GPhys.Types.Objects.RaceX.PitFamily
 
             isAttacking = false;
         }
-
+        public override void HandleForceChangeState(string newState)
+        {
+            // find the state enum value
+            if (Enum.TryParse<State>(newState, out State parsedState))
+            {
+                ChangeState(parsedState);
+            }
+        }
         private IEnumerator PerformRangedAttack()
         {
             isAttacking = true;
@@ -789,7 +796,7 @@ namespace GPhys.Types.Objects.RaceX.PitFamily
 
                 Vector3 knockback = (currentTarget.position - transform.position).normalized;
                 knockback.y = 0.5f;
-                GTPlayer.Instance.DoLaunch(knockback * 8f);
+                GTHealth.Instance.DoLaunch(knockback * 8f);
             }
             else if (currentTarget.TryGetComponent(out GNPC npc))
             {

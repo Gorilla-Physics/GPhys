@@ -480,7 +480,14 @@ namespace GPhys.Types.Objects
         }
 
         public bool skibidiSkibidiHawkTuahRizz = false;
-
+        public override void HandleForceChangeState(string newState)
+        {
+            // find the state enum value
+            if (Enum.TryParse<State>(newState, out State parsedState))
+            {
+                ChangeState(parsedState);
+            }
+        }
         public void CameraMovement()
         {
             Transform cam = CampaignManager.Instance.findGonarchCamera();
@@ -1250,7 +1257,7 @@ namespace GPhys.Types.Objects
             {
                 GTHealth.Instance.Damage(80f); // Heavy damage only if player was hit
                 Vector3 knockbackDir = (playerTransform.position - transform.position).normalized;
-                GTPlayer.Instance.DoLaunch(knockbackDir * 25f);
+                GTHealth.Instance.DoLaunch(knockbackDir * 25f);
                 PlayAnim(attackAnimString);
             }
             else if (hitSomething)
@@ -1417,7 +1424,7 @@ namespace GPhys.Types.Objects
                     GTHealth.Instance.Damage(damage);
 
                     Vector3 launchDir = (playerTransform.position - transform.position).normalized * 2f + Vector3.up * 1.6f;
-                    GTPlayer.Instance.DoLaunch(launchDir);
+                    GTHealth.Instance.DoLaunch(launchDir);
                 }
             }
             yield return new WaitForSeconds(1.27f);
@@ -1775,7 +1782,7 @@ namespace GPhys.Types.Objects
                 Vector3 knockbackDir = (playerTransform.position - transform.position).normalized;
                 // add specialLaunchDirectionMult to knockbackDir
                 knockbackDir += specialLaunchDirectionMult;
-                GTPlayer.Instance.DoLaunch(knockbackDir * knockbackForce);
+                GTHealth.Instance.DoLaunch(knockbackDir * knockbackForce);
             }
             yield return new WaitForSeconds(delayBeforeCanHitAgain);
             isAttacking = false;
@@ -2294,7 +2301,7 @@ namespace GPhys.Types.Objects
                 rb.velocity = Vector3.zero;
             }
 
-            transform.position = p;
+            rb.MovePosition(p); // use MovePosition to avoid physics issues
 
             yield return new WaitForEndOfFrame(); // safer to wait next frame before re-enabling physics
             if (rb != null)
@@ -2302,6 +2309,7 @@ namespace GPhys.Types.Objects
                 rb.isKinematic = false;
                 rb.angularVelocity = Vector3.zero;
                 rb.velocity = Vector3.zero;
+                rb.MovePosition(p); // ensure position is correct
             }
         }
 

@@ -1,0 +1,107 @@
+﻿using System;
+using System.Collections.Generic;
+using System.Net.WebSockets;
+using System.Text;
+using System.Threading.Tasks;
+using System.Threading;
+using UnityEngine;
+
+namespace GPhys.Types.Networking
+{
+    public class GPhysNetworkWS : Singleton<GPhysNetworkWS>
+    {
+        private ClientWebSocket ws;
+        private CancellationTokenSource cts;
+        private Uri serverUri;
+        public Action<string> onMessage;
+        private string serverUrl = "wss://gphysnetworking.quantumleapstudios.org";
+        public bool debugLogs = true;
+
+        public async Task Connect()
+        {
+            try
+            {
+                ws = new ClientWebSocket();
+                cts = new CancellationTokenSource();
+                serverUri = new Uri(serverUrl);
+
+                Debug.Log($"[NETW] Connecting to {serverUrl}");
+                await ws.ConnectAsync(serverUri, cts.Token);
+
+                Debug.Log("[NETW] Connected.");
+                _ = ReceiveLoop();
+            }
+            catch (Exception e)
+            {
+                Debug.LogError($"[NETW] [ERR] {e.Message}");
+            }
+        }
+
+        private async Task ReceiveLoop()
+        {
+            var buffer = new byte[4096];
+
+            try
+            {
+                while (ws.State == WebSocketState.Open)
+                {
+                    var result = await ws.ReceiveAsync(new ArraySegment<byte>(buffer), cts.Token);
+                    if (result.MessageType == WebSocketMessageType.Close)
+                    {
+                        await ws.CloseAsync(WebSocketCloseStatus.NormalClosure, "Closing", CancellationToken.None);
+                        Debug.Log("[NETW] Server shut down!");
+                        break;
+                    }
+
+                    string msg = Encoding.UTF8.GetString(buffer, 0, result.Count);
+                    onMessage?.Invoke(msg);
+                }
+            }
+            catch (Exception e)
+            {
+                Debug.LogError($"[NETW] [ERR] {e.Message}");
+            }
+        }
+
+        public async void SendMessage(string str)
+        {
+            if (ws == null || ws.State != WebSocketState.Open)
+            {
+                Debug.LogWarning("WebSocket not connected.");
+                return;
+            }
+
+            if (debugLogs)
+                Debug.Log($"[NETW] Sending: {str}");
+
+            var bytes = Encoding.UTF8.GetBytes(str);
+            await ws.SendAsync(new ArraySegment<byte>(bytes), WebSocketMessageType.Text, true, cts.Token);
+
+            if (debugLogs)
+                Debug.Log("[NETW] Message sent.");
+        }
+
+        public void ConnectToChannel(string channel)
+        {
+            if (string.IsNullOrEmpty(channel))
+            {
+                Debug.LogWarning("Channel name cannot be null or empty.");
+                return;
+            }
+            if (debugLogs)
+                Debug.Log($"[NETW] Connecting to channel: {channel}");
+            SendMessage($"connect;{channel}");
+        }
+
+        private async void OnApplicationQuit()
+        {
+            if (ws != null)
+            {
+                if (ws.State == WebSocketState.Open)
+                    await ws.CloseAsync(WebSocketCloseStatus.NormalClosure, "App closing", CancellationToken.None);
+
+                ws.Dispose();
+            }
+        }
+    }
+}

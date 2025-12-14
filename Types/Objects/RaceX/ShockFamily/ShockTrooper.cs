@@ -1,6 +1,7 @@
 ﻿using GorillaLocomotion;
 using GPhys.Abstracts;
 using GPhys.Types;
+using System;
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
@@ -245,7 +246,14 @@ namespace GPhys.Types.Objects.RaceX.ShockFamily
                 Destroy(gameObject.GetComponent<Collider>());
             };
         }
-
+        public override void HandleForceChangeState(string newState)
+        {
+            // find the state enum value
+            if (Enum.TryParse<State>(newState, out State parsedState))
+            {
+                ChangeState(parsedState);
+            }
+        }
         private void SetWeaponBodyGroup(bool hasWeapon)
         {
         }
@@ -1072,7 +1080,7 @@ namespace GPhys.Types.Objects.RaceX.ShockFamily
 
                 Vector3 knockback = (currentTarget.position - transform.position).normalized;
                 knockback.y = 0.5f;
-                GTPlayer.Instance.DoLaunch(knockback * 12f);
+                GTHealth.Instance.DoLaunch(knockback * 12f);
             }
             else if (currentTarget.TryGetComponent(out GNPC npc))
             {
@@ -1325,7 +1333,7 @@ namespace GPhys.Types.Objects.RaceX.ShockFamily
                     {
                         GTHealth.Instance.Damage(damage, GTHealth.DamageType.Shock);
                         // add force to player to reset velocity (so it wont fling them)
-                        GTPlayer.Instance.DoLaunch(Vector3.zero);
+                        GTHealth.Instance.DoLaunch(Vector3.zero);
                     }
                     else if (hitCollider.TryGetComponent(out GNPC npc) && npc != owner)
                     {

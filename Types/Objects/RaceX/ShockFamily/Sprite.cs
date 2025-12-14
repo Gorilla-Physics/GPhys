@@ -1,5 +1,6 @@
 ﻿using GorillaLocomotion;
 using GPhys.Abstracts;
+using System;
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
@@ -228,7 +229,14 @@ namespace GPhys.Types.Objects.RaceX.ShockFamily
                 }
             }
         }
-
+        public override void HandleForceChangeState(string newState)
+        {
+            // find the state enum value
+            if (Enum.TryParse<State>(newState, out State parsedState))
+            {
+                ChangeState(parsedState);
+            }
+        }
         private void UpdateState()
         {
             if (isDead)
@@ -500,7 +508,7 @@ namespace GPhys.Types.Objects.RaceX.ShockFamily
 
                 Vector3 knockback = (currentTarget.position - transform.position).normalized;
                 knockback.y = 0.3f;
-                GTPlayer.Instance.DoLaunch(knockback * 10f);
+                GTHealth.Instance.DoLaunch(knockback * 10f);
             }
             else if (currentTarget.TryGetComponent(out GNPC npc))
             {

@@ -167,6 +167,14 @@ namespace GPhys.Types.Objects
                 return;
             base.Update();
         }
+        public override void HandleForceChangeState(string newState)
+        {
+            // find the state enum value
+            if (Enum.TryParse<State>(newState, out State parsedState))
+            {
+                ChangeState(parsedState);
+            }
+        }
 
         private static void UpdateGlobalTargetCache()
         {
@@ -656,7 +664,7 @@ namespace GPhys.Types.Objects
                 {
                     Vector3 knockback = (target.position - transform.position).normalized;
                     knockback.y = 0.5f;
-                    GTPlayer.Instance.DoLaunch(knockback * 12f);
+                    GTHealth.Instance.DoLaunch(knockback * 12f);
                 }
             }
             else if (target.GetComponent<GNPC>() != null)

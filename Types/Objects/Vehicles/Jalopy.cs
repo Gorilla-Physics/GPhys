@@ -92,7 +92,7 @@ namespace GPhys.Types.Objects.Vehicles
                 if (GTPlayer.Instance != null)
                 {
                     GTPlayer.Instance.turnParent.transform.rotation = seatTransform.rotation;
-                    GTPlayer.Instance.DoLaunch(Vector3.zero);
+                    GTHealth.Instance.DoLaunch(Vector3.zero);
                 }
 
                 HandleBoostInput(keyboard, inputPoller);
@@ -202,8 +202,14 @@ namespace GPhys.Types.Objects.Vehicles
         }
 
         public void OnPlayerEnter()
-        {
-            GPhysGorTag.isInVehicle = true;
+		{
+			if (!ModdingLockedMeasures.isInModdedLobby)
+			{
+				Debug.Log("Non Modded lobbies are not allowed to use vehicles.");
+				return;
+			}
+
+			GPhysGorTag.isInVehicle = true;
             isPlayerControlling = true;
             rotationLast = GTPlayer.Instance.turnParent.transform.rotation;
 

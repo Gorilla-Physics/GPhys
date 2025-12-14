@@ -1,5 +1,6 @@
 ﻿using GorillaLocomotion;
 using GPhys.Abstracts;
+using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
@@ -148,7 +149,14 @@ namespace GPhys.Types.Objects
 
             StartNamedCoroutine("IdleSpeech", IdleSpeechRoutine());
         }
-
+        public override void HandleForceChangeState(string newState)
+        {
+            // find the state enum value
+            if (Enum.TryParse<State>(newState, out State parsedState))
+            {
+                ChangeState(parsedState);
+            }
+        }
         private void InitializeComponents()
         {
             rb = GetComponent<Rigidbody>();
@@ -754,7 +762,7 @@ namespace GPhys.Types.Objects
                     if (currentTarget.root == GorillaTagger.Instance.transform.root)
                     {
                         knockback.y = 0.5f;
-                        GTPlayer.Instance.DoLaunch(knockback * 8f);
+                        GTHealth.Instance.DoLaunch(knockback * 8f);
                     }
                 }
             }

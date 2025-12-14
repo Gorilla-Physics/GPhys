@@ -1,5 +1,6 @@
 ﻿using GPhys.Abstracts;
 using GPhys.Abstracts;
+using System;
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
@@ -498,7 +499,14 @@ namespace GPhys.Types.Objects
                 ChangeState(newState);
             }
         }
-
+        public override void HandleForceChangeState(string newState)
+        {
+            // find the state enum value
+            if (Enum.TryParse<StriderState>(newState, out StriderState parsedState))
+            {
+                ChangeState(parsedState);
+            }
+        }
         private void HandlePatrol()
         {
             Vector3 bodyPos = GetBodyPosition();

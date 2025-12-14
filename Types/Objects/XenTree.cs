@@ -1,6 +1,7 @@
 ﻿using GorillaLocomotion;
 using GPhys.Abstracts;
 using GPhys.Abstracts;
+using System;
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
@@ -165,7 +166,14 @@ namespace GPhys.Types.Objects
                 ChangeState(State.Attacking);
             }
         }
-
+        public override void HandleForceChangeState(string newState)
+        {
+            // find the state enum value
+            if (Enum.TryParse<State>(newState, out State parsedState))
+            {
+                ChangeState(parsedState);
+            }
+        }
         private void UpdateState()
         { }
 
@@ -311,7 +319,7 @@ namespace GPhys.Types.Objects
             {
                 Vector3 knockback = direction * attackKnockback;
                 knockback.y = attackKnockback * 0.3f;
-                GTPlayer.Instance.DoLaunch(knockback);
+                GTHealth.Instance.DoLaunch(knockback);
             }
             else if (target.TryGetComponent<Rigidbody>(out var rb))
             {

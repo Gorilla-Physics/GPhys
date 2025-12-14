@@ -15,6 +15,16 @@ namespace GPhys.Types
 
         public static void KillPlayer()
         {
+            if(!ModdingLockedMeasures.isInModdedLobby)
+            {
+                GTHealth.Instance.currentHealth = GTHealth.Instance.maxHealth;
+                GTHealth.Instance.currentShield = GTHealth.Instance.maxShield;
+                VRGUI.Instance.UpdateHealth(GTHealth.Instance.currentHealth);
+                VRGUI.Instance.UpdateShield(GTHealth.Instance.currentShield);
+                ScreenEffects.Instance.FlashScreen(0.5f, Color.white);
+                return;
+            }
+
             try
             {
                 if(alreadyDed)

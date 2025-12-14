@@ -19,7 +19,7 @@ namespace GPhys.Types.Objects
         public float explosionRadius = 12f;
         public float explosionDelay = 3f;
 
-        private bool hasExploded = false;
+        public bool hasExploded = false;
         public bool dontDestroy = false;
 
         public Action onExplode;
@@ -60,7 +60,17 @@ namespace GPhys.Types.Objects
                 Rigidbody otherRb = hit.attachedRigidbody;
                 if (otherRb != null && !ignoreColliders.Contains(hit) && !ignoreColliders_Global.Contains(hit))
                 {
-                    otherRb.AddExplosionForce(explosionForce, pos, explosionRadius);
+                    if (!ModdingLockedMeasures.isInModdedLobby)
+                    {
+                        if (otherRb.transform.root == GorillaTagger.Instance.transform.root)
+                        {
+                            continue;
+                        }
+                    }
+                    if(otherRb.transform.root.GetComponent<GNPC>() == null && otherRb.GetComponent<GNPC>() == null) // don't push NPCs
+                    {
+                        otherRb.AddExplosionForce(explosionForce, pos, explosionRadius);
+                    }
                 }
 
                 if (isLethal)
@@ -69,6 +79,11 @@ namespace GPhys.Types.Objects
                     {
                         if (npc.maxHealth > 120 || npc.IsCombine || npc.isMachineryOrPowerful)
                         {
+                            if(npc.GetType() == typeof(Apache))
+                            {
+                                // let the apache live for now
+                                continue;
+                            }
                             npc.TakeDamage(120);
                         }
                         else
@@ -108,7 +123,12 @@ namespace GPhys.Types.Objects
                 eo.TryExplode();
 
             if (Vector3.Distance(GTPlayer.Instance.transform.position, pos) < explosionRadius)
-                GorillaTagger.Instance.rigidbody.AddExplosionForce(explosionForce * 15, pos, explosionRadius);
+            {
+                if (ModdingLockedMeasures.isInModdedLobby)
+                {
+                    GorillaTagger.Instance.rigidbody.AddExplosionForce(explosionForce * 15, pos, explosionRadius);
+                }
+            }
 
             if (source == null || Plugin.Instance.boomSFX == null)
             {

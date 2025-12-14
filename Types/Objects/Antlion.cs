@@ -1,6 +1,7 @@
 ﻿using GorillaLocomotion;
 using GPhys.Abstracts;
 using GPhys.Abstracts;
+using System;
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
@@ -1203,7 +1204,7 @@ namespace GPhys.Types.Objects
 
                 Vector3 knockback = (playerTransform.position - transform.position).normalized;
                 knockback.y = 0.4f;
-                GTPlayer.Instance.DoLaunch(knockback * 10f);
+                GTHealth.Instance.DoLaunch(knockback * 10f);
             }
             else if (playerTransform.GetComponent<Scientist>() != null)
             {
@@ -1232,7 +1233,7 @@ namespace GPhys.Types.Objects
                 GTHealth.Instance.Damage(chargeDamage, GTHealth.DamageType.Crush);
                 Vector3 knockback = (collision.transform.position - transform.position).normalized;
                 knockback.y = 0.6f;
-                GTPlayer.Instance.DoLaunch(knockback * 18f);
+                GTHealth.Instance.DoLaunch(knockback * 18f);
 
                 isCharging = false;
                 ChangeState(State.Retreating);
@@ -1246,7 +1247,7 @@ namespace GPhys.Types.Objects
                 GTHealth.Instance.Damage(chargeDamage, GTHealth.DamageType.Slash);
                 Vector3 knockback = (collision.transform.position - transform.position).normalized;
                 knockback.y = 0.6f;
-                GTPlayer.Instance.DoLaunch(knockback * 18f);
+                GTHealth.Instance.DoLaunch(knockback * 18f);
 
                 isCharging = false;
                 ChangeState(State.Retreating);
@@ -1334,6 +1335,15 @@ namespace GPhys.Types.Objects
                 {
                     antlion.ChangeState(State.Hunt);
                 }
+            }
+        }
+
+        public override void HandleForceChangeState(string newState)
+        {
+            // find the state enum value
+            if (Enum.TryParse<State>(newState, out State parsedState))
+            {
+                ChangeState(parsedState);
             }
         }
     }
