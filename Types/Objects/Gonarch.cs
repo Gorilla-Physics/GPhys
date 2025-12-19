@@ -22,23 +22,6 @@ namespace GPhys.Types.Objects
     /// </summary>
     public class Gonarch : GNPC
     {
-        private const int AE_STEP1 = 1;
-        private const int AE_STEP2 = 2;
-        private const int AE_STEP3 = 3;
-        private const int AE_STEP4 = 4;
-        private const int AE_SACK = 5;
-        private const int AE_DEATHSOUND = 6;
-        private const int AE_MELEE_ATTACKBR = 8;
-        private const int AE_MELEE_ATTACKBL = 9;
-        private const int AE_MELEE_ATTACK1 = 10;
-        private const int AE_MORTAR_ATTACK1 = 11;
-        private const int AE_LAY_CRAB = 12;
-        private const int AE_JUMP_FORWARD = 13;
-        private const int AE_SCREAM = 14;
-        private const int AE_PAIN_SOUND = 15;
-        private const int AE_ATTACK_SOUND = 16;
-        private const int AE_BIRTH_SOUND = 17;
-
         private enum State
         {
             Intro,
@@ -148,38 +131,52 @@ namespace GPhys.Types.Objects
         public class GonarchIKFoot : MonoBehaviour
         {
             public Transform footTransform;
-            public TwoBoneIKConstraint ikConstraint;
-            public Transform rayOrigin;
+            public Transform ikTarget;
             public LayerMask groundMask;
-            public float rayDistance = 2f;
+            public float rayDistance = 12f;
             public float stickSpeed = 12f;
+            public Gonarch parentGonarch;
 
             Vector3 lastGroundedPos;
-            bool grounded;
+            Vector3 parentOffset;
 
             void Start()
             {
-                lastGroundedPos = footTransform.position;
-                grounded = false;
+                if (ikTarget == null || footTransform == null)
+                {
+                    Debug.LogError($"[GonarchIKFoot] Missing ikTarget or footTransform on {gameObject.name} in scene {gameObject.scene.name}");
+                    enabled = false;
+                    return;
+                }
+                lastGroundedPos = ikTarget.position;
+                parentOffset = ikTarget.position - footTransform.parent.position;
+                PhysicsScene physicsScene = parentGonarch.gameObject.scene.GetPhysicsScene();
             }
+
 
             void FixedUpdate()
             {
                 RaycastHit hit;
 
-                if (Physics.Raycast(rayOrigin.position, -rayOrigin.up, out hit, rayDistance, groundMask))
+                // do a spherecast instead of a raycast
+                // only update ikTarget's Y position if we hit something
+                if (Physics.Raycast(footTransform.position, Vector3.down, out hit, int.MaxValue, groundMask))
                 {
-                    grounded = true;
-                    Vector3 targetPos = hit.point;
-
-                    lastGroundedPos = Vector3.Lerp(lastGroundedPos, targetPos, Time.deltaTime * stickSpeed);
-                    ikConstraint.data.target.position = lastGroundedPos;
-                    ikConstraint.weight = 1f;
+                    Vector3 targetPos = new Vector3(ikTarget.position.x, hit.point.y, ikTarget.position.z);
+                    ikTarget.position = targetPos;
+                    lastGroundedPos = ikTarget.position;
+                  /*  VisualDebug.Instance.DrawSphere(name + "_GonarchFootIK", hit.point, 0.3f, Color.green, 0.05f);
+                    VisualDebug.Instance.DrawSphere(name + "_GonarchFootIK_HitNormal", hit.point + hit.normal * 0.5f, 0.1f, Color.blue, 0.05f);
+                    VisualDebug.Instance.DrawLine(name + "_GonarchFootIK_Ray", footTransform.position, hit.point, Color.yellow, 0.05f);
+                    VisualDebug.Instance.DrawSphere(name + "_GonarchFootIK_RayEnd", footTransform.position + Vector3.down * rayDistance, 0.2f, Color.cyan, 0.05f);
+                    // draw start
+                    VisualDebug.Instance.DrawSphere(name + "_GonarchFootIK_RayStart", footTransform.position, 0.2f, Color.magenta, 0.05f);*/
                 }
                 else
                 {
-                    grounded = false;
-                    ikConstraint.weight = 0f;
+                    // no ground detected, slowly return to last grounded position
+                    ikTarget.position = lastGroundedPos;
+                  //  VisualDebug.Instance.DrawSphere(name + "_GonarchFootIK", ikTarget.position, 0.3f, Color.red, 0.05f);
                 }
             }
         }
@@ -193,6 +190,7 @@ namespace GPhys.Types.Objects
         }
 
         public Dictionary<GonarchFootType, GonarchIKFoot> ikFeet = new Dictionary<GonarchFootType, GonarchIKFoot>();
+        public List<GonarchIKFoot> ikFeetList = new List<GonarchIKFoot>();
 
         public AudioClip introClip;
 
@@ -310,7 +308,6 @@ namespace GPhys.Types.Objects
         protected override void Start()
         {
             maxHealth = 15000f;
-            base.Start();
 
             introClip = Plugin.Instance.gonarchIntro;
 
@@ -350,23 +347,6 @@ namespace GPhys.Types.Objects
             if (GorillaTagger.Instance != null)
                 playerTransform = GorillaTagger.Instance.transform;
 
-            if (CampaignManager.IsInCampaignMode())
-            {
-                campaignState = CampaignState.Phase1;
-                patrolNodes = CampaignManager.Instance.GetGonarchPatrolNodes();
-                if (patrolNodes != null && patrolNodes.Count > 0)
-                    currentPatrolNode = patrolNodes[0];
-                else
-                    currentPatrolNode = null;
-
-                // find web nodes in the scene
-                webNodes = CampaignManager.Instance.GetGonarchWebNodes();
-            }
-            else
-            {
-                hasBeenAttackedYet = true; // if not in campaign mode, gonarch is always aggressive
-            }
-
             // find all children (and deeper) named "Foot"
             Feet = new List<Transform>();
 
@@ -400,6 +380,7 @@ namespace GPhys.Types.Objects
 
                     var foot = child.gameObject.AddComponent<GonarchFoot>();
                     foot.gonarch = this;
+                    foot.gameObject.layer = 2; // Ignore Raycast layer
 
                     var source = child.gameObject.AddComponent<AudioSource>();
                     source.playOnAwake = false;
@@ -410,44 +391,118 @@ namespace GPhys.Types.Objects
 
                     Feet.Add(child);
                 }
+                if (child.name.IndexOf("target", StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    try
+                    {
+                        string footStart = child.name.Replace("_target", "");
+                        var ikFoot = child.gameObject.AddComponent<GonarchIKFoot>();
+                        ikFoot.ikTarget = child;
+                        int mixedLayers = ~(1 << 2); // everything except Ignore Raycast layer
+                        ikFoot.groundMask = mixedLayers;
+                        ikFoot.footTransform = this.FindBone(footStart + "Caster", ikFoot.transform.parent.parent);
+                        string casterName = footStart + "Caster";
+
+                        // Type 1: Search entire gonarch
+                        ikFoot.footTransform = this.FindBone(casterName, this.transform);
+
+                        // Type 2: Alternative Find method
+                        if (ikFoot.footTransform == null)
+                            ikFoot.footTransform = findBone(casterName);
+
+                        // Type 3: Search children of the foot's parent
+                        if (ikFoot.footTransform == null && child.parent != null)
+                            ikFoot.footTransform = this.FindBone(casterName, child.parent);
+
+                        // Type 4: Search siblings of the foot
+                        if (ikFoot.footTransform == null && child.parent != null)
+                        {
+                            foreach (Transform sibling in child.parent)
+                            {
+                                if (sibling.name.Contains("Caster"))
+                                {
+                                    ikFoot.footTransform = sibling;
+                                    break;
+                                }
+                            }
+                        }
+
+                        // Type 5: Search ancestors recursively
+                        if (ikFoot.footTransform == null)
+                        {
+                            Transform current = child.parent;
+                            while (current != null)
+                            {
+                                Transform found = current.Find(casterName);
+                                if (found != null)
+                                {
+                                    ikFoot.footTransform = found;
+                                    break;
+                                }
+                                current = current.parent;
+                            }
+                        }
+
+                        // Type 6: Partial name match anywhere in hierarchy
+                        if (ikFoot.footTransform == null)
+                        {
+                            Transform[] allChildren = this.GetComponentsInChildren<Transform>();
+                            foreach (Transform t in allChildren)
+                            {
+                                if (t.name.Contains("Caster"))
+                                {
+                                    ikFoot.footTransform = t;
+                                    break;
+                                }
+                            }
+                        }
+
+                        ikFeetList.Add(ikFoot);
+
+                        if (ikFoot.footTransform != null)
+                            Debug.Log("[Gonarch] Added GonarchIKFoot to " + child.name + " Foot Start: " + footStart);
+                        else
+                            Debug.LogWarning("[Gonarch] Failed to find foot caster for " + child.name + " Foot Start: " + footStart);
+                    }
+                    catch (Exception e)
+                    {
+                        Debug.LogError("[Gonarch] Failed to add GonarchIKFoot to " + child.name + ": " + e.Message);
+                    }
+                }
             }
 
+            if (CampaignManager.IsInCampaignMode())
+            {
+                campaignState = CampaignState.Phase1;
+                patrolNodes = CampaignManager.Instance.GetGonarchPatrolNodes();
+                if (patrolNodes != null && patrolNodes.Count > 0)
+                    currentPatrolNode = patrolNodes[0];
+                else
+                    currentPatrolNode = null;
+
+                // find web nodes in the scene
+                webNodes = CampaignManager.Instance.GetGonarchWebNodes();
+            }
+            else
+            {
+                hasBeenAttackedYet = true; // if not in campaign mode, gonarch is always aggressive
+            }
 
             if (!CampaignManager.Instance.isInCampaignMode)
             {
                 PlayAnim(introAnimString);
                 finishedPlayingIntroAnimation = false;
-                SuspenseManager.PlaySuspense(2);
+                MusicPlayer.PlayMusic(9, true);
+                this.DelayedAction(6f, () => PlaySound(new AudioClip[] { GonarchLairSounds[7] }));
                 StartCoroutine(
-                    WaitAndInvoke(
-                        () =>
-                        {
-                            finishedPlayingIntroAnimation = true;
-                        },
-                        10f
-                    )
-                );
-                StartCoroutine(
-                    WaitAndInvoke(
-                        () =>
-                        {
-                            MusicPlayer.PlayMusic(2, true);
-                        },
-                        7f
-                    )
-                );
-                StartCoroutine(
-                    WaitAndInvoke(
-                        () =>
-                        {
-                            SuspenseManager.PlaySuspense(4);
-                        },
-                        4f
-                    )
-                );
-
-                if (introClip != null && audioSource != null)
-                    audioSource.PlayOneShot(introClip);
+    WaitAndInvoke(
+        () =>
+        {
+            finishedPlayingIntroAnimation = true;
+        },
+        10f
+    )
+);
             }
             else
             {
@@ -461,11 +516,12 @@ namespace GPhys.Types.Objects
             }
 
             SetRandomPatrolTarget();
+            base.Start();
         }
 
         public void CampaignStart()
         {
-            MusicPlayer.PlayMusic(9, false);
+            MusicPlayer.PlayMusic(9, true);
             PlayAnim("thegoon", true, 15.417f);
             finishedPlayingIntroAnimation = false;
             StartCoroutine(
@@ -1685,15 +1741,10 @@ namespace GPhys.Types.Objects
                 if (animName.Contains(lairJump))
                 {
                     forceTaunt = tauntAnimStrings[0];
-                    ChangeState(State.Taunt);
                     hasForceWalkToTarget = false;
                     noNoAttacky = false;
                     didDamageWebThisFrame = false;
                     // force a taunt
-                }
-                if (animName.Contains("thegoon"))
-                {
-                    ChangeState(State.HeadcrabSwarm);
                 }
             }
         }

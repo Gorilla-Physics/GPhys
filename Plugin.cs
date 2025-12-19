@@ -16,6 +16,7 @@ using GPhys.Types.HEVModules;
 using GPhys.Types.Networking;
 using GPhys.Types.Objects;
 using GPhys.Types.Objects.BossNPCs;
+using GPhys.Types.Objects.Extensions;
 using GPhys.Types.Objects.FishNPCs;
 using GPhys.Types.Objects.FlyingNPCs; 
 using GPhys.Types.Objects.Healers;
@@ -3643,12 +3644,12 @@ namespace GPhys
                     await GPhysNetworkWS.Instance.Connect();
                     RegisterCustomPlugin(new PhysNetwork.AddonMain());
 
-                    HavePropKey = Config.Bind(
+                    /*HavePropKey = Config.Bind(
                         "GPhys",
                         "HavePropKey",
                         true,
                         "If true, GPhys will use the Photon Custom Prop for GPhys. If false, it will not use it."
-                    );
+                    );*/
 
                     GPCallbacks.Instance.AddCallback(
                         CallBackType.OnJoinedRoom,
@@ -9147,22 +9148,41 @@ namespace GPhys
 
         public GameObject SpawnObjectWithName(string name, Vector3 position, Quaternion rotation)
         {
-            var gphysObj = allPrefabs.FirstOrDefault(obj => obj.Prefab != null &&
-                (obj.Prefab.name.Equals(name, StringComparison.OrdinalIgnoreCase) ||
-                 obj.Prefab.name.Replace("_P", "").Equals(name, StringComparison.OrdinalIgnoreCase) ||
-                 obj.Prefab.name.Replace("Prefab", "").Equals(name, StringComparison.OrdinalIgnoreCase)));
+            Debug.Log($"SpawnObjectWithName: Attempting to spawn '{name}' at {position} with rotation {rotation}.");
+            var exact = allPrefabs.FirstOrDefault(obj =>
+                obj.Prefab != null &&
+                obj.Prefab.name.Trim().Equals(name.Trim(), StringComparison.OrdinalIgnoreCase));
 
-            if (gphysObj != null && gphysObj.SpawnFunc != null)
-            {
-                var obj = gphysObj.SpawnFunc(position, rotation);
-                return obj;
-            }
+            if (exact?.SpawnFunc != null)
+                return exact.SpawnFunc(position, rotation);
+
+            string Normalize(string s) =>
+                s.Replace("_P", "", StringComparison.OrdinalIgnoreCase)
+                 .Replace("Prefab", "", StringComparison.OrdinalIgnoreCase);
+
+            var normalized = allPrefabs.FirstOrDefault(obj =>
+                obj.Prefab != null &&
+                Normalize(obj.Prefab.name).Trim().Equals(name.Trim(), StringComparison.OrdinalIgnoreCase));
+
+            if (normalized?.SpawnFunc != null)
+                return normalized.SpawnFunc(position, rotation);
+
+            var fuzzy = allPrefabs
+                .Where(obj => obj.Prefab != null)
+                .Select(obj => new
+                {
+                    Obj = obj,
+                    Distance = obj.Prefab.name.Trim().ComputeDistance(name.Trim())
+                })
+                .Where(x => x.Distance <= 3) 
+                .OrderBy(x => x.Distance)
+                .FirstOrDefault();
+
+            if (fuzzy?.Obj?.SpawnFunc != null)
+                return fuzzy.Obj.SpawnFunc(position, rotation);
 
             if (customSpawnables.TryGetValue(name, out var spawnFunc))
-            {
-                var obj = spawnFunc(position, rotation);
-                return obj;
-            }
+                return spawnFunc(position, rotation);
 
             Debug.LogWarning($"SpawnObjectWithName: No prefab or custom spawnable found for '{name}'.");
             return null;
@@ -9474,31 +9494,39 @@ namespace GPhys
 
         public void UpdateProps()
         {
-            if (!HavePropKey.Value)
-                return;
+            try
+            {
 
-            if (!GPhysProperties.ContainsKey("GPhys"))
-                GPhysProperties["GPhys"] = new ExitGames.Client.Photon.Hashtable();
+                if (!HavePropKey.Value)
+                    return;
 
-            var gphys = (ExitGames.Client.Photon.Hashtable)GPhysProperties["GPhys"];
+                if (!GPhysProperties.ContainsKey("GPhys"))
+                    GPhysProperties["GPhys"] = new ExitGames.Client.Photon.Hashtable();
 
-            gphys["SpawnedObjects"] = createdObjects.Count;
-            gphys["SpawnedGNPCs"] = SpawnedGNPCs.Count;
-            gphys["MySpawnedGNPCs"] = SpawnedGNPCs.ToArray();
-            gphys["Version"] = PluginInfo.Version;
-            gphys["HasHEVSuit"] = HEVSuit.Instance.hevEquiped;
-            gphys["Health"] = GTHealth.Instance != null ? GTHealth.Instance.currentHealth : -1f;
-            gphys["IsInCampaign"] = CampaignManager.IsInCampaignMode();
-            gphys["CampaignChapter"] =
-                CampaignManager.IsInCampaignMode() && CampaignManager.Instance.CurrentMap != null
-                    ? CampaignManager.Instance.CurrentMap.GetType().Name
-                    : "None";
+                var gphys = (ExitGames.Client.Photon.Hashtable)GPhysProperties["GPhys"];
 
-            GPhysProperties["GPhys"] = gphys;
+                gphys["SpawnedObjects"] = createdObjects.Count;
+                gphys["SpawnedGNPCs"] = SpawnedGNPCs.Count;
+                gphys["MySpawnedGNPCs"] = SpawnedGNPCs.ToArray();
+                gphys["Version"] = PluginInfo.Version;
+                gphys["HasHEVSuit"] = HEVSuit.Instance.hevEquiped;
+                gphys["Health"] = GTHealth.Instance != null ? GTHealth.Instance.currentHealth : -1f;
+                gphys["IsInCampaign"] = CampaignManager.IsInCampaignMode();
+                gphys["CampaignChapter"] =
+                    CampaignManager.IsInCampaignMode() && CampaignManager.Instance.CurrentMap != null
+                        ? CampaignManager.Instance.CurrentMap.GetType().Name
+                        : "None";
 
-            PhotonNetwork.SetPlayerCustomProperties(GPhysProperties);
+                GPhysProperties["GPhys"] = gphys;
 
-            Debug.Log($"[GPhys] Current Props: {PhotonNetwork.LocalPlayer.CustomProperties}");
+                PhotonNetwork.SetPlayerCustomProperties(GPhysProperties);
+
+                Debug.Log($"[GPhys] Current Props: {PhotonNetwork.LocalPlayer.CustomProperties}");
+            }
+            catch (Exception e)
+            {
+                Debug.LogError($"Failed to update props: {e.Message}");
+            }
         }
 
         private static bool HasAnyEnv(string[] names) =>

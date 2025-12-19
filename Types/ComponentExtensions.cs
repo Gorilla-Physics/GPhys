@@ -81,8 +81,21 @@ namespace GPhys.Types
                 if (current.name == name)
                     return current;
 
+                if(current.name.ToLower() == name.ToLower())
+                    return current;
+
                 for (int i = 0; i < current.childCount; i++)
                     boneSearchList.Add(current.GetChild(i));
+            }
+
+            foreach (var t in root.GetComponentsInChildren<Transform>(true))
+            {
+                if (t.name == name)
+                    return t;
+
+
+                if (t.name.ToLower() == name.ToLower())
+                    return t;
             }
 
             return null;

@@ -77,6 +77,8 @@ namespace GPhys.PhysNetwork
                 server.ConnectToChannel(PhotonNetwork.CurrentRoom.Name);
             }
 
+            InitSharedTargets();
+
             Assembly assembly = typeof(GNPC).Assembly;
             gnpcTypes = assembly.GetTypes().Where(t => t.IsSubclassOf(typeof(GNPC))).ToList();
 
@@ -168,6 +170,15 @@ namespace GPhys.PhysNetwork
             stateField.SetValue(obj, enumValue);
         }
 
+        public static void TestCreateRecevied(string objName)
+        {
+            Vector3 targetPos = GorillaTagger.Instance.headCollider.transform.position + GorillaTagger.Instance.headCollider.transform.forward * 2f;
+            string generatedMSG = "create" + "[/]" + objName + "[/]" +
+                                  targetPos.x.ToString() + ";" + targetPos.y.ToString() + ";" + targetPos.z.ToString() + "[/]" +
+                                  "0;0;0;1";
+            NetwEventReceived(generatedMSG);
+        }
+
         public static void NetwEventReceived(string msg)
         {
             try
@@ -203,7 +214,10 @@ namespace GPhys.PhysNetwork
                             #region create command
 
                             string type = (string)args[1];
+                            string typeNoClone = type.Replace("(Clone)", "");
+                            string cleanedUpType = typeNoClone.Trim();
                             Console.WriteLine("[NETWORKING] create event for " + type + ".");
+                            Console.WriteLine($"[NETWORKING] aka {typeNoClone}");
                             string[] posArr = ((string)args[2]).Split(";");
                             Vector3 pos = new Vector3(float.Parse(posArr[0]), float.Parse(posArr[1]), float.Parse(posArr[2]));
 
@@ -211,19 +225,27 @@ namespace GPhys.PhysNetwork
                             Quaternion rot = new Quaternion(float.Parse(rotArr[0]), float.Parse(rotArr[1]), float.Parse(rotArr[2]), float.Parse(rotArr[3]));
 
                             bool created = true;
+                            GameObject tuff = null;
 
-                            gpInst.allPrefabs.ToList().ForEach(prefab =>
+                            /*gpInst.allPrefabs.ToList().ForEach(prefab =>
                             {
-                                if (prefab.Prefab.name == type)
+                                if (prefab.Prefab.name.Contains(typeNoClone))
                                 {
-                                    prefab.SpawnAction(pos, rot);
+                                    Debug.Log("[NETWORKING] spawning from prefab list: " + prefab.Prefab.name);
+                                    tuff = prefab.SpawnFunc(pos, rot);  
                                     created = true;
                                 }
-                            });
+                            });*/
+                            tuff = Plugin.Instance.SpawnObjectWithName(cleanedUpType, pos, rot);
+                            created = tuff != null;
+                            if(created)
+                            {
+                                Debug.Log("[NETWORKING] spawning from prefab list: " + cleanedUpType);
+                            }
 
                             if (!created)
                             {
-                                switch (type)
+                                switch (cleanedUpType)
                                 {
                                     #region spawning call
 
@@ -511,10 +533,9 @@ namespace GPhys.PhysNetwork
 
                             if (!created)
                             {
-                                GameObject.Instantiate(Plugin.Instance.ErrorPrefab, pos, rot);
                                 break;
                             }
-                            GameObject newObj = gpInst.createdObjects[gpInst.createdObjects.Count - 1];
+                            GameObject newObj = tuff ?? gpInst.createdObjects[gpInst.createdObjects.Count - 1];
                             newObj.AddComponent<NetworkedObject>();
                             if (newObj.TryGetComponent<Rigidbody>(out var body))
                                 body.isKinematic = true;

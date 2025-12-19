@@ -124,35 +124,30 @@ namespace GPhys.Abstracts
             InitializeGNPC();
             StartThinking();
 
-            BakedMeshCache = new Mesh[GetComponentsInChildren<SkinnedMeshRenderer>().Length];
-
-            if(!ModdingLockedMeasures.isInModdedLobby)
+            if (!ModdingLockedMeasures.isInModdedLobby)
             {
                 // spit, tape, and a prayer to god
                 Plugin.Instance.IgnoreAllPlayerColliders(GTPlayer.Instance.gameObject, this.gameObject.GetComponent<Collider>());
                 this.gameObject.layer = 18;
             }
 
-            // get all audioclips in this object and add the mixer group to them
-            AudioSource[] audioSources = GetComponentsInChildren<AudioSource>();
-            for(int i = 0; i < audioSources.Length; i++)
-            {
-                audioSources[i].outputAudioMixerGroup = Plugin.Instance.mainMixer.FindMatchingGroups("Sound")[0];
-            }
-            this.gameObject.TryGetComponent<AudioSource>(out AudioSource mainAudioSource);
-            if (mainAudioSource != null)
-            {
-                mainAudioSource.outputAudioMixerGroup = Plugin.Instance.mainMixer.FindMatchingGroups("Sound")[0];
-            }
-
-            if(this.gameObject.TryGetComponent<Rigidbody>(out Rigidbody rb))
+            if (this.gameObject.TryGetComponent<Rigidbody>(out Rigidbody rb))
             {
                 rb.interpolation = RigidbodyInterpolation.None; // now causes issues with physics, so disabling for now
             }
 
             Plugin.SpawnedGNPCs.Add(gameObject.name);
             Plugin.SpawnedGNPCs_GNPCType.Add(this);
-            Plugin.Instance.OnNetworkEventHappened();
+
+            // if it fails, it doesnt break the whole fucking npc spawn
+            try
+            {
+                Plugin.Instance.OnNetworkEventHappened();
+            }
+            catch
+            {
+                Debug.LogWarning("GNPC Start: Failed to notify network event.");
+            }
         }
 
         /// <summary>
@@ -239,7 +234,8 @@ namespace GPhys.Abstracts
             {
                 if (Time.time >= nextThinkTime)
                 {
-                    Think();
+                    if(canThink)
+                        Think();
                     nextThinkTime = Time.time + thinkInterval;
                 }
 

@@ -161,8 +161,12 @@ namespace GPhys.Types
             if (cosmetics != null)
                 cosmetics.SetActive(visible);
 
-            if (HEVSuit.Instance.extensions.First((f) => f.GetType() == typeof(HEVLongJumpModule)) != null)
-                Plugin.Instance.CosmeticLJ.SetActive(visible);
+            if (HEVSuit.Instance?.extensions != null)
+            {
+                var longJumpModule = HEVSuit.Instance.extensions.FirstOrDefault(f => f.GetType() == typeof(HEVLongJumpModule));
+                if (longJumpModule != null && Plugin.Instance.CosmeticLJ != null)
+                    Plugin.Instance.CosmeticLJ.SetActive(visible);
+            }
         }
 
         public void FixedUpdate()
