@@ -105,7 +105,7 @@ namespace GPhys.Abstracts
 
             if (!_loadedScene.HasValue || !_loadedScene.Value.isLoaded)
             {
-                var loadOp = SceneManager.LoadSceneAsync(RoomSceneName, new LoadSceneParameters(LoadSceneMode.Additive, LocalPhysicsMode.Physics3D));
+                var loadOp = SceneManager.LoadSceneAsync(RoomSceneName, new LoadSceneParameters(LoadSceneMode.Additive, LocalPhysicsMode.None));
                 loadOp.completed += (op) =>
                 {
                     for (int i = 0; i < SceneManager.sceneCount; i++)

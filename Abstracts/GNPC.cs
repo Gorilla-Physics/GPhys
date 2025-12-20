@@ -4,6 +4,7 @@ using GPhys.Abstracts;
 using GPhys.Abstracts;
 using GPhys.PhysNetwork;
 using GPhys.Types;
+using GPhys.Types.Navigation;
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
@@ -104,6 +105,11 @@ namespace GPhys.Abstracts
 
         public Mesh[] BakedMeshCache;
 
+        protected NavigationAgent navigationAgent;
+        protected bool useNavigation = false;
+        protected Vector3 navigationTarget;
+        protected bool hasNavigationTarget = false;
+
         public static bool globalDisableThinking = false;
         public bool disableThinking = false;
 
@@ -139,7 +145,19 @@ namespace GPhys.Abstracts
             Plugin.SpawnedGNPCs.Add(gameObject.name);
             Plugin.SpawnedGNPCs_GNPCType.Add(this);
 
-            // if it fails, it doesnt break the whole fucking npc spawn
+            try
+            {
+                if (useNavigation)
+                {
+                    InitializeNavigation();
+                }
+            }
+            catch (System.Exception e)
+            {
+                Debug.LogWarning("GNPC Start: Failed to initialize Navigation Agent. " + e.Message);
+            }
+
+                // if it fails, it doesnt break the whole fucking npc spawn
             try
             {
                 Plugin.Instance.OnNetworkEventHappened();
@@ -149,6 +167,94 @@ namespace GPhys.Abstracts
                 Debug.LogWarning("GNPC Start: Failed to notify network event.");
             }
         }
+        protected virtual void InitializeNavigation()
+        {
+            if (useNavigation)
+            {
+                navigationAgent.Initialize(transform, GetComponent<Rigidbody>());
+                navigationAgent.OnDestinationReached += OnNavigationDestinationReached;
+                navigationAgent.OnPathNotFound += OnNavigationPathNotFound;
+            }
+        }
+
+        public void LateUpdate()
+        {
+            if (isDead) return;
+
+            if (useNavigation)
+                UpdateNavigation();
+        }
+
+        /// <summary>
+        /// Update navigation
+        /// </summary>
+        protected virtual void UpdateNavigation()
+        {
+            if (useNavigation && navigationAgent != null)
+            {
+                navigationAgent.UpdateMovement();
+            }
+        }
+
+        /// <summary>
+        /// Navigate to a specific world position
+        /// </summary>
+        protected bool NavigateTo(Vector3 target)
+        {
+            if (!useNavigation)
+                return false;
+
+            navigationTarget = target;
+            hasNavigationTarget = navigationAgent.SetDestination(target);
+            return hasNavigationTarget;
+        }
+
+        /// <summary>
+        /// Stop current navigation
+        /// </summary>
+        protected void StopNavigation()
+        {
+            if (useNavigation && navigationAgent != null)
+            {
+                navigationAgent.Stop();
+                hasNavigationTarget = false;
+            }
+        }
+
+        /// <summary>
+        /// Check if NPC has reached its navigation destination
+        /// </summary>
+        protected bool HasReachedDestination()
+        {
+            return !useNavigation || (navigationAgent != null && navigationAgent.HasReachedDestination());
+        }
+
+        /// <summary>
+        /// Called when navigation destination is reached
+        /// </summary>
+        protected virtual void OnNavigationDestinationReached()
+        {
+            hasNavigationTarget = false;
+        }
+
+        /// <summary>
+        /// Called when no path could be found to destination
+        /// </summary>
+        protected virtual void OnNavigationPathNotFound()
+        {
+            hasNavigationTarget = false;
+            Debug.LogWarning($"{name}: Could not find path to destination");
+        }
+
+        /// <summary>
+        /// Get current navigation target
+        /// </summary>
+        protected Vector3 GetNavigationTarget() => navigationTarget;
+
+        /// <summary>
+        /// Check if NPC has a navigation target
+        /// </summary>
+        protected bool HasNavigationTarget() => hasNavigationTarget;
 
         /// <summary>
         /// Unity Update method. Handles ground checking and thinking updates.
