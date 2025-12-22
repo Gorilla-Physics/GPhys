@@ -1,8 +1,10 @@
-﻿using System;
+﻿using GorillaLocomotion;
+using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Text;
 using UnityEngine;
+using static GPhys.Types.ImpactSoundManager;
 using Random = UnityEngine.Random;
 
 namespace GPhys.Types
@@ -127,6 +129,185 @@ namespace GPhys.Types
                 emitParams.velocity = velocity;
                 emitParams.applyShapeToPosition = true;
                 system.Emit(emitParams, 1);
+            }
+        }
+
+        #endregion
+
+        #region GTag
+        public static SurfaceType GTMatTypeToGPhysSurfType(this GTPlayer instance, int index) => ImpactSoundManager.Instance.GTagSurfaceTypeToGPhysSurfaceType(index);
+        #endregion
+
+        #region Raycast
+        public static int GetSurfaceOverrideIndex(this RaycastHit hit)
+        {
+            var surfaceOverride = hit.collider.GetComponent<GorillaSurfaceOverride>();
+            if (surfaceOverride != null)
+            {
+                return surfaceOverride.overrideIndex;
+            }
+            return -1;
+        }
+
+        public static void PlayImpactSound(this RaycastHit hit, ImpactSoundManager.ImpactType impactType)
+        {
+            var surfaceType = ImpactSoundManager.Instance.GTagSurfaceTypeToGPhysSurfaceType(
+                hit.GetSurfaceOverrideIndex()
+            );
+            var sound = ImpactSoundManager.Instance.GetRandomSound(surfaceType, impactType);
+            if (sound != null)
+            {
+                PlayClipAtPoint(sound, hit.point);
+            }
+        }
+        #endregion
+
+        #region Collider
+        public static int GetSurfaceOverrideIndex(this Collider collider)
+        {
+            var surfaceOverride = collider.GetComponent<GorillaSurfaceOverride>();
+            if (surfaceOverride != null)
+            {
+                return surfaceOverride.overrideIndex;
+            }
+            return -1;
+        }
+        #endregion
+
+        #region GameObject
+        public static int GetSurfaceOverrideIndex(this GameObject obj)
+        {
+            var surfaceOverride = obj.GetComponent<GorillaSurfaceOverride>();
+            if (surfaceOverride != null)
+            {
+                return surfaceOverride.overrideIndex;
+            }
+            return -1;
+        }
+        public static void PlayImpactSound(this GameObject obj, ImpactSoundManager.ImpactType impactType)
+        {
+            var surfaceType = ImpactSoundManager.Instance.GTagSurfaceTypeToGPhysSurfaceType(
+                obj.GetSurfaceOverrideIndex()
+            );
+            var sound = ImpactSoundManager.Instance.GetRandomSound(surfaceType, impactType);
+            if (sound != null)
+            {
+                PlayClipAtPoint(sound, obj.transform.position);
+            }
+        }
+        public static void PlayImpactSound(this GameObject obj, Collision collision, ImpactSoundManager.ImpactType impactType)
+        {
+            if (collision.contactCount > 0)
+            {
+                var contact = collision.GetContact(0);
+                var surfaceType = ImpactSoundManager.Instance.GTagSurfaceTypeToGPhysSurfaceType(
+                    contact.thisCollider.GetSurfaceOverrideIndex()
+                );
+                var sound = ImpactSoundManager.Instance.GetRandomSound(surfaceType, impactType);
+                if (sound != null)
+                {
+                    PlayClipAtPoint(sound, contact.point);
+                }
+            }
+        }
+        #endregion
+
+        #region Collision
+        public static int GetSurfaceOverrideIndex(this Collision collision)
+        {
+            if (collision.contactCount > 0)
+            {
+                var contact = collision.GetContact(0);
+                return contact.thisCollider.GetSurfaceOverrideIndex();
+            }
+            return -1;
+        }
+        public static void PlayImpactSound(this Collision collision, ImpactSoundManager.ImpactType impactType)
+        {
+            if (collision.contactCount > 0)
+            {
+                var contact = collision.GetContact(0);
+                var surfaceType = ImpactSoundManager.Instance.GTagSurfaceTypeToGPhysSurfaceType(
+                    contact.thisCollider.GetSurfaceOverrideIndex()
+                );
+                var sound = ImpactSoundManager.Instance.GetRandomSound(surfaceType, impactType);
+                if (sound != null)
+                {
+                    PlayClipAtPoint(sound, contact.point);
+                }
+            }
+        }
+        #endregion
+
+        #region Audio
+
+        public static void PlayClipAtPoint(AudioClip clip, Vector3 position, float volume = 1f)
+        {
+            AudioSource tempAudio = new GameObject("TempAudio").AddComponent<AudioSource>();
+            tempAudio.outputAudioMixerGroup = Plugin.Instance.mainMixer.FindMatchingGroups("Sounds")[0];
+            tempAudio.clip = clip;
+            tempAudio.volume = volume;
+            tempAudio.transform.position = position;
+            tempAudio.Play();
+            UnityEngine.Object.Destroy(tempAudio.gameObject, clip.length);
+        }
+
+        public static void PlayImpactSound(this AudioSource source, Collision collision, ImpactSoundManager.ImpactType impactType)
+        {
+            if (source == null) return;
+            if (collision.contactCount > 0)
+            {
+                var contact = collision.GetContact(0);
+                var surfaceType = ImpactSoundManager.Instance.GTagSurfaceTypeToGPhysSurfaceType(
+                    contact.thisCollider.GetSurfaceOverrideIndex()
+                );
+                var sound = ImpactSoundManager.Instance.GetRandomSound(surfaceType, impactType);
+                if (sound != null)
+                {
+                    source.PlayOneShot(sound);
+                }
+            }
+        }
+        public static void PlayImpactSound(this AudioSource source, RaycastHit hit, ImpactSoundManager.ImpactType impactType)
+        {
+            if (source == null) return;
+
+            var surfaceType = ImpactSoundManager.Instance.GTagSurfaceTypeToGPhysSurfaceType(
+                hit.GetSurfaceOverrideIndex()
+            );
+
+            var sound = ImpactSoundManager.Instance.GetRandomSound(surfaceType, impactType);
+            if (sound != null)
+            {
+                source.PlayOneShot(sound);
+            }
+        }
+
+        public static void PlayImpactSound(this AudioSource source, Vector3 position, ImpactSoundManager.ImpactType impactType, ImpactSoundManager.SurfaceType surfaceType)
+        {
+            if (source == null) return;
+            var sound = ImpactSoundManager.Instance.GetRandomSound(surfaceType, impactType);
+            if (sound != null)
+            {
+                source.PlayOneShot(sound);
+            }
+        }
+
+        public static void PlayFootstepSound(this AudioSource source, Vector3 position)
+        {
+            if (source == null) return;
+
+            if (Physics.Raycast(position + Vector3.up * 0.1f, Vector3.down, out RaycastHit hit, 0.5f))
+            {
+                var surfaceType = ImpactSoundManager.Instance.GTagSurfaceTypeToGPhysSurfaceType(
+                    hit.GetSurfaceOverrideIndex()
+                );
+
+                var sound = ImpactSoundManager.Instance.GetRandomSound(surfaceType, ImpactSoundManager.ImpactType.Footstep);
+                if (sound != null)
+                {
+                    source.PlayOneShot(sound, 0.7f);
+                }
             }
         }
 

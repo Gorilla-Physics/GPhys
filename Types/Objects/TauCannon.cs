@@ -1,6 +1,7 @@
 ﻿using GPhys.Abstracts;
 using GPhys.Abstracts;
 using GPhys.Types.Objects.RaceX.StandFamily;
+using Photon.Pun;
 using System.Collections;
 using UnityEngine;
 using Random = UnityEngine.Random;
@@ -35,27 +36,27 @@ namespace GPhys.Types.Objects
         public float beamWidth = 0.1f;
         public Material beamMaterial;
 
-        private GPhysHoldable devHoldable;
-        private Rigidbody rb;
+        public GPhysHoldable devHoldable;
+        public Rigidbody rb;
 
-        private bool isCharging = false;
-        private bool canShoot = true;
-        private float chargeStartTime = 0f;
-        private float lastShotTime = 0f;
-        private float aftershockTime = 0f;
-        private bool hasPlayedSpinUp = false;
-        private bool isPrimaryFire = false;
+        public bool isCharging = false;
+        public bool canShoot = true;
+        public float chargeStartTime = 0f;
+        public float lastShotTime = 0f;
+        public float aftershockTime = 0f;
+        public bool hasPlayedSpinUp = false;
+        public bool isPrimaryFire = false;
 
-        private const float TRIGGER_THRESHOLD = 0.5f;
-        private const int MAX_BOUNCES = 10;
-        private const float BEAM_LIFETIME = 0.1f;
+        public const float TRIGGER_THRESHOLD = 0.5f;
+        public const int MAX_BOUNCES = 10;
+        public const float BEAM_LIFETIME = 0.1f;
 
         public Transform coolRotateTHing;
 
-        private float currentSpinSpeed = 0f; // put this at class level
-        private float spinDampSpeed = 4f;    // how quickly it slows down
+        public float currentSpinSpeed = 0f; // put this at class level
+        public float spinDampSpeed = 4f;    // how quickly it slows down
 
-        private void Start()
+        public void Start()
         {
             audioSource = GetComponent<AudioSource>();
             if (audioSource == null)
@@ -186,7 +187,7 @@ namespace GPhys.Types.Objects
             }
         }
 
-        private void PrimaryAttack()
+        public void PrimaryAttack()
         {
             isPrimaryFire = true;
             canShoot = false;
@@ -228,7 +229,7 @@ namespace GPhys.Types.Objects
             coolRotateTHing.Rotate(Vector3.up, endStrength * Time.deltaTime * 60f, Space.Self);
         }
 
-        private void SecondaryAttack()
+        public void SecondaryAttack()
         {
             if (!isCharging)
             {
@@ -236,8 +237,15 @@ namespace GPhys.Types.Objects
             }
         }
 
-        private void StartCharging()
+        public void StartCharging()
         {
+            if (Photon.Pun.PhotonNetwork.InRoom && devHoldable != null)
+            {
+                GPhys.PhysNetwork.AddonMain.SendNetwEvent("holdableaction", devHoldable.ID, "taucharge",
+                    Photon.Pun.PhotonNetwork.LocalPlayer.UserId);
+            }
+
+
             isCharging = true;
             chargeStartTime = Time.time;
             hasPlayedSpinUp = false;
@@ -259,12 +267,18 @@ namespace GPhys.Types.Objects
             }
         }
 
-        private void ReleaseCharge()
+        public void ReleaseCharge()
         {
             if (!isCharging) return;
 
             float chargePercent = Mathf.Clamp01((Time.time - chargeStartTime) / chargeTime);
             float damage = Mathf.Lerp(primaryDamage, maxSecondaryDamage, chargePercent);
+
+            if (Photon.Pun.PhotonNetwork.InRoom && devHoldable != null)
+            {
+                GPhys.PhysNetwork.AddonMain.SendNetwEvent("holdableaction", devHoldable.ID, "taurelease",
+                    Photon.Pun.PhotonNetwork.LocalPlayer.UserId);
+            }
 
             StopCharging();
 
@@ -276,10 +290,13 @@ namespace GPhys.Types.Objects
 
             aftershockTime = Time.time + Random.Range(0.3f, 0.8f);
 
-            Fire(damage);
+            Vector3 startPos = shootPoint.position;
+            Vector3 direction = shootPoint.forward;
+
+            FireBeam(startPos, direction, damage, MAX_BOUNCES);
         }
 
-        private void Overcharge()
+        public void Overcharge()
         {
             StopCharging();
 
@@ -296,7 +313,7 @@ namespace GPhys.Types.Objects
 
         public bool wasLastAttackCharged = false;
 
-        private void StopCharging()
+        public void StopCharging()
         {
             isCharging = false;
             chargeEffect?.Stop();
@@ -308,7 +325,7 @@ namespace GPhys.Types.Objects
             }
         }
 
-        private void UpdateChargeEffects()
+        public void UpdateChargeEffects()
         {
             if (isCharging)
             {
@@ -328,15 +345,22 @@ namespace GPhys.Types.Objects
             }
         }
 
-        private void Fire(float damage)
+        public void Fire(float damage)
         {
             Vector3 startPos = shootPoint.position;
             Vector3 direction = shootPoint.forward;
 
+            if (Photon.Pun.PhotonNetwork.InRoom && devHoldable != null)
+            {
+                string extraData = $"{damage};{devHoldable.InLeftHand}";
+                GPhys.PhysNetwork.AddonMain.SendNetwEvent("holdableaction", devHoldable.ID, "taufire",
+                    Photon.Pun.PhotonNetwork.LocalPlayer.UserId, extraData);
+            }
+
             FireBeam(startPos, direction, damage, MAX_BOUNCES);
         }
 
-        private void FireBeam(Vector3 startPos, Vector3 direction, float damage, int bouncesLeft)
+        public void FireBeam(Vector3 startPos, Vector3 direction, float damage, int bouncesLeft)
         {
             if (bouncesLeft <= 0 || damage <= 10f) return;
 
@@ -351,7 +375,7 @@ namespace GPhys.Types.Objects
             }
         }
 
-        private void ProcessHit(RaycastHit hit, float damage, Vector3 direction, int bouncesLeft)
+        public void ProcessHit(RaycastHit hit, float damage, Vector3 direction, int bouncesLeft)
         {
             GameObject hitObject = hit.collider.gameObject;
 
@@ -483,7 +507,7 @@ namespace GPhys.Types.Objects
             }
         }
 
-        private void TryPenetrate(RaycastHit hit, Vector3 direction, float damage, int bouncesLeft)
+        public void TryPenetrate(RaycastHit hit, Vector3 direction, float damage, int bouncesLeft)
         {
             Vector3 entryPoint = hit.point;
             Vector3 checkStart = entryPoint + direction * 0.1f;
@@ -503,12 +527,12 @@ namespace GPhys.Types.Objects
             }
         }
 
-        private bool ShouldReflect(Collider collider)
+        public bool ShouldReflect(Collider collider)
         {
             return true;
         }
 
-        private void DrawBeam(Vector3 start, Vector3 end)
+        public void DrawBeam(Vector3 start, Vector3 end)
         {
             if (beamRenderer != null)
             {
@@ -520,13 +544,13 @@ namespace GPhys.Types.Objects
             }
         }
 
-        private void DisableBeam()
+        public void DisableBeam()
         {
             if (beamRenderer != null)
                 beamRenderer.enabled = false;
         }
 
-        private void CreateImpactEffect(Vector3 position, Vector3 normal)
+        public void CreateImpactEffect(Vector3 position, Vector3 normal)
         {
             if (impactPrefab != null)
             {
@@ -535,7 +559,7 @@ namespace GPhys.Types.Objects
             }
         }
 
-        private void CreateExplosionEffect(Vector3 position, Vector3 normal, float intensity = 1f)
+        public void CreateExplosionEffect(Vector3 position, Vector3 normal, float intensity = 1f)
         {
             if (explosionPrefab != null)
             {
@@ -545,7 +569,7 @@ namespace GPhys.Types.Objects
             }
         }
 
-        private void PlayAfterShock()
+        public void PlayAfterShock()
         {
             if (aftershockSounds != null && aftershockSounds.Length > 0)
             {
@@ -557,7 +581,7 @@ namespace GPhys.Types.Objects
             }
         }
 
-        private void PlayRandomSound(AudioClip[] sounds)
+        public void PlayRandomSound(AudioClip[] sounds)
         {
             if (audioSource != null && sounds != null && sounds.Length > 0)
             {

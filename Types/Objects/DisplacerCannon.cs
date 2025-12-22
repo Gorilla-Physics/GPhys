@@ -97,6 +97,12 @@ namespace GPhys.Types.Objects
             if (isCharging)
                 yield break;
 
+            if (Photon.Pun.PhotonNetwork.InRoom && holdable != null)
+            {
+                GPhys.PhysNetwork.AddonMain.SendNetwEvent("holdableaction", holdable.ID, "displacercharge",
+                    Photon.Pun.PhotonNetwork.LocalPlayer.UserId, leftHand.ToString());
+            }
+
             isCharging = true;
             canShoot = false;
             Debug.Log("Displacer Cannon Charging!");

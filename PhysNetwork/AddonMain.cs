@@ -1,4 +1,5 @@
-﻿using GPhys;
+﻿using GorillaLocomotion;
+using GPhys;
 using GPhys.Abstracts;
 using GPhys.Types.Networking;
 using GPhys.Types.Objects;
@@ -170,6 +171,53 @@ namespace GPhys.PhysNetwork
             stateField.SetValue(obj, enumValue);
         }
 
+        public static void IsThisUsingGPhys(string senderID, string recipientID, Action<string> doesHaveGPhys)
+        {
+            GTPlayer.Instance.StartCoroutine(WaitForResponse(senderID, recipientID, (responseID) =>
+            {
+                if (responseID != null)
+                {
+                    doesHaveGPhys(responseID);
+                }
+                else
+                {
+                    doesHaveGPhys(null);
+                }
+            }));
+        }
+
+        public static IEnumerator WaitForResponse(string senderID, string recipientID, Action<string> callback)
+        {
+            float timeout = 5f;
+            float elapsed = 0f;
+            bool responded = false;
+            void OnResponse(string msg)
+            {
+                string[] args = msg.Split("[/]");
+                string command = (string)args[0];
+                if (command == "iamusinggphys")
+                {
+                    string respondentID = args[1];
+                    if (respondentID == recipientID)
+                    {
+                        responded = true;
+                        callback(respondentID);
+                    }
+                }
+            }
+            GPhysNetworkWS.Instance.onMessage += OnResponse;
+            while (elapsed < timeout && !responded)
+            {
+                elapsed += Time.deltaTime;
+                yield return null;
+            }
+            GPhysNetworkWS.Instance.onMessage -= OnResponse;
+            if (!responded)
+            {
+                callback(null);
+            }
+        }
+
         public static void TestCreateRecevied(string objName)
         {
             Vector3 targetPos = GorillaTagger.Instance.headCollider.transform.position + GorillaTagger.Instance.headCollider.transform.forward * 2f;
@@ -177,6 +225,27 @@ namespace GPhys.PhysNetwork
                                   targetPos.x.ToString() + ";" + targetPos.y.ToString() + ";" + targetPos.z.ToString() + "[/]" +
                                   "0;0;0;1";
             NetwEventReceived(generatedMSG);
+        }
+
+        public static Vector3 ParseVector3(string vecStr)
+        {
+            string[] parts = vecStr.Split(";");
+            return new Vector3(float.Parse(parts[0]), float.Parse(parts[1]), float.Parse(parts[2]));
+        }
+
+        public static string Vector3ToString(Vector3 vec)
+        {
+            return vec.x.ToString() + ";" + vec.y.ToString() + ";" + vec.z.ToString();
+        }
+        public static string QuaternionToString(Quaternion quat)
+        {
+            return quat.x.ToString() + ";" + quat.y.ToString() + ";" + quat.z.ToString() + ";" + quat.w.ToString();
+        }
+
+        public static Quaternion ParseQuaternion(string quatStr)
+        {
+            string[] parts = quatStr.Split(";");
+            return new Quaternion(float.Parse(parts[0]), float.Parse(parts[1]), float.Parse(parts[2]), float.Parse(parts[3]));
         }
 
         public static void NetwEventReceived(string msg)
@@ -208,6 +277,161 @@ namespace GPhys.PhysNetwork
                             #endregion delete command
 
                             break;
+
+                        case "grabholdable":
+                            string holdableID = (string)args[1];
+                            bool isLeftHand = bool.Parse((string)args[2]);
+                            string playerID = (string)args[3];
+                            Vector3 positionOffset = args.Length > 4 ? ParseVector3((string)args[4]) : Vector3.zero;
+                            Quaternion rotationOffset = args.Length > 5 ? ParseQuaternion((string)args[5]) : Quaternion.identity;
+                            foreach (GameObject obj in gpInst.createdObjects)
+                            {
+                                if (!obj.TryGetComponent<GPhysHoldable>(out var holdable))
+                                    continue;
+                                if (holdable.ID != holdableID)
+                                    continue;
+                                VRRig playerRig = gpInst.FindPlayerVRRigByID(playerID);
+                                if (playerRig == null)
+                                    continue;
+
+                                Transform leftHand = playerRig.leftHandTransform;
+                                Transform rightHand = playerRig.rightHandTransform;
+                                Transform targetHand = isLeftHand ? leftHand : rightHand;
+                                Transform otherHand = isLeftHand ? rightHand : leftHand;
+                                holdable.ownerUserId = playerID;
+                                holdable.ForceHold(isLeftHand, targetHand, otherHand);
+                                holdable.transform.localPosition = positionOffset;
+                                holdable.transform.localRotation = rotationOffset;
+                                Console.WriteLine("[NETWORKING] forced grab of holdable " + holdableID + " by player " + playerID + ".");
+                            }
+                            break;
+
+                        case "dropholdable":
+                            {
+                                string holdableID2 = (string)args[1];
+                                bool isLeftHand2 = bool.Parse((string)args[2]);
+                                string playerID2 = (string)args[3];
+                                foreach (GameObject obj in gpInst.createdObjects)
+                                {
+                                    if (!obj.TryGetComponent<GPhysHoldable>(out var holdable))
+                                        continue;
+                                    if (holdable.ID != holdableID2)
+                                        continue;
+                                    // Only drop if currently held
+                                    if (holdable.InHand)
+                                    {
+                                        holdable.ownerUserId = "";
+                                        holdable.OnDrop(isLeftHand2);
+                                        Console.WriteLine("[NETWORKING] forced drop of holdable " + holdableID2 + " by player " + playerID2 + ".");
+                                    }
+                                    break;
+                                }
+                                break;
+                            }
+
+                        case "holdableaction":
+                            {
+                                string holdableID3 = (string)args[1];
+                                string action = (string)args[2];
+                                string playerID3 = args.Length > 3 ? (string)args[3] : "";
+                                string extraData = args.Length > 4 ? (string)args[4] : "";
+
+                                foreach (GameObject obj in gpInst.createdObjects)
+                                {
+                                    if (!obj.TryGetComponent<GPhysHoldable>(out var holdable))
+                                        continue;
+                                    if (holdable.ID != holdableID3)
+                                        continue;
+                                    if(playerID3 != "" && holdable.ownerUserId != playerID3)
+                                    {
+                                        continue;
+                                    }
+                                    if(playerID3 == PhotonNetwork.LocalPlayer.UserId)
+                                    {
+                                        Debug.Log("[NETWORKING] ignoring holdable action for own player.");
+                                        // the action was...
+                                        Debug.Log("[NETWORKING] action: " + action);
+                                        continue;
+                                    }
+
+                                    // Handle weapon-specific actions
+                                    switch (action)
+                                    {
+                                        case "shoot":
+                                            if (obj.TryGetComponent<Pistol>(out var pistol))
+                                            {
+                                                bool leftHand = bool.Parse(extraData);
+                                                pistol.Shoot(leftHand);
+                                                Console.WriteLine($"[NETWORKING] networked pistol shot from player {playerID3}");
+                                            }
+                                            break;
+
+                                        case "reload":
+                                            if (obj.TryGetComponent<Pistol>(out var pistolReload))
+                                            {
+                                                pistolReload.StartReload();
+                                                Console.WriteLine($"[NETWORKING] networked pistol reload from player {playerID3}");
+                                            }
+                                            break;
+
+                                        case "launchrocket":
+                                            if (obj.TryGetComponent<RocketLauncher>(out var launcher))
+                                            {
+                                                launcher.LaunchRocket();
+                                                Console.WriteLine($"[NETWORKING] networked rocket launch from player {playerID3}");
+                                            }
+                                            break;
+
+                                        case "taufire":
+                                            if (obj.TryGetComponent<TauCannon>(out var tau))
+                                            {
+                                                string[] data = extraData.Split(';');
+                                                float damage2 = float.Parse(data[0]);
+                                                bool leftHand = bool.Parse(data[1]);
+                                                tau.Fire(damage2);
+                                                Console.WriteLine($"[NETWORKING] networked tau cannon fire from player {playerID3}");
+                                            }
+                                            break;
+
+                                        case "taucharge":
+                                            if (obj.TryGetComponent<TauCannon>(out var tauCharge))
+                                            {
+                                                tauCharge.StartCharging();
+                                                Console.WriteLine($"[NETWORKING] networked tau cannon charge start from player {playerID3}");
+                                            }
+                                            break;
+
+                                        case "taurelease":
+                                            if (obj.TryGetComponent<TauCannon>(out var tauRelease))
+                                            {
+                                                tauRelease.ReleaseCharge();
+                                                Console.WriteLine($"[NETWORKING] networked tau cannon charge release from player {playerID3}");
+                                            }
+                                            break;
+
+                                        case "displacercharge":
+                                            if (obj.TryGetComponent<DisplacerCannon>(out var displaceCharge))
+                                            {
+                                                bool leftHand = bool.Parse(extraData);
+                                                gpInst.StartCoroutine(displaceCharge.Charge(leftHand));
+                                                Console.WriteLine($"[NETWORKING] networked displacer cannon charge from player {playerID3}");
+                                            }
+                                            break;
+
+                                        case "displacershoot":
+                                            if (obj.TryGetComponent<DisplacerCannon>(out var displaceShoot))
+                                            {
+                                                bool leftHand = bool.Parse(extraData);
+                                                displaceShoot.Shoot(leftHand);
+                                                Console.WriteLine($"[NETWORKING] networked displacer cannon shot from player {playerID3}");
+                                            }
+                                            break;
+                                    }
+                                    break;
+                                }
+                                break;
+                            }
+
 
                         case "create":
 
@@ -542,6 +766,12 @@ namespace GPhys.PhysNetwork
 
                             #endregion create command
 
+                            break;
+
+                        case "areyouusinggphys":
+                            string senderID = args[1];
+                            string recipientID = args[2];
+                            SendNetwEvent("iamusinggphys", recipientID);
                             break;
 
                         case "update":

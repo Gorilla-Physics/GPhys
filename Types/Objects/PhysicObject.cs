@@ -19,10 +19,15 @@ namespace GPhys.Types.Objects
 
         public void OnCollisionEnter(Collision collision)
         {
-            source.clip = Plugin.Instance.HitSFX[UnityEngine.Random.Range(0, Plugin.Instance.HitSFX.Length)];
-            source.volume = rb.velocity.magnitude / 10f;
-            source.Play();
-            Debug.Log($"Collision detected with {collision.gameObject.name}");
+            ImpactSoundManager.ImpactType impactType = rb.linearVelocity.magnitude > 2f ? ImpactSoundManager.ImpactType.ImpactHard : ImpactSoundManager.ImpactType.ImpactSoft;
+            // send a ray between the contact point and the object's center to determine the surface type
+            RaycastHit hit;
+            Vector3 contactPoint = collision.contacts[0].point;
+            Vector3 directionToCenter = (rb.worldCenterOfMass - contactPoint).normalized;
+            if (Physics.Raycast(contactPoint + directionToCenter * 0.01f, -directionToCenter, out hit, 0.02f))
+            {
+                hit.PlayImpactSound(impactType);
+            }
         }
     }
 }

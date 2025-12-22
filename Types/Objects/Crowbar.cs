@@ -1,13 +1,16 @@
-﻿using GPhys.Abstracts;
+﻿using BoingKit;
+using GorillaLocomotion;
 using GPhys.Abstracts;
 using UnityEngine;
+using static GPhys.Types.ImpactSoundManager;
+using Collision = UnityEngine.Collision;
 
 namespace GPhys.Types.Objects
 {
     public class Crowbar : MonoBehaviour
     {
         public float damage = 50f;
-        public float swingCooldown = 0.1f;
+        public float swingCooldown = 0.3f;
         public float hitRange = 1.5f;
         public float minSwingVelocity = 3f;
         public LayerMask hitLayers = -1;
@@ -43,23 +46,28 @@ namespace GPhys.Types.Objects
             rb = GetComponent<Rigidbody>();
             VelocityTracker = gameObject.AddComponent<VelocityTracker>();
             lastPosition = transform.position;
+
+            this.GetComponentsInChildren<Collider>().ForEach(collider =>
+            {
+                Plugin.Instance.IgnoreAllPlayerColliders(GTPlayer.Instance.gameObject, collider);
+                collider.gameObject.layer = 18;
+                collider.gameObject.AddComponent<CrowbarCollective>().crowbar = this;
+            });
+            this.gameObject.AddComponent<CrowbarCollective>().crowbar = this;
         }
 
-        public void Update()
+        private void Update()
         {
             bool inHand = devHoldable.InHand;
-            bool inLeftHand = devHoldable.InLeftHand;
 
             if (inHand)
             {
                 rb.isKinematic = true;
-
                 velocity = VelocityTracker.LinearVelocity;
-                lastPosition = transform.position;
 
                 if (velocity.magnitude > minSwingVelocity && canSwing && !hasSwung)
                 {
-                    PerformSwing(inLeftHand);
+                    PerformSwing();
                     hasSwung = true;
                 }
                 else if (velocity.magnitude < VELOCITY_CHECK_THRESHOLD)
@@ -79,129 +87,177 @@ namespace GPhys.Types.Objects
             }
         }
 
-        private void PerformSwing(bool leftHand)
+        private void PerformSwing()
         {
             canSwing = false;
             lastSwingTime = Time.time;
-
             PlayRandomSound(swingSounds);
-
-            Vector3 swingDirection = velocity.normalized;
-            Vector3 startPos = transform.position;
-
-            RaycastHit[] hits = Physics.RaycastAll(startPos, swingDirection, hitRange, hitLayers);
-
-            foreach (RaycastHit hit in hits)
-            {
-                if (hit.collider.gameObject == gameObject)
-                    continue;
-
-                ProcessHit(hit);
-                break;
-            }
-
-            if (
-                Physics.SphereCast(
-                    startPos,
-                    0.1f,
-                    swingDirection,
-                    out RaycastHit sphereHit,
-                    hitRange,
-                    hitLayers
-                )
-            )
-            {
-                if (sphereHit.collider.gameObject != gameObject)
-                {
-                    ProcessHit(sphereHit);
-                }
-            }
         }
 
-        private void ProcessHit(RaycastHit hit)
+        public void ProcessHit(RaycastHit hit)
         {
             GameObject hitObject = hit.collider.gameObject;
+            Vector3 contactPoint = hit.point;
+            Vector3 contactNormal = hit.normal;
 
+            ImpactType impactType = rb.velocity.magnitude > 2f ? ImpactType.ImpactHard : ImpactType.ImpactSoft;
+
+            RaycastHit hit2;
+            Vector3 directionToCenter = (rb.worldCenterOfMass - contactPoint).normalized;
+            if (Physics.Raycast(contactPoint + directionToCenter * 0.01f, -directionToCenter, out hit2, 0.02f))
+            {
+                hit2.PlayImpactSound(impactType);
+            }
+
+            // Damage NPCs or enemies
             if (hitObject.TryGetComponent<GNPC>(out var npc))
             {
                 npc.TakeDamage(damage);
-                Debug.Log($"Hit NPC {npc.name} for {damage} damage with crowbar");
                 PlayRandomSound(hitSounds);
-                CreateImpactEffect(hit);
-                BloodSystem.SplashBlood(hit.point);
+                CreateImpactEffect(contactPoint, contactNormal);
+                BloodSystem.SplashBlood(contactPoint);
                 return;
             }
 
             if (hitObject.TryGetComponent<HeadcrabAI>(out var headcrab))
             {
                 headcrab.TakeDamage(damage);
-                Debug.Log($"Hit Headcrab for {damage} damage with crowbar");
                 PlayRandomSound(hitSounds);
-                CreateImpactEffect(hit);
+                CreateImpactEffect(contactPoint, contactNormal);
                 return;
             }
 
             if (hitObject.TryGetComponent<Houndeye>(out var houndeye))
             {
                 houndeye.TakeDamage(damage);
-                Debug.Log($"Hit Houndeye for {damage} damage with crowbar");
                 PlayRandomSound(hitSounds);
-                CreateImpactEffect(hit);
+                CreateImpactEffect(contactPoint, contactNormal);
                 return;
             }
 
             if (hitObject.TryGetComponent<Barnacle>(out var barnacle))
             {
                 barnacle.TakeDamage(damage);
-                Debug.Log($"Hit Barnacle for {damage} damage with crowbar");
                 PlayRandomSound(hitSounds);
-                CreateImpactEffect(hit);
+                CreateImpactEffect(contactPoint, contactNormal);
                 return;
             }
 
             if (hitObject.TryGetComponent<ExplosiveObject>(out var explosive))
             {
                 explosive.Explode();
-                Debug.Log("Hit Explosive Object with crowbar");
                 PlayRandomSound(hitMetalSounds);
-                CreateSparkEffect(hit);
+                CreateSparkEffect(contactPoint, contactNormal);
                 return;
             }
 
+            // Generic surface hit
             if (IsMetalSurface(hit.collider))
             {
                 PlayRandomSound(hitMetalSounds);
-                CreateSparkEffect(hit);
+                CreateSparkEffect(contactPoint, contactNormal);
             }
             else
             {
                 PlayRandomSound(hitSounds);
-                CreateImpactEffect(hit);
+                CreateImpactEffect(contactPoint, contactNormal);
+            }
+        }
+
+        private void ProcessHit(Collision collision)
+        {
+            GameObject hitObject = collision.gameObject;
+            ContactPoint contact = collision.contacts[0];
+            Vector3 contactPoint = contact.point;
+            Vector3 contactNormal = contact.normal;
+
+            ImpactType impactType = rb.velocity.magnitude > 2f ? ImpactType.ImpactHard : ImpactType.ImpactSoft;
+
+            RaycastHit hit;
+            Vector3 directionToCenter = (rb.worldCenterOfMass - contactPoint).normalized;
+            if (Physics.Raycast(contactPoint + directionToCenter * 0.01f, -directionToCenter, out hit, 0.02f))
+            {
+                hit.PlayImpactSound(impactType);
+            }
+
+            // Damage NPCs or enemies
+            if (hitObject.TryGetComponent<GNPC>(out var npc))
+            {
+                npc.TakeDamage(damage);
+                PlayRandomSound(hitSounds);
+                CreateImpactEffect(contactPoint, contactNormal);
+                BloodSystem.SplashBlood(contactPoint);
+                return;
+            }
+
+            if (hitObject.TryGetComponent<HeadcrabAI>(out var headcrab))
+            {
+                headcrab.TakeDamage(damage);
+                PlayRandomSound(hitSounds);
+                CreateImpactEffect(contactPoint, contactNormal);
+                return;
+            }
+
+            if (hitObject.TryGetComponent<Houndeye>(out var houndeye))
+            {
+                houndeye.TakeDamage(damage);
+                PlayRandomSound(hitSounds);
+                CreateImpactEffect(contactPoint, contactNormal);
+                return;
+            }
+
+            if (hitObject.TryGetComponent<Barnacle>(out var barnacle))
+            {
+                barnacle.TakeDamage(damage);
+                PlayRandomSound(hitSounds);
+                CreateImpactEffect(contactPoint, contactNormal);
+                return;
+            }
+
+            if (hitObject.TryGetComponent<ExplosiveObject>(out var explosive))
+            {
+                explosive.Explode();
+                PlayRandomSound(hitMetalSounds);
+                CreateSparkEffect(contactPoint, contactNormal);
+                return;
+            }
+
+            // Generic surface hit
+            if (IsMetalSurface(collision.collider))
+            {
+                PlayRandomSound(hitMetalSounds);
+                CreateSparkEffect(contactPoint, contactNormal);
+            }
+            else
+            {
+                PlayRandomSound(hitSounds);
+                CreateImpactEffect(contactPoint, contactNormal);
             }
         }
 
         private bool IsMetalSurface(Collider collider)
         {
-            return collider.GetComponent<GorillaSurfaceOverride>().overrideIndex == 18;
+            var surface = collider.GetComponent<GorillaSurfaceOverride>();
+            return surface != null && surface.overrideIndex == 18;
         }
 
-        private void CreateImpactEffect(RaycastHit hit)
+        private void CreateImpactEffect(Vector3 point, Vector3 normal)
         {
             if (impactPrefab != null)
             {
-                Vector3 position = hit.point + hit.normal * IMPACT_OFFSET;
-                Quaternion rotation = Quaternion.LookRotation(hit.normal);
+                Vector3 position = point + normal * IMPACT_OFFSET;
+                Quaternion rotation = Quaternion.LookRotation(normal);
                 GameObject impact = Instantiate(impactPrefab, position, rotation);
                 Destroy(impact, 2f);
             }
         }
 
-        private void CreateSparkEffect(RaycastHit hit)
+        private void CreateSparkEffect(Vector3 point, Vector3 normal)
         {
             if (sparkEffect != null)
             {
-                sparkEffect.transform.position = hit.point;
-                sparkEffect.transform.rotation = Quaternion.LookRotation(hit.normal);
+                sparkEffect.transform.position = point;
+                sparkEffect.transform.rotation = Quaternion.LookRotation(normal);
                 sparkEffect.Play();
             }
         }
@@ -215,8 +271,53 @@ namespace GPhys.Types.Objects
             }
         }
 
+        public void OnCollisionEnter(Collision collision)
+        {
+            if (!hasSwung) return;
+
+            ProcessHit(collision);
+        }
+
         public bool CanSwing() => canSwing;
 
         public float GetSwingCooldown() => swingCooldown;
+    }
+
+    public class CrowbarCollective : MonoBehaviour
+    {
+        public Crowbar crowbar;
+        public float lastPlayTime = 0f;
+
+        public void Update()
+        {
+            if (Time.time - lastPlayTime < 0.3)
+                return;
+
+            // do a cube cast in the size and offset of this gameobject's box collider
+            if (crowbar.CanSwing())
+            {
+                lastPlayTime = Time.time;
+                BoxCollider boxCollider = GetComponent<BoxCollider>();
+                if (boxCollider != null)
+                {
+                    Vector3 halfExtents = boxCollider.size * 0.5f;
+                    Vector3 center = boxCollider.transform.TransformPoint(boxCollider.center);
+                    Quaternion orientation = boxCollider.transform.rotation;
+                    RaycastHit[] hits = Physics.BoxCastAll(center, halfExtents, crowbar.VelocityTracker.LinearVelocity.normalized, orientation, crowbar.VelocityTracker.LinearVelocity.magnitude * Time.deltaTime, crowbar.hitLayers);
+                    foreach (var hit in hits)
+                    {
+                        if (hit.collider.gameObject != this.gameObject)
+                        {
+                            crowbar.ProcessHit(hit);
+                        }
+                    }
+                }
+            }
+        }
+
+        public void OnCollisionEnter(Collision collision)
+        {
+            crowbar.OnCollisionEnter(collision);
+        }
     }
 }

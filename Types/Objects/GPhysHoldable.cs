@@ -1,4 +1,5 @@
 ﻿using GorillaLocomotion;
+using GPhys.PhysNetwork;
 using System;
 using UnityEngine;
 
@@ -17,8 +18,26 @@ namespace GPhys.Types.Objects
             Distance = 0.13f,
             ThrowForce = 1.75f;
 
+        public string ID = "";
+
+        public Transform ownerHand;
+        public Transform ownerHandLeft;
+        public string ownerUserId = "";
+        public bool isMine => !Photon.Pun.PhotonNetwork.InRoom || (Photon.Pun.PhotonNetwork.LocalPlayer.UserId == ownerUserId || ownerUserId == "");
+
         public virtual void OnGrab(bool isLeft)
         {
+            if (Photon.Pun.PhotonNetwork.InRoom)
+            {
+                AddonMain.SendNetwEvent(
+                    "grabholdable",
+                    ID,
+                    isLeft.ToString(),
+                    Photon.Pun.PhotonNetwork.LocalPlayer.UserId, 
+                    PhysNetwork.AddonMain.Vector3ToString(transform.localPosition), 
+                    PhysNetwork.AddonMain.QuaternionToString(transform.localRotation)
+                );
+            }
         }
 
         public virtual void OnDrop(bool isLeft)
@@ -26,19 +45,39 @@ namespace GPhys.Types.Objects
             InLeftHand = isLeft;
             InHand = false;
             transform.SetParent(null);
-            var hand = isLeft ? GTPlayer.Instance.LeftHand : GTPlayer.Instance.RightHand;
-            gameObject.GetComponent<Rigidbody>().AddForce(hand.velocityTracker.GetLatestVelocity(true), ForceMode.Impulse);
             if (isLeft)
                 EquipmentInteractor.instance.leftHandHeldEquipment = null;
             else
                 EquipmentInteractor.instance.rightHandHeldEquipment = null;
+
+            if (Photon.Pun.PhotonNetwork.InRoom)
+            {
+                AddonMain.SendNetwEvent(
+                    "dropholdable",
+                    ID,
+                    isLeft.ToString(),
+                    Photon.Pun.PhotonNetwork.LocalPlayer.UserId
+                );
+            }
         }
 
-        public void ForceHold(bool isLeft)
+        public void ForceHold(bool isLeft, Transform ownerHand = null, Transform possibleOtherOwnerHand = null)
         {
+            Transform finalOwnerHand = ownerHand ?? (isLeft ? GorillaTagger.Instance.offlineVRRig.leftHandTransform.parent : GorillaTagger.Instance.offlineVRRig.rightHandTransform.parent);
+            Transform possibleOtherOwnerHandFinal = possibleOtherOwnerHand ?? (isLeft ? GorillaTagger.Instance.offlineVRRig.rightHandTransform.parent : GorillaTagger.Instance.offlineVRRig.leftHandTransform.parent);
+            if (isLeft)
+            {
+                this.ownerHandLeft = finalOwnerHand;
+                this.ownerHand = possibleOtherOwnerHandFinal;
+            }
+            else
+            {
+                this.ownerHand = finalOwnerHand;
+                this.ownerHandLeft = possibleOtherOwnerHandFinal;
+            }
             InLeftHand = isLeft;
             InHand = true;
-            transform.SetParent(isLeft ? GorillaTagger.Instance.offlineVRRig.leftHandTransform.parent : GorillaTagger.Instance.offlineVRRig.rightHandTransform.parent);
+            transform.SetParent(finalOwnerHand);
             if (isLeft)
                 EquipmentInteractor.instance.leftHandHeldEquipment = this;
             else
@@ -47,54 +86,62 @@ namespace GPhys.Types.Objects
 
         public void Update()
         {
-            bool leftGrip = ControllerInputPoller.instance.leftControllerGripFloat > 0.6f;
-            bool rightGrip = ControllerInputPoller.instance.rightControllerGripFloat > 0.6f;
-
-            DidSwap = DidSwap && (!SwappedLeft ? !leftGrip : !rightGrip) ? false : DidSwap;
-
-            bool pickLeft = PickUp && leftGrip && Vector3.Distance(GTPlayer.Instance.LeftHand.controllerTransform.position, transform.position) < Distance * GTPlayer.Instance.scale && !InHand && EquipmentInteractor.instance.leftHandHeldEquipment == null && !DidSwap;
-            bool swapLeft = InHand && leftGrip && rightGrip && !DidSwap && Vector3.Distance(GTPlayer.Instance.RightHand.controllerTransform.position, transform.position) < Distance * GTPlayer.Instance.scale && !SwappedLeft && EquipmentInteractor.instance.leftHandHeldEquipment == null;
-            if (pickLeft || swapLeft)
+            if(ID.IsNullOrEmpty())
             {
-                DidSwap = swapLeft;
-                SwappedLeft = true;
-                InLeftHand = true;
-                InHand = true;
-
-                transform.SetParent(GorillaTagger.Instance.offlineVRRig.leftHandTransform.parent);
-                GorillaTagger.Instance.StartVibration(true, 0.05f, 0.05f);
-                EquipmentInteractor.instance.leftHandHeldEquipment = this;
-                if (DidSwap) EquipmentInteractor.instance.rightHandHeldEquipment = null;
-
-                OnGrab(true);
-            }
-            else if (!leftGrip && InHand && InLeftHand || !PickUp && InHand)
-            {
-                OnDrop(true);
-                return;
+                ID = Guid.NewGuid().ToString() + gameObject.name.ComputeSHV2();
             }
 
-            bool pickRight = PickUp && rightGrip && Vector3.Distance(GTPlayer.Instance.RightHand.controllerTransform.position, transform.position) < Distance * GTPlayer.Instance.scale && !InHand && EquipmentInteractor.instance.rightHandHeldEquipment == null && !DidSwap;
-            bool swapRight = InHand && leftGrip && rightGrip && !DidSwap && Vector3.Distance(GTPlayer.Instance.RightHand.controllerTransform.position, transform.position) < Distance * GTPlayer.Instance.scale && SwappedLeft && EquipmentInteractor.instance.rightHandHeldEquipment == null;
-            if (pickRight || swapRight)
+            if (isMine)
             {
-                DidSwap = swapRight;
-                SwappedLeft = false;
+                bool leftGrip = ControllerInputPoller.instance.leftControllerGripFloat > 0.6f;
+                bool rightGrip = ControllerInputPoller.instance.rightControllerGripFloat > 0.6f;
 
-                InLeftHand = false;
-                InHand = true;
-                transform.SetParent(GorillaTagger.Instance.offlineVRRig.rightHandTransform.parent);
+                DidSwap = DidSwap && (!SwappedLeft ? !leftGrip : !rightGrip) ? false : DidSwap;
 
-                GorillaTagger.Instance.StartVibration(false, 0.05f, 0.05f);
-                EquipmentInteractor.instance.rightHandHeldEquipment = this;
-                if (DidSwap) EquipmentInteractor.instance.leftHandHeldEquipment = null;
+                bool pickLeft = PickUp && leftGrip && Vector3.Distance(GTPlayer.Instance.LeftHand.controllerTransform.position, transform.position) < Distance * GTPlayer.Instance.scale && !InHand && EquipmentInteractor.instance.leftHandHeldEquipment == null && !DidSwap;
+                bool swapLeft = InHand && leftGrip && rightGrip && !DidSwap && Vector3.Distance(GTPlayer.Instance.RightHand.controllerTransform.position, transform.position) < Distance * GTPlayer.Instance.scale && !SwappedLeft && EquipmentInteractor.instance.leftHandHeldEquipment == null;
+                if (pickLeft || swapLeft)
+                {
+                    DidSwap = swapLeft;
+                    SwappedLeft = true;
+                    InLeftHand = true;
+                    InHand = true;
 
-                OnGrab(false);
-            }
-            else if (!rightGrip && InHand && !InLeftHand || !PickUp && InHand)
-            {
-                OnDrop(false);
-                return;
+                    transform.SetParent(ownerHandLeft ?? GorillaTagger.Instance.offlineVRRig.leftHandTransform.parent);
+                    GorillaTagger.Instance.StartVibration(true, 0.05f, 0.05f);
+                    EquipmentInteractor.instance.leftHandHeldEquipment = this;
+                    if (DidSwap) EquipmentInteractor.instance.rightHandHeldEquipment = null;
+
+                    OnGrab(true);
+                }
+                else if (!leftGrip && InHand && InLeftHand || !PickUp && InHand)
+                {
+                    OnDrop(true);
+                    return;
+                }
+
+                bool pickRight = PickUp && rightGrip && Vector3.Distance(GTPlayer.Instance.RightHand.controllerTransform.position, transform.position) < Distance * GTPlayer.Instance.scale && !InHand && EquipmentInteractor.instance.rightHandHeldEquipment == null && !DidSwap;
+                bool swapRight = InHand && leftGrip && rightGrip && !DidSwap && Vector3.Distance(GTPlayer.Instance.RightHand.controllerTransform.position, transform.position) < Distance * GTPlayer.Instance.scale && SwappedLeft && EquipmentInteractor.instance.rightHandHeldEquipment == null;
+                if (pickRight || swapRight)
+                {
+                    DidSwap = swapRight;
+                    SwappedLeft = false;
+
+                    InLeftHand = false;
+                    InHand = true;
+                    transform.SetParent(ownerHand ?? GorillaTagger.Instance.offlineVRRig.rightHandTransform.parent);
+
+                    GorillaTagger.Instance.StartVibration(false, 0.05f, 0.05f);
+                    EquipmentInteractor.instance.rightHandHeldEquipment = this;
+                    if (DidSwap) EquipmentInteractor.instance.leftHandHeldEquipment = null;
+
+                    OnGrab(false);
+                }
+                else if (!rightGrip && InHand && !InLeftHand || !PickUp && InHand)
+                {
+                    OnDrop(false);
+                    return;
+                }
             }
         }
 

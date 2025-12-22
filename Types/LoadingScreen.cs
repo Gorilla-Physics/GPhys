@@ -119,6 +119,13 @@ public static class LoadingScreen
         {
             Debug.LogWarning($"[{PluginInfo.Name}] EULA screen is already null.");
         }
+
+        if (firstLoad)
+        {
+            IntroManager.StartCreditsScreen();
+        }
+
+        firstLoad = false;
     }
 
     private static IEnumerator FadeOutAndDestroyEula()
@@ -227,6 +234,7 @@ public static class LoadingScreen
                     coroutineHost.StartCoroutine(waitForCleanupThenEula());
                     return;
                 }
+
                 coroutineHost.StartCoroutine(FadeOutAndDestroy());
             }
             else
@@ -311,14 +319,15 @@ public static class LoadingScreen
 
         GTPlayer.Instance.disableMovement = false;
 
-        Console.WriteLine("[LoadingScreen] Loading screen stopped and destroyed.");
 
-        if (firstLoad)
+        if (firstLoad && !((!PlayerPrefs.HasKey("GPhys_EulaAccepted") || PlayerPrefs.GetInt("GPhys_EulaAccepted", 0) == 0)))
         {
             IntroManager.StartCreditsScreen();
         }
 
         firstLoad = false;
+
+        Console.WriteLine("[LoadingScreen] Loading screen stopped and destroyed.");
     }
 
     public static AssetBundle LoadAssetBundle(string path, Assembly assembly)

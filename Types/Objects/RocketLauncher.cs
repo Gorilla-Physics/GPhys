@@ -34,6 +34,9 @@ namespace GPhys.Types.Objects
         private List<GameObject> activeRockets = new List<GameObject>();
         private List<Rocket> activeRocketScripts = new List<Rocket>();
 
+        public string ownerID = "";
+        public bool isMine => !Photon.Pun.PhotonNetwork.InRoom || (Photon.Pun.PhotonNetwork.LocalPlayer.UserId == ownerID || ownerID == "");
+
         public RocketType rocketType = RocketType.Normal;
 
         private const float searchRadius = 15f;
@@ -48,6 +51,8 @@ namespace GPhys.Types.Objects
                     launchCooldownActive = false;
                 }
             }
+
+            ownerID = GetComponent<GPhysHoldable>()?.ownerUserId ?? "";
 
             var devHoldable = gameObject.GetComponent<GPhysHoldable>();
             bool inHand = devHoldable.InHand;
@@ -68,7 +73,7 @@ namespace GPhys.Types.Objects
                 rb.isKinematic = false;
             }
 
-            Transform cam = Camera.main != null ? Camera.main.transform : null;
+            Transform cam = isMine ? Camera.main != null ? Camera.main.transform : null : Plugin.Instance.FindPlayerVRRigByID(ownerID).head.headTransform;
             if (cam != null)
             {
                 for (int i = activeRocketScripts.Count - 1; i >= 0; i--)
@@ -118,10 +123,17 @@ namespace GPhys.Types.Objects
             }
         }
 
-        private void LaunchRocket()
+        public void LaunchRocket()
         {
             if (rocketPrefab == null || launchPoint == null)
                 return;
+
+            var devHoldable = gameObject.GetComponent<GPhysHoldable>();
+            if (Photon.Pun.PhotonNetwork.InRoom && devHoldable != null)
+            {
+                GPhys.PhysNetwork.AddonMain.SendNetwEvent("holdableaction", devHoldable.ID, "launchrocket",
+                    Photon.Pun.PhotonNetwork.LocalPlayer.UserId);
+            }
 
             switch (rocketType)
             {

@@ -126,6 +126,9 @@ namespace GPhys.Types.Objects
         public AudioClip[] painSounds;
         public AudioClip[] deathSounds;
         public AudioClip[] zapSounds;
+        public AudioClip zapCharge;
+        public AudioClip zapDispell;
+        public AudioSource zapAudioSource;
 
         public Animator animator;
         public AudioSource audioSource;
@@ -205,6 +208,12 @@ namespace GPhys.Types.Objects
             individualTargetCheckTime = Time.time + Random.Range(0f, individualTargetCheckInterval);
             nextIdleSoundTime = Time.time + Random.Range(5f, 15f);
 
+            zapAudioSource = new GameObject("ZapAudioSource").AddComponent<AudioSource>();
+            zapAudioSource.transform.SetParent(this.transform);
+            zapAudioSource.transform.localPosition = Vector3.zero;
+            zapAudioSource.maxDistance = 30f;
+            zapAudioSource.spatialBlend = 1f;
+
             VortigauntManager.RegisterVortigaunt(this);
             StartNamedCoroutine("IdleSounds", IdleSoundRoutine());
 
@@ -212,11 +221,9 @@ namespace GPhys.Types.Objects
             this.CustomRagdollManag += (gameobject) =>
             {
                 GameObject obj = (GameObject)gameobject;
-                Rigidbody baseRB = FindBone("Bip01 Pelvis", obj.transform)?.GetComponent<Rigidbody>();
-                baseRB.AddForce(rb.linearVelocity, ForceMode.VelocityChange);
 
-                FindBone("ps2_slave_reference").gameObject.SetActive(false); // Disable original model
-                FindBone("ps2_slave_collar_reference").gameObject.SetActive(false);
+                FindBone("vortigaunt_free_reference").gameObject.SetActive(false); // Disable original model
+                FindBone("vort_slave_pieces").gameObject.SetActive(false);
 
                 obj.GetComponentsInChildren<SkinnedMeshRenderer>().ForEach((renderer) =>
                 {
@@ -718,22 +725,16 @@ namespace GPhys.Types.Objects
                 LookAt(currentTarget.position, turnSpeed * 2f);
 
             PlayAnim(meleeAnimation);
-            yield return new WaitForSeconds(0.4f);
+            yield return new WaitForSeconds(0.19f);
 
-            // Perform 3 melee strikes in a row
-            for (int i = 0; i < 3; i++)
+            if (currentTarget != null && GetCachedDistanceToTarget() <= meleeRange)
             {
-                if (currentTarget != null && GetCachedDistanceToTarget() <= meleeRange)
-                {
-                    DealMeleeDamage();
-                    PlaySound(attackHitSounds);
-                }
-                else
-                {
-                    PlaySound(attackMissSounds);
-                }
-
-                yield return new WaitForSeconds(0.6f); // small delay between strikes
+                DealMeleeDamage();
+                PlaySound(attackHitSounds);
+            }
+            else
+            {
+                PlaySound(attackMissSounds);
             }
 
             isAttacking = false;
@@ -749,13 +750,14 @@ namespace GPhys.Types.Objects
                 rb.velocity = new Vector3(0, rb.velocity.y, 0);
 
             PlaySound(alertSounds);
-            PlaySound(new AudioClip[] { Plugin.Instance.vorticahrge }); // very quick fix for now
+            zapAudioSource.PlayOneShot(zapCharge, 1f);
+            zapAudioSource.PlayOneShot(zapDispell, 1f);
 
-            PlayAnim(zapShootAnimation);
+            PlayAnim(zapPowerupAnimation);
 
             CreateChargeBeam();
 
-            yield return new WaitForSeconds(1.08f);
+            yield return new WaitForSeconds(1.38f);
 
             PlaySound(zapSounds);
             PlaySound(alertSounds);
@@ -1065,7 +1067,7 @@ namespace GPhys.Types.Objects
             if (animator != null && !string.IsNullOrEmpty(animName))
             {
                 if (currentAnimation == animName) return;
-                animator.CrossFade(animName, 0.2f);
+                animator.CrossFade(animName, 0.05f);
                 currentAnimation = animName;
             }
         }

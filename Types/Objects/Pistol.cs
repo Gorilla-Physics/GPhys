@@ -179,12 +179,18 @@ namespace GPhys.Types.Objects
             }
         }
 
-        private void Shoot(bool leftHand)
+        public void Shoot(bool leftHand)
         {
             if (currentAmmo <= 0)
             {
                 PlayEmptyClick();
                 return;
+            }
+
+            if (Photon.Pun.PhotonNetwork.InRoom && devHoldable != null)
+            {
+                GPhys.PhysNetwork.AddonMain.SendNetwEvent("holdableaction", devHoldable.ID, "shoot",
+                    Photon.Pun.PhotonNetwork.LocalPlayer.UserId, leftHand.ToString());
             }
 
             VibrationManager.GunshotVibration(leftHand);
@@ -236,6 +242,8 @@ namespace GPhys.Types.Objects
         private void ProcessHit(RaycastHit hit)
         {
             GameObject hitObject = hit.collider.gameObject;
+
+            hit.PlayImpactSound(ImpactSoundManager.ImpactType.ImpactBullet);
 
             if (hitObject.TryGetComponent<Zombie>(out var zombie))
             {
@@ -520,10 +528,16 @@ namespace GPhys.Types.Objects
                 originalHandLocalRotation.Value * Quaternion.Euler(accumulatedRecoilRotation);
         }
 
-        private void StartReload()
+        public void StartReload()
         {
             if (isReloading)
                 return;
+
+            if (Photon.Pun.PhotonNetwork.InRoom && devHoldable != null)
+            {
+                GPhys.PhysNetwork.AddonMain.SendNetwEvent("holdableaction", devHoldable.ID, "reload",
+                    Photon.Pun.PhotonNetwork.LocalPlayer.UserId);
+            }
 
             isReloading = true;
             PlayRandomSound(reloadSounds);

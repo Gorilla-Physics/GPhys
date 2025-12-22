@@ -58,6 +58,8 @@ using UnityEngine.SceneManagement;
 using UnityEngine.SocialPlatforms;
 using UnityEngine.UI;
 using Valve.VR;
+using static GPhys.Types.EZHttp;
+using static GPhys.Types.ImpactSoundManager;
 using Color = UnityEngine.Color;
 using Debug = UnityEngine.Debug;
 using Hashtable = ExitGames.Client.Photon.Hashtable;
@@ -419,6 +421,8 @@ namespace GPhys
         public AudioClip[] VortigauntpainSounds;
         public AudioClip[] VortigauntdeathSounds;
         public AudioClip[] VortigauntzapSounds;
+        public AudioClip zapCharge;
+        public AudioClip zapDispell;
         public AudioClip vorticahrge;
 
         public GameObject VortiGauntChargeEffect;
@@ -795,19 +799,85 @@ namespace GPhys
 
         public async Task Init_Async()
         {
-            Debug.Log("Initializing GPhys plugin...");
-
-            try
-            {
-                HarmonyPatches.ApplyHarmonyPatches();
-            }
-            catch (Exception e)
-            {
-                Debug.LogError($"Failed to apply Harmony patches: {e.Message}");
-            }
-
+            void TryCatch(Action action, string errorMessage)
             {
                 try
+                {
+                    action();
+                }
+                catch (Exception e)
+                {
+                    Debug.LogError($"{errorMessage}: {e.Message}");
+                }
+            }
+            async Task TryCatchAsync(Func<Task> action, string errorMessage)
+            {
+                try
+                {
+                    await action();
+                }
+                catch (Exception e)
+                {
+                    Debug.LogError($"{errorMessage}: {e.Message}");
+                }
+            }
+
+            async Task<EZHttp.Response> SendRequest(
+                string url,
+                EZHttp.Method method,
+                string body = null,
+                EZHttp.BodyType bodyType = EZHttp.BodyType.Json,
+                Dictionary<string, string> headers = null)
+            {
+                EZHttp.Response result =
+                    await EZHttp.Instance.SendAsync(url, method, body, bodyType, headers);
+
+                if (result.IsSuccess)
+                    return result;
+
+                Debug.LogError(
+                    $"HTTP request to {url} failed with status code {result.StatusCode}");
+
+                return result;
+            }
+
+            Debug.Log("Initializing GPhys plugin...");
+
+            TryCatch(() => HarmonyPatches.ApplyHarmonyPatches(), "Failed to apply Harmony patches: ");
+
+            {
+                await TryCatchAsync(async () =>
+                {
+                    await LoadingScreen.StartLoadingScreen();
+
+                    LoadingScreen.UpdateLoadingText("Downloading AssetBundle...");
+
+                    var result = await ABUtilsServer_Memory.LoadAssetBundleFromServerAsync(
+                        buildType.bundleURL + "gphys",
+                        (progress, estimatedSeconds) =>
+                        {
+                            LoadingScreen.UpdateLoadingProgress(progress, estimatedSeconds);
+                        },
+                        true
+                    );
+
+                    AssetBundle = result.bundle;
+
+                    if (AssetBundle != null)
+                    {
+                        LoadingScreen.UpdateLoadingText(
+                            $"AssetBundle loaded in {result.estimatedSeconds:F2}s."
+                        );
+                    }
+                    else
+                    {
+                        LoadingScreen.UpdateLoadingText("Failed to load AssetBundle.");
+                    }
+
+                    await Task.Delay(1000);
+                },
+                "AssetBundle download failed");
+                /*try
                 {
                     await LoadingScreen.StartLoadingScreen();
                     LoadingScreen.UpdateLoadingText("Downloading AssetBundle...");
@@ -835,34 +905,31 @@ namespace GPhys
                 catch (Exception e)
                 {
                     Debug.LogError($"Failed to load GPhys asset bundle: {e.Message}");
-                }
+                }*/
 
                 while (AssetBundle == null)
                 {
                     Debug.Log("Waiting for GPhys asset bundle to load...");
+                    Debug.LogWarning("If this message persists, bundle is most likely null.");
                     await Task.Delay(1000);
                 }
 
-                LoadingScreen.UpdateLoadingText("NChecking content, please wait...");
+                LoadingScreen.UpdateLoadingText("Setting up bundle usage");
 
                 Debug.Log("GPhys asset bundle loaded successfully.");
 
                 try
                 {
                     GNPC.GlobalGorillaTransform = Camera.main.transform;                                // will replace later, but for right now it should work
-
-                    #region Load Error Prefab And Material (VERY IMPORTANT!!!)
+                    
+                    ShaderVariantCollection svc = AssetBundle.LoadAsset<ShaderVariantCollection>("GPhys_SVC");
+                    svc.WarmUp();
 
                     ErrorPrefab = AssetBundle.LoadAsset<GameObject>("ERROR_P");
                     ErrorMaterial = AssetBundle.LoadAsset<Material>("Mat_null");
-
-                    #endregion Load Error Prefab And Material (VERY IMPORTANT!!!)
-
                     Combinelogo = AssetBundle.LoadAsset<Texture2D>("Combine_main_symbol");
-
                     mainMixer = AssetBundle.LoadAsset<AudioMixer>("MainMixer");
 
-                    // oh dear
                     LoadAudioClips();
 
                     #region Load Prefabs
@@ -1117,46 +1184,6 @@ namespace GPhys
 
                     #endregion Campaign Teleport
 
-                    #region Setup HPI
-
-                    // Implement Later, later as in never!! hehehe >:3
-
-                    /*HandPhysicsInteractor.Instance = GorillaTagger.Instance.gameObject.AddComponent<HandPhysicsInteractor>();
-                    HandPhysicsInteractor.Instance.LeftHandCollider = GorillaTagger.Instance.offlineVRRig.leftHandTransform.AddComponent<SphereCollider>();
-                    HandPhysicsInteractor.Instance.RightHandCollider = GorillaTagger.Instance.offlineVRRig.rightHandTransform.AddComponent<SphereCollider>();
-                    HandPhysicsInteractor.Instance.LeftHandCollider.radius = 0.1f;
-                    HandPhysicsInteractor.Instance.RightHandCollider.radius = 0.1f;
-
-                    HandPhysicsInteractor.Instance.LeftFingerColliders = new CapsuleCollider[3];
-                    HandPhysicsInteractor.Instance.RightFingerColliders = new CapsuleCollider[3];
-
-                    HandPhysicsInteractor.Instance.LeftFingerColliders[0] = GorillaTagger.Instance.offlineVRRig.leftIndex.fingerBone1.gameObject.AddComponent<CapsuleCollider>();
-                    HandPhysicsInteractor.Instance.LeftFingerColliders[1] = GorillaTagger.Instance.offlineVRRig.leftMiddle.fingerBone1.gameObject.AddComponent<CapsuleCollider>();
-                    HandPhysicsInteractor.Instance.LeftFingerColliders[2] = GorillaTagger.Instance.offlineVRRig.leftThumb.fingerBone1.gameObject.AddComponent<CapsuleCollider>();
-
-                    // adjust left finger colliders
-                    HandPhysicsInteractor.Instance.LeftFingerColliders[0].radius = 0.05f;
-                    HandPhysicsInteractor.Instance.LeftFingerColliders[0].height = 0.1f;
-                    HandPhysicsInteractor.Instance.LeftFingerColliders[1].radius = 0.05f;
-                    HandPhysicsInteractor.Instance.LeftFingerColliders[1].height = 0.1f;
-                    HandPhysicsInteractor.Instance.LeftFingerColliders[2].radius = 0.05f;
-                    HandPhysicsInteractor.Instance.LeftFingerColliders[2].height = 0.1f;
-
-                    HandPhysicsInteractor.Instance.RightFingerColliders[0] = GorillaTagger.Instance.offlineVRRig.rightIndex.fingerBone1.gameObject.AddComponent<CapsuleCollider>();
-                    HandPhysicsInteractor.Instance.RightFingerColliders[1] = GorillaTagger.Instance.offlineVRRig.rightMiddle.fingerBone1.gameObject.AddComponent<CapsuleCollider>();
-                    HandPhysicsInteractor.Instance.RightFingerColliders[2] = GorillaTagger.Instance.offlineVRRig.rightThumb.fingerBone1.gameObject.AddComponent<CapsuleCollider>();
-
-                    HandPhysicsInteractor.IgnoreColliders(new Collider[] { HandPhysicsInteractor.Instance.LeftHandCollider, HandPhysicsInteractor.Instance.RightHandCollider });
-                    HandPhysicsInteractor.IgnoreColliders(HandPhysicsInteractor.Instance.LeftFingerColliders);
-                    HandPhysicsInteractor.IgnoreColliders(HandPhysicsInteractor.Instance.RightFingerColliders);
-
-                    IgnoreAllPlayerColliders(GTPlayer.Instance.gameObject, HandPhysicsInteractor.Instance.LeftHandCollider);
-                    IgnoreAllPlayerColliders(GTPlayer.Instance.gameObject, HandPhysicsInteractor.Instance.RightHandCollider);
-                    IgnoreAllPlayerColliders(GTPlayer.Instance.gameObject, HandPhysicsInteractor.Instance.LeftFingerColliders);
-                    IgnoreAllPlayerColliders(GTPlayer.Instance.gameObject, HandPhysicsInteractor.Instance.RightFingerColliders);*/
-
-                    #endregion Setup HPI
-
                     UpdateWaterVols(); // yummy water :water_wave:
                     SceneManager.sceneLoaded += OnSceneLoaded;
 
@@ -1241,13 +1268,6 @@ namespace GPhys
                     await GPhysNetworkWS.Instance.Connect();
                     RegisterCustomPlugin(new PhysNetwork.AddonMain());
 
-                    /*HavePropKey = Config.Bind(
-                        "GPhys",
-                        "HavePropKey",
-                        true,
-                        "If true, GPhys will use the Photon Custom Prop for GPhys. If false, it will not use it."
-                    );*/
-
                     GPCallbacks.Instance.AddCallback(
                         CallBackType.OnJoinedRoom,
                         () => {
@@ -1291,51 +1311,35 @@ namespace GPhys
                 }
                 catch (Exception e)
                 {
-                    Debug.LogError($"Failed to load prefabs: {e.Message}");
+                    Debug.LogError($"Failed to load: {e.Message}");
                 }
 
-                var obj1 = GameObject.Find("Miscellaneous Scripts/PrivateUIRoom_HandRays/");
-                if (obj1 != null) obj1.SetActive(false);
+                SetupWindow();
 
-                var obj2 = GameObject.Find("Miscellaneous Scripts/K-ID-Screens/");
-                if (obj2 != null) obj2.SetActive(false);
+                finishLoad = true;
+            }
+        }
 
-                PhysicsNavigation nav = PhysicsNavigation.Instance;
-                if (nav == null)
+        public void SetupWindow()
+        {
+            currentWindow = Process.GetCurrentProcess().MainWindowHandle;
+
+            OnWindowMoved();
+            try
+            {
+                IntPtr hwnd = currentWindow;
+                if (hwnd == IntPtr.Zero)
                 {
-                    Debug.LogError("NavigationManager: PhysicsNavigation instance not found!");
+                    Debug.LogError("Failed to get window handle.");
                     return;
                 }
 
-                nav.worldBounds = new Vector3(100, 50, 100);
-                nav.gridSpacing = 2f;
-                nav.walkableLayers = LayerMask.GetMask("Gorilla Object", "Default", "NoMirror");
-
-                nav.GenerateNavigation(
-                    progress => Debug.Log($"Navigation generation progress: {progress:P0}"),
-                    () => Debug.Log("Navigation generation complete!")
-                );
-
-                currentWindow = Process.GetCurrentProcess().MainWindowHandle;
-
-                OnWindowMoved();
-                try
-                {
-                    IntPtr hwnd = currentWindow;
-                    if (hwnd == IntPtr.Zero)
-                    {
-                        Debug.LogError("Failed to get window handle.");
-                        return;
-                    }
-
-                    _newWndProc = CustomWndProc;
-                    _originalWndProc = SetWindowLongPtr(hwnd, GWL_WNDPROC, _newWndProc);
-                }
-                catch (Exception e)
-                {
-                    Debug.LogError($"Failed to set up window procedure hook: {e.Message}");
-                }
-                finishLoad = true;
+                _newWndProc = CustomWndProc;
+                _originalWndProc = SetWindowLongPtr(hwnd, GWL_WNDPROC, _newWndProc);
+            }
+            catch (Exception e)
+            {
+                Debug.LogError($"Failed to set up window procedure hook: {e.Message}");
             }
         }
 
@@ -1486,16 +1490,10 @@ namespace GPhys
 
             AssignGPhysObjects();
            
-            TeleporterPrefab = AssetBundle.LoadAsset<GameObject>("Teleporter_P");
-            TPTPrtedPrefab = AssetBundle.LoadAsset<GameObject>("TeleporterTeleported_P");
+            TeleporterPrefab = LoadAsset<GameObject>("Teleporter_P");
+            TPTPrtedPrefab = LoadAsset<GameObject>("TeleporterTeleported_P");
 
-            SnarkNest.explosionEffect = AssetBundle.LoadAsset<ParticleSystem>(
-                "Snark GutSplash"
-            );
-
-            Debug.Log(
-                $"Loaded {PhysicPrefabs.Count} physic prefabs and Phys Gun prefab successfully."
-            ); // this is a lie
+            SnarkNest.explosionEffect = LoadAsset<ParticleSystem>("Snark GutSplash");
         }
 
         public void AssignGPhysObjects()
@@ -1541,7 +1539,7 @@ namespace GPhys
             allPrefabs.Add(CreateGPhysObject(BombPrefab, (pos, rot) => SpawnBomb(pos, rot), new GPhysObject.Data { NickName = "Bomb", ObjectType = "Weapons" }, (pos, rot) => SpawnBomb(pos, rot)));
             allPrefabs.Add(CreateGPhysObject(PistolPrefab, (pos, rot) => SpawnPistol(pos, rot), new GPhysObject.Data { NickName = "Pistol", ObjectType = "Weapons" }, (pos, rot) => SpawnPistol(pos, rot)));
             allPrefabs.Add(CreateGPhysObject(RocketLauncherPrefab, (pos, rot) => SpawnRocketLauncher(pos, rot), new GPhysObject.Data { NickName = "RocketLauncher", ObjectType = "Weapons" }, (pos, rot) => SpawnRocketLauncher(pos, rot)));
-            allPrefabs.Add(CreateGPhysObject(CumLauncherPrefab, (pos, rot) => SpawnRocketLauncher(pos, rot, RocketType.Mortar), new GPhysObject.Data { NickName = "CumLauncher", ObjectType = "Weapons" }, (pos, rot) => SpawnRocketLauncher(pos, rot, RocketType.Mortar)));
+            allPrefabs.Add(CreateGPhysObject(CumLauncherPrefab, (pos, rot) => SpawnRocketLauncher(pos, rot, RocketType.Mortar), new GPhysObject.Data { NickName = "MortarLauncher", ObjectType = "Weapons" }, (pos, rot) => SpawnRocketLauncher(pos, rot, RocketType.Mortar)));
             allPrefabs.Add(CreateGPhysObject(StasisCannonPrefab, (pos, rot) => SpawnStasisCannon(pos, rot), new GPhysObject.Data { NickName = "StasisCannon", ObjectType = "Weapons" }, (pos, rot) => SpawnStasisCannon(pos, rot)));
             allPrefabs.Add(CreateGPhysObject(MagnetPrefab, (pos, rot) => SpawnMagnet(pos + new Vector3(0, 8.6f, 0), rot), new GPhysObject.Data { NickName = "Magnet", ObjectType = "Weapons" }, (pos, rot) => SpawnMagnet(pos + new Vector3(0, 8.6f, 0), rot)));
             allPrefabs.Add(CreateGPhysObject(CrowbarPrefab, (pos, rot) => SpawnCrowbar(pos, rot), new GPhysObject.Data { NickName = "Crowbar", ObjectType = "Weapons" }, (pos, rot) => SpawnCrowbar(pos, rot)));
@@ -1624,6 +1622,14 @@ namespace GPhys
         }
         public void LoadAudioClips()
         {
+            try
+            {
+                LoadImpactSounds(ImpactSoundManager.Instance);
+            }
+            catch (Exception e)
+            {
+                Debug.LogError($"Failed to load impact sounds: {e}");
+            }
             HitSFX[0] = LoadAsset<AudioClip>(
                 "Hollywoodedge,_Bullet_Hits_Glass_Med_FS026201"
             );
@@ -3278,6 +3284,8 @@ namespace GPhys
             };
             VortigauntzapSounds = VortigauntattackHitSounds;
             vorticahrge = LoadAsset<AudioClip>("warning_short_dry");
+            zapCharge = LoadAsset<AudioClip>("attack_charge");
+            zapDispell = LoadAsset<AudioClip>("vort_dispell");
 
             RoachwalkSounds = new AudioClip[]
             {
@@ -3710,6 +3718,877 @@ namespace GPhys
             RocketLauncherSounds[1] = boomSFX;                                                  // ???? why???
                                                                                                 // why not :3
             Debug.Log("Loaded audio clips successfully.");
+        }
+        public void LoadImpactSounds(ImpactSoundManager manager)
+        {
+            AudioClip LoadAsset(string name)
+            {
+                AudioClip clip = LoadAsset<AudioClip>(name);
+                if (clip == null)
+                {
+                    return null;
+                    Debug.LogWarning($"Failed to load impact sound asset: {name}");
+                }
+                return clip;
+            }
+
+
+            manager.RegisterSurface(SurfaceType.Body, new SurfaceSoundData
+            {
+                ImpactHard = new AudioClip[]
+                {
+                    LoadAsset("body_medium_impact_hard1"),
+                    LoadAsset("body_medium_impact_hard2"),
+                    LoadAsset("body_medium_impact_hard3"),
+                    LoadAsset("body_medium_impact_hard4"),
+                    LoadAsset("body_medium_impact_hard5"),
+                    LoadAsset("body_medium_impact_hard6")
+                },
+                ImpactSoft = new AudioClip[]
+                {
+                    LoadAsset("body_medium_impact_soft1"),
+                    LoadAsset("body_medium_impact_soft2"),
+                    LoadAsset("body_medium_impact_soft3"),
+                    LoadAsset("body_medium_impact_soft4"),
+                    LoadAsset("body_medium_impact_soft5"),
+                    LoadAsset("body_medium_impact_soft6"),
+                    LoadAsset("body_medium_impact_soft7")
+                },
+                Break = new AudioClip[]
+                {
+                    LoadAsset("body_medium_break2"),
+                    LoadAsset("body_medium_break3"),
+                    LoadAsset("body_medium_break4")
+                },
+                ScrapeRoughLoop = new AudioClip[] { LoadAsset("body_medium_scrape_rough_loop1") },
+                ScrapeSmoothLoop = new AudioClip[] { LoadAsset("body_medium_scrape_smooth_loop1") }
+            });
+
+            manager.RegisterSurface(SurfaceType.Cardboard, new SurfaceSoundData
+            {
+                ImpactHard = new AudioClip[]
+                {
+                    LoadAsset("cardboard_box_impact_hard1"),
+                    LoadAsset("cardboard_box_impact_hard2"),
+                    LoadAsset("cardboard_box_impact_hard3"),
+                    LoadAsset("cardboard_box_impact_hard4"),
+                    LoadAsset("cardboard_box_impact_hard5"),
+                    LoadAsset("cardboard_box_impact_hard6"),
+                    LoadAsset("cardboard_box_impact_hard7")
+                },
+                ImpactSoft = new AudioClip[]
+                {
+                    LoadAsset("cardboard_box_impact_soft1"),
+                    LoadAsset("cardboard_box_impact_soft2"),
+                    LoadAsset("cardboard_box_impact_soft3"),
+                    LoadAsset("cardboard_box_impact_soft4"),
+                    LoadAsset("cardboard_box_impact_soft5"),
+                    LoadAsset("cardboard_box_impact_soft6"),
+                    LoadAsset("cardboard_box_impact_soft7")
+                },
+                ImpactBullet = new AudioClip[]
+                {
+                    LoadAsset("cardboard_box_impact_bullet1"),
+                    LoadAsset("cardboard_box_impact_bullet2"),
+                    LoadAsset("cardboard_box_impact_bullet3"),
+                    LoadAsset("cardboard_box_impact_bullet4"),
+                    LoadAsset("cardboard_box_impact_bullet5")
+                },
+                Break = new AudioClip[]
+                {
+                    LoadAsset("cardboard_box_break1"),
+                    LoadAsset("cardboard_box_break2"),
+                    LoadAsset("cardboard_box_break3")
+                },
+                ScrapeRoughLoop = new AudioClip[] { LoadAsset("cardboard_box_scrape_rough_loop1") },
+                ScrapeSmoothLoop = new AudioClip[] { LoadAsset("cardboard_box_scrape_smooth_loop1") }
+            });
+
+            manager.RegisterSurface(SurfaceType.Concrete, new SurfaceSoundData
+            {
+                ImpactHard = new AudioClip[]
+                {
+                    LoadAsset("concrete_impact_hard1"),
+                    LoadAsset("concrete_impact_hard2"),
+                    LoadAsset("concrete_impact_hard3")
+                },
+                ImpactSoft = new AudioClip[]
+                {
+                    LoadAsset("concrete_impact_soft1"),
+                    LoadAsset("concrete_impact_soft2"),
+                    LoadAsset("concrete_impact_soft3")
+                },
+                ImpactBullet = new AudioClip[]
+                {
+                    LoadAsset("concrete_impact_bullet1"),
+                    LoadAsset("concrete_impact_bullet2"),
+                    LoadAsset("concrete_impact_bullet3"),
+                    LoadAsset("concrete_impact_bullet4")
+                },
+                Break = new AudioClip[]
+                {
+                    LoadAsset("concrete_break2"),
+                    LoadAsset("concrete_break3")
+                },
+                ScrapeSmoothLoop = new AudioClip[] { LoadAsset("concrete_scrape_smooth_loop1") }
+            });
+
+            manager.RegisterSubSurface("boulder", new SurfaceSoundData
+            {
+                ImpactHard = new AudioClip[]
+                {
+                    LoadAsset("boulder_impact_hard1"),
+                    LoadAsset("boulder_impact_hard2"),
+                    LoadAsset("boulder_impact_hard3"),
+                    LoadAsset("boulder_impact_hard4")
+                }
+            });
+
+            manager.RegisterSubSurface("rock", new SurfaceSoundData
+            {
+                ImpactHard = new AudioClip[]
+                {
+                    LoadAsset("rock_impact_hard1"),
+                    LoadAsset("rock_impact_hard2"),
+                    LoadAsset("rock_impact_hard3"),
+                    LoadAsset("rock_impact_hard4"),
+                    LoadAsset("rock_impact_hard5"),
+                    LoadAsset("rock_impact_hard6")
+                },
+                ImpactSoft = new AudioClip[]
+                {
+                    LoadAsset("rock_impact_soft1"),
+                    LoadAsset("rock_impact_soft2"),
+                    LoadAsset("rock_impact_soft3")
+                },
+                ScrapeRoughLoop = new AudioClip[] { LoadAsset("rock_scrape_rough_loop1") }
+            });
+
+            manager.RegisterSubSurface("concrete_block", new SurfaceSoundData
+            {
+                ImpactHard = new AudioClip[]
+                {
+                    LoadAsset("concrete_block_impact_hard1"),
+                    LoadAsset("concrete_block_impact_hard2"),
+                    LoadAsset("concrete_block_impact_hard3")
+                },
+                ScrapeRoughLoop = new AudioClip[] { LoadAsset("concrete_block_scrape_rough_loop1") }
+            });
+
+            manager.RegisterSurface(SurfaceType.Flesh, new SurfaceSoundData
+            {
+                ImpactHard = new AudioClip[]
+                {
+                    LoadAsset("flesh_impact_hard1"),
+                    LoadAsset("flesh_impact_hard2"),
+                    LoadAsset("flesh_impact_hard3"),
+                    LoadAsset("flesh_impact_hard4"),
+                    LoadAsset("flesh_impact_hard5"),
+                    LoadAsset("flesh_impact_hard6")
+                },
+                ImpactBullet = new AudioClip[]
+                {
+                    LoadAsset("flesh_impact_bullet1"),
+                    LoadAsset("flesh_impact_bullet2"),
+                    LoadAsset("flesh_impact_bullet3"),
+                    LoadAsset("flesh_impact_bullet4"),
+                    LoadAsset("flesh_impact_bullet5")
+                },
+                Break = new AudioClip[] { LoadAsset("flesh_bloody_break") },
+                ScrapeRoughLoop = new AudioClip[] { LoadAsset("flesh_scrape_rough_loop") }
+            });
+
+            manager.RegisterSubSurface("flesh_squishy", new SurfaceSoundData
+            {
+                ImpactHard = new AudioClip[]
+                {
+                    LoadAsset("flesh_squishy_impact_hard1"),
+                    LoadAsset("flesh_squishy_impact_hard2"),
+                    LoadAsset("flesh_squishy_impact_hard3"),
+                    LoadAsset("flesh_squishy_impact_hard4")
+                }
+            });
+
+            manager.RegisterSubSurface("flesh_strider", new SurfaceSoundData
+            {
+                ImpactBullet = new AudioClip[]
+                {
+                    LoadAsset("flesh_strider_impact_bullet1"),
+                    LoadAsset("flesh_strider_impact_bullet2"),
+                    LoadAsset("flesh_strider_impact_bullet3")
+                }
+            });
+
+            manager.RegisterSurface(SurfaceType.Glass, new SurfaceSoundData
+            {
+                ImpactHard = new AudioClip[]
+                {
+                    LoadAsset("glass_impact_hard1"),
+                    LoadAsset("glass_impact_hard2"),
+                    LoadAsset("glass_impact_hard3")
+                },
+                ImpactSoft = new AudioClip[]
+                {
+                    LoadAsset("glass_impact_soft1"),
+                    LoadAsset("glass_impact_soft2"),
+                    LoadAsset("glass_impact_soft3")
+                },
+                ImpactBullet = new AudioClip[]
+                {
+                    LoadAsset("glass_impact_bullet1"),
+                    LoadAsset("glass_impact_bullet2"),
+                    LoadAsset("glass_impact_bullet3"),
+                    LoadAsset("glass_impact_bullet4")
+                }
+            });
+
+            manager.RegisterSubSurface("glass_bottle", new SurfaceSoundData
+            {
+                ImpactHard = new AudioClip[]
+                {
+                    LoadAsset("glass_bottle_impact_hard1"),
+                    LoadAsset("glass_bottle_impact_hard2"),
+                    LoadAsset("glass_bottle_impact_hard3")
+                },
+                Break = new AudioClip[]
+                {
+                    LoadAsset("glass_bottle_break1"),
+                    LoadAsset("glass_bottle_break2")
+                }
+            });
+
+            manager.RegisterSubSurface("glass_cup", new SurfaceSoundData
+            {
+                Break = new AudioClip[]
+                {
+                    LoadAsset("glass_cup_break1"),
+                    LoadAsset("glass_cup_break2")
+                }
+            });
+
+            manager.RegisterSubSurface("glass_sheet", new SurfaceSoundData
+            {
+                ImpactHard = new AudioClip[]
+                {
+                    LoadAsset("glass_sheet_impact_hard1"),
+                    LoadAsset("glass_sheet_impact_hard2"),
+                    LoadAsset("glass_sheet_impact_hard3")
+                },
+                ImpactSoft = new AudioClip[]
+                {
+                    LoadAsset("glass_sheet_impact_soft1"),
+                    LoadAsset("glass_sheet_impact_soft2"),
+                    LoadAsset("glass_sheet_impact_soft3")
+                },
+                Break = new AudioClip[]
+                {
+                    LoadAsset("glass_sheet_break1"),
+                    LoadAsset("glass_sheet_break2"),
+                    LoadAsset("glass_sheet_break3")
+                },
+                Footstep = new AudioClip[]
+                {
+                    LoadAsset("glass_sheet_step1"),
+                    LoadAsset("glass_sheet_step2"),
+                    LoadAsset("glass_sheet_step3"),
+                    LoadAsset("glass_sheet_step4")
+                }
+            });
+
+            manager.RegisterSubSurface("glass_largesheet", new SurfaceSoundData
+            {
+                Break = new AudioClip[]
+                {
+                    LoadAsset("glass_largesheet_break1"),
+                    LoadAsset("glass_largesheet_break2"),
+                    LoadAsset("glass_largesheet_break3")
+                }
+            });
+
+            manager.RegisterSubSurface("glass_pottery", new SurfaceSoundData
+            {
+                Break = new AudioClip[]
+                {
+                    LoadAsset("glass_pottery_break1"),
+                    LoadAsset("glass_pottery_break2"),
+                    LoadAsset("glass_pottery_break3"),
+                    LoadAsset("glass_pottery_break4")
+                }
+            });
+
+            manager.RegisterSurface(SurfaceType.Metal, new SurfaceSoundData
+            {
+                ImpactHard = new AudioClip[]
+                {
+                    LoadAsset("metal_solid_impact_hard1"),
+                    LoadAsset("metal_solid_impact_hard4"),
+                    LoadAsset("metal_solid_impact_hard5")
+                },
+                ImpactSoft = new AudioClip[]
+                {
+                    LoadAsset("metal_solid_impact_soft1"),
+                    LoadAsset("metal_solid_impact_soft2"),
+                    LoadAsset("metal_solid_impact_soft3")
+                },
+                ImpactBullet = new AudioClip[]
+                {
+                    LoadAsset("metal_solid_impact_bullet1"),
+                    LoadAsset("metal_solid_impact_bullet2"),
+                    LoadAsset("metal_solid_impact_bullet3"),
+                    LoadAsset("metal_solid_impact_bullet4")
+                },
+                Strain = new AudioClip[]
+                {
+                    LoadAsset("metal_solid_strain1"),
+                    LoadAsset("metal_solid_strain2"),
+                    LoadAsset("metal_solid_strain3"),
+                    LoadAsset("metal_solid_strain4"),
+                    LoadAsset("metal_solid_strain5")
+                }
+            });
+
+            manager.RegisterSubSurface("metal_barrel", new SurfaceSoundData
+            {
+                ImpactHard = new AudioClip[]
+                {
+                    LoadAsset("metal_barrel_impact_hard1"),
+                    LoadAsset("metal_barrel_impact_hard2"),
+                    LoadAsset("metal_barrel_impact_hard3"),
+                    LoadAsset("metal_barrel_impact_hard5"),
+                    LoadAsset("metal_barrel_impact_hard6"),
+                    LoadAsset("metal_barrel_impact_hard7")
+                },
+                ImpactSoft = new AudioClip[]
+                {
+                    LoadAsset("metal_barrel_impact_soft1"),
+                    LoadAsset("metal_barrel_impact_soft2"),
+                    LoadAsset("metal_barrel_impact_soft3"),
+                    LoadAsset("metal_barrel_impact_soft4")
+                }
+            });
+
+            manager.RegisterSubSurface("metal_box", new SurfaceSoundData
+            {
+                ImpactHard = new AudioClip[]
+                {
+                    LoadAsset("metal_box_impact_hard1"),
+                    LoadAsset("metal_box_impact_hard2"),
+                    LoadAsset("metal_box_impact_hard3")
+                },
+                ImpactSoft = new AudioClip[]
+                {
+                    LoadAsset("metal_box_impact_soft1"),
+                    LoadAsset("metal_box_impact_soft2"),
+                    LoadAsset("metal_box_impact_soft3")
+                },
+                ImpactBullet = new AudioClip[]
+                {
+                    LoadAsset("metal_box_impact_bullet1"),
+                    LoadAsset("metal_box_impact_bullet2"),
+                    LoadAsset("metal_box_impact_bullet3")
+                },
+                Break = new AudioClip[]
+                {
+                    LoadAsset("metal_box_break1"),
+                    LoadAsset("metal_box_break2")
+                },
+                ScrapeRoughLoop = new AudioClip[]
+                {
+                    LoadAsset("metal_box_scrape_rough_loop1"),
+                    LoadAsset("metal_box_scrape_rough_loop2")
+                },
+                ScrapeSmoothLoop = new AudioClip[] { LoadAsset("metal_box_scrape_smooth_loop1") },
+                Strain = new AudioClip[]
+                {
+                    LoadAsset("metal_box_strain1"),
+                    LoadAsset("metal_box_strain2"),
+                    LoadAsset("metal_box_strain3"),
+                    LoadAsset("metal_box_strain4")
+                },
+                Footstep = new AudioClip[]
+                {
+                    LoadAsset("metal_box_footstep1"),
+                    LoadAsset("metal_box_footstep2"),
+                    LoadAsset("metal_box_footstep3"),
+                    LoadAsset("metal_box_footstep4")
+                }
+            });
+
+            manager.RegisterSubSurface("metal_canister", new SurfaceSoundData
+            {
+                ImpactHard = new AudioClip[]
+                {
+                    LoadAsset("metal_canister_impact_hard1"),
+                    LoadAsset("metal_canister_impact_hard2"),
+                    LoadAsset("metal_canister_impact_hard3")
+                },
+                ImpactSoft = new AudioClip[]
+                {
+                    LoadAsset("metal_canister_impact_soft1"),
+                    LoadAsset("metal_canister_impact_soft2"),
+                    LoadAsset("metal_canister_impact_soft3")
+                },
+                ScrapeRoughLoop = new AudioClip[] { LoadAsset("canister_scrape_rough_loop1") },
+                ScrapeSmoothLoop = new AudioClip[] { LoadAsset("canister_scrape_smooth_loop1") }
+            });
+
+            manager.RegisterSubSurface("metal_chainlink", new SurfaceSoundData
+            {
+                ImpactHard = new AudioClip[]
+                {
+                    LoadAsset("metal_chainlink_impact_hard1"),
+                    LoadAsset("metal_chainlink_impact_hard2"),
+                    LoadAsset("metal_chainlink_impact_hard3")
+                },
+                ImpactSoft = new AudioClip[]
+                {
+                    LoadAsset("metal_chainlink_impact_soft1"),
+                    LoadAsset("metal_chainlink_impact_soft2"),
+                    LoadAsset("metal_chainlink_impact_soft3")
+                },
+                ScrapeRoughLoop = new AudioClip[] { LoadAsset("metal_chainlink_scrape_rough_loop1") }
+            });
+
+            manager.RegisterSubSurface("metal_computer", new SurfaceSoundData
+            {
+                ImpactHard = new AudioClip[]
+                {
+                    LoadAsset("metal_computer_impact_hard1"),
+                    LoadAsset("metal_computer_impact_hard2"),
+                    LoadAsset("metal_computer_impact_hard3")
+                },
+                ImpactSoft = new AudioClip[]
+                {
+                    LoadAsset("metal_computer_impact_soft1"),
+                    LoadAsset("metal_computer_impact_soft2"),
+                    LoadAsset("metal_computer_impact_soft3")
+                },
+                ImpactBullet = new AudioClip[]
+                {
+                    LoadAsset("metal_computer_impact_bullet1"),
+                    LoadAsset("metal_computer_impact_bullet2"),
+                    LoadAsset("metal_computer_impact_bullet3")
+                }
+            });
+
+            manager.RegisterSubSurface("metal_grate", new SurfaceSoundData
+            {
+                ImpactHard = new AudioClip[]
+                {
+                    LoadAsset("metal_grate_impact_hard1"),
+                    LoadAsset("metal_grate_impact_hard2"),
+                    LoadAsset("metal_grate_impact_hard3")
+                },
+                ImpactSoft = new AudioClip[]
+                {
+                    LoadAsset("metal_grate_impact_soft1"),
+                    LoadAsset("metal_grate_impact_soft2"),
+                    LoadAsset("metal_grate_impact_soft3")
+                }
+            });
+
+            manager.RegisterSubSurface("metal_grenade", new SurfaceSoundData
+            {
+                ImpactHard = new AudioClip[]
+                {
+                    LoadAsset("metal_grenade_impact_hard1"),
+                    LoadAsset("metal_grenade_impact_hard2"),
+                    LoadAsset("metal_grenade_impact_hard3")
+                },
+                ImpactSoft = new AudioClip[]
+                {
+                    LoadAsset("metal_grenade_impact_soft1"),
+                    LoadAsset("metal_grenade_impact_soft2"),
+                    LoadAsset("metal_grenade_impact_soft3")
+                },
+                ScrapeRoughLoop = new AudioClip[] { LoadAsset("metal_grenade_scrape_rough_loop1") },
+                ScrapeSmoothLoop = new AudioClip[] { LoadAsset("metal_grenade_scrape_smooth_loop1") }
+            });
+
+            manager.RegisterSubSurface("metal_sheet", new SurfaceSoundData
+            {
+                ImpactHard = new AudioClip[]
+                {
+                    LoadAsset("metal_sheet_impact_hard2"),
+                    LoadAsset("metal_sheet_impact_hard6"),
+                    LoadAsset("metal_sheet_impact_hard7"),
+                    LoadAsset("metal_sheet_impact_hard8")
+                },
+                ImpactSoft = new AudioClip[] { LoadAsset("metal_sheet_impact_soft2") },
+                ImpactBullet = new AudioClip[]
+                {
+                    LoadAsset("metal_sheet_impact_bullet1"),
+                    LoadAsset("metal_sheet_impact_bullet2")
+                }
+            });
+
+            manager.RegisterSubSurface("paintcan", new SurfaceSoundData
+            {
+                ImpactHard = new AudioClip[]
+                {
+                    LoadAsset("paintcan_impact_hard1"),
+                    LoadAsset("paintcan_impact_hard2"),
+                    LoadAsset("paintcan_impact_hard3")
+                },
+                ImpactSoft = new AudioClip[]
+                {
+                    LoadAsset("paintcan_impact_soft1"),
+                    LoadAsset("paintcan_impact_soft2"),
+                    LoadAsset("paintcan_impact_soft3")
+                }
+            });
+
+            manager.RegisterSubSurface("soda_can", new SurfaceSoundData
+            {
+                ImpactHard = new AudioClip[]
+                {
+                    LoadAsset("soda_can_impact_hard1"),
+                    LoadAsset("soda_can_impact_hard2"),
+                    LoadAsset("soda_can_impact_hard3")
+                },
+                ImpactSoft = new AudioClip[]
+                {
+                    LoadAsset("soda_can_impact_soft1"),
+                    LoadAsset("soda_can_impact_soft2"),
+                    LoadAsset("soda_can_impact_soft3")
+                },
+                ScrapeRoughLoop = new AudioClip[] { LoadAsset("soda_can_scrape_rough_loop1") }
+            });
+
+            manager.RegisterSubSurface("sawblade", new SurfaceSoundData
+            {
+                ImpactHard = new AudioClip[]
+                {
+                    LoadAsset("sawblade_stick1"),
+                    LoadAsset("sawblade_stick2"),
+                    LoadAsset("sawblade_stick3")
+                }
+            });
+
+            manager.RegisterSubSurface("weapon", new SurfaceSoundData
+            {
+                ImpactHard = new AudioClip[]
+                {
+                    LoadAsset("weapon_impact_hard1"),
+                    LoadAsset("weapon_impact_hard2"),
+                    LoadAsset("weapon_impact_hard3")
+                },
+                ImpactSoft = new AudioClip[]
+                {
+                    LoadAsset("weapon_impact_soft1"),
+                    LoadAsset("weapon_impact_soft2"),
+                    LoadAsset("weapon_impact_soft3")
+                },
+                Footstep = new AudioClip[]
+                {
+                    LoadAsset("weapon_footstep1"),
+                    LoadAsset("weapon_footstep2")
+                }
+            });
+
+            manager.RegisterSurface(SurfaceType.Plaster, new SurfaceSoundData
+            {
+                ImpactHard = new AudioClip[]
+                {
+                    LoadAsset("drywall_impact_hard1"),
+                    LoadAsset("drywall_impact_hard2"),
+                    LoadAsset("drywall_impact_hard3")
+                },
+                ImpactSoft = new AudioClip[]
+                {
+                    LoadAsset("drywall_impact_soft1"),
+                    LoadAsset("drywall_impact_soft2"),
+                    LoadAsset("drywall_impact_soft3")
+                },
+                Footstep = new AudioClip[]
+                {
+                    LoadAsset("drywall_footstep1"),
+                    LoadAsset("drywall_footstep2"),
+                    LoadAsset("drywall_footstep3"),
+                    LoadAsset("drywall_footstep4")
+                }
+            });
+
+            manager.RegisterSubSurface("ceiling_tile", new SurfaceSoundData
+            {
+                ImpactHard = new AudioClip[]
+                {
+                    LoadAsset("ceiling_tile_impact_hard1"),
+                    LoadAsset("ceiling_tile_impact_hard2"),
+                    LoadAsset("ceiling_tile_impact_hard3")
+                },
+                ImpactSoft = new AudioClip[]
+                {
+                    LoadAsset("ceiling_tile_impact_soft1"),
+                    LoadAsset("ceiling_tile_impact_soft2"),
+                    LoadAsset("ceiling_tile_impact_soft3")
+                },
+                ImpactBullet = new AudioClip[]
+                {
+                    LoadAsset("ceiling_tile_impact_bullet1"),
+                    LoadAsset("ceiling_tile_impact_bullet2"),
+                    LoadAsset("ceiling_tile_impact_bullet3")
+                },
+                Break = new AudioClip[]
+                {
+                    LoadAsset("ceilingtile_break1"),
+                    LoadAsset("ceilingtile_break2")
+                },
+                ScrapeSmoothLoop = new AudioClip[] { LoadAsset("ceiling_tile_scrape_smooth_loop1") },
+                Footstep = new AudioClip[]
+                {
+                    LoadAsset("ceiling_tile_step1"),
+                    LoadAsset("ceiling_tile_step2"),
+                    LoadAsset("ceiling_tile_step3"),
+                    LoadAsset("ceiling_tile_step4")
+                }
+            });
+
+            manager.RegisterSurface(SurfaceType.Plastic, new SurfaceSoundData
+            {
+                ImpactHard = new AudioClip[]
+                {
+                    LoadAsset("plastic_box_impact_hard1"),
+                    LoadAsset("plastic_box_impact_hard2"),
+                    LoadAsset("plastic_box_impact_hard3"),
+                    LoadAsset("plastic_box_impact_hard4")
+                },
+                ImpactSoft = new AudioClip[]
+                {
+                    LoadAsset("plastic_box_impact_soft1"),
+                    LoadAsset("plastic_box_impact_soft2"),
+                    LoadAsset("plastic_box_impact_soft3"),
+                    LoadAsset("plastic_box_impact_soft4")
+                },
+                ImpactBullet = new AudioClip[]
+                {
+                    LoadAsset("plastic_box_impact_bullet1"),
+                    LoadAsset("plastic_box_impact_bullet2"),
+                    LoadAsset("plastic_box_impact_bullet3"),
+                    LoadAsset("plastic_box_impact_bullet4"),
+                    LoadAsset("plastic_box_impact_bullet5")
+                },
+                Break = new AudioClip[]
+                {
+                    LoadAsset("plastic_box_break1"),
+                    LoadAsset("plastic_box_break2")
+                },
+                ScrapeRoughLoop = new AudioClip[] { LoadAsset("plastic_box_scrape_rough_loop1") },
+                ScrapeSmoothLoop = new AudioClip[]
+                {
+                    LoadAsset("plastic_box_scrape_smooth_loop1"),
+                    LoadAsset("plastic_box_scrape_smooth_loop2")
+                }
+            });
+
+            manager.RegisterSubSurface("plastic_barrel", new SurfaceSoundData
+            {
+                ImpactHard = new AudioClip[]
+                {
+                    LoadAsset("plastic_barrel_impact_hard1"),
+                    LoadAsset("plastic_barrel_impact_hard2"),
+                    LoadAsset("plastic_barrel_impact_hard3"),
+                    LoadAsset("plastic_barrel_impact_hard4")
+                },
+                ImpactSoft = new AudioClip[]
+                {
+                    LoadAsset("plastic_barrel_impact_soft1"),
+                    LoadAsset("plastic_barrel_impact_soft2"),
+                    LoadAsset("plastic_barrel_impact_soft3"),
+                    LoadAsset("plastic_barrel_impact_soft4"),
+                    LoadAsset("plastic_barrel_impact_soft5"),
+                    LoadAsset("plastic_barrel_impact_soft6")
+                },
+                ImpactBullet = new AudioClip[]
+                {
+                    LoadAsset("plastic_barrel_impact_bullet1"),
+                    LoadAsset("plastic_barrel_impact_bullet2"),
+                    LoadAsset("plastic_barrel_impact_bullet3")
+                },
+                Break = new AudioClip[]
+                {
+                    LoadAsset("plastic_barrel_break1"),
+                    LoadAsset("plastic_barrel_break2")
+                },
+                ScrapeRoughLoop = new AudioClip[] { LoadAsset("plastic_barrel_scrape_rough_loop1") },
+                ScrapeSmoothLoop = new AudioClip[] { LoadAsset("plastic_barrel_scrape_smooth_loop1") }
+            });
+
+            manager.RegisterSurface(SurfaceType.Rubber, new SurfaceSoundData
+            {
+                ImpactHard = new AudioClip[]
+                {
+                    LoadAsset("rubber_tire_impact_hard1"),
+                    LoadAsset("rubber_tire_impact_hard2"),
+                    LoadAsset("rubber_tire_impact_hard3")
+                },
+                ImpactSoft = new AudioClip[]
+                {
+                    LoadAsset("rubber_tire_impact_soft1"),
+                    LoadAsset("rubber_tire_impact_soft2"),
+                    LoadAsset("rubber_tire_impact_soft3")
+                },
+                ImpactBullet = new AudioClip[]
+                {
+                    LoadAsset("rubber_tire_impact_bullet1"),
+                    LoadAsset("rubber_tire_impact_bullet2"),
+                    LoadAsset("rubber_tire_impact_bullet3")
+                }
+            });
+
+            manager.RegisterSurface(SurfaceType.Wood, new SurfaceSoundData
+            {
+                ImpactHard = new AudioClip[]
+                {
+                    LoadAsset("wood_solid_impact_hard1"),
+                    LoadAsset("wood_solid_impact_hard2"),
+                    LoadAsset("wood_solid_impact_hard3")
+                },
+                ImpactSoft = new AudioClip[]
+                {
+                    LoadAsset("wood_solid_impact_soft1"),
+                    LoadAsset("wood_solid_impact_soft2"),
+                    LoadAsset("wood_solid_impact_soft3")
+                },
+                ImpactBullet = new AudioClip[]
+                {
+                    LoadAsset("wood_solid_impact_bullet1"),
+                    LoadAsset("wood_solid_impact_bullet2"),
+                    LoadAsset("wood_solid_impact_bullet3"),
+                    LoadAsset("wood_solid_impact_bullet4"),
+                    LoadAsset("wood_solid_impact_bullet5")
+                },
+                ScrapeRoughLoop = new AudioClip[] { LoadAsset("wood_solid_scrape_rough_loop1") },
+                Strain = new AudioClip[]
+                {
+                    LoadAsset("wood_strain2"),
+                    LoadAsset("wood_strain3"),
+                    LoadAsset("wood_strain4")
+                }
+            });
+
+            manager.RegisterSubSurface("wood_box", new SurfaceSoundData
+            {
+                ImpactHard = new AudioClip[]
+                {
+                    LoadAsset("wood_box_impact_hard1"),
+                    LoadAsset("wood_box_impact_hard2"),
+                    LoadAsset("wood_box_impact_hard3"),
+                    LoadAsset("wood_box_impact_hard4"),
+                    LoadAsset("wood_box_impact_hard5"),
+                    LoadAsset("wood_box_impact_hard6")
+                },
+                ImpactSoft = new AudioClip[]
+                {
+                    LoadAsset("wood_box_impact_soft1"),
+                    LoadAsset("wood_box_impact_soft2"),
+                    LoadAsset("wood_box_impact_soft3")
+                },
+                ImpactBullet = new AudioClip[]
+                {
+                    LoadAsset("wood_box_impact_bullet1"),
+                    LoadAsset("wood_box_impact_bullet2"),
+                    LoadAsset("wood_box_impact_bullet3"),
+                    LoadAsset("wood_box_impact_bullet4")
+                },
+                Break = new AudioClip[]
+                {
+                    LoadAsset("wood_box_break1"),
+                    LoadAsset("wood_box_break2")
+                },
+                ScrapeRoughLoop = new AudioClip[] { LoadAsset("wood_box_scrape_rough_loop1") },
+                ScrapeSmoothLoop = new AudioClip[] { LoadAsset("wood_box_scrape_smooth_loop1") },
+                Footstep = new AudioClip[]
+                {
+                    LoadAsset("wood_box_footstep1"),
+                    LoadAsset("wood_box_footstep2"),
+                    LoadAsset("wood_box_footstep3"),
+                    LoadAsset("wood_box_footstep4")
+                }
+            });
+
+            manager.RegisterSubSurface("wood_crate", new SurfaceSoundData
+            {
+                ImpactHard = new AudioClip[]
+                {
+                    LoadAsset("wood_crate_impact_hard1"),
+                    LoadAsset("wood_crate_impact_hard2"),
+                    LoadAsset("wood_crate_impact_hard3"),
+                    LoadAsset("wood_crate_impact_hard4"),
+                    LoadAsset("wood_crate_impact_hard5")
+                },
+                ImpactSoft = new AudioClip[]
+                {
+                    LoadAsset("wood_crate_impact_soft1"),
+                    LoadAsset("wood_crate_impact_soft2"),
+                    LoadAsset("wood_crate_impact_soft3")
+                },
+                Break = new AudioClip[]
+                {
+                    LoadAsset("wood_crate_break1"),
+                    LoadAsset("wood_crate_break2"),
+                    LoadAsset("wood_crate_break3"),
+                    LoadAsset("wood_crate_break4"),
+                    LoadAsset("wood_crate_break5")
+                },
+                ScrapeRoughLoop = new AudioClip[] { LoadAsset("wood_crate_scrape_rough_loop1") }
+            });
+
+            manager.RegisterSubSurface("wood_plank", new SurfaceSoundData
+            {
+                ImpactHard = new AudioClip[]
+                {
+                    LoadAsset("wood_plank_impact_hard1"),
+                    LoadAsset("wood_plank_impact_hard2"),
+                    LoadAsset("wood_plank_impact_hard3"),
+                    LoadAsset("wood_plank_impact_hard4"),
+                    LoadAsset("wood_plank_impact_hard5")
+                },
+                ImpactSoft = new AudioClip[]
+                {
+                    LoadAsset("wood_plank_impact_soft1"),
+                    LoadAsset("wood_plank_impact_soft2"),
+                    LoadAsset("wood_plank_impact_soft3")
+                },
+                Break = new AudioClip[]
+                {
+                    LoadAsset("wood_plank_break1"),
+                    LoadAsset("wood_plank_break2"),
+                    LoadAsset("wood_plank_break3"),
+                    LoadAsset("wood_plank_break4")
+                },
+                ScrapeRoughLoop = new AudioClip[] { LoadAsset("wood_plank_scrape_rough_loop1") },
+                ScrapeSmoothLoop = new AudioClip[] { LoadAsset("wood_plank_scrape_smooth_loop1") }
+            });
+
+            manager.RegisterSubSurface("wood_furniture", new SurfaceSoundData
+            {
+                ImpactSoft = new AudioClip[]
+                {
+                    LoadAsset("wood_furniture_impact_soft1"),
+                    LoadAsset("wood_furniture_impact_soft2"),
+                    LoadAsset("wood_furniture_impact_soft3")
+                },
+                Break = new AudioClip[]
+                {
+                    LoadAsset("wood_furniture_break1"),
+                    LoadAsset("wood_furniture_break2")
+                }
+            });
+
+            manager.RegisterSubSurface("wood_panel", new SurfaceSoundData
+            {
+                ImpactHard = new AudioClip[] { LoadAsset("wood_panel_impact_hard1") },
+                Break = new AudioClip[] { LoadAsset("wood_panel_break1") }
+            });
+
+            manager.RegisterWhoosh(new AudioClip[]
+            {
+                LoadAsset("whoosh_huge1"),
+                LoadAsset("whoosh_huge2"),
+                LoadAsset("whoosh_large1"),
+                LoadAsset("whoosh_large4")
+            });
         }
 
         private IntPtr CustomWndProc(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam)
@@ -4260,6 +5139,20 @@ namespace GPhys
             Debug.Log($"Spawned Bug at {position}");
             createdObjects.Add(bugObj);
             return bug;
+        }
+
+        public VRRig FindPlayerVRRigByID(string id)
+        {
+            NetPlayer player = PhotonNetwork.PlayerList.FirstOrDefault(player => player.UserId == id);
+            VRRig rig = GorillaGameManager.instance.FindPlayerVRRig(player);
+
+            // sanity check
+            if (rig == null)
+            {
+                Debug.LogError($"Failed to find VRRig for player ID: {id}");
+                return null;
+            }
+            return rig;
         }
 
         public GameObject SpawnAirboat(Vector3 position, Quaternion rotation)
@@ -5721,6 +6614,9 @@ namespace GPhys
                 VortigauntzapSounds != null
                     ? (AudioClip[])VortigauntzapSounds.Clone()
                     : new AudioClip[0];
+
+            vortigauntAI.zapCharge = zapCharge;
+            vortigauntAI.zapDispell = zapDispell;
 
             createdObjects.Add(vortigaunt);
             return vortigauntAI;

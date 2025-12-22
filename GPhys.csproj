@@ -316,6 +316,12 @@
 </ItemGroup>
 
 <ItemGroup>
+  <Compile Remove="LICENSES\**" />
+  <EmbeddedResource Remove="LICENSES\**" />
+  <None Remove="LICENSES\**" />
+</ItemGroup>
+
+<ItemGroup>
   <Compile Remove="DevInfo\Templates\MyCustomPlugin.cs" />
   <Compile Remove="DevInfo\TextVisibilityUtil.cs" />
 </ItemGroup>
