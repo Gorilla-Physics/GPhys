@@ -8,7 +8,7 @@ namespace GPhys.Types.Objects
     {
         public WaterVolume water;
 
-        public float GetSurfaceY(Vector3 worldPosition)
+        public float GetSurfaceY()
         {
             var collider = water.gameObject.GetComponent<Collider>();
             if (collider == null)

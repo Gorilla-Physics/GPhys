@@ -170,7 +170,7 @@ namespace GPhys.Types.Objects.Vehicles
                     if (!water.IsPointInsideXZ(buoyancyPoint))
                         continue;
 
-                    float surfaceY = water.GetSurfaceY(buoyancyPoint);
+                    float surfaceY = water.GetSurfaceY();
                     float depth = surfaceY - buoyancyPointY;
 
                     if (depth > 0f && surfaceY > closestWaterSurfaceY)

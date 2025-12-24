@@ -125,7 +125,7 @@ namespace GPhys.Types.Objects
                 if (waterVolume != null && waterVolume.IsPointInsideXZ(transform.position))
                 {
                     currentWaterVolume = waterVolume;
-                    waterSurfaceY = waterVolume.GetSurfaceY(transform.position);
+                    waterSurfaceY = waterVolume.GetSurfaceY();
                     foundWater = true;
                     break;
                 }

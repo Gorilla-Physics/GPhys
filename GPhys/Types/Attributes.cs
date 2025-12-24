@@ -16,5 +16,12 @@ namespace GPhys.Types
     #region Roslyn
     [AttributeUsage(AttributeTargets.Method)]
     public sealed class ExtremelyDeprecatedAttribute : Attribute { }
+    public sealed class IgnoreUnusedAttribute : Attribute
+    {
+        public IgnoreUnusedAttribute()
+        { }
+    }
+
     #endregion
+
 }

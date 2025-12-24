@@ -4,25 +4,50 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Diagnostics;
 using System.Collections.Immutable;
 using System.Linq;
-using System.Threading.Tasks;
-using System.Threading;
 
 namespace GPhysAnalyzer
 {
     [DiagnosticAnalyzer(LanguageNames.CSharp)]
     public sealed class GPhysAnalyzerAnalyzer : DiagnosticAnalyzer
     {
-        static readonly DiagnosticDescriptor DeprecatedRule =
+        private static readonly DiagnosticDescriptor DeprecatedRule =
             new DiagnosticDescriptor(
                 "ED0001",
-                "Extremely deprecated method",
-                "Method '{0}' is extremely deprecated and cannot be used",
+                "Extremely deprecated member",
+                "Member '{0}' is extremely deprecated and cannot be used",
                 "Usage",
                 DiagnosticSeverity.Error,
                 true);
 
+        private static readonly DiagnosticDescriptor AsyncVoidRule =
+            new DiagnosticDescriptor(
+                "ED0002",
+                "Async void method",
+                "Avoid async void methods. Use async Task instead.",
+                "Usage",
+                DiagnosticSeverity.Warning,
+                true);
+
+        private static readonly DiagnosticDescriptor UnusedParamRule =
+            new DiagnosticDescriptor(
+                "ED0003",
+                "Unused parameter",
+                "Parameter '{0}' is never used",
+                "Usage",
+                DiagnosticSeverity.Warning,
+                true);
+
+        private static readonly DiagnosticDescriptor EmptyClassRule =
+            new DiagnosticDescriptor(
+                "ED0004",
+                "Empty class",
+                "Class '{0}' is empty and can be removed",
+                "Cleanup",
+                DiagnosticSeverity.Warning,
+                true);
+
         public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics =>
-            ImmutableArray.Create(DeprecatedRule);
+            ImmutableArray.Create(DeprecatedRule, AsyncVoidRule, UnusedParamRule, EmptyClassRule);
 
         public override void Initialize(AnalysisContext context)
         {
@@ -30,7 +55,20 @@ namespace GPhysAnalyzer
             context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
 
             context.RegisterSyntaxNodeAction(AnalyzeInvocation, SyntaxKind.InvocationExpression);
+            context.RegisterSyntaxNodeAction(AnalyzeObjectCreation, SyntaxKind.ObjectCreationExpression);
+            context.RegisterSyntaxNodeAction(AnalyzeMemberAccess, SyntaxKind.SimpleMemberAccessExpression);
+            context.RegisterSyntaxNodeAction(AnalyzeIdentifier, SyntaxKind.IdentifierName);
+
+            context.RegisterSymbolAction(AnalyzeMethodSymbol, SymbolKind.Method);
+
+            context.RegisterSymbolAction(AnalyzeParameters, SymbolKind.Method);
+
+            context.RegisterSymbolAction(AnalyzeNamedType, SymbolKind.NamedType);
+
+            context.RegisterSyntaxNodeAction(AnalyzeClassDeclaration, SyntaxKind.ClassDeclaration);
         }
+
+        #region Deprecated Attribute Checks
 
         static void AnalyzeInvocation(SyntaxNodeAnalysisContext ctx)
         {
@@ -38,10 +76,106 @@ namespace GPhysAnalyzer
             var symbol = ctx.SemanticModel.GetSymbolInfo(invocation).Symbol as IMethodSymbol;
             if (symbol == null) return;
 
-            if (symbol.GetAttributes().Any(a => a.AttributeClass?.Name == "ExtremelyDeprecatedAttribute"))
-            {
+            if (HasExtremelyDeprecated(symbol))
                 ctx.ReportDiagnostic(Diagnostic.Create(DeprecatedRule, invocation.GetLocation(), symbol.Name));
+        }
+
+        static void AnalyzeObjectCreation(SyntaxNodeAnalysisContext ctx)
+        {
+            var creation = (ObjectCreationExpressionSyntax)ctx.Node;
+            var symbol = ctx.SemanticModel.GetSymbolInfo(creation).Symbol as IMethodSymbol;
+            if (symbol == null) return;
+
+            if (HasExtremelyDeprecated(symbol) || HasExtremelyDeprecated(symbol.ContainingType))
+                ctx.ReportDiagnostic(Diagnostic.Create(DeprecatedRule, creation.GetLocation(), symbol.ContainingType.Name));
+        }
+
+        static void AnalyzeMemberAccess(SyntaxNodeAnalysisContext ctx)
+        {
+            var memberAccess = (MemberAccessExpressionSyntax)ctx.Node;
+            var symbol = ctx.SemanticModel.GetSymbolInfo(memberAccess).Symbol;
+            if (symbol == null) return;
+
+            if (HasExtremelyDeprecated(symbol))
+                ctx.ReportDiagnostic(Diagnostic.Create(DeprecatedRule, memberAccess.GetLocation(), symbol.Name));
+        }
+
+        static void AnalyzeIdentifier(SyntaxNodeAnalysisContext ctx)
+        {
+            var identifier = (IdentifierNameSyntax)ctx.Node;
+            var symbol = ctx.SemanticModel.GetSymbolInfo(identifier).Symbol;
+            if (symbol == null) return;
+
+            if (HasExtremelyDeprecated(symbol))
+                ctx.ReportDiagnostic(Diagnostic.Create(DeprecatedRule, identifier.GetLocation(), symbol.Name));
+        }
+
+        static void AnalyzeNamedType(SymbolAnalysisContext ctx)
+        {
+            var type = (INamedTypeSymbol)ctx.Symbol;
+
+            if (type.BaseType != null && HasExtremelyDeprecated(type.BaseType))
+                ctx.ReportDiagnostic(Diagnostic.Create(DeprecatedRule, type.Locations[0], type.BaseType.Name));
+
+            foreach (var iface in type.Interfaces)
+            {
+                if (HasExtremelyDeprecated(iface))
+                    ctx.ReportDiagnostic(Diagnostic.Create(DeprecatedRule, type.Locations[0], iface.Name));
             }
         }
+
+        static bool HasExtremelyDeprecated(ISymbol symbol)
+        {
+            return symbol.GetAttributes().Any(a => a.AttributeClass?.Name == "ExtremelyDeprecatedAttribute");
+        }
+
+        #endregion
+
+        #region Async Void Check
+
+        static void AnalyzeMethodSymbol(SymbolAnalysisContext ctx)
+        {
+            var method = (IMethodSymbol)ctx.Symbol;
+            if (method.ReturnsVoid && method.IsAsync)
+                ctx.ReportDiagnostic(Diagnostic.Create(AsyncVoidRule, method.Locations[0], method.Name));
+        }
+
+        #endregion
+
+        #region Unused Parameter Check
+
+        static void AnalyzeParameters(SymbolAnalysisContext ctx)
+        {
+            var method = (IMethodSymbol)ctx.Symbol;
+
+            foreach (var param in method.Parameters)
+            {
+                bool used = method.DeclaringSyntaxReferences
+                    .SelectMany(r => r.GetSyntax().DescendantNodes())
+                    .OfType<IdentifierNameSyntax>()
+                    .Any(id => id.Identifier.Text == param.Name);
+
+                if (!used)
+                    ctx.ReportDiagnostic(Diagnostic.Create(UnusedParamRule, param.Locations[0], param.Name));
+            }
+        }
+
+        #endregion
+
+        #region Empty Class Check
+
+        static void AnalyzeClassDeclaration(SyntaxNodeAnalysisContext ctx)
+        {
+            var classDecl = (ClassDeclarationSyntax)ctx.Node;
+
+            if (classDecl.Members.Count > 0) return;
+
+            if (classDecl.Modifiers.Any(m => m.IsKind(SyntaxKind.StaticKeyword) || m.IsKind(SyntaxKind.AbstractKeyword)))
+                return;
+
+            ctx.ReportDiagnostic(Diagnostic.Create(EmptyClassRule, classDecl.Identifier.GetLocation(), classDecl.Identifier.Text));
+        }
+
+        #endregion
     }
 }

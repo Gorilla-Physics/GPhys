@@ -87,7 +87,7 @@ namespace GPhys.Types.Audial
 			}
 		}
 
-		private float foldBack(float sample, float threshold)
+		private float foldBack(float sample)
 		{
 			if (Mathf.Abs(sample) > Threshold)
 			{
@@ -103,10 +103,10 @@ namespace GPhys.Types.Audial
 				for (int j = 0; j < channels; j++)
 				{
 					data[i + j] *= InputGain;
-					float num = foldBack(data[i + j], softThreshold);
+					float num = foldBack(data[i + j]);
 					data[i + j] = (1f - SoftDistortAmount) * data[i + j] + SoftDistortAmount * num;
 					data[i + j] *= OutputGain;
-					float num2 = foldBack(data[i + j], Threshold);
+					float num2 = foldBack(data[i + j]);
 					data[i + j] = (1f - DistortAmount) * data[i + j] + DistortAmount * num2;
 					data[i + j] *= OutputGain;
 				}

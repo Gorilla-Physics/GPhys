@@ -7,7 +7,7 @@ namespace GPhys.Types.Patches
         [HarmonyLib.HarmonyPatch(typeof(GorillaQuitBox), "OnBoxTriggered")]
         public class ReplaceQuitWithKill
         {
-            public static bool Prefix(GorillaQuitBox __instance)
+            public static bool Prefix()
             {
                 try
                 {

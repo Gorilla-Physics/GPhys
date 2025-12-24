@@ -931,7 +931,6 @@ namespace GPhys.Types.Objects.RaceX.StandFamily
 
         public void LookAt(Vector3 targetPosition, float maxBodyAnglePerSecond, float maxHeadAnglePerSecond)
         {
-
         }
 
         protected override void OnDie()

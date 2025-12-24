@@ -206,7 +206,7 @@ namespace GPhys.Types.Objects
                 var waterVolume = collider.GetComponent<GPhysWaterVolume>();
                 if (waterVolume != null && waterVolume.IsPointInsideXZ(transform.position))
                 {
-                    float surfaceY = waterVolume.GetSurfaceY(transform.position);
+                    float surfaceY = waterVolume.GetSurfaceY();
                     foundWater = transform.position.y < surfaceY;
                     break;
                 }

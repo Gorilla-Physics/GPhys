@@ -594,7 +594,7 @@ namespace GPhys.Types.Objects.FishNPCs
             Vector3 force = Vector3.zero;
             Vector3 position = transform.position;
 
-            float surfaceY = waterVolume.GetSurfaceY(position);
+            float surfaceY = waterVolume.GetSurfaceY();
             float bottomY = waterVolume.transform.position.y;
 
             if (position.y > surfaceY - surfaceBuffer)
@@ -637,7 +637,7 @@ namespace GPhys.Types.Objects.FishNPCs
             Vector3 position = transform.position;
             bool needsConstraint = false;
 
-            float surfaceY = waterVolume.GetSurfaceY(position);
+            float surfaceY = waterVolume.GetSurfaceY();
             float bottomY = waterVolume.transform.position.y;
 
             if (position.y > surfaceY - surfaceBuffer)
@@ -994,7 +994,7 @@ namespace GPhys.Types.Objects.FishNPCs
 
             if (waterVolume != null)
             {
-                float surfaceY = waterVolume.GetSurfaceY(transform.position);
+                float surfaceY = waterVolume.GetSurfaceY();
                 surfaceDirection = (Vector3.up * (surfaceY - 0.5f) - transform.position).normalized;
             }
 

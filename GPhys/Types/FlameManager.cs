@@ -151,7 +151,7 @@ namespace GPhys.Types
         }
 
         public static void SpawnFlames(string flameType, Vector3 position, int count,
-                                       float force = 5f, float torque = 2f, float lifetime = -1f)
+                                       float force = 5f, float lifetime = -1f)
         {
             if (!initialized) Init();
 
@@ -174,8 +174,7 @@ namespace GPhys.Types
             }
         }
 
-        public static void SpawnFlameExplosion(string flameType, Vector3 position, int count,
-                                               float explosionForce, float explosionRadius,
+        public static void SpawnFlameExplosion(string flameType, Vector3 position, int count, float explosionRadius,
                                                float upwardModifier = 1f, float lifetime = -1f)
         {
             if (!initialized) Init();
