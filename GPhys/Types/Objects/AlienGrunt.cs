@@ -11,6 +11,7 @@ namespace GPhys.Types.Objects
     public class AlienGrunt : GNPC
     {
         public override string NpcClass => "Xen-AlienForces";
+
         private enum State
         {
             Idle,
@@ -167,6 +168,7 @@ namespace GPhys.Types.Objects
                 return;
             base.Update();
         }
+
         public override void HandleForceChangeState(string newState)
         {
             // find the state enum value

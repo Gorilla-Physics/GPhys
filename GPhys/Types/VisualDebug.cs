@@ -14,6 +14,7 @@ namespace GPhys.Types
             public GameObject lineObj;
             public float duration;
             public float startTime;
+
             public LineDebug(GameObject obj, float dur)
             {
                 lineObj = obj;
@@ -21,10 +22,11 @@ namespace GPhys.Types
                 startTime = Time.time;
             }
         }
+
         public class SphereDebug
         {
             public GameObject sphereObj;
-            public float duration;           
+            public float duration;
             public float startTime;
 
             public SphereDebug(GameObject obj, float dur)
@@ -70,13 +72,13 @@ namespace GPhys.Types
             {
                 var debug = sphereDebugs[key];
                 debug.sphereObj.transform.position = position;
-                debug.startTime = Time.time;    
+                debug.startTime = Time.time;
             }
             else
             {
                 GameObject sphere = GameObject.CreatePrimitive(PrimitiveType.Sphere);
                 sphere.transform.position = position;
-                sphere.transform.localScale = Vector3.one * radius * 2f;        
+                sphere.transform.localScale = Vector3.one * radius * 2f;
                 if (color.HasValue)
                 {
                     var mat = new Material(Shader.Find("GUI/Text Shader"));
@@ -89,6 +91,7 @@ namespace GPhys.Types
                 sphereDebugs.Add(key, new SphereDebug(sphere, duration));
             }
         }
+
         public void DrawLine(string key, Vector3 start, Vector3 end, Color? color = null, float duration = 1f)
         {
             if (lineDebugs.ContainsKey(key))

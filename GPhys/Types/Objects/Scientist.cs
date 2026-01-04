@@ -1,6 +1,8 @@
 ﻿using GorillaLocomotion;
 using GPhys.Abstracts;
+
 using GPhys.Abstracts;
+
 using System;
 using System.Collections.Generic;
 using UnityEngine;
@@ -9,8 +11,9 @@ namespace GPhys.Types.Objects
 {
     public class Scientist : GNPC
     {
-		public override string NpcClass => "Friendly";
-		public enum ScientistHead
+        public override string NpcClass => "Friendly";
+
+        public enum ScientistHead
         {
             Glasses = 0,
             Einstein = 1,

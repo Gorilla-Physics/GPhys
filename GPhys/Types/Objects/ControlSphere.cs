@@ -10,8 +10,9 @@ namespace GPhys.Types.Objects
 {
     public class ControlSphere : GNPC
     {
-		public override string NpcClass => "Xen-DangerousAll";
-		private enum State
+        public override string NpcClass => "Xen-DangerousAll";
+
+        private enum State
         {
             Idle,
             Patrol,
@@ -137,6 +138,7 @@ namespace GPhys.Types.Objects
                 audioSource.Play();
             }
         }
+
         public override void HandleForceChangeState(string newState)
         {
             // find the state enum value
@@ -145,6 +147,7 @@ namespace GPhys.Types.Objects
                 ChangeState(parsedState);
             }
         }
+
         protected override void Think()
         {
             if (isDead)
@@ -178,7 +181,7 @@ namespace GPhys.Types.Objects
                 bankAngle = horizontalDot * maxBankAngle * bankSensitivity;
 
                 float verticalDot = Vector3.Dot(movementDirection, upDirection);
-                pitchAngle = -verticalDot * maxBankAngle * 0.5f * bankSensitivity;     
+                pitchAngle = -verticalDot * maxBankAngle * 0.5f * bankSensitivity;
 
                 if (Mathf.Abs(Vector3.Dot(movementDirection, forwardDirection)) > 0.1f)
                 {
@@ -190,7 +193,7 @@ namespace GPhys.Types.Objects
 
                         Vector3 cross = Vector3.Cross(forwardHorizontal, horizontalDirection);
                         float turnRate = cross.y * horizontalMovement.magnitude * bankSensitivity;
-                        bankAngle += turnRate * maxBankAngle * 0.5f;      
+                        bankAngle += turnRate * maxBankAngle * 0.5f;
                     }
                 }
             }
@@ -216,7 +219,6 @@ namespace GPhys.Types.Objects
 
             previousPosition = currentPosition;
         }
-
 
         public bool lastBallsackSeen = false;
 

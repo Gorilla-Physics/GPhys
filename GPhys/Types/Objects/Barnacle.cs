@@ -1,6 +1,8 @@
 ﻿using GorillaLocomotion;
 using GPhys.Abstracts;
+
 using GPhys.Abstracts;
+
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -19,8 +21,8 @@ namespace GPhys.Types.Objects
 
     public class Barnacle : GNPC
     {
-		public override string NpcClass => "Xen-DangerousAll";
-		public float detectionRange = 512f;
+        public override string NpcClass => "Xen-DangerousAll";
+        public float detectionRange = 512f;
         public float tongueExtendSpeed = 999f;
         public float tonguePullSpeed = 0.3f;
         public float maxTongueLength = 2048f;
@@ -177,6 +179,7 @@ namespace GPhys.Types.Objects
                 SetupTongueBones();
             }
         }
+
         public override void HandleForceChangeState(string newState)
         {
             // find the state enum value
@@ -185,6 +188,7 @@ namespace GPhys.Types.Objects
                 ChangeState(parsedState);
             }
         }
+
         private void SetupTongueBones()
         {
             var bones = new List<Transform>();

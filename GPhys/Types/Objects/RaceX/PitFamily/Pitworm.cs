@@ -1,22 +1,23 @@
-﻿using GPhys.Abstracts;
-using System;
-using System.Collections.Generic;
-using System.Text;
-using System.Collections;
-using UnityEngine;
-using GorillaLocomotion;
+﻿using GorillaLocomotion;
 using GPhys;
+using GPhys.Abstracts;
 using GPhys.Types;
 using GPhys.Types.Objects;
 using GPhys.Types.Objects.RaceX;
 using GPhys.Types.Objects.RaceX.PitFamily;
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Text;
+using UnityEngine;
 
 namespace GPhys.Types.Objects.RaceX.PitFamily
 {
     public class Pitworm : GNPC
     {
-		public override string NpcClass => "Race-X";
-		private enum State
+        public override string NpcClass => "Race-X";
+
+        private enum State
         {
             Idle,
             Alert,
@@ -273,6 +274,7 @@ namespace GPhys.Types.Objects.RaceX.PitFamily
 
             isBlinking = false;
         }
+
         public override void HandleForceChangeState(string newState)
         {
             // find the state enum value
@@ -281,6 +283,7 @@ namespace GPhys.Types.Objects.RaceX.PitFamily
                 ChangeState(parsedState);
             }
         }
+
         private void UpdateState()
         {
             if (isDead)

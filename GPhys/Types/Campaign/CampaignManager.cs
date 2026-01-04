@@ -1,5 +1,7 @@
 ﻿using GPhys.Abstracts;
+
 using GPhys.Abstracts;
+
 using GPhys.Types.Campaign.Test.Chapters;
 using GPhys.Types.Campaign.Xen.Chapters;
 using GPhys.Types.Objects;
@@ -127,11 +129,10 @@ namespace GPhys.Types.Campaign
                 node.animator = obj.GetComponent<Animator>();
                 node.parentGonarch = callingGonarch;
                 node.finalNode = i == 3 ? true : false; // if the node (i) is 3, it's the final node.
-                if(node.finalNode)
+                if (node.finalNode)
                 {
                     node.OnButtonPress += () =>
                     {
-                        
                     };
                 }
                 spawnNodes.Add(node);

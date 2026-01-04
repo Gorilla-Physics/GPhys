@@ -42,10 +42,9 @@ namespace GPhys.Types
             coroutineHost.StartCoroutine(StartCredits2());
         }
 
-        static IEnumerator StartCredits2()
+        private static IEnumerator StartCredits2()
         {
             MusicPlayer.PlayMusic(15);
-
 
             creditsText = creditsScreen.GetComponentInChildren<Animator>(true);
             creditsText.speed = 0f;
@@ -57,10 +56,8 @@ namespace GPhys.Types
             creditsText.Play("introanim");
             creditsText.speed = 1f;
 
-
             yield return coroutineHost.StartCoroutine(waitUntilCreditsEnded());
         }
-
 
         public static IEnumerator waitUntilCreditsEnded()
         {

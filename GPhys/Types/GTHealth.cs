@@ -56,6 +56,7 @@ namespace GPhys.Types
 
         // hev power / shield
         public float maxShield = 100f;
+
         public float currentShield = 100f;
 
         public AudioSource soundPlayer;
@@ -86,13 +87,13 @@ namespace GPhys.Types
 
         public void DoLaunch(Vector3 launchVelocity)
         {
-            if(ModdingLockedMeasures.isInModdedLobby)
+            if (ModdingLockedMeasures.isInModdedLobby)
             {
                 GTPlayer.Instance.DoLaunch(launchVelocity);
             }
             else
             {
-                // if the velocity flings the player or moves them in a way that could be considered cheating, ignore it. 
+                // if the velocity flings the player or moves them in a way that could be considered cheating, ignore it.
                 // example: if the velocity is like 0.01f in all axis, its ok, but if its like 2+f in any axis, ignore it.
                 if (launchVelocity.magnitude > 1f)
                 {
@@ -155,7 +156,6 @@ namespace GPhys.Types
             currentHealth -= healthDamage;
             if (currentHealth < 0f)
                 currentHealth = 0f;
-
 
             Debug.Log("GTHealth: Current health after damage: " + currentHealth);
 

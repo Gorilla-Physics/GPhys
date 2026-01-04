@@ -1,6 +1,9 @@
-﻿using GorillaLocomotion;
+﻿using BepInEx.Logging;
+using GorillaLocomotion;
 using GPhys.Abstracts;
+
 using GPhys.Abstracts;
+
 using GPhys.Types.Campaign;
 using GPhys.Types.Patches;
 using Photon.Realtime;
@@ -22,8 +25,11 @@ namespace GPhys.Types.Objects
     /// </summary>
     public class Gonarch : GNPC
     {
-		public override string NpcClass => "Xen-DangerousPlayer";
-		private enum State
+        public static Gonarch CampaignInstance = null;
+
+        public override string NpcClass => "Xen-DangerousPlayer";
+
+        private enum State
         {
             Intro,
             Idle,
@@ -38,12 +44,14 @@ namespace GPhys.Types.Objects
             ForceWalkTo,
             ThrowObject,
             Dead,
-            LaunchChildAttack,      // NEW
-            SlamAttack,             // NEW
-            BallsackMortarAttack,   // NEW
-            HeadcrabSwarm,          // NEW
-            ChargeAttack,           // NEW
-            Taunt,                  // NEW
+            LaunchChildAttack,
+            SlamAttack,
+            BallsackMortarAttack,
+            HeadcrabSwarm,
+            ChargeAttack,
+            Taunt,
+            IncrementalFollow,
+            Nothing,
         }
 
         private State currentState = State.Intro;
@@ -97,6 +105,14 @@ namespace GPhys.Types.Objects
         private bool isMortaring = false;
         private float nextStateChangeTime = 0f;
 
+        public bool stayInPlace = false; // limits attacks to all ranged attacks, and the gonarch will not move.
+        public bool incrementalFollow = false;
+        public Transform currentIFTarget;
+        public Dictionary<Transform, string> IFTargets = new Dictionary<Transform, string>(); // transform is target, string is the animation that plays once reaching
+        public Dictionary<Transform, float> IFTargetTimes = new Dictionary<Transform, float>(); // length of anims
+        public Dictionary<Transform, Action> IFTargetActions = new Dictionary<Transform, Action>(); // action to perform after reaching target
+        public Dictionary<Transform, float> IFTargetAttackSections = new Dictionary<Transform, float>(); // once reaching the point, it will turn on stay in place and then once the health is below this value, it will continue
+
         public string idleAnimString = "gonarch_reference_skeleton_idle";
         public string walkAnimString = "gonarchfattywalk";
         public string runAnimString = "gonarch_reference_skeleton_a_run_N";
@@ -138,10 +154,10 @@ namespace GPhys.Types.Objects
             public float stickSpeed = 12f;
             public Gonarch parentGonarch;
 
-            Vector3 lastGroundedPos;
-            Vector3 parentOffset;
+            private Vector3 lastGroundedPos;
+            private Vector3 parentOffset;
 
-            void Start()
+            private void Start()
             {
                 if (ikTarget == null || footTransform == null)
                 {
@@ -154,8 +170,7 @@ namespace GPhys.Types.Objects
                 PhysicsScene physicsScene = parentGonarch.gameObject.scene.GetPhysicsScene();
             }
 
-
-            void FixedUpdate()
+            private void FixedUpdate()
             {
                 RaycastHit hit;
 
@@ -166,18 +181,18 @@ namespace GPhys.Types.Objects
                     Vector3 targetPos = new Vector3(ikTarget.position.x, hit.point.y, ikTarget.position.z);
                     ikTarget.position = targetPos;
                     lastGroundedPos = ikTarget.position;
-                  /*  VisualDebug.Instance.DrawSphere(name + "_GonarchFootIK", hit.point, 0.3f, Color.green, 0.05f);
-                    VisualDebug.Instance.DrawSphere(name + "_GonarchFootIK_HitNormal", hit.point + hit.normal * 0.5f, 0.1f, Color.blue, 0.05f);
-                    VisualDebug.Instance.DrawLine(name + "_GonarchFootIK_Ray", footTransform.position, hit.point, Color.yellow, 0.05f);
-                    VisualDebug.Instance.DrawSphere(name + "_GonarchFootIK_RayEnd", footTransform.position + Vector3.down * rayDistance, 0.2f, Color.cyan, 0.05f);
-                    // draw start
-                    VisualDebug.Instance.DrawSphere(name + "_GonarchFootIK_RayStart", footTransform.position, 0.2f, Color.magenta, 0.05f);*/
+                    /*  VisualDebug.Instance.DrawSphere(name + "_GonarchFootIK", hit.point, 0.3f, Color.green, 0.05f);
+                      VisualDebug.Instance.DrawSphere(name + "_GonarchFootIK_HitNormal", hit.point + hit.normal * 0.5f, 0.1f, Color.blue, 0.05f);
+                      VisualDebug.Instance.DrawLine(name + "_GonarchFootIK_Ray", footTransform.position, hit.point, Color.yellow, 0.05f);
+                      VisualDebug.Instance.DrawSphere(name + "_GonarchFootIK_RayEnd", footTransform.position + Vector3.down * rayDistance, 0.2f, Color.cyan, 0.05f);
+                      // draw start
+                      VisualDebug.Instance.DrawSphere(name + "_GonarchFootIK_RayStart", footTransform.position, 0.2f, Color.magenta, 0.05f);*/
                 }
                 else
                 {
                     // no ground detected, slowly return to last grounded position
                     ikTarget.position = lastGroundedPos;
-                  //  VisualDebug.Instance.DrawSphere(name + "_GonarchFootIK", ikTarget.position, 0.3f, Color.red, 0.05f);
+                    //  VisualDebug.Instance.DrawSphere(name + "_GonarchFootIK", ikTarget.position, 0.3f, Color.red, 0.05f);
                 }
             }
         }
@@ -276,6 +291,7 @@ namespace GPhys.Types.Objects
                     }
                 }
             }
+
             public void Activate()
             {
                 isUsed = true;
@@ -284,6 +300,7 @@ namespace GPhys.Types.Objects
                 parentGonarch.spawnNodes.Remove(this);
             }
         }
+
         public List<GonarchSpawnNode> spawnNodes = new List<GonarchSpawnNode>();
 
         public CampaignState campaignState = CampaignState.None;
@@ -481,6 +498,8 @@ namespace GPhys.Types.Objects
                 else
                     currentPatrolNode = null;
 
+                CampaignInstance = this;
+
                 // find web nodes in the scene
                 webNodes = CampaignManager.Instance.GetGonarchWebNodes();
             }
@@ -537,6 +556,7 @@ namespace GPhys.Types.Objects
         }
 
         public bool skibidiSkibidiHawkTuahRizz = false;
+
         public override void HandleForceChangeState(string newState)
         {
             // find the state enum value
@@ -545,6 +565,7 @@ namespace GPhys.Types.Objects
                 ChangeState(parsedState);
             }
         }
+
         public void CameraMovement()
         {
             Transform cam = CampaignManager.Instance.findGonarchCamera();
@@ -587,7 +608,6 @@ namespace GPhys.Types.Objects
                 {
                     gonTele.GetComponent<AudioSource>().PlayOneShot(GonarchLairSounds[3]);
                 });
-
 
                 this.DelayedAction(9.21f, () =>
                 {
@@ -741,7 +761,7 @@ namespace GPhys.Types.Objects
 
         private void UpdateTargetDetection()
         {
-            if (currentState == State.Intro)
+            if (currentState == State.Intro || currentState == State.IncrementalFollow || currentState == State.Nothing)
                 return;
 
             if (playerTransform == null && GorillaTagger.Instance != null)
@@ -791,13 +811,26 @@ namespace GPhys.Types.Objects
                 return;
             }
 
-            if (currentState != State.Intro)
+            if (currentState != State.Intro && currentState != State.Nothing)
             {
                 if (playerTransform != null && dist < 9 && previousState != State.DamagingWeb)
                 {
                     hasBeenAttackedYet = true;
                     // I know we technically havent been attacked yet, but if the player is close enough to the gonarch, it should be aggressive
                     // if you were a mom would you just let a stranger walk up to you and poke you?
+                }
+            }
+
+            if (incrementalFollow && IFTargets.Count > 0 && currentState != State.IncrementalFollow &&
+    currentState != State.Intro && currentState != State.Dead)
+            {
+                if (currentIFTarget == null)
+                {
+                    SetNextIncrementalTarget();
+                }
+                if (currentIFTarget != null)
+                {
+                    ChangeState(State.IncrementalFollow);
                 }
             }
 
@@ -968,6 +1001,12 @@ namespace GPhys.Types.Objects
             if (currentState == newState)
                 return;
 
+            if (stayInPlace && (newState == State.Attack || newState == State.ChargeAttack || newState == State.SlamAttack))
+            {
+                // Stay in current state or switch to Hunt if valid ranged attacks are available
+                return;
+            }
+
             if (CampaignManager.IsInCampaignMode())
             {
                 // make it so if it hasnt been attacked yet, it cant hunt or attack
@@ -1100,6 +1139,9 @@ namespace GPhys.Types.Objects
                 case State.BallsackMortarAttack:
                     isMortaring = false;
                     break;
+
+                case State.IncrementalFollow:
+                    break;
             }
         }
 
@@ -1180,10 +1222,220 @@ namespace GPhys.Types.Objects
                         StartNamedCoroutine("GonarchChargeAttack", PerformChargeAttack());
                     break;
 
+                case State.IncrementalFollow:
+                    HandleIncrementalFollow();
+                    break;
+
                 case State.Taunt:
                     HandleTaunt();
                     break;
             }
+        }
+
+        public void StartAscension()
+        {
+            // using incremental follow to go through the ascension sequence
+            incrementalFollow = true;
+            // set stuff
+            IFTargets.Clear();
+            IFTargetTimes.Clear();
+            currentIFTarget = null;
+
+            Transform firstPoint = GameObject.Find("tnum1")?.transform;
+            Transform secondPoint = GameObject.Find("tnum2")?.transform;
+            Transform thirdPoint = GameObject.Find("tnum3")?.transform;
+            Transform fourthPoint = GameObject.Find("tnum4")?.transform;
+
+            // Add null checks
+            if (firstPoint == null || secondPoint == null || thirdPoint == null || fourthPoint == null)
+            {
+                Debug.LogError("[Gonarch] StartAscension: One or more target points not found in scene!");
+                Debug.LogError($"tnum1: {(firstPoint != null ? "Found" : "NULL")}");
+                Debug.LogError($"tnum2: {(secondPoint != null ? "Found" : "NULL")}");
+                Debug.LogError($"tnum3: {(thirdPoint != null ? "Found" : "NULL")}");
+                Debug.LogError($"tnum4: {(fourthPoint != null ? "Found" : "NULL")}");
+                incrementalFollow = false;
+                return;
+            }
+
+            IFTargets.Add(firstPoint, "gonarch_reference_skeleton_c4a2b_crystal_jump");
+            IFTargetTimes.Add(firstPoint, 3.18f);
+            IFTargets.Add(secondPoint, "gonarch_reference_skeleton_c4a2b_ledge_exit");
+            IFTargetTimes.Add(secondPoint, 4.14f);
+            IFTargets.Add(thirdPoint, "gonarch_reference_skeleton_c4a2b_crystal_enter");
+            IFTargetTimes.Add(thirdPoint, 3.13f);
+            IFTargets.Add(fourthPoint, "gonarch_reference_skeleton_c4a2c_final_fall");
+            IFTargetTimes.Add(fourthPoint, 8.18f);
+
+            PlayAnimBeforeFirst = true;
+
+            Debug.Log("[Gonarch] StartAscension: Setup complete, starting incremental follow");
+            // start at the beginning
+            ChangeState(State.IncrementalFollow);
+            SetNextIncrementalTarget();
+        }
+
+        public float lastTimeIncrementalFollowCheck = 0f;
+        public bool PlayAnimBeforeFirst = true;
+        private bool isPlayingTargetAnimation = false;
+        private float animationEndTime = 0f;
+        private bool waitingForTeleport = false; // ADD THIS LINE
+
+        private void HandleIncrementalFollow()
+        {
+            if (currentIFTarget == null || rb == null)
+            {
+                Debug.Log("[Gonarch] HandleIncrementalFollow: Setting next target");
+                SetNextIncrementalTarget();
+                if (currentIFTarget == null)
+                {
+                    Debug.Log("[Gonarch] HandleIncrementalFollow: No targets available, switching to Patrol");
+                    ChangeState(State.Patrol);
+                    return;
+                }
+            }
+
+            // Handle initial animation
+            if (PlayAnimBeforeFirst)
+            {
+                // teleport and rotate and play anim
+                Warp(currentIFTarget.position);
+                transform.rotation = currentIFTarget.rotation;
+                rb.linearVelocity = Vector3.zero;
+
+                string animToPlay = IFTargets[currentIFTarget];
+                if (!string.IsNullOrEmpty(animToPlay))
+                {
+                    Debug.Log($"[Gonarch] Playing initial animation: {animToPlay}");
+                    PlayAnim(animToPlay, true, IFTargetTimes[currentIFTarget]);
+                    isPlayingTargetAnimation = true;
+                    waitingForTeleport = true; // ADD THIS LINE
+                                               // Don't set animationEndTime here since TeleportToRootAfterAnim will handle it
+                }
+                PlayAnimBeforeFirst = false;
+                return; // EXIT HERE - don't do movement logic
+            }
+
+            // If we're waiting for teleport or playing animation, don't do anything
+            if (waitingForTeleport || (isPlayingTargetAnimation && Time.time < animationEndTime))
+            {
+                rb.linearVelocity = Vector3.zero; // Stay still during animation
+                return;
+            }
+            else if (isPlayingTargetAnimation && Time.time >= animationEndTime)
+            {
+                // Animation finished, move to next target
+                isPlayingTargetAnimation = false;
+                SetNextIncrementalTarget();
+                if (currentIFTarget == null)
+                {
+                    Debug.Log("[Gonarch] HandleIncrementalFollow: Sequence complete, switching to Patrol");
+                    incrementalFollow = false;
+                    ChangeState(State.Patrol);
+                    return;
+                }
+            }
+
+            Vector3 dir = (currentIFTarget.position - transform.position);
+            dir.y = 0;
+            float dist = dir.magnitude;
+
+            Debug.Log($"[Gonarch] HandleIncrementalFollow: Target: {currentIFTarget.name}, Distance: {dist:F2}");
+
+            if (dist < 3f)
+            {
+                Debug.Log($"[Gonarch] HandleIncrementalFollow: Reached target {currentIFTarget.name}");
+
+                // Stop movement and play target animation
+                rb.linearVelocity = Vector3.zero;
+                Warp(currentIFTarget.position);
+                transform.rotation = currentIFTarget.rotation;
+
+                string animToPlay = IFTargets[currentIFTarget];
+                if (!string.IsNullOrEmpty(animToPlay))
+                {
+                    Debug.Log($"[Gonarch] Playing animation: {animToPlay}");
+                    PlayAnim(animToPlay, true, IFTargetTimes[currentIFTarget]);
+                    isPlayingTargetAnimation = true;
+                    waitingForTeleport = true; // ADD THIS LINE
+                                               // Don't set animationEndTime here since TeleportToRootAfterAnim will handle it
+                }
+                return; // EXIT HERE - don't play walk animation
+            }
+
+            // Only play walk animation if we're actually moving
+            if (!isPlayingTargetAnimation && !waitingForTeleport)
+            {
+                // Timeout check
+                if (Time.time - lastTimeIncrementalFollowCheck > 10f)
+                {
+                    lastTimeIncrementalFollowCheck = Time.time;
+                    Debug.Log($"[Gonarch] HandleIncrementalFollow: Timeout, warping to {currentIFTarget.name}");
+                    Warp(currentIFTarget.position);
+                }
+
+                dir.Normalize();
+                rb.linearVelocity = dir * walkSpeed;
+                this.transform.rotation = Quaternion.LookRotation(dir);
+                PlayAnim(walkAnimString); // Only play walk anim when moving
+            }
+        }
+
+        private void SetNextIncrementalTarget()
+        {
+            if (IFTargets.Count == 0)
+            {
+                currentIFTarget = null;
+                incrementalFollow = false;
+                isPlayingTargetAnimation = false;
+                waitingForTeleport = false; // ADD THIS LINE
+                return;
+            }
+
+            var targets = IFTargets.Keys.ToList();
+
+            if (currentIFTarget == null)
+            {
+                currentIFTarget = targets[0];
+                Debug.Log($"[Gonarch] SetNextIncrementalTarget: Starting with {currentIFTarget.name}");
+            }
+            else
+            {
+                int currentIndex = targets.IndexOf(currentIFTarget);
+                if (currentIndex >= 0)
+                {
+                    int nextIndex = (currentIndex + 1);
+                    if (nextIndex >= targets.Count)
+                    {
+                        // Sequence complete
+                        Debug.Log("[Gonarch] SetNextIncrementalTarget: Sequence complete");
+                        currentIFTarget = null;
+                        incrementalFollow = false;
+                        isPlayingTargetAnimation = false;
+                        waitingForTeleport = false; // ADD THIS LINE
+                        return;
+                    }
+                    if (currentIFTarget == targets[targets.Count - 1])
+                    {
+                        // last target reached
+                        Debug.Log("[Gonarch] SetNextIncrementalTarget: Last target reached");
+                        currentIFTarget = null;
+                        incrementalFollow = false;
+                        isPlayingTargetAnimation = false;
+                        waitingForTeleport = false; // ADD THIS LINE
+                        return;
+                    }
+                    currentIFTarget = targets[nextIndex];
+                    Debug.Log($"[Gonarch] SetNextIncrementalTarget: Moving to {currentIFTarget.name}");
+                }
+                else
+                {
+                    currentIFTarget = targets[0];
+                    Debug.Log($"[Gonarch] SetNextIncrementalTarget: Resetting to {currentIFTarget.name}");
+                }
+            }
+
+            lastTimeIncrementalFollowCheck = Time.time;
         }
 
         private bool isTaunting = false; // to lazy to move this to the top with the other variables
@@ -1582,6 +1834,14 @@ namespace GPhys.Types.Objects
             if (rb == null)
                 return;
 
+            if (stayInPlace)
+            {
+                if (rb != null)
+                    rb.linearVelocity = Vector3.zero;
+                PlayAnim(idleAnimString);
+                return;
+            }
+
             if (waitingAtNode)
             {
                 nodeWaitTimer -= Time.deltaTime;
@@ -1634,7 +1894,7 @@ namespace GPhys.Types.Objects
 
             dir.Normalize();
 
-            if (rb != null)
+            if (!stayInPlace && rb != null)
             {
                 Vector3 horizontalVelocity = new Vector3(
                     dir.x * runSpeed,
@@ -1642,6 +1902,12 @@ namespace GPhys.Types.Objects
                     dir.z * runSpeed
                 );
                 rb.linearVelocity = horizontalVelocity;
+                PlayAnim(runAnimString);
+            }
+            else if (stayInPlace && rb != null)
+            {
+                rb.linearVelocity = Vector3.zero;
+                PlayAnim(idleAnimString);
             }
 
             SmoothLookAt(playerTransform.position, turnSpeed);
@@ -1706,7 +1972,7 @@ namespace GPhys.Types.Objects
                 if (currentAnimation == animName)
                     return;
 
-                if (animName == introAnimString || currentAnimation == lairJump || currentAnimation == "gonarch_reference_skeleton_Intro_Before" || currentAnimation == "thegoon")
+                if (animName == introAnimString || currentAnimation == lairJump || currentAnimation == "gonarch_reference_skeleton_Intro_Before" || currentAnimation == "thegoon" || currentAnimation == "gonarch_reference_skeleton_c4a2c_chase_jump" || incrementalFollow || currentState == State.IncrementalFollow)
                 {
                     // play intro anim without crossfade, so it doesnt look like it fades into the ground
                     // or if the anim is lairjump, it shouldnt crossfade either
@@ -1727,14 +1993,17 @@ namespace GPhys.Types.Objects
         public IEnumerator TeleportToRootAfterAnim(string animName, float length = 0f)
         {
             if (animator == null)
+            {
+                waitingForTeleport = false;
                 yield break;
+            }
 
             yield return new WaitForSeconds(length);
 
-            Transform root = animator.gameObject.transform.Find("gonarch_reference_skeleton").Find("ROOT"); // this sucks
+            Transform root = animator.gameObject.transform.Find("gonarch_reference_skeleton").Find("ROOT");
             if (root != null)
             {
-                Vector3 rootPos = root.position - new Vector3(0, 2.577155f, 0); // I had to calculate this offset manually, sorry
+                Vector3 rootPos = root.position - new Vector3(0, 2.577155f, 0);
                 Warp(rootPos);
 
                 Debug.Log("Teleported Gonarch to ROOT position after animation: " + animName);
@@ -1745,9 +2014,20 @@ namespace GPhys.Types.Objects
                     hasForceWalkToTarget = false;
                     noNoAttacky = false;
                     didDamageWebThisFrame = false;
-                    // force a taunt
                 }
             }
+
+            // ADD THIS: Move to next target after teleport
+            if (incrementalFollow && IFTargets.Count > 0)
+            {
+                SetNextIncrementalTarget();
+                Debug.Log($"[Gonarch] Moving to next target after teleport: {(currentIFTarget != null ? currentIFTarget.name : "SEQUENCE COMPLETE")}");
+            }
+
+            // Reset flags
+            waitingForTeleport = false;
+            isPlayingTargetAnimation = false;
+            Debug.Log($"[Gonarch] Animation and teleport complete for: {animName}");
         }
 
         private void PlaySound(AudioClip[] clips)
@@ -2346,23 +2626,27 @@ namespace GPhys.Types.Objects
 
         public IEnumerator FrameWarp(Vector3 p)
         {
-            if (rb != null)
+            if (rb == null)
+                yield break;
+
+            rb.isKinematic = true;
+            rb.velocity = Vector3.zero;
+            rb.angularVelocity = Vector3.zero;
+
+            float timer = 0f;
+
+            while (timer < 0.3f)
             {
-                rb.isKinematic = true;
-                rb.angularVelocity = Vector3.zero;
-                rb.velocity = Vector3.zero;
+                rb.transform.position = p;
+
+                yield return new WaitForFixedUpdate();
+                timer += Time.fixedDeltaTime;
             }
 
-            rb.MovePosition(p); // use MovePosition to avoid physics issues
-
-            yield return new WaitForEndOfFrame(); // safer to wait next frame before re-enabling physics
-            if (rb != null)
-            {
-                rb.isKinematic = false;
-                rb.angularVelocity = Vector3.zero;
-                rb.velocity = Vector3.zero;
-                rb.MovePosition(p); // ensure position is correct
-            }
+            rb.transform.position = p;
+            rb.isKinematic = false;
+            rb.velocity = Vector3.zero;
+            rb.angularVelocity = Vector3.zero;
         }
 
         public bool didDamageWebThisFrame = false;
@@ -2384,6 +2668,8 @@ namespace GPhys.Types.Objects
 
         public IEnumerator StopDamagingWeb()
         {
+            Vector3 webgoonpos = targetWebNode.warpPosition.position;
+            Quaternion webgoonrot = targetWebNode.warpPosition.rotation;
             yield return new WaitForSeconds(1.7f);
             PlaySound(attackSounds);
             if (targetWebNode != null && targetWebNode.webObject != null)
@@ -2402,6 +2688,18 @@ namespace GPhys.Types.Objects
             // force walk to the next patrol node after destroying the web
             ChangeState(State.ForceWalkTo);
             hasForceWalkToTarget = true;
+            if (campaignState == CampaignState.Phase2)
+            {
+                MusicPlayer.FadeOut(5, true);
+                this.transform.rotation = webgoonrot;
+                Warp(webgoonpos);
+                PlayAnim("gonarch_reference_skeleton_c4a2c_chase_jump", true, 5.11f);
+                noNoAttacky = true;
+                hasForceWalkToTarget = false;
+                ChangeState(State.Nothing);
+                // stop the function heere
+                yield break;
+            }
             if (campaignState == CampaignState.Phase3)
             {
                 // rage music, final phase
@@ -2823,18 +3121,20 @@ namespace GPhys.Types.Objects
             }
         }
     }
+
     public class GonarchFoot : MonoBehaviour
     {
         public Gonarch gonarch;
         public AudioSource audioSource;
         public float cooldown = 0.25f;
 
-        float _nextAllowedTime;
+        private float _nextAllowedTime;
 
         public void OnCollisionEnter(Collision c) => Footstep();
+
         public void OnTriggerEnter(Collider o) => Footstep();
 
-        void Footstep()
+        private void Footstep()
         {
             if (Time.time < _nextAllowedTime) return;
             _nextAllowedTime = Time.time + cooldown;

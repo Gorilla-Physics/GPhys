@@ -52,7 +52,9 @@ namespace GPhys.Types.Campaign
         public List<ScriptedSequence> Sequences = new List<ScriptedSequence>(512);
 
         public void AddSequence(ScriptedSequence sequence) => Sequences.Add(sequence);
+
         public void RemoveSequence(string name) => Sequences.RemoveAll(seq => seq.SequenceName == name);
+
         public ScriptedSequence GetSequence(string name) => Sequences.Find(seq => seq.SequenceName == name);
 
         public ScriptedSequence GenerateSequence(string name, List<ScriptedSequence.SubSequence> subSequences)

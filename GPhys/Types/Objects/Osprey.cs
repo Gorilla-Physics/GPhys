@@ -10,6 +10,7 @@ namespace GPhys.Types.Objects
     public class Osprey : GNPC
     {
         public override string NpcClass => "United States";
+
         private enum State
         {
             Idle,
@@ -410,7 +411,7 @@ namespace GPhys.Types.Objects
             }
 
             Vector3 retreatTarget = transform.position + retreatDirection * 100f;
-            retreatTarget.y = transform.position.y;   
+            retreatTarget.y = transform.position.y;
 
             Vector3 direction = (retreatTarget - transform.position).normalized;
             desiredVelocity = direction * goalSpeed;

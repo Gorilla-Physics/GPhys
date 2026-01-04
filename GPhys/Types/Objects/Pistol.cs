@@ -1,5 +1,7 @@
 ﻿using GPhys.Abstracts;
+
 using GPhys.Abstracts;
+
 using GPhys.Types.Objects.RaceX.StandFamily;
 using System;
 using System.Collections.Generic;
@@ -58,7 +60,6 @@ namespace GPhys.Types.Objects
 
         private Dictionary<Texture2D, Texture2D> readableCache =
             new Dictionary<Texture2D, Texture2D>();
-
 
         public LineRenderer[] debugLines;
         public bool enableDebugLines = false;
@@ -395,18 +396,17 @@ namespace GPhys.Types.Objects
                     {
                         Debug.Log($"Hit on NPC {npc2.name} ignored, raycast outside world bounds");
                     }
-
                 }
             }
 
-            if(hitObject.TryGetComponent<Geneworm.GenewormEye>(out Geneworm.GenewormEye eye))
+            if (hitObject.TryGetComponent<Geneworm.GenewormEye>(out Geneworm.GenewormEye eye))
             {
                 eye.TakeDamage(damage);
                 Debug.Log($"Hit Geneworm Eye for {damage} damage");
                 CreateBulletHole(hit, true);
                 return;
             }
-            if(hitObject.TryGetComponent<Geneworm.GenewormOrb>(out Geneworm.GenewormOrb orbit))
+            if (hitObject.TryGetComponent<Geneworm.GenewormOrb>(out Geneworm.GenewormOrb orbit))
             {
                 orbit.TakeDamage(damage);
                 Debug.Log($"Hit Geneworm Orbit for {damage} damage");
@@ -421,6 +421,7 @@ namespace GPhys.Types.Objects
         }
 
         private LineRenderer[] debugRenderes;
+
         private void DisableDebugLine()
         {
             if (debugRenderes != null)

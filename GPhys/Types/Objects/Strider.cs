@@ -1,5 +1,7 @@
 ﻿using GPhys.Abstracts;
+
 using GPhys.Abstracts;
+
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -10,9 +12,9 @@ namespace GPhys.Types.Objects
 {
     public class Strider : GNPC
     {
-		public override string NpcClass => "Combine";
+        public override string NpcClass => "Combine";
 
-		public float walkSpeed = 5f;
+        public float walkSpeed = 5f;
         public float runSpeed = 12f;
         public float turnSpeed = 6f;
         public float scaleMultiplier = 64.4f;
@@ -501,6 +503,7 @@ namespace GPhys.Types.Objects
                 ChangeState(newState);
             }
         }
+
         public override void HandleForceChangeState(string newState)
         {
             // find the state enum value
@@ -509,6 +512,7 @@ namespace GPhys.Types.Objects
                 ChangeState(parsedState);
             }
         }
+
         private void HandlePatrol()
         {
             Vector3 bodyPos = GetBodyPosition();

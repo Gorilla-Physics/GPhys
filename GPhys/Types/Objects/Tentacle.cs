@@ -1,6 +1,8 @@
 ﻿using GorillaLocomotion;
 using GPhys.Abstracts;
+
 using GPhys.Abstracts;
+
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -10,8 +12,9 @@ namespace GPhys.Types.Objects
 {
     public class Tentacle : GNPC
     {
-		public override string NpcClass => "Xen-DangerousAll";
-		private enum State
+        public override string NpcClass => "Xen-DangerousAll";
+
+        private enum State
         {
             PitIdle,
             Listening,
@@ -207,6 +210,7 @@ namespace GPhys.Types.Objects
 
             lastGlobalTargetScanTime = Time.time;
         }
+
         public override void HandleForceChangeState(string newState)
         {
             // find the state enum value
@@ -215,6 +219,7 @@ namespace GPhys.Types.Objects
                 ChangeState(parsedState);
             }
         }
+
         private void UpdateSoundDetection()
         {
             if (Time.time < individualTargetCheckTime)

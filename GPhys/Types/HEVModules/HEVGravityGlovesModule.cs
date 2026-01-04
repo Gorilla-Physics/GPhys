@@ -8,8 +8,8 @@ namespace GPhys.Types.HEVModules
 {
     public class HEVGravityGlovesModule : HEVExtension
     {
-        public float maxRange = 10f;      
-        public float attractionSensitivity = 0.5f;        
+        public float maxRange = 10f;
+        public float attractionSensitivity = 0.5f;
 
         private Transform leftTarget;
         private Transform rightTarget;
@@ -82,7 +82,6 @@ namespace GPhys.Types.HEVModules
                 Debug.Log($"[HEVGravityGloves] Threw object {target.name} with velocity {calculatedVelocity}");
             }
         }
-
 
         // https://github.com/Frank01001/Unity---HL-A-Gravity-Gloves-Basic-Implementation/blob/master/Game%20Assets/Scripts/ComplementarCalculations.cs
         public static Vector3 CalculateParabola(Vector3 start, Vector3 vertex)

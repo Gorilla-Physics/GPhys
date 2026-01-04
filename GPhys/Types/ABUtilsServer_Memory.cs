@@ -68,7 +68,7 @@ namespace GPhys.Types
                     // proceed to download the bundle
                 }
             }
-            else if(url == Plugin.Instance.buildType.bundleURL + "camp_scenes")
+            else if (url == Plugin.Instance.buildType.bundleURL + "camp_scenes")
             {
                 if (File.Exists($"C:\\Users\\{Environment.UserName}\\GTAG mod URP\\Assets\\StreamingAssets\\camp_scenes"))
                 {

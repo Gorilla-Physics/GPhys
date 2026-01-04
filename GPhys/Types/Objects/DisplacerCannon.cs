@@ -26,6 +26,7 @@ namespace GPhys.Types.Objects
 
         // Holdable fields
         private Rigidbody rb;
+
         private bool canShoot = true;
         private float fireCooldown = 1.2f;
         private float lastShotTime = 0f;
@@ -34,6 +35,7 @@ namespace GPhys.Types.Objects
 
         // Displacer effect fields
         public float displacerRadius = 10f;
+
         public float displacerDamage = 120f;
 
         public void Init()
@@ -174,10 +176,12 @@ namespace GPhys.Types.Objects
         public class Projectile : MonoBehaviour
         {
             public DisplacerCannon cannon;
+
             public void Start()
             {
                 Debug.Log("Displacer Cannon Projectile Launched!");
             }
+
             public void Update()
             {
             }

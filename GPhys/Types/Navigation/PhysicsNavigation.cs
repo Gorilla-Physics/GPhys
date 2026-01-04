@@ -1,8 +1,8 @@
-﻿using System.Collections;
+﻿using GPhys.Types;
+using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
-using GPhys.Types;
 
 namespace GPhys.Types.Navigation
 {
@@ -117,7 +117,7 @@ namespace GPhys.Types.Navigation
                 {
                     Vector3 samplePos = new Vector3(
                         min.x + x * gridSpacing,
-                        max.y,     
+                        max.y,
                         min.z + z * gridSpacing
                     );
 
@@ -321,7 +321,7 @@ namespace GPhys.Types.Navigation
                 }
             }
 
-            return null;    
+            return null;
         }
 
         public List<Vector3> ReconstructPath(NavNode endNode, Vector3 actualStart, Vector3 actualEnd)

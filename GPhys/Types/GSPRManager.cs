@@ -48,7 +48,7 @@ namespace GPhys.Types
 
                 Texture2D tx = new Texture2D(2, 2, TextureFormat.RGBA32, false);
                 tx.LoadImage(bytes);
-          
+
                 if (d.transparency == GSPRData.TransparencyMode.Greyscale)
                 {
                     Color32[] p = tx.GetPixels32();
@@ -68,18 +68,21 @@ namespace GPhys.Types
     {
         public GPhys.Types.GSPRData gsprData;
         public int currentFrame;
-        public enum TargetType { Renderer, Material, Texture }
+
+        public enum TargetType
+        { Renderer, Material, Texture }
+
         public TargetType targetType;
 
         public Renderer targetRenderer;
         public Material targetMaterial;
         public Texture2D targetTextureSlot;
 
-        float timer;
-        bool pingForward = true;
-        int max;
+        private float timer;
+        private bool pingForward = true;
+        private int max;
 
-        void Awake()
+        private void Awake()
         {
             if (gsprData == null || gsprData.frames == null || gsprData.frames.Length == 0) return;
             max = gsprData.frames.Length - 1;
@@ -94,7 +97,7 @@ namespace GPhys.Types
                 Graphics.CopyTexture(gsprData.frames[0], targetTextureSlot);
         }
 
-        void Update()
+        private void Update()
         {
             if (gsprData == null || max < 0) return;
 
@@ -129,16 +132,14 @@ namespace GPhys.Types
             }
         }
 
-        void Apply()
+        private void Apply()
         {
             Texture2D tex = gsprData.frames[currentFrame];
 
             if (targetType == TargetType.Renderer && targetRenderer != null)
                 targetRenderer.material.mainTexture = tex;
-
             else if (targetType == TargetType.Material && targetMaterial != null)
                 targetMaterial.mainTexture = tex;
-
             else if (targetType == TargetType.Texture && targetTextureSlot != null)
                 Graphics.CopyTexture(tex, targetTextureSlot);
         }

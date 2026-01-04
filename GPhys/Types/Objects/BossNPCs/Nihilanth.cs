@@ -1,6 +1,8 @@
 ﻿using GorillaLocomotion;
 using GPhys.Abstracts;
+
 using GPhys.Abstracts;
+
 using System;
 using System.Collections.Generic;
 using UnityEngine;
@@ -11,6 +13,7 @@ namespace GPhys.Types.Objects.BossNPCs
     public class Nihilanth : GNPC
     {
         public override string NpcClass => "Extremely-Hostile";
+
         private enum State
         { Idle, Startup, Hunt, Recharge, Attack, Teleport, Dying, Dead }
 
@@ -82,6 +85,7 @@ namespace GPhys.Types.Objects.BossNPCs
             else
                 maxZ = transform.position.y + 200f;
         }
+
         public override void HandleForceChangeState(string newState)
         {
             // find the state enum value
@@ -90,6 +94,7 @@ namespace GPhys.Types.Objects.BossNPCs
                 ChangeState(parsedState);
             }
         }
+
         protected override void Think()
         {
             if (isDead) return;

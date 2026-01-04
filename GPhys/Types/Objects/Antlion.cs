@@ -1,6 +1,8 @@
 ﻿using GorillaLocomotion;
 using GPhys.Abstracts;
+
 using GPhys.Abstracts;
+
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -11,8 +13,9 @@ namespace GPhys.Types.Objects
 {
     public class Antlion : GNPC
     {
-		public override string NpcClass => "Xen-AntlionSpecies";
-		private enum State
+        public override string NpcClass => "Xen-AntlionSpecies";
+
+        private enum State
         { Idle, Patrol, Burrowed, Emerging, Hunt, Charge, Leap, Attack, Retreating, Flanking, Ambush, CombatBurrowed, Dead }
 
         private State currentState = State.Idle;

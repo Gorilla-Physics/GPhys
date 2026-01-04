@@ -10,7 +10,7 @@ namespace GPhys.Types.Objects
 
         public void Start()
         {
-            if(!ModdingLockedMeasures.isInModdedLobby)
+            if (!ModdingLockedMeasures.isInModdedLobby)
             {
                 Plugin.Instance.IgnoreAllPlayerColliders(GTPlayer.Instance.gameObject, this.gameObject.GetComponent<Collider>());
                 this.gameObject.layer = 18;

@@ -58,17 +58,22 @@ namespace GPhys.Types.Achievements
         private readonly object _lock = new object();
 
         public event Action<Achievement> OnAchievementUnlocked;
+
         public event Action<Achievement> OnAchievementRegistered;
+
         public event Action OnAllRemoteFetchComplete;
 
         #region Unity Lifecycle
+
         private void Start()
         {
             StartCoroutine(AutoFetchAndRegisterRoutine());
         }
-        #endregion
+
+        #endregion Unity Lifecycle
 
         #region Registration & API
+
         public void RegisterAchievement(string id, string name, string description, string iconURL, string category = "General", float progressTarget = 1f, int version = 1)
         {
             if (string.IsNullOrEmpty(id))
@@ -214,17 +219,21 @@ namespace GPhys.Types.Achievements
                     SaveAchievementsToFile(GetSaveFilePath());
             }
         }
-        #endregion
+
+        #endregion Registration & API
 
         #region Display / UI Hook
+
         private void ShowAchievementUnlocked(Achievement achievement)
         {
             Debug.Log($"[ACHIEVEMENT] Unlocked: {achievement.Name} ({achievement.ID}) at {achievement.UnlockedAt?.ToString("o") ?? "unknown"}");
             VRGUI.Instance.ShowAchievement(achievement.Name, achievement.Description, achievement.Icon);
         }
-        #endregion
+
+        #endregion Display / UI Hook
 
         #region Icon Loading with Caching & Retry
+
         private IEnumerator LoadIconWithCacheRoutine(string achievementId, string url)
         {
             if (string.IsNullOrEmpty(url)) yield break;
@@ -317,9 +326,11 @@ namespace GPhys.Types.Achievements
             }
             return sb.ToString();
         }
-        #endregion
+
+        #endregion Icon Loading with Caching & Retry
 
         #region Auto-fetch remote .ach merging
+
         private IEnumerator AutoFetchAndRegisterRoutine()
         {
             if (remoteAchUrls == null || remoteAchUrls.Count == 0)
@@ -366,9 +377,11 @@ namespace GPhys.Types.Achievements
 
             OnAllRemoteFetchComplete?.Invoke();
         }
-        #endregion
+
+        #endregion Auto-fetch remote .ach merging
 
         #region File IO Paths & Helpers
+
         private string GetSaveFilePath()
         {
             if (string.IsNullOrEmpty(saveFileName))
@@ -377,9 +390,11 @@ namespace GPhys.Types.Achievements
                 return saveFileName;
             return Path.Combine(Application.persistentDataPath, saveFileName);
         }
-        #endregion
+
+        #endregion File IO Paths & Helpers
 
         #region .ach Loader (definition) - extended fields
+
         private class AchievementDefinition
         {
             public string ID;
@@ -546,6 +561,7 @@ namespace GPhys.Types.Achievements
         {
             public AchievementTokenType Type;
             public string Value;
+
             public AchievementToken(AchievementTokenType type, string value)
             {
                 Type = type;
@@ -618,24 +634,28 @@ namespace GPhys.Types.Achievements
                             def.Name = _current.Value;
                             Eat(AchievementTokenType.String);
                             break;
+
                         case AchievementTokenType.Description:
                             Eat(AchievementTokenType.Description);
                             if (_current.Type != AchievementTokenType.String) throw new Exception("Description requires a string");
                             def.Description = _current.Value;
                             Eat(AchievementTokenType.String);
                             break;
+
                         case AchievementTokenType.Icon:
                             Eat(AchievementTokenType.Icon);
                             if (_current.Type != AchievementTokenType.String) throw new Exception("Icon requires a string");
                             def.IconURL = _current.Value;
                             Eat(AchievementTokenType.String);
                             break;
+
                         case AchievementTokenType.Category:
                             Eat(AchievementTokenType.Category);
                             if (_current.Type != AchievementTokenType.String) throw new Exception("Category requires a string");
                             def.Category = _current.Value;
                             Eat(AchievementTokenType.String);
                             break;
+
                         case AchievementTokenType.ProgressTarget:
                             Eat(AchievementTokenType.ProgressTarget);
                             if (_current.Type != AchievementTokenType.String) throw new Exception("ProgressTarget requires a string number");
@@ -644,6 +664,7 @@ namespace GPhys.Types.Achievements
                             def.ProgressTarget = Mathf.Max(0.0001f, pt);
                             Eat(AchievementTokenType.String);
                             break;
+
                         case AchievementTokenType.Version:
                             Eat(AchievementTokenType.Version);
                             if (_current.Type != AchievementTokenType.String) throw new Exception("Version requires a string number");
@@ -652,6 +673,7 @@ namespace GPhys.Types.Achievements
                             def.Version = Math.Max(1, v);
                             Eat(AchievementTokenType.String);
                             break;
+
                         default:
                             throw new Exception($"Unexpected property token '{_current.Value}' in achievement '{def.ID}'");
                     }
@@ -662,9 +684,11 @@ namespace GPhys.Types.Achievements
                 return def;
             }
         }
-        #endregion
+
+        #endregion .ach Loader (definition) - extended fields
 
         #region .acha Save Format (custom) - Parser & Serializer
+
         public void SaveAchievementsToFile(string path)
         {
             try
@@ -818,7 +842,9 @@ namespace GPhys.Types.Achievements
         {
             public AchaTokenType Type;
             public string Value;
-            public AchaToken(AchaTokenType t, string v) { Type = t; Value = v; }
+
+            public AchaToken(AchaTokenType t, string v)
+            { Type = t; Value = v; }
         }
 
         private class AchaParser
@@ -881,9 +907,11 @@ namespace GPhys.Types.Achievements
                         case "id":
                             e.ID = val;
                             break;
+
                         case "unlocked":
                             e.Unlocked = val.Equals("true", StringComparison.OrdinalIgnoreCase);
                             break;
+
                         case "time":
                             if (DateTime.TryParseExact(val, "o", CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out DateTime dt))
                                 e.UnlockedAt = dt.ToUniversalTime();
@@ -895,19 +923,24 @@ namespace GPhys.Types.Achievements
                                     e.UnlockedAt = null;
                             }
                             break;
+
                         case "progress":
                             if (float.TryParse(val, NumberStyles.Float, CultureInfo.InvariantCulture, out float pf))
                                 e.Progress = pf;
                             break;
+
                         case "name":
                             e.Name = val;
                             break;
+
                         case "description":
                             e.Description = val;
                             break;
+
                         case "icon":
                             e.IconURL = val;
                             break;
+
                         default:
                             break;
                     }
@@ -947,9 +980,11 @@ namespace GPhys.Types.Achievements
                 return s.Replace("\\", "\\\\").Replace("\"", "\\\"").Replace("\n", "\\n").Replace("\r", "\\r");
             }
         }
-        #endregion
+
+        #endregion .acha Save Format (custom) - Parser & Serializer
 
         #region Load definitions from local .ach file
+
         public void LoadAchievementsFromFile(string path)
         {
             if (!File.Exists(path))
@@ -985,9 +1020,11 @@ namespace GPhys.Types.Achievements
                 Debug.LogError($"Failed to parse achievements: {e.Message}");
             }
         }
-        #endregion
+
+        #endregion Load definitions from local .ach file
 
         #region Utility: Export/Import .acha content (strings)
+
         public string ExportSaveToString()
         {
             var serializer = new AchaSerializer();
@@ -1026,6 +1063,7 @@ namespace GPhys.Types.Achievements
                 Debug.LogError($"Failed to import .acha content: {e.Message}");
             }
         }
-        #endregion
+
+        #endregion Utility: Export/Import .acha content (strings)
     }
 }

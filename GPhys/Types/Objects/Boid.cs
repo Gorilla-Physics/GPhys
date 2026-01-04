@@ -1,5 +1,7 @@
 ﻿using GPhys.Abstracts;
+
 using GPhys.Abstracts;
+
 using System;
 using System.Collections.Generic;
 using UnityEngine;
@@ -10,6 +12,7 @@ namespace GPhys.Types.Objects
     public class Boid : GNPC
     {
         public override string NpcClass => "Friendly";
+
         private enum State
         {
             Idle,
@@ -167,7 +170,6 @@ namespace GPhys.Types.Objects
         private float panicSoundInterval = 2f;
         private float diveSpeed = 25f;
         private float lastCollisionTime = -100f;
-
 
         protected override void Start()
         {

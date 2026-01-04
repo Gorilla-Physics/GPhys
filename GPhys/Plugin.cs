@@ -8,7 +8,6 @@ using GPhys.Types;
 using GPhys.Types.Achievements;
 using GPhys.Types.Campaign;
 using GPhys.Types.Campaign.Xen.Chapters;
-using GPhys.Types.DISRPC.DiscordRPC;
 using GPhys.Types.GameModes;
 using GPhys.Types.HEVModules;
 using GPhys.Types.Networking;
@@ -45,6 +44,7 @@ using UnityEngine.Audio;
 using UnityEngine.InputSystem;
 using UnityEngine.Networking;
 using UnityEngine.Pool;
+using UnityEngine.Rendering;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 using Valve.VR;
@@ -66,6 +66,7 @@ namespace GPhys
         public static Plugin Instance { get; private set; }
 
         #region Fields
+
         #region Assets & Prefabs
 
         public class GPhysObject
@@ -75,6 +76,7 @@ namespace GPhys
                 public string NickName;
                 public string ObjectType;
             }
+
             public GameObject Prefab;
             public Action<Vector3, Quaternion> SpawnAction;
 #nullable enable
@@ -659,16 +661,22 @@ namespace GPhys
         #endregion Ragdoll Counterparts
 
         #endregion Assets & Prefabs
+
         #region Campaign Assets & Prefabs
+
         public AssetBundle ScenesBundle { get; private set; } = null;
         public string[] scenePaths;
+
         #endregion Campaign Assets & Prefabs
+
         #region Varibles & Enums
+
         public enum ObjectType
         {
             PhysicObject,
             PhysGun,
         }
+
         public enum HealthType
         {
             NeverShowHealth,
@@ -682,26 +690,29 @@ namespace GPhys
         public static bool isDeveloper;
         private static bool playerOnSteam;
         public bool didAcceptTOS = false;
-        private DiscordRpcClient discordClient;
-        private DateTime? sTime;
-        private float uTime;
-        private float _updateCooldown = 0.1f; // 100ms cooldown between updates
-        private float _lastUpdateTime = 0f;
         public static ABUtilsServer_Memory.AssetBundleInfo currentBundleInfo;
         public CFGParser configParser;
         public bool finishLoad = false;
+
         #endregion Varibles & Enums
 
         #region Tests
+
         public bool onGUITest = true;
+
         #endregion Tests
 
         #region Addons
+
         public List<IGPhysPlugin> customPlugins = new List<IGPhysPlugin>();
+
         public Dictionary<string, Func<Vector3, Quaternion, GameObject>> customSpawnables =
             new Dictionary<string, Func<Vector3, Quaternion, GameObject>>();
-        #endregion Networking
+
+        #endregion Addons
+
         #endregion Fields
+
         #region Config Values
 
         public static ConfigEntry<bool> HavePropKey { get; private set; }                    // If disabled, it will not have the Photon Custom Prop for GPhys.
@@ -744,7 +755,9 @@ namespace GPhys
         public static List<GNPC> SpawnedGNPCs_GNPCType = new List<GNPC>() { };
 
         #endregion Config Values
+
         #region DLL Import
+
         [DllImport("user32.dll")]
         private static extern IntPtr GetForegroundWindow();
 
@@ -776,7 +789,8 @@ namespace GPhys
         private IntPtr currentWindow;
         private bool _isUpdating = false;
 
-        #endregion
+        #endregion DLL Import
+
         #region Initialization
 
         public void Start() => GorillaTagger.OnPlayerSpawned(Init); // this is the first method called when the player spawns, idk why gtag made it a method and not an event
@@ -786,11 +800,6 @@ namespace GPhys
             Debug.Log("GPhys plugin initializing..."); // initializing my ass
             Instance = this;
             _ = Init_Async();
-        }
-
-        public async void Yeah()
-        {
-
         }
 
         public async Task Init_Async()
@@ -807,6 +816,7 @@ namespace GPhys
             finishLoad = true;
             Debug.Log("GPhys plugin initialization completed successfully.");
         }
+
         private void InitializeHarmonyPatches() => HarmonyPatches.ApplyHarmonyPatches();
 
         private async Task LoadAssetBundles()
@@ -866,6 +876,8 @@ namespace GPhys
 
             ShaderVariantCollection svc = AssetBundle.LoadAsset<ShaderVariantCollection>("GPhys_SVC");
             svc.WarmUp();
+
+            SetupNewRenderer();
 
             ErrorPrefab = AssetBundle.LoadAsset<GameObject>("ERROR_P");
             ErrorMaterial = AssetBundle.LoadAsset<Material>("Mat_null");
@@ -930,6 +942,12 @@ namespace GPhys
                 false,
                 GorillaTagger.Instance.offlineVRRig.bodyTransform
             );
+        }
+
+        public void SetupNewRenderer()
+        {
+            var urpAsset = LoadAsset<UnityEngine.Rendering.Universal.UniversalRenderPipelineAsset>("URP-HighFidelity");
+            GraphicsSettings.renderPipelineAsset = urpAsset;
         }
 
         private void SetupDamageSounds()
@@ -1243,7 +1261,6 @@ namespace GPhys
             }
         }
 
-
         public void SetupWindow()
         {
             currentWindow = Process.GetCurrentProcess().MainWindowHandle;
@@ -1544,6 +1561,7 @@ namespace GPhys
             allPrefabs.Add(CreateGPhysObject(RoachPrefab, (pos, rot) => SpawnRoach(pos + new Vector3(0, 2, 0), rot), new GPhysObject.Data { NickName = "Roach", ObjectType = "Allies" }, (pos, rot) => SpawnRoach(pos + new Vector3(0, 2, 0), rot).gameObject));
             //allPrefabs.Add(CreateGPhysObject(HeadcrabSlowPrefab, (pos, rot) => SpawnNavigationDebugNPC(pos), new GPhysObject.Data { NickName = "Navigation Debug NPC", ObjectType = "Allies" }, (pos, rot) => SpawnNavigationDebugNPC(pos).gameObject));
         }
+
         public void LoadAudioClips()
         {
             try
@@ -1714,7 +1732,6 @@ namespace GPhys
                     LoadAsset<AudioClip>("heyealt_he_alert1"),
                     LoadAsset<AudioClip>("heyealt_he_alert2"),
                     LoadAsset<AudioClip>("heyealt_he_alert3"),
-
             };
             HoundeyeAltattackSounds = new AudioClip[]
             {
@@ -1819,7 +1836,6 @@ namespace GPhys
     LoadAsset<AudioClip>("shock_fire")
 };
 
-
             // Pain sounds
             STpainSounds = new AudioClip[] {
     LoadAsset<AudioClip>("shock_trooper_pain1"),
@@ -1836,8 +1852,6 @@ namespace GPhys
     LoadAsset<AudioClip>("shock_trooper_die3"),
     LoadAsset<AudioClip>("shock_trooper_die4")
 };
-
-
 
             // IDLE
             ShockRoachidleSounds = new AudioClip[]
@@ -2438,7 +2452,6 @@ namespace GPhys
             GenewormfinalPainLoopSound = LoadAsset<AudioClip>("geneworm_final_pain2");
 
             GenewormfinalPainDestroySound = LoadAsset<AudioClip>("geneworm_final_pain3");
-
 
             GargauntuaidleSounds = new AudioClip[]
             {
@@ -3093,7 +3106,6 @@ namespace GPhys
     LoadAsset<AudioClip>("pit_worm_death"),
             };
 
-
             // IDLE
             VortigoreidleSounds = new AudioClip[]
             {
@@ -3157,7 +3169,6 @@ namespace GPhys
     LoadAsset<AudioClip>("voltigore_run_grunt1"),
     LoadAsset<AudioClip>("voltigore_run_grunt2"),
             };
-
 
             // there are 9 idle sounds, the first one being vort_bm_idle01
             // automatically add them to VortigauntidleSounds array
@@ -3643,6 +3654,7 @@ namespace GPhys
                                                                                                 // why not :3
             Debug.Log("Loaded audio clips successfully.");
         }
+
         public void LoadImpactSounds(ImpactSoundManager manager)
         {
             AudioClip LoadAsset(string name)
@@ -3655,7 +3667,6 @@ namespace GPhys
                 }
                 return clip;
             }
-
 
             manager.RegisterSurface(SurfaceType.Body, new SurfaceSoundData
             {
@@ -4520,6 +4531,7 @@ namespace GPhys
             if (msg == WM_MOVE) { OnWindowMoved(); }
             return CallWindowProc(_originalWndProc, hWnd, msg, wParam, lParam);
         }
+
         private void OnWindowMoved()
         {
             try
@@ -4593,6 +4605,7 @@ namespace GPhys
         }
 
         #endregion Initialization
+
         #region Functions
 
         public void UpdateWaterVols() =>
@@ -4614,13 +4627,14 @@ namespace GPhys
             customPlugins.ForEach(plugin => plugin.Update());
             PluginLoader.UpdateScriptedPlugins();
 
-            if (finishLoad)
+            // TODO: Move the Discord RPC over to its own addon, so people can chose if they want it or not.
+            /*if (finishLoad)
             {
                 // I tried to add discord rpc from scratch but I realized there was an API for it, bazinga!
                 // 1414022953636724847
                 // gphys_source
 
-                // used https://github.com/iiDk-the-actual/iis.Stupid.Menu/blob/c66fae70a8317f1206264491398b4865d21b765c/Mods/Important.cs#L240 as 
+                // used https://github.com/iiDk-the-actual/iis.Stupid.Menu/blob/c66fae70a8317f1206264491398b4865d21b765c/Mods/Important.cs#L240 as
                 // an example to write this, thanks ii!
                 if (discordClient == null)
                 {
@@ -4672,7 +4686,7 @@ namespace GPhys
                        }
                     });
                 }
-            }
+            }*/
         }
 
         public string GetStatus()
@@ -5396,7 +5410,6 @@ namespace GPhys
 
                 if (GTPlayer.Instance != null)
                 {
-                    
                     foreach (Transform child in GTPlayer.Instance.transform)
                     {
                         Collider childCol = child.GetComponent<Collider>();
@@ -5740,7 +5753,6 @@ namespace GPhys
             return ai;
         }
 
-
         public GameObject SpawnBomb(Vector3 position, Quaternion rotation)
         {
             GameObject bomb = Instantiate(BombPrefab, position, rotation);
@@ -5992,7 +6004,6 @@ namespace GPhys
             }
             return SpawnHair(spawnPosition, spawnRotation);
         }
-
 
         public GNPC SpawnRoach(Vector3 position, Quaternion rotation)
         {
@@ -6286,6 +6297,7 @@ namespace GPhys
             createdObjects.Add(pitdrone);
             return pitdroneAI;
         }
+
         public GNPC SpawnShockTrooper(Vector3 position, Quaternion rotation)
         {
             if (ShockTrooperPrefab == null)
@@ -6362,7 +6374,6 @@ namespace GPhys
             return vortigoreAI;
         }
 
-
         public GNPC SpawnShockRoach(Vector3 position, Quaternion rotation)
         {
             if (ShockRoachPrefab == null)
@@ -6391,7 +6402,6 @@ namespace GPhys
             createdObjects.Add(shockRoach);
             return shockRoachAI;
         }
-
 
         public GNPC[] SpawnBoids(
             Vector3 positon,
@@ -7238,7 +7248,6 @@ namespace GPhys
             return apacheAI;
         }
 
-
         public GNPC SpawnArcher(Vector3 position, Quaternion rotation)
         {
             if (ArcherPrefab == null)
@@ -8075,6 +8084,7 @@ namespace GPhys
                 }
             }
         }
+
         public void IgnoreAllPlayerColliders(
             GameObject playerObject,
             Collider airboatCollider,
@@ -8085,8 +8095,8 @@ namespace GPhys
                 return;
 
             // Use pooled lists to avoid allocations for large numbers of colliders
-            var playerColliders = ListPool<Collider>.Get();
-            var parentColliders = ListPool<Collider>.Get();
+            var playerColliders = UnityEngine.Pool.ListPool<Collider>.Get();
+            var parentColliders = UnityEngine.Pool.ListPool<Collider>.Get();
 
             playerObject.GetComponentsInChildren(true, playerColliders);
             if (parent != null)
@@ -8109,8 +8119,8 @@ namespace GPhys
                 }
             }
 
-            ListPool<Collider>.Release(playerColliders);
-            ListPool<Collider>.Release(parentColliders);
+            UnityEngine.Pool.ListPool<Collider>.Release(playerColliders);
+            UnityEngine.Pool.ListPool<Collider>.Release(parentColliders);
         }
 
         public void IgnoreAllPlayerColliders(GameObject playerObject, Collider[] collidersToIgnore)
@@ -8184,43 +8194,8 @@ namespace GPhys
             }
         }
 
-        public Ragdoll SetupRagdoll(
-            Transform target,
-            bool autoRagdoll = false,
-            string[] boneNamesIgnore = null
-        )
-        {
-            if (target == null)
-            {
-                Debug.LogError("Target transform is null. Cannot setup ragdoll.");
-                return null;
-            }
-            Ragdoll rag = target.AddComponent<Ragdoll>();
-            rag.startAsRagdoll = autoRagdoll;
-            rag.GenerateRagdollFromRoot(target, boneNamesIgnore);
-
-            return rag;
-        }
-
-        public Ragdoll SetupRagdoll(
-            GameObject target,
-            bool autoRagdoll = false,
-            string[] boneNamesIgnore = null
-        )
-        {
-            if (target == null)
-            {
-                Debug.LogError("Target transform is null. Cannot setup ragdoll.");
-                return null;
-            }
-            Ragdoll rag = target.AddComponent<Ragdoll>();
-            rag.startAsRagdoll = autoRagdoll;
-            rag.GenerateRagdollFromRoot(target.transform, boneNamesIgnore);
-
-            return rag;
-        }
-
         #endregion Functions
+
         #region GUI
 
         public bool menuEnabled = false;
@@ -8688,7 +8663,7 @@ namespace GPhys
                 customPlugins[i].OnGUI();
         }
 
-        static int selectedSong = 0;
+        private static int selectedSong = 0;
 
         public void DrawMusicContent()
         {
@@ -10229,7 +10204,9 @@ namespace GPhys
                 );
             return isPressed;
         }
-        #endregion
+
+        #endregion GUI
+
         #region Callbacks
 
         public void OnSceneLoaded(Scene scene, LoadSceneMode mode) => UpdateWaterVols();
@@ -10240,7 +10217,6 @@ namespace GPhys
         {
             try
             {
-
                 if (!HavePropKey.Value)
                     return;
 
@@ -10390,6 +10366,7 @@ namespace GPhys
         }
 
         #endregion Callbacks
+
         #region AudioMixer Stuff
 
         public void SetMasterVolume(float volume)

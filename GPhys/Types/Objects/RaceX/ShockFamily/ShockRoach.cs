@@ -10,8 +10,9 @@ namespace GPhys.Types.Objects.RaceX.ShockFamily
 {
     public class ShockRoach : GNPC
     {
-		public override string NpcClass => "Race-X";
-		private enum State
+        public override string NpcClass => "Race-X";
+
+        private enum State
         {
             Idle,
             Patrol,
@@ -231,6 +232,7 @@ namespace GPhys.Types.Objects.RaceX.ShockFamily
 
             lastGlobalTargetScanTime = Time.time;
         }
+
         public override void HandleForceChangeState(string newState)
         {
             // find the state enum value
@@ -239,6 +241,7 @@ namespace GPhys.Types.Objects.RaceX.ShockFamily
                 ChangeState(parsedState);
             }
         }
+
         private void DetectTargets()
         {
             Transform bestTarget = null;
@@ -748,6 +751,7 @@ namespace GPhys.Types.Objects.RaceX.ShockFamily
 
         // Properties for external access
         public bool CanJump => canJump;
+
         public bool CanAttack => canAttack;
         public bool IsAttacking => isAttacking;
     }

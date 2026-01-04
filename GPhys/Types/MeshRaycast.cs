@@ -32,7 +32,7 @@ namespace GPhys.Types
             return found;
         }
 
-        static bool IntersectTriangle(Ray ray, Vector3 v0, Vector3 v1, Vector3 v2, out float distance)
+        private static bool IntersectTriangle(Ray ray, Vector3 v0, Vector3 v1, Vector3 v2, out float distance)
         {
             distance = 0f;
             Vector3 e1 = v1 - v0;

@@ -1,6 +1,8 @@
 ﻿using GorillaLocomotion;
 using GPhys.Abstracts;
+
 using GPhys.Abstracts;
+
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -10,8 +12,9 @@ namespace GPhys.Types.Objects
 {
     public class BullSquid : GNPC
     {
-		public override string NpcClass => "Xen-DangerousAll";
-		private enum State
+        public override string NpcClass => "Xen-DangerousAll";
+
+        private enum State
         {
             Idle,
             Patrol,
@@ -188,6 +191,7 @@ namespace GPhys.Types.Objects
             StartNamedCoroutine("IdleAnimations", IdleAnimationRoutine());
             StartNamedCoroutine("BlinkRoutine", BlinkRoutine());
         }
+
         public override void HandleForceChangeState(string newState)
         {
             // find the state enum value

@@ -1,5 +1,7 @@
 ﻿using GPhys.Abstracts;
+
 using GPhys.Abstracts;
+
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -9,8 +11,9 @@ namespace GPhys.Types.Objects.FlyingNPCs
 {
     public class HunterChopper : GNPC
     {
-		public override string NpcClass => "Hostile";
-		private enum ChopperState
+        public override string NpcClass => "Hostile";
+
+        private enum ChopperState
         { Patrol, Hunt, Attack, Evade, Dead }
 
         private ChopperState currentState = ChopperState.Patrol;
@@ -254,10 +257,11 @@ namespace GPhys.Types.Objects.FlyingNPCs
             }
             UpdateRotor();
         }
+
         public override void HandleForceChangeState(string newState)
         {
-
         }
+
         private void FixedUpdate()
         {
             if (isDead || !isInitialized || rb == null) return;

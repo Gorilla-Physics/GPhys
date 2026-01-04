@@ -110,7 +110,7 @@ namespace GPhys.Types
                 }
                 if (string.IsNullOrEmpty(word.audioFile))
                     continue;
-                if(!loadedClips.TryGetValue(word.audioFile, out AudioClip clip))
+                if (!loadedClips.TryGetValue(word.audioFile, out AudioClip clip))
                 {
                     clip = Plugin.Instance.AssetBundle.LoadAsset<AudioClip>(word.audioFile);
                     if (clip == null)
@@ -134,9 +134,11 @@ namespace GPhys.Types
                 case "p":
                     pitch = modifier.pitch;
                     break;
+
                 case "v":
                     volume = modifier.volume;
                     break;
+
                 case "t":
                     // Time modifier handled in playback
                     break;

@@ -1,9 +1,11 @@
-﻿using System.Collections;
+﻿using GPhys.Types;
+using GPhys.Types.Navigation;
+
+using GPhys.Types.Navigation;
+
+using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
-using GPhys.Types.Navigation;
-using GPhys.Types;
-using GPhys.Types.Navigation;
 
 namespace GPhys.Types.Navigation
 {

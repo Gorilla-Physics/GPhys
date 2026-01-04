@@ -1,7 +1,9 @@
 ﻿using ExitGames.Client.Photon.StructWrapping;
 using GorillaLocomotion;
 using GPhys.Abstracts;
+
 using GPhys.Abstracts;
+
 using System;
 using System.Buffers.Text;
 using System.Collections;
@@ -20,8 +22,8 @@ namespace GPhys.Types.Objects
 
     public class HeadcrabAI : GNPC
     {
-		public override string NpcClass => "Xen-Headcrab";
-		public Transform player;
+        public override string NpcClass => "Xen-Headcrab";
+        public Transform player;
 
         public float detectRange = 12f;
         public float loseTargetRange = 18f;
@@ -351,6 +353,7 @@ namespace GPhys.Types.Objects
         {
             return currentState.ToString();
         }
+
         public override void HandleForceChangeState(string newState)
         {
             // find the state enum value
@@ -360,6 +363,7 @@ namespace GPhys.Types.Objects
                 HandleStateChange();
             }
         }
+
         public void ApplyHeadcrab()
         {
             switch (headcrabType)

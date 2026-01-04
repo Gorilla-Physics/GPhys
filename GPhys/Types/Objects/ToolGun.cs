@@ -726,7 +726,7 @@ namespace GPhys.Types.Objects
         // todo: for the love of god please stop making different objects seperate functions please :3
         private void SpawnBuiltInPrefab(Plugin.GPhysObject prefab, Vector3 point, RaycastHit hit)
         {
-            if(prefab.RaycastedSpawnAction != null)
+            if (prefab.RaycastedSpawnAction != null)
             {
                 prefab.RaycastedSpawnAction(point);
                 PlaySpawnEffects();

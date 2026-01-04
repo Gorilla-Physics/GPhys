@@ -9,8 +9,9 @@ namespace GPhys.Types.Objects.RaceX.ShockFamily
 {
     public class Sprite : GNPC
     {
-		public override string NpcClass => "Race-X";
-		private enum State
+        public override string NpcClass => "Race-X";
+
+        private enum State
         {
             Idle,
             Patrol,
@@ -230,6 +231,7 @@ namespace GPhys.Types.Objects.RaceX.ShockFamily
                 }
             }
         }
+
         public override void HandleForceChangeState(string newState)
         {
             // find the state enum value
@@ -238,6 +240,7 @@ namespace GPhys.Types.Objects.RaceX.ShockFamily
                 ChangeState(parsedState);
             }
         }
+
         private void UpdateState()
         {
             if (isDead)
@@ -410,7 +413,7 @@ namespace GPhys.Types.Objects.RaceX.ShockFamily
 
             orbitCenter = Vector3.Lerp(orbitCenter, currentTarget.position, Time.deltaTime * 2f);
 
-            orbitAngle += orbitSpeed * Time.deltaTime * 57.2958f;    
+            orbitAngle += orbitSpeed * Time.deltaTime * 57.2958f;
             if (orbitAngle >= 360f)
                 orbitAngle -= 360f;
 
@@ -481,7 +484,6 @@ namespace GPhys.Types.Objects.RaceX.ShockFamily
 
         private IEnumerator PerformRetreat()
         {
-
             if (currentTarget != null)
             {
                 Vector3 retreatDirection = (transform.position - currentTarget.position).normalized;
@@ -556,6 +558,7 @@ namespace GPhys.Types.Objects.RaceX.ShockFamily
         }
 
         public string currentAnimation = "";
+
         private void PlayAnimation(string animationName)
         {
             if (currentAnimation == animationName)

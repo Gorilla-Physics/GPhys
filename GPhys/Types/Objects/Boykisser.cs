@@ -1,6 +1,8 @@
 ﻿using GorillaLocomotion;
 using GPhys.Abstracts;
+
 using GPhys.Abstracts;
+
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -11,8 +13,9 @@ namespace GPhys.Types.Objects
     [Unused]
     public class Boykisser : GNPC
     {
-		public override string NpcClass => "Gay";
-		private enum State
+        public override string NpcClass => "Gay";
+
+        private enum State
         {
             Idle,
             Patrol,
@@ -90,6 +93,7 @@ namespace GPhys.Types.Objects
         private static readonly float npcCacheInterval = 0.5f;
         private float individualTargetCheckTime;
         private readonly float individualTargetCheckInterval = 0.2f;
+
         public override void HandleForceChangeState(string newState)
         {
             // find the state enum value
@@ -98,6 +102,7 @@ namespace GPhys.Types.Objects
                 ChangeState(parsedState);
             }
         }
+
         protected override void Start()
         {
             maxHealth = 150f;

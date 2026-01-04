@@ -9,7 +9,6 @@ namespace GPhys.Types
 {
     public class XenStealth : Singleton<XenStealth>
     {
-
         #region Stealth Bools
 
         public bool hasAlerted = false;

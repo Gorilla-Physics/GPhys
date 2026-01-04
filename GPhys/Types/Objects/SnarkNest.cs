@@ -1,6 +1,8 @@
 ﻿using GorillaLocomotion;
 using GPhys.Abstracts;
+
 using GPhys.Abstracts;
+
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -11,6 +13,7 @@ namespace GPhys.Types.Objects
     public class SnarkNest : GNPC
     {
         public override string NpcClass => "FriendlyButHostile";
+
         private enum State
         {
             Idle,
@@ -132,6 +135,7 @@ namespace GPhys.Types.Objects
         protected override void OnTakeDamage(float damage)
         {
         }
+
         public override void HandleForceChangeState(string newState)
         {
             // find the state enum value
@@ -141,6 +145,7 @@ namespace GPhys.Types.Objects
                 HandleStateChange();
             }
         }
+
         protected override void OnDie()
         {
             currentState = State.Dead;

@@ -33,8 +33,8 @@ namespace GPhys.Types.Objects
                     "grabholdable",
                     ID,
                     isLeft.ToString(),
-                    Photon.Pun.PhotonNetwork.LocalPlayer.UserId, 
-                    PhysNetwork.AddonMain.Vector3ToString(transform.localPosition), 
+                    Photon.Pun.PhotonNetwork.LocalPlayer.UserId,
+                    PhysNetwork.AddonMain.Vector3ToString(transform.localPosition),
                     PhysNetwork.AddonMain.QuaternionToString(transform.localRotation)
                 );
             }
@@ -86,7 +86,7 @@ namespace GPhys.Types.Objects
 
         public void Update()
         {
-            if(ID.IsNullOrEmpty())
+            if (ID.IsNullOrEmpty())
             {
                 ID = Guid.NewGuid().ToString() + gameObject.name.ComputeSHV2();
             }

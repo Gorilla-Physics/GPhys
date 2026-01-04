@@ -1,5 +1,7 @@
 ﻿using GPhys.Abstracts;
+
 using GPhys.Abstracts;
+
 using System;
 using System.Collections.Generic;
 using System.Text;
@@ -10,6 +12,7 @@ namespace GPhys.Types.Objects
     public class Citizen : GNPC
     {
         public override string NpcClass => "Citizen";
+
         public override string GetCurrentState()
         {
             throw new NotImplementedException();
@@ -29,6 +32,7 @@ namespace GPhys.Types.Objects
         {
             throw new NotImplementedException();
         }
+
         public override void HandleForceChangeState(string state)
         {
             throw new NotImplementedException();

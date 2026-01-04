@@ -1,6 +1,8 @@
 ﻿using GorillaLocomotion;
 using GPhys.Abstracts;
+
 using GPhys.Abstracts;
+
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -10,8 +12,9 @@ namespace GPhys.Types.Objects
 {
     public class Gargantua : GNPC
     {
-		public override string NpcClass => "Xen-DangerousAll";
-		private enum State
+        public override string NpcClass => "Xen-DangerousAll";
+
+        private enum State
         {
             Idle,
             Patrol,
@@ -165,6 +168,7 @@ namespace GPhys.Types.Objects
             HandleCurrentState();
             UpdateFlameAttack();
         }
+
         public override void HandleForceChangeState(string newState)
         {
             // find the state enum value
@@ -173,6 +177,7 @@ namespace GPhys.Types.Objects
                 ChangeState(parsedState);
             }
         }
+
         protected override void Update()
         {
             if (isDead)
@@ -568,7 +573,7 @@ namespace GPhys.Types.Objects
                 flameCollider.bounds.extents,
                 flameCollider.transform.rotation
             );
-            for ( int i = 0; i < colliders.Length; i++)
+            for (int i = 0; i < colliders.Length; i++)
             {
                 var collider = colliders[i];
                 if (collider.transform.root == GorillaTagger.Instance.transform.root)

@@ -15,8 +15,9 @@ namespace GPhys.Types.Objects.RaceX.PitFamily
 {
     public class Pitdrone : GNPC
     {
-		public override string NpcClass => "Race-X";
-		private enum State
+        public override string NpcClass => "Race-X";
+
+        private enum State
         {
             Idle,
             Patrol,
@@ -37,6 +38,7 @@ namespace GPhys.Types.Objects.RaceX.PitFamily
             {
                 public Transform spikeOrigin;
                 public int spikeIndex;
+
                 public PitSpikeOrigin(Transform origin, int spikeIndex)
                 {
                     spikeOrigin = origin;
@@ -50,17 +52,21 @@ namespace GPhys.Types.Objects.RaceX.PitFamily
             {
                 public SkinnedMeshRenderer skinnedMeshRenderer;
                 public int spikeAmount;
+
                 public PitSkinnedMeshRenderer(SkinnedMeshRenderer renderer, int spikeAmount)
                 {
                     skinnedMeshRenderer = renderer;
                     this.spikeAmount = spikeAmount;
                 }
             }
+
             public List<PitSkinnedMeshRenderer> skinnedMeshRenderers = new List<PitSkinnedMeshRenderer>();
             public List<PitSpikeOrigin> spikeOrigins = new List<PitSpikeOrigin>();
 
             public void AddSkinnedMeshRenderer(SkinnedMeshRenderer renderer, int spikeAmount) => skinnedMeshRenderers.Add(new PitSkinnedMeshRenderer(renderer, spikeAmount));
+
             public void Clear() => skinnedMeshRenderers.Clear();
+
             public void FindSpikes(Transform spikeParent)
             {
                 skinnedMeshRenderers.Clear();
@@ -83,7 +89,7 @@ namespace GPhys.Types.Objects.RaceX.PitFamily
 
                 for (int i = 1; i <= 6; i++)
                 {
-                    // so for the 
+                    // so for the
                     string goName = $"spike{i}";
                     var spikeObj = owner.FindBone(goName, spikeParent);
                     if (spikeObj != null)
@@ -96,9 +102,10 @@ namespace GPhys.Types.Objects.RaceX.PitFamily
 
                 ShowSpikes(6); // show all at start
             }
+
             public void ShowSpikes(int currentSpikes)
             {
-                if(currentSpikes > 6)
+                if (currentSpikes > 6)
                 {
                     Debug.LogWarning($"[PitSkinnedMeshRendererManager] ShowSpikes called with invalid spike amount: {currentSpikes}");
                     return;
@@ -114,7 +121,7 @@ namespace GPhys.Types.Objects.RaceX.PitFamily
                 }
 
                 // disable all others
-                for(int i = 0; i < skinnedMeshRenderers.Count; i++) // for loop to avoid Linq overhead
+                for (int i = 0; i < skinnedMeshRenderers.Count; i++) // for loop to avoid Linq overhead
                 {
                     var smr = skinnedMeshRenderers[i];
                     if (smr.spikeAmount != currentSpikes)
@@ -129,6 +136,7 @@ namespace GPhys.Types.Objects.RaceX.PitFamily
                 this.owner = owner;
             }
         }
+
         public PitSkinnedMeshRendererManager psmrm_manager;
 
         private State currentState = State.Idle;
@@ -720,6 +728,7 @@ namespace GPhys.Types.Objects.RaceX.PitFamily
 
             isAttacking = false;
         }
+
         public override void HandleForceChangeState(string newState)
         {
             // find the state enum value
@@ -728,6 +737,7 @@ namespace GPhys.Types.Objects.RaceX.PitFamily
                 ChangeState(parsedState);
             }
         }
+
         private IEnumerator PerformRangedAttack()
         {
             isAttacking = true;
@@ -750,6 +760,7 @@ namespace GPhys.Types.Objects.RaceX.PitFamily
 
             isAttacking = false;
         }
+
         private void FireSpike()
         {
             if (spikeProjectilePrefab == null || currentTarget == null || currentSpikes <= 0)
@@ -819,6 +830,7 @@ namespace GPhys.Types.Objects.RaceX.PitFamily
         }
 
         public string currentAnimation = "";
+
         private void PlayAnimation(string animationName)
         {
             if (currentAnimation == animationName)
@@ -932,11 +944,13 @@ namespace GPhys.Types.Objects.RaceX.PitFamily
             public float lifetime = 8f;
             private float spawnTime;
             private Rigidbody rb;
+
             private void Start()
             {
                 spawnTime = Time.time;
                 rb = GetComponent<Rigidbody>();
             }
+
             private void Update()
             {
                 if (Time.time - spawnTime > lifetime)
@@ -944,6 +958,7 @@ namespace GPhys.Types.Objects.RaceX.PitFamily
                     Destroy(gameObject);
                 }
             }
+
             private void OnCollisionEnter(Collision collision)
             {
                 var hitTransform = collision.transform;
@@ -961,6 +976,7 @@ namespace GPhys.Types.Objects.RaceX.PitFamily
 
         // Properties for external access
         public bool HasSpikes => currentSpikes > 0;
+
         public int SpikeCount => currentSpikes;
         public bool IsReloading => isReloading;
         public bool IsTakingCover => isTakingCover;

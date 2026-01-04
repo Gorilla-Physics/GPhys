@@ -1,10 +1,10 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text;
 using UnityEngine;
 using Object = UnityEngine.Object;
 using Random = UnityEngine.Random;
-using System.Linq;
 
 namespace GPhys.Types
 {
@@ -65,7 +65,7 @@ namespace GPhys.Types
             if (initialized) return;
 
             GameObject container = new GameObject("_FlameManagerContainer");
-            container.AddComponent<FlameManager>(); 
+            container.AddComponent<FlameManager>();
             containerTransform = container.transform;
             Object.DontDestroyOnLoad(container);
             initialized = true;
@@ -305,6 +305,7 @@ namespace GPhys.Types
                 }
             }
         }
+
         private static void ApplyFireDamage(BurningEntity burningEntity)
         {
             if (!burningEntity.isPlayer)
@@ -348,6 +349,7 @@ namespace GPhys.Types
                 }
             }
         }
+
         private static void CleanExpiredFlames()
         {
             float currentTime = Time.time;

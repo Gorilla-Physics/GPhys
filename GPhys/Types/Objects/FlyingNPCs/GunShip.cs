@@ -1,5 +1,7 @@
 ﻿using GPhys.Abstracts;
+
 using GPhys.Abstracts;
+
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -9,8 +11,8 @@ namespace GPhys.Types.Objects.FlyingNPCs
 {
     public class GunShip : GNPC
     {
-		public override string NpcClass => "Xen-DangerousAll";
-		public static GunShip onlyOneGunShipInstance;
+        public override string NpcClass => "Xen-DangerousAll";
+        public static GunShip onlyOneGunShipInstance;
 
         public float maxSpeed = 25f;
         public float acceleration = 6f;
@@ -1093,6 +1095,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
                 yield return new WaitForSeconds(engineSoundInterval);
             }
         }
+
         public override void HandleForceChangeState(string newState)
         {
             // find the state enum value
@@ -1102,6 +1105,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
                 HandleStateChange();
             }
         }
+
         private IEnumerator UpdateActiveTargets()
         {
             while (!isDead)

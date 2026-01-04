@@ -10,8 +10,9 @@ namespace GPhys.Types.Objects.RaceX.ShockFamily
 {
     public class ShockTrooper : GNPC
     {
-		public override string NpcClass => "Race-X";
-		private enum State
+        public override string NpcClass => "Race-X";
+
+        private enum State
         {
             Idle,
             Patrol,
@@ -130,6 +131,7 @@ namespace GPhys.Types.Objects.RaceX.ShockFamily
         private float lastAttackEndTime = 0f;
 
         #region Anims
+
         private const string ANIM_IDLE = "idle";
         private const string ANIM_WALK = "walk";
         private const string ANIM_RUN = "run";
@@ -147,7 +149,8 @@ namespace GPhys.Types.Objects.RaceX.ShockFamily
         private const string ANIM_RANGED_CROUCHING = "crouch_shoot";
         private const string ANIM_SIGNAL1 = "signal1";
         private const string ANIM_SIGNAL2 = "signal2";
-        #endregion
+
+        #endregion Anims
 
         private float detectRangeSqr;
         private float loseTargetRangeSqr;
@@ -247,6 +250,7 @@ namespace GPhys.Types.Objects.RaceX.ShockFamily
                 Destroy(gameObject.GetComponent<Collider>());
             };
         }
+
         public override void HandleForceChangeState(string newState)
         {
             // find the state enum value
@@ -255,6 +259,7 @@ namespace GPhys.Types.Objects.RaceX.ShockFamily
                 ChangeState(parsedState);
             }
         }
+
         private void SetWeaponBodyGroup(bool hasWeapon)
         {
         }
@@ -1103,6 +1108,7 @@ namespace GPhys.Types.Objects.RaceX.ShockFamily
         }
 
         public string currentAnimation = "";
+
         private void PlayAnimation(string animationName)
         {
             if (currentAnimation == animationName)
@@ -1217,7 +1223,8 @@ namespace GPhys.Types.Objects.RaceX.ShockFamily
             var roachAI = roach.GetComponent<ShockRoach>();
             if (roachAI != null)
             {
-                roachAI.ScheduleTaskPublic(() => {
+                roachAI.ScheduleTaskPublic(() =>
+                {
                     if (roachAI != null && !roachAI.IsDead)
                         roachAI.TakeDamage(roachAI.maxHealth);
                 }, 15f);
@@ -1318,7 +1325,9 @@ namespace GPhys.Types.Objects.RaceX.ShockFamily
             }
 
             private void OnTriggerEnter(Collider other) => onBoom();
+
             private void OnCollisionEnter(Collision collision) => onBoom();
+
             private void onBoom()
             {
                 if (didExplode)
@@ -1402,7 +1411,6 @@ namespace GPhys.Types.Objects.RaceX.ShockFamily
 
                 Destroy(gameObject);
             }
-
         }
 
         public bool IsReloading => isReloading;

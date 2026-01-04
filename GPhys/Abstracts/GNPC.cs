@@ -1,10 +1,14 @@
 ﻿using GorillaLocomotion;
 using GPhys;
 using GPhys.Abstracts;
+
 using GPhys.Abstracts;
+
 using GPhys.PhysNetwork;
 using GPhys.Types;
 using GPhys.Types.Navigation;
+using GPhys.Types.Objects;
+using System;
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
@@ -120,6 +124,8 @@ namespace GPhys.Abstracts
         public static bool globalDisableThinking = false;
         public bool disableThinking = false;
 
+        public Dictionary<Type, string> gnpcNpcClass = new Dictionary<Type, string>();
+
         public bool canThink
         {
             get
@@ -152,7 +158,7 @@ namespace GPhys.Abstracts
             Plugin.SpawnedGNPCs.Add(gameObject.name);
             Plugin.SpawnedGNPCs_GNPCType.Add(this);
 
-                // if it fails, it doesnt break the whole fucking npc spawn
+            // if it fails, it doesnt break the whole fucking npc spawn
             try
             {
                 Plugin.Instance.OnNetworkEventHappened();
@@ -203,6 +209,9 @@ namespace GPhys.Abstracts
 
             UpdateGrounded();
             UpdateThinking();
+
+            // move it 0.000001 upwards so the skinned mesh renderer doesnt freak out
+            transform.position += new Vector3(0, 0.000001f, 0);
         }
 
         public virtual void FixedUpdate()
@@ -278,7 +287,7 @@ namespace GPhys.Abstracts
             {
                 if (Time.time >= nextThinkTime)
                 {
-                    if(canThink)
+                    if (canThink)
                         Think();
                     nextThinkTime = Time.time + thinkInterval;
                 }
@@ -293,7 +302,7 @@ namespace GPhys.Abstracts
         /// </summary>
         private void UpdateThinking()
         {
-            if(!canThink) return;
+            if (!canThink) return;
             if (Time.time >= nextThinkTime)
             {
                 ProcessScheduledTasks();
@@ -305,7 +314,7 @@ namespace GPhys.Abstracts
         /// </summary>
         private void ProcessScheduledTasks()
         {
-            if(!canThink) return;
+            if (!canThink) return;
             while (scheduledTasks.Count > 0)
             {
                 var task = scheduledTasks.Dequeue();
@@ -517,6 +526,7 @@ namespace GPhys.Abstracts
             if (RagdollCounterpart != null)
             {
                 GameObject ragdoll = Instantiate(RagdollCounterpart, transform.position, transform.rotation);
+                ragdoll.AddComponent<Ragdoll>();
 
                 // find all of the bones and set their position/rotation to match the current npc
                 foreach (Transform bone in ragdoll.GetComponentsInChildren<Transform>())
@@ -533,6 +543,12 @@ namespace GPhys.Abstracts
                 foreach (Collider col in ragdoll.GetComponentsInChildren<Collider>())
                 {
                     col.includeLayers = ~0;
+                }
+
+                foreach (Rigidbody rig in ragdoll.GetComponentsInChildren<Rigidbody>())
+                {
+                    rig.interpolation = RigidbodyInterpolation.None;
+                    rig.isKinematic = false;
                 }
 
                 Plugin.Instance.createdObjects.Add(ragdoll);

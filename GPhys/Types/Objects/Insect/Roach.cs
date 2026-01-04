@@ -9,6 +9,7 @@ namespace GPhys.Types.Objects.Insect
     public class Roach : GNPC
     {
         public override string NpcClass => "Insect";
+
         private enum State
         {
             Idle,
@@ -296,6 +297,7 @@ namespace GPhys.Types.Objects.Insect
                 }
             }
         }
+
         public override void HandleForceChangeState(string newState)
         {
             // find the state enum value
@@ -304,6 +306,7 @@ namespace GPhys.Types.Objects.Insect
                 ChangeState(parsedState);
             }
         }
+
         private void SetRandomDestination(State reason)
         {
             Vector3 randomDir;
@@ -380,7 +383,7 @@ namespace GPhys.Types.Objects.Insect
                 float distance = Vector3.Distance(transform.position, environmentLight.transform.position);
                 return environmentLight.intensity / (distance + 1f);
             }
-            return 0.5f;     
+            return 0.5f;
         }
 
         private static void UpdateNPCCache()
@@ -470,9 +473,10 @@ namespace GPhys.Types.Objects.Insect
 
             Destroy(gameObject, 3f);
         }
+
         protected override void OnTakeDamage(float damage)
         {
-            if(isDead)
+            if (isDead)
                 return;
             Die();
         }
@@ -480,10 +484,12 @@ namespace GPhys.Types.Objects.Insect
         public class SquashCollider : MonoBehaviour
         {
             public Roach roach;
+
             public void OnTriggerEnter(Collider other)
             {
                 Explode(other.gameObject);
             }
+
             public void Update()
             {
                 // check for overlapping colliders
@@ -493,6 +499,7 @@ namespace GPhys.Types.Objects.Insect
                     Explode(colliders[i].gameObject);
                 }
             }
+
             public void Explode(GameObject other)
             {
                 if (roach != null && !roach.isDead)

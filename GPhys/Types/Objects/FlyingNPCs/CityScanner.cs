@@ -1,6 +1,8 @@
 ﻿using GorillaLocomotion;
 using GPhys.Abstracts;
+
 using GPhys.Abstracts;
+
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -11,8 +13,9 @@ namespace GPhys.Types.Objects.FlyingNPCs
 {
     public class CityScanner : GNPC
     {
-        public override string NpcClass => "Combine";   
-		public enum State
+        public override string NpcClass => "Combine";
+
+        public enum State
         { Idle, Patrol, Alert, Chasing, FlashAttack, Dead }
 
         private State currentState = State.Idle;
@@ -365,6 +368,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
                     break;
             }
         }
+
         public override void HandleForceChangeState(string newState)
         {
             // find the state enum value
@@ -373,6 +377,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
                 ChangeState(parsedState);
             }
         }
+
         private void EscapeFromTarget()
         {
             if (player == null)

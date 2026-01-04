@@ -1,6 +1,8 @@
 ﻿using GorillaLocomotion;
 using GPhys.Abstracts;
+
 using GPhys.Abstracts;
+
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -11,8 +13,8 @@ namespace GPhys.Types.Objects
 {
     public class BarneyCalhoun : GNPC
     {
-		public override string NpcClass => "Friendly";
-		public float walkSpeed = 1.5f;
+        public override string NpcClass => "Friendly";
+        public float walkSpeed = 1.5f;
         public float runSpeed = 3.5f;
         public float turnSpeed = 120f;
         public float detectionRange = 15f;
@@ -144,6 +146,7 @@ namespace GPhys.Types.Objects
                 Destroy(this.gameObject.GetComponent<CapsuleCollider>());
             };
         }
+
         public override void HandleForceChangeState(string newState)
         {
             // find the state enum value
@@ -152,6 +155,7 @@ namespace GPhys.Types.Objects
                 ChangeState(parsedState);
             }
         }
+
         private static List<Transform> boneSearchList = new List<Transform>(32);
 
         private Transform FindBone(string name, Transform targ = null)

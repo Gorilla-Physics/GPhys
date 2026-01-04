@@ -1,36 +1,41 @@
-﻿using System;
+﻿using GorillaLocomotion;
+using GPhys.Abstracts;
+using GPhys.Types.Campaign;
+using GPhys.Types.Objects;
+using Newtonsoft.Json;
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using UnityEngine;
-using Newtonsoft.Json;
-using GPhys.Abstracts;
-using GPhys.Types.Campaign;
-using GPhys.Types.Objects;
-using GorillaLocomotion;
 
 namespace GPhys.Types
 {
     public class SLManager : Singleton<SLManager>
     {
         #region Constants
+
         private const string SAVE_FOLDER = "GPhysSaves";
         private const string CAMPAIGN_SAVE_FILE = "campaign_progress.json";
         private const string HEV_SAVE_FILE = "hev_suit_data.json";
         private const string WORLD_SAVE_FILE = "world_state.json";
         private const string SETTINGS_SAVE_FILE = "game_settings.json";
-        #endregion
+
+        #endregion Constants
 
         #region Properties
+
         public string SaveDirectory { get; private set; }
         public bool AutoSaveEnabled { get; set; } = true;
-        public float AutoSaveInterval { get; set; } = 300f;   
+        public float AutoSaveInterval { get; set; } = 300f;
 
         private float lastAutoSaveTime = 0f;
         private bool isInitialized = false;
-        #endregion
+
+        #endregion Properties
 
         #region Save Data Structures
+
         [Serializable]
         public class CampaignSaveData
         {
@@ -103,9 +108,11 @@ namespace GPhys.Types
             public string preferredGameMode = "Default";
             public Dictionary<string, object> customSettings = new Dictionary<string, object>();
         }
-        #endregion
+
+        #endregion Save Data Structures
 
         #region Initialization
+
         protected override void Awake()
         {
             base.Awake();
@@ -135,9 +142,11 @@ namespace GPhys.Types
                 }
             }
         }
-        #endregion
+
+        #endregion Initialization
 
         #region Campaign Save/Load
+
         public bool SaveCampaignProgress(string saveSlot = "autosave")
         {
             try
@@ -221,13 +230,15 @@ namespace GPhys.Types
 
         private System.Collections.IEnumerator DelayedPlayerRestore(Vector3 position, Quaternion rotation)
         {
-            yield return new WaitForSeconds(1f);      
+            yield return new WaitForSeconds(1f);
             GTPlayer.Instance.transform.position = position;
             GTPlayer.Instance.transform.rotation = rotation;
         }
-        #endregion
+
+        #endregion Campaign Save/Load
 
         #region HEV Suit Save/Load
+
         public bool SaveHEVSuitData(string saveSlot = "autosave")
         {
             try
@@ -302,9 +313,11 @@ namespace GPhys.Types
                 return false;
             }
         }
-        #endregion
+
+        #endregion HEV Suit Save/Load
 
         #region World State Save/Load
+
         public bool SaveWorldState(string saveSlot = "autosave")
         {
             try
@@ -397,9 +410,11 @@ namespace GPhys.Types
                 return false;
             }
         }
-        #endregion
+
+        #endregion World State Save/Load
 
         #region Settings Save/Load
+
         public bool SaveGameSettings()
         {
             try
@@ -452,9 +467,11 @@ namespace GPhys.Types
                 return false;
             }
         }
-        #endregion
+
+        #endregion Settings Save/Load
 
         #region Utility Methods
+
         public void AutoSave()
         {
             if (CampaignManager.IsInCampaignMode())
@@ -559,6 +576,7 @@ namespace GPhys.Types
                 return false;
             }
         }
-        #endregion
+
+        #endregion Utility Methods
     }
 }

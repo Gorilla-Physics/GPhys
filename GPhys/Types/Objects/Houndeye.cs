@@ -161,7 +161,6 @@ namespace GPhys.Types.Objects
             individualTargetCheckTime = Time.time + UnityEngine.Random.Range(0f, individualTargetCheckInterval);
         }
 
-
         private static List<Transform> boneSearchList = new List<Transform>(32);
 
         private Transform FindBone(string name, Transform targ = null)
@@ -268,6 +267,7 @@ namespace GPhys.Types.Objects
         {
             PlaySound(Plugin.Instance.HoundeyedeathSounds);
         }
+
         public override void HandleForceChangeState(string newState)
         {
             // find the state enum value
@@ -276,6 +276,7 @@ namespace GPhys.Types.Objects
                 ChangeState(parsedState);
             }
         }
+
         protected override void OnDie()
         {
             ChangeState(State.Dead);

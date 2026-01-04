@@ -5,21 +5,21 @@
 
 ## 🌟 Features
 
-### 🤖 Advanced AI System
-- 50+ NPCs from the Half-Life universe (Headcrabs, Houndeyes, Striders, etc.)
-- Intelligent state-machine behavior with reactive decision making
-- Dynamic faction alignment Combine, Xen, Race-X, Allies, etc!
-- Major boss encounters like Gonarch, Nihilanth
+### 🤖 GNPC System
+- Over 50 NPCs sourced from Half-Life, Half-Life 2, and expansions
+- Deterministic state-machine AI with faction-based behavior
+- Dynamic alignment system (Combine, Xen, Race-X, Allies)
 
 ### 🔧 Physics, Tools & Weapons
-- Physics Gun for object physics manipulation (Yes! it can move ragdolls!)
-- Tool Gun for spawning and manipulating world entities
-- Hard hittin' weapons including Tau Cannon and Rocket Launcher
-- Vehicle support: Airboats, Jalopy, Scout Cars, aircraft
+- Physics Gun with full rigidbody and ragdoll manipulation
+- Tool Gun for spawning and configuring world entities
+- Weapon system including Tau Cannon and Rocket Launcher
+- Vehicle support: land, sea, and air
 
 ### 🏗️ Campaign System
-- Full story campaign with playable chapters and boss fights!
-- Scriptdriven events! So innovative!
+- Multi-chapter story-driven campaign
+- Scripted encounters and boss fights
+- Event-based progression system
 
 ---
 
@@ -117,9 +117,8 @@
 <details>
 <summary>📖 Documentation</summary>
 
-- Creating Custom Chapters
-- Plugin Development Guide
-- Audio System Reference
+- [Creating Custom Chapters](https://github.com/Gorilla-Physics/GPhys/blob/master/GPhys/DevInfo/creatingAChapter.md)
+- [Plugin Template](https://github.com/Gorilla-Physics/GPhysAddon-Template/blob/master/MyCustomPlugin.cs)
 
 </details>
 

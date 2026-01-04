@@ -1,5 +1,7 @@
 ﻿using GPhys.Abstracts;
+
 using GPhys.Abstracts;
+
 using System;
 using System.Collections;
 using UnityEngine;
@@ -9,6 +11,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
     public class Bug : GNPC
     {
         public override string NpcClass => "Bug";
+
         private enum State
         {
             Idle,
@@ -66,6 +69,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
             UpdateState();
             HandleCurrentState();
         }
+
         public override void HandleForceChangeState(string newState)
         {
             // find the state enum value
@@ -75,6 +79,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
                 HandleStateChange();
             }
         }
+
         private void UpdateState()
         {
             if (currentState == State.Flying)

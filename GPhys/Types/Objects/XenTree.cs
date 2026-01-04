@@ -1,6 +1,8 @@
 ﻿using GorillaLocomotion;
 using GPhys.Abstracts;
+
 using GPhys.Abstracts;
+
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -10,8 +12,9 @@ namespace GPhys.Types.Objects
 {
     public class XenTree : GNPC
     {
-		public override string NpcClass => "Xen-DangerousAll";
-		private enum State
+        public override string NpcClass => "Xen-DangerousAll";
+
+        private enum State
         {
             Idle,
             Attacking,
@@ -167,6 +170,7 @@ namespace GPhys.Types.Objects
                 ChangeState(State.Attacking);
             }
         }
+
         public override void HandleForceChangeState(string newState)
         {
             // find the state enum value
@@ -175,6 +179,7 @@ namespace GPhys.Types.Objects
                 ChangeState(parsedState);
             }
         }
+
         private void UpdateState()
         { }
 

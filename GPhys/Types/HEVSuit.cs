@@ -337,6 +337,7 @@ namespace GPhys.Types
                 case "safe_day":
                     currentIntroStage = SuitIntroStage.None;
                     break;
+
                 case "power_level_is":
                     VRGUI.Instance.ShowCaptionsText($"Power level is {GTHealth.Instance.currentHealth} percent", Color.orange, 6f, false);
                     break;

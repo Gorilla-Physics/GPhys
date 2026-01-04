@@ -21,12 +21,12 @@ namespace GPhys.Types
         public bool IsInModded()
         {
             if (forceDisableMeasures)
-                return true; 
+                return true;
 
             if (PhotonNetwork.CurrentRoom == null || PhotonNetwork.CurrentRoom.CustomProperties == null)
                 return false;
 
-            if(!PhotonNetwork.InRoom) // does the exact same thing as above but just in case, anxiety always gets the better of me
+            if (!PhotonNetwork.InRoom) // does the exact same thing as above but just in case, anxiety always gets the better of me
                 return false;
 
             if (PhotonNetwork.CurrentRoom.CustomProperties.TryGetValue("gameMode", out var mode))

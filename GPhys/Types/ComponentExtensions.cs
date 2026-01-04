@@ -24,6 +24,7 @@ namespace GPhys.Types
         #region Mono Behaviour
 
         public static Dictionary<MonoBehaviour, List<Transform>> _cachedChildTransforms = new Dictionary<MonoBehaviour, List<Transform>>();
+
         public static Dictionary<MonoBehaviour, List<Coroutine>> _delayedActions
                 = new Dictionary<MonoBehaviour, List<Coroutine>>();
 
@@ -83,7 +84,7 @@ namespace GPhys.Types
                 if (current.name == name)
                     return current;
 
-                if(current.name.ToLower() == name.ToLower())
+                if (current.name.ToLower() == name.ToLower())
                     return current;
 
                 for (int i = 0; i < current.childCount; i++)
@@ -95,14 +96,14 @@ namespace GPhys.Types
                 if (t.name == name)
                     return t;
 
-
                 if (t.name.ToLower() == name.ToLower())
                     return t;
             }
 
             return null;
         }
-        #endregion
+
+        #endregion Mono Behaviour
 
         #region Particle System
 
@@ -132,13 +133,16 @@ namespace GPhys.Types
             }
         }
 
-        #endregion
+        #endregion Particle System
 
         #region GTag
+
         public static SurfaceType GTMatTypeToGPhysSurfType(this GTPlayer instance, int index) => ImpactSoundManager.Instance.GTagSurfaceTypeToGPhysSurfaceType(index);
-        #endregion
+
+        #endregion GTag
 
         #region Raycast
+
         public static int GetSurfaceOverrideIndex(this RaycastHit hit)
         {
             var surfaceOverride = hit.collider.GetComponent<GorillaSurfaceOverride>();
@@ -160,9 +164,11 @@ namespace GPhys.Types
                 PlayClipAtPoint(sound, hit.point);
             }
         }
-        #endregion
+
+        #endregion Raycast
 
         #region Collider
+
         public static int GetSurfaceOverrideIndex(this Collider collider)
         {
             var surfaceOverride = collider.GetComponent<GorillaSurfaceOverride>();
@@ -172,9 +178,11 @@ namespace GPhys.Types
             }
             return -1;
         }
-        #endregion
+
+        #endregion Collider
 
         #region GameObject
+
         public static int GetSurfaceOverrideIndex(this GameObject obj)
         {
             var surfaceOverride = obj.GetComponent<GorillaSurfaceOverride>();
@@ -184,6 +192,7 @@ namespace GPhys.Types
             }
             return -1;
         }
+
         public static void PlayImpactSound(this GameObject obj, ImpactSoundManager.ImpactType impactType)
         {
             var surfaceType = ImpactSoundManager.Instance.GTagSurfaceTypeToGPhysSurfaceType(
@@ -195,6 +204,7 @@ namespace GPhys.Types
                 PlayClipAtPoint(sound, obj.transform.position);
             }
         }
+
         public static void PlayImpactSound(this GameObject obj, Collision collision, ImpactSoundManager.ImpactType impactType)
         {
             if (collision.contactCount > 0)
@@ -210,9 +220,11 @@ namespace GPhys.Types
                 }
             }
         }
-        #endregion
+
+        #endregion GameObject
 
         #region Collision
+
         public static int GetSurfaceOverrideIndex(this Collision collision)
         {
             if (collision.contactCount > 0)
@@ -222,6 +234,7 @@ namespace GPhys.Types
             }
             return -1;
         }
+
         public static void PlayImpactSound(this Collision collision, ImpactSoundManager.ImpactType impactType)
         {
             if (collision.contactCount > 0)
@@ -237,7 +250,8 @@ namespace GPhys.Types
                 }
             }
         }
-        #endregion
+
+        #endregion Collision
 
         #region Audio
 
@@ -268,6 +282,7 @@ namespace GPhys.Types
                 }
             }
         }
+
         public static void PlayImpactSound(this AudioSource source, RaycastHit hit, ImpactSoundManager.ImpactType impactType)
         {
             if (source == null) return;
@@ -311,6 +326,6 @@ namespace GPhys.Types
             }
         }
 
-        #endregion
+        #endregion Audio
     }
 }

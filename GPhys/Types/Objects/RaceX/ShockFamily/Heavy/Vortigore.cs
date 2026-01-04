@@ -9,8 +9,9 @@ namespace GPhys.Types.Objects.RaceX.ShockFamily.Heavy
 {
     public class Vortigore : GNPC
     {
-		public override string NpcClass => "Race-X";
-		public enum VortigoreType
+        public override string NpcClass => "Race-X";
+
+        public enum VortigoreType
         {
             Adult,
             Baby
@@ -65,7 +66,7 @@ namespace GPhys.Types.Objects.RaceX.ShockFamily.Heavy
         public Light electricLight;
         public static GameObject electricBallPrefab;
         public static GameObject electricBallExplosionPrefab;
-        public Transform[] electricAttachments;      
+        public Transform[] electricAttachments;
 
         public Animator animator;
         public AudioSource audioSource;
@@ -195,7 +196,6 @@ namespace GPhys.Types.Objects.RaceX.ShockFamily.Heavy
                 }
             }
 
-
             this.RagdollCounterpart = vortigoreType == VortigoreType.Adult ?
                 Plugin.Instance.VortigoreCounterpart : Plugin.Instance.BabyVortigoreCounterpart;
 
@@ -222,6 +222,7 @@ namespace GPhys.Types.Objects.RaceX.ShockFamily.Heavy
                 Destroy(gameObject.GetComponent<Collider>());
             };
         }
+
         public override void HandleForceChangeState(string newState)
         {
             // find the state enum value
@@ -230,6 +231,7 @@ namespace GPhys.Types.Objects.RaceX.ShockFamily.Heavy
                 ChangeState(parsedState);
             }
         }
+
         private void ApplyVortigoreType()
         {
             switch (vortigoreType)
@@ -253,7 +255,7 @@ namespace GPhys.Types.Objects.RaceX.ShockFamily.Heavy
                     runSpeed = 4.8f;
                     meleeRange = 2f;
                     rangedAttackRange = 15f;
-                    rangedAttackCooldown = 15f;      
+                    rangedAttackCooldown = 15f;
                     break;
             }
             currentHealth = maxHealth;
@@ -681,7 +683,6 @@ namespace GPhys.Types.Objects.RaceX.ShockFamily.Heavy
             {
                 if (electricAttachments[i] == null)
                     continue;
-
             }
         }
 
@@ -868,7 +869,7 @@ namespace GPhys.Types.Objects.RaceX.ShockFamily.Heavy
             {
                 // get all objects in radius
                 Collider[] hitColliders = Physics.OverlapSphere(transform.position, 4f);
-                for(int i = 0; i < hitColliders.Length; i++)
+                for (int i = 0; i < hitColliders.Length; i++)
                 {
                     var hitCollider = hitColliders[i];
                     if (hitCollider.transform.root == GorillaTagger.Instance.transform.root)
@@ -890,14 +891,15 @@ namespace GPhys.Types.Objects.RaceX.ShockFamily.Heavy
         {
             public Vortigore gonarch;
             public AudioSource audioSource;
-                public float cooldown = 0.25f;
+            public float cooldown = 0.25f;
 
-            float _nextAllowedTime;
+            private float _nextAllowedTime;
 
             public void OnCollisionEnter(Collision c) => Footstep();
+
             public void OnTriggerEnter(Collider o) => Footstep();
 
-            void Footstep()
+            private void Footstep()
             {
                 if (Time.time < _nextAllowedTime) return;
                 _nextAllowedTime = Time.time + cooldown;

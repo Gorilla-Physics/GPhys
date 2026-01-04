@@ -202,14 +202,14 @@ namespace GPhys.Types.Objects.Vehicles
         }
 
         public void OnPlayerEnter()
-		{
-			if (!ModdingLockedMeasures.isInModdedLobby)
-			{
-				Debug.Log("Non Modded lobbies are not allowed to use vehicles.");
-				return;
-			}
+        {
+            if (!ModdingLockedMeasures.isInModdedLobby)
+            {
+                Debug.Log("Non Modded lobbies are not allowed to use vehicles.");
+                return;
+            }
 
-			GPhysGorTag.isInVehicle = true;
+            GPhysGorTag.isInVehicle = true;
             isPlayerControlling = true;
             rotationLast = GTPlayer.Instance.turnParent.transform.rotation;
 

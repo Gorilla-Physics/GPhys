@@ -1,6 +1,8 @@
 ﻿using GorillaLocomotion;
 using GPhys.Abstracts;
+
 using GPhys.Abstracts;
+
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -11,6 +13,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
     public class Protozoan : GNPC
     {
         public override string NpcClass => "Friendly";
+
         private enum State
         {
             Idle,
@@ -79,6 +82,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
             StartCoroutine(UpdateAnimationDirection());
         }
+
         public override void HandleForceChangeState(string newState)
         {
             // find the state enum value
@@ -88,6 +92,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
                 HandleStateChange();
             }
         }
+
         private void InitializeAnimationTracking()
         {
             List<Transform> bones = new List<Transform>();

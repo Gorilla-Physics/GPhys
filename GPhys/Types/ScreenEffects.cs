@@ -102,7 +102,6 @@ namespace GPhys.Types
                     }
                 }
 
-
                 yield return null;
             }
 
@@ -150,7 +149,9 @@ namespace GPhys.Types
         }
 
         public void HidePlayerAndCosmetics() => TogglePlayerAndCosmeticsVisibility(false);
+
         public void ShowPlayerAndCosmetics() => TogglePlayerAndCosmeticsVisibility(true);
+
         public void TogglePlayerAndCosmeticsVisibility(bool visible)
         {
             GameObject skin = GameObject.Find("Player Objects/Local VRRig/Local Gorilla Player/gorilla_new/");
@@ -225,7 +226,7 @@ namespace GPhys.Types
             DamageShake(damage, dir);
         }
 
-        IEnumerator ShakeRoutine(float duration, float amplitude, float frequency, Vector3 direction, bool oneShot)
+        private IEnumerator ShakeRoutine(float duration, float amplitude, float frequency, Vector3 direction, bool oneShot)
         {
             var cams = Camera.allCameras;
             Quaternion[] originalRot = new Quaternion[cams.Length];
@@ -279,7 +280,6 @@ namespace GPhys.Types
                 cams[i].transform.localRotation = originalRot[i];
             }
         }
-
 
         public void FlashScreen(float duration, Color color)
         {

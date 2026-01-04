@@ -14,6 +14,7 @@ namespace GPhys.Types
             Beta,
             Release
         }
+
         public string bundleURL = "";
         public BuildType buildVersion = BuildType.None;
 
@@ -25,6 +26,7 @@ namespace GPhys.Types
 
         // can also be treated like an enum, example: GPhysBuildType.Release
         public static GPhysBuildType None => new GPhysBuildType("", BuildType.None);
+
         public static GPhysBuildType Lambda => new GPhysBuildType("https://quantumleapstudios.org/gt_bundles/versions/lambda/", BuildType.Lambda);
         public static GPhysBuildType Alpha => new GPhysBuildType("https://quantumleapstudios.org/gt_bundles/versions/alpha/", BuildType.Alpha);
         public static GPhysBuildType Beta => new GPhysBuildType("https://quantumleapstudios.org/gt_bundles/versions/beta/", BuildType.Beta);

@@ -1,6 +1,8 @@
 ﻿using GorillaLocomotion;
 using GPhys.Abstracts;
+
 using GPhys.Abstracts;
+
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -11,8 +13,9 @@ namespace GPhys.Types.Objects.FishNPCs
 {
     public class Leech : GNPC
     {
-		public override string NpcClass => "Hostile";
-		private enum State
+        public override string NpcClass => "Hostile";
+
+        private enum State
         {
             Idle,
             Swimming,
@@ -145,6 +148,7 @@ namespace GPhys.Types.Objects.FishNPCs
                 audioSource.rolloffMode = AudioRolloffMode.Linear;
             }
         }
+
         public override void HandleForceChangeState(string newState)
         {
             // find the state enum value
@@ -153,6 +157,7 @@ namespace GPhys.Types.Objects.FishNPCs
                 ChangeState(parsedState);
             }
         }
+
         private void FindWaterVolume()
         {
             if (waterVolume == null)
@@ -417,7 +422,9 @@ namespace GPhys.Types.Objects.FishNPCs
         #endregion State Management
 
         #region Movement System
+
         public void FixedUpdate() => UpdateMovement();
+
         public void LateUpdate() => UpdateMovement();
 
         private void UpdateMovement()

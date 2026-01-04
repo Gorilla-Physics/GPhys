@@ -1,6 +1,8 @@
 ﻿using GorillaLocomotion;
 using GPhys.Abstracts;
+
 using GPhys.Abstracts;
+
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -10,8 +12,9 @@ namespace GPhys.Types.Objects
 {
     public class Hornet : GNPC
     {
-		public override string NpcClass => "Xen-DangerousAll";
-		public enum State
+        public override string NpcClass => "Xen-DangerousAll";
+
+        public enum State
         { Idle, Seeking, Homing, Attack, Dead }
 
         private State currentState = State.Seeking;
@@ -106,6 +109,7 @@ namespace GPhys.Types.Objects
 
             StartNamedCoroutine("LifetimeCheck", LifetimeCoroutine());
         }
+
         public override void HandleForceChangeState(string newState)
         {
             // find the state enum value
@@ -114,6 +118,7 @@ namespace GPhys.Types.Objects
                 ChangeState(parsedState);
             }
         }
+
         protected override void Think()
         {
             if (isDead) return;

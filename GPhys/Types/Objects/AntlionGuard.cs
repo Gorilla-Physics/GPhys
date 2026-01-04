@@ -1,6 +1,8 @@
 ﻿using GorillaLocomotion;
 using GPhys.Abstracts;
+
 using GPhys.Abstracts;
+
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -10,8 +12,9 @@ namespace GPhys.Types.Objects
 {
     public class AntlionGuard : GNPC
     {
-		public override string NpcClass => "Xen-AntlionSpecies";
-		private enum State
+        public override string NpcClass => "Xen-AntlionSpecies";
+
+        private enum State
         { Idle, Patrol, Hunt, Charge, Slam, Shockwave, Rampage, Stunned, Attack, Dead }
 
         private State currentState = State.Idle;
@@ -247,6 +250,7 @@ namespace GPhys.Types.Objects
                 ChangeState(State.Patrol);
             }
         }
+
         public override void HandleForceChangeState(string newState)
         {
             // find the state enum value
@@ -255,6 +259,7 @@ namespace GPhys.Types.Objects
                 ChangeState(parsedState);
             }
         }
+
         private void UpdateRampageState()
         {
             if (currentHealth <= maxHealth * rampageHealthThreshold && !isInRampage && !isDead)

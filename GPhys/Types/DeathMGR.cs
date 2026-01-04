@@ -15,7 +15,7 @@ namespace GPhys.Types
 
         public static void KillPlayer()
         {
-            if(!ModdingLockedMeasures.isInModdedLobby)
+            if (!ModdingLockedMeasures.isInModdedLobby)
             {
                 GTHealth.Instance.currentHealth = GTHealth.Instance.maxHealth;
                 GTHealth.Instance.currentShield = GTHealth.Instance.maxShield;
@@ -27,7 +27,7 @@ namespace GPhys.Types
 
             try
             {
-                if(alreadyDed)
+                if (alreadyDed)
                 {
                     return;
                 }

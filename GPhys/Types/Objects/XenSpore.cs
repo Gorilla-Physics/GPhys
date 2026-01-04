@@ -1,6 +1,8 @@
 ﻿using GorillaLocomotion;
 using GPhys.Abstracts;
+
 using GPhys.Abstracts;
+
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -10,8 +12,9 @@ namespace GPhys.Types.Objects
 {
     public class XenSpore : GNPC
     {
-		public override string NpcClass => "Xen-DangerousPlayer";
-		public enum SporeSize
+        public override string NpcClass => "Xen-DangerousPlayer";
+
+        public enum SporeSize
         {
             Small,
             Medium,
@@ -129,6 +132,7 @@ namespace GPhys.Types.Objects
                 _ => 2.5f
             };
         }
+
         public override void HandleForceChangeState(string newState)
         {
             // find the state enum value
@@ -137,6 +141,7 @@ namespace GPhys.Types.Objects
                 ChangeState(parsedState);
             }
         }
+
         private void ConfigureAudioSource()
         {
             audioSource.spatialBlend = 1f;

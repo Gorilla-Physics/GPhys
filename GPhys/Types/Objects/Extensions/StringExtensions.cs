@@ -12,6 +12,7 @@ namespace GPhys.Types.Objects.Extensions
             int distance = ComputeLevenshteinDistance(str, other);
             return distance <= maxDistance;
         }
+
         private static int ComputeLevenshteinDistance(string s, string t)
         {
             int n = s.Length;
@@ -33,6 +34,7 @@ namespace GPhys.Types.Objects.Extensions
             }
             return d[n, m];
         }
+
         public static int ComputeDistance(this string str, string other)
         {
             if (str == null || other == null) return int.MaxValue;
@@ -57,6 +59,5 @@ namespace GPhys.Types.Objects.Extensions
 
             return d[n, m];
         }
-
     }
 }

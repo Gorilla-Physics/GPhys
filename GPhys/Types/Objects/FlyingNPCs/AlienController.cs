@@ -1,6 +1,8 @@
 ﻿using GorillaLocomotion;
 using GPhys.Abstracts;
+
 using GPhys.Abstracts;
+
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -11,8 +13,9 @@ namespace GPhys.Types.Objects.FlyingNPCs
 {
     public class AlienController : GNPC
     {
-		public override string NpcClass => "Xen-AlienForces";
-		private enum State
+        public override string NpcClass => "Xen-AlienForces";
+
+        private enum State
         {
             Idle,
             Patrol,
@@ -262,6 +265,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
             player = currentTarget;
         }
+
         public override void HandleForceChangeState(string newState)
         {
             // find the state enum value
@@ -270,6 +274,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
                 ChangeState(parsedState);
             }
         }
+
         private bool CanSeeTarget(Transform target)
         {
             if (target == null)

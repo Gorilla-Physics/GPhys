@@ -17,6 +17,7 @@ namespace GPhys.Abstracts
 
         private Dictionary<HEVSuit.HEVHand.HEVInput.HEVHandInputType, bool> inputStates =
             new Dictionary<HEVSuit.HEVHand.HEVInput.HEVHandInputType, bool>();
+
         private Dictionary<HEVSuit.HEVHand.HEVInput.HEVHandInputType, float> lastInputTime =
             new Dictionary<HEVSuit.HEVHand.HEVInput.HEVHandInputType, float>();
 
@@ -182,14 +183,26 @@ namespace GPhys.Abstracts
 
         public abstract void OnAction(HEVSuit.HEVHand.HEVInput.HEVHandInputType inputType);
 
-        protected virtual void OnWeaponInitialize() { }
-        protected virtual void OnWeaponUpdate() { }
-        protected virtual void OnWeaponPickup(bool isLeftHand) { }
-        protected virtual void OnWeaponDrop() { }
+        protected virtual void OnWeaponInitialize()
+        { }
 
-        protected virtual void OnInputPressed(HEVSuit.HEVHand.HEVInput.HEVHandInputType inputType, float inputValue) { }
-        protected virtual void OnInputReleased(HEVSuit.HEVHand.HEVInput.HEVHandInputType inputType) { }
-        protected virtual void OnInputHeld(HEVSuit.HEVHand.HEVInput.HEVHandInputType inputType, float inputValue) { }
+        protected virtual void OnWeaponUpdate()
+        { }
+
+        protected virtual void OnWeaponPickup(bool isLeftHand)
+        { }
+
+        protected virtual void OnWeaponDrop()
+        { }
+
+        protected virtual void OnInputPressed(HEVSuit.HEVHand.HEVInput.HEVHandInputType inputType, float inputValue)
+        { }
+
+        protected virtual void OnInputReleased(HEVSuit.HEVHand.HEVInput.HEVHandInputType inputType)
+        { }
+
+        protected virtual void OnInputHeld(HEVSuit.HEVHand.HEVInput.HEVHandInputType inputType, float inputValue)
+        { }
 
         public bool IsInHand => isInHand;
         public bool IsInLeftHand => isInLeftHand;

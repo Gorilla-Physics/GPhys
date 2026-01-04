@@ -1,6 +1,8 @@
 ﻿using GorillaLocomotion;
 using GPhys.Abstracts;
+
 using GPhys.Abstracts;
+
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -10,8 +12,9 @@ namespace GPhys.Types.Objects
 {
     public class Snark : GNPC
     {
-		public override string NpcClass => "Xen";
-		private enum State
+        public override string NpcClass => "Xen";
+
+        private enum State
         {
             Idle,
             Hunting,
@@ -220,6 +223,7 @@ namespace GPhys.Types.Objects
                 rb.velocity += Vector3.up * 8f * Time.deltaTime;
             }
         }
+
         public override void HandleForceChangeState(string newState)
         {
             // find the state enum value
@@ -229,6 +233,7 @@ namespace GPhys.Types.Objects
                 HandleStateChange();
             }
         }
+
         private static void UpdateGlobalTargetCache()
         {
             if (Time.time - lastGlobalTargetScanTime < globalTargetScanInterval)

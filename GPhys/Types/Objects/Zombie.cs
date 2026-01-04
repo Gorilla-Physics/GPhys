@@ -1,6 +1,8 @@
 ﻿using GorillaLocomotion;
 using GPhys.Abstracts;
+
 using GPhys.Abstracts;
+
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -249,6 +251,7 @@ namespace GPhys.Types.Objects
             HandleCurrentState();
             PlayRandomSounds();
         }
+
         public override void HandleForceChangeState(string newState)
         {
             // find the state enum value
@@ -257,6 +260,7 @@ namespace GPhys.Types.Objects
                 ChangeState(parsedState);
             }
         }
+
         private static void UpdateGlobalTargetCache()
         {
             if (Time.time - lastGlobalTargetScanTime < globalTargetScanInterval)

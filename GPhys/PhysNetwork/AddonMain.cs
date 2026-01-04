@@ -237,6 +237,7 @@ namespace GPhys.PhysNetwork
         {
             return vec.x.ToString() + ";" + vec.y.ToString() + ";" + vec.z.ToString();
         }
+
         public static string QuaternionToString(Quaternion quat)
         {
             return quat.x.ToString() + ";" + quat.y.ToString() + ";" + quat.z.ToString() + ";" + quat.w.ToString();
@@ -342,11 +343,11 @@ namespace GPhys.PhysNetwork
                                         continue;
                                     if (holdable.ID != holdableID3)
                                         continue;
-                                    if(playerID3 != "" && holdable.ownerUserId != playerID3)
+                                    if (playerID3 != "" && holdable.ownerUserId != playerID3)
                                     {
                                         continue;
                                     }
-                                    if(playerID3 == PhotonNetwork.LocalPlayer.UserId)
+                                    if (playerID3 == PhotonNetwork.LocalPlayer.UserId)
                                     {
                                         Debug.Log("[NETWORKING] ignoring holdable action for own player.");
                                         // the action was...
@@ -432,7 +433,6 @@ namespace GPhys.PhysNetwork
                                 break;
                             }
 
-
                         case "create":
 
                             #region create command
@@ -456,13 +456,13 @@ namespace GPhys.PhysNetwork
                                 if (prefab.Prefab.name.Contains(typeNoClone))
                                 {
                                     Debug.Log("[NETWORKING] spawning from prefab list: " + prefab.Prefab.name);
-                                    tuff = prefab.SpawnFunc(pos, rot);  
+                                    tuff = prefab.SpawnFunc(pos, rot);
                                     created = true;
                                 }
                             });*/
                             tuff = Plugin.Instance.SpawnObjectWithName(cleanedUpType, pos, rot);
                             created = tuff != null;
-                            if(created)
+                            if (created)
                             {
                                 Debug.Log("[NETWORKING] spawning from prefab list: " + cleanedUpType);
                             }

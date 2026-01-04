@@ -70,7 +70,7 @@ namespace GPhysAnalyzer
 
         #region Deprecated Attribute Checks
 
-        static void AnalyzeInvocation(SyntaxNodeAnalysisContext ctx)
+        private static void AnalyzeInvocation(SyntaxNodeAnalysisContext ctx)
         {
             var invocation = (InvocationExpressionSyntax)ctx.Node;
             var symbol = ctx.SemanticModel.GetSymbolInfo(invocation).Symbol as IMethodSymbol;
@@ -80,7 +80,7 @@ namespace GPhysAnalyzer
                 ctx.ReportDiagnostic(Diagnostic.Create(DeprecatedRule, invocation.GetLocation(), symbol.Name));
         }
 
-        static void AnalyzeObjectCreation(SyntaxNodeAnalysisContext ctx)
+        private static void AnalyzeObjectCreation(SyntaxNodeAnalysisContext ctx)
         {
             var creation = (ObjectCreationExpressionSyntax)ctx.Node;
             var symbol = ctx.SemanticModel.GetSymbolInfo(creation).Symbol as IMethodSymbol;
@@ -90,7 +90,7 @@ namespace GPhysAnalyzer
                 ctx.ReportDiagnostic(Diagnostic.Create(DeprecatedRule, creation.GetLocation(), symbol.ContainingType.Name));
         }
 
-        static void AnalyzeMemberAccess(SyntaxNodeAnalysisContext ctx)
+        private static void AnalyzeMemberAccess(SyntaxNodeAnalysisContext ctx)
         {
             var memberAccess = (MemberAccessExpressionSyntax)ctx.Node;
             var symbol = ctx.SemanticModel.GetSymbolInfo(memberAccess).Symbol;
@@ -100,7 +100,7 @@ namespace GPhysAnalyzer
                 ctx.ReportDiagnostic(Diagnostic.Create(DeprecatedRule, memberAccess.GetLocation(), symbol.Name));
         }
 
-        static void AnalyzeIdentifier(SyntaxNodeAnalysisContext ctx)
+        private static void AnalyzeIdentifier(SyntaxNodeAnalysisContext ctx)
         {
             var identifier = (IdentifierNameSyntax)ctx.Node;
             var symbol = ctx.SemanticModel.GetSymbolInfo(identifier).Symbol;
@@ -110,7 +110,7 @@ namespace GPhysAnalyzer
                 ctx.ReportDiagnostic(Diagnostic.Create(DeprecatedRule, identifier.GetLocation(), symbol.Name));
         }
 
-        static void AnalyzeNamedType(SymbolAnalysisContext ctx)
+        private static void AnalyzeNamedType(SymbolAnalysisContext ctx)
         {
             var type = (INamedTypeSymbol)ctx.Symbol;
 
@@ -124,27 +124,27 @@ namespace GPhysAnalyzer
             }
         }
 
-        static bool HasExtremelyDeprecated(ISymbol symbol)
+        private static bool HasExtremelyDeprecated(ISymbol symbol)
         {
             return symbol.GetAttributes().Any(a => a.AttributeClass?.Name == "ExtremelyDeprecatedAttribute");
         }
 
-        #endregion
+        #endregion Deprecated Attribute Checks
 
         #region Async Void Check
 
-        static void AnalyzeMethodSymbol(SymbolAnalysisContext ctx)
+        private static void AnalyzeMethodSymbol(SymbolAnalysisContext ctx)
         {
             var method = (IMethodSymbol)ctx.Symbol;
             if (method.ReturnsVoid && method.IsAsync)
                 ctx.ReportDiagnostic(Diagnostic.Create(AsyncVoidRule, method.Locations[0], method.Name));
         }
 
-        #endregion
+        #endregion Async Void Check
 
         #region Unused Parameter Check
 
-        static void AnalyzeParameters(SymbolAnalysisContext ctx)
+        private static void AnalyzeParameters(SymbolAnalysisContext ctx)
         {
             var method = (IMethodSymbol)ctx.Symbol;
 
@@ -160,11 +160,11 @@ namespace GPhysAnalyzer
             }
         }
 
-        #endregion
+        #endregion Unused Parameter Check
 
         #region Empty Class Check
 
-        static void AnalyzeClassDeclaration(SyntaxNodeAnalysisContext ctx)
+        private static void AnalyzeClassDeclaration(SyntaxNodeAnalysisContext ctx)
         {
             var classDecl = (ClassDeclarationSyntax)ctx.Node;
 
@@ -176,6 +176,6 @@ namespace GPhysAnalyzer
             ctx.ReportDiagnostic(Diagnostic.Create(EmptyClassRule, classDecl.Identifier.GetLocation(), classDecl.Identifier.Text));
         }
 
-        #endregion
+        #endregion Empty Class Check
     }
 }

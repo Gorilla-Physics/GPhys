@@ -185,7 +185,7 @@ namespace GPhys.Types.Objects
                 Rigidbody rb = hit.collider.attachedRigidbody;
                 if (rb != null && !rb.isKinematic)
                 {
-                    if(!ModdingLockedMeasures.isInModdedLobby && rb.transform.root == GorillaTagger.Instance.transform.root)
+                    if (!ModdingLockedMeasures.isInModdedLobby && rb.transform.root == GorillaTagger.Instance.transform.root)
                     {
                         return;
                     }
@@ -209,7 +209,7 @@ namespace GPhys.Types.Objects
                 grabbedRigidbody.velocity = Vector3.zero;
                 grabbedRigidbody.AddForce(launchDirection * launchForce, ForceMode.Impulse);
 
-                if(grabbedRigidbody.transform.root.gameObject.GetComponent<ExplosiveObject>() != null)
+                if (grabbedRigidbody.transform.root.gameObject.GetComponent<ExplosiveObject>() != null)
                 {
                     grabbedRigidbody.transform.root.gameObject.GetComponent<ExplosiveObject>().destructOnTouch = true;
                 }

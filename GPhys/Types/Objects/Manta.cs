@@ -1,6 +1,8 @@
 ﻿using GorillaLocomotion;
 using GPhys.Abstracts;
+
 using GPhys.Abstracts;
+
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -10,8 +12,9 @@ namespace GPhys.Types.Objects
 {
     public class Manta : GNPC
     {
-		public override string NpcClass => passive ? "Friendly" : "Hostile";
-		private enum State
+        public override string NpcClass => passive ? "Friendly" : "Hostile";
+
+        private enum State
         {
             Idle,
             Patrol,
@@ -328,6 +331,7 @@ namespace GPhys.Types.Objects
                     break;
             }
         }
+
         public override void HandleForceChangeState(string newState)
         {
             // find the state enum value
@@ -336,6 +340,7 @@ namespace GPhys.Types.Objects
                 ChangeState(parsedState);
             }
         }
+
         private void HandleCurrentState()
         {
             switch (currentState)

@@ -1,5 +1,7 @@
 ﻿using GPhys.Abstracts;
+
 using GPhys.Abstracts;
+
 using System;
 using UnityEngine;
 
@@ -46,6 +48,7 @@ namespace GPhys.Types.Objects
             UpdateState(distanceToPlayer);
             HandleState(distanceToPlayer);
         }
+
         public override void HandleForceChangeState(string newState)
         {
             // find the state enum value
@@ -55,6 +58,7 @@ namespace GPhys.Types.Objects
                 HandleStateChange();
             }
         }
+
         private void UpdateState(float distanceToPlayer)
         {
             switch (currentState)

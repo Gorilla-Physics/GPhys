@@ -1,4 +1,5 @@
 ﻿using GPhys.Abstracts;
+
 using GPhys.Abstracts;
 
 namespace GPhys.Types.Campaign.Test.Maps.Rooms

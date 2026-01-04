@@ -10,7 +10,8 @@ namespace GPhys.Types.Objects
     public class Apache : GNPC
     {
         public override string NpcClass => "United States";
-		private enum State
+
+        private enum State
         {
             Idle,
             Patrol,
@@ -218,7 +219,7 @@ namespace GPhys.Types.Objects
 
             ApplyYawTorque();
             ApplyFlightForces();
-            MaintainUpright();      
+            MaintainUpright();
         }
 
         private static void UpdateGlobalTargetCache()
@@ -311,6 +312,7 @@ namespace GPhys.Types.Objects
                 }
             }
         }
+
         public override void HandleForceChangeState(string newState)
         {
             // find the state enum value
@@ -319,6 +321,7 @@ namespace GPhys.Types.Objects
                 ChangeState(parsedState);
             }
         }
+
         private bool CanSeeTarget(Transform target)
         {
             if (target == null) return false;
@@ -485,7 +488,6 @@ namespace GPhys.Types.Objects
             hasYawTarget = true;
         }
 
-
         private void HandleAttack()
         {
             if (currentTarget == null) return;
@@ -592,6 +594,7 @@ namespace GPhys.Types.Objects
                 -bankAmount
             );
         }
+
         private void ApplyYawTorque()
         {
             float currentYaw = rb.rotation.eulerAngles.y;
@@ -619,7 +622,6 @@ namespace GPhys.Types.Objects
 
             Vector3 dampingTorque = -rb.angularVelocity * stabilizationForce;
             rb.AddTorque(dampingTorque, ForceMode.Force);
-
         }
 
         private void UpdateWeaponTracking()
@@ -713,7 +715,7 @@ namespace GPhys.Types.Objects
             rocketScript.destructOnTouch = true;
             rocketScript.manualDetonation = false;
             rocketScript.damagePlayer = true;
-            rocketScript.isLethal = false;       
+            rocketScript.isLethal = false;
             rocketScript.damageAmount = rocketDamage;
             rocketScript.effect = rocket.transform.GetChild(0).GetComponent<ParticleSystem>();
             rocketScript.source = rocket.gameObject.GetComponent<AudioSource>();
@@ -724,14 +726,14 @@ namespace GPhys.Types.Objects
             };
             StartNamedCoroutine("EnableRocketCollisionNextFrame", EnableRocketCollisionNextFrame(rocket.GetComponent<Collider>()));
 
-            PlaySound(rocketSounds); 
+            PlaySound(rocketSounds);
         }
+
         private IEnumerator EnableRocketCollisionNextFrame(Collider col)
         {
             yield return new WaitForFixedUpdate(); // wait for physics step
             col.isTrigger = false;
         }
-
 
         private IEnumerator ShowTracer(Vector3 start, Vector3 end)
         {
@@ -892,7 +894,7 @@ namespace GPhys.Types.Objects
         {
             float deathTime = 0f;
 
-            while (deathTime < 10f)    
+            while (deathTime < 10f)
             {
                 if (UnityEngine.Random.value < 0.1f)
                 {
@@ -915,6 +917,7 @@ namespace GPhys.Types.Objects
 
             Destroy(gameObject, 0.1f);
         }
+
         private void MaintainUpright()
         {
             if (isDead || rb == null) return;

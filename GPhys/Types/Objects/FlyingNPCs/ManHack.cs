@@ -1,6 +1,8 @@
 ﻿using GorillaLocomotion;
 using GPhys.Abstracts;
+
 using GPhys.Abstracts;
+
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -10,8 +12,9 @@ namespace GPhys.Types.Objects.FlyingNPCs
 {
     public class ManHack : GNPC
     {
-		public override string NpcClass => "Combine";
-		public enum State
+        public override string NpcClass => "Combine";
+
+        public enum State
         { Idle, Patrol, Hunt, Attack, Burst, Stunned, Dead }
 
         private State currentState = State.Patrol;
@@ -326,6 +329,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
             }
             return nearest;
         }
+
         public override void HandleForceChangeState(string newState)
         {
             // find the state enum value
@@ -334,6 +338,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
                 ChangeState(parsedState);
             }
         }
+
         private float GetDistanceToTarget() => target != null ? Vector3.Distance(transform.position, target.position) : float.MaxValue;
 
         private void UpdateState(float distanceToTarget)

@@ -1,6 +1,8 @@
 ﻿using GorillaLocomotion;
 using GPhys.Abstracts;
+
 using GPhys.Abstracts;
+
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -12,7 +14,8 @@ namespace GPhys.Types.Objects.FishNPCs
     public class Ichthyosaur : GNPC
     {
         public override string NpcClass => "Hostile";
-		private enum State
+
+        private enum State
         {
             Idle,
             SwimAround,
@@ -156,6 +159,7 @@ namespace GPhys.Types.Objects.FishNPCs
 
             transform.localScale = Vector3.one * 0.4f;
         }
+
         public override void HandleForceChangeState(string newState)
         {
             // find the state enum value
@@ -164,6 +168,7 @@ namespace GPhys.Types.Objects.FishNPCs
                 ChangeState(parsedState);
             }
         }
+
         private void FindWaterVolume()
         {
             if (waterVolume == null)
@@ -439,6 +444,7 @@ namespace GPhys.Types.Objects.FishNPCs
         #region Movement System
 
         public void FixedUpdate() => UpdateMovement();
+
         public void LateUpdate() => UpdateMovement();
 
         private void UpdateMovement()

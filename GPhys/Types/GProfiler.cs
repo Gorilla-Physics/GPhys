@@ -1,12 +1,12 @@
-﻿using System;
+﻿using GPhys; // For Plugin
+using GPhys.Abstracts; // For GNPC
+using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Text;
 using UnityEngine;
 using UnityEngine.InputSystem;
-using GPhys; // For Plugin
-using GPhys.Abstracts; // For GNPC
 
 namespace GPhys.Types
 {
@@ -31,6 +31,7 @@ namespace GPhys.Types
         private Vector2 _scrollC;
 
         public void Init() => Application.logMessageReceived += HandleLog;
+
         public void OnDestroy() => Application.logMessageReceived -= HandleLog;
 
         public void Update()

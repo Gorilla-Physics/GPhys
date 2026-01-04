@@ -1,5 +1,7 @@
 ﻿using GPhys.Abstracts;
+
 using GPhys.Abstracts;
+
 using GPhys.Types.Objects.RaceX.StandFamily;
 using Photon.Pun;
 using System.Collections;
@@ -245,7 +247,6 @@ namespace GPhys.Types.Objects
                     Photon.Pun.PhotonNetwork.LocalPlayer.UserId);
             }
 
-
             isCharging = true;
             chargeStartTime = Time.time;
             hasPlayedSpinUp = false;
@@ -462,7 +463,6 @@ namespace GPhys.Types.Objects
                     {
                         Debug.Log($"Hit on NPC {npc2.name} ignored, raycast outside world bounds");
                     }
-
                 }
             }
 

@@ -1,6 +1,8 @@
 ﻿using GorillaLocomotion;
 using GPhys.Abstracts;
+
 using GPhys.Abstracts;
+
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -11,6 +13,7 @@ namespace GPhys.Types.Objects
     public class Chumtoad : GNPC
     {
         public override string NpcClass => "Friendly";
+
         private enum State
         {
             Idle,
@@ -148,6 +151,7 @@ namespace GPhys.Types.Objects
                 }
             }
         }
+
         public override void HandleForceChangeState(string newState)
         {
             // find the state enum value
@@ -157,6 +161,7 @@ namespace GPhys.Types.Objects
                 HandleStateChange();
             }
         }
+
         private void UpdateThreatDetection()
         {
             if (Time.time - lastThreatScanTime < threatScanInterval)

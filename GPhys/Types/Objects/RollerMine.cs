@@ -1,6 +1,8 @@
 ﻿using GorillaLocomotion;
 using GPhys.Abstracts;
+
 using GPhys.Abstracts;
+
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -10,8 +12,9 @@ namespace GPhys.Types.Objects
 {
     public class RollerMine : GNPC
     {
-		public override string NpcClass => "Combine";
-		private enum State
+        public override string NpcClass => "Combine";
+
+        private enum State
         {
             Idle,
             Patrol,
@@ -162,6 +165,7 @@ namespace GPhys.Types.Objects
 
             hasFinishSetup = true;
         }
+
         public override void HandleForceChangeState(string newState)
         {
             // find the state enum value
@@ -170,6 +174,7 @@ namespace GPhys.Types.Objects
                 ChangeState(parsedState);
             }
         }
+
         private void SetupAudioSources()
         {
             if (rollAudioSource == null)

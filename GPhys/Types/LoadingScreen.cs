@@ -319,7 +319,6 @@ public static class LoadingScreen
 
         GTPlayer.Instance.disableMovement = false;
 
-
         if (firstLoad && !((!PlayerPrefs.HasKey("GPhys_EulaAccepted") || PlayerPrefs.GetInt("GPhys_EulaAccepted", 0) == 0)))
         {
             IntroManager.StartCreditsScreen();

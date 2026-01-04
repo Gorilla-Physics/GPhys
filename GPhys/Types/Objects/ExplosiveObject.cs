@@ -1,6 +1,8 @@
 ﻿using GorillaLocomotion;
 using GPhys.Abstracts;
+
 using GPhys.Abstracts;
+
 using GPhys.Types.Objects.FlyingNPCs;
 using System;
 using System.Collections.Generic;
@@ -67,7 +69,7 @@ namespace GPhys.Types.Objects
                             continue;
                         }
                     }
-                    if(otherRb.transform.root.GetComponent<GNPC>() == null && otherRb.GetComponent<GNPC>() == null) // don't push NPCs
+                    if (otherRb.transform.root.GetComponent<GNPC>() == null && otherRb.GetComponent<GNPC>() == null) // don't push NPCs
                     {
                         otherRb.AddExplosionForce(explosionForce, pos, explosionRadius);
                     }
@@ -79,7 +81,7 @@ namespace GPhys.Types.Objects
                     {
                         if (npc.maxHealth > 120 || npc.IsCombine || npc.isMachineryOrPowerful)
                         {
-                            if(npc.GetType() == typeof(Apache))
+                            if (npc.GetType() == typeof(Apache))
                             {
                                 // let the apache live for now
                                 continue;
@@ -100,9 +102,9 @@ namespace GPhys.Types.Objects
                     {
                         npc.TakeDamage(damageAmount);
                     }
-                    if(hit.transform.root == GorillaTagger.Instance.transform.root)
+                    if (hit.transform.root == GorillaTagger.Instance.transform.root)
                     {
-                        if(damagePlayer)
+                        if (damagePlayer)
                         {
                             GTHealth.Instance.Damage(damageAmount, GTHealth.DamageType.Slash);
                         }

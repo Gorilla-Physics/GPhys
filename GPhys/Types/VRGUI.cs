@@ -79,7 +79,6 @@ namespace GPhys.Types
                 canvasGroup.alpha = isVRGuiEnabled ? 1f : 0f;
             }
 
-
             // Initialize chapter text canvas group
             if (chapterTextCanvas != null)
             {
@@ -220,7 +219,6 @@ namespace GPhys.Types
                     shieldRect.localScale = new Vector3(scale, scale, 1f);
                 }
 
-
                 // exactly the same as healthbar, but its on the right instead of the left
                 RectTransform achievementRect = findBone("Achived") as RectTransform;
                 Debug.Log("[VRGUI] achievementRect: " + achievementRect);
@@ -244,8 +242,6 @@ namespace GPhys.Types
                     float scale = Mathf.Min(scaleX, scaleY) * 2.1f;
                     achievementRect.localScale = new Vector3(scale, scale, 1f);
                 }
-
-
 
                 // Warning setup above health bar
                 RectTransform goonRect = findBone("Warnings") as RectTransform;
@@ -510,6 +506,7 @@ namespace GPhys.Types
                 }
             }
         }
+
         public void ShowAchievement(string title, string desc, Texture2D texture, float duration = 3f)
         {
             if (achievementRoot == null) return;
@@ -623,7 +620,7 @@ namespace GPhys.Types
             findBone("ShieldText").gameObject.GetComponent<TextMeshProUGUI>().color =
                 shieldMeter.color;
 
-            if(shield <= 0f)
+            if (shield <= 0f)
             {
                 shieldMeter.text = "0";
                 shieldMeter.transform.parent.gameObject.SetActive(false);

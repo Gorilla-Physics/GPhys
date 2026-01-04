@@ -1,6 +1,8 @@
 ﻿using GorillaLocomotion;
 using GPhys.Abstracts;
+
 using GPhys.Abstracts;
+
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -84,8 +86,9 @@ namespace GPhys.Types.Objects
 
     public class Vortigaunt : GNPC
     {
-		public override string NpcClass => "Xen-Social";
-		public enum State
+        public override string NpcClass => "Xen-Social";
+
+        public enum State
         {
             Idle,
             Patrol,
@@ -382,6 +385,7 @@ namespace GPhys.Types.Objects
 
             lastGlobalTargetScanTime = Time.time;
         }
+
         public override void HandleForceChangeState(string newState)
         {
             // find the state enum value
@@ -390,6 +394,7 @@ namespace GPhys.Types.Objects
                 ChangeState(parsedState);
             }
         }
+
         public void DetectTargets()
         {
             Transform bestTarget = null;

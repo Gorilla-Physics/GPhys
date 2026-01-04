@@ -10,8 +10,9 @@ namespace GPhys.Types.Objects.RaceX.StandFamily
 {
     public class Geneworm : GNPC
     {
-		public override string NpcClass => "Xen-DangerousAll";
-		private enum State
+        public override string NpcClass => "Xen-DangerousAll";
+
+        private enum State
         {
             Idle,
             Alert,
@@ -191,6 +192,7 @@ namespace GPhys.Types.Objects.RaceX.StandFamily
             // Play entry sequence
             StartNamedCoroutine("EntrySequence", EntrySequence());
         }
+
         public override void HandleForceChangeState(string newState)
         {
             // find the state enum value
@@ -199,6 +201,7 @@ namespace GPhys.Types.Objects.RaceX.StandFamily
                 ChangeState(parsedState);
             }
         }
+
         private void InitializeLights()
         {
             if (eyeLeftLight == null)
@@ -305,7 +308,8 @@ namespace GPhys.Types.Objects.RaceX.StandFamily
             }
             return null;
         }
-        bool openedOrbOnce = false;
+
+        private bool openedOrbOnce = false;
 
         protected override void Think()
         {
@@ -322,22 +326,22 @@ namespace GPhys.Types.Objects.RaceX.StandFamily
 
             if (animator != null)
             {
-                if(orbOpen)
+                if (orbOpen)
                 {
                     if (!openedOrbOnce)
                     {
-                        animator.Play("pussyisopen", layer: 1, normalizedTime: 0f); 
+                        animator.Play("pussyisopen", layer: 1, normalizedTime: 0f);
                         animator.SetLayerWeight(1, 1f);
                     }
                 }
                 else
                 {
-                    animator.Play("pussyisclosed", layer: 1, normalizedTime: 0f); 
+                    animator.Play("pussyisclosed", layer: 1, normalizedTime: 0f);
                     animator.SetLayerWeight(1, 0f);
                 }
             }
 
-            if(currentTarget != null)
+            if (currentTarget != null)
             {
                 LookAt(currentTarget.position, 60f);
             }
@@ -350,7 +354,7 @@ namespace GPhys.Types.Objects.RaceX.StandFamily
 
         public void SetEyeTexture(ref Material material)
         {
-            if(material == null) return;
+            if (material == null) return;
             if (material.mainTexture == null) return;
             if (bothEyesOpen == null || leftEyeClosed == null || rightEyeClosed == null || bothEyesClosed == null)
                 return;
@@ -512,7 +516,6 @@ namespace GPhys.Types.Objects.RaceX.StandFamily
         {
             if (currentState == newState)
                 return;
-
 
             if (thisRenderer == null)
             {
@@ -827,7 +830,6 @@ namespace GPhys.Types.Objects.RaceX.StandFamily
                 }
             }
 
-
             if (thisRenderer == null)
             {
                 Debug.LogError("[Geneworm] Could not find renderer for eye texture assignment.");
@@ -991,6 +993,7 @@ namespace GPhys.Types.Objects.RaceX.StandFamily
         public class GenewormOrb : MonoBehaviour
         {
             public Geneworm parentGeneworm;
+
             public void TakeDamage(float damage)
             {
                 if (parentGeneworm != null)
@@ -1038,6 +1041,7 @@ namespace GPhys.Types.Objects.RaceX.StandFamily
 
         // Properties for external access
         public bool IsVulnerable => orbOpen;
+
         public bool LeftEyeDestroyed => leftEyeDestroyed;
         public bool RightEyeDestroyed => rightEyeDestroyed;
         public float LeftEyeHealth => leftEyeHealth;

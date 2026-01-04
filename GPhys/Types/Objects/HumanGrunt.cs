@@ -10,8 +10,9 @@ namespace GPhys.Types.Objects
 {
     public class HumanGrunt : GNPC
     {
-		public override string NpcClass => "United States";
-		private enum State
+        public override string NpcClass => "United States";
+
+        private enum State
         {
             Idle,
             Patrol,
@@ -76,6 +77,7 @@ namespace GPhys.Types.Objects
 
         // Squad behavior
         public static List<HumanGrunt> squadMembers = new List<HumanGrunt>();
+
         private HumanGrunt squadLeader;
         private bool isSquadLeader = false;
         private float lastSquadUpdate = 0f;
@@ -83,6 +85,7 @@ namespace GPhys.Types.Objects
 
         // Private state
         private Transform currentTarget;
+
         private Vector3 lastKnownTargetPosition;
         private Vector3 patrolDestination;
         private Vector3 coverPosition;
@@ -103,6 +106,7 @@ namespace GPhys.Types.Objects
 
         // Detection and targeting
         public static List<Transform> sharedPotentialTargets = new List<Transform>(32);
+
         private static float lastGlobalTargetScanTime = -100f;
         private static readonly float globalTargetScanInterval = 1.5f;
         private static readonly List<GNPC> cachedNPCs = new List<GNPC>(64);
@@ -113,6 +117,7 @@ namespace GPhys.Types.Objects
 
         // Animation constants
         private const string ANIM_IDLE = "hgrunt_qc_skeleton_idle1";
+
         private const string ANIM_WALK = "hgrunt_qc_skeleton_walk1";
         private const string ANIM_RUN = "hgrunt_qc_skeleton_run";
         private const string ANIM_CROUCH = "hgrunt_qc_skeleton_crouching_idle";
@@ -126,6 +131,7 @@ namespace GPhys.Types.Objects
 
         // Blend Tree Parameters
         private const string BLEND_UP_STAND = "up_stand";
+
         private const string BLEND_DOWN_STAND = "down_stand";
         private const string BLEND_UP_CROUCH = "up_crouch";
         private const string BLEND_DOWN_CROUCH = "down_crouch";
@@ -150,6 +156,7 @@ namespace GPhys.Types.Objects
 
             StartNamedCoroutine("IdleSpeech", IdleSpeechRoutine());
         }
+
         public override void HandleForceChangeState(string newState)
         {
             // find the state enum value
@@ -158,6 +165,7 @@ namespace GPhys.Types.Objects
                 ChangeState(parsedState);
             }
         }
+
         private void InitializeComponents()
         {
             rb = GetComponent<Rigidbody>();
@@ -256,14 +264,15 @@ namespace GPhys.Types.Objects
         }
 
         public Transform child;
+
         public void FixedUpdate()
         {
-            if(child == null)
+            if (child == null)
             {
                 child = this.transform.GetChild(0);
             }
             // if does not equal running or walking
-            if(currentAnim != ANIM_RUN && currentAnim != ANIM_WALK)
+            if (currentAnim != ANIM_RUN && currentAnim != ANIM_WALK)
                 child.localPosition = Vector3.zero;
         }
 
@@ -829,7 +838,7 @@ namespace GPhys.Types.Objects
 
                 GameObject grenade = Instantiate(grenadePrefab, throwPos, Quaternion.identity);
                 var grenadeRb = grenade.GetComponent<Rigidbody>();
-                ExplosiveObject g = grenade.AddComponent<ExplosiveObject>(); 
+                ExplosiveObject g = grenade.AddComponent<ExplosiveObject>();
                 g.effect = grenade.transform.GetChild(0).GetComponent<ParticleSystem>();
                 g.source = grenade.transform.GetChild(0).GetComponent<AudioSource>();
                 g.damagePlayer = true;
@@ -1089,6 +1098,7 @@ namespace GPhys.Types.Objects
 
         // Public properties for debugging/info
         public bool IsSquadLeader => isSquadLeader;
+
         public int SquadSize => squadMembers.Count;
         public int CurrentAmmo => currentAmmo;
         public bool InCover => inCover;

@@ -21,6 +21,7 @@ namespace GPhys.Types
             Rubber,
             Wood
         }
+
         public enum ImpactType
         {
             ImpactHard,
@@ -32,6 +33,7 @@ namespace GPhys.Types
             Strain,
             Footstep
         }
+
         public class SurfaceSoundData
         {
             public AudioClip[] ImpactHard { get; set; }
