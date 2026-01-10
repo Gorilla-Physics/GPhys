@@ -123,6 +123,10 @@ namespace GPhys.Types
 
         public class ScentPosition : Scent
         {
+            public void SetPosition(Vector3 position)
+            {
+                transform.position = position;
+            }
         }
 
         public class ScentArea : Scent

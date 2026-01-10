@@ -633,6 +633,8 @@ namespace GPhys
         public AudioClip[] ApachealertSounds;
         public AudioClip[] ApachedeathSounds;
 
+        public Material WaterMaterial;
+
         public AudioMixer mainMixer;
 
         #region Ragdoll Counterparts
@@ -883,6 +885,8 @@ namespace GPhys
             ErrorMaterial = AssetBundle.LoadAsset<Material>("Mat_null");
             Combinelogo = AssetBundle.LoadAsset<Texture2D>("Combine_main_symbol");
             mainMixer = AssetBundle.LoadAsset<AudioMixer>("MainMixer");
+
+            WaterMaterial = AssetBundle.LoadAsset<Material>("goon 1");
         }
 
         private void LoadAssetsFromBundle()
@@ -992,7 +996,7 @@ namespace GPhys
             LoadingScreen.UpdateLoadingText("Setting up systems...");
 
             SafeExec.Run(() => SetupVRGUI(), "Failed to setup VR GUI");
-            SafeExec.Run(() => SetupAudioEffects(), "Failed to setup audio effects");
+            SafeExec.Run(() => SetupGlobalEffects(), "Failed to setup global effects");
             SafeExec.Run(() => SetupCaptions(), "Failed to setup captions");
             SafeExec.Run(() => SetupPlatformDetection(), "Failed to setup platform detection");
             SafeExec.Run(() => SetupTeleporter(), "Failed to setup campaign teleporter");
@@ -1000,6 +1004,13 @@ namespace GPhys
 
             await SafeExec.RunAsync(() => SetupCampaignSystem(), "Failed to setup campaign system");
             await SafeExec.RunAsync(() => SetupAchievements(), "Failed to setup achievements");
+        }
+
+        public void SetupGlobalEffects()
+        {
+            GlobalEffects.ScreenEffects screenEffects = new GameObject("ScreenEffects").AddComponent<GlobalEffects.ScreenEffects>();
+            GlobalEffects.AudioEffects audioEffects = new GameObject("AudioEffects").AddComponent<GlobalEffects.AudioEffects>();
+            audioEffects.Init();
         }
 
         private void SetupVRGUI()
@@ -1056,12 +1067,6 @@ namespace GPhys
                 true,
                 "Whether or not the toolgun should use voice commands"
             );
-        }
-
-        private void SetupAudioEffects()
-        {
-            AudioEffects effects = new GameObject("GPhys Audio Effects").AddComponent<AudioEffects>();
-            effects.Init();
         }
 
         private void SetupCaptions()
@@ -1285,6 +1290,75 @@ namespace GPhys
         }
 
         public T LoadAsset<T>(string name) where T : UnityEngine.Object => AssetBundle.LoadAsset<T>(name);
+        public T LoadAssetFromPath<T>(string path) where T : UnityEngine.Object
+        {
+            if (string.IsNullOrWhiteSpace(path))
+                return null;
+
+            path = path.Replace('\\', '/').Trim();
+
+            const string BundleRoot = "assets/bundledassets/gphys/";
+
+            path = path.ToLowerInvariant();
+
+            if (!path.StartsWith("assets/"))
+                path = BundleRoot + path;
+
+            if (path.StartsWith("assets/") && !path.StartsWith(BundleRoot))
+            {
+                var fileName = System.IO.Path.GetFileName(path);
+                path = BundleRoot + fileName;
+            }
+
+            var asset = LoadAsset<T>(path);
+            if (asset != null)
+                return asset;
+
+            var target = System.IO.Path.GetFileName(path);
+
+            for(int i = 0; i < AssetBundle.GetAllAssetNames().Length; i++)
+            {
+                var assetName = AssetBundle.GetAllAssetNames()[i];
+                if (assetName.EndsWith(target, StringComparison.Ordinal))
+                    return LoadAsset<T>(assetName);
+            }
+
+            return null;
+        }
+        public List<T> LoadAllAssetsFromFolder<T>(string folderPath) where T : UnityEngine.Object
+        {
+            if (string.IsNullOrWhiteSpace(folderPath))
+                return new List<T>();
+
+            const string BundleRoot = "assets/bundledassets/gphys/";
+
+            folderPath = folderPath
+                .Replace('\\', '/')
+                .Trim()
+                .ToLowerInvariant();
+
+            if (!folderPath.StartsWith("assets/"))
+                folderPath = BundleRoot + folderPath;
+
+            if (!folderPath.EndsWith("/"))
+                folderPath += "/";
+
+            var results = new List<T>();
+            var assetNames = AssetBundle.GetAllAssetNames();
+
+            for (int i = 0; i < assetNames.Length; i++)
+            {
+                var assetName = assetNames[i];
+                if (!assetName.StartsWith(folderPath, StringComparison.Ordinal))
+                    continue;
+
+                var asset = LoadAsset<T>(assetName);
+                if (asset != null)
+                    results.Add(asset);
+            }
+
+            return results;
+        }
 
         public void LoadPrefabs()
         {
@@ -1934,40 +2008,87 @@ namespace GPhys
 
             BullSquidspitSound = LoadAsset<AudioClip>("bc_attack3");
             BullSquidbiteSound = LoadAsset<AudioClip>("bc_attackgrowl3");
-
             MusicClips = new AudioClip[]
             {
-                    LoadAsset<AudioClip>("hl1_song11"),                                     // plays when getting the toolgun from the pipe
-                    LoadAsset<AudioClip>("CP Violation"),                                   // plays when fighting the gunship
-                    LoadAsset<AudioClip>("Jungle Drums"),                                   // plays when fighting the gonarch
-                    LoadAsset<AudioClip>("Vortal Combat"),                                  // plays when there are more than 30 antlions alive
-                    LoadAsset<AudioClip>("Internal Conflict"),                              // not sure what to do with this one, but im thinking about when I add xen in the future this can play there
-                    LoadAsset<AudioClip>("Blast Pit 3"),                                    // plays when fighting that big tentacle boss in blast pit or after killing the gonarch and dealing with all the aliens
-                    LoadAsset<AudioClip>("Transcendent"),                                   // ok this plays when entering xen, mb
-                    LoadAsset<AudioClip>("Credits Closing Theme"),                          // plays during the credits / end of campaign
-                    LoadAsset<AudioClip>("Cauterizer"),                                     // plays when fighting the strider
-                    LoadAsset<AudioClip>("Alien"),                                          // plays at the final phase of the gonarch fight
-                    LoadAsset<AudioClip>("Resonance"),                                      // plays when inside of the xen mines
-                    LoadAsset<AudioClip>("Forget About Freeman"),                           // name doesnt match what its used for, and tbh I dont even know where this plays
-                    LoadAsset<AudioClip>("Ascension"),                                      // plays somewhere in xen
-                    LoadAsset<AudioClip>("We've Got Hostiles"),                             // plays during the 2nd fight with a shit ton of aliens
-                    LoadAsset<AudioClip>("Anomalous Materials"),                            // plays when getting the hev suit
-                    LoadAsset<AudioClip>("ShorterValve"),
-                        LoadAsset<AudioClip>("Black Mesa Inbound"),
-    LoadAsset<AudioClip>("Diabolical Adrenaline Guitar"),
-    LoadAsset<AudioClip>("Entangled"),
-    LoadAsset<AudioClip>("fear_song"),
-    LoadAsset<AudioClip>("FM1 - Track 12"),
-    LoadAsset<AudioClip>("Mandeville - Kevin Macleod"),
-    LoadAsset<AudioClip>("Metal Conflict"),
-    LoadAsset<AudioClip>("Military Precision"),
-    LoadAsset<AudioClip>("Nuclear Mission Jam"),
-    LoadAsset<AudioClip>("Office Complex"),
-    LoadAsset<AudioClip>("Power Up"),
-    LoadAsset<AudioClip>("Questionable Ethics"),
-    LoadAsset<AudioClip>("radio_channel13"),
-    LoadAsset<AudioClip>("ThePenisEek"),
-    LoadAsset<AudioClip>("Triage At Dawn"),
+                LoadAsset<AudioClip>("hl1_song11"), // 0
+                LoadAsset<AudioClip>("CP Violation"), // 1
+                LoadAsset<AudioClip>("Jungle Drums"), // 2
+                LoadAsset<AudioClip>("Vortal Combat"), // 3
+                LoadAsset<AudioClip>("Internal Conflict"), // 4
+                LoadAsset<AudioClip>("Blast Pit 3"), // 5
+                LoadAsset<AudioClip>("Transcendent"), // 6
+                LoadAsset<AudioClip>("Credits Closing Theme"), // 7
+                LoadAsset<AudioClip>("Cauterizer"), // 8
+                LoadAsset<AudioClip>("Alien"), // 9
+                LoadAsset<AudioClip>("Resonance"), // 10
+                LoadAsset<AudioClip>("Forget About Freeman"), // 11
+                LoadAsset<AudioClip>("Ascension"), // 12
+                LoadAsset<AudioClip>("We've Got Hostiles"), // 13
+                LoadAsset<AudioClip>("Anomalous Materials"), // 14
+                LoadAsset<AudioClip>("ShorterValve"), // 15
+                LoadAsset<AudioClip>("Black Mesa Inbound"), // 16
+                LoadAsset<AudioClip>("Diabolical Adrenaline Guitar"), // 17
+                LoadAsset<AudioClip>("Entangled"), // 18
+                LoadAsset<AudioClip>("fear_song"), // 19
+                LoadAsset<AudioClip>("FM1 - Track 12"), // 20
+                LoadAsset<AudioClip>("Mandeville"), // 21
+                LoadAsset<AudioClip>("Metal Conflict"), // 22
+                LoadAsset<AudioClip>("Military Precision"), // 23
+                LoadAsset<AudioClip>("Nuclear Mission Jam"), // 24
+                LoadAsset<AudioClip>("Office Complex"), // 25
+                LoadAsset<AudioClip>("Power Up"), // 26
+                LoadAsset<AudioClip>("Questionable Ethics"), // 27
+                LoadAsset<AudioClip>("radio_channel13"), // 28
+                LoadAsset<AudioClip>("ThePenisEek"), // 29
+                LoadAsset<AudioClip>("Triage At Dawn"), // 30
+
+                // remaining tracks
+                LoadAsset<AudioClip>("Apprehension"), // 31
+                LoadAsset<AudioClip>("Apprehension (Mesa Remix)"), // 32
+                LoadAsset<AudioClip>("Ascension Reprise"), // 33
+                LoadAsset<AudioClip>("Black Mesa Theme"), // 34
+                LoadAsset<AudioClip>("Black Mesa Theme (Mesa Remix)"), // 35
+                LoadAsset<AudioClip>("Blast Pit 1"), // 36
+                LoadAsset<AudioClip>("Blast Pit 2"), // 37
+                LoadAsset<AudioClip>("Blast Pit 2 (Mesa Remix)"), // 38
+                LoadAsset<AudioClip>("Border Worlds"), // 39
+                LoadAsset<AudioClip>("Catalyst"), // 40
+                LoadAsset<AudioClip>("Convergence"), // 41
+                LoadAsset<AudioClip>("Critical Mass"), // 42
+                LoadAsset<AudioClip>("End Credits Part 1"), // 43
+                LoadAsset<AudioClip>("End Credits Part 2"), // 44
+                LoadAsset<AudioClip>("Event Horizon"), // 45
+                LoadAsset<AudioClip>("Harbinger"), // 46
+                LoadAsset<AudioClip>("Inbound Part 1"), // 47
+                LoadAsset<AudioClip>("Inbound Part 2"), // 48
+                LoadAsset<AudioClip>("Inbound Part 3"), // 49
+                LoadAsset<AudioClip>("Interloper"), // 50
+                LoadAsset<AudioClip>("Lair"), // 51
+                LoadAsset<AudioClip>("Lambda Core"), // 52
+                LoadAsset<AudioClip>("Limitless Potential"), // 53
+                LoadAsset<AudioClip>("Mind Games"), // 54
+                LoadAsset<AudioClip>("Nihilist"), // 55
+                LoadAsset<AudioClip>("Office Complex (Mesa Remix)"), // 56
+                LoadAsset<AudioClip>("On a Rail 1"), // 57
+                LoadAsset<AudioClip>("On a Rail 2"), // 58
+                LoadAsset<AudioClip>("Questionable Ethics 2"), // 59
+                LoadAsset<AudioClip>("Residue Processing"), // 60
+                LoadAsset<AudioClip>("Respite"), // 61
+                LoadAsset<AudioClip>("Shadows Of Death"), // 62
+                LoadAsset<AudioClip>("Surface Tension 1"), // 63
+                LoadAsset<AudioClip>("Surface Tension 2"), // 64
+                LoadAsset<AudioClip>("Surface Tension 3"), // 65
+                LoadAsset<AudioClip>("Surface Tension 4"), // 66
+                LoadAsset<AudioClip>("The Hunting"), // 67
+                LoadAsset<AudioClip>("Unforeseen Consequences"), // 68
+                LoadAsset<AudioClip>("Vortibrase"), // 69
+
+                // sub folder
+                LoadAsset<AudioClip>("096chase"), // 70
+                LoadAsset<AudioClip>("096scream"), // 71
+                LoadAsset<AudioClip>("106_theme"), // 72
+                LoadAsset<AudioClip>("flat-8-bit-gaming-music-instrumental-211547"), // 73
+                LoadAsset<AudioClip>("pixel-dreams-259187"), // 74
             };
 
             SuspenceClips = new AudioClip[]
@@ -8221,7 +8342,8 @@ namespace GPhys
             Addons,
             GameModes,
             Settings,
-            Music
+            Music,
+            AssetBrowser,
         }
 
         private MenuTab currentTab = MenuTab.Spawnables;
@@ -8647,6 +8769,11 @@ namespace GPhys
                     GUI.Label(new Rect(50, 75, 200, 25), "Music", categoryStyle);
                     DrawMusicContent();
                     break;
+
+                case MenuTab.AssetBrowser:
+                    GUI.Label(new Rect(50, 75, 200, 25), "Asset Browser", categoryStyle);
+                    DrawAssetBrowserContent();
+                    break;
             }
 
             // Draw utility buttons section
@@ -8663,7 +8790,15 @@ namespace GPhys
                 customPlugins[i].OnGUI();
         }
 
+        public void DrawAssetBrowserContent()
+        {
+            GUILayout.BeginHorizontal();
+            GUILayout.Label("Asset Browser is under development.", infoStyle, GUILayout.Height(100));
+            GUILayout.EndHorizontal();
+        }
+
         private static int selectedSong = 0;
+        private Vector2 scrollPos = Vector2.zero; // Persist scroll position
 
         public void DrawMusicContent()
         {
@@ -8675,12 +8810,15 @@ namespace GPhys
             int centerY = 120;
             int listX = centerX + centerWidth + margin;
             int listY = centerY;
+
             if (selectedSong < 0 || selectedSong >= MusicClips.Length) selectedSong = 0;
 
             // Centered music player UI
             GUI.Box(new Rect(centerX, centerY, centerWidth, centerHeight), "", new GUIStyle(GUI.skin.box));
             string songName = MusicClips.Length > 0 && MusicClips[selectedSong] != null ? MusicClips[selectedSong].name : "No Song Selected";
-            GUI.Label(new Rect(centerX + 20, centerY + 30, centerWidth - 40, 40), $"Now Playing:\n<b>{songName}</b>", new GUIStyle(GUI.skin.label) { fontSize = 18, alignment = TextAnchor.MiddleCenter, richText = true });
+            GUI.Label(new Rect(centerX + 20, centerY + 30, centerWidth - 40, 40),
+                $"Now Playing:\n<b>{songName}</b>",
+                new GUIStyle(GUI.skin.label) { fontSize = 18, alignment = TextAnchor.MiddleCenter, richText = true });
 
             if (GUI.Button(new Rect(centerX + 120, centerY + centerHeight - 60, 160, 40), "Play"))
             {
@@ -8696,10 +8834,13 @@ namespace GPhys
             }
 
             // Song list (right side)
-            GUI.Box(new Rect(listX, listY, listWidth, listHeight), "Songs", new GUIStyle(GUI.skin.box) { fontSize = 16, alignment = TextAnchor.UpperCenter });
-            Vector2 scrollPos = Vector2.zero;
+            GUI.Box(new Rect(listX, listY, listWidth, listHeight), "Songs",
+                new GUIStyle(GUI.skin.box) { fontSize = 16, alignment = TextAnchor.UpperCenter });
+
             int contentHeight = MusicClips.Length * (buttonHeight + margin);
-            scrollPos = GUI.BeginScrollView(new Rect(listX + 8, listY + 32, listWidth - 16, listHeight - 40), scrollPos, new Rect(0, 0, listWidth - 32, contentHeight));
+            scrollPos = GUI.BeginScrollView(new Rect(listX + 8, listY + 32, listWidth - 16, listHeight - 40),
+                scrollPos, new Rect(0, 0, listWidth - 32, contentHeight));
+
             int y = 0;
             for (int i = 0; i < MusicClips.Length; i++)
             {
@@ -9242,6 +9383,15 @@ namespace GPhys
                 )
             )
                 currentTab = MenuTab.Music;
+
+            if (
+                GUI.Button(
+                    new Rect(startX + 5 * (tabWidth + spacing), startY, tabWidth, tabHeight),
+                    "Asset Browser",
+                    currentTab == MenuTab.AssetBrowser ? activeTabStyle : inactiveTabStyle
+                )
+            )
+                currentTab = MenuTab.AssetBrowser;
         }
 
         private int lastCalculatedContentHeight = 600; // fallback value

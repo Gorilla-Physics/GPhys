@@ -221,7 +221,7 @@ namespace GPhys.Types
             }
             else
             {
-                ScreenEffects.Instance.FlashScreen(0.3f, Color.red);
+                GlobalEffects.ScreenEffects.Instance.FlashScreen(0.3f, Color.red);
             }
 
             VRGUI.Instance.UpdateHealth(currentHealth);

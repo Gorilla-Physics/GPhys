@@ -36,7 +36,7 @@ namespace GPhys.Types.Campaign.Xen.Maps.Rooms
         {
             MusicPlayer.StopMusic();
             Debug.Log("XenInter Loaded");
-            ScreenEffects.Instance.FlashScreen(4.14f, Color.black);
+            GlobalEffects.ScreenEffects.Instance.FlashScreen(4.14f, Color.black);
             VRGUI.Instance.ShowCaptionsText("Now die... now die... now...", Color.brown, 7f, false);
 
             _ = RunAfterDelay(7550, () => GorillaTagger.Instance.StartCoroutine(InterFight()));

@@ -145,6 +145,15 @@ namespace GPhys.Types.Objects
         private Vector3 forceWalkToTarget;
         private bool hasForceWalkToTarget = false;
 
+        public enum NonCampaignStages
+        {
+            Phase1,
+            Phase2,
+            Phase3,
+            Phase4,
+        }
+        public NonCampaignStages CurrentNCPhase;
+
         public class GonarchIKFoot : MonoBehaviour
         {
             public Transform footTransform;
@@ -510,6 +519,7 @@ namespace GPhys.Types.Objects
 
             if (!CampaignManager.Instance.isInCampaignMode)
             {
+                CurrentNCPhase = NonCampaignStages.Phase1;
                 PlayAnim(introAnimString);
                 finishedPlayingIntroAnimation = false;
                 MusicPlayer.PlayMusic(9, true);
@@ -570,7 +580,7 @@ namespace GPhys.Types.Objects
         {
             Transform cam = CampaignManager.Instance.findGonarchCamera();
             cam.GetChild(0).transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
-            ScreenEffects.Instance.FollowObject(cam.transform.GetChild(0).gameObject, true);
+            GlobalEffects.ScreenEffects.Instance.FollowObject(cam.transform.GetChild(0).gameObject, true);
             GameObject gonTele = GameObject.Find("TempTelle");
             gonTele.GetComponent<AudioSource>().PlayOneShot(GonarchLairSounds[2]);
             gonTele.GetComponent<AudioSource>().volume = 0.7f;
@@ -617,7 +627,7 @@ namespace GPhys.Types.Objects
                         return;
                     }
                     Debug.Log("Applying physics to cam");
-                    ScreenEffects.Instance.HidePlayerAndCosmetics();
+                    GlobalEffects.ScreenEffects.Instance.HidePlayerAndCosmetics();
 
                     Animator anim = cam.GetComponent<Animator>();
                     if (anim != null) Destroy(anim);
@@ -659,17 +669,17 @@ namespace GPhys.Types.Objects
 
                     skibidiSkibidiHawkTuahRizz = true;
                     Debug.Log("Physics applied successfully");
-                    ScreenEffects.Instance.FlashScreen(0.8f, Color.red);
-                    ScreenEffects.Instance.RestartFollowing(true);
+                    GlobalEffects.ScreenEffects.Instance.FlashScreen(0.8f, Color.red);
+                    GlobalEffects.ScreenEffects.Instance.RestartFollowing(true);
 
                     PlaySound(new AudioClip[] { painSounds[3] });
                     explosion.Play();
 
                     this.DelayedAction(3f, () =>
                     {
-                        ScreenEffects.Instance.StopFollowingObject();
+                        GlobalEffects.ScreenEffects.Instance.StopFollowingObject();
                         skibidiSkibidiHawkTuahRizz = false;
-                        ScreenEffects.Instance.ShowPlayerAndCosmetics();
+                        GlobalEffects.ScreenEffects.Instance.ShowPlayerAndCosmetics();
                     });
                 });
             });
@@ -710,9 +720,38 @@ namespace GPhys.Types.Objects
             if (isDead)
                 return;
 
+            if (!CampaignManager.IsInCampaignMode())
+            {
+                NonCampaignHealthManager();
+            }
+
             UpdateTargetDetection();
             UpdateState();
             HandleCurrentState();
+        }
+
+        public void NonCampaignHealthManager()
+        {
+            // this just plays music and advances the gonarch through phases based on health, doesnt actually do anything fancy
+            if (isDead)
+                return;
+
+            if (CurrentNCPhase == NonCampaignStages.Phase1 && currentHealth <= maxHealth * 0.75f) // health would be under 11250
+            {
+                CurrentNCPhase = NonCampaignStages.Phase2;
+                MusicPlayer.FadeOut(5, true);
+            }
+            if (CurrentNCPhase == NonCampaignStages.Phase2 && currentHealth <= maxHealth * 0.5f) // health would be under 7500
+            {
+                CurrentNCPhase = NonCampaignStages.Phase3;
+                MusicPlayer.PlayMusic(67, false);
+                MusicPlayer.FadeIn(3, 1f);
+            }
+            if (CurrentNCPhase == NonCampaignStages.Phase3 && currentHealth <= maxHealth * 0.25f) // health would be under 3750
+            {
+                CurrentNCPhase = NonCampaignStages.Phase4;
+                MusicPlayer.CrossFade(4, 5);
+            }
         }
 
         public void FixedUpdate()

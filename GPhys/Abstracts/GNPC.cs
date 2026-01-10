@@ -6,7 +6,6 @@ using GPhys.Abstracts;
 
 using GPhys.PhysNetwork;
 using GPhys.Types;
-using GPhys.Types.Navigation;
 using GPhys.Types.Objects;
 using System;
 using System.Collections;

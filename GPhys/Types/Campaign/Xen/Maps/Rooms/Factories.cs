@@ -30,7 +30,7 @@ namespace GPhys.Types.Campaign.Xen.Maps.Rooms
 
         protected override void OnRoomLoad()
         {
-            ScreenEffects.Instance.FlashScreen(4.14f, Color.red);
+            GlobalEffects.ScreenEffects.Instance.FlashScreen(4.14f, Color.red);
         }
 
         protected override void OnRoomUnload()

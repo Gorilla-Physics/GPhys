@@ -17,7 +17,10 @@ namespace GPhys.Types
 
     [AttributeUsage(AttributeTargets.Method)]
     public sealed class ExtremelyDeprecatedAttribute : Attribute
-    { }
+    {
+        public ExtremelyDeprecatedAttribute()
+        { }
+    }
 
     public sealed class IgnoreUnusedAttribute : Attribute
     {

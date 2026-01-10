@@ -33,7 +33,7 @@ namespace GPhys.Types.Campaign.Xen.Maps.Rooms
             Debug.Log("Xen Part 3 loaded.");
 
             VRGUI.Instance.ShowCaptionsText("Alone... not you alone... not you alone...", Color.brown, 8.55f, false);
-            ScreenEffects.Instance.FlashScreen(8.55f, Color.black);
+            GlobalEffects.ScreenEffects.Instance.FlashScreen(8.55f, Color.black);
             _ = RunAfterDelay(8550, () => VRGUI.Instance.ShowChapterText("UNFORESEEN CONSEQUENCES", 6f));
         }
 

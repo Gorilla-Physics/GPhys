@@ -118,7 +118,7 @@ namespace GPhys.Types.Objects
             if (Vector3.Distance(GTPlayer.Instance.transform.position, pos) < explosionRadius)
             {
                 VibrationManager.ExplosionVibration(this.transform.position, explosionForce);
-                AudioEffects.Instance.PlayEffect(AudioEffects.EffectType.EarRing);
+                GlobalEffects.AudioEffects.Instance.PlayEffect(GlobalEffects.AudioEffects.EffectType.EarRing);
             }
 
             foreach (var eo in chain)

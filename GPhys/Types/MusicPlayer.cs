@@ -227,6 +227,7 @@ namespace GPhys.Types
             src.clip = newClip;
             src.volume = startVol;
             src.Play();
+            src.time = temp.time;
 
             UnityEngine.Object.Destroy(temp);
 

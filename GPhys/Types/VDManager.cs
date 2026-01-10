@@ -253,17 +253,6 @@ namespace GPhys.Types
             }
         }
 
-        [System.Serializable]
-        public class SerializableKeyword
-        {
-            public string keyword;
-
-            public SerializableKeyword(string keyword)
-            {
-                this.keyword = keyword;
-            }
-        }
-
         #endregion Classes
     }
 }

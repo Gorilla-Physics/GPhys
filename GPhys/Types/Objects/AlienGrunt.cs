@@ -787,29 +787,4 @@ namespace GPhys.Types.Objects
             return currentState.ToString();
         }
     }
-
-    [Obsolete("Use GPhys.Types.Objects.Hornet instead")]
-    public class HornetProjectile : MonoBehaviour
-    {
-        public float damage = 15f;
-        public AlienGrunt owner;
-
-        private void OnTriggerEnter(Collider other)
-        {
-            if (other.transform.root == GorillaTagger.Instance.transform.root)
-            {
-                GTHealth.Instance.Damage(damage, GTHealth.DamageType.Bullet);
-                Destroy(gameObject);
-            }
-            else if (other.GetComponent<GNPC>() != null && other.GetComponent<GNPC>() != owner)
-            {
-                other.GetComponent<GNPC>().TakeDamage(damage);
-                Destroy(gameObject);
-            }
-            else if (!other.isTrigger)
-            {
-                Destroy(gameObject);
-            }
-        }
-    }
 }

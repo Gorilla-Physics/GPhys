@@ -4,7 +4,8 @@ using System.Text;
 
 namespace GPhys.Types.Campaign.Xen.Maps.Rooms
 {
-    internal class PitwormsNest
+    public class PitwormsNest
     {
+        public PitwormsNest() { }
     }
 }

@@ -21,7 +21,7 @@ namespace GPhys.Types
                 GTHealth.Instance.currentShield = GTHealth.Instance.maxShield;
                 VRGUI.Instance.UpdateHealth(GTHealth.Instance.currentHealth);
                 VRGUI.Instance.UpdateShield(GTHealth.Instance.currentShield);
-                ScreenEffects.Instance.FlashScreen(0.5f, Color.white);
+                GlobalEffects.ScreenEffects.Instance.FlashScreen(0.5f, Color.white);
                 return;
             }
 

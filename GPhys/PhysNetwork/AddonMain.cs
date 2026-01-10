@@ -26,6 +26,7 @@ namespace GPhys.PhysNetwork
 
     public class NetworkedObject : MonoBehaviour
     {
+        public bool isMine = false;
     }
 
     public class GonarchExtension : MonoBehaviour

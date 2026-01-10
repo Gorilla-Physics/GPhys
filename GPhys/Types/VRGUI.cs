@@ -331,6 +331,8 @@ namespace GPhys.Types
                     // Apply new position
                     captionsRect.anchoredPosition = newAnchoredPos;
                 }
+
+               
             }
 
             yield return new WaitForSeconds(1f);

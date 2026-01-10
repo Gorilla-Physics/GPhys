@@ -9,8 +9,13 @@ namespace GPhys.Types.Objects.Extensions
         public static bool isCloseTo(this string str, string other, int maxDistance)
         {
             if (str == null || other == null) return false;
-            int distance = ComputeLevenshteinDistance(str, other);
-            return distance <= maxDistance;
+            return ComputeLevenshteinDistance(str, other) <= maxDistance;
+        }
+
+        public static int ComputeDistance(this string str, string other)
+        {
+            if (str == null || other == null) return int.MaxValue;
+            return ComputeLevenshteinDistance(str, other);
         }
 
         private static int ComputeLevenshteinDistance(string s, string t)
@@ -32,31 +37,6 @@ namespace GPhys.Types.Objects.Extensions
                         d[i - 1, j - 1] + cost);
                 }
             }
-            return d[n, m];
-        }
-
-        public static int ComputeDistance(this string str, string other)
-        {
-            if (str == null || other == null) return int.MaxValue;
-
-            int n = str.Length;
-            int m = other.Length;
-            int[,] d = new int[n + 1, m + 1];
-
-            for (int i = 0; i <= n; i++) d[i, 0] = i;
-            for (int j = 0; j <= m; j++) d[0, j] = j;
-
-            for (int i = 1; i <= n; i++)
-            {
-                for (int j = 1; j <= m; j++)
-                {
-                    int cost = str[i - 1] == other[j - 1] ? 0 : 1;
-                    d[i, j] = Math.Min(
-                        Math.Min(d[i - 1, j] + 1, d[i, j - 1] + 1),
-                        d[i - 1, j - 1] + cost);
-                }
-            }
-
             return d[n, m];
         }
     }

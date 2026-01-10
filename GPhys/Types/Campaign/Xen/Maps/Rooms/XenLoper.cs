@@ -31,7 +31,7 @@ namespace GPhys.Types.Campaign.Xen.Maps.Rooms
         protected override void OnRoomLoad()
         {
             Debug.Log("XenLoper Loaded");
-            ScreenEffects.Instance.FlashScreen(4.14f, Color.black);
+            GlobalEffects.ScreenEffects.Instance.FlashScreen(4.14f, Color.black);
             VRGUI.Instance.ShowCaptionsText("You are man... he is not man... for you he waits... for you...", Color.brown, 8.55f, false);
         }
 
