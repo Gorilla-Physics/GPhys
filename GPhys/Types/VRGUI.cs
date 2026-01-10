@@ -66,6 +66,8 @@ namespace GPhys.Types
 
         public Dictionary<GTHealth.DamageType, GameObject> healthDict;
 
+
+
         private void Awake()
         {
             CameraTarget = GorillaTagger.Instance.bodyCollider.transform;
