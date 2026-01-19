@@ -11,6 +11,59 @@ namespace GPhys.Types
 {
     public class VRGUI : Singleton<VRGUI>
     {
+        public class Caption
+        {
+            public string text;
+            public Color color;
+            public float visibleTime; // full opacity duration
+            public float fadeTime;    // time to fade out
+            private float timer;
+
+            public Caption(string text, Color color, float visibleTime, float fadeTime)
+            {
+                this.text = text;
+                this.color = color;
+                this.visibleTime = visibleTime;
+                this.fadeTime = fadeTime;
+                this.timer = visibleTime + fadeTime;
+            }
+
+            public void UpdateTimer(float deltaTime)
+            {
+                timer -= deltaTime;
+            }
+
+            public bool IsExpired()
+            {
+                return timer <= 0f;
+            }
+
+            public Color GetCurrentColor()
+            {
+                if (timer > fadeTime)
+                {
+                    // Still in full visible time
+                    return new Color(color.r, color.g, color.b, 1f);
+                }
+                else
+                {
+                    // Fading out
+                    float alpha = Mathf.Clamp01(timer / fadeTime);
+                    return new Color(color.r, color.g, color.b, alpha);
+                }
+            }
+
+            public string GetColoredText()
+            {
+                Color currentColor = GetCurrentColor();
+                string hex = ColorUtility.ToHtmlStringRGBA(currentColor);
+                return $"<color=#{hex}>{text}</color>";
+            }
+        }
+
+
+        private List<Caption> activeCaptions = new List<Caption>();
+
         public GameObject vrGuiObject;
         public Canvas vrGuiCanvas;
         public TextMeshProUGUI healthMeter;
@@ -59,6 +112,11 @@ namespace GPhys.Types
         private float captionsTimer = 0f;
         private const float captionsDuration = 5f;
 
+        private Transform introStage1;
+        private Transform introStage2;
+        private CanvasGroup introCanvasGroup;
+        private Coroutine currentIntroCoroutine;
+
         public Transform CameraTarget;
         public bool matchCameraFOV = false;
 
@@ -98,8 +156,233 @@ namespace GPhys.Types
             {
                 healthType = Plugin.HealthDisplayType.Value;
             }
+
+            Debug.Log(vrGuiObject == null);
+            Debug.Log(vrGuiCanvas == null);
+            Debug.Log("higdfg");
+        }
+        private void InitializeIntroElements()
+        {
+            Transform introRoot = findBone("Intro");
+            if (introRoot != null)
+            {
+                introStage1 = findBone("Stage1");
+                introStage2 = findBone("Stage2");
+
+                introCanvasGroup = introRoot.GetComponent<CanvasGroup>();
+                if (introCanvasGroup == null)
+                {
+                    introCanvasGroup = introRoot.gameObject.AddComponent<CanvasGroup>();
+                }
+                introCanvasGroup.alpha = 0f;
+                introRoot.gameObject.SetActive(false);
+            }
+        }
+        public IEnumerator ShowHEVIntroStage1()
+        {
+            if (introStage1 == null) yield break;
+
+            // Show intro root
+            Transform introRoot = findBone("Intro");
+            if (introRoot != null)
+            {
+                introRoot.gameObject.SetActive(true);
+                introCanvasGroup.alpha = 1f;
+            }
+
+            // Show Stage1 elements
+            introStage1.gameObject.SetActive(true);
+            introStage2.gameObject.SetActive(false);
+
+            // Animate title, description, and standby text
+            StartCoroutine(TypewriteEffect(findBone("TitleHEV")?.GetComponent<TextMeshProUGUI>(), 0.03f));
+            StartCoroutine(TypewriteEffect(findBone("DescHEV")?.GetComponent<TextMeshProUGUI>(), 0.02f));
+            StartCoroutine(TypewriteEffect(findBone("Standby")?.GetComponent<TextMeshProUGUI>(), 0.1f));
+
+            if (HEVSuit.Instance.soundEffects.TryGetValue("hev_logon", out AudioClip logon))
+            {
+                yield return new WaitForSeconds(logon.length);
+            }
+            else
+            {
+                yield return new WaitForSeconds(10f);
+            }
+
+                // Hide Stage1 and prepare for Stage2
+                introStage1.gameObject.SetActive(false);
+            introStage2.gameObject.SetActive(true);
         }
 
+
+        public IEnumerator ShowHEVWidget()
+        {
+            Transform hevWidget = findBone("HEVWidget");
+            if (hevWidget == null) yield break;
+
+            hevWidget.gameObject.SetActive(true);
+
+            Transform hevCalc = findBone("HEVCalc");
+            if (hevCalc != null)
+            {
+                // Show "Calculating..." for 5 seconds
+                TextMeshProUGUI calculateHEV = findBone("CalculateHEV")?.GetComponent<TextMeshProUGUI>();
+                findBone("CalculateHEVFinished").gameObject.SetActive(false);
+                findBone("HeightHEV").gameObject.SetActive(false);
+                findBone("WeightHEV").gameObject.SetActive(false);
+                if (calculateHEV != null)
+                {
+                    yield return StartCoroutine(TypewriteEffect(calculateHEV, 0.05f));
+                    yield return new WaitForSeconds(5f);
+
+                    findBone("CalculateHEVFinished").gameObject.SetActive(true);
+                    findBone("HeightHEV").gameObject.SetActive(true);
+                    findBone("WeightHEV").gameObject.SetActive(true);
+
+                    StartCoroutine(TypewriteEffect(findBone("CalculateHEVFinished")?.GetComponent<TextMeshProUGUI>(), 0.03f));
+                    StartCoroutine(TypewriteEffect(findBone("HeightHEV")?.GetComponent<TextMeshProUGUI>(), 0.05f));
+                    StartCoroutine(TypewriteEffect(findBone("WeightHEV")?.GetComponent<TextMeshProUGUI>(), 0.05f));
+                }
+            }
+        }
+
+        public IEnumerator ShowReactiveArmorSystem()
+        {
+            Transform rasSystem = findBone("ReactiveArmorSys");
+            if (rasSystem == null) yield break;
+
+            CanvasGroup rasGroup = rasSystem.GetComponent<CanvasGroup>();
+            if (rasGroup == null) rasGroup = rasSystem.gameObject.AddComponent<CanvasGroup>();
+
+            rasSystem.gameObject.SetActive(true);
+            yield return StartCoroutine(FadeCanvasGroup(rasGroup, 1f, 0.5f));
+
+            // Update status to READY with delays
+            yield return StartCoroutine(UpdateStatusWithDelay(findBone("ReadyRAS1")?.GetComponent<TextMeshProUGUI>(), "READY", 0.5f));
+            yield return StartCoroutine(UpdateStatusWithDelay(findBone("ReadyRAS2")?.GetComponent<TextMeshProUGUI>(), "READY", 0.5f));
+            yield return StartCoroutine(UpdateStatusWithDelay(findBone("ReadyRAS3")?.GetComponent<TextMeshProUGUI>(), "READY", 0.5f));
+        }
+
+        public IEnumerator ShowAtmosphericControlSystem()
+        {
+            // Hide reactive armor first
+            Transform rasSystem = findBone("ReactiveArmorSys");
+            if (rasSystem != null)
+            {
+                CanvasGroup rasGroup = rasSystem.GetComponent<CanvasGroup>();
+                if (rasGroup != null)
+                {
+                    yield return StartCoroutine(FadeCanvasGroup(rasGroup, 0f, 0.3f));
+                }
+                rasSystem.gameObject.SetActive(false);
+            }
+
+            Transform acsSystem = findBone("ACS");
+            if (acsSystem == null) yield break;
+
+            CanvasGroup acsGroup = acsSystem.GetComponent<CanvasGroup>();
+            if (acsGroup == null) acsGroup = acsSystem.gameObject.AddComponent<CanvasGroup>();
+
+            acsSystem.gameObject.SetActive(true);
+            yield return StartCoroutine(FadeCanvasGroup(acsGroup, 1f, 0.5f));
+
+            yield return StartCoroutine(UpdateStatusWithDelay(findBone("ActivatedACS1")?.GetComponent<TextMeshProUGUI>(), "ACTIVE", 0.5f));
+            yield return StartCoroutine(UpdateStatusWithDelay(findBone("ActivatedACS2")?.GetComponent<TextMeshProUGUI>(), "ACTIVE", 0.5f));
+        }
+
+        public IEnumerator ShowAutoMedicSystem()
+        {
+            // Hide atmospheric system first
+            Transform acsSystem = findBone("ACS");
+            if (acsSystem != null)
+            {
+                CanvasGroup acsGroup = acsSystem.GetComponent<CanvasGroup>();
+                if (acsGroup != null)
+                {
+                    yield return StartCoroutine(FadeCanvasGroup(acsGroup, 0f, 0.3f));
+                }
+                acsSystem.gameObject.SetActive(false);
+            }
+
+            Transform amscSystem = findBone("AMSC");
+            if (amscSystem == null) yield break;
+
+            CanvasGroup amscGroup = amscSystem.GetComponent<CanvasGroup>();
+            if (amscGroup == null) amscGroup = amscSystem.gameObject.AddComponent<CanvasGroup>();
+
+            amscSystem.gameObject.SetActive(true);
+            yield return StartCoroutine(FadeCanvasGroup(amscGroup, 1f, 0.5f));
+
+            yield return StartCoroutine(UpdateStatusWithDelay(findBone("ReadyAMSC1")?.GetComponent<TextMeshProUGUI>(), "READY", 0.5f));
+            yield return StartCoroutine(UpdateStatusWithDelay(findBone("ReadyAMSC2")?.GetComponent<TextMeshProUGUI>(), "READY", 0.5f));
+            yield return StartCoroutine(UpdateStatusWithDelay(findBone("ReadyAMSC3")?.GetComponent<TextMeshProUGUI>(), "READY", 0.5f));
+        }
+
+        public IEnumerator HideAllIntroElements()
+        {
+            Transform introRoot = findBone("Intro");
+            if (introRoot != null && introCanvasGroup != null)
+            {
+                yield return StartCoroutine(FadeCanvasGroup(introCanvasGroup, 0f, 1f));
+                introRoot.gameObject.SetActive(false);
+            }
+        }
+
+        // Helper methods
+        private IEnumerator TypewriteEffect(TextMeshProUGUI textComponent, float charDelay)
+        {
+            if (textComponent == null) yield break;
+
+            string fullText = textComponent.text;
+
+            textComponent.text = "";
+            textComponent.gameObject.SetActive(true);
+
+            for (int i = 0; i <= fullText.Length; i++)
+            {
+                textComponent.text = fullText.Substring(0, i) + "..."; // example: someth...
+                yield return new WaitForSeconds(charDelay);
+            }
+        }
+
+        private IEnumerator FadeCanvasGroup(CanvasGroup group, float targetAlpha, float duration)
+        {
+            if (group == null) yield break;
+
+            float startAlpha = group.alpha;
+            float time = 0f;
+
+            while (time < duration)
+            {
+                time += Time.deltaTime;
+                group.alpha = Mathf.Lerp(startAlpha, targetAlpha, time / duration);
+                yield return null;
+            }
+            group.alpha = targetAlpha;
+        }
+
+        private IEnumerator FadeTextColor(TextMeshProUGUI text, Color targetColor, float duration)
+        {
+            if (text == null) yield break;
+
+            Color startColor = text.color;
+            float time = 0f;
+
+            while (time < duration)
+            {
+                time += Time.deltaTime;
+                text.color = Color.Lerp(startColor, targetColor, time / duration);
+                yield return null;
+            }
+            text.color = targetColor;
+        }
+
+        private IEnumerator UpdateStatusWithDelay(TextMeshProUGUI statusText, string newText, float delay)
+        {
+            if (statusText == null) yield break;
+
+            yield return new WaitForSeconds(delay);
+            statusText.text = newText;
+        }
         public IEnumerator thingyfgdsg()
         {
             yield return new WaitForSeconds(1f);
@@ -128,6 +411,8 @@ namespace GPhys.Types
                 }
                 achievementsCanvas.gameObject.SetActive(false);
             }
+
+            InitializeIntroElements();
 
             /// Current gameobject names:
             /// HeatDamage
@@ -164,6 +449,7 @@ namespace GPhys.Types
                 chapterTextCanvas.renderMode = RenderMode.ScreenSpaceOverlay;
                 captionsCanvas.renderMode = RenderMode.ScreenSpaceOverlay;
                 achievementsCanvas.renderMode = RenderMode.ScreenSpaceOverlay;
+                introCanvasGroup.gameObject.GetComponent<Canvas>().renderMode = RenderMode.ScreenSpaceOverlay;
                 // make some PC adjustments, for example : the health bar should be in the bottom left corner of the screen
                 // normally the rect pos is -239.6871, -181.5249, but we should calculate it based on screen size and get the bottom left corner
                 // so it doesn’t just look like I lazily put it directly in the corner
@@ -332,7 +618,17 @@ namespace GPhys.Types
                     captionsRect.anchoredPosition = newAnchoredPos;
                 }
 
-               
+                RectTransform introRect = introCanvasGroup.gameObject.GetComponent<RectTransform>();
+                if (introRect != null)
+                {
+                    // Dynamic scaling based on screen size, 2x bigger
+                    float referenceWidth = 1920f;
+                    float referenceHeight = 1080f;
+                    float scaleX = Screen.width / referenceWidth;
+                    float scaleY = Screen.height / referenceHeight;
+                    float scale = Mathf.Min(scaleX, scaleY) * 6f;
+                    introRect.localScale = new Vector3(scale, scale, 1f);
+                }
             }
 
             yield return new WaitForSeconds(1f);
@@ -565,6 +861,28 @@ namespace GPhys.Types
 
             vrGuiObject.transform.position = CameraTarget.position;
             vrGuiObject.transform.rotation = CameraTarget.rotation;
+
+            if (activeCaptions.Count == 0)
+            {
+                captionsText.enabled = false;
+                return;
+            }
+
+            for (int i = activeCaptions.Count - 1; i >= 0; i--)
+            {
+                activeCaptions[i].UpdateTimer(Time.deltaTime);
+                if (activeCaptions[i].IsExpired())
+                    activeCaptions.RemoveAt(i);
+            }
+
+            captionsText.text = "";
+            foreach (var cap in activeCaptions)
+            {
+                captionsText.text += cap.GetColoredText() + "\n";
+            }
+
+            captionsText.enabled = activeCaptions.Count > 0;
+            isCaptionsVisible = activeCaptions.Count > 0;
         }
 
         public Transform findBone(string name)
@@ -752,45 +1070,21 @@ namespace GPhys.Types
                 yield return new WaitForSeconds(interval);
             }
         }
-
-        public void ShowCaptionsText(
-            string token,
-            Color color,
-            float duration = 5f,
-            bool isToken = true
-        )
+        public void ShowCaptionsText(string token, Color color, float duration = 5f, bool isToken = true)
         {
-            if (captionsText != null && Plugin.ShouldUseCaptions.Value)
-            {
-                string text = "";
-                if (isToken)
-                {
-                    text = CaptionsManager.Instance.GetCaption(token);
-                    if (text == null || text == "" || text.IsNullOrEmpty())
-                    {
-                        return;
-                    }
-                }
-                else
-                {
-                    text = token;
-                }
+            string text = isToken ? CaptionsManager.Instance.GetCaption(token) : token;
+            if (string.IsNullOrEmpty(text) || !Plugin.ShouldUseCaptions.Value) return;
 
-                string colorHex = ColorUtility.ToHtmlStringRGB(color);
-                text = $"<color=#{colorHex}>{text}</color>";
-                captionsText.text = captionsText.text + "\n" + text;
-                isCaptionsVisible = true;
-                // add the duration to the timer instead of resetting it, so multiple captions extend the time
-                // if the timer isnt already running, set it to duration
-                if (captionsTimer <= 0f)
-                {
-                    captionsTimer = duration;
-                }
-                else
-                {
-                    captionsTimer += duration;
-                }
-            }
+            activeCaptions.Add(new Caption(text, color, duration, 0.4f));
+        }
+        public void ShowCaptionsText_VTime(string token, Color color, float visibleTime = 3f, float fadeTime = 2f, bool isToken = true)
+        {
+            if (!Plugin.ShouldUseCaptions.Value) return;
+
+            string text = isToken ? CaptionsManager.Instance.GetCaption(token) : token;
+            if (string.IsNullOrEmpty(text)) return;
+
+            activeCaptions.Add(new Caption(text, color, visibleTime, fadeTime));
         }
 
         public void HideCaptionsText()

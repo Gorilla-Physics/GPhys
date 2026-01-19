@@ -4,6 +4,7 @@ using HarmonyLib;
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Text;
 using UnityEngine;
@@ -251,6 +252,32 @@ namespace GPhys.Types
 
                 smoothPlayer = false;
                 Debug.Log("Exiting SmoothFollowIn coroutine.");
+            }
+
+            public void TakeScreenshot(string path, bool flashScreen = false, bool withGUI = true) => StartCoroutine(CaptureScreenshot(path, flashScreen, withGUI));
+            private IEnumerator CaptureScreenshot(string path, bool flashScreen = false, bool withGUI = true)
+            {
+                yield return new WaitForEndOfFrame();
+                if (!withGUI)
+                    GL.Clear(true, true, Color.black);
+
+                if(!Directory.Exists(System.IO.Path.GetDirectoryName(path)))
+                {
+                    System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path));
+                }
+
+                int width = Screen.width;
+                int height = Screen.height;
+                Texture2D screenImage = new Texture2D(width, height, TextureFormat.RGB24, false);
+                //Get Image from screen
+                screenImage.ReadPixels(new Rect(0, 0, width, height), 0, 0);
+                screenImage.Apply();
+                //Convert to png
+                byte[] imageBytes = screenImage.EncodeToPNG();
+                //Save image to file
+                System.IO.File.WriteAllBytes(path, imageBytes);
+                Debug.Log($"Screenshot saved to: {path}");
+                Destroy(screenImage);
             }
 
             private IEnumerator SmoothFollowOut()

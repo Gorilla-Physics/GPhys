@@ -117,6 +117,8 @@ namespace GPhys.Types.Objects
 
         public Ragdoll ragdoll;
 
+        public bool RagdollJump = false;
+
         private static void UpdateGlobalTargetCache()
         {
             if (Time.time - lastGlobalTargetScanTime < globalTargetScanInterval) return;

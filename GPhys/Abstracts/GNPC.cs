@@ -125,6 +125,8 @@ namespace GPhys.Abstracts
 
         public Dictionary<Type, string> gnpcNpcClass = new Dictionary<Type, string>();
 
+        public SkinnedMeshRenderer[] skinnedMeshRenderers;
+
         public bool canThink
         {
             get
@@ -153,6 +155,9 @@ namespace GPhys.Abstracts
             {
                 rb.interpolation = RigidbodyInterpolation.None; // now causes issues with physics, so disabling for now
             }
+
+            // get all skinned mesh renderers for later use
+            skinnedMeshRenderers = GetComponentsInChildren<SkinnedMeshRenderer>();
 
             Plugin.SpawnedGNPCs.Add(gameObject.name);
             Plugin.SpawnedGNPCs_GNPCType.Add(this);
@@ -208,9 +213,6 @@ namespace GPhys.Abstracts
 
             UpdateGrounded();
             UpdateThinking();
-
-            // move it 0.000001 upwards so the skinned mesh renderer doesnt freak out
-            transform.position += new Vector3(0, 0.000001f, 0);
         }
 
         public virtual void FixedUpdate()
@@ -222,6 +224,12 @@ namespace GPhys.Abstracts
                 currentLookAtTime += Time.fixedDeltaTime * currentTargetLookAtSpeed;
                 Quaternion targetRotation = Quaternion.LookRotation(currentTargetLookAt);
                 transform.rotation = Quaternion.Slerp(transform.rotation, targetRotation, currentLookAtTime);
+            }
+
+            for (int i = 0; i < skinnedMeshRenderers.Length; i++)
+            {
+                var smr = skinnedMeshRenderers[i];
+                smr.transform.position += new Vector3(0, 00000.1f, 0); // tiny nudge to force update
             }
         }
 

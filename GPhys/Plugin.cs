@@ -509,6 +509,7 @@ namespace GPhys
         public GameObject BatteryPrefab;
 
         public AudioClip achiveGotten;
+        public AudioClip screenShot;
 
         public AudioClip[] hevFailureSounds;                                                 // zombie HEV sounds
 
@@ -633,6 +634,8 @@ namespace GPhys
         public AudioClip[] ApachealertSounds;
         public AudioClip[] ApachedeathSounds;
 
+        public GameObject OspreyPrefab;
+
         public Material WaterMaterial;
 
         public AudioMixer mainMixer;
@@ -714,7 +717,6 @@ namespace GPhys
         #endregion Addons
 
         #endregion Fields
-
         #region Config Values
 
         public static ConfigEntry<bool> HavePropKey { get; private set; }                    // If disabled, it will not have the Photon Custom Prop for GPhys.
@@ -757,7 +759,6 @@ namespace GPhys
         public static List<GNPC> SpawnedGNPCs_GNPCType = new List<GNPC>() { };
 
         #endregion Config Values
-
         #region DLL Import
 
         [DllImport("user32.dll")]
@@ -792,7 +793,6 @@ namespace GPhys
         private bool _isUpdating = false;
 
         #endregion DLL Import
-
         #region Initialization
 
         public void Start() => GorillaTagger.OnPlayerSpawned(Init); // this is the first method called when the player spawns, idk why gtag made it a method and not an event
@@ -1316,7 +1316,7 @@ namespace GPhys
 
             var target = System.IO.Path.GetFileName(path);
 
-            for(int i = 0; i < AssetBundle.GetAllAssetNames().Length; i++)
+            for (int i = 0; i < AssetBundle.GetAllAssetNames().Length; i++)
             {
                 var assetName = AssetBundle.GetAllAssetNames()[i];
                 if (assetName.EndsWith(target, StringComparison.Ordinal))
@@ -2089,6 +2089,70 @@ namespace GPhys
                 LoadAsset<AudioClip>("106_theme"), // 72
                 LoadAsset<AudioClip>("flat-8-bit-gaming-music-instrumental-211547"), // 73
                 LoadAsset<AudioClip>("pixel-dreams-259187"), // 74
+
+                // newly added tracks
+                LoadAsset<AudioClip>("Adrenaline Horror"), // 75
+                LoadAsset<AudioClip>("Alien Shock"), // 76
+                LoadAsset<AudioClip>("Apprehension and Evasion"), // 77
+                LoadAsset<AudioClip>("Apprehensive"), // 78
+                LoadAsset<AudioClip>("Bass String"), // 79
+                LoadAsset<AudioClip>("Biozeminade Fragment"), // 80
+                LoadAsset<AudioClip>("Brane Scan"), // 81
+                LoadAsset<AudioClip>("Broken Symmetry"), // 82
+                LoadAsset<AudioClip>("Calabi-Yau Model"), // 83
+                LoadAsset<AudioClip>("Cavern Ambience"), // 84
+                LoadAsset<AudioClip>("Combine Harvester"), // 85
+                LoadAsset<AudioClip>("Dark Energy"), // 86
+                LoadAsset<AudioClip>("Dark Piano Short"), // 87
+                LoadAsset<AudioClip>("Dimensionless Deepness"), // 88
+                LoadAsset<AudioClip>("Dirac Shore"), // 89
+                LoadAsset<AudioClip>("Drums & Riffs"), // 90
+                LoadAsset<AudioClip>("Echoes of a Resonance Cascade"), // 91
+                LoadAsset<AudioClip>("Electric Guitar Ambience"), // 92
+                LoadAsset<AudioClip>("Escape Array"), // 93
+                LoadAsset<AudioClip>("Hard Fought"), // 94
+                LoadAsset<AudioClip>("Hard Technology Rock"), // 95
+                LoadAsset<AudioClip>("Hazardous Environments"), // 96
+                LoadAsset<AudioClip>("Headhumper"), // 97
+                LoadAsset<AudioClip>("Hunter Down"), // 98
+                LoadAsset<AudioClip>("Hurricane Strings"), // 99
+                LoadAsset<AudioClip>("Kaon"), // 100
+                LoadAsset<AudioClip>("Klaxon Beat"), // 101
+                LoadAsset<AudioClip>("Lab Practicum"), // 102
+                LoadAsset<AudioClip>("LG Orbifold"), // 103
+                LoadAsset<AudioClip>("Miscount Detected"), // 104
+                LoadAsset<AudioClip>("Negative Pressure"), // 105
+                LoadAsset<AudioClip>("Nepal Monastery"), // 106
+                LoadAsset<AudioClip>("Neutrino Trap"), // 107
+                LoadAsset<AudioClip>("Nova Prospekt"), // 108
+                LoadAsset<AudioClip>("Our Resurrected Teleport"), // 109
+                LoadAsset<AudioClip>("Particle Ghost"), // 110
+                LoadAsset<AudioClip>("Probably Not A Problem"), // 111
+                LoadAsset<AudioClip>("Pulse Phase"), // 112
+                LoadAsset<AudioClip>("Ravenholm Reprise"), // 113
+                LoadAsset<AudioClip>("Requiem for Ravenholm"), // 114
+                LoadAsset<AudioClip>("Scared Confused Short"), // 115
+                LoadAsset<AudioClip>("Shadows Fore and Aft"), // 116
+                LoadAsset<AudioClip>("Sharp Fear Short"), // 117
+                LoadAsset<AudioClip>("Singularity"), // 118
+                LoadAsset<AudioClip>("Sirens In The Distance"), // 119
+                LoadAsset<AudioClip>("Slow Light"), // 120
+                LoadAsset<AudioClip>("Something Secret Steers Us"), // 121
+                LoadAsset<AudioClip>("Space Ocean"), // 122
+                LoadAsset<AudioClip>("Steam In The Pipes"), // 123
+                LoadAsset<AudioClip>("Suppression Field"), // 124
+                LoadAsset<AudioClip>("Tau-"), // 125
+                LoadAsset<AudioClip>("The Innsbruck Experiment"), // 126
+                LoadAsset<AudioClip>("Threatening Short"), // 127
+                LoadAsset<AudioClip>("Tracking Device"), // 128
+                LoadAsset<AudioClip>("Traveling Through Limbo"), // 129
+                LoadAsset<AudioClip>("Triple Entanglement"), // 130
+                LoadAsset<AudioClip>("Vague Voices"), // 131
+                LoadAsset<AudioClip>("Valve Theme [Extended]"), // 132
+                LoadAsset<AudioClip>("Xen Relay"), // 133
+                LoadAsset<AudioClip>("You're Not Supposed to Be Here"), // 134
+                LoadAsset<AudioClip>("Zero Point Energy Field"), // 135
+                LoadAsset<AudioClip>("420j-weed"), // 136
             };
 
             SuspenceClips = new AudioClip[]
@@ -3663,6 +3727,7 @@ namespace GPhys
             }
 
             achiveGotten = LoadAsset<AudioClip>("achievement");
+            screenShot = LoadAsset<AudioClip>("camera1");
 
             hevFailureSounds = tempHEV.ToArray();
 
@@ -4726,7 +4791,6 @@ namespace GPhys
         }
 
         #endregion Initialization
-
         #region Functions
 
         public void UpdateWaterVols() =>
@@ -4747,6 +4811,19 @@ namespace GPhys
 
             customPlugins.ForEach(plugin => plugin.Update());
             PluginLoader.UpdateScriptedPlugins();
+
+            if (Keyboard.current.f11Key.wasPressedThisFrame)
+            {
+                string screenshotPath = Path.Combine(Paths.PluginPath, "GPhys", "Screenshots");
+                if (!Directory.Exists(screenshotPath))
+                {
+                    Directory.CreateDirectory(screenshotPath);
+                }
+                string screenshotFile = $"GPhys_Screenshot_{DateTime.Now:yyyy-MM-dd_HH-mm-ss}.png";
+                string fullPath = Path.Combine(screenshotPath, screenshotFile);
+                uiAudioSource.PlayOneShot(screenShot);
+                GlobalEffects.ScreenEffects.Instance.TakeScreenshot(fullPath, false, true);
+            }
 
             // TODO: Move the Discord RPC over to its own addon, so people can chose if they want it or not.
             /*if (finishLoad)
@@ -8316,7 +8393,6 @@ namespace GPhys
         }
 
         #endregion Functions
-
         #region GUI
 
         public bool menuEnabled = false;
@@ -10356,7 +10432,6 @@ namespace GPhys
         }
 
         #endregion GUI
-
         #region Callbacks
 
         public void OnSceneLoaded(Scene scene, LoadSceneMode mode) => UpdateWaterVols();
@@ -10516,7 +10591,6 @@ namespace GPhys
         }
 
         #endregion Callbacks
-
         #region AudioMixer Stuff
 
         public void SetMasterVolume(float volume)
@@ -10591,7 +10665,7 @@ namespace GPhys
 
     public class PluginInfo
     {
-        internal const string GUID = "Steve.GPhys",
+        internal const string GUID = "Rhosyn.GPhys",
             Name = "GPhys",
             BuildNumber = "8",
             Version = "0.2";

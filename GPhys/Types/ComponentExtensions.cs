@@ -327,5 +327,26 @@ namespace GPhys.Types
         }
 
         #endregion Audio
+
+        #region Matrix4x4
+        public static Bounds GetBounds(this Matrix4x4 matrix)
+        {
+            Vector3[] corners = new Vector3[8];
+            corners[0] = matrix.MultiplyPoint3x4(new Vector3(-0.5f, -0.5f, -0.5f));
+            corners[1] = matrix.MultiplyPoint3x4(new Vector3(0.5f, -0.5f, -0.5f));
+            corners[2] = matrix.MultiplyPoint3x4(new Vector3(-0.5f, 0.5f, -0.5f));
+            corners[3] = matrix.MultiplyPoint3x4(new Vector3(0.5f, 0.5f, -0.5f));
+            corners[4] = matrix.MultiplyPoint3x4(new Vector3(-0.5f, -0.5f, 0.5f));
+            corners[5] = matrix.MultiplyPoint3x4(new Vector3(0.5f, -0.5f, 0.5f));
+            corners[6] = matrix.MultiplyPoint3x4(new Vector3(-0.5f, 0.5f, 0.5f));
+            corners[7] = matrix.MultiplyPoint3x4(new Vector3(0.5f, 0.5f, 0.5f));
+            Bounds bounds = new Bounds(corners[0], Vector3.zero);
+            for (int i = 1; i < corners.Length; i++)
+            {
+                bounds.Encapsulate(corners[i]);
+            }
+            return bounds;
+        }
+        #endregion
     }
 }

@@ -15,6 +15,9 @@ namespace GPhys.Types
         {
             None,
             Logon,
+            HighImpactReactiveArmor,
+            AtmosphericMonitor,
+            AutoMedic,
             VitalSign, // show the health status
         }
 
@@ -325,17 +328,36 @@ namespace GPhys.Types
         {
             switch (clipName)
             {
+                case "hev_logon":
+                    currentIntroStage = SuitIntroStage.Logon;
+                    VRGUI.Instance.StartCoroutine(VRGUI.Instance.ShowHEVIntroStage1());
+                    break;
+
+                case "powerarmor_on":
+                    currentIntroStage = SuitIntroStage.HighImpactReactiveArmor;
+                    VRGUI.Instance.StartCoroutine(VRGUI.Instance.ShowReactiveArmorSystem());
+                    VRGUI.Instance.StartCoroutine(VRGUI.Instance.ShowHEVWidget());
+                    break;
+
+                case "atmospherics_on":
+                    currentIntroStage = SuitIntroStage.AtmosphericMonitor;
+                    VRGUI.Instance.StartCoroutine(VRGUI.Instance.ShowAtmosphericControlSystem());
+                    VRGUI.Instance.StartCoroutine(VRGUI.Instance.ShowAllDamageTypesSequentially());
+                    break;
+
+                case "automedic_on":
+                    currentIntroStage = SuitIntroStage.AutoMedic;
+                    VRGUI.Instance.StartCoroutine(VRGUI.Instance.ShowAutoMedicSystem());
+                    break;
+
                 case "vitalsigns_on":
                     currentIntroStage = SuitIntroStage.VitalSign;
                     VRGUI.Instance.StartCoroutine(VRGUI.Instance.SmoothHealth(0f, GTHealth.Instance.currentHealth, 3f, 1.8f));
                     break;
 
-                case "atmospherics_on":
-                    VRGUI.Instance.StartCoroutine(VRGUI.Instance.ShowAllDamageTypesSequentially());
-                    break;
-
                 case "safe_day":
                     currentIntroStage = SuitIntroStage.None;
+                    VRGUI.Instance.StartCoroutine(VRGUI.Instance.HideAllIntroElements());
                     break;
 
                 case "power_level_is":
