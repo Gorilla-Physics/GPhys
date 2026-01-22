@@ -42,7 +42,6 @@ namespace GPhys.Types.Objects
         public ParticleSystem[] smokeEffects;
         public ParticleSystem explosionEffect;
         public Transform[] troopSpawnPoints;
-        public GameObject troopPrefab;
 
         public AudioClip[] rotorSounds;
         public AudioClip[] explosionSounds;
@@ -99,6 +98,7 @@ namespace GPhys.Types.Objects
 
             animator = GetComponentInChildren<Animator>();
 
+            rotorAudioSource = GetComponent<AudioSource>();
             if (rotorAudioSource == null)
                 rotorAudioSource = gameObject.AddComponent<AudioSource>();
             if (effectsAudioSource == null)
@@ -108,18 +108,34 @@ namespace GPhys.Types.Objects
                 effectsAudioSource = effectsAudio.AddComponent<AudioSource>();
             }
 
+            smokeEffects = new ParticleSystem[1];
+            smokeEffects[0] = this.FindBone("smoke").gameObject.GetComponent<ParticleSystem>();
+            explosionEffect = this.FindBone("explosion").gameObject.GetComponent<ParticleSystem>();
+
             SetupRigidbody();
             ConfigureAudio();
 
-            if (troopSpawnPoints == null || troopSpawnPoints.Length == 0)
+            // try to find troop points "t1" and "t2", if not found, create them
+            Transform t1 = this.FindBone("t1");
+            Transform t2 = this.FindBone("t2");
+            if (t1 != null && t2 != null)
             {
-                troopSpawnPoints = new Transform[maxTroops];
-                for (int i = 0; i < maxTroops; i++)
+                troopSpawnPoints = new Transform[2];
+                troopSpawnPoints[0] = t1;
+                troopSpawnPoints[1] = t2;
+            }
+            else
+            {
+                if (troopSpawnPoints == null || troopSpawnPoints.Length == 0)
                 {
-                    var spawnPoint = new GameObject($"TroopSpawn_{i}").transform;
-                    spawnPoint.SetParent(transform);
-                    spawnPoint.localPosition = new Vector3(UnityEngine.Random.Range(-2f, 2f), -3f, UnityEngine.Random.Range(-2f, 2f));
-                    troopSpawnPoints[i] = spawnPoint;
+                    troopSpawnPoints = new Transform[maxTroops];
+                    for (int i = 0; i < maxTroops; i++)
+                    {
+                        var spawnPoint = new GameObject($"TroopSpawn_{i}").transform;
+                        spawnPoint.SetParent(transform);
+                        spawnPoint.localPosition = new Vector3(UnityEngine.Random.Range(-2f, 2f), -3f, UnityEngine.Random.Range(-2f, 2f));
+                        troopSpawnPoints[i] = spawnPoint;
+                    }
                 }
             }
         }
@@ -520,7 +536,7 @@ namespace GPhys.Types.Objects
 
             for (int i = 0; i < maxTroops && i < troopSpawnPoints.Length; i++)
             {
-                if (troopPrefab != null && troopSpawnPoints[i] != null)
+                if (troopSpawnPoints[i] != null)
                 {
                     Vector3 spawnPos = troopSpawnPoints[i].position;
 
@@ -530,12 +546,8 @@ namespace GPhys.Types.Objects
                         spawnPos = hit.point + Vector3.up * 0.5f;
                     }
 
-                    GameObject troop = Instantiate(troopPrefab, spawnPos, Quaternion.identity);
-
-                    if (troop.TryGetComponent(out Rigidbody troopRb))
-                    {
-                        troopRb.velocity = Vector3.down * 5f;
-                    }
+                    HumanGrunt g = (HumanGrunt)Plugin.Instance.SpawnHumanGrunt(spawnPos, troopSpawnPoints[i].rotation);
+                    g.isRepellingFromRope = true;
 
                     deployedTroops++;
                     yield return new WaitForSeconds(1f);

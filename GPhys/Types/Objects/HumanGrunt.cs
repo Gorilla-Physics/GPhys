@@ -45,6 +45,13 @@ namespace GPhys.Types.Objects
         public float grenadeCooldown = 8f;
         public int clipSize = 30;
 
+        public bool isRepellingFromRope = false;
+        private bool hasRepelled = false;
+        private LineRenderer ropeLine;
+        private Vector3 repelTargetPosition;
+        private float repelSpeed = 10f;
+        private float ropeOffset = 2.5f; 
+
         public bool hasRifle = true;
         public bool hasShotgun = false;
         public bool hasGrenades = true;
@@ -75,7 +82,6 @@ namespace GPhys.Types.Objects
         public ParticleSystem muzzleEffect;
         public GameObject grenadePrefab;
 
-        // Squad behavior
         public static List<HumanGrunt> squadMembers = new List<HumanGrunt>();
 
         private HumanGrunt squadLeader;
@@ -83,7 +89,6 @@ namespace GPhys.Types.Objects
         private float lastSquadUpdate = 0f;
         private const float squadUpdateInterval = 1f;
 
-        // Private state
         private Transform currentTarget;
 
         private Vector3 lastKnownTargetPosition;
@@ -104,7 +109,6 @@ namespace GPhys.Types.Objects
         private float lastStateChangeTime = 0f;
         private float nextIdleSound = 0f;
 
-        // Detection and targeting
         public static List<Transform> sharedPotentialTargets = new List<Transform>(32);
 
         private static float lastGlobalTargetScanTime = -100f;
@@ -115,7 +119,6 @@ namespace GPhys.Types.Objects
         private float individualTargetCheckTime;
         private readonly float individualTargetCheckInterval = 0.4f;
 
-        // Animation constants
         private const string ANIM_IDLE = "hgrunt_qc_skeleton_idle1";
 
         private const string ANIM_WALK = "hgrunt_qc_skeleton_walk1";
@@ -129,7 +132,6 @@ namespace GPhys.Types.Objects
         private const string ANIM_DEATH = "death";
         private const string ANIM_VICTORY = "hgrunt_qc_skeleton_victorydance";
 
-        // Blend Tree Parameters
         private const string BLEND_UP_STAND = "up_stand";
 
         private const string BLEND_DOWN_STAND = "down_stand";
@@ -155,11 +157,15 @@ namespace GPhys.Types.Objects
             this.CustomRagdollManag += HandleRagdoll;
 
             StartNamedCoroutine("IdleSpeech", IdleSpeechRoutine());
+
+            if (isRepellingFromRope)
+            {
+                BeginRepel();
+            }
         }
 
         public override void HandleForceChangeState(string newState)
         {
-            // find the state enum value
             if (Enum.TryParse<State>(newState, out State parsedState))
             {
                 ChangeState(parsedState);
@@ -181,20 +187,17 @@ namespace GPhys.Types.Objects
             if (shootOrigin == null)
                 shootOrigin = FindBone("SayGex") ?? transform;
 
-            // Configure rigidbody
             rb.mass = 80f;
             rb.drag = 2f;
             rb.angularDrag = 10f;
             rb.freezeRotation = true;
 
-            // Configure audio
             audioSource.spatialBlend = 1f;
             audioSource.rolloffMode = AudioRolloffMode.Linear;
             audioSource.maxDistance = 30f;
 
             if (debugDraw)
             {
-                // Create a GameObject just for the debug line
                 GameObject go = new GameObject("DebugLine_ToTarget");
                 debugLine = go.AddComponent<LineRenderer>();
                 debugLine.positionCount = 2;
@@ -212,7 +215,6 @@ namespace GPhys.Types.Objects
             squadMembers.RemoveAll(g => g == null);
             squadMembers.Add(this);
 
-            // Determine squad leader (first active grunt)
             if (squadMembers.Count == 1 || squadMembers.All(g => !g.isSquadLeader))
             {
                 isSquadLeader = true;
@@ -231,12 +233,10 @@ namespace GPhys.Types.Objects
             if (baseRB != null)
                 baseRB.AddForce(rb.velocity, ForceMode.VelocityChange);
 
-            // Disable original model
             var originalModel = FindBone("DC_soldier_reference");
             if (originalModel != null)
                 originalModel.gameObject.SetActive(false);
 
-            // DC_soldier_M4_reference and DC_soldier_head_mask_reference too
             FindBone("DC_soldier_M4_reference")?.gameObject.SetActive(false);
             FindBone("DC_soldier_head_mask_reference")?.gameObject.SetActive(false);
 
@@ -260,7 +260,77 @@ namespace GPhys.Types.Objects
             UpdateState();
             HandleCurrentState();
             UpdateAudio();
-            UpdateBlendTreeParameters(); // Add this line
+            UpdateBlendTreeParameters();    
+        }
+        private void BeginRepel()
+        {
+            hasRepelled = false;
+            RaycastHit hit;
+            if (Physics.Raycast(transform.position, Vector3.down, out hit, 200f))
+            {
+                repelTargetPosition = hit.point;
+            }
+            else
+            {
+                repelTargetPosition = transform.position + Vector3.down * 10f;
+            }
+
+            transform.position += Vector3.up * ropeOffset;
+
+            if (rb != null)
+            {
+                rb.isKinematic = true;
+            }
+
+            PlayAnimation("hgrunt_qc_skeleton_repel_repel");      
+
+            ropeLine = gameObject.AddComponent<LineRenderer>();
+            ropeLine.positionCount = 2;
+            ropeLine.startWidth = 0.05f;
+            ropeLine.endWidth = 0.05f;
+            ropeLine.material = new Material(Shader.Find("Sprites/Default"));
+            ropeLine.startColor = Color.gray;
+            ropeLine.endColor = Color.gray;
+        }
+
+        private void Update()
+        {
+            base.Update();
+
+            if (isRepellingFromRope && !hasRepelled)
+            {
+                UpdateRepel();
+            }
+        }
+
+        private void UpdateRepel()
+        {
+            Vector3 pos = transform.position;
+            Vector3 target = new Vector3(pos.x, repelTargetPosition.y + 0.1f, pos.z);
+            float step = repelSpeed * Time.deltaTime;
+            transform.position = Vector3.MoveTowards(pos, target, step);
+
+            if (ropeLine != null)
+            {
+                ropeLine.SetPosition(0, transform.position + Vector3.up * ropeOffset);
+                ropeLine.SetPosition(1, transform.position);
+            }
+
+            if (Vector3.Distance(transform.position, target) < 0.05f)
+            {
+                hasRepelled = true;
+                isRepellingFromRope = false;
+
+                if (ropeLine != null)
+                    Destroy(ropeLine);
+
+                if (rb != null)
+                    rb.isKinematic = false;
+
+                PlayAnimation("hgrunt_qc_skeleton_repel_land"); 
+
+                ChangeState(State.Idle);
+            }
         }
 
         public Transform child;
@@ -271,7 +341,6 @@ namespace GPhys.Types.Objects
             {
                 child = this.transform.GetChild(0);
             }
-            // if does not equal running or walking
             if (currentAnim != ANIM_RUN && currentAnim != ANIM_WALK)
                 child.localPosition = Vector3.zero;
         }
@@ -279,9 +348,6 @@ namespace GPhys.Types.Objects
         private bool debugDraw = false;
         private LineRenderer debugLine;
 
-        /// <summary>
-        /// Updates the blend tree parameters based on the target's position relative to the grunt.
-        /// </summary>
         private void UpdateBlendTreeParameters()
         {
             if (animator == null || currentTarget == null || isDead)
@@ -326,8 +392,6 @@ namespace GPhys.Types.Objects
             {
                 downValue = Mathf.Clamp01(Mathf.Abs(verticalAngle) / 45f);
             }
-            // No 'else' block needed; values are already 0 for the straight-ahead case.
-
             bool targetInFront = Vector3.Dot(transform.forward, worldDir) > 0f;
             animator.speed = targetInFront ? 2f : 1f;
 
@@ -385,7 +449,6 @@ namespace GPhys.Types.Objects
                 if (npc == null || npc.IsDead)
                     continue;
 
-                // Target alien entities and non-military humans
                 if (npc is AlienGrunt || npc is BullSquid || npc is HeadcrabAI ||
                     npc is Scientist || npc is BarneyCalhoun)
                 {
@@ -404,7 +467,6 @@ namespace GPhys.Types.Objects
             squadMembers.RemoveAll(g => g == null || g.isDead);
             lastSquadUpdate = Time.time;
 
-            // Reassign squad leader if needed
             if (squadLeader == null || squadLeader.isDead)
             {
                 squadLeader = squadMembers.FirstOrDefault();
@@ -457,7 +519,6 @@ namespace GPhys.Types.Objects
                     {
                         ChangeState(State.Alert);
 
-                        // Squad communication
                         if (isSquadLeader && CanSpeak())
                         {
                             if (bestTarget.root == GorillaTagger.Instance.transform.root)
@@ -487,7 +548,7 @@ namespace GPhys.Types.Objects
         private int GetTargetPriority(Transform target)
         {
             if (target.root == GorillaTagger.Instance.transform.root)
-                return 1000; // Player has highest priority
+                return 1000;     
 
             var npc = target.GetComponent<GNPC>();
             if (npc == null)
@@ -734,7 +795,6 @@ namespace GPhys.Types.Objects
             if (muzzleFlash != null)
                 StartNamedCoroutine("MuzzleFlash", ShowMuzzleFlash());
 
-            // Perform raycast for hit detection
             if (shootOrigin != null && currentTarget != null)
             {
                 Vector3 shootDirection = (currentTarget.position - shootOrigin.position).normalized;
@@ -767,7 +827,6 @@ namespace GPhys.Types.Objects
                 {
                     DealDamageToTarget(meleeDamage);
 
-                    // Knockback
                     Vector3 knockback = (currentTarget.position - transform.position).normalized;
                     if (currentTarget.root == GorillaTagger.Instance.transform.root)
                     {
@@ -791,7 +850,6 @@ namespace GPhys.Types.Objects
             {
                 npc.TakeDamage(damage);
 
-                // Check for kill for victory dance
                 if (npc.IsDead && UnityEngine.Random.value < 0.3f)
                 {
                     ScheduleTask(() => ChangeState(State.VictoryDance), 2f);
@@ -830,7 +888,6 @@ namespace GPhys.Types.Objects
 
             yield return new WaitForSeconds(1f);
 
-            // Spawn grenade
             if (grenadePrefab != null)
             {
                 Vector3 throwPos = transform.position + Vector3.up * 1.5f + transform.forward * 0.5f;
@@ -862,7 +919,7 @@ namespace GPhys.Types.Objects
             Vector3 displacement = to - from;
             Vector3 displacementXZ = new Vector3(displacement.x, 0, displacement.z);
 
-            float time = 2f; // Flight time
+            float time = 2f;   
             Vector3 velocityY = Vector3.up * Mathf.Sqrt(-2 * Physics.gravity.y * 2f);
             Vector3 velocityXZ = displacementXZ / time;
 
@@ -919,7 +976,6 @@ namespace GPhys.Types.Objects
 
         private void UpdateAudio()
         {
-            // Footstep sounds
             if (rb != null && rb.velocity.magnitude > 1f && Time.time - lastSoundTime > 0.5f)
             {
                 if (UnityEngine.Random.value < 0.3f)
@@ -929,7 +985,6 @@ namespace GPhys.Types.Objects
                 }
             }
 
-            // Reset speech flag
             if (Time.time - lastSpeechTime > 5f)
                 hasSpokenRecently = false;
         }
@@ -955,7 +1010,6 @@ namespace GPhys.Types.Objects
 
         private void FindCoverPosition()
         {
-            // Simple cover finding - move away from target
             if (currentTarget != null)
             {
                 Vector3 directionAway = (transform.position - currentTarget.position).normalized;
@@ -1026,7 +1080,6 @@ namespace GPhys.Types.Objects
         {
             PlaySound(painSounds);
 
-            // Alert squad members
             if (squadMembers.Count > 1)
             {
                 foreach (var grunt in squadMembers)
@@ -1065,7 +1118,6 @@ namespace GPhys.Types.Objects
                 rb.velocity = Vector3.zero;
             }
 
-            // Weapon drop chance
             if (UnityEngine.Random.value < 0.7f)
             {
                 DropWeapon();
@@ -1076,8 +1128,6 @@ namespace GPhys.Types.Objects
 
         private void DropWeapon()
         {
-            // This would drop a weapon pickup at the grunt's location
-            // Implementation depends on your weapon system
         }
 
         protected override void OnDestroy()
@@ -1088,7 +1138,6 @@ namespace GPhys.Types.Objects
 
         protected override void HandleStateChange()
         {
-            // Additional state change logic if needed
         }
 
         public override string GetCurrentState()
@@ -1096,7 +1145,6 @@ namespace GPhys.Types.Objects
             return currentState.ToString();
         }
 
-        // Public properties for debugging/info
         public bool IsSquadLeader => isSquadLeader;
 
         public int SquadSize => squadMembers.Count;

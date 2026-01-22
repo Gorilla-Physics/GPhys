@@ -1,9 +1,6 @@
 ﻿using ExitGames.Client.Photon.StructWrapping;
 using GorillaLocomotion;
 using GPhys.Abstracts;
-
-using GPhys.Abstracts;
-
 using System;
 using System.Buffers.Text;
 using System.Collections;
@@ -31,6 +28,7 @@ namespace GPhys.Types.Objects
         public float walkSpeed = 2f;
         public float runSpeed = 5f;
         public float turnSpeed = 10f;
+        public float maxTurnRate = 30f; // degrees per second
 
         public float jumpForce = 6f;
         public float jumpDistance = 3f;
@@ -39,6 +37,9 @@ namespace GPhys.Types.Objects
         public AnimationCurve jumpCurve = AnimationCurve.EaseInOut(0, 0, 1, 1);
 
         private float jumpStartTime;
+        private float currentTurnRate;
+        private Quaternion targetRotation;
+        private bool isTurning = false;
 
         public float chaseJumpProbability = 0.3f;
         public float chaseDecisionInterval = 1.5f;
@@ -64,10 +65,12 @@ namespace GPhys.Types.Objects
 
         public AudioClip[] HeadcrabidleSounds;
         public AudioClip[] HeadcrabattackSounds;
+        public AudioClip[] PoisionScreams;
+        public AudioClip[] poisionJunmps;
         public AudioClip[] HeadcrabdeathSounds;
 
         private enum State
-        { Idle, Patrol, Alert, Chasing, Preparing, Jumping, Landing, Attacking, Dead }
+        { Idle, Patrol, Alert, Chasing, Preparing, Jumping, Landing, Attacking, Dead, CrawlingFromCanister, ThreatDisplay, Panic, Burrowed }
 
         private State currentState = State.Idle;
         private State previousState;
@@ -76,6 +79,7 @@ namespace GPhys.Types.Objects
 
         private Coroutine preparingCoroutine;
         private Coroutine attackingCoroutine;
+        private Coroutine threatDisplayCoroutine;
 
         private float detectRangeSqr;
         private float loseTargetRangeSqr;
@@ -99,25 +103,71 @@ namespace GPhys.Types.Objects
         private float lastDistanceCalculationTime;
         private readonly float distanceCalculationInterval = 0.1f;
 
+        // Normal/Fast Headcrab animations
         public string idleAnimation = "headcrab_reference_skeleton_Idle01";
         public string runAnimation = "headcrab_reference_skeleton_Run1";
         public string attackAnimation = "headcrab_reference_skeleton_attack";
         public string deathAnimation = "headcrab_reference_skeleton_ragdoll";
+        public string threatDisplayAnimation = "headcrab_reference_skeleton_rearup";
 
+        // Turn animations
+        public string turnLeftAnimation = "headcrab_reference_skeleton_turn_left";
+        public string turnRightAnimation = "headcrab_reference_skeleton_turn_right";
+
+        // Canister animations
+        public string canisterClimbLeftAnimation = "headcrab_reference_skeleton_canister_left";
+        public string canisterClimbCenterAnimation = "headcrab_reference_skeleton_canister_center";
+        public string canisterClimbRightAnimation = "headcrab_reference_skeleton_canister_right";
+
+        // Ceiling animations
+        public string ceilingIdleAnimation = "headcrab_reference_skeleton_ceiling_idle";
+        public string ceilingDetachAnimation = "headcrab_reference_skeleton_ceiling_detach";
+        public string ceilingFallAnimation = "headcrab_reference_skeleton_ceiling_fall";
+        public string ceilingLandAnimation = "headcrab_reference_skeleton_ceiling_land";
+
+        // Simplified animations for other types
         public string idleAnimation_s = "Idle";
-        public string walkAnimation_s = "Walk";
+        public string walkAnimation_s = "Run";
         public string runAnimation_s = "Run";
         public string attackAnimation_s = "Jump";
         public string deathAnimation_s = "ragdoll";
+        public string turnLeftAnimation_s = "TurnLeft";
+        public string turnRightAnimation_s = "TurnRight";
+        public string threatAnimation_s = "Threat";
+
+        // Poison headcrab specific animations
+        public string poisonIdleAnimation = "Idle";
+        public string poisonWalkAnimation = "Walk";
+        public string poisonRunAnimation = "Run";
+        public string poisonAttackAnimation = "Jump";
+        public string poisonThreatAnimation = "headcrabblack_reference_threat";
+        public string poisonFlinchAnimation = "headcrabblack_reference_flinch";
+        public string poisonPanicRunAnimation = "headcrabblack_reference_panic_run";
+
+        // Baby headcrab animations
+        public string babyIdleAnimation = "Idle";
+        public string babyRunAnimation = "Run";
+        public string babyAttackAnimation = "Jump";
 
         public Action onDeathOrDestroyed;
         public bool alreadyCalledEvent = false;
 
         private Transform fallbackTarget;
-
         public Ragdoll ragdoll;
-
         public bool RagdollJump = false;
+
+        // Movement state tracking
+        private bool isMovingForward = false;
+        private float currentMoveSpeed = 0f;
+        private Vector3 currentMoveDirection = Vector3.zero;
+        private float panicTime = 0f;
+        private bool isPanicState = false;
+
+        public bool WillCrawlFromCanisterWhenSpawned = false;
+
+        // Canister related
+        private bool crawlFromCanister = false;
+        private int canisterDirection = 1; // 0=left, 1=center, 2=right
 
         private static void UpdateGlobalTargetCache()
         {
@@ -179,7 +229,7 @@ namespace GPhys.Types.Objects
             }
             else
             {
-                return fallbackTarget; // Fallback to a distant target if no valid targets found
+                return fallbackTarget;
             }
         }
 
@@ -189,7 +239,7 @@ namespace GPhys.Types.Objects
             base.InitializeGNPC();
 
             fallbackTarget = new GameObject("HeadcrabFallbackTarget").transform;
-            fallbackTarget.position = new Vector3(9999f, -999f, 9999f); // Somewhere unreachable
+            fallbackTarget.position = new Vector3(9999f, -999f, 9999f);
 
             rb = GetComponent<Rigidbody>();
             rb.interpolation = RigidbodyInterpolation.None;
@@ -204,7 +254,9 @@ namespace GPhys.Types.Objects
 
             individualTargetCheckTime = Time.time + UnityEngine.Random.Range(0f, individualTargetCheckInterval);
 
-            // this.RagdollCounterpart = Plugin.Instance.SlowHeadcrabCounterpart;
+            // Set turn rate based on headcrab type
+            SetTurnRateForType();
+
             switch (headcrabType)
             {
                 case HeadcrabType.Fast:
@@ -223,6 +275,7 @@ namespace GPhys.Types.Objects
                     this.RagdollCounterpart = Plugin.Instance.SlowHeadcrabCounterpart;
                     break;
             }
+
             this.CustomRagdollManag += (gameobject) =>
             {
                 GameObject obj = (GameObject)gameobject;
@@ -232,26 +285,29 @@ namespace GPhys.Types.Objects
                 {
                     case HeadcrabType.Fast:
                         baseRB = FindBone("HCfast.body", obj.transform)?.GetComponent<Rigidbody>();
-                        FindBone("headcrab_reference").gameObject.SetActive(false); // Disable original model
+                        FindBone("headcrab_reference")?.gameObject.SetActive(false);
                         break;
 
                     case HeadcrabType.Poison:
                         baseRB = FindBone("HCblack.body", obj.transform)?.GetComponent<Rigidbody>();
-                        FindBone("headcrabblack_reference").gameObject.SetActive(false); // Disable original model
+                        FindBone("headcrabblack_reference")?.gameObject.SetActive(false);
                         break;
 
                     case HeadcrabType.Baby:
                         baseRB = FindBone("bebcrab_root", obj.transform)?.GetComponent<Rigidbody>();
-                        FindBone("bebcrab_baby_headcrab").gameObject.SetActive(false); // Disable original model
+                        FindBone("bebcrab_baby_headcrab")?.gameObject.SetActive(false);
                         break;
 
                     case HeadcrabType.Normal:
                         baseRB = FindBone("HeadcrabClassic.HipControl", obj.transform)?.GetComponent<Rigidbody>();
-                        FindBone("headcrabclassic_reference").gameObject.SetActive(false); // Disable original model
+                        FindBone("headcrabclassic_reference")?.gameObject.SetActive(false);
                         break;
                 }
 
-                baseRB.AddForce(rb.linearVelocity, ForceMode.VelocityChange);
+                if (baseRB != null)
+                {
+                    baseRB.AddForce(rb.linearVelocity, ForceMode.VelocityChange);
+                }
 
                 obj.GetComponentsInChildren<SkinnedMeshRenderer>().ForEach((renderer) =>
                 {
@@ -261,6 +317,30 @@ namespace GPhys.Types.Objects
                 Destroy(obj.GetComponent<Collider>());
                 Destroy(obj.GetComponent<Rigidbody>());
             };
+
+            if (WillCrawlFromCanisterWhenSpawned)
+            {
+                CrawlFromCanister();
+            }
+        }
+
+        private void SetTurnRateForType()
+        {
+            switch (headcrabType)
+            {
+                case HeadcrabType.Fast:
+                    maxTurnRate = 150f; // Fast headcrabs turn quickly
+                    break;
+                case HeadcrabType.Poison:
+                    maxTurnRate = 90f; // Poison headcrabs turn fast
+                    break;
+                case HeadcrabType.Baby:
+                    maxTurnRate = 45f;
+                    break;
+                case HeadcrabType.Normal:
+                    maxTurnRate = 30f;
+                    break;
+            }
         }
 
         protected override void Update()
@@ -284,17 +364,79 @@ namespace GPhys.Types.Objects
 
             float distanceToPlayerSqr = GetDistanceToPlayerSquared();
 
-            if (distanceToPlayerSqr <= attackRangeSqr)
+            // Handle panic state for poison headcrabs
+            if (isPanicState && Time.time > panicTime)
+            {
+                isPanicState = false;
+                currentState = State.Chasing;
+            }
+
+            if (distanceToPlayerSqr <= attackRangeSqr && !isPanicState && threatDisplayCoroutine == null)
             {
                 currentState = State.Attacking;
             }
 
+            UpdateTurning();
             UpdateState(distanceToPlayerSqr);
             HandleState(distanceToPlayerSqr);
 
             if (UnityEngine.Random.Range(0f, 1f) < 0.02f)
             {
                 PlayRandomSounds();
+            }
+        }
+
+        private void UpdateTurning()
+        {
+            if (isTurning && player != null)
+            {
+                Vector3 targetDirection = (player.position - transform.position).normalized;
+                targetDirection.y = 0;
+
+                Vector3 currentForward = transform.forward;
+                currentForward.y = 0;
+                currentForward.Normalize();
+
+                float angleToTarget = Vector3.SignedAngle(currentForward, targetDirection, Vector3.up);
+                float absTurnAngle = Mathf.Abs(angleToTarget);
+
+                if (absTurnAngle > 1f) // Still need to turn
+                {
+                    float turnThisFrame = Mathf.Min(maxTurnRate * Time.deltaTime, absTurnAngle);
+                    float turnDirection = Mathf.Sign(angleToTarget);
+
+                    transform.Rotate(0, turnDirection * turnThisFrame, 0);
+
+                    // Set appropriate turn animation
+                    if (currentAnimationState != (turnDirection > 0 ? GetTurnRightAnim() : GetTurnLeftAnim()))
+                    {
+                        SetAnimation(turnDirection > 0 ? GetTurnRightAnim() : GetTurnLeftAnim());
+                    }
+                }
+                else
+                {
+                    isTurning = false;
+                }
+            }
+        }
+
+        private string GetTurnLeftAnim()
+        {
+            switch (headcrabType)
+            {
+                case HeadcrabType.Fast: return turnLeftAnimation;
+                case HeadcrabType.Poison: return turnLeftAnimation_s;
+                default: return turnLeftAnimation_s;
+            }
+        }
+
+        private string GetTurnRightAnim()
+        {
+            switch (headcrabType)
+            {
+                case HeadcrabType.Fast: return turnRightAnimation;
+                case HeadcrabType.Poison: return turnRightAnimation_s;
+                default: return turnRightAnimation_s;
             }
         }
 
@@ -325,7 +467,7 @@ namespace GPhys.Types.Objects
         protected override void OnDie()
         {
             currentState = State.Dead;
-            SetAnimation(deathAnimation);
+            SetAnimation(GetDeathAnimation());
             PlaySound(HeadcrabdeathSounds);
 
             onDeathOrDestroyed?.Invoke();
@@ -358,12 +500,73 @@ namespace GPhys.Types.Objects
 
         public override void HandleForceChangeState(string newState)
         {
-            // find the state enum value
             if (Enum.TryParse<State>(newState, out State parsedState))
             {
                 currentState = parsedState;
                 HandleStateChange();
             }
+        }
+
+        public void StartPanicState(float duration)
+        {
+            isPanicState = true;
+            panicTime = Time.time + duration;
+            currentState = State.Panic;
+        }
+
+        public void CrawlFromCanister()
+        {
+            crawlFromCanister = true;
+            canisterDirection = UnityEngine.Random.Range(0, 3);
+            currentState = State.CrawlingFromCanister;
+            StartCoroutine(CanisterCrawl());
+        }
+
+        public IEnumerator CanisterCrawl()
+        {
+            if (!crawlFromCanister || currentState != State.CrawlingFromCanister)
+                yield break;
+
+            SetAnimation(GetCanisterAnimation());
+
+            rb.isKinematic = true;
+
+            if (bodyCollider != null)
+                bodyCollider.enabled = false;
+
+            float animationLength = GetCanisterAnimationLength();
+
+            yield return new WaitForSeconds(animationLength);
+            // teleport headcrab to skinnedmeshrenderer's bounds center so it doesnt just teleport to origin
+            Transform skinnedMesh = null;
+            skinnedMesh = GetComponentInChildren<SkinnedMeshRenderer>()?.transform;
+            if (skinnedMesh != null)
+            {
+                Bounds meshBounds = skinnedMesh.GetComponent<SkinnedMeshRenderer>().bounds;
+                transform.position = meshBounds.center;
+            }
+            yield return new WaitForSeconds(0.02f);
+
+            rb.isKinematic = false;
+            if (bodyCollider != null)
+                bodyCollider.enabled = true;
+
+            crawlFromCanister = false;
+
+            currentState = State.Idle;
+
+            Vector3 randomDirection = UnityEngine.Random.insideUnitCircle.normalized;
+            Vector3 pushDirection = new Vector3(randomDirection.x, 0, randomDirection.y);
+
+            rb.AddForce(pushDirection * 2f + Vector3.up * 1f, ForceMode.Impulse);
+
+            // set rotation up and down to zero
+            Vector3 euler = transform.rotation.eulerAngles;
+            euler.x = 0;
+            euler.z = 0;
+            transform.rotation = Quaternion.Euler(euler);
+
+            Debug.Log($"Headcrab {name} finished crawling from canister (direction: {canisterDirection})");
         }
 
         public void ApplyHeadcrab()
@@ -372,6 +575,8 @@ namespace GPhys.Types.Objects
             {
                 case HeadcrabType.Fast:
                     jumpCooldown = 0.4f;
+                    walkSpeed = 3f;
+                    runSpeed = 6f;
                     break;
 
                 case HeadcrabType.Normal:
@@ -389,10 +594,10 @@ namespace GPhys.Types.Objects
                     runSpeed = 1f;
                     jumpForce = 4f;
                     jumpHeight = 1f;
-                    attackDamage = 5f; // Baby headcrab deals less damage
+                    attackDamage = 5f;
                     maxHealth = 20;
                     currentHealth = maxHealth;
-                    attackCooldown = 2f; // Faster attack rate
+                    attackCooldown = 2f;
                     break;
 
                 case HeadcrabType.Poison:
@@ -400,7 +605,7 @@ namespace GPhys.Types.Objects
                     runSpeed = 1.2f;
                     jumpForce = 7f;
                     jumpHeight = 1.8f;
-                    attackDamage = 1f; // Poison headcrab doesn't deal direct HP, but poisons
+                    attackDamage = 1f;
                     maxHealth = 80;
                     currentHealth = maxHealth;
                     attackCooldown = 3.5f;
@@ -413,18 +618,42 @@ namespace GPhys.Types.Objects
         private void UpdateState(float distanceToPlayerSqr)
         {
             previousState = currentState;
-            float distanceToPlayer = Mathf.Sqrt(distanceToPlayerSqr);
+
+            // Handle canister crawling first
+            if (crawlFromCanister && currentState == State.CrawlingFromCanister)
+            {
+                this.rb.isKinematic = true;
+                return; // Let the coroutine handle this
+            }
 
             switch (currentState)
             {
                 case State.Idle:
                     if (player == null) return;
                     if (CanSeePlayer() && distanceToPlayerSqr <= detectRangeSqr)
-                        currentState = State.Chasing;
+                    {
+                        // Show threat display before attacking if we have the animation
+                        if (headcrabType == HeadcrabType.Fast || headcrabType == HeadcrabType.Poison)
+                        {
+                            currentState = State.ThreatDisplay;
+                        }
+                        else
+                        {
+                            currentState = State.Chasing;
+                        }
+                    }
                     else if (Time.time - lastStateChangeTime > patrolStateChangeInterval && UnityEngine.Random.Range(0f, 1f) < 0.3f)
                     {
                         currentState = State.Patrol;
                         lastStateChangeTime = Time.time;
+                    }
+                    break;
+
+                case State.ThreatDisplay:
+                    // Transition to chasing after threat display
+                    if (threatDisplayCoroutine == null)
+                    {
+                        threatDisplayCoroutine = StartCoroutine(ThreatDisplayRoutine());
                     }
                     break;
 
@@ -445,6 +674,11 @@ namespace GPhys.Types.Objects
                         currentState = State.Chasing;
                     else if (distanceToPlayerSqr > loseTargetRangeSqr)
                         currentState = State.Idle;
+                    break;
+
+                case State.Panic:
+                    if (!isPanicState)
+                        currentState = State.Chasing;
                     break;
 
                 case State.Chasing:
@@ -497,6 +731,17 @@ namespace GPhys.Types.Objects
             }
         }
 
+        private IEnumerator ThreatDisplayRoutine(bool changeStateAfter = true)
+        {
+            // play anim
+            animator.Play(GetThreatAnimation());
+            this.DelayedAction(0.17f, () => PlaySound(PoisionScreams));
+            yield return new WaitForSeconds(headcrabType == HeadcrabType.Fast ? 0.69f : 1.19f);
+            if (changeStateAfter)
+            { currentState = State.Chasing; }
+            threatDisplayCoroutine = null;
+        }
+
         private float CalculateJumpDuration(Vector3 targetPosition)
         {
             Vector3 direction = targetPosition - transform.position;
@@ -514,45 +759,161 @@ namespace GPhys.Types.Objects
 
         private void HandleState(float distanceToPlayerSqr)
         {
-            if (player == null) return;
+            if (player == null && currentState != State.Patrol && currentState != State.Idle) return;
 
             switch (currentState)
             {
                 case State.Idle:
-                    SetAnimation(headcrabType == HeadcrabType.Fast ? idleAnimation : idleAnimation_s);
+                    SetAnimation(GetIdleAnimation());
                     break;
 
                 case State.Patrol:
-                    SetAnimation(headcrabType == HeadcrabType.Fast ? runAnimation : headcrabType == HeadcrabType.Poison ? walkAnimation_s : runAnimation_s);
+                    SetAnimation(GetMoveAnimation());
                     Patrol();
                     break;
 
                 case State.Alert:
-                    SetAnimation(headcrabType == HeadcrabType.Fast ? "headcrab_reference_skeleton_rearup" : idleAnimation_s);
+                    SetAnimation(GetThreatAnimation());
                     LookAtPlayer();
                     break;
 
+                case State.ThreatDisplay:
+                    SetAnimation(GetThreatAnimation());
+                    LookAtPlayer();
+                    break;
+
+                case State.Panic:
+                    if (headcrabType == HeadcrabType.Poison)
+                        SetAnimation(poisonPanicRunAnimation);
+                    else
+                        SetAnimation(GetRunAnimation());
+                    PanicMovement();
+                    break;
+
                 case State.Chasing:
-                    SetAnimation(headcrabType == HeadcrabType.Fast ? runAnimation : runAnimation_s);
+                    SetAnimation(GetRunAnimation());
                     ChasePlayer();
                     break;
 
                 case State.Preparing:
-                    SetAnimation(headcrabType == HeadcrabType.Fast ? "headcrab_reference_skeleton_rearup" : idleAnimation_s);
+                    SetAnimation(GetThreatAnimation());
                     LookAtPlayer();
                     break;
 
                 case State.Jumping:
-                    SetAnimation(headcrabType == HeadcrabType.Fast ? attackAnimation : attackAnimation_s);
+                    SetAnimation(GetAttackAnimation());
                     break;
 
                 case State.Landing:
-                    SetAnimation(headcrabType == HeadcrabType.Fast ? idleAnimation : idleAnimation_s);
+                    SetAnimation(GetIdleAnimation());
                     break;
 
                 case State.Attacking:
-                    SetAnimation(headcrabType == HeadcrabType.Fast ? attackAnimation : attackAnimation_s);
+                    SetAnimation(GetAttackAnimation());
                     break;
+
+                case State.CrawlingFromCanister:
+                    //SetAnimation(GetCanisterAnimation());
+                    break;
+            }
+        }
+
+        private string GetIdleAnimation()
+        {
+            switch (headcrabType)
+            {
+                case HeadcrabType.Fast: return idleAnimation;
+                case HeadcrabType.Poison: return poisonIdleAnimation;
+                case HeadcrabType.Baby: return babyIdleAnimation;
+                default: return idleAnimation_s;
+            }
+        }
+
+        private string GetMoveAnimation()
+        {
+            switch (headcrabType)
+            {
+                case HeadcrabType.Fast: return runAnimation;
+                case HeadcrabType.Poison: return poisonWalkAnimation;
+                case HeadcrabType.Baby: return babyRunAnimation;
+                default: return walkAnimation_s;
+            }
+        }
+
+        private string GetRunAnimation()
+        {
+            switch (headcrabType)
+            {
+                case HeadcrabType.Fast: return runAnimation;
+                case HeadcrabType.Poison: return poisonRunAnimation;
+                case HeadcrabType.Baby: return babyRunAnimation;
+                default: return runAnimation_s;
+            }
+        }
+
+        private string GetAttackAnimation()
+        {
+            switch (headcrabType)
+            {
+                case HeadcrabType.Fast: return attackAnimation;
+                case HeadcrabType.Poison: return poisonAttackAnimation;
+                case HeadcrabType.Baby: return babyAttackAnimation;
+                default: return attackAnimation_s;
+            }
+        }
+
+        private string GetThreatAnimation()
+        {
+            switch (headcrabType)
+            {
+                case HeadcrabType.Fast: return threatDisplayAnimation;
+                case HeadcrabType.Poison: return poisonThreatAnimation;
+                default: return threatAnimation_s;
+            }
+        }
+
+        private string GetDeathAnimation()
+        {
+            switch (headcrabType)
+            {
+                case HeadcrabType.Fast: return deathAnimation;
+                default: return deathAnimation_s;
+            }
+        }
+
+        private string GetCanisterAnimation()
+        {
+            switch (canisterDirection)
+            {
+                case 0: return canisterClimbLeftAnimation;
+                case 2: return canisterClimbRightAnimation;
+                default: return canisterClimbCenterAnimation;
+            }
+        }
+
+        public float GetCanisterAnimationLength()
+        {
+            return 2f;
+        }
+
+        private void PanicMovement()
+        {
+            if (currentState == State.Jumping) return;
+
+            // Move in random directions when panicking
+            if (UnityEngine.Random.Range(0f, 1f) < 0.1f)
+            {
+                Vector3 randomDirection = UnityEngine.Random.insideUnitSphere;
+                randomDirection.y = 0;
+                randomDirection.Normalize();
+
+                transform.position += randomDirection * walkSpeed * Time.deltaTime;
+
+                if (randomDirection.sqrMagnitude > 0.01f)
+                {
+                    Quaternion targetRotation = Quaternion.LookRotation(randomDirection, Vector3.up);
+                    transform.rotation = Quaternion.Slerp(transform.rotation, targetRotation, turnSpeed * Time.deltaTime);
+                }
             }
         }
 
@@ -578,14 +939,30 @@ namespace GPhys.Types.Objects
             Vector3 direction = (targetPos - transform.position).normalized;
             direction.y = 0;
 
-            Vector3 movement = direction * runSpeed * Time.deltaTime;
-            transform.position += movement;
+            // Check if we need to turn significantly
+            Vector3 currentForward = transform.forward;
+            currentForward.y = 0;
+            currentForward.Normalize();
 
-            Vector3 groundNormal = GetGroundNormal();
-            if (direction.sqrMagnitude > 0.01f)
+            float angleToTarget = Vector3.Angle(currentForward, direction);
+
+            if (angleToTarget > 15f) // Significant turn needed
             {
-                Quaternion targetRotation = Quaternion.LookRotation(direction, groundNormal);
-                transform.rotation = Quaternion.Slerp(transform.rotation, targetRotation, turnSpeed * Time.deltaTime);
+                isTurning = true;
+            }
+            else
+            {
+                isTurning = false;
+                // Move forward
+                Vector3 movement = direction * runSpeed * Time.deltaTime;
+                transform.position += movement;
+
+                Vector3 groundNormal = GetGroundNormal();
+                if (direction.sqrMagnitude > 0.01f)
+                {
+                    Quaternion targetRotation = Quaternion.LookRotation(direction, groundNormal);
+                    transform.rotation = Quaternion.Slerp(transform.rotation, targetRotation, turnSpeed * Time.deltaTime);
+                }
             }
 
             lastKnownPlayerPosition = targetPos;
@@ -594,11 +971,17 @@ namespace GPhys.Types.Objects
         private void Patrol()
         {
             if (currentState == State.Jumping) return;
-            transform.Translate(Vector3.forward * walkSpeed * Time.deltaTime);
 
-            if (UnityEngine.Random.Range(0f, 1f) < 0.005f)
+            if (!isTurning)
             {
-                transform.Rotate(0, UnityEngine.Random.Range(-90f, 90f), 0);
+                transform.Translate(Vector3.forward * walkSpeed * Time.deltaTime);
+
+                if (UnityEngine.Random.Range(0f, 1f) < 0.005f)
+                {
+                    isTurning = true;
+                    float turnAmount = UnityEngine.Random.Range(-90f, 90f);
+                    targetRotation = transform.rotation * Quaternion.Euler(0, turnAmount, 0);
+                }
             }
         }
 
@@ -645,9 +1028,14 @@ namespace GPhys.Types.Objects
         private IEnumerator PrepareToJump()
         {
             if (headcrabType == HeadcrabType.Fast)
-                yield return new WaitForSeconds(0.05f);
-            else
+                yield return new WaitForSeconds(0f);
+            else if(headcrabType != HeadcrabType.Poison)
                 yield return new WaitForSeconds(0.3f);
+            else
+            {
+                threatDisplayCoroutine = StartCoroutine(ThreatDisplayRoutine(false));
+                yield return new WaitForSeconds(1.19f);
+            }
 
             if (player == null)
             {
@@ -682,7 +1070,15 @@ namespace GPhys.Types.Objects
             }
             canJump = false;
 
-            PlaySound(HeadcrabattackSounds);
+            if (headcrabType == HeadcrabType.Poison)
+            {
+                PlaySound(poisionJunmps);
+            }
+            else
+            {
+                PlaySound(HeadcrabattackSounds);
+            }
+
             StartCoroutine(JumpCooldownCoroutine());
 
             jumpStartTime = Time.time;
@@ -768,7 +1164,7 @@ namespace GPhys.Types.Objects
                 if (headcrabType == HeadcrabType.Poison)
                 {
                     Debug.Log($"Poison Headcrab [{name}] poisoning player.");
-                    GTHealth.Instance.SetHealth(1f); // Reduce HP to 1
+                    GTHealth.Instance.SetHealth(1f);
                 }
                 else
                 {
@@ -846,6 +1242,13 @@ namespace GPhys.Types.Objects
 
         protected override void OnTakeDamage(float damage)
         {
+            if (headcrabType == HeadcrabType.Poison && damage > 1f)
+            {
+                if (UnityEngine.Random.Range(0f, 1f) < 0.5f)
+                {
+                    StartPanicState(UnityEngine.Random.Range(2f, 5f));
+                }
+            }
         }
     }
 }

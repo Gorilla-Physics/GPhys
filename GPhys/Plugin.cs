@@ -107,6 +107,8 @@ namespace GPhys
         public AudioClip[] HeadcrabSlowdeathSounds;
         public AudioClip[] HeadcrabPoisonidleSounds;
         public AudioClip[] HeadcrabPoisonattackSounds;
+        public AudioClip[] PoisionScreams;
+        public AudioClip[] poisionJunmps;
         public AudioClip[] HeadcrabPoisondeathSounds;
         public GameObject HoundeyePrefab;
         public GameObject HotDogHoundeyePrefab;
@@ -617,6 +619,11 @@ namespace GPhys
         public AudioClip[] ControlSpheredeathSounds;
         public AudioClip ControlSpheremotorSound;
 
+        public GameObject ExplosionEffect;
+        public GameObject SmokeExplosion;
+        public GameObject SmokeTrail;
+        public GameObject SmokeSteam;
+
         public GameObject ArcherPrefab;
         public AudioClip[] ArcheridleSounds;
         public AudioClip[] ArcheralertSounds;
@@ -633,6 +640,21 @@ namespace GPhys
         public AudioClip[] ApacherocketSounds;
         public AudioClip[] ApachealertSounds;
         public AudioClip[] ApachedeathSounds;
+
+        public GameObject HeadcrabCanisterPrefab;
+        public AudioClip CanisterLaunchSound;
+        public AudioClip CanisterImpactSound;
+        public AudioClip CanisterExplosionSound;
+        public AudioClip CanisterIncomingSound;
+        public AudioClip CanisterOpenSound;
+        public AudioClip CanisterAfterLandingSound;
+        public GameObject CanisterExplosionEffect;
+        public GameObject CanisterSmokeEffect;
+        public GameObject CanisterTrailEffect;
+
+        public Transform CanisterLaunchPosition;
+        public AudioClip CanisterSirenSound;
+        public AudioClip CanisterAlarmSound;
 
         public GameObject OspreyPrefab;
 
@@ -1001,6 +1023,7 @@ namespace GPhys
             SafeExec.Run(() => SetupPlatformDetection(), "Failed to setup platform detection");
             SafeExec.Run(() => SetupTeleporter(), "Failed to setup campaign teleporter");
             SafeExec.Run(() => SetupWaterAndScenes(), "Failed to setup water and scenes");
+            SafeExec.Run(() => InitializeCanisterSystem(), "Failed to initialize canister system");
 
             await SafeExec.RunAsync(() => SetupCampaignSystem(), "Failed to setup campaign system");
             await SafeExec.RunAsync(() => SetupAchievements(), "Failed to setup achievements");
@@ -1225,6 +1248,131 @@ namespace GPhys
                 CallBackType.OnPlayerEnteredRoom,
                 () => OnNetworkEventHappened()
             );
+        }
+        /// <summary>
+        /// Initialize HeadcrabCanister and HeadcrabCanisterManager systems
+        /// </summary>
+        public void InitializeCanisterSystem()
+        {
+            // Load canister assets from bundle
+            HeadcrabCanisterPrefab = LoadAsset<GameObject>("HeadcrabCanOfBeans_P");
+            CanisterLaunchSound = LoadAsset<AudioClip>("hc_launch");
+            CanisterExplosionSound = LoadAsset<AudioClip>("hc_explosion");
+            CanisterImpactSound = CanisterExplosionSound;
+            CanisterIncomingSound = LoadAsset<AudioClip>("hc_incoming");
+            CanisterOpenSound = LoadAsset<AudioClip>("headcrab_canister_open1");
+            CanisterAfterLandingSound = LoadAsset<AudioClip>("headcrab_canister_ambient4");
+            CanisterExplosionEffect = SmokeExplosion;  // Reuse existing explosion effect
+            CanisterSmokeEffect = SmokeExplosion;       // Reuse existing smoke effect
+            CanisterTrailEffect = SmokeTrail;           // Reuse existing trail effect
+            CanisterSirenSound = CanisterAfterLandingSound;
+            CanisterAlarmSound = CanisterAfterLandingSound;
+
+            // Create default launch position
+            GameObject launchPosObj = new GameObject("HeadcrabCanisterLaunchPosition");
+            CanisterLaunchPosition = launchPosObj.transform;
+            CanisterLaunchPosition.position = new Vector3(-300f, 0f, -300f);
+
+            // Initialize static resources for HeadcrabCanister
+            HeadcrabCanister.InitializeCanisterResources(
+                launch: CanisterLaunchSound,
+                impact: CanisterImpactSound,
+                explosion: CanisterExplosionSound,
+                incoming: CanisterIncomingSound,
+                open: CanisterOpenSound,
+                afterLanding: CanisterAfterLandingSound,
+                explosionEffect: CanisterExplosionEffect,
+                smokeEffect: CanisterSmokeEffect,
+                trailEffect: CanisterTrailEffect
+            );
+
+            // Initialize static resources for HeadcrabCanisterManager
+            HeadcrabCanisterManager.InitializeManagerResources(
+                canisterPrefab: HeadcrabCanisterPrefab,
+                launchPosition: CanisterLaunchPosition,
+                flightTime: 8f,
+                flightSpeed: 50f,
+                siren: CanisterSirenSound,
+                alarm: CanisterAlarmSound,
+                barrages: CreateDefaultBarrages()
+            );
+
+            // Create the manager instance
+            GameObject managerObj = new GameObject("HeadcrabCanisterManager");
+            managerObj.AddComponent<HeadcrabCanisterManager>();
+
+            Debug.Log("HeadcrabCanister system initialized successfully");
+        }
+
+        /// <summary>
+        /// Create some default barrage configurations
+        /// </summary>
+        private List<CanisterBarrage> CreateDefaultBarrages()
+        {
+            List<CanisterBarrage> barrages = new List<CanisterBarrage>();
+
+            // Small attack barrage
+            CanisterBarrage smallAttack = new CanisterBarrage
+            {
+                barrageId = "small_attack",
+                strikeInterval = 1f,
+                randomizeOrder = false,
+                strikes = new List<CanisterStrike>(),
+            };
+
+            // Medium attack barrage
+            CanisterBarrage mediumAttack = new CanisterBarrage
+            {
+                barrageId = "medium_attack",
+                strikeInterval = 0.8f,
+                randomizeOrder = true,
+                strikes = new List<CanisterStrike>()
+            };
+
+            // Large attack barrage
+            CanisterBarrage largeAttack = new CanisterBarrage
+            {
+                barrageId = "large_attack",
+                strikeInterval = 0.5f,
+                randomizeOrder = true,
+                strikes = new List<CanisterStrike>()
+            };
+
+            barrages.Add(smallAttack);
+            barrages.Add(mediumAttack);
+            barrages.Add(largeAttack);
+
+            return barrages;
+        }
+
+        /// <summary>
+        /// Spawn a headcrab canister that launches at the specified target
+        /// </summary>
+        public GameObject SpawnHeadcrabCanister(Vector3 targetPosition, HeadcrabType headcrabType = HeadcrabType.Normal, int headcrabCount = 4)
+        {
+            if (HeadcrabCanisterPrefab == null)
+            {
+                Debug.LogError("HeadcrabCanister prefab is null. Cannot spawn Headcrab Canister.");
+                return null;
+            }
+
+            GameObject canisterObj = Instantiate(HeadcrabCanisterPrefab, CanisterLaunchPosition.position, Quaternion.identity);
+            HeadcrabCanister canister = canisterObj.GetComponent<HeadcrabCanister>();
+
+            if (canister == null)
+            {
+                canister = canisterObj.AddComponent<HeadcrabCanister>();
+            }
+
+            canister.headcrabType = headcrabType;
+            canister.headcrabCount = headcrabCount;
+            canister.impactPosition = targetPosition;
+            canister.launchPosition = CanisterLaunchPosition;
+
+            canister.LaunchCanister();
+
+            createdObjects.Add(canisterObj);
+            return canisterObj;
         }
 
         private async Task SetupDeveloperStatus()
@@ -1469,10 +1617,15 @@ namespace GPhys
             Geneworm.biotoxinProjectilePrefab = LoadAsset<GameObject>("BiotoxinProjectile_P");
             RoachPrefab = LoadAsset<GameObject>("Roach_P");
             ControlSpherePrefab = LoadAsset<GameObject>("ControlSphere_P");
+            ExplosionEffect = LoadAsset<GameObject>("ExplosionEffect");
+            SmokeExplosion = LoadAsset<GameObject>("SmokeBoom_P");
+            SmokeTrail = LoadAsset<GameObject>("SmokeTrail_P");
+            SmokeSteam = LoadAsset<GameObject>("Smoking_P");
             ArcherPrefab = LoadAsset<GameObject>("Archer_P");
             ApachePrefab = LoadAsset<GameObject>("Apache_P");
             ApacheRocketPrefab = LoadAsset<GameObject>("ApacheMissile_P");
             Apache.RocketPrefab = ApacheRocketPrefab;
+            OspreyPrefab = LoadAsset<GameObject>("Osprey_P");
 
             #region Ragdoll Counterparts (not spawnable)
 
@@ -1615,6 +1768,7 @@ namespace GPhys
             allPrefabs.Add(CreateGPhysObject(ControlSpherePrefab, (pos, rot) => SpawnControlSphere(pos + new Vector3(0, 2, 0), rot), new GPhysObject.Data { NickName = "Control Sphere", ObjectType = "Entities" }, (pos, rot) => SpawnControlSphere(pos + new Vector3(0, 2, 0), rot).gameObject));
             allPrefabs.Add(CreateGPhysObject(ArcherPrefab, (pos, rot) => SpawnArcher(pos + new Vector3(0, 2, 0), rot), new GPhysObject.Data { NickName = "Archer", ObjectType = "Entities" }, (pos, rot) => SpawnArcher(pos + new Vector3(0, 2, 0), rot).gameObject));
             allPrefabs.Add(CreateGPhysObject(ApachePrefab, (pos, rot) => SpawnApache(pos + new Vector3(0, 12, 0), rot), new GPhysObject.Data { NickName = "Apache", ObjectType = "Entities" }, (pos, rot) => SpawnApache(pos + new Vector3(0, 12, 0), rot).gameObject));
+            //allPrefabs.Add(CreateGPhysObject(OspreyPrefab, (pos, rot) => SpawnOsprey(pos + new Vector3(0, 12, 0), rot), new GPhysObject.Data { NickName = "Osprey", ObjectType = "Entities" }, (pos, rot) => SpawnOsprey(pos + new Vector3(0, 12, 0), rot).gameObject));
 
             // Vehicles
             allPrefabs.Add(CreateGPhysObject(AirboatPrefab, (pos, rot) => SpawnAirboat(pos, rot), new GPhysObject.Data { NickName = "Airboat", ObjectType = "Vehicles" }, (pos, rot) => SpawnAirboat(pos, rot)));
@@ -1744,9 +1898,21 @@ namespace GPhys
             };
             HeadcrabPoisonattackSounds = new AudioClip[]
             {
+                    LoadAsset<AudioClip>("ph_poisonbite1"),
+                    LoadAsset<AudioClip>("ph_poisonbite2"),
+                    LoadAsset<AudioClip>("ph_poisonbite3"),
+            };
+            PoisionScreams = new AudioClip[]
+            {
                     LoadAsset<AudioClip>("ph_scream1"),
                     LoadAsset<AudioClip>("ph_scream2"),
                     LoadAsset<AudioClip>("ph_scream3"),
+            };
+            poisionJunmps = new AudioClip[]
+            {
+                    LoadAsset<AudioClip>("ph_jump1"),
+                    LoadAsset<AudioClip>("ph_jump2"),
+                    LoadAsset<AudioClip>("ph_jump3"),
             };
             HeadcrabPoisondeathSounds = new AudioClip[]
             {
@@ -6690,6 +6856,24 @@ namespace GPhys
             return gargauntuaAI;
         }
 
+        public GNPC SpawnOsprey(Vector3 position, Quaternion rotation)
+        {
+            if(OspreyPrefab == null)
+            {
+                Debug.LogError("Osprey prefab is null. Cannot spawn Osprey.");
+                return null;
+            }
+            GameObject osprey = Instantiate(OspreyPrefab, position, rotation);
+            if (osprey == null)
+            {
+                Debug.LogError("Failed to instantiate Osprey.");
+                return null;
+            }
+            Osprey ospreyAI = osprey.AddComponent<Osprey>();
+            createdObjects.Add(osprey);
+            return ospreyAI;
+        }
+
         public GNPC SpawnVortigaunt(Vector3 position, Quaternion rotation)
         {
             if (VortigauntPrefab == null)
@@ -7282,7 +7466,7 @@ namespace GPhys
         public GNPC SpawnHeadcrab(
             Vector3 position,
             Quaternion rotation,
-            HeadcrabType type = HeadcrabType.Fast
+            HeadcrabType type = HeadcrabType.Fast, bool CanOfBeanCrab = false
         )
         {
             ref GameObject HCPref = ref GetHeadcrabPrefab(type);
@@ -7301,6 +7485,7 @@ namespace GPhys
             }
 
             HeadcrabAI ai = headcrab.AddComponent<HeadcrabAI>();
+            ai.WillCrawlFromCanisterWhenSpawned = CanOfBeanCrab;
 
             switch (type)
             {
@@ -7361,6 +7546,14 @@ namespace GPhys
                     ai.HeadcrabidleSounds =
                         HeadcrabPoisonidleSounds != null
                             ? (AudioClip[])HeadcrabPoisonidleSounds.Clone()
+                            : new AudioClip[0];
+                    ai.PoisionScreams =
+                        PoisionScreams != null
+                            ? (AudioClip[])PoisionScreams.Clone()
+                            : new AudioClip[0];
+                    ai.poisionJunmps =
+                        poisionJunmps != null
+                            ? (AudioClip[])poisionJunmps.Clone()
                             : new AudioClip[0];
                     break;
             }
@@ -8419,7 +8612,7 @@ namespace GPhys
             GameModes,
             Settings,
             Music,
-            AssetBrowser,
+            Util,
         }
 
         private MenuTab currentTab = MenuTab.Spawnables;
@@ -8846,9 +9039,9 @@ namespace GPhys
                     DrawMusicContent();
                     break;
 
-                case MenuTab.AssetBrowser:
-                    GUI.Label(new Rect(50, 75, 200, 25), "Asset Browser", categoryStyle);
-                    DrawAssetBrowserContent();
+                case MenuTab.Util:
+                    GUI.Label(new Rect(50, 75, 200, 25), "Util", categoryStyle);
+                    DrawUtilContent();
                     break;
             }
 
@@ -8866,11 +9059,293 @@ namespace GPhys
                 customPlugins[i].OnGUI();
         }
 
-        public void DrawAssetBrowserContent()
+        public void DrawUtilContent()
         {
-            GUILayout.BeginHorizontal();
-            GUILayout.Label("Asset Browser is under development.", infoStyle, GUILayout.Height(100));
-            GUILayout.EndHorizontal();
+            const int buttonWidth = 140;
+            const int buttonHeight = 30;
+            const int margin = 10;
+            int buttonsPerRow = Mathf.FloorToInt((Screen.width - 120) / (buttonWidth + margin));
+            int sectionY = 0;
+            int currentIndex = 0;
+
+            // Calculate total content height
+            int totalButtons = utilityButtons.Count + 15 + 10 + 8 + 6; // Estimate for all sections
+            int totalRows = Mathf.CeilToInt((float)totalButtons / buttonsPerRow);
+            int totalContentHeight = (totalRows + 8) * (buttonHeight + margin) + 200; // Extra space for headers
+
+            Rect viewRect = new Rect(50, 110, Screen.width - 100, Screen.height - 200);
+            Rect contentRect = new Rect(0, 0, Screen.width - 120, totalContentHeight);
+
+            addonsScrollPosition = GUI.BeginScrollView(viewRect, addonsScrollPosition, contentRect);
+
+            void DrawSectionHeader(string title)
+            {
+                const int headerHeight = 35;
+                GUI.Label(
+                    new Rect(0, sectionY, Screen.width - 120, headerHeight),
+                    $"<b>{title}</b>",
+                    new GUIStyle(GUI.skin.label)
+                    {
+                        fontSize = 18,
+                        fontStyle = FontStyle.Bold,
+                        alignment = TextAnchor.MiddleLeft,
+                        richText = true,
+                        normal = { textColor = Color.white },
+                    }
+                );
+                sectionY += headerHeight + 10;
+                currentIndex = 0;
+            }
+
+            void EndSection()
+            {
+                int rowsUsed = (currentIndex + buttonsPerRow - 1) / buttonsPerRow;
+                sectionY += rowsUsed * (buttonHeight + margin) + 20;
+            }
+
+            void DrawButton(string name, Action action, Color? textColor = null)
+            {
+                int column = currentIndex % buttonsPerRow;
+                int row = currentIndex / buttonsPerRow;
+                int x = column * (buttonWidth + margin);
+                int y = sectionY + row * (buttonHeight + margin);
+
+                var style = new GUIStyle(GUI.skin.button)
+                {
+                    fontSize = 12,
+                    alignment = TextAnchor.MiddleCenter
+                };
+
+                if (textColor.HasValue)
+                    style.normal.textColor = textColor.Value;
+
+                if (GUI.Button(new Rect(x, y, buttonWidth, buttonHeight), name, style))
+                {
+                    try
+                    {
+                        action();
+                        if (uiAudioSource && clickAudioClip)
+                            uiAudioSource.PlayOneShot(clickAudioClip);
+                    }
+                    catch (Exception ex)
+                    {
+                        Debug.LogError($"Error executing {name}: {ex.Message}");
+                    }
+                }
+
+                currentIndex++;
+            }
+
+            // === CORE UTILITIES ===
+            DrawSectionHeader("Core Utilities");
+            foreach (var utility in utilityButtons)
+            {
+                DrawButton(utility.Key, utility.Value);
+            }
+            EndSection();
+
+            // === PLAYER UTILITIES ===
+            DrawSectionHeader("Player Utilities");
+            DrawButton("Teleport to Origin", () =>
+            {
+                var player = GTPlayer.Instance;
+                if (player != null)
+                    player.transform.position = Vector3.zero;
+            });
+            DrawButton("Reset Player Rotation", () =>
+            {
+                var player = GTPlayer.Instance;
+                if (player != null)
+                    player.transform.rotation = Quaternion.identity;
+            });
+            DrawButton("Infinite Health", () =>
+            {
+                if (GTHealth.Instance != null)
+                    GTHealth.Instance.SetHealth(GTHealth.Instance.maxHealth);
+            });
+            DrawButton("Show Credits", () => CreditsManager.ShowCredits());
+            DrawButton("Screenshot", () => _ = TakePhotoAsync(Camera.main, "", false, "gphys_screenshot", 1920, 1080));
+            EndSection();
+
+            // === HEV SUIT UTILITIES ===
+            DrawSectionHeader("H.E.V. Suit System");
+            DrawButton("Play HEV Logon", () => HEVSuit.Instance.PlayPredefinedSequence("logon", true), Color.cyan);
+            DrawButton("Play HEV PowerUp", () => HEVSuit.Instance.PlayPredefinedSequence("powerup", true), Color.cyan);
+            DrawButton("Play Flatline", () => HEVSuit.Instance.StartCoroutine(HEVSuit.Instance.PlayFlatline()), Color.red);
+            DrawButton("HEV Heal 25", () => HEVSuit.Instance.Heal(25f, GTHealth.Instance.currentHealth), Color.green);
+            DrawButton("HEV Heal 50", () => HEVSuit.Instance.Heal(50f, GTHealth.Instance.currentHealth), Color.green);
+            DrawButton("HEV Heal 100", () => HEVSuit.Instance.Heal(100f, GTHealth.Instance.currentHealth), Color.green);
+            DrawButton("Show HEV GUI", () =>
+            {
+                if (VRGUI.Instance != null)
+                    VRGUI.Instance.StartCoroutine(VRGUI.Instance.ShowHEVWidget());
+            });
+            EndSection();
+
+            // === GNPC UTILITIES ===
+            DrawSectionHeader("GNPC Management");
+            DrawButton("Kill All NPCs", () => KillAllNPCs(), Color.red);
+            DrawButton("Heal All NPCs", () =>
+            {
+                foreach (var gnpc in SpawnedGNPCs_GNPCType)
+                {
+                    if (gnpc != null && !gnpc.IsDead)
+                        gnpc.Heal(gnpc.maxHealth);
+                }
+            }, Color.green);
+            DrawButton("Damage All NPCs", () =>
+            {
+                foreach (var gnpc in SpawnedGNPCs_GNPCType)
+                {
+                    if (gnpc != null && !gnpc.IsDead)
+                        gnpc.TakeDamage(25f);
+                }
+            }, Color.yellow);
+            DrawButton("Toggle NPC Thinking", () =>
+            {
+                GNPC.globalDisableThinking = !GNPC.globalDisableThinking;
+                Debug.Log($"Global NPC thinking: {!GNPC.globalDisableThinking}");
+            });
+            DrawButton("Force NPCs Idle", () =>
+            {
+                foreach (var gnpc in SpawnedGNPCs_GNPCType)
+                {
+                    if (gnpc != null)
+                        gnpc.ForceChangeState("idle");
+                }
+            });
+            DrawButton("NPC Count Info", () =>
+            {
+                int totalNPCs = SpawnedGNPCs_GNPCType?.Count ?? 0;
+                int aliveNPCs = SpawnedGNPCs_GNPCType?.Count(npc => npc != null && !npc.IsDead) ?? 0;
+                Debug.Log($"Total NPCs: {totalNPCs}, Alive: {aliveNPCs}");
+                if (VRGUI.Instance != null)
+                    VRGUI.Instance.ShowCaptionsText($"NPCs: {totalNPCs} total, {aliveNPCs} alive", Color.cyan, 3f);
+            });
+            EndSection();
+
+            // === HEADCRAB CANISTER UTILITIES ===
+            DrawSectionHeader("Headcrab Canister System");
+            var playerPos = GTPlayer.Instance?.transform.position ?? Vector3.zero;
+            var frontPos = playerPos + GTPlayer.Instance?.transform.forward * 10f ?? Vector3.forward * 10f;
+
+            DrawButton("Launch Single Strike", () =>
+            {
+                HeadcrabCanisterManager.LaunchStrikeAt(frontPos, HeadcrabType.Normal, 4);
+            }, Color.orange);
+            DrawButton("Launch Fast Headcrabs", () =>
+            {
+                HeadcrabCanisterManager.LaunchStrikeAt(frontPos, HeadcrabType.Fast, 6);
+            }, Color.yellow);
+            DrawButton("Launch Poison Headcrabs", () =>
+            {
+                HeadcrabCanisterManager.LaunchStrikeAt(frontPos, HeadcrabType.Poison, 3);
+            }, Color.green);
+            DrawButton("Random Strikes", () =>
+            {
+                HeadcrabCanisterManager.CreateRandomAttack(playerPos, 20f, 5);
+            });
+            DrawButton("Circular Barrage", () =>
+            {
+                var barrage = HeadcrabCanisterManager.Instance.CreateCircularBarrage(playerPos, 15f, 8);
+                HeadcrabCanisterManager.Instance.LaunchBarrage(barrage);
+            });
+            DrawButton("Emergency Stop", () => HeadcrabCanisterManager.Instance?.EmergencyStop(), Color.red);
+            DrawButton("Play Warning Siren", () => HeadcrabCanisterManager.Instance?.PlayWarningSound(10f));
+            EndSection();
+
+            // === PROFILER & DEBUG ===
+            DrawSectionHeader("Debug & Performance");
+            DrawButton("Toggle GProfiler", () =>
+            {
+                if (GProfiler.Instance != null)
+                {
+                    // Toggle visibility by simulating F12 key
+                    var profiler = GProfiler.Instance;
+                    var field = typeof(GProfiler).GetField("_visible", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
+                    if (field != null)
+                    {
+                        bool current = (bool)field.GetValue(null);
+                        field.SetValue(null, !current);
+                    }
+                }
+            });
+            DrawButton("Start Profiling", () => GProfiler.Begin("Manual Test"));
+            DrawButton("End Profiling", () => GProfiler.End("Manual Test"));
+            DrawButton("Memory Cleanup", () =>
+            {
+                GC.Collect();
+                GC.WaitForPendingFinalizers();
+                GC.Collect();
+            });
+            DrawButton("Log Object Count", () =>
+            {
+                int objCount = createdObjects?.Count ?? 0;
+                Debug.Log($"Created Objects: {objCount}");
+            });
+            EndSection();
+
+            // === MUSIC & AUDIO ===
+            DrawSectionHeader("Audio Controls");
+            DrawButton("Stop All Music", () =>
+            {
+                if (Music2D) Music2D.Stop();
+                MusicPlayer.StopMusic();
+            });
+            DrawButton("Play Random Music", () =>
+            {
+                if (MusicClips.Length > 0)
+                    MusicPlayer.PlayMusic(UnityEngine.Random.Range(0, MusicClips.Length));
+            });
+            DrawButton("Test HEV Sounds", () =>
+            {
+                var sounds = new[] { "hev_logon", "powerarmor_on", "vitalsigns_on", "safe_day" };
+                string randomSound = sounds[UnityEngine.Random.Range(0, sounds.Length)];
+                HEVSuit.Instance.PlaySound(randomSound, 1f, true);
+            });
+            DrawButton("Mute All Audio", () =>
+            {
+                AudioListener.volume = AudioListener.volume > 0 ? 0 : 1;
+            });
+            EndSection();
+
+            // === PLUGIN MANAGEMENT ===
+            DrawSectionHeader("Plugin Management");
+            DrawButton("Reload Plugins", () =>
+            {
+                string pluginDir = Path.Combine(Paths.PluginPath, "GPhys", "Addons");
+                PluginLoader.LoadPluginsFromDirectory(pluginDir, this);
+            });
+            DrawButton("Update Script Plugins", () => PluginLoader.UpdateScriptedPlugins());
+            DrawButton("Plugin Count", () =>
+            {
+                int count = customPlugins?.Count ?? 0;
+                Debug.Log($"Loaded plugins: {count}");
+                if (VRGUI.Instance != null)
+                    VRGUI.Instance.ShowCaptionsText($"Plugins: {count}", Color.cyan, 2f);
+            });
+            EndSection();
+
+            // === SENTENCES SYSTEM ===
+            if (SentencesSystem.Instance != null)
+            {
+                DrawSectionHeader("Sentences System");
+                DrawButton("Test Sentence", () =>
+                {
+                    var source = GetComponent<AudioSource>();
+                    if (source == null) source = gameObject.AddComponent<AudioSource>();
+                    SentencesSystem.Instance.PlaySentence("test_sentence", source);
+                });
+                DrawButton("Reload Sentences", () =>
+                {
+                    string sentencePath = Path.Combine(Paths.ConfigPath, "sentences.txt");
+                    if (File.Exists(sentencePath))
+                        SentencesSystem.Instance.LoadSentences(sentencePath);
+                });
+                EndSection();
+            }
+
+            GUI.EndScrollView();
         }
 
         private static int selectedSong = 0;
@@ -9387,10 +9862,10 @@ namespace GPhys
 
         private void DrawTabButtons()
         {
-            const int tabCount = 4,
-                tabWidth = 160,
-                tabHeight = 36,
-                spacing = 12;
+            // Define tab names and count
+            string[] tabNames = { "Spawnables", "Addons", "GameModes", "Settings", "Music", "Util" };
+            int tabCount = tabNames.Length;
+            int tabWidth = 160, tabHeight = 36, spacing = 12;
             int totalWidth = tabCount * tabWidth + (tabCount - 1) * spacing;
             int startX = (Screen.width - totalWidth) / 2;
             int startY = 65;
@@ -9414,60 +9889,20 @@ namespace GPhys
                 padding = new RectOffset(10, 10, 5, 5),
             };
 
-            // Draw tab buttons
-            if (
-                GUI.Button(
-                    new Rect(startX, startY, tabWidth, tabHeight),
-                    "Spawnables",
-                    currentTab == MenuTab.Spawnables ? activeTabStyle : inactiveTabStyle
-                )
-            )
-                currentTab = MenuTab.Spawnables;
-
-            if (
-                GUI.Button(
-                    new Rect(startX + (tabWidth + spacing), startY, tabWidth, tabHeight),
-                    "Addons",
-                    currentTab == MenuTab.Addons ? activeTabStyle : inactiveTabStyle
-                )
-            )
-                currentTab = MenuTab.Addons;
-
-            if (
-                GUI.Button(
-                    new Rect(startX + 2 * (tabWidth + spacing), startY, tabWidth, tabHeight),
-                    "GameModes",
-                    currentTab == MenuTab.GameModes ? activeTabStyle : inactiveTabStyle
-                )
-            )
-                currentTab = MenuTab.GameModes;
-
-            if (
-                GUI.Button(
-                    new Rect(startX + 3 * (tabWidth + spacing), startY, tabWidth, tabHeight),
-                    "Settings",
-                    currentTab == MenuTab.Settings ? activeTabStyle : inactiveTabStyle
-                )
-            )
-                currentTab = MenuTab.Settings;
-
-            if (
-                GUI.Button(
-                    new Rect(startX + 4 * (tabWidth + spacing), startY, tabWidth, tabHeight),
-                    "Music",
-                    currentTab == MenuTab.Music ? activeTabStyle : inactiveTabStyle
-                )
-            )
-                currentTab = MenuTab.Music;
-
-            if (
-                GUI.Button(
-                    new Rect(startX + 5 * (tabWidth + spacing), startY, tabWidth, tabHeight),
-                    "Asset Browser",
-                    currentTab == MenuTab.AssetBrowser ? activeTabStyle : inactiveTabStyle
-                )
-            )
-                currentTab = MenuTab.AssetBrowser;
+            // Draw tab buttons dynamically
+            for (int i = 0; i < tabCount; i++)
+            {
+                MenuTab tabEnum = (MenuTab)i;
+                bool isActive = currentTab == tabEnum;
+                if (GUI.Button(
+                    new Rect(startX + i * (tabWidth + spacing), startY, tabWidth, tabHeight),
+                    tabNames[i],
+                    isActive ? activeTabStyle : inactiveTabStyle
+                ))
+                {
+                    currentTab = tabEnum;
+                }
+            }
         }
 
         private int lastCalculatedContentHeight = 600; // fallback value
@@ -10051,18 +10486,27 @@ namespace GPhys
 
         private void DrawUtilityButtons()
         {
-            const int buttonWidth = 150,
-                margin = 10;
+            const int buttonWidth = 150, margin = 10;
             int buttonCount = utilityButtons.Count;
+            int maxWidth = Screen.width - 40;
             int totalWidth = buttonWidth * buttonCount + margin * (buttonCount - 1);
+
+            // If buttons overflow, scale down button width to fit all
+            int scaledButtonWidth = buttonWidth;
+            if (totalWidth > maxWidth)
+            {
+                scaledButtonWidth = Mathf.FloorToInt((maxWidth - margin * (buttonCount - 1)) / buttonCount);
+                totalWidth = scaledButtonWidth * buttonCount + margin * (buttonCount - 1);
+            }
+
             int startX = (Screen.width - totalWidth) / 2;
             int y = Screen.height - 80;
 
             int i = 0;
             foreach (var kvp in utilityButtons)
             {
-                int x = startX + i * (buttonWidth + margin);
-                if (GUI.Button(new Rect(x, y, buttonWidth, 30), kvp.Key, utilityButtonStyle))
+                int x = startX + i * (scaledButtonWidth + margin);
+                if (GUI.Button(new Rect(x, y, scaledButtonWidth, 30), kvp.Key, utilityButtonStyle))
                 {
                     try
                     {

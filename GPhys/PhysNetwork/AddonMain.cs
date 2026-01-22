@@ -1,6 +1,7 @@
 ﻿using GorillaLocomotion;
 using GPhys;
 using GPhys.Abstracts;
+using GPhys.Types;
 using GPhys.Types.Networking;
 using GPhys.Types.Objects;
 using GPhys.Types.Objects.BossNPCs;
@@ -219,6 +220,17 @@ namespace GPhys.PhysNetwork
             }
         }
 
+        public static void TestHeadcrabCanEventReceived(Vector3 targetPos, HeadcrabType headcrabType, int headcrabCount, float delay, int flags = 1)
+        {
+            string generatedMSG = "canisterstrike" + "[/]" +
+                                  Vector3ToString(targetPos) + "[/]" +
+                                  ((int)headcrabType).ToString() + "[/]" +
+                                  headcrabCount.ToString() + "[/]" +
+                                  delay.ToString() + "[/]" +
+                                  flags.ToString();
+            NetwEventReceived(generatedMSG);
+        }
+
         public static void TestCreateRecevied(string objName)
         {
             Vector3 targetPos = GorillaTagger.Instance.headCollider.transform.position + GorillaTagger.Instance.headCollider.transform.forward * 2f;
@@ -433,6 +445,82 @@ namespace GPhys.PhysNetwork
                                 }
                                 break;
                             }
+
+                        case "canisterstrike":
+                            #region canister strike command
+                            string targetPosStr = (string)args[1];
+                            string headcrabTypeStr = (string)args[2];
+                            string headcrabCountStr = (string)args[3];
+                            string delayStr = (string)args[4];
+                            string flagsStr = (string)args[5];
+
+                            GPhys.Types.HeadcrabCanisterManager.HandleCanisterStrikeReceived(
+                                targetPosStr, headcrabTypeStr, headcrabCountStr, delayStr, flagsStr);
+                            #endregion canister strike command
+                            break;
+
+                        case "canisterbarrage":
+                            #region canister barrage command
+                            string barrageId = (string)args[1];
+                            string strikeIntervalStr = (string)args[2];
+                            string randomizeOrderStr = (string)args[3];
+                            string strikeData = (string)args[4];
+
+                            GPhys.Types.HeadcrabCanisterManager.HandleCanisterBarrageReceived(
+                                barrageId, strikeIntervalStr, randomizeOrderStr, strikeData);
+                            #endregion canister barrage command
+                            break;
+
+                        case "flamespawn":
+                            #region flame spawn command
+                            string flameType = (string)args[1];
+                            string flamePosStr = (string)args[2];
+                            string flameRotStr = (string)args[3];
+                            string flameLifetimeStr = (string)args[4];
+
+                            GPhys.Types.FlameManager.HandleFlameSpawnReceived(
+                                flameType, flamePosStr, flameRotStr, flameLifetimeStr);
+                            #endregion flame spawn command
+                            break;
+
+                        case "flamesspawn":
+                            #region flames spawn command
+                            string flamesType = (string)args[1];
+                            string flamesPosStr = (string)args[2];
+                            string flamesCountStr = (string)args[3];
+                            string flamesForceStr = (string)args[4];
+                            string flamesLifetimeStr = (string)args[5];
+
+                            GPhys.Types.FlameManager.HandleFlamesSpawnReceived(
+                                flamesType, flamesPosStr, flamesCountStr, flamesForceStr, flamesLifetimeStr);
+                            #endregion flames spawn command
+                            break;
+
+                        case "flameexplosion":
+                            #region flame explosion command
+                            string explosionType = (string)args[1];
+                            string explosionPosStr = (string)args[2];
+                            string explosionCountStr = (string)args[3];
+                            string explosionRadiusStr = (string)args[4];
+                            string explosionUpwardStr = (string)args[5];
+                            string explosionLifetimeStr = (string)args[6];
+
+                            GPhys.Types.FlameManager.HandleFlameExplosionReceived(
+                                explosionType, explosionPosStr, explosionCountStr, explosionRadiusStr,
+                                explosionUpwardStr, explosionLifetimeStr);
+                            #endregion flame explosion command
+                            break;
+
+                        case "igniteentity":
+                            #region ignite entity command
+                            string entityId = (string)args[1];
+                            string isPlayerStr = (string)args[2];
+                            string entityPosStr = (string)args[3];
+
+                            GPhys.Types.FlameManager.HandleIgniteEntityReceived(
+                                entityId, isPlayerStr, entityPosStr);
+                            #endregion ignite entity command
+                            break;
 
                         case "create":
 

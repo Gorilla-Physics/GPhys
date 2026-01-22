@@ -16,6 +16,7 @@ namespace GPhys.Types.Networking
         public Action<string> onMessage;
         private string serverUrl = "wss://gphysnetworking.quantumleapstudios.org";
         public bool debugLogs = true;
+        public bool includeUpdateLogs = false;
 
         public async Task Connect()
         {
@@ -72,13 +73,22 @@ namespace GPhys.Types.Networking
             }
 
             if (debugLogs)
-                Debug.Log($"[NETW] Sending: {str}");
+            {
+                if(includeUpdateLogs && str.Contains("update"))
+                {
+                    Debug.Log($"[NETW] Sending: {str}");
+                }
+                else if (!str.Contains("update"))
+                {
+                    Debug.Log($"[NETW] Sending: {str}");
+                }
+            }
 
             var bytes = Encoding.UTF8.GetBytes(str);
             await ws.SendAsync(new ArraySegment<byte>(bytes), WebSocketMessageType.Text, true, cts.Token);
 
-            if (debugLogs)
-                Debug.Log("[NETW] Message sent.");
+            //if (debugLogs)
+                //Debug.Log("[NETW] Message sent.");
         }
 
         public void ConnectToChannel(string channel)

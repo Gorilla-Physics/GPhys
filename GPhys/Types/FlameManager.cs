@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using UnityEngine;
+using Photon.Pun;
 using Object = UnityEngine.Object;
 using Random = UnityEngine.Random;
 
@@ -124,7 +125,7 @@ namespace GPhys.Types
             }
         }
 
-        public static GameObject SpawnFlame(string flameType, Vector3 position, Quaternion rotation, float lifetime = -1f)
+        public static GameObject SpawnFlame(string flameType, Vector3 position, Quaternion rotation, float lifetime = -1f, bool sendNetworkEvent = true)
         {
             if (!initialized) Init();
 
@@ -147,15 +148,27 @@ namespace GPhys.Types
             };
             activeFlames.Add(data);
 
+            // Send network event if this is the originating client
+            if (sendNetworkEvent)
+            {
+                SendFlameSpawnEvent(flameType, position, rotation, lifetime);
+            }
+
             return flameObj;
         }
 
         public static void SpawnFlames(string flameType, Vector3 position, int count,
-                                       float force = 5f, float lifetime = -1f)
+                                       float force = 5f, float lifetime = -1f, bool sendNetworkEvent = true)
         {
             if (!initialized) Init();
 
             count = Mathf.Min(count, 20);
+
+            // Send network event if this is the originating client
+            if (sendNetworkEvent)
+            {
+                SendFlamesSpawnEvent(flameType, position, count, force, lifetime);
+            }
 
             for (int i = 0; i < count; i++)
             {
@@ -170,16 +183,22 @@ namespace GPhys.Types
                     spawnPos = hit.point;
                 }
 
-                SpawnFlame(flameType, spawnPos, rotation, lifetime);
+                SpawnFlame(flameType, spawnPos, rotation, lifetime, false); // Don't send individual network events
             }
         }
 
         public static void SpawnFlameExplosion(string flameType, Vector3 position, int count, float explosionRadius,
-                                               float upwardModifier = 1f, float lifetime = -1f)
+                                               float upwardModifier = 1f, float lifetime = -1f, bool sendNetworkEvent = true)
         {
             if (!initialized) Init();
 
             count = Mathf.Min(count, 30);
+
+            // Send network event if this is the originating client
+            if (sendNetworkEvent)
+            {
+                SendFlameExplosionEvent(flameType, position, count, explosionRadius, upwardModifier, lifetime);
+            }
 
             for (int i = 0; i < count; i++)
             {
@@ -196,7 +215,7 @@ namespace GPhys.Types
                     spawnPos = hit.point;
                 }
 
-                SpawnFlame(flameType, spawnPos, rotation, lifetime);
+                SpawnFlame(flameType, spawnPos, rotation, lifetime, false); // Don't send individual network events
             }
         }
 
@@ -212,7 +231,7 @@ namespace GPhys.Types
                 {
                     if (IsNearFlame(npc.transform.position))
                     {
-                        IgniteEntity(npc.gameObject, false);
+                        IgniteEntity(npc.gameObject, false, true);
                     }
                 }
             }
@@ -221,7 +240,7 @@ namespace GPhys.Types
             {
                 if (IsNearFlame(player.position))
                 {
-                    IgniteEntity(player.gameObject, true);
+                    IgniteEntity(player.gameObject, true, true);
                 }
             }
         }
@@ -248,7 +267,7 @@ namespace GPhys.Types
             return burningEntities.Any(b => b.entity == entity);
         }
 
-        public static void IgniteEntity(GameObject entity, bool isPlayer)
+        public static void IgniteEntity(GameObject entity, bool isPlayer, bool sendNetworkEvent = true)
         {
             if (IsEntityBurning(entity)) return;
 
@@ -271,6 +290,12 @@ namespace GPhys.Types
             };
 
             burningEntities.Add(burningEntity);
+
+            // Send network event if this is the originating client
+            if (sendNetworkEvent)
+            {
+                SendIgniteEntityEvent(entity, isPlayer);
+            }
         }
 
         private static void ProcessBurningEntities()
@@ -441,5 +466,177 @@ namespace GPhys.Types
         {
             return burningEntities.Count;
         }
+
+        #region Networking
+
+        private static void SendFlameSpawnEvent(string flameType, Vector3 position, Quaternion rotation, float lifetime)
+        {
+            if (!PhotonNetwork.InRoom) return;
+
+            string posStr = GPhys.PhysNetwork.AddonMain.Vector3ToString(position);
+            string rotStr = GPhys.PhysNetwork.AddonMain.QuaternionToString(rotation);
+            string lifetimeStr = lifetime.ToString();
+
+            GPhys.PhysNetwork.AddonMain.SendNetwEvent("flamespawn", flameType, posStr, rotStr, lifetimeStr);
+            Debug.Log($"[NETWORKING] Sent flame spawn event for {flameType} at {position}");
+        }
+
+        private static void SendFlamesSpawnEvent(string flameType, Vector3 position, int count, float force, float lifetime)
+        {
+            if (!PhotonNetwork.InRoom) return;
+
+            string posStr = GPhys.PhysNetwork.AddonMain.Vector3ToString(position);
+            string countStr = count.ToString();
+            string forceStr = force.ToString();
+            string lifetimeStr = lifetime.ToString();
+
+            GPhys.PhysNetwork.AddonMain.SendNetwEvent("flamesspawn", flameType, posStr, countStr, forceStr, lifetimeStr);
+            Debug.Log($"[NETWORKING] Sent flames spawn event for {count} {flameType} flames at {position}");
+        }
+
+        private static void SendFlameExplosionEvent(string flameType, Vector3 position, int count, float explosionRadius, float upwardModifier, float lifetime)
+        {
+            if (!PhotonNetwork.InRoom) return;
+
+            string posStr = GPhys.PhysNetwork.AddonMain.Vector3ToString(position);
+            string countStr = count.ToString();
+            string radiusStr = explosionRadius.ToString();
+            string upwardStr = upwardModifier.ToString();
+            string lifetimeStr = lifetime.ToString();
+
+            GPhys.PhysNetwork.AddonMain.SendNetwEvent("flameexplosion", flameType, posStr, countStr, radiusStr, upwardStr, lifetimeStr);
+            Debug.Log($"[NETWORKING] Sent flame explosion event for {count} {flameType} flames at {position}");
+        }
+
+        private static void SendIgniteEntityEvent(GameObject entity, bool isPlayer)
+        {
+            if (!PhotonNetwork.InRoom) return;
+
+            string entityId = "";
+            if (isPlayer)
+            {
+                entityId = "player_" + PhotonNetwork.LocalPlayer.UserId;
+            }
+            else
+            {
+                // For NPCs, use the entity name and position as identifier
+                entityId = "npc_" + entity.name + "_" + entity.GetInstanceID();
+            }
+
+            string posStr = GPhys.PhysNetwork.AddonMain.Vector3ToString(entity.transform.position);
+
+            GPhys.PhysNetwork.AddonMain.SendNetwEvent("igniteentity", entityId, isPlayer.ToString(), posStr);
+            Debug.Log($"[NETWORKING] Sent ignite entity event for {entityId}");
+        }
+
+        public static void HandleFlameSpawnReceived(string flameType, string posStr, string rotStr, string lifetimeStr)
+        {
+            try
+            {
+                Vector3 position = GPhys.PhysNetwork.AddonMain.ParseVector3(posStr);
+                Quaternion rotation = GPhys.PhysNetwork.AddonMain.ParseQuaternion(rotStr);
+                float lifetime = float.Parse(lifetimeStr);
+
+                SpawnFlame(flameType, position, rotation, lifetime, false); // Don't send network event again
+                Debug.Log($"[NETWORKING] Received and spawned flame {flameType} at {position}");
+            }
+            catch (Exception ex)
+            {
+                Debug.LogError($"[NETWORKING] Failed to handle flame spawn: {ex.Message}");
+            }
+        }
+
+        public static void HandleFlamesSpawnReceived(string flameType, string posStr, string countStr, string forceStr, string lifetimeStr)
+        {
+            try
+            {
+                Vector3 position = GPhys.PhysNetwork.AddonMain.ParseVector3(posStr);
+                int count = int.Parse(countStr);
+                float force = float.Parse(forceStr);
+                float lifetime = float.Parse(lifetimeStr);
+
+                SpawnFlames(flameType, position, count, force, lifetime, false); // Don't send network event again
+                Debug.Log($"[NETWORKING] Received and spawned {count} flames {flameType} at {position}");
+            }
+            catch (Exception ex)
+            {
+                Debug.LogError($"[NETWORKING] Failed to handle flames spawn: {ex.Message}");
+            }
+        }
+
+        public static void HandleFlameExplosionReceived(string flameType, string posStr, string countStr, string radiusStr, string upwardStr, string lifetimeStr)
+        {
+            try
+            {
+                Vector3 position = GPhys.PhysNetwork.AddonMain.ParseVector3(posStr);
+                int count = int.Parse(countStr);
+                float explosionRadius = float.Parse(radiusStr);
+                float upwardModifier = float.Parse(upwardStr);
+                float lifetime = float.Parse(lifetimeStr);
+
+                SpawnFlameExplosion(flameType, position, count, explosionRadius, upwardModifier, lifetime, false); // Don't send network event again
+                Debug.Log($"[NETWORKING] Received and spawned flame explosion {flameType} at {position}");
+            }
+            catch (Exception ex)
+            {
+                Debug.LogError($"[NETWORKING] Failed to handle flame explosion: {ex.Message}");
+            }
+        }
+
+        public static void HandleIgniteEntityReceived(string entityId, string isPlayerStr, string posStr)
+        {
+            try
+            {
+                bool isPlayer = bool.Parse(isPlayerStr);
+                Vector3 position = GPhys.PhysNetwork.AddonMain.ParseVector3(posStr);
+
+                GameObject targetEntity = null;
+
+                if (isPlayer)
+                {
+                    // Find player by position (approximate)
+                    if (GPhys.Abstracts.GNPC.GlobalGorillaTransform != null)
+                    {
+                        float distance = Vector3.Distance(GPhys.Abstracts.GNPC.GlobalGorillaTransform.position, position);
+                        if (distance < 5f) // Within 5 units
+                        {
+                            targetEntity = GPhys.Abstracts.GNPC.GlobalGorillaTransform.gameObject;
+                        }
+                    }
+                }
+                else
+                {
+                    // Find NPC by position (approximate)
+                    var npcs = Plugin.SpawnedGNPCs_GNPCType;
+                    if (npcs != null)
+                    {
+                        foreach (var npc in npcs)
+                        {
+                            if (npc != null && npc.gameObject != null)
+                            {
+                                float distance = Vector3.Distance(npc.transform.position, position);
+                                if (distance < 2f) // Within 2 units
+                                {
+                                    targetEntity = npc.gameObject;
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (targetEntity != null && !IsEntityBurning(targetEntity))
+                {
+                    IgniteEntity(targetEntity, isPlayer, false); // Don't send network event again
+                    Debug.Log($"[NETWORKING] Received and ignited entity {entityId}");
+                }
+            }
+            catch (Exception ex)
+            {
+                Debug.LogError($"[NETWORKING] Failed to handle ignite entity: {ex.Message}");
+            }
+        }
+
+        #endregion
     }
 }
