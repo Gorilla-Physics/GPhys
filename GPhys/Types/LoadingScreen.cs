@@ -215,7 +215,7 @@ public static class LoadingScreen
     {
         if (loadingText != null)
         {
-            loadingText.text = $"Downloading AssetBundle... {percent * 100f:F0}%";
+            loadingText.text = $"Downloading AssetBundle... {percent * 100f:F0}%\n Time Remaining: {estimatedSeconds}";
         }
         else
         {

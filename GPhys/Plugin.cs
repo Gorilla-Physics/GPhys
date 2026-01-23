@@ -769,7 +769,7 @@ namespace GPhys
     }
 };
 
-        public GPhysBuildType buildType = GPhysBuildType.Lambda;
+        public GPhysBuildType buildType = GPhysBuildType.Beta;
 
         public static string discordStatusString = "Object Count - 0 | GNPC Count - 0";
 

@@ -87,6 +87,9 @@ namespace GPhys.Types
             }
 
             float startTimeDownload = Time.realtimeSinceStartup;
+            float lastProgress = 0f;
+            float lastUpdateTime = startTimeDownload;
+            float estimatedSeconds = 0f;
 
             long fileSize = await GetFileSizeAsync(url);
             if (fileSize <= 0)
@@ -123,8 +126,24 @@ namespace GPhys.Types
                             lock (finalData)
                             {
                                 downloadedBytes += data.Length;
-                                progressCallback?.Invoke((float)downloadedBytes / fileSize,
-                                    Time.realtimeSinceStartup - startTimeDownload);
+                                float progress = (float)downloadedBytes / fileSize;
+                                float elapsed = Time.realtimeSinceStartup - startTimeDownload;
+                                // Estimate total time based on current speed
+                                if (progress > 0.01f && elapsed > 0.5f)
+                                {
+                                    estimatedSeconds = (elapsed / progress) - elapsed;
+                                }
+                                else
+                                {
+                                    estimatedSeconds = 0f;
+                                }
+                                // Only update if progress changed or every 0.2s
+                                if (progress != lastProgress || Time.realtimeSinceStartup - lastUpdateTime > 0.2f)
+                                {
+                                    progressCallback?.Invoke(progress, estimatedSeconds);
+                                    lastProgress = progress;
+                                    lastUpdateTime = Time.realtimeSinceStartup;
+                                }
                             }
                         }
                     }));
