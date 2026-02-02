@@ -43,6 +43,9 @@ namespace GPhys.Types.Objects
         public TextMeshProUGUI objectTypeText;
         public TextMeshProUGUI modeText;
 
+        private bool wasTriggerPressed = false;
+        private bool wasEnterPressed = false;
+
         public ToolGunMode currentMode = ToolGunMode.Spawning;
 
         private static readonly string[] modeNames =
@@ -524,8 +527,12 @@ namespace GPhys.Types.Objects
                         : $"Invalid index: {currentOTPrefabIndex}";
             }
 
-            bool doSpawn =
-                (triggerValue > 0.7f && !spawnCooldownActive) || (pcEnter && !spawnCooldownActive);
+            bool triggerPressed = triggerValue > 0.7f;
+            bool triggerJustPressed = triggerPressed && !wasTriggerPressed;
+            bool enterJustPressed = pcEnter && !wasEnterPressed;
+
+            bool doSpawn = (triggerJustPressed || enterJustPressed) && !spawnCooldownActive;
+
             if (doSpawn)
             {
                 if (!hasPlayedOpenSound)
@@ -543,6 +550,9 @@ namespace GPhys.Types.Objects
                     hasPlayedCloseSound = true;
                 }
             }
+
+            wasTriggerPressed = triggerPressed;
+            wasEnterPressed = pcEnter;
 
             if (
                 (triggerValue > 0.4f && triggerValue < 0.7f && !spawnCooldownActive)

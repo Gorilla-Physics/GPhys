@@ -1,0 +1,777 @@
+﻿using GPhys.Abstracts;
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using UnityEngine;
+using static GPhys.Types.ImpactSoundManager;
+using static UnityEngine.UI.Image;
+
+namespace GPhys.Types
+{
+    public enum BulletType
+    {
+        Pistol,            
+        Rifle,              
+        Shotgun,              
+        ChainGun,            
+        Rocket,             
+        StriderCannon,       
+        GunshipMachine, 
+        HunterChopper,
+    }
+
+    public enum ShotType
+    {
+        Hitscan,             
+        Projectile          
+    }
+
+    [System.Serializable]
+    public class BulletConfig
+    {
+        public BulletType bulletType;
+        public ShotType shotType;
+        public float damage;
+        public float range;
+        public float fireRate;
+        public GameObject projectilePrefab;     
+        public GameObject impactEffectPrefab;
+        public ParticleSystem muzzleEffect;       
+        public AudioClip[] fireSounds;           
+        public bool usesTracer = true; // tracers can be used for debug, SHOULD NEVER BE USED FOR PRODUCTION!!! IT LOOKS BAD
+        public Color tracerColor = Color.yellow;
+        public float tracerWidth = 0.05f;
+        public float tracerDuration = 0.1f;
+        public bool penetratesTargets = false;
+        public float spread = 0f;                  
+        public int pelletsPerShot = 1;            
+    }
+
+    public class ShootLibrary : Singleton<ShootLibrary>
+    {
+        private BulletConfig[] bulletConfigs;
+
+        private GameObject muzzleFlashPrefab;
+        private Material tracerMaterial;
+
+        private Dictionary<BulletType, BulletConfig> configLookup = new Dictionary<BulletType, BulletConfig>();
+        private Queue<LineRenderer> tracerPool = new Queue<LineRenderer>();
+        private Queue<ParticleSystem> muzzleFlashPool = new Queue<ParticleSystem>();
+
+        protected override void Awake()
+        {
+            base.Awake();
+            InitializeBulletConfigs();
+            InitializePools();
+        }
+
+        private void InitializeBulletConfigs()
+        {
+            bulletConfigs = new BulletConfig[]
+            {
+                new BulletConfig
+                {
+                    bulletType = BulletType.Pistol,
+                    shotType = ShotType.Hitscan,
+                    damage = 15f,
+                    range = 20f,
+                    fireRate = 1.7f,
+                    usesTracer = true,
+                    tracerColor = Color.yellow,
+                    tracerWidth = 0.02f,
+                    tracerDuration = 0.1f
+                },
+                new BulletConfig
+                {
+                    bulletType = BulletType.Rifle,
+                    shotType = ShotType.Hitscan,
+                    damage = 12f,
+                    range = 25f,
+                    fireRate = 0.05f,
+                    usesTracer = true,
+                    tracerColor = Color.white,
+                    tracerWidth = 0.03f,
+                    tracerDuration = 0.08f
+                },
+                new BulletConfig
+                {
+                    bulletType = BulletType.Shotgun,
+                    shotType = ShotType.Hitscan,
+                    damage = 20f,
+                    range = 15f,
+                    fireRate = 0.8f,
+                    usesTracer = false,
+                    spread = 8f,
+                    pelletsPerShot = 6
+                },
+                new BulletConfig
+                {
+                    bulletType = BulletType.ChainGun,
+                    shotType = ShotType.Projectile,
+                    damage = 8f,
+                    range = 50f,
+                    fireRate = 0.08f,
+                    projectilePrefab = Plugin.Instance.ChainGunProjectile,
+                    impactEffectPrefab = Plugin.Instance.ChainGunProjectile_Hit,
+                    usesTracer = false,
+                    tracerColor = Color.cyan,
+                    tracerWidth = 0.04f,
+                    tracerDuration = 0.1f,
+                    spread = 2f
+                },
+                new BulletConfig
+                {
+                    bulletType = BulletType.Rocket,
+                    shotType = ShotType.Projectile,
+                    damage = 100f,
+                    range = 80f,
+                    fireRate = 3f,
+                    usesTracer = false
+                },
+                new BulletConfig
+                {
+                    bulletType = BulletType.StriderCannon,
+                    shotType = ShotType.Hitscan,
+                    damage = 25f,
+                    range = 100f,
+                    fireRate = 0.15f,
+                    usesTracer = true,
+                    tracerColor = Color.red,
+                    tracerWidth = 0.4f,
+                    tracerDuration = 0.15f,
+                    penetratesTargets = true
+                },
+                new BulletConfig
+                {
+                    bulletType = BulletType.GunshipMachine,
+                    shotType = ShotType.Projectile,
+                    damage = 25f,
+                    range = 900f,
+                    fireRate = 0.1f,
+                    pelletsPerShot = 1,
+                    projectilePrefab = Plugin.Instance.GunshipMachineProjectile,
+                    impactEffectPrefab = Plugin.Instance.GunshipMachineProjectile_Hit,
+                    usesTracer = true,
+                    tracerColor = Color.blue,
+                    tracerWidth = 0.05f,
+                    tracerDuration = 0.07f
+                },
+                new BulletConfig
+                {
+                    bulletType = BulletType.HunterChopper,
+                    shotType = ShotType.Projectile,
+                    damage = 25f,
+                    range = 900f,
+                    fireRate = 0.1f,
+                    pelletsPerShot = 5,
+                    spread = 15,
+                    projectilePrefab = Plugin.Instance.GunshipMachineProjectile,
+                    impactEffectPrefab = Plugin.Instance.GunshipMachineProjectile_Hit,
+                    usesTracer = true,
+                    tracerColor = Color.blue,
+                    tracerWidth = 0.05f,
+                    tracerDuration = 0.07f
+                },
+            };
+
+            foreach (var config in bulletConfigs)
+            {
+                configLookup[config.bulletType] = config;
+            }
+        }
+
+        private void InitializePools()
+        {
+            for (int i = 0; i < 50; i++)
+            {
+                GameObject tracerObj = new GameObject("TracerLine");
+                tracerObj.transform.SetParent(transform);
+                LineRenderer lr = tracerObj.AddComponent<LineRenderer>();
+                SetupLineRenderer(lr);
+                lr.gameObject.SetActive(false);
+                tracerPool.Enqueue(lr);
+            }
+
+            for (int i = 0; i < 30; i++)
+            {
+                if (muzzleFlashPrefab != null)
+                {
+                    GameObject flashObj = Instantiate(muzzleFlashPrefab, transform);
+                    ParticleSystem ps = flashObj.GetComponent<ParticleSystem>();
+                    if (ps != null)
+                    {
+                        flashObj.SetActive(false);
+                        muzzleFlashPool.Enqueue(ps);
+                    }
+                }
+            }
+        }
+
+        private void SetupLineRenderer(LineRenderer lr)
+        {
+            lr.positionCount = 2;
+            lr.useWorldSpace = true;
+            lr.material = tracerMaterial ?? new Material(Shader.Find("GUI/Text Shader"));
+            lr.startColor = Color.white;
+            lr.endColor = Color.white;
+            lr.startWidth = 0.05f;
+            lr.endWidth = 0.02f;
+        }
+
+        public bool FireShot(BulletType bulletType, Vector3 shootOrigin, Vector3 targetPosition,
+            Transform shooterTransform, System.Action<Transform, float, Vector3> onHit = null,
+            float damageMultiplier = 1f, List<Transform> ignoreTransforms = null)
+        {
+            if (!configLookup.TryGetValue(bulletType, out BulletConfig config))
+            {
+                Debug.LogError($"No configuration found for bullet type: {bulletType}");
+                return false;
+            }
+
+            Vector3 shootDirection = (targetPosition - shootOrigin).normalized;
+
+            if (config.spread > 0f)
+            {
+                Vector3 spread = UnityEngine.Random.insideUnitSphere * config.spread * Mathf.Deg2Rad;
+                shootDirection = (shootDirection + spread).normalized;
+            }
+
+            PlayMuzzleEffects(config, shootOrigin, shootDirection);
+
+            if (config.shotType == ShotType.Hitscan)
+            {
+                return FireHitscan(config, shootOrigin, shootDirection, onHit, damageMultiplier);
+            }
+            else
+            {
+                return FireProjectile(config, shootOrigin, shootDirection, shooterTransform, onHit, damageMultiplier, ignoreTransforms);
+            }
+        }
+
+        private bool FireHitscan(BulletConfig config, Vector3 origin, Vector3 direction,
+            System.Action<Transform, float, Vector3> onHit, float damageMultiplier)
+        {
+            bool hitSomething = false;
+
+            for (int i = 0; i < config.pelletsPerShot; i++)
+            {
+                Vector3 pelletDirection = direction;
+
+                if (config.pelletsPerShot > 1)
+                {
+                    Vector3 spread = UnityEngine.Random.insideUnitSphere * (config.spread * 0.5f) * Mathf.Deg2Rad;
+                    pelletDirection = (direction + spread).normalized;
+                }
+
+                if(config.projectilePrefab != null)
+                {
+                    // spawn a visual projectile for hitscan weapons that have a projectile prefab
+                    GameObject projectile = Instantiate(config.projectilePrefab, origin, Quaternion.LookRotation(pelletDirection));
+                    Rigidbody rb = projectile.GetComponent<Rigidbody>();
+                    if (rb != null)
+                    {
+                        float speed = GetProjectileSpeed(config.bulletType);
+                        rb.velocity = pelletDirection * speed;
+                    }
+                }
+
+                RaycastHit hit;
+                Vector3 endPosition = origin + pelletDirection * config.range;
+
+                if (Physics.Raycast(origin, pelletDirection, out hit, config.range))
+                {
+                    endPosition = hit.point;
+
+                    CreateBulletHole(hit.point, hit.normal, config);
+
+                    float damage = config.damage * damageMultiplier;
+                    Transform hitTransform = hit.transform;
+
+                    if (hitTransform.GetComponent<GNPC>() != null ||
+                        hitTransform.root == GorillaTagger.Instance.transform.root)
+                    {
+                        onHit?.Invoke(hitTransform, damage, hit.point);
+                        BloodSystem.SplashBlood(hit.point);
+                        hit.PlayImpactSound(ImpactSoundManager.ImpactType.ImpactBullet);
+                        hitSomething = true;
+                    }
+                    else
+                    {
+                        // just one more check, do a spherecast
+                        RaycastHit[] sphereHits = Physics.SphereCastAll(origin, 0.4f, pelletDirection, config.range);
+                        foreach (var sphereHit in sphereHits)
+                        {
+                            Transform sphereHitTransform = sphereHit.transform;
+                            if (sphereHitTransform.GetComponent<GNPC>() != null ||
+                                sphereHitTransform.root == GorillaTagger.Instance.transform.root)
+                            {
+                                onHit?.Invoke(sphereHitTransform, damage, sphereHit.point);
+                                BloodSystem.SplashBlood(sphereHit.point);
+                                hitSomething = true;
+                                break;
+                            }
+                        }
+                    }
+
+                    if (!config.penetratesTargets)
+                        continue;
+                }
+
+                if (config.usesTracer)
+                {
+                    ShowTracer(origin, endPosition, config);
+                }
+            }
+
+            return hitSomething;
+        }
+
+        private bool FireProjectile(BulletConfig config, Vector3 origin, Vector3 direction,
+            Transform shooterTransform, System.Action<Transform, float, Vector3> onHit, float damageMultiplier, List<Transform> ignoredTransforms)
+        {
+            if (config.projectilePrefab == null)
+            {
+                Debug.LogError($"No projectile prefab configured for {config.bulletType}");
+                return false;
+            }
+
+            GameObject projectile = Instantiate(config.projectilePrefab, origin, Quaternion.LookRotation(direction));
+
+            ShootLibraryProjectile projComponent = projectile.GetComponent<ShootLibraryProjectile>();
+            if (projComponent == null)
+            {
+                projComponent = projectile.AddComponent<ShootLibraryProjectile>();
+            }
+
+            projComponent.Initialize(config, shooterTransform, onHit, damageMultiplier, ignoredTransforms);
+
+            Rigidbody rb = projectile.GetComponent<Rigidbody>();
+            if (rb != null)
+            {
+                float speed = GetProjectileSpeed(config.bulletType);
+                rb.velocity = direction * speed;
+            }
+
+            return true;
+        }
+
+        private float GetProjectileSpeed(BulletType bulletType)
+        {
+            switch (bulletType)
+            {
+                case BulletType.Rocket: return 25f;
+                case BulletType.ChainGun: return 60f;
+                default: return 35f;
+            }
+        }
+
+        private void PlayMuzzleEffects(BulletConfig config, Vector3 position, Vector3 direction)
+        {
+            if (config.muzzleEffect != null)
+            {
+                config.muzzleEffect.transform.position = position;
+                config.muzzleEffect.transform.rotation = Quaternion.LookRotation(direction);
+                config.muzzleEffect.Play();
+            }
+            else if (muzzleFlashPool.Count > 0)
+            {
+                ParticleSystem flash = muzzleFlashPool.Dequeue();
+                flash.transform.position = position;
+                flash.transform.rotation = Quaternion.LookRotation(direction);
+                flash.gameObject.SetActive(true);
+                flash.Play();
+
+                StartCoroutine(ReturnMuzzleFlashToPool(flash, 1f));
+            }
+
+            if (config.fireSounds != null && config.fireSounds.Length > 0)
+            {
+                AudioClip clip = config.fireSounds[UnityEngine.Random.Range(0, config.fireSounds.Length)];
+                AudioSource.PlayClipAtPoint(clip, position);
+            }
+        }
+
+        private void ShowTracer(Vector3 startPos, Vector3 endPos, BulletConfig config)
+        {
+            if (tracerPool.Count > 0)
+            {
+                LineRenderer tracer = tracerPool.Dequeue();
+                tracer.gameObject.SetActive(true);
+                tracer.SetPosition(0, startPos);
+                tracer.SetPosition(1, endPos);
+                tracer.startColor = config.tracerColor;
+                tracer.endColor = config.tracerColor;
+                tracer.startWidth = config.tracerWidth;
+                tracer.endWidth = config.tracerWidth * 0.5f;
+
+                StartCoroutine(ReturnTracerToPool(tracer, config.tracerDuration));
+            }
+        }
+
+        public void CreateBulletHole(Vector3 position, Vector3 normal, BulletConfig config = null)
+        {
+            RaycastHit hit = new RaycastHit
+            {
+                point = position,
+                normal = normal
+            };
+            DecalSystem.CreateBulletHole(hit);
+
+            if (config != null && config.impactEffectPrefab != null)
+            {
+                GameObject impactEffect = Instantiate(config.impactEffectPrefab, position, Quaternion.LookRotation(normal));
+                Destroy(impactEffect, 12f);
+            }
+        }
+
+        private IEnumerator ReturnTracerToPool(LineRenderer tracer, float delay)
+        {
+            yield return new WaitForSeconds(delay);
+            tracer.gameObject.SetActive(false);
+            tracerPool.Enqueue(tracer);
+        }
+
+        private IEnumerator ReturnMuzzleFlashToPool(ParticleSystem flash, float delay)
+        {
+            yield return new WaitForSeconds(delay);
+            flash.gameObject.SetActive(false);
+            muzzleFlashPool.Enqueue(flash);
+        }
+
+        public BulletConfig GetBulletConfig(BulletType bulletType)
+        {
+            configLookup.TryGetValue(bulletType, out BulletConfig config);
+            return config;
+        }
+
+        public bool CanFire(BulletType bulletType, float lastShotTime)
+        {
+            if (configLookup.TryGetValue(bulletType, out BulletConfig config))
+            {
+                return Time.time - lastShotTime >= config.fireRate;
+            }
+            return true;
+        }
+
+        public bool FireForward(BulletType bulletType, Transform shooter,
+            float damage = -1f, System.Action<bool> onComplete = null)
+        {
+            if (shooter == null) return false;
+            Transform shootOrigin = FindShootOrigin(shooter);
+            Vector3 targetPos = shootOrigin.position + shootOrigin.forward * 100f;
+            float damageMultiplier = 1f;
+            if (damage > 0f && configLookup.TryGetValue(bulletType, out BulletConfig config))
+            {
+                damageMultiplier = damage / config.damage;
+            }
+            bool hit = FireShot(bulletType, shootOrigin.position, targetPos, shooter,
+                (hitTransform, hitDamage, hitPoint) =>
+                {
+                    if (hitTransform.root == GorillaTagger.Instance.transform.root)
+                    {
+                        GTHealth.Instance.Damage(hitDamage, GTHealth.DamageType.Bullet);
+                    }
+                    else if (hitTransform.TryGetComponent(out GNPC npc))
+                    {
+                        npc.TakeDamage(hitDamage);
+                    }
+                    onComplete?.Invoke(true);
+                }, damageMultiplier);
+            if (!hit) onComplete?.Invoke(false);
+            return hit;
+        }
+
+        public bool FireAtTarget(BulletType bulletType, Transform shooter, Transform target,
+            float damage = -1f, System.Action<bool> onComplete = null)
+        {
+            if (shooter == null || target == null) return false;
+
+            Transform shootOrigin = FindShootOrigin(shooter);
+            Vector3 targetPos = target.position;
+
+            float damageMultiplier = 1f;
+            if (damage > 0f && configLookup.TryGetValue(bulletType, out BulletConfig config))
+            {
+                damageMultiplier = damage / config.damage;
+            }
+
+            bool hit = FireShot(bulletType, shootOrigin.position, targetPos, shooter,
+                (hitTransform, hitDamage, hitPoint) =>
+                {
+                    if (hitTransform.root == GorillaTagger.Instance.transform.root)
+                    {
+                        GTHealth.Instance.Damage(hitDamage, GTHealth.DamageType.Bullet);
+                    }
+                    else if (hitTransform.TryGetComponent(out GNPC npc))
+                    {
+                        npc.TakeDamage(hitDamage);
+                    }
+
+                    onComplete?.Invoke(true);
+                }, damageMultiplier);
+
+            if (!hit) onComplete?.Invoke(false);
+            return hit;
+        }
+
+        private Transform FindShootOrigin(Transform shooter)
+        {
+            string[] originNames = { "ShootOrigin", "GunPoint", "MuzzlePoint", "FirePoint", "pewpewpart" };
+
+            foreach (string name in originNames)
+            {
+                Transform origin = FindBoneInHierarchy(shooter, name);
+                if (origin != null) return origin;
+            }
+
+            return shooter;     
+        }
+
+        private Transform FindBoneInHierarchy(Transform parent, string name)
+        {
+            var stack = new System.Collections.Generic.Stack<Transform>();
+            stack.Push(parent);
+
+            while (stack.Count > 0)
+            {
+                var current = stack.Pop();
+                if (current.name.ToLower().Contains(name.ToLower()))
+                    return current;
+
+                for (int i = 0; i < current.childCount; i++)
+                {
+                    stack.Push(current.GetChild(i));
+                }
+            }
+            return null;
+        }
+    }
+
+    public class ShootLibraryProjectile : MonoBehaviour
+    {
+        private BulletConfig config;
+        private Transform shooterTransform;
+        private System.Action<Transform, float, Vector3> onHit;
+        private float damageMultiplier = 1f;
+        private float lifetime = 10f;
+        private bool hasExploded = false;
+        public List<Transform> ignoredTransforms = new List<Transform>();
+        public static List<ShootLibraryProjectile> ActiveProjectiles = new List<ShootLibraryProjectile>();  
+
+        public void Initialize(BulletConfig config, Transform shooter,
+            System.Action<Transform, float, Vector3> onHit, float damageMultiplier, List<Transform> ignoredTransforms)
+        {
+            this.config = config;
+            this.shooterTransform = shooter;
+            this.onHit = onHit;
+            this.damageMultiplier = damageMultiplier;
+            this.ignoredTransforms = ignoredTransforms ?? new List<Transform>();
+            ActiveProjectiles.Add(this);
+
+            Collider thisCollider = GetComponent<Collider>();
+            if (thisCollider == null)
+            {
+                Debug.LogError("ShootLibraryProjectile: No Collider found on projectile GameObject.");
+                return;
+            }
+
+            try
+            {
+                // Clean up nulls in ignoredTransforms
+                for (int i = 0; i < this.ignoredTransforms.Count; i++)
+                {
+                    if (this.ignoredTransforms[i] == null)
+                    {
+                        this.ignoredTransforms.RemoveAt(i);
+                        i--;
+                        continue;
+                    }
+                    Collider otherCollider = this.ignoredTransforms[i].GetComponent<Collider>();
+                    if (otherCollider != null)
+                        Physics.IgnoreCollision(thisCollider, otherCollider);
+                }
+
+                if (shooterTransform != null)
+                {
+                    for (int i = 0; i < shooterTransform.childCount; i++)
+                    {
+                        Transform child = shooterTransform.GetChild(i);
+                        Collider childCollider = child.GetComponent<Collider>();
+                        if (childCollider != null)
+                        {
+                            Physics.IgnoreCollision(thisCollider, childCollider);
+                        }
+                    }
+                    if (shooterTransform.root != null)
+                    {
+                        for (int i = 0; i < shooterTransform.root.childCount; i++)
+                        {
+                            Transform child = shooterTransform.root.GetChild(i);
+                            Collider childCollider = child.GetComponent<Collider>();
+                            if (childCollider != null)
+                            {
+                                Physics.IgnoreCollision(thisCollider, childCollider);
+                            }
+                        }
+                    }
+                }
+
+                for (int i = 0; i < ActiveProjectiles.Count; i++)
+                {
+                    ShootLibraryProjectile otherProj = ActiveProjectiles[i];
+                    if (otherProj == null)
+                    {
+                        ActiveProjectiles.RemoveAt(i);
+                        i--;
+                        continue;
+                    }
+                    if (otherProj != this)
+                    {
+                        Collider otherProjCollider = otherProj.GetComponent<Collider>();
+                        if (otherProjCollider != null)
+                        {
+                            Physics.IgnoreCollision(thisCollider, otherProjCollider);
+                        }
+                    }
+                }
+            }
+            catch (Exception e)
+            {
+                Debug.LogError($"ShootLibraryProjectile: Error setting up collision ignores: {e.Message}");
+            }
+
+            switch (config.bulletType)
+            {
+                case BulletType.Rocket:
+                    lifetime = 12f;
+                    break;
+                default:
+                    lifetime = 10f;
+                    break;
+            }
+
+            Destroy(gameObject, lifetime);
+        }
+
+        private void OnTriggerEnter(Collider other)
+        {
+            HandleCollision(other.transform, other.ClosestPoint(transform.position));
+        }
+
+        private void OnCollisionEnter(Collision collision)
+        {
+            HandleCollision(collision.transform, collision.contacts[0].point);
+        }
+
+        private void HandleCollision(Transform hitTransform, Vector3 hitPoint)
+        {
+            if (hasExploded) return;
+
+            Debug.Log($"Projectile of type {config.bulletType} hit {hitTransform.name} at {hitPoint}");
+
+            if (ignoredTransforms.Contains(hitTransform))
+            {
+                return;
+            }
+            for( int i = 0; i < ignoredTransforms.Count; i++)
+            {
+                if (hitTransform.IsChildOf(ignoredTransforms[i]))
+                {
+                    return;
+                }
+                if(ignoredTransforms[i].IsChildOf(hitTransform))
+                {
+                    return;
+                }
+                if (hitTransform.root == ignoredTransforms[i].root)
+                {
+                    return;
+                }
+            }
+            if (hitTransform == shooterTransform)
+            {
+                return;
+            }
+            if (hitTransform.root == shooterTransform.root)
+            {
+                return;
+            }
+            if(hitTransform.GetComponent<ShootLibraryProjectile>() != null)
+            {
+                return;
+            }
+            if(hitTransform.gameObject.layer == LayerMask.NameToLayer("Gorilla Trigger"))
+            {
+                return;
+            }
+
+            float damage = config.damage * damageMultiplier;
+
+            if (config.bulletType == BulletType.Rocket)
+            {
+                HandleExplosion(hitPoint, damage);
+            }
+            else
+            {
+                onHit?.Invoke(hitTransform, damage, hitPoint);
+            }
+
+            var surfaceType = ImpactSoundManager.Instance.GTagSurfaceTypeToGPhysSurfaceType(
+                hitTransform.GetComponent<Collider>().GetSurfaceOverrideIndex()
+            );
+            var sound = ImpactSoundManager.Instance.GetRandomSound(surfaceType, ImpactType.ImpactBullet);
+            if (sound != null)
+            {
+                ComponentExtensions.PlayClipAtPoint(sound, hitPoint);
+            }
+
+            for (int i = 0; i < Plugin.SpawnedGNPCs_GNPCType.Count; i++) {
+                GNPC npc = Plugin.SpawnedGNPCs_GNPCType[i];
+                if (npc != null)
+                {
+                    if(ignoredTransforms.Contains(npc.transform))
+                    {
+                        continue;
+                    }
+                    if(ignoredTransforms.Contains(npc.transform.root))
+                    {
+                        continue;
+                    }
+                    if (Vector3.Distance(npc.transform.position, hitPoint) > 5f) continue;
+                    npc.TakeDamage(damage);
+                }
+            }
+            if(Vector3.Distance(hitPoint, GorillaTagger.Instance.transform.position) <= 2f && shooterTransform != GorillaTagger.Instance.transform)
+            {
+                GTHealth.Instance.Damage(damage, GTHealth.DamageType.Bullet);
+            }
+
+            ShootLibrary.Instance.CreateBulletHole(hitPoint, (hitPoint - transform.position).normalized, config);
+
+            Destroy(gameObject, 0.1f);
+        }
+
+        private void HandleExplosion(Vector3 explosionPoint, float damage)
+        {
+            float explosionRadius = config.bulletType == BulletType.Rocket ? 8f : 5f;
+
+            Collider[] hits = Physics.OverlapSphere(explosionPoint, explosionRadius);
+            foreach (var hit in hits)
+            {
+                float distance = Vector3.Distance(explosionPoint, hit.transform.position);
+                float damageFactor = 1f - (distance / explosionRadius);
+                float finalDamage = damage * damageFactor;
+
+                if (finalDamage > 0f)
+                {
+                    onHit?.Invoke(hit.transform, finalDamage, hit.transform.position);
+                }
+            }
+
+            if (config.muzzleEffect != null)
+            {
+                Instantiate(config.muzzleEffect, explosionPoint, Quaternion.identity);
+            }
+        }
+    }
+}

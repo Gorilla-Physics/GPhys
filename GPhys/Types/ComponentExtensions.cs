@@ -262,6 +262,11 @@ namespace GPhys.Types
             tempAudio.clip = clip;
             tempAudio.volume = volume;
             tempAudio.transform.position = position;
+            tempAudio.spatialBlend = 1f;
+            tempAudio.rolloffMode = AudioRolloffMode.Logarithmic;
+            tempAudio.dopplerLevel = 0f;
+            tempAudio.minDistance = 1f;
+            tempAudio.maxDistance = 50f;
             tempAudio.Play();
             UnityEngine.Object.Destroy(tempAudio.gameObject, clip.length);
         }

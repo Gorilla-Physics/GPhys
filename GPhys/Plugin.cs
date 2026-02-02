@@ -662,6 +662,29 @@ namespace GPhys
 
         public AudioMixer mainMixer;
 
+        public GameObject GunshipMachineProjectile;
+        public GameObject GunshipMachineProjectile_Hit;
+        public GameObject ChainGunProjectile;
+        public GameObject ChainGunProjectile_Hit;
+
+        public GameObject AttackChopperPrefab;
+        /*
+        02/01/2026  02:12 PM            70,448 aheli_charge_up.wav
+        02/01/2026  02:12 PM             9,702 aheli_crash_alert2.wav
+        02/01/2026  02:12 PM            11,990 aheli_damaged_alarm1.wav
+        02/01/2026  02:12 PM            36,116 aheli_megabomb_siren1.wav
+        02/01/2026  02:12 PM            25,910 aheli_mine_drop1.wav
+        02/01/2026  02:12 PM            99,118 aheli_mine_seek_loop1.wav
+        02/01/2026  02:12 PM           518,904 aheli_rotor_loop1.wav
+        02/01/2026  02:12 PM           211,816 aheli_wash_loop3.wav
+        02/01/2026  02:12 PM           171,484 aheli_weapon_fire_loop3.wav 
+        */
+        public AudioClip AttackChopperchargeUp;
+        public AudioClip AttackChoppergunSound;
+        public AudioClip[] AttackChopperbombSounds;
+        public AudioClip[] AttackChopperalertSounds;
+        public AudioClip[] AttackChopperdeathSounds;
+
         #region Ragdoll Counterparts
 
         public GameObject ScientistCounterpart;
@@ -780,6 +803,8 @@ namespace GPhys
 
         public static List<GNPC> SpawnedGNPCs_GNPCType = new List<GNPC>() { };
 
+        public LocalHostLibrary localHostLibrary;
+
         #endregion Config Values
         #region DLL Import
 
@@ -829,6 +854,14 @@ namespace GPhys
         public async Task Init_Async()
         {
             Debug.Log("Initializing GPhys plugin...");
+
+            // if Time.timeScale == 0f, wait until it's not. This is so it doesnt interfere with other mods (like startup screen mods that pause time)
+
+            while (Time.timeScale == 0f)
+            {
+                Debug.Log("Waiting for Time.timeScale to be non-zero...");
+                await Task.Delay(100);
+            }
 
             SafeExec.Run(() => InitializeHarmonyPatches(), "Failed to apply Harmony patches");
             await SafeExec.RunAsync(() => LoadAssetBundles(), "Failed to load asset bundles");
@@ -1011,6 +1044,9 @@ namespace GPhys
             CosmeticLJ.transform.localPosition = new Vector3(0, -0.2659f, -0.1716f);
             CosmeticLJ.transform.localRotation = Quaternion.Euler(270f, 0f, 0f);
             CosmeticLJ.SetActive(false);
+
+            /*localHostLibrary = GorillaTagger.Instance.gameObject.AddComponent<LocalHostLibrary>();
+            localHostLibrary.Init();*/
         }
 
         private async Task SetupSystems()
@@ -1626,6 +1662,11 @@ namespace GPhys
             ApacheRocketPrefab = LoadAsset<GameObject>("ApacheMissile_P");
             Apache.RocketPrefab = ApacheRocketPrefab;
             OspreyPrefab = LoadAsset<GameObject>("Osprey_P");
+            GunshipMachineProjectile = LoadAsset<GameObject>("GunshipMachine");
+            GunshipMachineProjectile_Hit = LoadAsset<GameObject>("GunshipMachine_Impact");
+            ChainGunProjectile = LoadAsset<GameObject>("ChainGunProjectile");
+            ChainGunProjectile_Hit = LoadAsset<GameObject>("ChainGunProjectile_Impact");
+            AttackChopperPrefab = LoadAsset<GameObject>("HunterChopper_P");
 
             #region Ragdoll Counterparts (not spawnable)
 
@@ -1769,6 +1810,7 @@ namespace GPhys
             allPrefabs.Add(CreateGPhysObject(ArcherPrefab, (pos, rot) => SpawnArcher(pos + new Vector3(0, 2, 0), rot), new GPhysObject.Data { NickName = "Archer", ObjectType = "Entities" }, (pos, rot) => SpawnArcher(pos + new Vector3(0, 2, 0), rot).gameObject));
             allPrefabs.Add(CreateGPhysObject(ApachePrefab, (pos, rot) => SpawnApache(pos + new Vector3(0, 12, 0), rot), new GPhysObject.Data { NickName = "Apache", ObjectType = "Entities" }, (pos, rot) => SpawnApache(pos + new Vector3(0, 12, 0), rot).gameObject));
             //allPrefabs.Add(CreateGPhysObject(OspreyPrefab, (pos, rot) => SpawnOsprey(pos + new Vector3(0, 12, 0), rot), new GPhysObject.Data { NickName = "Osprey", ObjectType = "Entities" }, (pos, rot) => SpawnOsprey(pos + new Vector3(0, 12, 0), rot).gameObject));
+            allPrefabs.Add(CreateGPhysObject(AttackChopperPrefab, (pos, rot) => SpawnHunterChopper(pos + new Vector3(0, 12, 0), rot), new GPhysObject.Data { NickName = "Hunter Chopper", ObjectType = "Entities" }, (pos, rot) => SpawnHunterChopper(pos + new Vector3(0, 12, 0), rot).gameObject));
 
             // Vehicles
             allPrefabs.Add(CreateGPhysObject(AirboatPrefab, (pos, rot) => SpawnAirboat(pos, rot), new GPhysObject.Data { NickName = "Airboat", ObjectType = "Vehicles" }, (pos, rot) => SpawnAirboat(pos, rot)));
@@ -2058,6 +2100,23 @@ namespace GPhys
             };
 
             ApachedeathSounds = ApachealertSounds.Clone() as AudioClip[];
+
+            AttackChopperchargeUp = LoadAsset<AudioClip>("aheli_charge_up");
+            AttackChoppergunSound = LoadAsset<AudioClip>("aheli_weapon_fire_loop3");
+
+            AttackChopperbombSounds = new AudioClip[]
+            {
+            LoadAsset<AudioClip>("aheli_mine_drop1"),
+            LoadAsset<AudioClip>("aheli_megabomb_siren1")
+            };
+
+            AttackChopperalertSounds = new AudioClip[]
+            {
+            LoadAsset<AudioClip>("aheli_crash_alert2"),
+            LoadAsset<AudioClip>("aheli_damaged_alarm1")
+            };
+
+            AttackChopperdeathSounds = new AudioClip[] { AttackChopperalertSounds[1] };
 
             // Melee attack sounds
             STattackSounds = new AudioClip[] {
@@ -6922,6 +6981,39 @@ namespace GPhys
 
             createdObjects.Add(vortigaunt);
             return vortigauntAI;
+        }
+
+        // Called AttackChopper in files, so refer to it as such.
+        public GNPC SpawnHunterChopper(Vector3 position, Quaternion rotation)
+        {
+            if(AttackChopperPrefab == null)
+            {
+                Debug.LogError("Hunter Chopper prefab is null. Cannot spawn Hunter Chopper.");
+                return null;
+            }
+            GameObject hunterChopper = Instantiate(AttackChopperPrefab, position, rotation);
+            if (hunterChopper == null)
+            {
+                Debug.LogError("Failed to instantiate Hunter Chopper.");
+                return null;
+            }
+            AttackChopper hunterChopperAI = hunterChopper.AddComponent<AttackChopper>();
+            hunterChopperAI.chargeUp = AttackChopperchargeUp;
+            hunterChopperAI.gunSound = AttackChoppergunSound;
+            hunterChopperAI.bombSounds =
+                AttackChopperbombSounds != null
+                    ? (AudioClip[])AttackChopperbombSounds.Clone()
+                    : new AudioClip[0];
+            hunterChopperAI.alertSounds =
+                AttackChopperalertSounds != null
+                    ? (AudioClip[])AttackChopperalertSounds.Clone()
+                    : new AudioClip[0];
+            hunterChopperAI.deathSounds =
+                AttackChopperdeathSounds != null
+                    ? (AudioClip[])AttackChopperdeathSounds.Clone()
+                    : new AudioClip[0];
+            createdObjects.Add(hunterChopper);
+            return hunterChopperAI;
         }
 
         public GNPC SpawnRollerMine(Vector3 position, Quaternion rotation)

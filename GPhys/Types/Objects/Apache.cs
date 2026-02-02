@@ -641,28 +641,31 @@ namespace GPhys.Types.Objects
             RaycastHit hit;
             Vector3 endPosition = gunPosition + targetDirection * chainGunRange;
 
-            if (Physics.Raycast(gunPosition, targetDirection, out hit, chainGunRange))
+            if (Physics.Raycast(gunPosition, targetDirection, out hit, int.MaxValue))
             {
                 endPosition = hit.point;
 
-                if (hit.transform == currentTarget)
+                /*if (hit.transform == currentTarget)
                 {
                     DealDamageToTarget(chainGunDamage);
-                }
+                }*/
             }
             else
             {
-                float distanceToTarget = Vector3.Distance(gunPosition, currentTarget.position);
+                /*float distanceToTarget = Vector3.Distance(gunPosition, currentTarget.position);
                 if (distanceToTarget <= chainGunRange)
                 {
                     DealDamageToTarget(chainGunDamage);
-                }
+                }*/
             }
 
             if (muzzleFlashEffect != null)
                 muzzleFlashEffect.Play();
 
-            StartNamedCoroutine("ChainGunTracer", ShowTracer(gunPosition, endPosition));
+            //StartNamedCoroutine("ChainGunTracer", ShowTracer(gunPosition, endPosition));
+
+
+            ShootLibrary.Instance.FireShot(BulletType.ChainGun, gunPosition, endPosition, chainGunMount, null, 1, new List<Transform>() { this.transform });
             PlaySound(chainGunSounds);
         }
 

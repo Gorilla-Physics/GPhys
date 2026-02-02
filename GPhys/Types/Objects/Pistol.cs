@@ -25,6 +25,8 @@ namespace GPhys.Types.Objects
         public AudioClip[] reloadSounds;
         public AudioClip[] emptyClickSounds;
 
+        public bool gunShipShoots = false;
+
         private int currentAmmo;
         private bool canShoot = true;
         private bool isReloading = false;
@@ -122,9 +124,16 @@ namespace GPhys.Types.Objects
                     hasPlayedTriggerSound = false;
                 }
 
+
                 if (!canShoot && Time.time - lastShotTime >= fireCooldown)
                 {
                     canShoot = true;
+                }
+
+                if(gunShipShoots)
+                {
+                    canShoot = true;
+                    hasPlayedTriggerSound = false;
                 }
             }
             else
@@ -227,16 +236,35 @@ namespace GPhys.Types.Objects
                 : GorillaTagger.Instance.rightHandTransform;
             DoRecoil(handTransform);
 
-            if (
-                Physics.Raycast(
-                    shootPoint.position,
-                    shootPoint.forward,
-                    out RaycastHit hit,
-                    maxRange
-                )
-            )
+            if (!gunShipShoots)
             {
-                ProcessHit(hit);
+                if (
+                    Physics.Raycast(
+                        shootPoint.position,
+                        shootPoint.forward,
+                        out RaycastHit hit,
+                        maxRange
+                    )
+                )
+                {
+                    ProcessHit(hit);
+                }
+            }
+            else
+            {
+                Vector3 finalPos = shootPoint.position + shootPoint.forward * maxRange;
+                if (
+                    Physics.Raycast(
+                        shootPoint.position,
+                        shootPoint.forward,
+                        out RaycastHit hit,
+                        maxRange
+                    )
+                )
+                {
+                    finalPos = hit.point;
+                }
+                ShootLibrary.Instance.FireShot(BulletType.HunterChopper, shootPoint.position, finalPos, GorillaTagger.Instance.transform, null, 1, new List<Transform>() { this.transform });
             }
         }
 
