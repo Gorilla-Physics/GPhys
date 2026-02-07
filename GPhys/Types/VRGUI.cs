@@ -124,6 +124,9 @@ namespace GPhys.Types
 
         public Dictionary<GTHealth.DamageType, GameObject> healthDict;
 
+        public Canvas NotificationsCanvas;
+        public Transform NotificationParent;
+
         private void Awake()
         {
             CameraTarget = GorillaTagger.Instance.bodyCollider.transform;
@@ -325,6 +328,16 @@ namespace GPhys.Types
                 yield return StartCoroutine(FadeCanvasGroup(introCanvasGroup, 0f, 1f));
                 introRoot.gameObject.SetActive(false);
             }
+            yield return new WaitForSeconds(8f);
+            if(PlayerPrefs.GetInt("GotNotifFirst") == 0)
+            {
+                NotificationSystem.Instance.ShowNotification(NotificationSystem.NotificationType.Hint, "You can equip the toolgun by holding Grip while putting your hand behind your back.", 5f);
+                yield return new WaitForSeconds(1.5f);
+                NotificationSystem.Instance.ShowNotification(NotificationSystem.NotificationType.Generic, "You can open the GPhys PC Menu by holding \"R\"", 5f);
+                yield return new WaitForSeconds(1.5f);
+                NotificationSystem.Instance.ShowNotification(NotificationSystem.NotificationType.Hint, "Thank you for using GPhys, Have fun!", 5f);
+                PlayerPrefs.SetInt("GotNotifFirst", 1);
+            }
         }
 
         // Helper methods
@@ -342,6 +355,7 @@ namespace GPhys.Types
                 textComponent.text = fullText.Substring(0, i) + "..."; // example: someth...
                 yield return new WaitForSeconds(charDelay);
             }
+            textComponent.text = fullText; // ensure full text is shown at the end
         }
 
         private IEnumerator FadeCanvasGroup(CanvasGroup group, float targetAlpha, float duration)
@@ -433,6 +447,9 @@ namespace GPhys.Types
                     Debug.LogWarning($"Bone '{name}' not found for {type}");
             }
 
+            NotificationParent = findBone("Array");
+            NotificationSystem.Instance.notificationParent = NotificationParent.gameObject;
+
             AddDamageType(GTHealth.DamageType.Burn, "HeatDamage");
             AddDamageType(GTHealth.DamageType.Drown, "DrownDamage");
             AddDamageType(GTHealth.DamageType.Fall, "FallDamage");
@@ -450,6 +467,7 @@ namespace GPhys.Types
                 captionsCanvas.renderMode = RenderMode.ScreenSpaceOverlay;
                 achievementsCanvas.renderMode = RenderMode.ScreenSpaceOverlay;
                 introCanvasGroup.gameObject.GetComponent<Canvas>().renderMode = RenderMode.ScreenSpaceOverlay;
+                NotificationsCanvas.renderMode = RenderMode.ScreenSpaceOverlay;
                 // make some PC adjustments, for example : the health bar should be in the bottom left corner of the screen
                 // normally the rect pos is -239.6871, -181.5249, but we should calculate it based on screen size and get the bottom left corner
                 // so it doesn’t just look like I lazily put it directly in the corner
@@ -529,6 +547,32 @@ namespace GPhys.Types
                     achievementRect.localScale = new Vector3(scale, scale, 1f);
                 }
 
+                RectTransform sexRect = findBone("Notifications") as RectTransform;
+
+                if (sexRect != null)
+                {
+                    // Set anchor to bottom-left
+                    sexRect.anchorMin = new Vector2(0f, 0f);
+                    sexRect.anchorMax = new Vector2(0f, 0f);
+                    sexRect.pivot = new Vector2(0f, 0f);
+
+                    // Offset from screen edges
+                    float offsetX = 30f;
+                    float offsetY = 30f;
+
+                    // Apply position relative to screen size
+                    sexRect.anchoredPosition = new Vector2(offsetX, offsetY);
+
+                    // Dynamic scaling based on screen size, 4x bigger than before
+                    float referenceWidth = 1920f;
+                    float referenceHeight = 1080f;
+                    float scaleX = Screen.width / referenceWidth;
+                    float scaleY = Screen.height / referenceHeight;
+                    float scale = Mathf.Min(scaleX, scaleY) * 2.1f;
+
+                    sexRect.localScale = new Vector3(scale, scale, 1f);
+                }
+
                 // Warning setup above health bar
                 RectTransform goonRect = findBone("Warnings") as RectTransform;
                 // Warning setup
@@ -561,6 +605,29 @@ namespace GPhys.Types
                     float scale = Mathf.Min(scaleX, scaleY);
                     goonRect2.localScale = new Vector3(scale, scale, 1f);
                 }
+                // Calculate NotificationParent anchoredPosition based on screen size
+                float referenceWidth67 = 1920f;
+                float referenceHeight67 = 1080f;
+                float scaleX67 = Screen.width / referenceWidth67;
+                float scaleY67 = Screen.height / referenceHeight67;
+                float scale67 = Mathf.Min(scaleX67, scaleY67);
+
+                // Original position at 1920x1080: (816.5002f, -481.7444f)
+                Vector2 referencePosition = new Vector2(816.5002f, -481.7444f);
+
+                // Cast to RectTransform
+                RectTransform rect = NotificationParent.GetComponent<RectTransform>();
+
+                rect.anchoredPosition = referencePosition * scale67;
+
+                // Adjust scale based on screen size
+                Vector3 referenceScale = new Vector3(2.1f, 2.1f, 1f);
+                rect.localScale = new Vector3(
+                    referenceScale.x * scale67,
+                    referenceScale.y * scale67,
+                    referenceScale.z
+                );
+
                 // do the same for chapter text, but just make it larger and dont change the position unless its scaling related
                 RectTransform chapterRect = chapterText.rectTransform as RectTransform;
 

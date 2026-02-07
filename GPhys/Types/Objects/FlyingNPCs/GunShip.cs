@@ -121,8 +121,6 @@ namespace GPhys.Types.Objects.FlyingNPCs
         // these move the tail (the back rotor), for aesthetic purposes
         public MultiAimConstraint Forward;
         public MultiAimConstraint Backward;
-        public MultiAimConstraint Left;
-        public MultiAimConstraint Right;
         public Transform rotationConstraintObj;
 
         private float desiredPitch = 0f;
@@ -206,8 +204,6 @@ namespace GPhys.Types.Objects.FlyingNPCs
             // find MultiAimConstraints (Normally named "Forward", "Backward", "Left", "Right")
             Forward = findBone("Forward")?.GetComponent<MultiAimConstraint>();
             Backward = findBone("Down")?.GetComponent<MultiAimConstraint>();
-            Left = findBone("Left")?.GetComponent<MultiAimConstraint>();
-            Right = findBone("Right")?.GetComponent<MultiAimConstraint>();
             rotationConstraintObj = findBone("RotationConstraint");
 
             if (searchLight != null)
@@ -228,7 +224,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
         private void UpdateTailAimConstraints()
         {
-            if (Forward == null || Backward == null || Left == null || Right == null)
+            if (Forward == null || Backward == null)
                 return;
 
             Vector3 localVel = transform.InverseTransformDirection(rb.velocity);
@@ -250,8 +246,8 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
             Forward.weight = Mathf.Lerp(Forward.weight, forwardWeight, Time.deltaTime * aimBlendSpeed);
             Backward.weight = Mathf.Lerp(Backward.weight, backwardWeight, Time.deltaTime * aimBlendSpeed);
-            Right.weight = Mathf.Lerp(Right.weight, rightWeight, Time.deltaTime * aimBlendSpeed);
-            Left.weight = Mathf.Lerp(Left.weight, leftWeight, Time.deltaTime * aimBlendSpeed);
+            //Right.weight = Mathf.Lerp(Right.weight, rightWeight, Time.deltaTime * aimBlendSpeed);
+            //Left.weight = Mathf.Lerp(Left.weight, leftWeight, Time.deltaTime * aimBlendSpeed);
         }
 
         private void UpdateDesiredTilt()

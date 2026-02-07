@@ -18,6 +18,7 @@ namespace GPhys.Types
         StriderCannon,       
         GunshipMachine, 
         HunterChopper,
+        HunterFlechette,
     }
 
     public enum ShotType
@@ -172,6 +173,23 @@ namespace GPhys.Types
                     tracerWidth = 0.05f,
                     tracerDuration = 0.07f
                 },
+                new BulletConfig
+{
+    bulletType = BulletType.HunterFlechette,
+    shotType = ShotType.Projectile,
+    damage = 45f,
+    range = 100f,
+    fireRate = 0.2f,
+    projectilePrefab = Plugin.Instance.HunterFlechetteProjectile,
+    impactEffectPrefab = Plugin.Instance.HunterFlechetteProjectile_Hit,
+    usesTracer = true,
+    tracerColor = Color.cyan,
+    tracerWidth = 0.06f,
+    tracerDuration = 0.12f,
+    spread = 1f,
+    pelletsPerShot = 1
+},
+
             };
 
             foreach (var config in bulletConfigs)
@@ -361,6 +379,7 @@ namespace GPhys.Types
             {
                 case BulletType.Rocket: return 25f;
                 case BulletType.ChainGun: return 60f;
+                case BulletType.HunterFlechette: return 85f; 
                 default: return 35f;
             }
         }

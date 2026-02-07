@@ -63,6 +63,10 @@ namespace GPhys.Types
         {
             yield return new WaitForSeconds(7f);
             StopCreditsScreen();
+            if (PlayerPrefs.GetInt("GotNotifFirst") == 0)
+            {
+                NotificationSystem.Instance.ShowNotification(NotificationSystem.NotificationType.Hint, "Welcome to GPhys! Please equip the HEV Suit.", 5f);
+            }
             yield break;
         }
 

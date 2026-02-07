@@ -1,8 +1,6 @@
 ﻿using GorillaLocomotion;
 using GPhys.Abstracts;
 
-using GPhys.Abstracts;
-
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -15,7 +13,7 @@ namespace GPhys.Types.Objects
         public override string NpcClass => "Xen-AntlionSpecies";
 
         private enum State
-        { Idle, Patrol, Hunt, Charge, Slam, Shockwave, Rampage, Stunned, Attack, Dead }
+        { Idle, Patrol, Hunt, Charge, Slam, Shockwave, Rampage, Stunned, Attack, Dead, PhysicsAttack, Summon, Roar }
 
         private State currentState = State.Idle;
         private State previousState;
@@ -31,6 +29,7 @@ namespace GPhys.Types.Objects
         public float slamRange = 4f;
         public float attackRange = 3f;
         public float forceAttackRange = 2f;
+        public float physicsObjectRange = 30f;
 
         public float chargeDamage = 80f;
         public float slamDamage = 120f;
@@ -43,9 +42,17 @@ namespace GPhys.Types.Objects
         public float rampageDuration = 10f;
         public float rampageHealthThreshold = 0.3f;
 
+        public float physicsObjectMinMass = 5f;
+        public float physicsObjectMaxMass = 750f;
+        public float physicsThrowForce = 1500f;
+
+        public int maxSummonedAntlions = 3;
+        public float summonCooldown = 15f;
+
         public float chargeForce = 2000f;
         public float knockbackForce = 15f;
         public float stunDuration = 3f;
+        public float roarCooldown = 20f;
 
         public AudioClip[] idleSounds;
         public AudioClip[] roarSounds;
@@ -54,10 +61,13 @@ namespace GPhys.Types.Objects
         public AudioClip[] attackSounds;
         public AudioClip[] footstepSounds;
         public AudioClip[] deathSounds;
+        public AudioClip[] angerSounds;
+        public AudioClip[] physicsSounds;
 
         public ParticleSystem chargeEffect;
         public ParticleSystem slamEffect;
         public ParticleSystem shockwaveEffect;
+        public ParticleSystem dustEffect;
         public GameObject debrisPrefab;
 
         public Animator animator;
@@ -70,6 +80,13 @@ namespace GPhys.Types.Objects
         private Vector3 chargeDirection;
         private Vector3 patrolTarget;
 
+        private Transform physicsTarget;
+        private Vector3 physicsTargetStartPos;
+        private List<Transform> failedPhysicsTargets = new List<Transform>();
+
+        private List<GameObject> summonedAntlions = new List<GameObject>();
+        private float lastSummonTime = -100f;
+
         private bool isCharging = false;
         private bool isInRampage = false;
         private bool isStunned = false;
@@ -77,12 +94,17 @@ namespace GPhys.Types.Objects
         private bool canCharge = true;
         private bool canSlam = true;
         private bool canShockwave = true;
+        private bool canSummon = true;
+
+        private int chargeMisses = 0;
+        private int maxChargeMisses = 3;
 
         private float lastChargeTime = -100f;
         private float lastSlamTime = -100f;
         private float lastShockwaveTime = -100f;
         private float lastFootstepTime = -100f;
         private float lastSoundTime = -100f;
+        private float lastRoarTime = -100f;
         private float chargeStartTime = 0f;
         private float rampageStartTime = 0f;
         private float stunStartTime = 0f;
@@ -99,6 +121,9 @@ namespace GPhys.Types.Objects
         private const string ANIM_ATTACK = "antlionguard_shove";
         private const string ANIM_DEATH = "antlionguard_death";
         private const string ANIM_STUNNED = "antlionguard_physics_flinch";
+        private const string ANIM_PHYSICS_THROW = "antlionguard_shove_physobject";
+        private const string ANIM_ROAR = "antlionguard_roar";
+        private const string ANIM_SUMMON = "antlionguard_bark";
 
         private float detectRangeSqr;
         private float loseTargetRangeSqr;
@@ -148,6 +173,8 @@ namespace GPhys.Types.Objects
             SetRandomPatrolTarget();
             stateChangeTime = Time.time;
             individualTargetCheckTime = Time.time + UnityEngine.Random.Range(0f, individualTargetCheckInterval);
+
+            InvokeRepeating(nameof(CleanupSummonedAntlions), 5f, 5f);
         }
 
         protected override void Think()
@@ -165,132 +192,55 @@ namespace GPhys.Types.Objects
             UpdateTargetDetection();
             UpdateRampageState();
             UpdateStunnedState();
+            UpdatePhysicsTarget();
             UpdateState();
             HandleCurrentState();
         }
 
-        private static void UpdateGlobalTargetCache()
+        private void UpdatePhysicsTarget()
         {
-            if (Time.time - lastGlobalTargetScanTime < globalTargetScanInterval) return;
+            if (playerTransform == null || currentState == State.PhysicsAttack) return;
 
-            sharedPotentialTargets.Clear();
+            if (Time.time - lastAttackTime < 3f) return;     
 
-            if (GlobalGorillaTransform != null)
+            physicsTarget = FindPhysicsObjectToThrow();
+        }
+
+        private Transform FindPhysicsObjectToThrow()
+        {
+            if (playerTransform == null) return null;
+
+            Collider[] nearbyObjects = Physics.OverlapSphere(transform.position, physicsObjectRange);
+            Transform bestTarget = null;
+            float bestScore = float.MaxValue;
+
+            foreach (var collider in nearbyObjects)
             {
-                sharedPotentialTargets.Add(GlobalGorillaTransform);
-            }
+                if (collider.transform == transform) continue;
 
-            if (Time.time - lastNPCCacheTime > npcCacheInterval)
-            {
-                cachedNPCs.Clear();
-                var npcs = Plugin.EmulateFindGNPC();
-                cachedNPCs.AddRange(npcs);
-                lastNPCCacheTime = Time.time;
-            }
+                Rigidbody objectRb = collider.GetComponent<Rigidbody>();
+                if (objectRb == null) continue;
 
-            for (int i = 0; i < cachedNPCs.Count; i++)
-            {
-                var npc = cachedNPCs[i];
-                if (npc == null || npc.IsDead) continue;
-                if (npc is Scientist sci && !sci.IsDead)
+                if (objectRb.mass < physicsObjectMinMass || objectRb.mass > physicsObjectMaxMass) continue;
+                if (objectRb.isKinematic) continue;
+
+                if (failedPhysicsTargets.Contains(collider.transform)) continue;
+
+                Vector3 dirToPlayer = (playerTransform.position - transform.position).normalized;
+                Vector3 dirToObject = (collider.transform.position - transform.position).normalized;
+                float dot = Vector3.Dot(dirToPlayer, dirToObject);
+
+                float distanceToObject = Vector3.Distance(transform.position, collider.transform.position);
+                float score = distanceToObject * (2f - dot);       
+
+                if (score < bestScore && dot > 0.3f)         
                 {
-                    sharedPotentialTargets.Add(sci.transform);
+                    bestScore = score;
+                    bestTarget = collider.transform;
                 }
             }
 
-            lastGlobalTargetScanTime = Time.time;
-        }
-
-        private Transform FindNearestTarget()
-        {
-            Vector3 selfPos = transform.position;
-            Transform nearest = null;
-            float minDistSqr = float.MaxValue;
-
-            for (int i = 0; i < sharedPotentialTargets.Count; i++)
-            {
-                var target = sharedPotentialTargets[i];
-                if (target == null) continue;
-
-                float distSqr = (target.position - selfPos).sqrMagnitude;
-                if (distSqr < minDistSqr && distSqr < detectRangeSqr)
-                {
-                    minDistSqr = distSqr;
-                    nearest = target;
-                }
-            }
-            return nearest;
-        }
-
-        private void UpdateTargetDetection()
-        {
-            if (playerTransform == null)
-            {
-                if (currentState != State.Patrol && currentState != State.Idle && currentState != State.Dead && currentState != State.Stunned)
-                {
-                    ChangeState(State.Patrol);
-                }
-                return;
-            }
-
-            float distSqr = (transform.position - playerTransform.position).sqrMagnitude;
-
-            if (distSqr <= detectRangeSqr)
-            {
-                lastKnownTargetPosition = playerTransform.position;
-
-                if (currentState == State.Idle || currentState == State.Patrol)
-                {
-                    ChangeState(State.Hunt);
-                    PlaySound(roarSounds);
-                }
-            }
-            else if (distSqr > loseTargetRangeSqr && (currentState == State.Hunt || currentState == State.Charge))
-            {
-                ChangeState(State.Patrol);
-            }
-        }
-
-        public override void HandleForceChangeState(string newState)
-        {
-            // find the state enum value
-            if (Enum.TryParse<State>(newState, out State parsedState))
-            {
-                ChangeState(parsedState);
-            }
-        }
-
-        private void UpdateRampageState()
-        {
-            if (currentHealth <= maxHealth * rampageHealthThreshold && !isInRampage && !isDead)
-            {
-                isInRampage = true;
-                rampageStartTime = Time.time;
-                PlaySound(roarSounds);
-
-                runSpeed *= 1.5f;
-                chargeSpeed *= 1.3f;
-                chargeCooldown *= 0.5f;
-                slamCooldown *= 0.5f;
-            }
-
-            if (isInRampage && Time.time - rampageStartTime > rampageDuration)
-            {
-                isInRampage = false;
-                runSpeed /= 1.5f;
-                chargeSpeed /= 1.3f;
-                chargeCooldown /= 0.5f;
-                slamCooldown /= 0.5f;
-            }
-        }
-
-        private void UpdateStunnedState()
-        {
-            if (isStunned && Time.time - stunStartTime > stunDuration)
-            {
-                isStunned = false;
-                ChangeState(State.Hunt);
-            }
+            return bestTarget;
         }
 
         private void UpdateState()
@@ -308,7 +258,23 @@ namespace GPhys.Types.Objects
             float distance = Mathf.Sqrt(distSqr);
             State newState = currentState;
 
-            if (distSqr <= forceAttackRangeSqr && !isStunned && currentState != State.Dead)
+            if (physicsTarget != null && currentState != State.PhysicsAttack &&
+                Time.time - lastAttackTime > 5f && UnityEngine.Random.value < 0.3f)
+            {
+                newState = State.PhysicsAttack;
+            }
+            else if (canSummon && summonedAntlions.Count < maxSummonedAntlions &&
+                     Time.time - lastSummonTime > summonCooldown &&
+                     distSqr > chargeRangeSqr && UnityEngine.Random.value < 0.4f)
+            {
+                newState = State.Summon;
+            }
+            else if (Time.time - lastRoarTime > roarCooldown &&
+                     chargeMisses >= 2 && distSqr > chargeRangeSqr && UnityEngine.Random.value < 0.5f)
+            {
+                newState = State.Roar;
+            }
+            else if (distSqr <= forceAttackRangeSqr && !isStunned && currentState != State.Dead)
             {
                 if (Time.time - lastAttackTime > 5f)
                 {
@@ -320,16 +286,16 @@ namespace GPhys.Types.Objects
                     newState = State.Attack;
                 }
             }
-            else if (distSqr <= chargeRangeSqr && distSqr > attackRangeSqr && canCharge && !isStunned && currentState != State.Dead && currentState != State.Charge)
-            {
-                newState = State.Attack;
-            }
             else if (distSqr <= chargeRangeSqr && distSqr > attackRangeSqr && canCharge && !isStunned && currentState != State.Dead)
             {
-                float chargeChance = isInRampage ? 0.4f : 0.25f;
-                if (Time.time - stateChangeTime > 1f && UnityEngine.Random.value < chargeChance)
+                float chargeChance = isInRampage ? 0.5f : 0.3f;
+                if (chargeMisses < maxChargeMisses && Time.time - stateChangeTime > 1f && UnityEngine.Random.value < chargeChance)
                 {
                     newState = State.Charge;
+                }
+                else
+                {
+                    newState = State.Attack;
                 }
             }
             else
@@ -357,6 +323,21 @@ namespace GPhys.Types.Objects
                         {
                             newState = State.Hunt;
                         }
+                        break;
+
+                    case State.PhysicsAttack:
+                        if (Time.time - stateChangeTime > 3f)
+                            newState = State.Hunt;
+                        break;
+
+                    case State.Summon:
+                        if (Time.time - stateChangeTime > 2f)
+                            newState = State.Hunt;
+                        break;
+
+                    case State.Roar:
+                        if (Time.time - stateChangeTime > 2f)
+                            newState = State.Hunt;
                         break;
 
                     case State.Slam:
@@ -396,6 +377,9 @@ namespace GPhys.Types.Objects
             StopNamedCoroutine("SlamAttack");
             StopNamedCoroutine("ShockwaveAttack");
             StopNamedCoroutine("AttackSequence");
+            StopNamedCoroutine("PhysicsAttack");
+            StopNamedCoroutine("SummonAntlions");
+            StopNamedCoroutine("RoarAttack");
 
             previousState = currentState;
             currentState = newState;
@@ -425,14 +409,152 @@ namespace GPhys.Types.Objects
                     StartNamedCoroutine("AttackSequence", AttackSequence());
                     break;
 
+                case State.PhysicsAttack:
+                    StartNamedCoroutine("PhysicsAttack", PhysicsAttackSequence());
+                    break;
+
+                case State.Summon:
+                    StartNamedCoroutine("SummonAntlions", SummonAntlionsSequence());
+                    break;
+
+                case State.Roar:
+                    StartNamedCoroutine("RoarAttack", RoarSequence());
+                    break;
+
                 case State.Stunned:
                     stunStartTime = Time.time;
                     break;
             }
         }
 
-        protected override void HandleStateChange()
+        private IEnumerator PhysicsAttackSequence()
         {
+            if (physicsTarget == null)
+            {
+                ChangeState(State.Hunt);
+                yield break;
+            }
+
+            Vector3 dirToObject = (physicsTarget.position - transform.position).normalized;
+            LookAt(physicsTarget.position, turnSpeed);
+
+            PlayAnim(ANIM_PHYSICS_THROW);
+            PlaySound(angerSounds);
+
+            yield return new WaitForSeconds(0.5f);
+
+            ThrowPhysicsObject(physicsTarget);
+
+            yield return new WaitForSeconds(0.5f);
+
+            physicsTarget = null;
+            ChangeState(State.Hunt);
+        }
+
+        private void ThrowPhysicsObject(Transform target)
+        {
+            if (target == null) return;
+
+            Rigidbody targetRb = target.GetComponent<Rigidbody>();
+            if (targetRb == null) return;
+
+            Vector3 throwDirection;
+            if (playerTransform != null)
+            {
+                Vector3 dirToPlayer = (playerTransform.position - target.position);
+                float distance = dirToPlayer.magnitude;
+                dirToPlayer.Normalize();
+
+                throwDirection = dirToPlayer + Vector3.up * Mathf.Clamp(distance * 0.1f, 0.2f, 1f);
+                throwDirection.Normalize();
+            }
+            else
+            {
+                throwDirection = (target.position - transform.position).normalized + Vector3.up * 0.5f;
+            }
+
+            float forceMultiplier = physicsThrowForce / Mathf.Max(targetRb.mass, 1f);
+            targetRb.AddForce(throwDirection * forceMultiplier, ForceMode.Impulse);
+
+            Vector3 torque = UnityEngine.Random.insideUnitSphere * forceMultiplier * 0.1f;
+            targetRb.AddTorque(torque, ForceMode.Impulse);
+
+            PlaySound(physicsSounds);
+
+            if (dustEffect != null)
+            {
+                Instantiate(dustEffect, target.position, Quaternion.identity);
+            }
+
+            failedPhysicsTargets.Add(target);
+            if (failedPhysicsTargets.Count > 5)
+            {
+                failedPhysicsTargets.RemoveAt(0);
+            }
+        }
+
+        private IEnumerator SummonAntlionsSequence()
+        {
+            PlayAnim(ANIM_SUMMON);
+            PlaySound(roarSounds);
+
+            yield return new WaitForSeconds(0.5f);
+
+            SummonAntlions();
+
+            lastSummonTime = Time.time;
+            yield return new WaitForSeconds(1.5f);
+
+            ChangeState(State.Hunt);
+        }
+
+        private void SummonAntlions()
+        {
+            int toSummon = Mathf.Min(maxSummonedAntlions - summonedAntlions.Count,
+                                   UnityEngine.Random.Range(1, 3));
+
+            for (int i = 0; i < toSummon; i++)
+            {
+                Vector3 spawnOffset = UnityEngine.Random.insideUnitCircle * 8f;
+                Vector3 spawnPos = transform.position + new Vector3(spawnOffset.x, 0, spawnOffset.y);
+
+                if (Physics.Raycast(spawnPos + Vector3.up * 5f, Vector3.down, out RaycastHit hit, 10f))
+                {
+                    spawnPos = hit.point;
+                }
+
+                GameObject antlion = Plugin.Instance.SpawnAntlion(spawnPos, Quaternion.identity).gameObject;
+                summonedAntlions.Add(antlion);
+
+                GNPC antlionNPC = antlion.GetComponent<GNPC>();
+                if (antlionNPC != null && playerTransform != null)
+                {
+                    antlionNPC.transform.LookAt(playerTransform.position);
+                }
+            }
+        }
+
+        private void CleanupSummonedAntlions()
+        {
+            summonedAntlions.RemoveAll(antlion => antlion == null);
+        }
+
+        private IEnumerator RoarSequence()
+        {
+            PlayAnim(ANIM_ROAR);
+            PlaySound(roarSounds);
+
+            if (shockwaveEffect != null)
+            {
+                shockwaveEffect.Play();
+            }
+
+            chargeMisses = 0;
+            lastRoarTime = Time.time;
+
+            yield return new WaitForSeconds(2f);
+
+            ChangeState(State.Hunt);
         }
 
         private void HandleCurrentState()
@@ -487,6 +609,24 @@ namespace GPhys.Types.Objects
                     }
                     break;
 
+                case State.PhysicsAttack:
+                    if (rb != null) rb.velocity = new Vector3(0, rb.velocity.y, 0);
+                    if (physicsTarget != null)
+                        LookAt(physicsTarget.position, turnSpeed);
+                    break;
+
+                case State.Summon:
+                    if (rb != null) rb.velocity = new Vector3(0, rb.velocity.y, 0);
+                    if (playerTransform != null)
+                        LookAt(playerTransform.position, turnSpeed);
+                    break;
+
+                case State.Roar:
+                    if (rb != null) rb.velocity = new Vector3(0, rb.velocity.y, 0);
+                    if (playerTransform != null)
+                        LookAt(playerTransform.position, turnSpeed);
+                    break;
+
                 case State.Slam:
                     PlayAnim(ANIM_SLAM);
                     if (playerTransform != null)
@@ -503,6 +643,77 @@ namespace GPhys.Types.Objects
                     if (rb != null) rb.velocity = new Vector3(0, rb.velocity.y, 0);
                     break;
             }
+        }
+
+        private void CheckChargeCollision()
+        {
+            Vector3 rayOrigin = transform.position + Vector3.up * 0.5f;
+            float rayDistance = 2f;
+
+            if (Physics.Raycast(rayOrigin, chargeDirection, out RaycastHit hit, rayDistance, groundLayer))
+            {
+                isCharging = false;
+                chargeMisses++;
+                ChangeState(State.Stunned);
+                return;
+            }
+
+            if (playerTransform != null)
+            {
+                float distToPlayer = Vector3.Distance(transform.position, playerTransform.position);
+                if (distToPlayer <= 2f)
+                {
+                    DealDamageToTarget(chargeDamage);
+                    Vector3 knockbackDir = (playerTransform.position - transform.position).normalized;
+                    knockbackDir.y = 0.4f;
+                    GTHealth.Instance.DoLaunch(knockbackDir * knockbackForce);
+
+                    chargeMisses = 0;
+                    isCharging = false;
+                    ChangeState(State.Attack);
+                }
+            }
+        }
+
+        private IEnumerator ChargeAttack()
+        {
+            if (!canCharge || playerTransform == null) yield break;
+
+            canCharge = false;
+            isCharging = true;
+            lastChargeTime = Time.time;
+            chargeStartTime = Time.time;
+
+            chargeDirection = (playerTransform.position - transform.position).normalized;
+            chargeDirection.y = 0;
+
+            PlaySound(chargeSounds);
+
+            if (chargeEffect != null)
+                chargeEffect.Play();
+
+            yield return new WaitForSeconds(0.3f);
+
+            if (rb != null)
+            {
+                rb.AddForce(chargeDirection * chargeForce, ForceMode.Impulse);
+            }
+
+            float chargeTime = 0f;
+            while (chargeTime < 5f && isCharging && currentState == State.Charge)
+            {
+                chargeTime += Time.deltaTime;
+                yield return null;
+            }
+
+            isCharging = false;
+
+            float cooldownMultiplier = 1f + (chargeMisses * 0.5f);
+            yield return new WaitForSeconds(chargeCooldown * cooldownMultiplier);
+            canCharge = true;
+
+            if (currentState == State.Charge)
+                ChangeState(State.Hunt);
         }
 
         private IEnumerator AttackSequence()
@@ -591,74 +802,6 @@ namespace GPhys.Types.Objects
             CheckChargeCollision();
         }
 
-        private void CheckChargeCollision()
-        {
-            Vector3 rayOrigin = transform.position + Vector3.up * 0.5f;
-            float rayDistance = 2f;
-
-            if (Physics.Raycast(rayOrigin, chargeDirection, out RaycastHit hit, rayDistance, groundLayer))
-            {
-                isCharging = false;
-                ChangeState(State.Stunned);
-                return;
-            }
-
-            if (playerTransform != null)
-            {
-                float distToPlayer = Vector3.Distance(transform.position, playerTransform.position);
-                if (distToPlayer <= 2f)
-                {
-                    DealDamageToTarget(chargeDamage);
-                    Vector3 knockbackDir = (playerTransform.position - transform.position).normalized;
-                    knockbackDir.y = 0.4f;
-                    GTHealth.Instance.DoLaunch(knockbackDir * knockbackForce);
-
-                    isCharging = false;
-                    ChangeState(State.Attack);
-                }
-            }
-        }
-
-        private IEnumerator ChargeAttack()
-        {
-            if (!canCharge || playerTransform == null) yield break;
-
-            canCharge = false;
-            isCharging = true;
-            lastChargeTime = Time.time;
-            chargeStartTime = Time.time;
-
-            chargeDirection = (playerTransform.position - transform.position).normalized;
-            chargeDirection.y = 0;
-
-            PlaySound(chargeSounds);
-
-            if (chargeEffect != null)
-                chargeEffect.Play();
-
-            yield return new WaitForSeconds(0.3f);
-
-            if (rb != null)
-            {
-                rb.AddForce(chargeDirection * chargeForce, ForceMode.Impulse);
-            }
-
-            float chargeTime = 0f;
-            while (chargeTime < 5f && isCharging && currentState == State.Charge)
-            {
-                chargeTime += Time.deltaTime;
-                yield return null;
-            }
-
-            isCharging = false;
-            yield return new WaitForSeconds(chargeCooldown);
-            canCharge = true;
-
-            // Ensure state returns to Hunt so charging can be considered again
-            if (currentState == State.Charge)
-                ChangeState(State.Hunt);
-        }
-
         private IEnumerator SlamAttack()
         {
             if (!canSlam || playerTransform == null) yield break;
@@ -745,6 +888,133 @@ namespace GPhys.Types.Objects
             patrolTarget = new Vector3(transform.position.x + randCircle.x, transform.position.y, transform.position.z + randCircle.y);
         }
 
+        private static void UpdateGlobalTargetCache()
+        {
+            if (Time.time - lastGlobalTargetScanTime < globalTargetScanInterval) return;
+
+            sharedPotentialTargets.Clear();
+
+            if (GlobalGorillaTransform != null)
+            {
+                sharedPotentialTargets.Add(GlobalGorillaTransform);
+            }
+
+            if (Time.time - lastNPCCacheTime > npcCacheInterval)
+            {
+                cachedNPCs.Clear();
+                var npcs = Plugin.EmulateFindGNPC();
+                cachedNPCs.AddRange(npcs);
+                lastNPCCacheTime = Time.time;
+            }
+
+            for (int i = 0; i < cachedNPCs.Count; i++)
+            {
+                var npc = cachedNPCs[i];
+                if (npc == null || npc.IsDead) continue;
+                if (npc is Scientist sci && !sci.IsDead)
+                {
+                    sharedPotentialTargets.Add(sci.transform);
+                }
+            }
+
+            lastGlobalTargetScanTime = Time.time;
+        }
+
+        private Transform FindNearestTarget()
+        {
+            Vector3 selfPos = transform.position;
+            Transform nearest = null;
+            float minDistSqr = float.MaxValue;
+
+            for (int i = 0; i < sharedPotentialTargets.Count; i++)
+            {
+                var target = sharedPotentialTargets[i];
+                if (target == null) continue;
+
+                float distSqr = (target.position - selfPos).sqrMagnitude;
+                if (distSqr < minDistSqr && distSqr < detectRangeSqr)
+                {
+                    minDistSqr = distSqr;
+                    nearest = target;
+                }
+            }
+            return nearest;
+        }
+
+        private void UpdateTargetDetection()
+        {
+            if (playerTransform == null)
+            {
+                if (currentState != State.Patrol && currentState != State.Idle && currentState != State.Dead && currentState != State.Stunned)
+                {
+                    ChangeState(State.Patrol);
+                }
+                return;
+            }
+
+            float distSqr = (transform.position - playerTransform.position).sqrMagnitude;
+
+            if (distSqr <= detectRangeSqr)
+            {
+                lastKnownTargetPosition = playerTransform.position;
+
+                if (currentState == State.Idle || currentState == State.Patrol)
+                {
+                    ChangeState(State.Hunt);
+                    PlaySound(roarSounds);
+                }
+            }
+            else if (distSqr > loseTargetRangeSqr && (currentState == State.Hunt || currentState == State.Charge))
+            {
+                ChangeState(State.Patrol);
+            }
+        }
+
+        public override void HandleForceChangeState(string newState)
+        {
+            if (Enum.TryParse<State>(newState, out State parsedState))
+            {
+                ChangeState(parsedState);
+            }
+        }
+
+        private void UpdateRampageState()
+        {
+            if (currentHealth <= maxHealth * rampageHealthThreshold && !isInRampage && !isDead)
+            {
+                isInRampage = true;
+                rampageStartTime = Time.time;
+                PlaySound(roarSounds);
+
+                runSpeed *= 1.5f;
+                chargeSpeed *= 1.3f;
+                chargeCooldown *= 0.5f;
+                slamCooldown *= 0.5f;
+            }
+
+            if (isInRampage && Time.time - rampageStartTime > rampageDuration)
+            {
+                isInRampage = false;
+                runSpeed /= 1.5f;
+                chargeSpeed /= 1.3f;
+                chargeCooldown /= 0.5f;
+                slamCooldown /= 0.5f;
+            }
+        }
+
+        private void UpdateStunnedState()
+        {
+            if (isStunned && Time.time - stunStartTime > stunDuration)
+            {
+                isStunned = false;
+                ChangeState(State.Hunt);
+            }
+        }
+
+        protected override void HandleStateChange()
+        {
+        }
+
         private void DealDamageToTarget(float damage)
         {
             if (playerTransform == null) return;
@@ -773,6 +1043,7 @@ namespace GPhys.Types.Objects
                 knockbackDir.y = 0.4f;
                 GTHealth.Instance.DoLaunch(knockbackDir * knockbackForce);
 
+                chargeMisses = 0;   
                 isCharging = false;
                 ChangeState(State.Attack);
             }
@@ -783,6 +1054,7 @@ namespace GPhys.Types.Objects
                 float dot = Vector3.Dot(toContact, Vector3.down);
                 if (dot <= 0.5f)
                 {
+                    chargeMisses++;
                     isCharging = false;
                     ChangeState(State.Stunned);
                 }
@@ -833,6 +1105,15 @@ namespace GPhys.Types.Objects
 
             if (bodyCollider != null) bodyCollider.enabled = false;
             if (rb != null) rb.isKinematic = true;
+
+            foreach (var antlion in summonedAntlions)
+            {
+                if (antlion != null)
+                {
+                    Destroy(antlion, UnityEngine.Random.Range(1f, 3f));
+                }
+            }
+            summonedAntlions.Clear();
 
             Destroy(gameObject, 8f);
         }

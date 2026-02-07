@@ -75,7 +75,7 @@ namespace GPhys.Types.Objects
                 rb.isKinematic = false;
             }
 
-            Transform cam = isMine ? Camera.main != null ? Camera.main.transform : null : Plugin.Instance.FindPlayerVRRigByID(ownerID).head.headTransform;
+            Transform cam = isMine ? Camera.main != null ? Camera.main.transform : null : Plugin.Instance.FindPlayerVRRigByID(ownerID).head.rigTarget;
             if (cam != null)
             {
                 for (int i = activeRocketScripts.Count - 1; i >= 0; i--)

@@ -255,6 +255,17 @@ namespace GPhys.Types
 
         #region Audio
 
+        public static void PlayClip2D(this AudioClip clip, float volume = 1f)
+        {
+            AudioSource tempAudio = new GameObject("TempAudio").AddComponent<AudioSource>();
+            tempAudio.outputAudioMixerGroup = Plugin.Instance.mainMixer.FindMatchingGroups("Sounds")[0];
+            tempAudio.clip = clip;
+            tempAudio.volume = volume;
+            tempAudio.spatialBlend = 0f;
+            tempAudio.Play();
+            UnityEngine.Object.Destroy(tempAudio.gameObject, clip.length);
+        }
+
         public static void PlayClipAtPoint(AudioClip clip, Vector3 position, float volume = 1f)
         {
             AudioSource tempAudio = new GameObject("TempAudio").AddComponent<AudioSource>();
@@ -351,6 +362,33 @@ namespace GPhys.Types
                 bounds.Encapsulate(corners[i]);
             }
             return bounds;
+        }
+        #endregion
+
+        #region Color
+        public static Color SimpleHEXToColor(this Color color, string hex)
+        {
+            if (hex.StartsWith("#"))
+                hex = hex.Substring(1);
+            if (hex.Length == 6)
+            {
+                byte r = Convert.ToByte(hex.Substring(0, 2), 16);
+                byte g = Convert.ToByte(hex.Substring(2, 2), 16);
+                byte b = Convert.ToByte(hex.Substring(4, 2), 16);
+                return new Color32(r, g, b, 255);
+            }
+            else if (hex.Length == 8)
+            {
+                byte r = Convert.ToByte(hex.Substring(0, 2), 16);
+                byte g = Convert.ToByte(hex.Substring(2, 2), 16);
+                byte b = Convert.ToByte(hex.Substring(4, 2), 16);
+                byte a = Convert.ToByte(hex.Substring(6, 2), 16);
+                return new Color32(r, g, b, a);
+            }
+            else
+            {
+                throw new ArgumentException("Invalid HEX color format. Use #RRGGBB or #RRGGBBAA.");
+            }
         }
         #endregion
     }

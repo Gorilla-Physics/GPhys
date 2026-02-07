@@ -31,7 +31,7 @@ public static class LoadingScreen
         loadingScreen = GameObject.Instantiate(bundle.LoadAsset<GameObject>("loadScreen"), GorillaTagger.Instance.bodyCollider.gameObject.transform);
         loadingScreen.transform.localPosition = new Vector3(0, 0, 0);
         loadingScreen.transform.localRotation = Quaternion.identity;
-        loadingText = loadingScreen.GetComponentsInChildren<TextMeshProUGUI>()[1];
+        loadingText = loadingScreen.GetComponentsInChildren<TextMeshProUGUI>()[0];
         loadingAudioSource = new GameObject("IntroLoad_Mus_GPhys").AddComponent<AudioSource>();
         loadingAudioSource.clip = bundle.LoadAsset<AudioClip>("hl2_intro");
         loadingAudioSource.loop = true;
@@ -42,6 +42,8 @@ public static class LoadingScreen
         loadingScreen.layer = LayerMask.NameToLayer("MetaReportScreen");
         loadingScreen.transform.GetComponentsInChildren<Transform>().ForEach(t => t.gameObject.layer = LayerMask.NameToLayer("MetaReportScreen"));
         loadingScreen.transform.GetComponentsInChildren<RectTransform>().ForEach(t => t.gameObject.layer = LayerMask.NameToLayer("MetaReportScreen"));
+
+        Plugin.Instance.didGameFinallyInit = true;
 
         coroutineHost = GorillaTagger.Instance;
 

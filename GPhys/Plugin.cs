@@ -26,6 +26,7 @@ using GPhys.Types.Objects.SCPs;
 using GPhys.Types.Objects.Vehicles;
 using HarmonyLib;
 using Newtonsoft.Json;
+using OVR.OpenVR;
 using Photon.Pun;
 using System;
 using System.Collections;
@@ -47,6 +48,7 @@ using UnityEngine.Pool;
 using UnityEngine.Rendering;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
+using UnityEngine.XR;
 using Valve.VR;
 using static GPhys.Types.ImpactSoundManager;
 using Color = UnityEngine.Color;
@@ -685,6 +687,89 @@ namespace GPhys
         public AudioClip[] AttackChopperalertSounds;
         public AudioClip[] AttackChopperdeathSounds;
 
+        public GameObject HunterFlechetteProjectile;
+        public GameObject HunterFlechetteProjectile_Hit;
+
+        /*02/02/2026  04:34 PM            67,628 flechetteltor01.wav
+02/02/2026  04:34 PM            73,916 flechetteltor02.wav
+02/02/2026  04:34 PM            52,528 flechetteltor03.wav
+02/02/2026  04:34 PM            78,924 flechetteltor04.wav
+02/02/2026  04:34 PM            74,486 flechette_explode1.wav
+02/02/2026  04:34 PM            57,124 flechette_explode2.wav
+02/02/2026  04:34 PM            89,660 flechette_explode3.wav
+02/02/2026  04:34 PM            25,104 flechette_flesh_impact1.wav
+02/02/2026  04:34 PM            21,652 flechette_flesh_impact2.wav
+02/02/2026  04:34 PM            30,066 flechette_flesh_impact3.wav
+02/02/2026  04:34 PM            25,944 flechette_flesh_impact4.wav
+02/02/2026  04:34 PM            23,646 flechette_impact_stick1.wav
+02/02/2026  04:34 PM            25,480 flechette_impact_stick2.wav
+02/02/2026  04:34 PM            27,710 flechette_impact_stick3.wav
+02/02/2026  04:34 PM            12,496 flechette_impact_stick4.wav
+02/02/2026  04:34 PM            12,250 flechette_impact_stick5.wav
+02/02/2026  04:34 PM            66,654 hunter_alert1.wav
+02/02/2026  04:34 PM            63,694 hunter_alert2.wav
+02/02/2026  04:34 PM            55,978 hunter_alert3.wav
+02/02/2026  04:34 PM           179,988 hunter_angry1.wav
+02/02/2026  04:34 PM            94,974 hunter_angry2.wav
+02/02/2026  04:34 PM            94,074 hunter_angry3.wav
+02/02/2026  04:34 PM            96,334 hunter_charge3.wav
+02/02/2026  04:34 PM           108,600 hunter_charge4.wav
+02/02/2026  04:34 PM            37,142 hunter_defendstrider1.wav
+02/02/2026  04:34 PM            36,914 hunter_defendstrider2.wav
+02/02/2026  04:34 PM            50,432 hunter_defendstrider3.wav
+02/02/2026  04:34 PM           100,244 hunter_die2.wav
+02/02/2026  04:34 PM           111,902 hunter_die3.wav
+02/02/2026  04:34 PM           160,184 hunter_fire_loop3.wav
+02/02/2026  04:34 PM            88,318 hunter_flank_announce1.wav
+02/02/2026  04:34 PM            50,952 hunter_flank_announce2.wav
+02/02/2026  04:34 PM            96,038 hunter_flechette_preexplode1.wav
+02/02/2026  04:34 PM            57,116 hunter_flechette_preexplode2.wav
+02/02/2026  04:34 PM            61,812 hunter_flechette_preexplode3.wav
+02/02/2026  04:34 PM            29,768 hunter_foundenemy1.wav
+02/02/2026  04:34 PM            26,794 hunter_foundenemy2.wav
+02/02/2026  04:34 PM            29,922 hunter_foundenemy3.wav
+02/02/2026  04:34 PM            48,492 hunter_foundenemy_ack1.wav
+02/02/2026  04:34 PM            51,288 hunter_foundenemy_ack2.wav
+02/02/2026  04:34 PM            59,738 hunter_foundenemy_ack3.wav
+02/02/2026  04:34 PM            64,468 hunter_idle1.wav
+02/02/2026  04:34 PM            55,992 hunter_idle2.wav
+02/02/2026  04:34 PM           124,630 hunter_idle3.wav
+02/02/2026  04:34 PM            67,158 hunter_laugh1.wav
+02/02/2026  04:34 PM            26,650 hunter_laugh2.wav
+02/02/2026  04:34 PM            60,360 hunter_laugh3.wav
+02/02/2026  04:34 PM            87,160 hunter_laugh4.wav
+02/02/2026  04:34 PM            74,100 hunter_laugh5.wav
+02/02/2026  04:34 PM            43,458 hunter_pain2.wav
+02/02/2026  04:34 PM            63,664 hunter_pain4.wav
+02/02/2026  04:34 PM            66,558 hunter_prestrike1.wav
+02/02/2026  04:34 PM           200,216 hunter_scan1.wav
+02/02/2026  04:34 PM           229,326 hunter_scan2.wav
+02/02/2026  04:34 PM           244,848 hunter_scan3.wav
+02/02/2026  04:34 PM           128,062 hunter_scan4.wav
+02/02/2026  04:34 PM           138,172 ministrider_fire1.wav
+02/02/2026  04:34 PM            35,326 ministrider_footstep1.wav
+02/02/2026  04:34 PM            43,810 ministrider_footstep2.wav
+02/02/2026  04:34 PM            34,140 ministrider_footstep3.wav
+02/02/2026  04:34 PM            45,166 ministrider_footstep4.wav
+02/02/2026  04:34 PM            34,154 ministrider_footstep5.wav
+02/02/2026  04:34 PM           117,660 ministrider_preflechette.wav
+02/02/2026  04:34 PM           129,776 ministrider_skewer1.wav
+        */
+
+        public GameObject HunterPrefab;
+        public AudioClip[] HunteridleSounds;
+        public AudioClip[] HunteralertSounds;
+        public AudioClip[] HunterattackSounds;
+        public AudioClip[] HunterchargeSounds;
+        public AudioClip[] HunterpainSounds;
+        public AudioClip[] HunterdeathSounds;
+        public AudioClip HunterflechetteFireSound;
+
+        public Texture2D GPhysIconWithBG;
+        public bool didGameFinallyInit = false;
+
+        public AudioClip drip3;
+
         #region Ragdoll Counterparts
 
         public GameObject ScientistCounterpart;
@@ -707,6 +792,7 @@ namespace GPhys
         public GameObject VortigoreCounterpart;
         public GameObject BabyVortigoreCounterpart;
         public GameObject ShockTrooperCounterpart;
+        public GameObject HunterCounterpart;
 
         #endregion Ragdoll Counterparts
 
@@ -805,6 +891,8 @@ namespace GPhys
 
         public LocalHostLibrary localHostLibrary;
 
+        public bool WasSteamVRInited = false;
+
         #endregion Config Values
         #region DLL Import
 
@@ -842,7 +930,52 @@ namespace GPhys
         #endregion DLL Import
         #region Initialization
 
-        public void Start() => GorillaTagger.OnPlayerSpawned(Init); // this is the first method called when the player spawns, idk why gtag made it a method and not an event
+        public bool CanRunSteamVRInit()
+        {
+            if (!WasSteamVRInited)
+                return false;
+            if(!XRSettings.isDeviceActive)
+                return false;
+            if (OpenVR.System == null || OpenVR.Compositor == null)
+                return false;
+            return true;
+        }
+
+        public void OnSteamVRInit()
+        {
+            WasSteamVRInited = true;
+            if (!CanRunSteamVRInit())
+                return;
+
+            var compositor = OpenVR.Compositor;
+            if (compositor == null)
+                return;
+
+            compositor.FadeToColor(5f, 82f / 255f, 113f / 255f, 225f / 255f, 0.5f, true);
+            compositor.FadeGrid(10f, true);
+        }
+
+        public void Start()
+        {
+            SteamVREvents events = new GameObject("SteamVREvents").AddComponent<SteamVREvents>();
+            events.OnInitialized += OnSteamVRInit;
+            GorillaTagger.OnPlayerSpawned(Init);
+            LoadTextureGPhys();
+        }
+
+        public async void LoadTextureGPhys()
+        {
+            using (HttpClient client = new HttpClient())
+            {
+                byte[] data = await client.GetByteArrayAsync(
+                    "https://raw.githubusercontent.com/Gorilla-Physics/GPhys-Promotional/refs/heads/main/icons/GPhys%20Source.png"
+                );
+
+                GPhysIconWithBG = new Texture2D(2, 2, TextureFormat.RGBA32, false);
+                GPhysIconWithBG.LoadImage(data);
+                GPhysIconWithBG.Apply();
+            }
+        }
 
         public void Init()
         {
@@ -856,6 +989,12 @@ namespace GPhys
             Debug.Log("Initializing GPhys plugin...");
 
             // if Time.timeScale == 0f, wait until it's not. This is so it doesnt interfere with other mods (like startup screen mods that pause time)
+
+            if (CanRunSteamVRInit())
+            {
+                CVRCompositor comp = OpenVR.Compositor;
+                comp.FadeGrid(10, false);
+            }
 
             while (Time.timeScale == 0f)
             {
@@ -1085,6 +1224,14 @@ namespace GPhys
             VRGUI.Instance.captionsCanvas = VRGUI.Instance.vrGuiObject.transform.GetChild(2).GetComponent<Canvas>();
             VRGUI.Instance.captionsText = VRGUI.Instance.findBone("CaptionsText").GetComponent<TextMeshProUGUI>();
             VRGUI.Instance.achievementsCanvas = VRGUI.Instance.vrGuiObject.transform.GetChild(4).GetComponent<Canvas>();
+            VRGUI.Instance.NotificationsCanvas = VRGUI.Instance.vrGuiObject.transform.GetChild(6).GetComponent<Canvas>();
+            NotificationSystem.Instance.SetupNotifPrefabs(
+                LoadAsset<GameObject>("Notif_Generic"),
+                LoadAsset<GameObject>("Notif"),
+                LoadAsset<GameObject>("Notif_Cleanup"),
+                LoadAsset<GameObject>("Notif_Undo"),
+                LoadAsset<GameObject>("Notif_Error")
+            );
 
             CreditScreen = AssetBundle.LoadAsset<GameObject>("creditScreen");
             IntroScreen = AssetBundle.LoadAsset<GameObject>("introScreen");
@@ -1272,7 +1419,9 @@ namespace GPhys
                     OnNetworkEventHappened();
                     if (!ModdingLockedMeasures.isInModdedLobby)
                     {
-                        VRGUI.Instance.ShowCaptionsText($"WARNING: You are NOT in a modded lobby!\nFeatures will be limited!", Color.red, 7f, false);
+                        //VRGUI.Instance.ShowCaptionsText($"WARNING: You are NOT in a modded lobby!\nFeatures will be limited!", Color.red, 7f, false);
+                        NotificationSystem.Instance.ShowNotification(NotificationSystem.NotificationType.Error, "WARNING: You are NOT in a modded lobby!", 7f);
+                        NotificationSystem.Instance.DelayedAction(0.5f, () => NotificationSystem.Instance.ShowNotification(NotificationSystem.NotificationType.Error, "Features will be limited!", 7f));
                     }
                 }
             );
@@ -1667,6 +1816,7 @@ namespace GPhys
             ChainGunProjectile = LoadAsset<GameObject>("ChainGunProjectile");
             ChainGunProjectile_Hit = LoadAsset<GameObject>("ChainGunProjectile_Impact");
             AttackChopperPrefab = LoadAsset<GameObject>("HunterChopper_P");
+            HunterPrefab = LoadAsset<GameObject>("Hunter_P");
 
             #region Ragdoll Counterparts (not spawnable)
 
@@ -1811,6 +1961,7 @@ namespace GPhys
             allPrefabs.Add(CreateGPhysObject(ApachePrefab, (pos, rot) => SpawnApache(pos + new Vector3(0, 12, 0), rot), new GPhysObject.Data { NickName = "Apache", ObjectType = "Entities" }, (pos, rot) => SpawnApache(pos + new Vector3(0, 12, 0), rot).gameObject));
             //allPrefabs.Add(CreateGPhysObject(OspreyPrefab, (pos, rot) => SpawnOsprey(pos + new Vector3(0, 12, 0), rot), new GPhysObject.Data { NickName = "Osprey", ObjectType = "Entities" }, (pos, rot) => SpawnOsprey(pos + new Vector3(0, 12, 0), rot).gameObject));
             allPrefabs.Add(CreateGPhysObject(AttackChopperPrefab, (pos, rot) => SpawnHunterChopper(pos + new Vector3(0, 12, 0), rot), new GPhysObject.Data { NickName = "Hunter Chopper", ObjectType = "Entities" }, (pos, rot) => SpawnHunterChopper(pos + new Vector3(0, 12, 0), rot).gameObject));
+            allPrefabs.Add(CreateGPhysObject(HunterPrefab, (pos, rot) => SpawnHunter(pos + new Vector3(0, 5, 0), rot), new GPhysObject.Data { NickName = "Hunter", ObjectType = "Entities" }, (pos, rot) => SpawnHunter(pos + new Vector3(0, 5, 0), rot).gameObject));
 
             // Vehicles
             allPrefabs.Add(CreateGPhysObject(AirboatPrefab, (pos, rot) => SpawnAirboat(pos, rot), new GPhysObject.Data { NickName = "Airboat", ObjectType = "Vehicles" }, (pos, rot) => SpawnAirboat(pos, rot)));
@@ -2576,6 +2727,8 @@ namespace GPhys
 
             // EAT
             PitdroneeatSound = LoadAsset<AudioClip>("pit_drone_eat");
+
+            drip3 = LoadAsset<AudioClip>("drip3");
 
             TentaclealertSounds = new AudioClip[]
             {
@@ -5050,6 +5203,11 @@ namespace GPhys
                 GlobalEffects.ScreenEffects.Instance.TakeScreenshot(fullPath, false, true);
             }
 
+            if(Keyboard.current.zKey.wasPressedThisFrame)
+            {
+                Undo();
+            }
+
             // TODO: Move the Discord RPC over to its own addon, so people can chose if they want it or not.
             /*if (finishLoad)
             {
@@ -6983,6 +7141,24 @@ namespace GPhys
             return vortigauntAI;
         }
 
+        public GNPC SpawnHunter(Vector3 position, Quaternion rotation)
+        {
+            if(HunterPrefab == null)
+            {
+                Debug.LogError("Hunter prefab is null. Cannot spawn Hunter.");
+                return null;
+            }
+            GameObject hunter = Instantiate(HunterPrefab, position, rotation);
+            if (hunter == null)
+            {
+                Debug.LogError("Failed to instantiate Hunter.");
+                return null;
+            }
+            Hunter hunterAI = hunter.AddComponent<Hunter>();
+            createdObjects.Add(hunter);
+            return hunterAI;
+        }
+
         // Called AttackChopper in files, so refer to it as such.
         public GNPC SpawnHunterChopper(Vector3 position, Quaternion rotation)
         {
@@ -8550,8 +8726,9 @@ namespace GPhys
             return allPrefabs[index].Prefab;
         }
 
-        public void Cleanup(GameObject[] exclude = null)
+        public void Cleanup(GameObject[] exclude = null, bool showNotif = true)
         {
+            int objectCount = createdObjects.Count;
             if (exclude == null || exclude.Length == 0)
             {
                 createdObjects.ForEach(GameObject.Destroy);
@@ -8564,6 +8741,18 @@ namespace GPhys
                     {
                         GameObject.Destroy(obj);
                     }
+                }
+            }
+            if(showNotif)
+            {
+                NotificationSystem.Instance.ShowNotification(NotificationSystem.NotificationType.Cleanup, $"Cleaned up {objectCount} {(objectCount > 1 ? "objects" : "object")}");
+            }
+
+            foreach (var obj in createdObjects)
+            {
+                if (obj == null)
+                {
+                    createdObjects.Remove(obj);
                 }
             }
         }
@@ -9067,6 +9256,25 @@ namespace GPhys
 
         public void OnGUI()
         {
+            if(!didGameFinallyInit)
+            {
+                // draw Texture2D GPhysIconWithBG in the center of the screen, and then have a background behind it with the color 82, 113, 255 that covers the whole screen
+                GUI.Box(
+                    new Rect(0, 0, Screen.width, Screen.height),
+                    "",
+                    new GUIStyle { normal = { background = MakeTexture(new Color(82 / 255f, 113 / 255f, 1f)) } }
+                );
+                if (GPhysIconWithBG != null)
+                {
+                    float iconWidth = GPhysIconWithBG.width;
+                    float iconHeight = GPhysIconWithBG.height;
+                    GUI.DrawTexture(
+                        new Rect((Screen.width - iconWidth) / 2, (Screen.height - iconHeight) / 2, iconWidth, iconHeight),
+                        GPhysIconWithBG
+                    );
+                }
+            }
+
             if (commandLineOpen)
                 DrawCommandLine();
 
@@ -11125,6 +11333,46 @@ namespace GPhys
             }
             return Vector3.zero; // Default fallback
         }
+
+        private Stack<GameObject> undoStack = new Stack<GameObject>();
+        private Stack<(string name, Vector3 pos, Quaternion rot)> redoStack = new Stack<(string, Vector3, Quaternion)>();
+        public string lastUndo = ""; public Vector3 lastPos; public Quaternion lastRot;
+
+        public void Undo()
+        {
+            if (createdObjects.Count > 0)
+            {
+                var last = createdObjects[^1];
+                if (last != null)
+                {
+                    // Store for redo
+                    redoStack.Push((last.name, last.transform.position, last.transform.rotation));
+
+                    // Store for undo notification
+                    lastUndo = last.name;
+                    lastPos = last.transform.position;
+                    lastRot = last.transform.rotation;
+
+                    // Destroy object
+                    Destroy(last);
+                    createdObjects.RemoveAt(createdObjects.Count - 1);
+                    UpdateProps();
+                    NotificationSystem.Instance.ShowNotification(NotificationSystem.NotificationType.Undo, $"Undid {lastUndo}");
+                }
+            }
+        }
+
+        public void Redo()
+        {
+            if (redoStack.Count > 0)
+            {
+                var item = redoStack.Pop();
+                SpawnObjectWithName(item.name, item.pos, item.rot);
+                lastUndo = item.name; // keep for notification
+                NotificationSystem.Instance.ShowNotification(NotificationSystem.NotificationType.Undo, $"Redid {lastUndo}");
+            }
+        }
+
 
         #endregion Callbacks
         #region AudioMixer Stuff
