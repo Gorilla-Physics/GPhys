@@ -2,6 +2,11 @@
 using System;
 using UnityEngine;
 using Valve.VR;
+using EColorSpace = OVR.OpenVR.EColorSpace;
+using ETextureType = OVR.OpenVR.ETextureType;
+using EVROverlayError = OVR.OpenVR.EVROverlayError;
+using OpenVR = OVR.OpenVR.OpenVR;
+using Texture_t = OVR.OpenVR.Texture_t;
 
 namespace GPhys.Types
 {

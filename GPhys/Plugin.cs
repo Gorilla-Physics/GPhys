@@ -24,6 +24,7 @@ using GPhys.Types.Objects.RaceX.ShockFamily.Heavy;
 using GPhys.Types.Objects.RaceX.StandFamily;
 using GPhys.Types.Objects.SCPs;
 using GPhys.Types.Objects.Vehicles;
+using GPhys.Types.PSVR2;
 using HarmonyLib;
 using Newtonsoft.Json;
 using OVR.OpenVR;
@@ -54,6 +55,7 @@ using static GPhys.Types.ImpactSoundManager;
 using Color = UnityEngine.Color;
 using Debug = UnityEngine.Debug;
 using Hashtable = ExitGames.Client.Photon.Hashtable;
+using OpenVR = Valve.VR.OpenVR;
 using Plane = GPhys.Types.Objects.Vehicles.Plane;
 using Sprite = GPhys.Types.Objects.RaceX.ShockFamily.Sprite;
 
@@ -768,6 +770,8 @@ namespace GPhys
         public Texture2D GPhysIconWithBG;
         public bool didGameFinallyInit = false;
 
+        public bool isInPSVR2 = false;
+
         public AudioClip drip3;
 
         #region Ragdoll Counterparts
@@ -992,7 +996,7 @@ namespace GPhys
 
             if (CanRunSteamVRInit())
             {
-                CVRCompositor comp = OpenVR.Compositor;
+                var comp = OpenVR.Compositor;
                 comp.FadeGrid(10, false);
             }
 
@@ -1233,12 +1237,35 @@ namespace GPhys
                 LoadAsset<GameObject>("Notif_Error")
             );
 
+            var psvr = PSVR2Lib.Instance;
+            psvr.ConnectToPSVR2();
+            psvr.OnConnected += Psvr_OnConnected;
+
             CreditScreen = AssetBundle.LoadAsset<GameObject>("creditScreen");
             IntroScreen = AssetBundle.LoadAsset<GameObject>("introScreen");
 
             SetupConfiguration();
 
             vortiGauntShockMat = AssetBundle.LoadAsset<Material>("Chrome_1.bmp 1");
+        }
+
+        private void Psvr_OnConnected()
+        {
+            var psvr = PSVR2Lib.Instance;
+            isInPSVR2 = true;
+            psvr.EnableEyeTracking();
+            psvr.OnEyeTrackingDataReceived += OnGazeDataReceived;
+        }
+
+        public void OnGazeDataReceived(CommandDataServerGazeDataResult gazeData)
+        {
+            Debug.Log($"Left Eye Valid: {gazeData.leftEye.isGazeDirValid}");
+            Debug.Log($"Right Eye Valid: {gazeData.rightEye.isGazeDirValid}");
+        }
+
+        public void OnDestroy()
+        {
+            PSVR2Lib.Instance.DisconnectFromPSVR2();
         }
 
         private void SetupConfiguration()
@@ -1961,7 +1988,7 @@ namespace GPhys
             allPrefabs.Add(CreateGPhysObject(ApachePrefab, (pos, rot) => SpawnApache(pos + new Vector3(0, 12, 0), rot), new GPhysObject.Data { NickName = "Apache", ObjectType = "Entities" }, (pos, rot) => SpawnApache(pos + new Vector3(0, 12, 0), rot).gameObject));
             //allPrefabs.Add(CreateGPhysObject(OspreyPrefab, (pos, rot) => SpawnOsprey(pos + new Vector3(0, 12, 0), rot), new GPhysObject.Data { NickName = "Osprey", ObjectType = "Entities" }, (pos, rot) => SpawnOsprey(pos + new Vector3(0, 12, 0), rot).gameObject));
             allPrefabs.Add(CreateGPhysObject(AttackChopperPrefab, (pos, rot) => SpawnHunterChopper(pos + new Vector3(0, 12, 0), rot), new GPhysObject.Data { NickName = "Hunter Chopper", ObjectType = "Entities" }, (pos, rot) => SpawnHunterChopper(pos + new Vector3(0, 12, 0), rot).gameObject));
-            allPrefabs.Add(CreateGPhysObject(HunterPrefab, (pos, rot) => SpawnHunter(pos + new Vector3(0, 5, 0), rot), new GPhysObject.Data { NickName = "Hunter", ObjectType = "Entities" }, (pos, rot) => SpawnHunter(pos + new Vector3(0, 5, 0), rot).gameObject));
+            //allPrefabs.Add(CreateGPhysObject(HunterPrefab, (pos, rot) => SpawnHunter(pos + new Vector3(0, 5, 0), rot), new GPhysObject.Data { NickName = "Hunter", ObjectType = "Entities" }, (pos, rot) => SpawnHunter(pos + new Vector3(0, 5, 0), rot).gameObject));
 
             // Vehicles
             allPrefabs.Add(CreateGPhysObject(AirboatPrefab, (pos, rot) => SpawnAirboat(pos, rot), new GPhysObject.Data { NickName = "Airboat", ObjectType = "Vehicles" }, (pos, rot) => SpawnAirboat(pos, rot)));
@@ -11451,7 +11478,6 @@ namespace GPhys
     {
         internal const string GUID = "Rhosyn.GPhys",
             Name = "GPhys",
-            BuildNumber = "8",
             Version = "0.2";
     }
 }
