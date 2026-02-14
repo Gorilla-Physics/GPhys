@@ -132,15 +132,17 @@ namespace GPhys.Types
                 new BulletConfig
                 {
                     bulletType = BulletType.StriderCannon,
-                    shotType = ShotType.Hitscan,
-                    damage = 25f,
-                    range = 100f,
-                    fireRate = 0.15f,
-                    usesTracer = true,
-                    tracerColor = Color.red,
-                    tracerWidth = 0.4f,
-                    tracerDuration = 0.15f,
-                    penetratesTargets = true
+                    shotType = ShotType.Projectile,
+                    damage = 8f,
+                    range = 50f,
+                    fireRate = 0.08f,
+                    projectilePrefab = Plugin.Instance.ChainGunProjectile,
+                    impactEffectPrefab = Plugin.Instance.ChainGunProjectile_Hit,
+                    usesTracer = false,
+                    tracerColor = Color.cyan,
+                    tracerWidth = 0.04f,
+                    tracerDuration = 0.1f,
+                    spread = 2f
                 },
                 new BulletConfig
                 {
@@ -379,6 +381,7 @@ namespace GPhys.Types
             {
                 case BulletType.Rocket: return 25f;
                 case BulletType.ChainGun: return 60f;
+                case BulletType.StriderCannon: return 180f;
                 case BulletType.HunterFlechette: return 85f; 
                 default: return 35f;
             }

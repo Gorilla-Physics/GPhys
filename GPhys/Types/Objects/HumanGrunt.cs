@@ -449,7 +449,7 @@ namespace GPhys.Types.Objects
                 if (npc == null || npc.IsDead)
                     continue;
 
-                if (npc is AlienGrunt || npc is BullSquid || npc is HeadcrabAI ||
+                if (npc is AlienGrunt || npc is BullSquid || npc is Headcrab ||
                     npc is Scientist || npc is BarneyCalhoun)
                 {
                     sharedPotentialTargets.Add(npc.transform);
@@ -558,7 +558,7 @@ namespace GPhys.Types.Objects
                 return 900;
             if (npc is BullSquid)
                 return 800;
-            if (npc is HeadcrabAI)
+            if (npc is Headcrab)
                 return 700;
             if (npc is Scientist || npc is BarneyCalhoun)
                 return 600;

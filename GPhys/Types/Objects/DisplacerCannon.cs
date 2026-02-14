@@ -104,6 +104,7 @@ namespace GPhys.Types.Objects
                 GPhys.PhysNetwork.AddonMain.SendNetwEvent("holdableaction", holdable.ID, "displacercharge",
                     Photon.Pun.PhotonNetwork.LocalPlayer.UserId, leftHand.ToString());
             }
+            EZBHaptic.GPhysHaptics.PlayWeaponHaptic("displacer", "charge");
 
             isCharging = true;
             canShoot = false;
@@ -137,6 +138,8 @@ namespace GPhys.Types.Objects
             if (audioSource != null && shootSound != null)
                 audioSource.PlayOneShot(shootSound);
             shoot?.Play();
+
+            EZBHaptic.GPhysHaptics.PlayWeaponHaptic("displacer", "fire");
 
             VibrationManager.GunshotVibration(leftHand);
 

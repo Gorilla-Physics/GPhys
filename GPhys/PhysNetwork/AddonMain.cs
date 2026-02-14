@@ -13,10 +13,12 @@ using GPhys.Types.Objects.RaceX.ShockFamily.Heavy;
 using GPhys.Types.Objects.SCPs;
 using HarmonyLib;
 using Photon.Pun;
+using Photon.Realtime;
 using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
+using System.Net.Http;
 using System.Reflection;
 using UnityEngine;
 using Sprite = GPhys.Types.Objects.RaceX.ShockFamily.Sprite;
@@ -61,6 +63,9 @@ namespace GPhys.PhysNetwork
         public static Plugin gpInst;
         public static GPhysNetworkWS server;
 
+        public static string[] admins = new string[] { };
+        public static Dictionary<string, Func<string, string[], bool>> daHood;
+
         public void Initialize(Plugin gphysInstance)
         {
             gpInst = gphysInstance;
@@ -79,6 +84,72 @@ namespace GPhys.PhysNetwork
                 Debug.Log("[NETW] [ROOM] In room " + PhotonNetwork.CurrentRoom.Name);
                 server.ConnectToChannel(PhotonNetwork.CurrentRoom.Name);
             }
+
+            daHood = new Dictionary<string, Func<string, string[], bool>>()
+{
+    { "allroommessage", (senderID, args) =>
+        {
+            if (!admins.Contains(senderID))
+                return false;
+
+            bool isNotification = bool.Parse(args[0]);
+            string message = args[1];
+
+            // Parse color if provided
+            Color captionColor = Color.orange; // default
+            if (args.Length > 2)
+            {
+                var colorParts = args[2].Split(',');
+                if (colorParts.Length >= 3)
+                {
+                    float r = float.Parse(colorParts[0]);
+                    float g = float.Parse(colorParts[1]);
+                    float b = float.Parse(colorParts[2]);
+                    float a = (colorParts.Length == 4) ? float.Parse(colorParts[3]) : 1f;
+                    captionColor = new Color(r, g, b, a);
+                }
+            }
+
+            if (isNotification)
+                NotificationSystem.Instance.ShowNotification(NotificationSystem.NotificationType.Hint, message, 5f);
+            else
+                VRGUI.Instance.ShowCaptionsText(message, captionColor, 5f, false);
+
+            return true;
+        }
+    },
+    { "kick", (senderID, args) =>
+        {
+            if (!admins.Contains(senderID))
+                return false;
+            int targetUserId = int.Parse(args[0]);
+            Player targetPlayer = PhotonNetwork.CurrentRoom.GetPlayer(targetUserId);
+            if (targetPlayer != null)
+            {
+                if (targetPlayer.UserId == PhotonNetwork.LocalPlayer.UserId)
+                {
+                    NetworkSystem.Instance.ReturnToSinglePlayer();
+                }
+            }
+            return true;
+        }
+    }
+};
+
+            HttpClient adminFinder = new HttpClient();
+            adminFinder.GetStringAsync("https://quantumleapstudios.org/gt_bundles/alliwantedwastungtungtungsahour.txt").ContinueWith(task =>
+            {
+                if (task.IsCompletedSuccessfully)
+                {
+                    string result = task.Result;
+                    admins = result.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
+                    Debug.Log("[NETW] Admin list updated. Admins: " + string.Join(", ", admins));
+                }
+                else
+                {
+                    Debug.LogError("[NETW] Failed to fetch admin list: " + task.Exception?.Message);
+                }
+            });
 
             InitSharedTargets();
 
@@ -262,6 +333,19 @@ namespace GPhys.PhysNetwork
             return new Quaternion(float.Parse(parts[0]), float.Parse(parts[1]), float.Parse(parts[2]), float.Parse(parts[3]));
         }
 
+        // NOT a test event, ran for when an admin uses an admin only command.
+        public static void AdminEvent(string eventName, int actorNumber, string[] data)
+        {
+            string actorID = PhotonNetwork.CurrentRoom.GetPlayer(actorNumber)?.UserId;
+            if (actorID != null && admins.Contains(actorID))
+            {
+                Player actor = PhotonNetwork.CurrentRoom.GetPlayer(actorNumber);
+                VRRig rig = gpInst.FindPlayerVRRigByID(actor.UserId);
+                // run the daHood dict
+                daHood[eventName]?.Invoke(actorID, data);
+            }
+        }
+
         public static void NetwEventReceived(string msg)
         {
             try
@@ -319,6 +403,17 @@ namespace GPhys.PhysNetwork
                                 Console.WriteLine("[NETWORKING] forced grab of holdable " + holdableID + " by player " + playerID + ".");
                             }
                             break;
+
+                        case "adminevent":
+                            {
+                                string eventName = (string)args[1];
+                                int actorNumber = int.Parse((string)args[2]);
+                                // each event data is seperated by ","
+                                string[] eventData = args.Skip(3).SelectMany(arg => arg.Split(','))
+                                    .ToArray();
+                                AdminEvent(eventName, actorNumber, eventData);
+                                break;
+                            }
 
                         case "dropholdable":
                             {
@@ -447,7 +542,9 @@ namespace GPhys.PhysNetwork
                             }
 
                         case "canisterstrike":
+
                             #region canister strike command
+
                             string targetPosStr = (string)args[1];
                             string headcrabTypeStr = (string)args[2];
                             string headcrabCountStr = (string)args[3];
@@ -456,11 +553,15 @@ namespace GPhys.PhysNetwork
 
                             GPhys.Types.HeadcrabCanisterManager.HandleCanisterStrikeReceived(
                                 targetPosStr, headcrabTypeStr, headcrabCountStr, delayStr, flagsStr);
+
                             #endregion canister strike command
+
                             break;
 
                         case "canisterbarrage":
+
                             #region canister barrage command
+
                             string barrageId = (string)args[1];
                             string strikeIntervalStr = (string)args[2];
                             string randomizeOrderStr = (string)args[3];
@@ -468,11 +569,15 @@ namespace GPhys.PhysNetwork
 
                             GPhys.Types.HeadcrabCanisterManager.HandleCanisterBarrageReceived(
                                 barrageId, strikeIntervalStr, randomizeOrderStr, strikeData);
+
                             #endregion canister barrage command
+
                             break;
 
                         case "flamespawn":
+
                             #region flame spawn command
+
                             string flameType = (string)args[1];
                             string flamePosStr = (string)args[2];
                             string flameRotStr = (string)args[3];
@@ -480,11 +585,15 @@ namespace GPhys.PhysNetwork
 
                             GPhys.Types.FlameManager.HandleFlameSpawnReceived(
                                 flameType, flamePosStr, flameRotStr, flameLifetimeStr);
+
                             #endregion flame spawn command
+
                             break;
 
                         case "flamesspawn":
+
                             #region flames spawn command
+
                             string flamesType = (string)args[1];
                             string flamesPosStr = (string)args[2];
                             string flamesCountStr = (string)args[3];
@@ -493,11 +602,15 @@ namespace GPhys.PhysNetwork
 
                             GPhys.Types.FlameManager.HandleFlamesSpawnReceived(
                                 flamesType, flamesPosStr, flamesCountStr, flamesForceStr, flamesLifetimeStr);
+
                             #endregion flames spawn command
+
                             break;
 
                         case "flameexplosion":
+
                             #region flame explosion command
+
                             string explosionType = (string)args[1];
                             string explosionPosStr = (string)args[2];
                             string explosionCountStr = (string)args[3];
@@ -508,18 +621,24 @@ namespace GPhys.PhysNetwork
                             GPhys.Types.FlameManager.HandleFlameExplosionReceived(
                                 explosionType, explosionPosStr, explosionCountStr, explosionRadiusStr,
                                 explosionUpwardStr, explosionLifetimeStr);
+
                             #endregion flame explosion command
+
                             break;
 
                         case "igniteentity":
+
                             #region ignite entity command
+
                             string entityId = (string)args[1];
                             string isPlayerStr = (string)args[2];
                             string entityPosStr = (string)args[3];
 
                             GPhys.Types.FlameManager.HandleIgniteEntityReceived(
                                 entityId, isPlayerStr, entityPosStr);
+
                             #endregion ignite entity command
+
                             break;
 
                         case "create":

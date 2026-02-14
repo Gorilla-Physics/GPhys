@@ -260,6 +260,22 @@ namespace GPhys.Types.Objects
         {
             if (isDead) return;
 
+            if (mindControl)
+            {
+                if (mindControlCamera == null)
+                {
+                    CreateMindControlCamera();
+                }
+                HandleMindControlCameraInput();
+            }
+            else
+            {
+                if (mindControlCamera != null)
+                {
+                    DestroyMindControlCamera();
+                }
+            }
+
             base.Update();
 
             PlayRandomSounds();
@@ -267,6 +283,7 @@ namespace GPhys.Types.Objects
             UpdateMaxTongueLength();
             UpdateBoxColliderSize();
         }
+
 
         protected override void Think()
         {
@@ -544,7 +561,7 @@ namespace GPhys.Types.Objects
         private bool IsEdibleTarget(Transform target)
         {
             return target.GetComponent<GPhys.Types.Objects.Houndeye>() != null ||
-                   target.GetComponent<GPhys.Types.Objects.HeadcrabAI>() != null ||
+                   target.GetComponent<GPhys.Types.Objects.Headcrab>() != null ||
                    target.GetComponent<GNPC>() != null;
         }
 
@@ -666,6 +683,8 @@ namespace GPhys.Types.Objects
                 originalPlayerRotation = GTPlayer.Instance.turnParent.transform.rotation;
 
                 GPhysGorTag.isInVehicle = true;
+
+                EZBHaptic.GPhysHaptics.PlayNPCHaptic("barnacle", "grab");
 
                 if (XRSettings.isDeviceActive)
                 {

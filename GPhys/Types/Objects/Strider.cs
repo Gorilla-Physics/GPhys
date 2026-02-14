@@ -1,7 +1,5 @@
 ﻿using GPhys.Abstracts;
-
-using GPhys.Abstracts;
-
+using GPhys.Types;
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -36,8 +34,14 @@ namespace GPhys.Types.Objects
         public AudioClip[] cannonSounds;
         public AudioClip[] damageSounds;
         public AudioClip[] deathSounds;
+        public AudioClip[] ShootWarningLayerSounds; // shoot_warning_layer_01 - shoot_warning_layer_03
+        public AudioClip[] BodyLoopSounds; // body_loop_a, body_loop_b
+        public AudioClip[] PingSounds; // ping_dry, ping_wet
+        public AudioClip[] TargetAcquiredSounds; // target_acquired, target_acquired_wet
+        public AudioClip[] MovementGruntSounds; // dry_01 - dry_09, wet_01 - wet_09 (from movement_grunt)
+        public AudioClip[] IdleVoxSounds; // vox_dry_01 - vox_dry_08, vox_wet_01 - vox_wet_08 (from idle)
+        public AudioClip[] DamagedFlinchSounds; // flinch_01 - flinch_03, flinch_wet_01 - flinch_wet_03
         public ParticleSystem cannonMuzzleFlash;
-        public LineRenderer cannonBeam;
         public Transform cannonMount;
         public Light cannonChargeLight;
         public Rigidbody rb;
@@ -102,6 +106,13 @@ namespace GPhys.Types.Objects
         private float targetPersistenceTime = 0f;
         private Vector3 predictedTargetPosition;
 
+        private Vector3 mindControlMovementInput = Vector3.zero;
+        private float mindControlSpeed = 8f;
+        private bool mindControlAttacking = false;
+        private Transform fallbackTarget;
+        private bool mindControlAttackDebounce = false;
+
+
         protected override void Start()
         {
             isCombine = true;
@@ -113,12 +124,20 @@ namespace GPhys.Types.Objects
 
             cachedTransform = transform;
 
+            // Set mind control camera parameters
+            cameraDistance = 35f;
+            cameraHeight = 8f;
+
+            // Create fallback target for mind control
+            fallbackTarget = new GameObject("StriderFallbackTarget").transform;
+            fallbackTarget.position = new Vector3(9999f, -999f, 9999f);
+
             if (autoDetectScale)
             {
                 DetectScale();
             }
 
-            MusicPlayer.PlayMusic(8, true, 41, 238);
+            MusicPlayer.PlayMusic(8, true, 0, 238);
 
             cannonMuzzleFlash = findBone("GunPoint")
                 .GetChild(0)
@@ -130,6 +149,157 @@ namespace GPhys.Types.Objects
 
             LogInfo($"Starting Strider initialization with scale multiplier: {scaleMultiplier}");
             InitializeStrider();
+        }
+        public override void HandleMindControlCameraInput()
+        {
+            if (!mindControl || mindControlCamera == null)
+                return;
+
+            var mouse = UnityEngine.InputSystem.Mouse.current;
+            if (mouse == null)
+                return;
+
+            Vector2 mouseDelta = mouse.delta.ReadValue();
+
+            cameraYaw += mouseDelta.x * mouseSensitivity * Time.deltaTime * 10f;
+            cameraPitch -= mouseDelta.y * mouseSensitivity * Time.deltaTime * 10f;
+
+            cameraPitch = Mathf.Clamp(cameraPitch, -75f, 85f);
+
+            CalculateTargetCameraPosition();
+
+            float scroll = mouse.scroll.ReadValue().y;
+            if (scroll != 0f)
+            {
+                cameraDistance = Mathf.Clamp(cameraDistance - scroll * 3f, 20f, 60f);
+            }
+        }
+
+        private void HandleMindControlInput()
+        {
+            if (!mindControl) return;
+
+            var keyboard = UnityEngine.InputSystem.Keyboard.current;
+            if (keyboard == null) return;
+
+            Vector3 movementInput = Vector3.zero;
+
+            if (keyboard.wKey.isPressed) movementInput.z += 1f;
+            if (keyboard.sKey.isPressed) movementInput.z -= 1f;
+            if (keyboard.aKey.isPressed) movementInput.x -= 1f;
+            if (keyboard.dKey.isPressed) movementInput.x += 1f;
+
+            mindControlMovementInput = movementInput.normalized;
+
+            bool isShiftHeld = keyboard.leftShiftKey.isPressed || keyboard.rightShiftKey.isPressed;
+
+            if (mindControlMovementInput.magnitude > 0.1f)
+            {
+                if (isShiftHeld)
+                {
+                    currentState = StriderState.Hunt;
+                    mindControlSpeed = runSpeed * scaleMultiplier;
+                }
+                else
+                {
+                    currentState = StriderState.Patrol;
+                    mindControlSpeed = walkSpeed * scaleMultiplier;
+                }
+            }
+
+            var mouse = UnityEngine.InputSystem.Mouse.current;
+            if (mouse != null)
+            {
+                mindControlAttacking = mouse.leftButton.isPressed;
+
+                if (mindControlAttacking && !mindControlAttackDebounce)
+                {
+                    mindControlAttackDebounce = true;
+                    currentState = StriderState.Attack;
+
+                    if (!isShooting)
+                    {
+                        lastCannonTime = Time.time;
+
+                        if (ShootWarningLayerSounds != null && ShootWarningLayerSounds.Length > 0)
+                        {
+                            var warningClip = ShootWarningLayerSounds[UnityEngine.Random.Range(0, ShootWarningLayerSounds.Length)];
+                            if (weaponAudioSource != null && warningClip != null)
+                            {
+                                isShooting = true;
+                                weaponAudioSource.PlayOneShot(warningClip);
+                                this.DelayedAction(warningClip.length, () =>
+                                {
+                                    FireCannon();
+                                });
+                            }
+                        }
+                    }
+                }
+                else if (!mindControlAttacking)
+                {
+                    mindControlAttackDebounce = false;
+                }
+            }
+        }
+
+        private void HandleMindControlMovement()
+        {
+            if (!mindControl) return;
+
+            if (mindControlCamera != null && mindControlMovementInput.magnitude > 0.1f)
+            {
+                Vector3 cameraForward = mindControlCamera.transform.forward;
+                Vector3 cameraRight = mindControlCamera.transform.right;
+
+                cameraForward.y = 0;
+                cameraForward.Normalize();
+                cameraRight.y = 0;
+                cameraRight.Normalize();
+
+                Vector3 worldMovement = (cameraForward * mindControlMovementInput.z +
+                                       cameraRight * mindControlMovementInput.x);
+
+                Vector3 bodyPos = GetBodyPosition();
+                Vector3 targetPos = bodyPos + worldMovement * mindControlSpeed * Time.deltaTime;
+
+                // Update patrol/hunt target for mind control
+                if (currentState == StriderState.Patrol || currentState == StriderState.Hunt)
+                {
+                    patrolTarget = targetPos;
+                }
+
+                // look at camera dir
+            }
+
+            if (mindControlCamera != null)
+            {
+                Vector3 lookTarget = transform.position + mindControlCamera.transform.forward * 100f;
+                LookAt(lookTarget, turnSpeed);
+            }
+        }
+
+        private Transform FindNearestGNPCForAttack()
+        {
+            Vector3 selfPos = GetBodyPosition();
+            Transform nearest = null;
+            float minDistSqr = float.MaxValue;
+            float attackRangeSqr = ScaledAttackRange * ScaledAttackRange;
+
+            for (int i = 0; i < Plugin.SpawnedGNPCs_GNPCType.Count; i++)
+            {
+                var npc = Plugin.SpawnedGNPCs_GNPCType[i];
+                if (npc == null || npc.IsDead || npc == this) continue;
+
+                float distSqr = (npc.transform.position - selfPos).sqrMagnitude;
+                if (distSqr < minDistSqr && distSqr < attackRangeSqr)
+                {
+                    minDistSqr = distSqr;
+                    nearest = npc.transform;
+                }
+            }
+
+            return nearest;
         }
 
         private void DetectScale()
@@ -260,6 +430,8 @@ namespace GPhys.Types.Objects
             if (audioSource == null)
             {
                 audioSource = gameObject.AddComponent<AudioSource>();
+                audioSource.volume = 0.7f;
+                audioSource.spatialBlend = 0.4f;
                 LogInfo("Added AudioSource component");
             }
 
@@ -506,70 +678,92 @@ namespace GPhys.Types.Objects
 
         public override void HandleForceChangeState(string newState)
         {
-            // find the state enum value
             if (Enum.TryParse<StriderState>(newState, out StriderState parsedState))
             {
                 ChangeState(parsedState);
             }
         }
 
-        private void HandlePatrol()
+                private void HandlePatrol()
         {
             Vector3 bodyPos = GetBodyPosition();
-            Vector3 direction = (patrolTarget - bodyPos).normalized;
-            direction.y = 0f;
-
-            if (
-                Physics.Raycast(
-                    bodyPos,
-                    direction,
-                    out RaycastHit hit,
-                    8f * scaleMultiplier,
-                    groundLayerMask
-                )
-            )
+            Vector3 direction;
+            
+            if (mindControl)
             {
+                // Mind control movement handled by HandleMindControlMovement
+                direction = (patrolTarget - bodyPos).normalized;
+            }
+            else
+            {
+                direction = (patrolTarget - bodyPos).normalized;
+                
                 if (
-                    hit.distance < 3f * scaleMultiplier
-                    && hit.point.y - bodyPos.y < 2f * scaleMultiplier
+                    Physics.Raycast(
+                        bodyPos,
+                        direction,
+                        out RaycastHit hit,
+                        8f * scaleMultiplier,
+                        groundLayerMask
+                    )
                 )
                 {
-                    patrolTarget.y += 3f * scaleMultiplier;
+                    if (
+                        hit.distance < 3f * scaleMultiplier
+                        && hit.point.y - bodyPos.y < 2f * scaleMultiplier
+                    )
+                    {
+                        patrolTarget.y += 3f * scaleMultiplier;
+                    }
+                    else
+                    {
+                        SetRandomPatrolDirection();
+                        return;
+                    }
                 }
-                else
+
+                if (Vector3.Distance(bodyPos, patrolTarget) < (6f * scaleMultiplier))
                 {
                     SetRandomPatrolDirection();
-                    return;
                 }
             }
 
+            direction.y = 0f;
             targetVelocity = direction * (currentMoveSpeed * 0.7f);
             rb.AddForce(direction * 5 * aggressionLevel, ForceMode.Acceleration);
             isMoving = true;
 
             if (direction != Vector3.zero)
                 LookAtWithBody(patrolTarget, turnSpeed * aggressionLevel);
-
-            if (Vector3.Distance(bodyPos, patrolTarget) < (6f * scaleMultiplier))
-            {
-                SetRandomPatrolDirection();
-            }
         }
+
 
         private void HandleHunt()
         {
-            if (currentTarget == null)
-            {
-                isMoving = false;
-                return;
-            }
-
             Vector3 bodyPos = GetBodyPosition();
-            Vector3 targetPos = currentTarget.position;
+            Vector3 targetPos;
 
-            if (predictedTargetPosition != Vector3.zero)
+            if (mindControl)
             {
-                targetPos = Vector3.Lerp(currentTarget.position, predictedTargetPosition, 0.6f);
+                // Use patrol target set by mind control movement
+                targetPos = patrolTarget;
+            }
+            else
+            {
+                if (currentTarget == null)
+                {
+                    isMoving = false;
+                    return;
+                }
+
+                targetPos = currentTarget.position;
+
+                if (predictedTargetPosition != Vector3.zero)
+                {
+                    targetPos = Vector3.Lerp(currentTarget.position, predictedTargetPosition, 0.6f);
+                }
+
+                lastKnownTargetPosition = currentTarget.position;
             }
 
             Vector3 direction = (targetPos - bodyPos).normalized;
@@ -581,7 +775,6 @@ namespace GPhys.Types.Objects
             isMoving = true;
 
             LookAtWithBody(targetPos, turnSpeed * aggressionLevel);
-            lastKnownTargetPosition = currentTarget.position;
         }
 
         private void HandleAttack()
@@ -589,6 +782,7 @@ namespace GPhys.Types.Objects
             if (currentTarget == null)
             {
                 isMoving = false;
+                isShooting = false;
                 return;
             }
 
@@ -602,14 +796,23 @@ namespace GPhys.Types.Objects
                     : currentTarget.position;
             LookAtWithBody(targetPos, turnSpeed * 2f);
 
-            if (
-                CanSeeTarget()
-                && !isShooting
-                && Time.time - lastCannonTime >= (cannonFireRate / aggressionLevel)
-            )
+            if (!isShooting)
             {
                 lastCannonTime = Time.time;
-                StartNamedCoroutine("CannonAttack", FireCannon());
+
+                if (ShootWarningLayerSounds != null && ShootWarningLayerSounds.Length > 0)
+                {
+                    var warningClip = ShootWarningLayerSounds[UnityEngine.Random.Range(0, ShootWarningLayerSounds.Length)];
+                    if (weaponAudioSource != null && warningClip != null)
+                    {
+                        isShooting = true;
+                        weaponAudioSource.PlayOneShot(warningClip);
+                        this.DelayedAction(warningClip.length, () =>
+                        {
+                            FireCannon();
+                        });
+                    }
+                }
             }
         }
 
@@ -650,15 +853,20 @@ namespace GPhys.Types.Objects
 
             LookAtWithBody(targetPos, turnSpeed * 3f);
 
-            if (CanSeeTarget() && !isShooting && Time.time - lastCannonTime >= 0.08f)
+            if (CanSeeTarget() && !isShooting && ShootLibrary.Instance.CanFire(BulletType.StriderCannon, lastCannonTime))
             {
                 lastCannonTime = Time.time;
-                StartNamedCoroutine("CannonAttack", FireCannon());
+                FireCannon();
             }
         }
 
         private void LookAtWithBody(Vector3 targetPosition, float turnSpeed = 5f)
         {
+            if(mindControl)
+            {
+                return;
+            }
+
             Vector3 bodyPos = GetBodyPosition();
             Vector3 direction = (targetPosition - bodyPos).normalized;
             direction.y = 0f;
@@ -766,13 +974,15 @@ namespace GPhys.Types.Objects
         {
             if (currentTarget == null)
                 return false;
+            bool isPlayer = currentTarget == GorillaTagger.Instance.headCollider.transform.root;
+            Transform target = isPlayer ? GorillaTagger.Instance.headCollider.transform : currentTarget;
             Vector3 origin = cannonMount != null ? cannonMount.position : GetBodyPosition();
-            Vector3 direction = (currentTarget.position - origin).normalized;
-            float distance = Vector3.Distance(origin, currentTarget.position);
+            Vector3 direction = (target.position - origin).normalized;
+            float distance = Vector3.Distance(origin, target.position);
 
             if (Physics.Raycast(origin, direction, out RaycastHit hit, distance, groundLayerMask))
             {
-                if (hit.transform != currentTarget && hit.transform.root != currentTarget.root)
+                if (hit.transform != target && hit.transform.root != target.root)
                     return false;
             }
             return true;
@@ -859,18 +1069,47 @@ namespace GPhys.Types.Objects
 
             Think();
         }
+        public override void FixedUpdate()
+        {
+            if (isDead) return;
+
+            base.FixedUpdate();
+
+            if (mindControl && mindControlCamera != null)
+            {
+                CalculateTargetCameraPosition();
+                UpdateMindControlCameraPosition();
+            }
+        }
 
         protected override void Think()
         {
             if (isDead)
                 return;
 
+            if (mindControl)
+            {
+                if (mindControlCamera == null)
+                {
+                    CreateMindControlCamera();
+                }
+                HandleMindControlCameraInput();
+                HandleMindControlInput();
+                return;
+            }
+            else
+            {
+                if (mindControlCamera != null)
+                {
+                    DestroyMindControlCamera();
+                }
+            }
+
             LogInfo($"Thinking in state: {currentState} (Aggression: {aggressionLevel:F2})");
             UpdateState();
             HandleCurrentState();
             UpdateTargetDetection();
         }
-
         private void ChangeState(StriderState newState)
         {
             if (currentState == newState)
@@ -965,7 +1204,7 @@ namespace GPhys.Types.Objects
 
         private void InitializeCannonSystem()
         {
-            LogInfo("Initializing cannon system");
+            LogInfo("Initializing cannon system with ShootLibrary");
 
             cannonMount = findBone("GunPoint");
             if (cannonMount == null)
@@ -975,15 +1214,6 @@ namespace GPhys.Types.Objects
                 cannon.transform.localPosition = Vector3.up * (8f * scaleMultiplier);
                 cannonMount = cannon.transform;
                 LogInfo("Created cannon mount");
-            }
-
-            if (cannonBeam == null)
-            {
-                GameObject beamObj = new GameObject("CannonBeam");
-                beamObj.transform.SetParent(cannonMount);
-                cannonBeam = beamObj.AddComponent<LineRenderer>();
-                SetupBeamRenderer();
-                LogInfo("Created cannon beam");
             }
 
             if (cannonChargeLight == null)
@@ -999,117 +1229,126 @@ namespace GPhys.Types.Objects
             }
         }
 
-        private void SetupBeamRenderer()
+        private void FireCannon()
         {
-            cannonBeam.enabled = false;
-            cannonBeam.positionCount = 2;
-            cannonBeam.startWidth = 0.4f * scaleMultiplier;
-            cannonBeam.endWidth = 0.15f * scaleMultiplier;
-            cannonBeam.material = new Material(Shader.Find("Sprites/Default"));
+            if (ShootLibrary.Instance == null || currentTarget == null)
+            {
+                LogWarning("Cannot fire cannon - ShootLibrary instance or target is null");
+                return;
+            }
 
-            Gradient gradient = new Gradient();
-            gradient.SetKeys(
-                new GradientColorKey[]
-                {
-                    new GradientColorKey(Color.white, 0f),
-                    new GradientColorKey(new Color(255, 50, 50), 1f),
-                },
-                new GradientAlphaKey[]
-                {
-                    new GradientAlphaKey(1f, 0f),
-                    new GradientAlphaKey(1f, 1f),
-                }
-            );
-            cannonBeam.colorGradient = gradient;
+            isShooting = true;
+            LogInfo("Firing cannon using ShootLibrary");
+
+            StartNamedCoroutine("CannonFireDelay", CannonFireDelayCoroutine());
         }
 
-        private IEnumerator FireCannon()
+        private IEnumerator CannonFireDelayCoroutine()
         {
-            isShooting = true;
-            lastCannonTime = Time.time;
-            LogInfo("Firing cannon");
+            // shoot 30 rounds
+            int rounds = currentState == StriderState.Berserk ? 45 : 30;
+            int roundsFired = 0;
 
-            float chargeTime = currentState == StriderState.Berserk ? 0.05f : 0.15f;
-
-            if (cannonChargeLight != null)
+            while (roundsFired < rounds)
             {
-                cannonChargeLight.enabled = true;
-                yield return new WaitForSeconds(chargeTime);
-            }
+                yield return new WaitForSeconds(0.09f);
+                Transform fuck = mindControl ? mindControlCameraObject.transform : currentTarget;
 
-            if (currentTarget == null)
-            {
-                LogWarning("Lost target during cannon charge");
+                if(currentTarget == null && !mindControl)
+                {
+                    LogWarning("Cannon fire aborted - target lost");
+                    isShooting = false;
+                    break;
+                }
+
                 if (cannonChargeLight != null)
-                    cannonChargeLight.enabled = false;
-                isShooting = false;
-                yield break;
-            }
+                {
+                    cannonChargeLight.enabled = true;
+                    StartNamedCoroutine("ChargeLight", DisableChargeLight(currentState == StriderState.Berserk ? 0.05f : 0.15f));
+                }
 
-            Vector3 targetPos =
-                predictedTargetPosition != Vector3.zero
-                    ? predictedTargetPosition
-                    : currentTarget.position;
-            Vector3 direction = (targetPos - cannonMount.position).normalized;
+                if (cannonMuzzleFlash != null)
+                    cannonMuzzleFlash.Play();
 
-            if (cannonMuzzleFlash != null)
-                cannonMuzzleFlash.Play();
+                float damage = cannonDamage * aggressionLevel;
+                if (currentState == StriderState.Berserk)
+                    damage *= 1.5f;
 
-            if (cannonBeam != null)
-            {
-                targetPos = currentTarget.position + new Vector3(
-                        Random.Range(-0.1f, 0.1f),
-                        Random.Range(-0.1f, 0.1f),
-                        Random.Range(-0.1f, 0.1f)
+                Vector3 firePosition = cannonMount != null ? cannonMount.position : GetBodyPosition();
+                Vector3 finalPos = fuck.position;
+                // raycast to target to check for line of sight and adjust target position if needed
+                if (mindControl)
+                {
+                    Ray ray = new Ray();
+                    if (cannonMount != null)
+                    {
+                        ray.origin = cannonMount.position;
+                        ray.direction = mindControlCamera.transform.forward;
+                    }
+                    else
+                    {
+                        ray.origin = GetBodyPosition();
+                        ray.direction = mindControlCamera.transform.forward;
+                    }
+                    if (Physics.Raycast(ray, out RaycastHit hit67, ScaledAttackRange * 1.5f, groundLayerMask))
+                    {
+                        if (hit67.transform != fuck && hit67.transform.root != fuck.root)
+                        {
+                            finalPos = hit67.point;
+                            LogInfo($"Cannon shot line of sight blocked, adjusting target position to {finalPos}");
+                        }
+                    }
+                }
+                Vector3 targetPos = mindControl ? finalPos : fuck.position;
+
+                if (CanSeeTarget())
+                {
+                    targetPos = fuck.position;
+                }
+
+                var ignoreTransforms = new List<Transform> { transform };
+                if (cachedBodyTransform != null) ignoreTransforms.Add(cachedBodyTransform);
+
+                bool hit = ShootLibrary.Instance.FireShot(
+                    BulletType.StriderCannon,
+                    firePosition,
+                    targetPos,
+                    transform,
+                    (hitTransform, hitDamage, hitPoint) =>
+                    {
+                        LogInfo($"Strider cannon hit {hitTransform.name} for {hitDamage} damage");
+
+                        if (hitTransform.root == GorillaTagger.Instance.transform.root)
+                        {
+                            GTHealth.Instance.Damage(hitDamage, GTHealth.DamageType.Bullet);
+                        }
+                        else if (hitTransform.TryGetComponent(out GNPC npc))
+                        {
+                            npc.TakeDamage(hitDamage);
+                        }
+                    },
+                    damage,
+                    ignoreTransforms
                 );
 
-                StartNamedCoroutine("BeamEffect", ShowBeamEffect(cannonMount.position, targetPos));
+                if (!hit)
+                {
+                    LogInfo("Cannon shot missed target");
+                }
+
+                PlaySound(cannonSounds);
+                roundsFired++;
             }
 
-            PlaySound(cannonSounds);
-
-            float damage = cannonDamage * aggressionLevel;
-            if (currentState == StriderState.Berserk)
-                damage *= 1.5f;
-
-            LogInfo($"Cannon fire dealing {damage} damage");
-            DealDamageToTarget(currentTarget, damage);
-
-            if (cannonChargeLight != null)
-                cannonChargeLight.enabled = false;
-
-            yield return new WaitForSeconds(0.01f);
+            yield return new WaitForSeconds(1.4f);
             isShooting = false;
         }
 
-        private IEnumerator ShowBeamEffect(Vector3 start, Vector3 end)
+        private IEnumerator DisableChargeLight(float delay)
         {
-            cannonBeam.enabled = true;
-            cannonBeam.SetPosition(0, start);
-            cannonBeam.SetPosition(1, end);
-
-            float duration = currentState == StriderState.Berserk ? 0.15f : 0.1f;
-            yield return new WaitForSeconds(duration);
-
-            cannonBeam.enabled = false;
-        }
-
-        private void DealDamageToTarget(Transform target, float damage)
-        {
-            if (target == null)
-                return;
-
-            if (
-                playerTransform != null && target.root == playerTransform.root
-                || target.gameObject.name == "GorillaPlayer"
-            )
-            {
-                GTHealth.Instance.Damage(damage);
-            }
-            else if (target.TryGetComponent(out GNPC npc))
-            {
-                npc.TakeDamage(damage);
-            }
+            yield return new WaitForSeconds(delay);
+            if (cannonChargeLight != null)
+                cannonChargeLight.enabled = false;
         }
 
         private void HandleSearch()

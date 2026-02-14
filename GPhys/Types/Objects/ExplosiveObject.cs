@@ -2,7 +2,7 @@
 using GPhys.Abstracts;
 
 using GPhys.Abstracts;
-
+using GPhys.Types.Achievements;
 using GPhys.Types.Objects.FlyingNPCs;
 using System;
 using System.Collections.Generic;
@@ -90,9 +90,13 @@ namespace GPhys.Types.Objects
                         }
                         else
                         {
+                            if(npc.GetType() == typeof(Scientist))
+                            {
+                                AchievementsManager.Instance.AddProgress("ach_troublemaker", 1);
+                            }
                             BloodSystem.SplashBlood(npc.transform.position, 1f);
                             GibSystem.SpawnGibExplosion("GorillaGib", npc.transform.position, Random.Range(3, 4), 15, 10);
-                            npc.gameObject.Destroy();
+                            GameObject.Destroy(npc.gameObject, 0.001f);
                         }
                     }
                 }
@@ -130,6 +134,7 @@ namespace GPhys.Types.Objects
                 {
                     GorillaTagger.Instance.rigidbody.AddExplosionForce(explosionForce * 15, pos, explosionRadius);
                 }
+                EZBHaptic.GPhysHaptics.PlayEnvironmentalHaptic("explosion_shockwave");
             }
 
             if (source == null || Plugin.Instance.boomSFX == null)

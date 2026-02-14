@@ -151,7 +151,7 @@ namespace GPhys.Types.Achievements
             }
         }
 
-        public void AddProgress(string id, float delta)
+        public void AddProgress(string id, float delta = 1) // default delta is 1 for simple incrementing, but can be fractional for more complex progress tracking
         {
             if (delta <= 0f) return;
 

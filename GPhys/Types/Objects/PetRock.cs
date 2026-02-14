@@ -3,6 +3,7 @@
 using GPhys.Abstracts;
 
 using System;
+using System.Collections;
 using UnityEngine;
 
 namespace GPhys.Types.Objects
@@ -28,6 +29,12 @@ namespace GPhys.Types.Objects
 
         private State currentState = State.Idle;
 
+        private Vector3 mindControlMovementInput = Vector3.zero;
+        private float mindControlSpeed = 3f;
+        private bool mindControlAttacking = false;
+        private Transform fallbackTarget;
+        private bool mindControlAttackDebounce = false;
+
         protected override void Start()
         {
             maxHealth = 1f;
@@ -37,11 +44,188 @@ namespace GPhys.Types.Objects
             rb = GetComponent<Rigidbody>();
             lastPlayerPosition = transform.position;
 
+            cameraDistance = 5.5f;     
+            cameraHeight = 1f;           
+
+            fallbackTarget = new GameObject("PetRockFallbackTarget").transform;
+            fallbackTarget.position = new Vector3(9999f, -999f, 9999f);
+
             base.Start();
+        }
+
+        public override void HandleMindControlCameraInput()
+        {
+            if (!mindControl || mindControlCamera == null)
+                return;
+
+            var mouse = UnityEngine.InputSystem.Mouse.current;
+            if (mouse == null)
+                return;
+
+            Vector2 mouseDelta = mouse.delta.ReadValue();
+
+            cameraYaw += mouseDelta.x * mouseSensitivity * Time.deltaTime * 10f;
+            cameraPitch -= mouseDelta.y * mouseSensitivity * Time.deltaTime * 10f;
+
+            cameraPitch = Mathf.Clamp(cameraPitch, minPitch, maxPitch);
+
+            CalculateTargetCameraPosition();
+
+            float scroll = mouse.scroll.ReadValue().y;
+            if (scroll != 0f)
+            {
+                cameraDistance = Mathf.Clamp(cameraDistance - scroll * 0.5f, 3f, 8f);      
+            }
+        }
+
+        private void HandleMindControlInput()
+        {
+            if (!mindControl) return;
+
+            var keyboard = UnityEngine.InputSystem.Keyboard.current;
+            if (keyboard == null) return;
+
+            Vector3 movementInput = Vector3.zero;
+
+            if (keyboard.wKey.isPressed) movementInput.z += 1f;
+            if (keyboard.sKey.isPressed) movementInput.z -= 1f;
+            if (keyboard.aKey.isPressed) movementInput.x -= 1f;
+            if (keyboard.dKey.isPressed) movementInput.x += 1f;
+
+            mindControlMovementInput = movementInput.normalized;
+
+            bool isShiftHeld = keyboard.leftShiftKey.isPressed || keyboard.rightShiftKey.isPressed;
+
+            if (mindControlMovementInput.magnitude > 0.1f)
+            {
+                if (isShiftHeld)
+                {
+                    currentState = State.Following;
+                    mindControlSpeed = followSpeed;
+                }
+                else
+                {
+                    currentState = State.Following;
+                    mindControlSpeed = followSpeed * 0.5f;
+                }
+            }
+            else
+            {
+                currentState = State.Idle;
+            }
+
+            var mouse = UnityEngine.InputSystem.Mouse.current;
+            if (mouse != null)
+            {
+                mindControlAttacking = mouse.leftButton.isPressed;
+
+                if (mindControlAttacking && !mindControlAttackDebounce)
+                {
+                    mindControlAttackDebounce = true;
+                    PerformMindControlAttack();
+                }
+                else if (!mindControlAttacking)
+                {
+                    mindControlAttackDebounce = false;
+                }
+            }
+        }
+
+        private void HandleMindControlMovement()
+        {
+            if (!mindControl) return;
+
+            if (mindControlMovementInput.magnitude > 0.1f && mindControlCamera != null)
+            {
+                Vector3 cameraForward = mindControlCamera.transform.forward;
+                Vector3 cameraRight = mindControlCamera.transform.right;
+
+                cameraForward.y = 0;
+                cameraForward.Normalize();
+                cameraRight.y = 0;
+                cameraRight.Normalize();
+
+                Vector3 worldMovement = (cameraForward * mindControlMovementInput.z +
+                                       cameraRight * mindControlMovementInput.x);
+
+                Vector3 movement = worldMovement * mindControlSpeed * Time.deltaTime;
+                transform.position += movement;
+
+                if (worldMovement.sqrMagnitude > 0.01f)
+                {
+                    Quaternion targetRotation = Quaternion.LookRotation(worldMovement, Vector3.up);
+                    transform.rotation = Quaternion.Slerp(transform.rotation, targetRotation, turnSpeed * Time.deltaTime);
+                }
+            }
+        }
+
+        private Transform FindNearestGNPCForAttack()
+        {
+            Vector3 selfPos = transform.position;
+            Transform nearest = null;
+            float minDistSqr = float.MaxValue;
+            float attackRangeSqr = 4f * 4f;     
+
+            for (int i = 0; i < Plugin.SpawnedGNPCs_GNPCType.Count; i++)
+            {
+                var npc = Plugin.SpawnedGNPCs_GNPCType[i];
+                if (npc == null || npc.IsDead || npc == this) continue;
+
+                float distSqr = (npc.transform.position - selfPos).sqrMagnitude;
+                if (distSqr < minDistSqr && distSqr < attackRangeSqr)
+                {
+                    minDistSqr = distSqr;
+                    nearest = npc.transform;
+                }
+            }
+
+            return nearest;
+        }
+
+        private void PerformMindControlAttack()
+        {
+            var nearestGNPC = FindNearestGNPCForAttack();
+            if (nearestGNPC != null)
+            {
+                var gnpc = nearestGNPC.GetComponent<GNPC>();
+                if (gnpc != null)
+                {
+                    gnpc.TakeDamage(5f);        
+                }
+            }
+        }
+
+        protected override void OnDestroy()
+        {
+            if (fallbackTarget != null)
+            {
+                Destroy(fallbackTarget.gameObject);
+            }
+            base.OnDestroy();
         }
 
         protected override void Think()
         {
+            if (isDead) return;
+
+            if (mindControl)
+            {
+                if (mindControlCamera == null)
+                {
+                    CreateMindControlCamera();
+                }
+                HandleMindControlCameraInput();
+                HandleMindControlInput();
+                return;
+            }
+            else
+            {
+                if (mindControlCamera != null)
+                {
+                    DestroyMindControlCamera();
+                }
+            }
+
             if (player == null) return;
 
             float distanceToPlayer = Vector3.Distance(transform.position, player.position);
@@ -49,9 +233,62 @@ namespace GPhys.Types.Objects
             HandleState(distanceToPlayer);
         }
 
+        protected override void Update()
+        {
+            if (isDead) return;
+
+            base.Update();
+
+            if (mindControl)
+            {
+                HandleMindControlMovement();
+
+                if (mindControlCamera != null)
+                {
+                    Vector3 forwardPosition = transform.position + transform.forward * 8f;
+                    if (fallbackTarget != null)
+                    {
+                        fallbackTarget.position = forwardPosition;
+                        player = fallbackTarget;
+                    }
+                }
+
+                if (mindControlAttacking)
+                {
+                    var nearestGNPC = FindNearestGNPCForAttack();
+                    if (nearestGNPC != null)
+                    {
+                        player = nearestGNPC;
+                    }
+                }
+
+                float distanceToPlayer = Vector3.Distance(transform.position, player.position);
+                HandleState(distanceToPlayer);
+                return;
+            }
+
+            if (player == null) return;
+
+            float distanceToPlayerNormal = Vector3.Distance(transform.position, player.position);
+            UpdateState(distanceToPlayerNormal);
+            HandleState(distanceToPlayerNormal);
+        }
+
+        public override void FixedUpdate()
+        {
+            if (isDead) return;
+
+            base.FixedUpdate();
+
+            if (mindControl && mindControlCamera != null)
+            {
+                CalculateTargetCameraPosition();
+                UpdateMindControlCameraPosition();
+            }
+        }
+
         public override void HandleForceChangeState(string newState)
         {
-            // find the state enum value
             if (Enum.TryParse<State>(newState, out State parsedState))
             {
                 currentState = parsedState;
@@ -61,6 +298,8 @@ namespace GPhys.Types.Objects
 
         private void UpdateState(float distanceToPlayer)
         {
+            if (mindControl) return;
+
             switch (currentState)
             {
                 case State.Idle:
@@ -85,15 +324,33 @@ namespace GPhys.Types.Objects
             switch (currentState)
             {
                 case State.Idle:
-                    StopMovement();
+                    if (mindControl)
+                    {
+                    }
+                    else
+                    {
+                        StopMovement();
+                    }
                     break;
 
                 case State.Following:
-                    FollowPlayer();
+                    if (mindControl)
+                    {
+                    }
+                    else
+                    {
+                        FollowPlayer();
+                    }
                     break;
 
                 case State.Waiting:
-                    StopMovement();
+                    if (mindControl)
+                    {
+                    }
+                    else
+                    {
+                        StopMovement();
+                    }
                     break;
             }
         }
@@ -133,6 +390,13 @@ namespace GPhys.Types.Objects
 
         protected override void OnDie()
         {
+            currentState = State.Idle;
+
+            if (mindControlCamera != null)
+            {
+                DestroyMindControlCamera();
+            }
+
             if (rb != null)
             {
                 rb.isKinematic = true;

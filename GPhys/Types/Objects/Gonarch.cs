@@ -3,7 +3,7 @@ using GorillaLocomotion;
 using GPhys.Abstracts;
 
 using GPhys.Abstracts;
-
+using GPhys.Types.Achievements;
 using GPhys.Types.Campaign;
 using GPhys.Types.Patches;
 using Photon.Realtime;
@@ -81,6 +81,28 @@ namespace GPhys.Types.Objects
         public AudioClip[] painSounds;
         public static AudioClip gaySex1;
         public static AudioClip gaySex2; // amazing names :3
+
+        private Vector3 mindControlMovementInput = Vector3.zero;
+        private float mindControlSpeed = 8f;
+        private bool mindControlMeleeAttacking = false;
+        private bool mindControlMortarAttacking = false;
+        private bool mindControlSpawnCrabAttacking = false;
+        private Transform fallbackTarget;
+        private bool mindControlMeleeDebounce = false;
+        private bool mindControlMortarDebounce = false;
+        private bool mindControlSpawnDebounce = false;
+        private bool mindControlLaunchChildAttacking = false;
+        private bool mindControlSlamAttacking = false;
+        private bool mindControlBallsackMortarAttacking = false;
+        private bool mindControlHeadcrabSwarmAttacking = false;
+        private bool mindControlChargeAttacking = false;
+        private bool mindControlTauntAttacking = false;
+        private bool mindControlLaunchChildDebounce = false;
+        private bool mindControlSlamDebounce = false;
+        private bool mindControlBallsackMortarDebounce = false;
+        private bool mindControlHeadcrabSwarmDebounce = false;
+        private bool mindControlChargeDebounce = false;
+        private bool mindControlTauntDebounce = false;
 
         public bool hasBeenAttackedYet = false;
 
@@ -181,6 +203,7 @@ namespace GPhys.Types.Objects
 
             private void FixedUpdate()
             {
+
                 RaycastHit hit;
 
                 // do a spherecast instead of a raycast
@@ -221,7 +244,7 @@ namespace GPhys.Types.Objects
 
         public string currentAnimation = string.Empty;
 
-        public List<HeadcrabAI> childrenGonarch = new List<HeadcrabAI>();
+        public List<Headcrab> childrenGonarch = new List<Headcrab>();
         public bool finishedPlayingIntroAnimation = false;
 
         public float throwRange = 12f;
@@ -352,6 +375,12 @@ namespace GPhys.Types.Objects
             crabSpawnPoints[0] = findBone("Birther1");
             crabSpawnPoints[1] = findBone("Birther2");
             crabSpawnPoints[2] = findBone("Birther3");
+
+            cameraDistance = 25f;
+            cameraHeight = 2f;
+
+            fallbackTarget = new GameObject("GonarchFallbackTarget").transform;
+            fallbackTarget.position = new Vector3(9999f, -999f, 9999f);
 
             IntroParticle = findBone("Escape").GetComponent<ParticleSystem>();
 
@@ -566,7 +595,247 @@ namespace GPhys.Types.Objects
         }
 
         public bool skibidiSkibidiHawkTuahRizz = false;
+        public override void HandleMindControlCameraInput()
+        {
+            if (!mindControl || mindControlCamera == null)
+                return;
 
+            var mouse = UnityEngine.InputSystem.Mouse.current;
+            if (mouse == null)
+                return;
+
+            Vector2 mouseDelta = mouse.delta.ReadValue();
+
+            cameraYaw += mouseDelta.x * mouseSensitivity * Time.deltaTime * 10f;
+            cameraPitch -= mouseDelta.y * mouseSensitivity * Time.deltaTime * 10f;
+
+            cameraPitch = Mathf.Clamp(cameraPitch, minPitch, maxPitch);
+
+            CalculateTargetCameraPosition();
+
+            float scroll = mouse.scroll.ReadValue().y;
+            if (scroll != 0f)
+            {
+                cameraDistance = Mathf.Clamp(cameraDistance - scroll * 2f, 15f, 50f);
+            }
+        }
+
+        private void HandleMindControlInput()
+        {
+            if (!mindControl) return;
+            if (!finishedPlayingIntroAnimation) return;
+            if (isAttacking || isMortaring || isLayingCrab) return;
+
+            var keyboard = UnityEngine.InputSystem.Keyboard.current;
+            if (keyboard == null) return;
+
+            Vector3 movementInput = Vector3.zero;
+
+            if (keyboard.wKey.isPressed) movementInput.z += 1f;
+            if (keyboard.sKey.isPressed) movementInput.z -= 1f;
+            if (keyboard.aKey.isPressed) movementInput.x -= 1f;
+            if (keyboard.dKey.isPressed) movementInput.x += 1f;
+
+            mindControlMovementInput = movementInput.normalized;
+
+            bool isShiftHeld = keyboard.leftShiftKey.isPressed || keyboard.rightShiftKey.isPressed;
+
+            if (mindControlMovementInput.magnitude > 0.1f)
+            {
+                if (isShiftHeld)
+                {
+                    currentState = State.Hunt;
+                    mindControlSpeed = runSpeed;
+                }
+                else
+                {
+                    currentState = State.Patrol;
+                    mindControlSpeed = walkSpeed;
+                }
+            }
+            else if (!mindControlMeleeAttacking && !mindControlMortarAttacking && !mindControlSpawnCrabAttacking &&
+                     !mindControlLaunchChildAttacking && !mindControlSlamAttacking && !mindControlBallsackMortarAttacking &&
+                     !mindControlHeadcrabSwarmAttacking && !mindControlChargeAttacking && !mindControlTauntAttacking)
+            {
+                currentState = State.Idle;
+            }
+
+            // Keyboard bindings for new attacks
+            mindControlLaunchChildAttacking = keyboard.qKey.isPressed;
+            mindControlSlamAttacking = keyboard.eKey.isPressed;
+            mindControlBallsackMortarAttacking = keyboard.rKey.isPressed;
+            mindControlHeadcrabSwarmAttacking = keyboard.tKey.isPressed;
+            mindControlChargeAttacking = keyboard.fKey.isPressed;
+            mindControlTauntAttacking = keyboard.gKey.isPressed;
+
+            var mouse = UnityEngine.InputSystem.Mouse.current;
+            if (mouse != null)
+            {
+                mindControlMeleeAttacking = mouse.leftButton.isPressed;
+                mindControlMortarAttacking = mouse.rightButton.isPressed;
+                mindControlSpawnCrabAttacking = mouse.middleButton.isPressed;
+
+                // Existing mouse attacks
+                if (mindControlMeleeAttacking && !mindControlMeleeDebounce)
+                {
+                    mindControlMeleeDebounce = true;
+                    currentState = State.Attack;
+                    StartNamedCoroutine("GonarchAttack", PerformMeleeAttack());
+                }
+                else if (!mindControlMeleeAttacking)
+                {
+                    mindControlMeleeDebounce = false;
+                }
+
+                if (mindControlMortarAttacking && !mindControlMortarDebounce)
+                {
+                    mindControlMortarDebounce = true;
+                    currentState = State.MortarAttack;
+                    StartNamedCoroutine("GonarchMortar", PerformMortarAttack());
+                }
+                else if (!mindControlMortarAttacking)
+                {
+                    mindControlMortarDebounce = false;
+                }
+
+                if (mindControlSpawnCrabAttacking && !mindControlSpawnDebounce)
+                {
+                    mindControlSpawnDebounce = true;
+                    currentState = State.LayCrab;
+                    StartNamedCoroutine("GonarchLayCrab", PerformLayCrab());
+                }
+                else if (!mindControlSpawnCrabAttacking)
+                {
+                    mindControlSpawnDebounce = false;
+                }
+            }
+
+            // New keyboard attack handlers
+            if (mindControlLaunchChildAttacking && !mindControlLaunchChildDebounce)
+            {
+                mindControlLaunchChildDebounce = true;
+                currentState = State.LaunchChildAttack;
+                StartNamedCoroutine("GonarchLaunchChild", PerformLaunchChildAttack());
+            }
+            else if (!mindControlLaunchChildAttacking)
+            {
+                mindControlLaunchChildDebounce = false;
+            }
+
+            if (mindControlSlamAttacking && !mindControlSlamDebounce)
+            {
+                mindControlSlamDebounce = true;
+                currentState = State.SlamAttack;
+                StartNamedCoroutine("GonarchSlam", PerformSlamAttack());
+            }
+            else if (!mindControlSlamAttacking)
+            {
+                mindControlSlamDebounce = false;
+            }
+
+            if (mindControlBallsackMortarAttacking && !mindControlBallsackMortarDebounce)
+            {
+                mindControlBallsackMortarDebounce = true;
+                currentState = State.BallsackMortarAttack;
+                StartNamedCoroutine("GonarchBallsackMortar", PerformBallsackMortarAttack());
+            }
+            else if (!mindControlBallsackMortarAttacking)
+            {
+                mindControlBallsackMortarDebounce = false;
+            }
+
+            if (mindControlHeadcrabSwarmAttacking && !mindControlHeadcrabSwarmDebounce)
+            {
+                mindControlHeadcrabSwarmDebounce = true;
+                currentState = State.HeadcrabSwarm;
+                StartNamedCoroutine("GonarchHeadcrabSwarm", PerformHeadcrabSwarm());
+            }
+            else if (!mindControlHeadcrabSwarmAttacking)
+            {
+                mindControlHeadcrabSwarmDebounce = false;
+            }
+
+            if (mindControlChargeAttacking && !mindControlChargeDebounce)
+            {
+                mindControlChargeDebounce = true;
+                currentState = State.ChargeAttack;
+                StartNamedCoroutine("GonarchChargeAttack", PerformChargeAttack());
+            }
+            else if (!mindControlChargeAttacking)
+            {
+                mindControlChargeDebounce = false;
+            }
+
+            if (mindControlTauntAttacking && !mindControlTauntDebounce)
+            {
+                mindControlTauntDebounce = true;
+                currentState = State.Taunt;
+                StartNamedCoroutine("GonarchTaunt", PerformTaunt());
+            }
+            else if (!mindControlTauntAttacking)
+            {
+                mindControlTauntDebounce = false;
+            }
+        }
+        private void HandleMindControlMovement()
+        {
+            if (!mindControl) return;
+            if (isAttacking || isMortaring || isLayingCrab) return;
+
+            if (mindControlMovementInput.magnitude > 0.1f && mindControlCamera != null)
+            {
+                Vector3 cameraForward = mindControlCamera.transform.forward;
+                Vector3 cameraRight = mindControlCamera.transform.right;
+
+                cameraForward.y = 0;
+                cameraForward.Normalize();
+                cameraRight.y = 0;
+                cameraRight.Normalize();
+
+                Vector3 worldMovement = (cameraForward * mindControlMovementInput.z +
+                                       cameraRight * mindControlMovementInput.x);
+
+                if (rb != null && worldMovement.sqrMagnitude > 0.01f)
+                {
+                    Vector3 movement = worldMovement * mindControlSpeed;
+                    rb.linearVelocity = new Vector3(movement.x, rb.linearVelocity.y, movement.z);
+
+                    // Clear the base GNPC rotation system to prevent conflicts
+                    currentTargetLookAt = Vector3.zero;
+                    currentLookAtTime = 0f;
+
+                    Quaternion targetRotation = Quaternion.LookRotation(worldMovement, Vector3.up);
+                    transform.rotation = Quaternion.Slerp(transform.rotation, targetRotation, turnSpeed * Time.deltaTime);
+                }
+            }
+            else if (rb != null)
+            {
+                rb.linearVelocity = new Vector3(0, rb.linearVelocity.y, 0);
+            }
+        }
+
+        private Transform FindNearestGNPCForAttack()
+        {
+            Vector3 selfPos = transform.position;
+            Transform nearest = null;
+            float minDistSqr = float.MaxValue;
+            float attackRangeSqr = attackRange * attackRange;
+
+            for (int i = 0; i < Plugin.SpawnedGNPCs_GNPCType.Count; i++)
+            {
+                var npc = Plugin.SpawnedGNPCs_GNPCType[i];
+                if (npc == null || npc.IsDead || npc == this) continue;
+
+                float distSqr = (npc.transform.position - selfPos).sqrMagnitude;
+                if (distSqr < minDistSqr && distSqr < attackRangeSqr)
+                {
+                    minDistSqr = distSqr;
+                    nearest = npc.transform;
+                }
+            }
+
+            return nearest;
+        }
         public override void HandleForceChangeState(string newState)
         {
             // find the state enum value
@@ -725,11 +994,54 @@ namespace GPhys.Types.Objects
                 NonCampaignHealthManager();
             }
 
+            if (mindControl)
+            {
+                if (mindControlCamera == null)
+                {
+                    CreateMindControlCamera();
+                }
+                HandleMindControlCameraInput();
+                HandleMindControlInput();
+
+                // Set fallback target for mind control
+                if (mindControlCamera != null)
+                {
+                    Vector3 forwardPosition = transform.position + transform.forward * 8f;
+                    if (fallbackTarget != null)
+                    {
+                        fallbackTarget.position = forwardPosition;
+                        playerTransform = fallbackTarget;
+                    }
+                }
+
+                // Handle mind control attack targeting
+                if (mindControlMeleeAttacking || mindControlMortarAttacking)
+                {
+                    var nearestGNPC = FindNearestGNPCForAttack();
+                    if (nearestGNPC != null)
+                    {
+                        playerTransform = nearestGNPC;
+                    }
+                }
+
+                HandleCurrentState();
+                return;
+            }
+            else
+            {
+                if (mindControlCamera != null)
+                {
+                    DestroyMindControlCamera();
+                }
+
+                if (GorillaTagger.Instance != null)
+                    playerTransform = GorillaTagger.Instance.transform;
+            }
+
             UpdateTargetDetection();
             UpdateState();
             HandleCurrentState();
         }
-
         public void NonCampaignHealthManager()
         {
             // this just plays music and advances the gonarch through phases based on health, doesnt actually do anything fancy
@@ -754,11 +1066,21 @@ namespace GPhys.Types.Objects
             }
         }
 
-        public void FixedUpdate()
+        public override void FixedUpdate()
         {
             if (skibidiSkibidiHawkTuahRizz)
             {
                 ManageCameraRigidbodyMovement();
+            }
+
+            base.FixedUpdate();
+
+            if (isDead) return;
+
+            if (mindControl && mindControlCamera != null)
+            {
+                CalculateTargetCameraPosition();
+                UpdateMindControlCameraPosition();
             }
         }
 
@@ -802,6 +1124,18 @@ namespace GPhys.Types.Objects
         {
             if (currentState == State.Intro || currentState == State.IncrementalFollow || currentState == State.Nothing)
                 return;
+
+            if (mindControl)
+            {
+                if (fallbackTarget != null)
+                {
+                    Vector3 forwardPosition = transform.position + transform.forward * 8f;
+                    fallbackTarget.position = forwardPosition;
+                    playerTransform = fallbackTarget;
+                    lastKnownTargetPosition = forwardPosition;
+                }
+                return;
+            }
 
             if (playerTransform == null && GorillaTagger.Instance != null)
                 playerTransform = GorillaTagger.Instance.transform;
@@ -1522,7 +1856,7 @@ namespace GPhys.Types.Objects
             for (int i = 0; i < swarmCount && crabCount < maxChildren; i++)
             {
                 Transform spawnPoint = crabSpawnPoints[Random.Range(0, crabSpawnPoints.Length)];
-                HeadcrabAI crab = (HeadcrabAI)Plugin.Instance.SpawnHeadcrab(
+                Headcrab crab = (Headcrab)Plugin.Instance.SpawnHeadcrab(
                     spawnPoint.position,
                     Quaternion.identity,
                     HeadcrabType.Baby
@@ -1728,7 +2062,7 @@ namespace GPhys.Types.Objects
             if (crabSpawnPoints != null && crabSpawnPoints.Length > 0 && crabCount < maxChildren)
             {
                 Transform spawnPoint = crabSpawnPoints[UnityEngine.Random.Range(0, crabSpawnPoints.Length)];
-                HeadcrabAI crab = (HeadcrabAI)Plugin.Instance.SpawnHeadcrab(
+                Headcrab crab = (Headcrab)Plugin.Instance.SpawnHeadcrab(
                     spawnPoint.position,
                     Quaternion.identity,
                     HeadcrabType.Baby
@@ -1863,8 +2197,16 @@ namespace GPhys.Types.Objects
 
         private void HandleIdle()
         {
-            if (rb != null)
-                rb.linearVelocity = Vector3.zero;
+            if (mindControl)
+            {
+                if (rb != null)
+                    rb.linearVelocity = new Vector3(0, rb.linearVelocity.y, 0);
+            }
+            else
+            {
+                if (rb != null)
+                    rb.linearVelocity = Vector3.zero;
+            }
             PlayAnim(idleAnimString);
         }
 
@@ -1873,11 +2215,25 @@ namespace GPhys.Types.Objects
             if (rb == null)
                 return;
 
-            if (stayInPlace)
+            if (stayInPlace && !mindControl)
             {
                 if (rb != null)
                     rb.linearVelocity = Vector3.zero;
                 PlayAnim(idleAnimString);
+                return;
+            }
+
+            if (mindControl)
+            {
+                // Movement handled by HandleMindControlMovement
+                if (mindControlMovementInput.magnitude > 0.1f)
+                {
+                    PlayAnim(walkAnimString);
+                }
+                else
+                {
+                    PlayAnim(idleAnimString);
+                }
                 return;
             }
 
@@ -1911,6 +2267,19 @@ namespace GPhys.Types.Objects
 
         private void HandleHunt()
         {
+            if (mindControl)
+            {
+                if (mindControlMovementInput.magnitude > 0.1f)
+                {
+                    PlayAnim(mindControlSpeed >= runSpeed ? runAnimString : walkAnimString);
+                }
+                else
+                {
+                    PlayAnim(idleAnimString);
+                }
+                return;
+            }
+
             if (playerTransform == null)
             {
                 ChangeState(State.Patrol);
@@ -2157,7 +2526,14 @@ namespace GPhys.Types.Objects
             }
             yield return new WaitForSeconds(delayBeforeCanHitAgain);
             isAttacking = false;
-            ChangeState(State.Hunt);
+            if (mindControl)
+            {
+                currentState = State.Idle;
+            }
+            else
+            {
+                ChangeState(State.Hunt);
+            }
         }
 
         private IEnumerator PerformMortarAttack()
@@ -2175,7 +2551,14 @@ namespace GPhys.Types.Objects
             }
             lastMortarTime = Time.time;
             isMortaring = false;
-            ChangeState(State.Hunt);
+            if (mindControl)
+            {
+                currentState = State.Idle;
+            }
+            else
+            {
+                ChangeState(State.Hunt);
+            }
         }
 
         public void SpawnMortar()
@@ -2247,7 +2630,7 @@ namespace GPhys.Types.Objects
                 Transform spawnPoint = crabSpawnPoints[
                     UnityEngine.Random.Range(0, crabSpawnPoints.Length)
                 ];
-                HeadcrabAI crab = (HeadcrabAI)
+                Headcrab crab = (Headcrab)
                     Plugin.Instance.SpawnHeadcrab(
                         spawnPoint.position,
                         Quaternion.identity,
@@ -2265,7 +2648,14 @@ namespace GPhys.Types.Objects
             lastLayCrabTime = Time.time;
             yield return new WaitForSeconds(1.2f);
             isLayingCrab = false;
-            ChangeState(State.Hunt);
+            if (mindControl)
+            {
+                currentState = State.Idle;
+            }
+            else
+            {
+                ChangeState(State.Hunt);
+            }
         }
 
         // when a baby headcrab dies, the mother gonarch screams in mourning
@@ -2350,6 +2740,19 @@ namespace GPhys.Types.Objects
                 turnSpeed * Time.deltaTime * 100f
             );
         }
+        protected override void Update()
+        {
+            if (isDead) return;
+
+            base.Update();
+
+            if (mindControl)
+            {
+                HandleMindControlMovement();
+                HandleCurrentState();
+                return;
+            }
+        }
 
         public override string GetCurrentState()
         {
@@ -2362,6 +2765,8 @@ namespace GPhys.Types.Objects
 
             PlayAnim(deathAnimString);
             PlaySound(deathSounds);
+
+            AchievementsManager.Instance.UnlockAchievement("ach_the_nutcracker");
 
             if (rb != null)
                 rb.isKinematic = true;
@@ -2434,7 +2839,7 @@ namespace GPhys.Types.Objects
             {
                 float angle = i * Mathf.PI * 2f / crabCount;
                 Vector3 spawnPos = spawnCenter + new Vector3(Mathf.Cos(angle), 0, Mathf.Sin(angle)) * (spawnRadius + 1f);
-                HeadcrabAI crab = (HeadcrabAI)
+                Headcrab crab = (Headcrab)
                     Plugin.Instance.SpawnHeadcrab(
                         spawnPos,
                         Quaternion.identity,
@@ -2473,7 +2878,7 @@ namespace GPhys.Types.Objects
             {
                 float angle = i * Mathf.PI * 2f / crabCount2;
                 Vector3 spawnPos = spawnCenter2 + new Vector3(Mathf.Cos(angle), 0, Mathf.Sin(angle)) * (spawnRadius2 + 1f);
-                HeadcrabAI crab = (HeadcrabAI)
+                Headcrab crab = (Headcrab)
                     Plugin.Instance.SpawnHeadcrab(
                         spawnPos,
                         Quaternion.identity,

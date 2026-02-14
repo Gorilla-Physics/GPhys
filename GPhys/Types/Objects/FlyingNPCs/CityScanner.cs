@@ -71,6 +71,13 @@ namespace GPhys.Types.Objects.FlyingNPCs
         private float escapeDuration = 2.5f;
         private Vector3 escapeDirection;
 
+        // Mind control variables
+        private Vector3 mindControlMovementInput = Vector3.zero;
+        private float mindControlSpeed = 3.5f;
+        private bool mindControlFlashAttacking = false;
+        private Transform fallbackTarget;
+        private bool mindControlFlashDebounce = false;
+
         private enum PatrolDirection
         {
             Up,
@@ -122,6 +129,198 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
             if (flashLight != null)
                 flashLight.enabled = false;
+
+            // Set mind control camera parameters
+            cameraDistance = 8f;
+            cameraHeight = 1f;
+
+            // Create fallback target for mind control
+            fallbackTarget = new GameObject("CityScannerFallbackTarget").transform;
+            fallbackTarget.position = new Vector3(9999f, -999f, 9999f);
+        }
+
+        public override void HandleMindControlCameraInput()
+        {
+            if (!mindControl || mindControlCamera == null)
+                return;
+
+            var mouse = UnityEngine.InputSystem.Mouse.current;
+            if (mouse == null)
+                return;
+
+            Vector2 mouseDelta = mouse.delta.ReadValue();
+
+            cameraYaw += mouseDelta.x * mouseSensitivity * Time.deltaTime * 10f;
+            cameraPitch -= mouseDelta.y * mouseSensitivity * Time.deltaTime * 10f;
+
+            cameraPitch = Mathf.Clamp(cameraPitch, minPitch, maxPitch);
+
+            CalculateTargetCameraPosition();
+
+            float scroll = mouse.scroll.ReadValue().y;
+            if (scroll != 0f)
+            {
+                cameraDistance = Mathf.Clamp(cameraDistance - scroll * 0.5f, 4f, 12f);
+            }
+        }
+
+        private void HandleMindControlInput()
+        {
+            if (!mindControl) return;
+            if (isDoingFlashAttack) return;
+
+            var keyboard = UnityEngine.InputSystem.Keyboard.current;
+            if (keyboard == null) return;
+
+            Vector3 movementInput = Vector3.zero;
+
+            if (keyboard.wKey.isPressed) movementInput.z += 1f;
+            if (keyboard.sKey.isPressed) movementInput.z -= 1f;
+            if (keyboard.aKey.isPressed) movementInput.x -= 1f;
+            if (keyboard.dKey.isPressed) movementInput.x += 1f;
+            if (keyboard.spaceKey.isPressed) movementInput.y += 1f;
+            if (keyboard.leftCtrlKey.isPressed) movementInput.y -= 1f;
+
+            mindControlMovementInput = movementInput.normalized;
+
+            bool isShiftHeld = keyboard.leftShiftKey.isPressed || keyboard.rightShiftKey.isPressed;
+
+            if (mindControlMovementInput.magnitude > 0.1f)
+            {
+                if (isShiftHeld)
+                {
+                    currentState = State.Chasing;
+                    mindControlSpeed = chaseSpeed;
+                }
+                else
+                {
+                    currentState = State.Patrol;
+                    mindControlSpeed = patrolSpeed;
+                }
+            }
+            else if (!isDoingFlashAttack)
+            {
+                currentState = State.Idle;
+            }
+
+            var mouse = UnityEngine.InputSystem.Mouse.current;
+            if (mouse != null)
+            {
+                mindControlFlashAttacking = mouse.leftButton.isPressed;
+
+                if (mindControlFlashAttacking && !mindControlFlashDebounce)
+                {
+                    mindControlFlashDebounce = true;
+                    currentState = State.FlashAttack;
+                    StartNamedCoroutine("FlashAttack", PerformFlashAttack());
+                }
+                else if (!mindControlFlashAttacking)
+                {
+                    mindControlFlashDebounce = false;
+                }
+            }
+        }
+
+        private void HandleMindControlMovement()
+        {
+            if (!mindControl) return;
+            if (isDoingFlashAttack) return;
+
+            if (mindControlMovementInput.magnitude > 0.1f && mindControlCamera != null)
+            {
+                Vector3 cameraForward = mindControlCamera.transform.forward;
+                Vector3 cameraRight = mindControlCamera.transform.right;
+                Vector3 cameraUp = mindControlCamera.transform.up;
+
+                Vector3 worldMovement = (cameraForward * mindControlMovementInput.z +
+                                       cameraRight * mindControlMovementInput.x +
+                                       cameraUp * mindControlMovementInput.y);
+
+                Vector3 direction = worldMovement.normalized;
+
+                // Apply obstacle avoidance similar to normal movement
+                if (obstacleFront && Vector3.Dot(direction, transform.forward) > 0)
+                {
+                    if (!obstacleLeft && !obstacleUpLeft)
+                    {
+                        direction = (-transform.right * 0.7f + -transform.forward * 0.5f).normalized;
+                    }
+                    else if (!obstacleRight && !obstacleUpRight)
+                    {
+                        direction = (transform.right * 0.7f + -transform.forward * 0.5f).normalized;
+                    }
+                    else
+                    {
+                        direction = -transform.forward;
+                    }
+                }
+
+                SmoothMoveTowards(direction, mindControlSpeed);
+
+                if (worldMovement.sqrMagnitude > 0.01f)
+                {
+                    Vector3 horizontalMovement = new Vector3(worldMovement.x, 0, worldMovement.z);
+                    if (horizontalMovement.sqrMagnitude > 0.01f)
+                    {
+                        ManualLookAt(transform.position + horizontalMovement.normalized * 2f, turnSpeed);
+                    }
+                }
+            }
+        }
+
+        private Transform FindNearestGNPCForAttack()
+        {
+            Vector3 selfPos = transform.position;
+            Transform nearest = null;
+            float minDistSqr = float.MaxValue;
+            float flashAttackRangeSqr = flashAttackRange * flashAttackRange;
+
+            for (int i = 0; i < Plugin.SpawnedGNPCs_GNPCType.Count; i++)
+            {
+                var npc = Plugin.SpawnedGNPCs_GNPCType[i];
+                if (npc == null || npc.IsDead || npc == this) continue;
+
+                float distSqr = (npc.transform.position - selfPos).sqrMagnitude;
+                if (distSqr < minDistSqr && distSqr < flashAttackRangeSqr)
+                {
+                    minDistSqr = distSqr;
+                    nearest = npc.transform;
+                }
+            }
+
+            return nearest;
+        }
+
+        protected override void OnDestroy()
+        {
+            if (fallbackTarget != null)
+            {
+                Destroy(fallbackTarget.gameObject);
+            }
+            base.OnDestroy();
+        }
+
+        protected override void Think()
+        {
+            if (isDead) return;
+
+            if (mindControl)
+            {
+                if (mindControlCamera == null)
+                {
+                    CreateMindControlCamera();
+                }
+                HandleMindControlCameraInput();
+                HandleMindControlInput();
+                return;
+            }
+            else
+            {
+                if (mindControlCamera != null)
+                {
+                    DestroyMindControlCamera();
+                }
+            }
         }
 
         protected override void Update()
@@ -133,6 +332,44 @@ namespace GPhys.Types.Objects.FlyingNPCs
                 rb.freezeRotation = true;
 
             ScanForObstacles();
+
+            if (mindControl)
+            {
+                HandleMindControlMovement();
+
+                // Set fallback target for mind control
+                if (mindControlCamera != null)
+                {
+                    Vector3 forwardPosition = transform.position + transform.forward * 8f;
+                    if (fallbackTarget != null)
+                    {
+                        fallbackTarget.position = forwardPosition;
+                        player = fallbackTarget;
+                    }
+                }
+
+                // Handle mind control attack targeting
+                if (mindControlFlashAttacking)
+                {
+                    var nearestGNPC = FindNearestGNPCForAttack();
+                    if (nearestGNPC != null)
+                    {
+                        player = nearestGNPC;
+                    }
+                }
+
+                // Handle state for mind control
+                HandleState(0f);
+                PlayRandomSounds();
+                return;
+            }
+            else
+            {
+                if (mindControlCamera != null)
+                {
+                    DestroyMindControlCamera();
+                }
+            }
 
             UpdateGlobalTargetCache();
 
@@ -148,6 +385,19 @@ namespace GPhys.Types.Objects.FlyingNPCs
             HandleState(distanceToPlayer);
 
             PlayRandomSounds();
+        }
+
+        public override void FixedUpdate()
+        {
+            if (isDead) return;
+
+            base.FixedUpdate();
+
+            if (mindControl && mindControlCamera != null)
+            {
+                CalculateTargetCameraPosition();
+                UpdateMindControlCameraPosition();
+            }
         }
 
         private void ScanForObstacles()
@@ -224,6 +474,11 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
         private Transform FindNearestTarget()
         {
+            if (mindControl && fallbackTarget != null)
+            {
+                return fallbackTarget;
+            }
+
             Vector3 selfPos = transform.position;
             Transform nearest = null;
             float minDistSqr = float.MaxValue;
@@ -254,6 +509,8 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
         private void UpdateState(float distanceToPlayer)
         {
+            if (mindControl) return; // Skip state updates during mind control
+
             previousState = currentState;
             State newState = currentState;
 
@@ -322,7 +579,8 @@ namespace GPhys.Types.Objects.FlyingNPCs
             switch (currentState)
             {
                 case State.Patrol:
-                    SetRandomPatrolTarget();
+                    if (!mindControl)
+                        SetRandomPatrolTarget();
                     break;
 
                 case State.FlashAttack:
@@ -337,12 +595,23 @@ namespace GPhys.Types.Objects.FlyingNPCs
             {
                 case State.Idle:
                     SetAnimation("Idle");
-                    HoverInPlace();
+                    if (mindControl)
+                    {
+                        // Movement handled by HandleMindControlMovement
+                    }
+                    else
+                    {
+                        HoverInPlace();
+                    }
                     break;
 
                 case State.Patrol:
                     SetAnimation("Patrol");
-                    if (isEscapingAfterFlash)
+                    if (mindControl)
+                    {
+                        // Movement handled by HandleMindControlMovement
+                    }
+                    else if (isEscapingAfterFlash)
                         EscapeFromTarget();
                     else
                         Patrol();
@@ -350,17 +619,34 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
                 case State.Alert:
                     SetAnimation("Alert");
-                    HoverNearPlayer();
+                    if (mindControl)
+                    {
+                        // Movement handled by HandleMindControlMovement
+                    }
+                    else
+                    {
+                        HoverNearPlayer();
+                    }
                     break;
 
                 case State.Chasing:
                     SetAnimation("Chase");
-                    ChasePlayer();
+                    if (mindControl)
+                    {
+                        // Movement handled by HandleMindControlMovement
+                    }
+                    else
+                    {
+                        ChasePlayer();
+                    }
                     break;
 
                 case State.FlashAttack:
                     SetAnimation("FlashAttack");
-                    HoverNearPlayer();
+                    if (!mindControl)
+                    {
+                        HoverNearPlayer();
+                    }
                     break;
 
                 case State.Dead:
@@ -567,7 +853,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
             // make a empty render texture to avoid screen being overwritten
             cam.targetTexture = new RenderTexture(256, 256, 16);
 
-            bool isGP = player.transform.root == GorillaTagger.Instance.transform.root;
+            bool isGP = mindControl ? false : player.transform.root == GorillaTagger.Instance.transform.root;
             bool canSeeName = isGP && Vector3.Dot(transform.forward, -GorillaTagger.Instance.bodyCollider.transform.forward) > 0.5f;
 
             string visibleName = canSeeName
@@ -587,28 +873,19 @@ namespace GPhys.Types.Objects.FlyingNPCs
             flashEffect.Play();
             PlaySound(flashSounds);
 
-            if (player != null && Vector3.Distance(transform.position, player.position) <= flashAttackRange)
-            {
-                ignoredTargets[player] = Time.time + UnityEngine.Random.Range(12f, 40f);
-
-                if (player.transform.root == GorillaTagger.Instance.transform.root)
-                {
-                }
-                else if (player.GetComponent<Scientist>() != null)
-                {
-                    var sci = player.GetComponent<Scientist>();
-                }
-            }
-
             isDoingFlashAttack = false;
 
-            if (player != null)
+            if (player != null && !mindControl)
             {
                 isEscapingAfterFlash = true;
                 escapeStartTime = Time.time;
                 escapeDirection = (transform.position - player.position).normalized;
                 currentState = State.Patrol;
                 lastStateChangeTime = Time.time;
+            }
+            else
+            {
+                currentState = State.Patrol;
             }
 
             yield return new WaitForSeconds(0.8f);
@@ -688,13 +965,15 @@ namespace GPhys.Types.Objects.FlyingNPCs
             }
         }
 
-        protected override void Think()
-        {
-        }
-
         protected override void OnDie()
         {
             currentState = State.Dead;
+
+            if (mindControlCamera != null)
+            {
+                DestroyMindControlCamera();
+            }
+
             SetAnimation("Dead");
             PlaySound(deathSounds);
 

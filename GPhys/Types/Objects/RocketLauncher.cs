@@ -137,6 +137,8 @@ namespace GPhys.Types.Objects
                     Photon.Pun.PhotonNetwork.LocalPlayer.UserId);
             }
 
+            EZBHaptic.GPhysHaptics.PlayWeaponHaptic("rocket", "recoil");
+
             switch (rocketType)
             {
                 case RocketType.Normal:

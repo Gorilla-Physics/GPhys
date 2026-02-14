@@ -98,6 +98,15 @@ namespace GPhys.Types.Objects
         private bool isEating = false;
         private bool hasEatenRecently = false;
 
+        // Mind control variables
+        private Vector3 mindControlMovementInput = Vector3.zero;
+        private float mindControlSpeed = 4f;
+        private bool mindControlMeleeAttacking = false;
+        private bool mindControlRangedAttacking = false;
+        private Transform fallbackTarget;
+        private bool mindControlMeleeDebounce = false;
+        private bool mindControlRangedDebounce = false;
+
         private const string ANIM_IDLE = "bullsquid_reference_skeleton_idle";
         private const string ANIM_WALK = "bullsquid_reference_skeleton_walk";
         private const string ANIM_RUN = "bullsquid_reference_skeleton_run";
@@ -167,6 +176,14 @@ namespace GPhys.Types.Objects
                 rb.angularDrag = 5f;
             }
 
+            // Set mind control camera parameters
+            cameraDistance = 12f;
+            cameraHeight = 1f;
+
+            // Create fallback target for mind control
+            fallbackTarget = new GameObject("BullSquidFallbackTarget").transform;
+            fallbackTarget.position = new Vector3(9999f, -999f, 9999f);
+
             this.RagdollCounterpart = Plugin.Instance.BullsquidCounterpart;
             this.CustomRagdollManag += (gameobject) =>
             {
@@ -190,6 +207,156 @@ namespace GPhys.Types.Objects
 
             StartNamedCoroutine("IdleAnimations", IdleAnimationRoutine());
             StartNamedCoroutine("BlinkRoutine", BlinkRoutine());
+
+            individualTargetCheckTime = Time.time + UnityEngine.Random.Range(0f, individualTargetCheckInterval);
+        }
+
+        public override void HandleMindControlCameraInput()
+        {
+            if (!mindControl || mindControlCamera == null)
+                return;
+
+            var mouse = UnityEngine.InputSystem.Mouse.current;
+            if (mouse == null)
+                return;
+
+            Vector2 mouseDelta = mouse.delta.ReadValue();
+
+            cameraYaw += mouseDelta.x * mouseSensitivity * Time.deltaTime * 10f;
+            cameraPitch -= mouseDelta.y * mouseSensitivity * Time.deltaTime * 10f;
+
+            cameraPitch = Mathf.Clamp(cameraPitch, minPitch, maxPitch);
+
+            CalculateTargetCameraPosition();
+
+            float scroll = mouse.scroll.ReadValue().y;
+            if (scroll != 0f)
+            {
+                cameraDistance = Mathf.Clamp(cameraDistance - scroll * 0.5f, 4f, 12f);
+            }
+        }
+
+        private void HandleMindControlInput()
+        {
+            if (!mindControl) return;
+            if (isAttacking) return;
+
+            var keyboard = UnityEngine.InputSystem.Keyboard.current;
+            if (keyboard == null) return;
+
+            Vector3 movementInput = Vector3.zero;
+
+            if (keyboard.wKey.isPressed) movementInput.z += 1f;
+            if (keyboard.sKey.isPressed) movementInput.z -= 1f;
+            if (keyboard.aKey.isPressed) movementInput.x -= 1f;
+            if (keyboard.dKey.isPressed) movementInput.x += 1f;
+
+            mindControlMovementInput = movementInput.normalized;
+
+            bool isShiftHeld = keyboard.leftShiftKey.isPressed || keyboard.rightShiftKey.isPressed;
+
+            if (mindControlMovementInput.magnitude > 0.1f)
+            {
+                if (isShiftHeld)
+                {
+                    currentState = State.Chase;
+                    mindControlSpeed = runSpeed;
+                }
+                else
+                {
+                    currentState = State.Patrol;
+                    mindControlSpeed = walkSpeed;
+                }
+            }
+            else
+            {
+                currentState = State.Idle;
+            }
+
+            var mouse = UnityEngine.InputSystem.Mouse.current;
+            if (mouse != null)
+            {
+                mindControlMeleeAttacking = mouse.leftButton.isPressed;
+                mindControlRangedAttacking = mouse.rightButton.isPressed;
+
+                if (mindControlMeleeAttacking && !mindControlMeleeDebounce)
+                {
+                    mindControlMeleeDebounce = true;
+                    currentState = State.MeleeAttack;
+                    StartNamedCoroutine("MeleeAttack", PerformMeleeAttack());
+                }
+                else if (!mindControlMeleeAttacking)
+                {
+                    mindControlMeleeDebounce = false;
+                }
+
+                if (mindControlRangedAttacking && !mindControlRangedDebounce)
+                {
+                    mindControlRangedDebounce = true;
+                    currentState = State.RangedAttack;
+                    StartNamedCoroutine("RangedAttack", PerformSpitAttack());
+                }
+                else if (!mindControlRangedAttacking)
+                {
+                    mindControlRangedDebounce = false;
+                }
+            }
+        }
+
+        private void HandleMindControlMovement()
+        {
+            if (!mindControl) return;
+            if (isAttacking) return;
+
+            if (mindControlMovementInput.magnitude > 0.1f && mindControlCamera != null)
+            {
+                Vector3 cameraForward = mindControlCamera.transform.forward;
+                Vector3 cameraRight = mindControlCamera.transform.right;
+
+                cameraForward.y = 0;
+                cameraForward.Normalize();
+                cameraRight.y = 0;
+                cameraRight.Normalize();
+
+                Vector3 worldMovement = (cameraForward * mindControlMovementInput.z +
+                                       cameraRight * mindControlMovementInput.x);
+
+                Vector3 movement = worldMovement * mindControlSpeed * Time.deltaTime;
+                transform.position += movement;
+
+                if (worldMovement.sqrMagnitude > 0.01f)
+                {
+                    // Clear the base GNPC rotation system to prevent conflicts
+                    currentTargetLookAt = Vector3.zero;
+                    currentLookAtTime = 0f;
+
+                    Quaternion targetRotation = Quaternion.LookRotation(worldMovement, Vector3.up);
+                    transform.rotation = Quaternion.Slerp(transform.rotation, targetRotation, turnSpeed * Time.deltaTime);
+                }
+            }
+        }
+
+        private Transform FindNearestGNPCForAttack()
+        {
+            Vector3 selfPos = transform.position;
+            Transform nearest = null;
+            float minDistSqr = float.MaxValue;
+            float attackRangeSqr = spitRange * spitRange;
+
+            for (int i = 0; i < Plugin.SpawnedGNPCs_GNPCType.Count; i++)
+            {
+                var npc = Plugin.SpawnedGNPCs_GNPCType[i];
+                if (npc == null || npc.IsDead || npc == this) continue;
+
+                float distSqr = (npc.transform.position - selfPos).sqrMagnitude;
+                if (distSqr < minDistSqr && distSqr < attackRangeSqr)
+                {
+                    minDistSqr = distSqr;
+                    nearest = npc.transform;
+                }
+            }
+
+            return nearest;
         }
 
         public override void HandleForceChangeState(string newState)
@@ -223,10 +390,37 @@ namespace GPhys.Types.Objects
             return null;
         }
 
+        protected override void OnDestroy()
+        {
+            if (fallbackTarget != null)
+            {
+                Destroy(fallbackTarget.gameObject);
+            }
+            base.OnDestroy();
+        }
+
         protected override void Think()
         {
             if (isDead)
                 return;
+
+            if (mindControl)
+            {
+                if (mindControlCamera == null)
+                {
+                    CreateMindControlCamera();
+                }
+                HandleMindControlCameraInput();
+                HandleMindControlInput();
+                return;
+            }
+            else
+            {
+                if (mindControlCamera != null)
+                {
+                    DestroyMindControlCamera();
+                }
+            }
 
             UpdateGlobalTargetCache();
             UpdateTargetDetection();
@@ -238,9 +432,79 @@ namespace GPhys.Types.Objects
             PlayRandomSounds();
         }
 
+        protected override void Update()
+        {
+            if (isDead) return;
+
+            base.Update();
+
+            if (mindControl)
+            {
+                HandleMindControlMovement();
+
+                // Set fallback target for mind control
+                if (mindControlCamera != null)
+                {
+                    Vector3 forwardPosition = transform.position + transform.forward * 8f;
+                    if (fallbackTarget != null)
+                    {
+                        fallbackTarget.position = forwardPosition;
+                        currentTarget = fallbackTarget;
+                    }
+                }
+
+                // Handle mind control attack targeting
+                if (mindControlMeleeAttacking || mindControlRangedAttacking)
+                {
+                    var nearestGNPC = FindNearestGNPCForAttack();
+                    if (nearestGNPC != null)
+                    {
+                        currentTarget = nearestGNPC;
+                    }
+                }
+
+                // Handle state for mind control
+                HandleCurrentState();
+                PlayRandomSounds();
+                return;
+            }
+
+            // Original AI logic when not under mind control
+            UpdateGlobalTargetCache();
+
+            if (Time.time >= individualTargetCheckTime)
+            {
+                if (!mindControl)
+                {
+                    UpdateTargetDetection();
+                }
+                individualTargetCheckTime = Time.time + individualTargetCheckInterval;
+            }
+
+            UpdateScentDetection();
+            UpdateGibDetection();
+            UpdateState();
+            HandleCurrentState();
+            UpdateSprinting();
+            PlayRandomSounds();
+        }
+
+        public override void FixedUpdate()
+        {
+            if (isDead) return;
+
+            base.FixedUpdate();
+
+            if (mindControl && mindControlCamera != null)
+            {
+                CalculateTargetCameraPosition();
+                UpdateMindControlCameraPosition();
+            }
+        }
+
         private void UpdateGibDetection()
         {
-            if (currentTarget != null)
+            if (currentTarget != null && mindControl)
                 return;
 
             nearestGib = null;
@@ -260,7 +524,7 @@ namespace GPhys.Types.Objects
                 }
             }
 
-            if (nearestGib != null && (currentState == State.Idle || currentState == State.Patrol))
+            if (nearestGib != null && (currentState == State.Idle || currentState == State.Patrol) && !mindControl)
             {
                 lastKnownTargetPosition = nearestGib.position;
                 ChangeState(State.Eating);
@@ -269,6 +533,8 @@ namespace GPhys.Types.Objects
 
         private void UpdateScentDetection()
         {
+            if (mindControl) return;
+
             if (
                 currentTarget != null
                 || nearestGib != null
@@ -323,6 +589,8 @@ namespace GPhys.Types.Objects
 
         private void HandleEating()
         {
+            if (mindControl) return;
+
             eatTimer -= Time.deltaTime;
 
             if (nearestGib != null)
@@ -428,7 +696,7 @@ namespace GPhys.Types.Objects
 
         private void UpdateState()
         {
-            if (isDead)
+            if (isDead || mindControl)
                 return;
 
             State newState = currentState;
@@ -544,7 +812,8 @@ namespace GPhys.Types.Objects
                     break;
 
                 case State.Eating:
-                    eatTimer = 5f;
+                    if (!mindControl)
+                        eatTimer = 5f;
                     break;
 
                 case State.HurtHop:
@@ -556,7 +825,8 @@ namespace GPhys.Types.Objects
                     break;
 
                 case State.Patrol:
-                    SetRandomPatrolTarget();
+                    if (!mindControl)
+                        SetRandomPatrolTarget();
                     break;
             }
         }
@@ -598,6 +868,8 @@ namespace GPhys.Types.Objects
 
         private void UpdateTargetDetection()
         {
+            if (mindControl) return;
+
             if (Time.time < individualTargetCheckTime)
                 return;
             individualTargetCheckTime = Time.time + individualTargetCheckInterval;
@@ -618,7 +890,7 @@ namespace GPhys.Types.Objects
 
                 int score = GetTargetScore(target);
 
-                if (target.GetComponent<HeadcrabAI>() != null)
+                if (target.GetComponent<Headcrab>() != null)
                 {
                     if (Time.time - lastHurtTime < headcrabAvoidTime)
                         score = 0;
@@ -641,7 +913,7 @@ namespace GPhys.Types.Objects
                     currentTarget = bestTarget;
                     lastKnownTargetPosition = bestTarget.position;
 
-                    if (bestTarget.GetComponent<HeadcrabAI>() != null && canThreatDisplay)
+                    if (bestTarget.GetComponent<Headcrab>() != null && canThreatDisplay)
                     {
                         canThreatDisplay = false;
                         ChangeState(State.SeeCrab);
@@ -675,7 +947,7 @@ namespace GPhys.Types.Objects
             if (target.root == GorillaTagger.Instance.transform.root)
                 return 1000;
 
-            var headcrab = target.GetComponent<HeadcrabAI>();
+            var headcrab = target.GetComponent<Headcrab>();
             if (headcrab != null)
                 return 800;
 
@@ -790,31 +1062,46 @@ namespace GPhys.Types.Objects
 
         private void HandleIdle()
         {
-            if (rb != null)
-                rb.velocity = new Vector3(0, rb.velocity.y, 0);
+            if (mindControl)
+            {
+                // Mind control idle - no movement
+            }
+            else
+            {
+                if (rb != null)
+                    rb.velocity = new Vector3(0, rb.velocity.y, 0);
+            }
             PlayAnim(ANIM_IDLE);
         }
 
         private void HandlePatrol()
         {
-            if (
-                Vector3.Distance(transform.position, patrolTarget) < 2f
-                || Time.time - lastPatrolChangeTime > patrolChangeInterval
-            )
+            if (mindControl)
             {
-                SetRandomPatrolTarget();
-                lastPatrolChangeTime = Time.time;
+                // Movement handled by HandleMindControlMovement
+                PlayAnim(ANIM_WALK);
             }
+            else
+            {
+                if (
+                    Vector3.Distance(transform.position, patrolTarget) < 2f
+                    || Time.time - lastPatrolChangeTime > patrolChangeInterval
+                )
+                {
+                    SetRandomPatrolTarget();
+                    lastPatrolChangeTime = Time.time;
+                }
 
-            MoveTowards(patrolTarget, walkSpeed);
-            LookAt(patrolTarget, turnSpeed);
-            PlayAnim(ANIM_WALK);
-            PlayMovementSounds();
+                MoveTowards(patrolTarget, walkSpeed);
+                LookAt(patrolTarget, turnSpeed);
+                PlayAnim(ANIM_WALK);
+                PlayMovementSounds();
+            }
         }
 
         private void HandleAlert()
         {
-            if (currentTarget != null)
+            if (currentTarget != null && !mindControl)
             {
                 LookAt(currentTarget.position, turnSpeed);
                 PlayAnim(ANIM_IDLE);
@@ -823,24 +1110,34 @@ namespace GPhys.Types.Objects
 
         private void HandleChase()
         {
-            if (currentTarget == null)
-                return;
+            if (mindControl)
+            {
+                // Movement handled by HandleMindControlMovement
+                PlayAnim(isSprinting ? ANIM_RUN : ANIM_RUN);
+            }
+            else
+            {
+                if (currentTarget == null)
+                    return;
 
-            Vector3 targetPos = currentTarget.position;
-            float distance = Vector3.Distance(transform.position, targetPos);
+                Vector3 targetPos = currentTarget.position;
+                float distance = Vector3.Distance(transform.position, targetPos);
 
-            lastKnownTargetPosition = targetPos;
+                lastKnownTargetPosition = targetPos;
 
-            float moveSpeed = isSprinting ? sprintSpeed : runSpeed;
+                float moveSpeed = isSprinting ? sprintSpeed : runSpeed;
 
-            MoveTowards(targetPos, moveSpeed);
-            LookAt(targetPos, turnSpeed);
-            PlayAnim(isSprinting ? ANIM_RUN : ANIM_RUN);
-            PlayMovementSounds();
+                MoveTowards(targetPos, moveSpeed);
+                LookAt(targetPos, turnSpeed);
+                PlayAnim(isSprinting ? ANIM_RUN : ANIM_RUN);
+                PlayMovementSounds();
+            }
         }
 
         private void HandleSearching()
         {
+            if (mindControl) return;
+
             searchTimer -= Time.deltaTime;
 
             if (Vector3.Distance(transform.position, lastKnownTargetPosition) > 1f)
@@ -863,6 +1160,12 @@ namespace GPhys.Types.Objects
 
         private void UpdateSprinting()
         {
+            if (mindControl)
+            {
+                isSprinting = currentState == State.Chase;
+                return;
+            }
+
             if (currentTarget == null)
             {
                 isSprinting = false;
@@ -933,6 +1236,12 @@ namespace GPhys.Types.Objects
             yield return new WaitForSeconds(0.8f);
 
             isAttacking = false;
+
+            // Return to appropriate state for mind control
+            if (mindControl)
+            {
+                currentState = State.Idle;
+            }
         }
 
         private Transform findBone(string name)
@@ -1005,6 +1314,12 @@ namespace GPhys.Types.Objects
             yield return new WaitForSeconds(1f);
 
             isAttacking = false;
+
+            // Return to appropriate state for mind control
+            if (mindControl)
+            {
+                currentState = State.Idle;
+            }
         }
 
         private void FireSpitProjectile()
@@ -1105,7 +1420,7 @@ namespace GPhys.Types.Objects
                     idleAnimationInterval + UnityEngine.Random.Range(-2f, 3f)
                 );
 
-                if (currentState == State.Idle && !isAttacking)
+                if (currentState == State.Idle && !isAttacking && !mindControl)
                 {
                     if (UnityEngine.Random.value < 0.3f)
                     {
@@ -1128,11 +1443,13 @@ namespace GPhys.Types.Objects
             }
         }
 
+        string lastAnim = "";
         private void PlayAnim(string animName)
         {
-            if (animator != null && !string.IsNullOrEmpty(animName))
+            if (animator != null && !string.IsNullOrEmpty(animName) && lastAnim != animName)
             {
                 animator.CrossFade(animName, 0.2f);
+                lastAnim = animName;
             }
         }
 
@@ -1198,14 +1515,14 @@ namespace GPhys.Types.Objects
 
             PlaySound(painSounds);
 
-            if (currentState != State.HurtHop && UnityEngine.Random.value < 0.3f)
+            if (currentState != State.HurtHop && UnityEngine.Random.value < 0.3f && !mindControl)
             {
                 ChangeState(State.HurtHop);
             }
 
-            if (currentTarget != null && !currentTarget.GetComponent<HeadcrabAI>())
+            if (currentTarget != null && !currentTarget.GetComponent<Headcrab>())
             {
-                if (currentTarget.GetComponent<HeadcrabAI>() != null)
+                if (currentTarget.GetComponent<Headcrab>() != null)
                 {
                     currentTarget = null;
                 }
@@ -1220,6 +1537,12 @@ namespace GPhys.Types.Objects
         protected override void OnDie()
         {
             currentState = State.Dead;
+
+            if (mindControlCamera != null)
+            {
+                DestroyMindControlCamera();
+            }
+
             PlayAnim(ANIM_DEATH);
             PlaySound(deathSounds);
 

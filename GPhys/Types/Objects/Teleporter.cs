@@ -36,6 +36,9 @@ namespace GPhys.Types.Objects
                 && other != GorillaTagger.Instance.headCollider
             )
                 return;
+
+            EZBHaptic.GPhysHaptics.PlayEnvironmentalHaptic("teleporter_effect");
+
             if (teleporterType == TeleporterType.Scene)
             {
                 UnityEngine.SceneManagement.SceneManager.LoadScene(sceneName);

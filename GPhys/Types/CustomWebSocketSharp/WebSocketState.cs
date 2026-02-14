@@ -1,0 +1,9 @@
+namespace CustomWebSocketSharp;
+
+public enum WebSocketState : ushort
+{
+	Connecting,
+	Open,
+	Closing,
+	Closed
+}

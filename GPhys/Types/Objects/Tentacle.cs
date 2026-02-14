@@ -202,7 +202,7 @@ namespace GPhys.Types.Objects
                 if (npc == null || npc.IsDead)
                     continue;
 
-                if (npc is Scientist || npc is BarneyCalhoun || npc is HeadcrabAI)
+                if (npc is Scientist || npc is BarneyCalhoun || npc is Headcrab)
                 {
                     sharedPotentialTargets.Add(npc.transform);
                 }

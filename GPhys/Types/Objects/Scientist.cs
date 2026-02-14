@@ -2,7 +2,7 @@
 using GPhys.Abstracts;
 
 using GPhys.Abstracts;
-
+using GPhys.Types.Achievements;
 using System;
 using System.Collections.Generic;
 using UnityEngine;
@@ -588,6 +588,7 @@ namespace GPhys.Types.Objects
             currentState = ScientistState.Dead;
             isDead = true;
             PlayAnim("scientist_death");
+            AchievementsManager.Instance.AddProgress("ach_troublemaker", 1);
             PlaySound(deathSounds);
             if (rb != null) rb.isKinematic = true;
             if (bodyCollider != null) bodyCollider.enabled = false;

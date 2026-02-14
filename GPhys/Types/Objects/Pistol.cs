@@ -1,7 +1,7 @@
 ﻿using GPhys.Abstracts;
 
 using GPhys.Abstracts;
-
+using GPhys.Types.Achievements;
 using GPhys.Types.Objects.RaceX.StandFamily;
 using System;
 using System.Collections.Generic;
@@ -205,6 +205,8 @@ namespace GPhys.Types.Objects
 
             VibrationManager.GunshotVibration(leftHand);
 
+            EZBHaptic.GPhysHaptics.PlayWeaponHaptic("pistol", "recoil");
+
             currentAmmo--;
             canShoot = false;
             lastShotTime = Time.time;
@@ -297,7 +299,7 @@ namespace GPhys.Types.Objects
                 return;
             }
 
-            if (hitObject.TryGetComponent<HeadcrabAI>(out var headcrab))
+            if (hitObject.TryGetComponent<Headcrab>(out var headcrab))
             {
                 headcrab.TakeDamage(damage);
                 Debug.Log($"Hit Headcrab for {damage} damage");

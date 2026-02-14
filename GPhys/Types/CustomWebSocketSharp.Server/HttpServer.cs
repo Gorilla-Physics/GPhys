@@ -1,0 +1,673 @@
+using System;
+using System.IO;
+using System.Net;
+using System.Net.Sockets;
+using System.Security.Principal;
+using System.Threading;
+using CustomWebSocketSharp.Net;
+using CustomWebSocketSharp.Net.WebSockets;
+
+namespace CustomWebSocketSharp.Server;
+
+public class HttpServer
+{
+	private IPAddress _address;
+
+	private string _hostname;
+
+	private CustomWebSocketSharp.Net.HttpListener _listener;
+
+	private Logger _logger;
+
+	private int _port;
+
+	private Thread _receiveThread;
+
+	private string _rootPath;
+
+	private bool _secure;
+
+	private WebSocketServiceManager _services;
+
+	private volatile ServerState _state;
+
+	private object _sync;
+
+	private bool _windows;
+
+	public IPAddress Address => _address;
+
+	public CustomWebSocketSharp.Net.AuthenticationSchemes AuthenticationSchemes
+	{
+		get
+		{
+			return _listener.AuthenticationSchemes;
+		}
+		set
+		{
+			string text = _state.CheckIfAvailable(ready: true, start: false, shutting: false);
+			if (text != null)
+			{
+				_logger.Error(text);
+			}
+			else
+			{
+				_listener.AuthenticationSchemes = value;
+			}
+		}
+	}
+
+	public bool IsListening => _state == ServerState.Start;
+
+	public bool IsSecure => _secure;
+
+	public bool KeepClean
+	{
+		get
+		{
+			return _services.KeepClean;
+		}
+		set
+		{
+			string text = _state.CheckIfAvailable(ready: true, start: false, shutting: false);
+			if (text != null)
+			{
+				_logger.Error(text);
+			}
+			else
+			{
+				_services.KeepClean = value;
+			}
+		}
+	}
+
+	public Logger Log => _logger;
+
+	public int Port => _port;
+
+	public string Realm
+	{
+		get
+		{
+			return _listener.Realm;
+		}
+		set
+		{
+			string text = _state.CheckIfAvailable(ready: true, start: false, shutting: false);
+			if (text != null)
+			{
+				_logger.Error(text);
+			}
+			else
+			{
+				_listener.Realm = value;
+			}
+		}
+	}
+
+	public bool ReuseAddress
+	{
+		get
+		{
+			return _listener.ReuseAddress;
+		}
+		set
+		{
+			string text = _state.CheckIfAvailable(ready: true, start: false, shutting: false);
+			if (text != null)
+			{
+				_logger.Error(text);
+			}
+			else
+			{
+				_listener.ReuseAddress = value;
+			}
+		}
+	}
+
+	public string RootPath
+	{
+		get
+		{
+			if (_rootPath == null || _rootPath.Length <= 0)
+			{
+				return _rootPath = "./Public";
+			}
+			return _rootPath;
+		}
+		set
+		{
+			string text = _state.CheckIfAvailable(ready: true, start: false, shutting: false);
+			if (text != null)
+			{
+				_logger.Error(text);
+			}
+			else
+			{
+				_rootPath = value;
+			}
+		}
+	}
+
+	public ServerSslConfiguration SslConfiguration
+	{
+		get
+		{
+			return _listener.SslConfiguration;
+		}
+		set
+		{
+			string text = _state.CheckIfAvailable(ready: true, start: false, shutting: false);
+			if (text != null)
+			{
+				_logger.Error(text);
+			}
+			else
+			{
+				_listener.SslConfiguration = value;
+			}
+		}
+	}
+
+	public Func<IIdentity, CustomWebSocketSharp.Net.NetworkCredential> UserCredentialsFinder
+	{
+		get
+		{
+			return _listener.UserCredentialsFinder;
+		}
+		set
+		{
+			string text = _state.CheckIfAvailable(ready: true, start: false, shutting: false);
+			if (text != null)
+			{
+				_logger.Error(text);
+			}
+			else
+			{
+				_listener.UserCredentialsFinder = value;
+			}
+		}
+	}
+
+	public TimeSpan WaitTime
+	{
+		get
+		{
+			return _services.WaitTime;
+		}
+		set
+		{
+			string text = _state.CheckIfAvailable(ready: true, start: false, shutting: false) ?? value.CheckIfValidWaitTime();
+			if (text != null)
+			{
+				_logger.Error(text);
+			}
+			else
+			{
+				_services.WaitTime = value;
+			}
+		}
+	}
+
+	public WebSocketServiceManager WebSocketServices => _services;
+
+	public event EventHandler<HttpRequestEventArgs> OnConnect;
+
+	public event EventHandler<HttpRequestEventArgs> OnDelete;
+
+	public event EventHandler<HttpRequestEventArgs> OnGet;
+
+	public event EventHandler<HttpRequestEventArgs> OnHead;
+
+	public event EventHandler<HttpRequestEventArgs> OnOptions;
+
+	public event EventHandler<HttpRequestEventArgs> OnPatch;
+
+	public event EventHandler<HttpRequestEventArgs> OnPost;
+
+	public event EventHandler<HttpRequestEventArgs> OnPut;
+
+	public event EventHandler<HttpRequestEventArgs> OnTrace;
+
+	public HttpServer()
+	{
+		init("*", IPAddress.Any, 80, secure: false);
+	}
+
+	public HttpServer(int port)
+		: this(port, port == 443)
+	{
+	}
+
+	public HttpServer(string url)
+	{
+		if (url == null)
+		{
+			throw new ArgumentNullException("url");
+		}
+		if (url.Length == 0)
+		{
+			throw new ArgumentException("An empty string.", "url");
+		}
+		if (!tryCreateUri(url, out var result, out var message))
+		{
+			throw new ArgumentException(message, "url");
+		}
+		string host = getHost(result);
+		IPAddress address = host.ToIPAddress();
+		if (!address.IsLocal())
+		{
+			throw new ArgumentException("The host part isn't a local host name: " + url, "url");
+		}
+		init(host, address, result.Port, result.Scheme == "https");
+	}
+
+	public HttpServer(int port, bool secure)
+	{
+		if (!port.IsPortNumber())
+		{
+			throw new ArgumentOutOfRangeException("port", "Not between 1 and 65535 inclusive: " + port);
+		}
+		init("*", IPAddress.Any, port, secure);
+	}
+
+	public HttpServer(IPAddress address, int port)
+		: this(address, port, port == 443)
+	{
+	}
+
+	public HttpServer(IPAddress address, int port, bool secure)
+	{
+		if (address == null)
+		{
+			throw new ArgumentNullException("address");
+		}
+		if (!address.IsLocal())
+		{
+			throw new ArgumentException("Not a local IP address: " + address, "address");
+		}
+		if (!port.IsPortNumber())
+		{
+			throw new ArgumentOutOfRangeException("port", "Not between 1 and 65535 inclusive: " + port);
+		}
+		init(null, address, port, secure);
+	}
+
+	private void abort()
+	{
+		lock (_sync)
+		{
+			if (!IsListening)
+			{
+				return;
+			}
+			_state = ServerState.ShuttingDown;
+		}
+		_services.Stop(new CloseEventArgs(CloseStatusCode.ServerError), send: true, receive: false);
+		_listener.Abort();
+		_state = ServerState.Stop;
+	}
+
+	private bool checkIfAvailable(bool ready, bool start, bool shutting, bool stop, out string message)
+	{
+		message = null;
+		if (!ready && _state == ServerState.Ready)
+		{
+			message = "This operation is not available in: ready";
+			return false;
+		}
+		if (!start && _state == ServerState.Start)
+		{
+			message = "This operation is not available in: start";
+			return false;
+		}
+		if (!shutting && _state == ServerState.ShuttingDown)
+		{
+			message = "This operation is not available in: shutting down";
+			return false;
+		}
+		if (!stop && _state == ServerState.Stop)
+		{
+			message = "This operation is not available in: stop";
+			return false;
+		}
+		return true;
+	}
+
+	private string checkIfCertificateExists()
+	{
+		if (!_secure)
+		{
+			return null;
+		}
+		bool flag = _listener.SslConfiguration.ServerCertificate != null;
+		bool flag2 = EndPointListener.CertificateExists(_port, _listener.CertificateFolderPath);
+		if (flag && flag2)
+		{
+			_logger.Warn("The server certificate associated with the port number already exists.");
+			return null;
+		}
+		if (flag || flag2)
+		{
+			return null;
+		}
+		return "The secure connection requires a server certificate.";
+	}
+
+	private static string convertToString(IPAddress address)
+	{
+		if (address.AddressFamily != AddressFamily.InterNetworkV6)
+		{
+			return address.ToString();
+		}
+		return $"[{address.ToString()}]";
+	}
+
+	private static string getHost(Uri uri)
+	{
+		if (uri.HostNameType != UriHostNameType.IPv6)
+		{
+			return uri.DnsSafeHost;
+		}
+		return uri.Host;
+	}
+
+	private void init(string hostname, IPAddress address, int port, bool secure)
+	{
+		_hostname = hostname ?? convertToString(address);
+		_address = address;
+		_port = port;
+		_secure = secure;
+		_listener = new CustomWebSocketSharp.Net.HttpListener();
+		_listener.Prefixes.Add(string.Format("http{0}://{1}:{2}/", secure ? "s" : "", _hostname, port));
+		_logger = _listener.Log;
+		_services = new WebSocketServiceManager(_logger);
+		_sync = new object();
+		OperatingSystem oSVersion = Environment.OSVersion;
+		_windows = oSVersion.Platform != PlatformID.Unix && oSVersion.Platform != PlatformID.MacOSX;
+	}
+
+	private void processRequest(CustomWebSocketSharp.Net.HttpListenerContext context)
+	{
+		EventHandler<HttpRequestEventArgs> eventHandler = context.Request.HttpMethod switch
+		{
+			"PATCH" => this.OnPatch, 
+			"CONNECT" => this.OnConnect, 
+			"TRACE" => this.OnTrace, 
+			"OPTIONS" => this.OnOptions, 
+			"DELETE" => this.OnDelete, 
+			"PUT" => this.OnPut, 
+			"POST" => this.OnPost, 
+			"HEAD" => this.OnHead, 
+			"GET" => this.OnGet, 
+			_ => null, 
+		};
+		if (eventHandler != null)
+		{
+			eventHandler(this, new HttpRequestEventArgs(context));
+		}
+		else
+		{
+			context.Response.StatusCode = 501;
+		}
+		context.Response.Close();
+	}
+
+	private void processRequest(HttpListenerWebSocketContext context)
+	{
+		if (!_services.InternalTryGetServiceHost(context.RequestUri.AbsolutePath, out var host))
+		{
+			context.Close(CustomWebSocketSharp.Net.HttpStatusCode.NotImplemented);
+		}
+		else
+		{
+			host.StartSession(context);
+		}
+	}
+
+	private void receiveRequest()
+	{
+		while (true)
+		{
+			try
+			{
+				CustomWebSocketSharp.Net.HttpListenerContext ctx = _listener.GetContext();
+				ThreadPool.QueueUserWorkItem(delegate
+				{
+					try
+					{
+						if (ctx.Request.IsUpgradeTo("websocket"))
+						{
+							processRequest(ctx.AcceptWebSocket(null));
+						}
+						else
+						{
+							processRequest(ctx);
+						}
+					}
+					catch (Exception ex3)
+					{
+						_logger.Fatal(ex3.ToString());
+						ctx.Connection.Close(force: true);
+					}
+				});
+			}
+			catch (CustomWebSocketSharp.Net.HttpListenerException ex)
+			{
+				_logger.Warn("Receiving has been stopped.\n  reason: " + ex.Message);
+				break;
+			}
+			catch (Exception ex2)
+			{
+				_logger.Fatal(ex2.ToString());
+				break;
+			}
+		}
+		if (IsListening)
+		{
+			abort();
+		}
+	}
+
+	private void startReceiving()
+	{
+		_listener.Start();
+		_receiveThread = new Thread(receiveRequest);
+		_receiveThread.IsBackground = true;
+		_receiveThread.Start();
+	}
+
+	private void stopReceiving(int millisecondsTimeout)
+	{
+		_listener.Close();
+		_receiveThread.Join(millisecondsTimeout);
+	}
+
+	private static bool tryCreateUri(string uriString, out Uri result, out string message)
+	{
+		result = null;
+		Uri uri = uriString.ToUri();
+		if (uri == null)
+		{
+			message = "An invalid URI string: " + uriString;
+			return false;
+		}
+		if (!uri.IsAbsoluteUri)
+		{
+			message = "Not an absolute URI: " + uriString;
+			return false;
+		}
+		string scheme = uri.Scheme;
+		if (!(scheme == "http") && !(scheme == "https"))
+		{
+			message = "The scheme part isn't 'http' or 'https': " + uriString;
+			return false;
+		}
+		if (uri.PathAndQuery != "/")
+		{
+			message = "Includes the path or query component: " + uriString;
+			return false;
+		}
+		if (uri.Fragment.Length > 0)
+		{
+			message = "Includes the fragment component: " + uriString;
+			return false;
+		}
+		if (uri.Port == 0)
+		{
+			message = "The port part is zero: " + uriString;
+			return false;
+		}
+		result = uri;
+		message = string.Empty;
+		return true;
+	}
+
+	public void AddWebSocketService<TBehavior>(string path, Func<TBehavior> initializer) where TBehavior : WebSocketBehavior
+	{
+		string text = path.CheckIfValidServicePath() ?? ((initializer == null) ? "'initializer' is null." : null);
+		if (text != null)
+		{
+			_logger.Error(text);
+		}
+		else
+		{
+			_services.Add(path, initializer);
+		}
+	}
+
+	public void AddWebSocketService<TBehaviorWithNew>(string path) where TBehaviorWithNew : WebSocketBehavior, new()
+	{
+		AddWebSocketService(path, () => new TBehaviorWithNew());
+	}
+
+	public byte[] GetFile(string path)
+	{
+		path = RootPath + path;
+		if (_windows)
+		{
+			path = path.Replace("/", "\\");
+		}
+		if (!File.Exists(path))
+		{
+			return null;
+		}
+		return File.ReadAllBytes(path);
+	}
+
+	public bool RemoveWebSocketService(string path)
+	{
+		string text = path.CheckIfValidServicePath();
+		if (text != null)
+		{
+			_logger.Error(text);
+			return false;
+		}
+		return _services.Remove(path);
+	}
+
+	public void Start()
+	{
+		lock (_sync)
+		{
+			string text = _state.CheckIfAvailable(ready: true, start: false, shutting: false) ?? checkIfCertificateExists();
+			if (text != null)
+			{
+				_logger.Error(text);
+				return;
+			}
+			_services.Start();
+			startReceiving();
+			_state = ServerState.Start;
+		}
+	}
+
+	public void Stop()
+	{
+		if (!checkIfAvailable(ready: false, start: true, shutting: false, stop: false, out var message))
+		{
+			_logger.Error(message);
+			return;
+		}
+		lock (_sync)
+		{
+			if (!checkIfAvailable(ready: false, start: true, shutting: false, stop: false, out message))
+			{
+				_logger.Error(message);
+				return;
+			}
+			_state = ServerState.ShuttingDown;
+		}
+		_services.Stop(new CloseEventArgs(), send: true, receive: true);
+		stopReceiving(5000);
+		_state = ServerState.Stop;
+	}
+
+	public void Stop(ushort code, string reason)
+	{
+		if (!checkIfAvailable(ready: false, start: true, shutting: false, stop: false, out var message))
+		{
+			_logger.Error(message);
+			return;
+		}
+		if (!WebSocket.CheckParametersForClose(code, reason, client: false, out message))
+		{
+			_logger.Error(message);
+			return;
+		}
+		lock (_sync)
+		{
+			if (!checkIfAvailable(ready: false, start: true, shutting: false, stop: false, out message))
+			{
+				_logger.Error(message);
+				return;
+			}
+			_state = ServerState.ShuttingDown;
+		}
+		if (code == 1005)
+		{
+			_services.Stop(new CloseEventArgs(), send: true, receive: true);
+		}
+		else
+		{
+			bool flag = !code.IsReserved();
+			_services.Stop(new CloseEventArgs(code, reason), flag, flag);
+		}
+		stopReceiving(5000);
+		_state = ServerState.Stop;
+	}
+
+	public void Stop(CloseStatusCode code, string reason)
+	{
+		if (!checkIfAvailable(ready: false, start: true, shutting: false, stop: false, out var message))
+		{
+			_logger.Error(message);
+			return;
+		}
+		if (!WebSocket.CheckParametersForClose(code, reason, client: false, out message))
+		{
+			_logger.Error(message);
+			return;
+		}
+		lock (_sync)
+		{
+			if (!checkIfAvailable(ready: false, start: true, shutting: false, stop: false, out message))
+			{
+				_logger.Error(message);
+				return;
+			}
+			_state = ServerState.ShuttingDown;
+		}
+		if (code == CloseStatusCode.NoStatus)
+		{
+			_services.Stop(new CloseEventArgs(), send: true, receive: true);
+		}
+		else
+		{
+			bool flag = !code.IsReserved();
+			_services.Stop(new CloseEventArgs(code, reason), flag, flag);
+		}
+		stopReceiving(5000);
+		_state = ServerState.Stop;
+	}
+}

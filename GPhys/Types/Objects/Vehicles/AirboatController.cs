@@ -62,6 +62,11 @@ namespace GPhys.Types.Objects.Vehicles
                     Debug.LogWarning("[AirboatController] GTPlayer instance is null, cannot set position and rotation.");
                 }
 
+                if (currentSpeed > 1f)
+                {
+                    EZBHaptic.GPhysHaptics.PlayVehicleHaptic("airboat", "hover");
+                }
+
                 if (inputPoller != null)
                 {
                     forward = inputPoller.rightControllerPrimary2DAxis.y * 10;

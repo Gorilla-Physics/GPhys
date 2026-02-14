@@ -4,6 +4,7 @@ using GorillaLocomotion;
 using GorillaLocomotion.Swimming;
 using GorillaNetworking;
 using GPhys.Abstracts;
+using GPhys.PhysNetwork;
 using GPhys.Types;
 using GPhys.Types.Achievements;
 using GPhys.Types.Campaign;
@@ -25,6 +26,7 @@ using GPhys.Types.Objects.RaceX.StandFamily;
 using GPhys.Types.Objects.SCPs;
 using GPhys.Types.Objects.Vehicles;
 using GPhys.Types.PSVR2;
+using GPhys.Types.Shake;
 using HarmonyLib;
 using Newtonsoft.Json;
 using OVR.OpenVR;
@@ -47,6 +49,7 @@ using UnityEngine.InputSystem;
 using UnityEngine.Networking;
 using UnityEngine.Pool;
 using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 using UnityEngine.XR;
@@ -263,6 +266,13 @@ namespace GPhys
         public AudioClip[] StridercannonSounds;
         public AudioClip[] StriderdamageSounds;
         public AudioClip[] StriderdeathSounds;
+        public AudioClip[] StriderShootWarningLayerSounds; // shoot_warning_layer_01 - shoot_warning_layer_03
+        public AudioClip[] StriderBodyLoopSounds; // body_loop_a, body_loop_b
+        public AudioClip[] StriderPingSounds; // ping_dry, ping_wet
+        public AudioClip[] StriderTargetAcquiredSounds; // target_acquired, target_acquired_wet
+        public AudioClip[] StriderMovementGruntSounds; // dry_01 - dry_09, wet_01 - wet_09 (from movement_grunt)
+        public AudioClip[] StriderIdleVoxSounds; // vox_dry_01 - vox_dry_08, vox_wet_01 - vox_wet_08 (from idle)
+        public AudioClip[] StriderDamagedFlinchSounds; // flinch_01 - flinch_03, flinch_wet_01 - flinch_wet_03
 
         public GameObject JalopyPrefab;
 
@@ -659,6 +669,8 @@ namespace GPhys
         public Transform CanisterLaunchPosition;
         public AudioClip CanisterSirenSound;
         public AudioClip CanisterAlarmSound;
+
+        public GameObject LambdaCachePrefab;
 
         public GameObject OspreyPrefab;
 
@@ -1146,10 +1158,38 @@ namespace GPhys
             );
         }
 
+        // no idea if this works, its worth a shot tho
         public void SetupNewRenderer()
         {
             var urpAsset = LoadAsset<UnityEngine.Rendering.Universal.UniversalRenderPipelineAsset>("URP-HighFidelity");
             GraphicsSettings.renderPipelineAsset = urpAsset;
+
+            var rendererData = GetRendererData((UniversalRenderPipelineAsset)GraphicsSettings.renderPipelineAsset);
+            if (rendererData == null)
+            {
+                Debug.LogError("RendererData not found");
+                return;
+            }
+
+            ScreenShakeController.Instance.GetCurrentShakeValue(); // just so that the instance is created
+
+            var featureInstance  = new PeripheralShakeEffect();
+            featureInstance.material = new Material(AssetBundle.LoadAsset<Shader>("PeripheralShake"));
+
+            rendererData.rendererFeatures.Add(featureInstance);
+            featureInstance.Create();
+            rendererData.SetDirty();
+        }
+
+        public static ScriptableRendererData GetRendererData(UniversalRenderPipelineAsset urp)
+        {
+            var field = typeof(UniversalRenderPipelineAsset)
+                .GetField("m_RendererDataList",
+                    System.Reflection.BindingFlags.NonPublic |
+                    System.Reflection.BindingFlags.Instance);
+
+            var list = field.GetValue(urp) as ScriptableRendererData[];
+            return list[0];
         }
 
         private void SetupDamageSounds()
@@ -1206,13 +1246,17 @@ namespace GPhys
 
             await SafeExec.RunAsync(() => SetupCampaignSystem(), "Failed to setup campaign system");
             await SafeExec.RunAsync(() => SetupAchievements(), "Failed to setup achievements");
+            SafeExec.Run(() => SetupLambdaCacheSpawner(), "dick");
         }
+
 
         public void SetupGlobalEffects()
         {
             GlobalEffects.ScreenEffects screenEffects = new GameObject("ScreenEffects").AddComponent<GlobalEffects.ScreenEffects>();
             GlobalEffects.AudioEffects audioEffects = new GameObject("AudioEffects").AddComponent<GlobalEffects.AudioEffects>();
             audioEffects.Init();
+
+            EZBHaptic.Instance.Init();
         }
 
         private void SetupVRGUI()
@@ -1397,6 +1441,12 @@ namespace GPhys
             }
 
             await SetupSentenceSystem();
+        }
+        private void SetupLambdaCacheSpawner()
+        {
+            var spawnerObj = new GameObject("LambdaCacheSpawner");
+            spawnerObj.AddComponent<LambdaCacheSpawner>();
+            DontDestroyOnLoad(spawnerObj);
         }
 
         private async Task SetupSentenceSystem()
@@ -1844,6 +1894,7 @@ namespace GPhys
             ChainGunProjectile_Hit = LoadAsset<GameObject>("ChainGunProjectile_Impact");
             AttackChopperPrefab = LoadAsset<GameObject>("HunterChopper_P");
             HunterPrefab = LoadAsset<GameObject>("Hunter_P");
+            LambdaCachePrefab = LoadAsset<GameObject>("LambdaCache_P");
 
             #region Ragdoll Counterparts (not spawnable)
 
@@ -3428,11 +3479,9 @@ namespace GPhys
 
             StrideralertSounds = new AudioClip[]
             {
-                    LoadAsset<AudioClip>("striderx_alert2"),
-                    LoadAsset<AudioClip>("striderx_alert4"),
-                    LoadAsset<AudioClip>("dry_01"),
-                    LoadAsset<AudioClip>("dry_02"),
-                    LoadAsset<AudioClip>("dry_03"),
+                    LoadAsset<AudioClip>("vox_warning"),
+                    LoadAsset<AudioClip>("vox_shoot_warning"),
+                    LoadAsset<AudioClip>("vox_grunt"),
             };
 
             StriderwalkSounds = new AudioClip[]
@@ -3446,9 +3495,86 @@ namespace GPhys
 
             StridercannonSounds = new AudioClip[]
             {
-                    LoadAsset<AudioClip>("strider_minigun"),
-                    LoadAsset<AudioClip>("strider_minigun2"),
+                    LoadAsset<AudioClip>("shoot_mech"),
+                    LoadAsset<AudioClip>("shoot_mech_2"),
             };
+
+            StriderShootWarningLayerSounds = new AudioClip[]
+{
+    LoadAsset<AudioClip>("shoot_warning_layer_01"),
+    LoadAsset<AudioClip>("shoot_warning_layer_02"),
+    LoadAsset<AudioClip>("shoot_warning_layer_03"),
+}; // Strider shoot warning layers
+
+            StriderBodyLoopSounds = new AudioClip[]
+            {
+    LoadAsset<AudioClip>("body_loop_a"),
+    LoadAsset<AudioClip>("body_loop_b"),
+            }; // Strider body loop
+
+            StriderPingSounds = new AudioClip[]
+            {
+    LoadAsset<AudioClip>("ping_dry"),
+    LoadAsset<AudioClip>("ping_wet"),
+            }; // Strider ping
+
+            StriderTargetAcquiredSounds = new AudioClip[]
+            {
+    LoadAsset<AudioClip>("target_acquired"),
+    LoadAsset<AudioClip>("target_acquired_wet"),
+            }; // Strider target acquired
+
+            StriderMovementGruntSounds = new AudioClip[]
+            {
+    LoadAsset<AudioClip>("dry_01"),
+    LoadAsset<AudioClip>("dry_02"),
+    LoadAsset<AudioClip>("dry_03"),
+    LoadAsset<AudioClip>("dry_04"),
+    LoadAsset<AudioClip>("dry_05"),
+    LoadAsset<AudioClip>("dry_06"),
+    LoadAsset<AudioClip>("dry_07"),
+    LoadAsset<AudioClip>("dry_08"),
+    LoadAsset<AudioClip>("dry_09"),
+    LoadAsset<AudioClip>("wet_01"),
+    LoadAsset<AudioClip>("wet_02"),
+    LoadAsset<AudioClip>("wet_03"),
+    LoadAsset<AudioClip>("wet_04"),
+    LoadAsset<AudioClip>("wet_05"),
+    LoadAsset<AudioClip>("wet_06"),
+    LoadAsset<AudioClip>("wet_07"),
+    LoadAsset<AudioClip>("wet_08"),
+    LoadAsset<AudioClip>("wet_09"),
+            }; // Strider movement grunts
+
+            StriderIdleVoxSounds = new AudioClip[]
+            {
+    LoadAsset<AudioClip>("vox_dry_01"),
+    LoadAsset<AudioClip>("vox_dry_02"),
+    LoadAsset<AudioClip>("vox_dry_03"),
+    LoadAsset<AudioClip>("vox_dry_04"),
+    LoadAsset<AudioClip>("vox_dry_05"),
+    LoadAsset<AudioClip>("vox_dry_06"),
+    LoadAsset<AudioClip>("vox_dry_07"),
+    LoadAsset<AudioClip>("vox_dry_08"),
+    LoadAsset<AudioClip>("vox_wet_01"),
+    LoadAsset<AudioClip>("vox_wet_02"),
+    LoadAsset<AudioClip>("vox_wet_03"),
+    LoadAsset<AudioClip>("vox_wet_04"),
+    LoadAsset<AudioClip>("vox_wet_05"),
+    LoadAsset<AudioClip>("vox_wet_06"),
+    LoadAsset<AudioClip>("vox_wet_07"),
+    LoadAsset<AudioClip>("vox_wet_08"),
+            }; // Strider idle vox
+
+            StriderDamagedFlinchSounds = new AudioClip[]
+            {
+    LoadAsset<AudioClip>("flinch_01"),
+    LoadAsset<AudioClip>("flinch_02"),
+    LoadAsset<AudioClip>("flinch_03"),
+    LoadAsset<AudioClip>("flinch_wet_01"),
+    LoadAsset<AudioClip>("flinch_wet_02"),
+    LoadAsset<AudioClip>("flinch_wet_03"),
+            }; // Strider damaged flinch
 
             StriderdamageSounds = new AudioClip[]
             {
@@ -7475,6 +7601,7 @@ namespace GPhys
             striderAI.cannonSounds = StridercannonSounds;
             striderAI.damageSounds = StriderdamageSounds;
             striderAI.deathSounds = StriderdeathSounds;
+            striderAI.ShootWarningLayerSounds = StriderShootWarningLayerSounds;
             striderAI.animator = strider.GetComponentInChildren<Animator>();
 
             createdObjects.Add(strider);
@@ -7779,7 +7906,7 @@ namespace GPhys
                 return null;
             }
 
-            HeadcrabAI ai = headcrab.AddComponent<HeadcrabAI>();
+            Headcrab ai = headcrab.AddComponent<Headcrab>();
             ai.WillCrawlFromCanisterWhenSpawned = CanOfBeanCrab;
 
             switch (type)
@@ -9386,6 +9513,7 @@ namespace GPhys
                 customPlugins[i].OnGUI();
         }
 
+        
         public void DrawUtilContent()
         {
             const int buttonWidth = 140;
@@ -11236,7 +11364,6 @@ namespace GPhys
                 GPhysProperties["GPhys"] = gphys;
 
                 PhotonNetwork.SetPlayerCustomProperties(GPhysProperties);
-
                 Debug.Log($"[GPhys] Current Props: {PhotonNetwork.LocalPlayer.CustomProperties}");
             }
             catch (Exception e)

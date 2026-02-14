@@ -86,6 +86,13 @@ namespace GPhys.Types.Objects
         private const float suicidalExplosionDelay = 1.2f;
         private const float suicidalExplosionRange = 2.1f;
 
+        // Mind control variables
+        private Vector3 mindControlMovementInput = Vector3.zero;
+        private float mindControlSpeed = 4f;
+        private bool mindControlAttacking = false;
+        private Transform fallbackTarget;
+        private bool mindControlChargeDebounce = false;
+
         protected override void Start()
         {
             maxHealth = 35f;
@@ -115,6 +122,14 @@ namespace GPhys.Types.Objects
             }
 
             Debug.Log($"Houndeye of type [{houndeyeType}] spawned.");
+
+            // Set mind control camera parameters
+            cameraDistance = 8f;
+            cameraHeight = 1f;
+
+            // Create fallback target for mind control
+            fallbackTarget = new GameObject("HoundeyeFallbackTarget").transform;
+            fallbackTarget.position = new Vector3(9999f, -999f, 9999f);
 
             if (houndeyeType != HoundeyeType.Suicidal)
             {
@@ -161,6 +176,138 @@ namespace GPhys.Types.Objects
             individualTargetCheckTime = Time.time + UnityEngine.Random.Range(0f, individualTargetCheckInterval);
         }
 
+        public override void HandleMindControlCameraInput()
+        {
+            if (!mindControl || mindControlCamera == null)
+                return;
+
+            var mouse = UnityEngine.InputSystem.Mouse.current;
+            if (mouse == null)
+                return;
+
+            Vector2 mouseDelta = mouse.delta.ReadValue();
+
+            cameraYaw += mouseDelta.x * mouseSensitivity * Time.deltaTime * 10f;
+            cameraPitch -= mouseDelta.y * mouseSensitivity * Time.deltaTime * 10f;
+
+            cameraPitch = Mathf.Clamp(cameraPitch, minPitch, maxPitch);
+
+            CalculateTargetCameraPosition();
+
+            float scroll = mouse.scroll.ReadValue().y;
+            if (scroll != 0f)
+            {
+                cameraDistance = Mathf.Clamp(cameraDistance - scroll * 0.5f, 4f, 12f);
+            }
+        }
+
+        private void HandleMindControlInput()
+        {
+            if (!mindControl) return;
+            if (isCharging) return;
+
+            var keyboard = UnityEngine.InputSystem.Keyboard.current;
+            if (keyboard == null) return;
+
+            Vector3 movementInput = Vector3.zero;
+
+            if (keyboard.wKey.isPressed) movementInput.z += 1f;
+            if (keyboard.sKey.isPressed) movementInput.z -= 1f;
+            if (keyboard.aKey.isPressed) movementInput.x -= 1f;
+            if (keyboard.dKey.isPressed) movementInput.x += 1f;
+
+            mindControlMovementInput = movementInput.normalized;
+
+            bool isShiftHeld = keyboard.leftShiftKey.isPressed || keyboard.rightShiftKey.isPressed;
+
+            if (mindControlMovementInput.magnitude > 0.1f)
+            {
+                if (isShiftHeld)
+                {
+                    currentState = State.Chasing;
+                    mindControlSpeed = runSpeed;
+                }
+                else
+                {
+                    currentState = State.Patrol;
+                    mindControlSpeed = walkSpeed;
+                }
+            }
+            else
+            {
+                currentState = State.Idle;
+            }
+
+            var mouse = UnityEngine.InputSystem.Mouse.current;
+            if (mouse != null)
+            {
+                mindControlAttacking = mouse.leftButton.isPressed;
+
+                if (mindControlAttacking && !mindControlChargeDebounce)
+                {
+                    mindControlChargeDebounce = true;
+                    currentState = State.Charging;
+                    StartNamedCoroutine("ChargeAttack", ChargeAttack());
+                }
+                else if (!mindControlAttacking)
+                {
+                    mindControlChargeDebounce = false;
+                }
+            }
+        }
+
+        private void HandleMindControlMovement()
+        {
+            if (!mindControl) return;
+            if (isCharging) return;
+
+            if (mindControlMovementInput.magnitude > 0.1f && mindControlCamera != null)
+            {
+                Vector3 cameraForward = mindControlCamera.transform.forward;
+                Vector3 cameraRight = mindControlCamera.transform.right;
+
+                cameraForward.y = 0;
+                cameraForward.Normalize();
+                cameraRight.y = 0;
+                cameraRight.Normalize();
+
+                Vector3 worldMovement = (cameraForward * mindControlMovementInput.z +
+                                       cameraRight * mindControlMovementInput.x);
+
+                Vector3 movement = worldMovement * mindControlSpeed * Time.deltaTime;
+                transform.position += movement;
+
+                if (worldMovement.sqrMagnitude > 0.01f)
+                {
+                    Quaternion targetRotation = Quaternion.LookRotation(worldMovement, Vector3.up);
+                    transform.rotation = Quaternion.Slerp(transform.rotation, targetRotation, turnSpeed * Time.deltaTime);
+                }
+            }
+        }
+
+        private Transform FindNearestGNPCForAttack()
+        {
+            Vector3 selfPos = transform.position;
+            Transform nearest = null;
+            float minDistSqr = float.MaxValue;
+            float sonicAttackRangeSqr = sonicAttackRange * sonicAttackRange;
+
+            for (int i = 0; i < Plugin.SpawnedGNPCs_GNPCType.Count; i++)
+            {
+                var npc = Plugin.SpawnedGNPCs_GNPCType[i];
+                if (npc == null || npc.IsDead || npc == this) continue;
+
+                float distSqr = (npc.transform.position - selfPos).sqrMagnitude;
+                if (distSqr < minDistSqr && distSqr < sonicAttackRangeSqr)
+                {
+                    minDistSqr = distSqr;
+                    nearest = npc.transform;
+                }
+            }
+
+            return nearest;
+        }
+
         private static List<Transform> boneSearchList = new List<Transform>(32);
 
         private Transform FindBone(string name, Transform targ = null)
@@ -186,6 +333,10 @@ namespace GPhys.Types.Objects
         protected override void OnDestroy()
         {
             allHoundeyes.Remove(this);
+            if (fallbackTarget != null)
+            {
+                Destroy(fallbackTarget.gameObject);
+            }
             base.OnDestroy();
         }
 
@@ -194,6 +345,51 @@ namespace GPhys.Types.Objects
             if (isDead) return;
 
             base.Update();
+
+            // Handle mind control
+            if (mindControl)
+            {
+                if (mindControlCamera == null)
+                {
+                    CreateMindControlCamera();
+                }
+                HandleMindControlCameraInput();
+                HandleMindControlInput();
+                HandleMindControlMovement();
+
+                // Set fallback target for mind control
+                if (mindControlCamera != null)
+                {
+                    Vector3 forwardPosition = transform.position + transform.forward * 8f;
+                    if (fallbackTarget != null)
+                    {
+                        fallbackTarget.position = forwardPosition;
+                        player = fallbackTarget;
+                    }
+                }
+
+                // Handle mind control attack targeting
+                if (mindControlAttacking)
+                {
+                    var nearestGNPC = FindNearestGNPCForAttack();
+                    if (nearestGNPC != null)
+                    {
+                        player = nearestGNPC;
+                    }
+                }
+
+                // Handle state for mind control
+                HandleState(0f);
+                PlayRandomSounds();
+                return;
+            }
+            else
+            {
+                if (mindControlCamera != null)
+                {
+                    DestroyMindControlCamera();
+                }
+            }
 
             // Handle suicidal explosion logic
             if (houndeyeType == HoundeyeType.Suicidal && Time.time - spawnTime >= suicidalExplosionDelay)
@@ -249,6 +445,19 @@ namespace GPhys.Types.Objects
             PlayRandomSounds();
         }
 
+        public override void FixedUpdate()
+        {
+            if (isDead) return;
+
+            base.FixedUpdate();
+
+            if (mindControl && mindControlCamera != null)
+            {
+                CalculateTargetCameraPosition();
+                UpdateMindControlCameraPosition();
+            }
+        }
+
         protected override void Think()
         {
             if (isDead) return;
@@ -282,6 +491,11 @@ namespace GPhys.Types.Objects
             ChangeState(State.Dead);
             SetAnimation("houndeye_death");
             PlaySound(Plugin.Instance.HoundeyedeathSounds);
+
+            if (mindControlCamera != null)
+            {
+                DestroyMindControlCamera();
+            }
 
             if (houndeyeType == HoundeyeType.Suicidal)
             {
@@ -365,6 +579,8 @@ namespace GPhys.Types.Objects
 
         private void UpdateState(float distanceToPlayer)
         {
+            if (mindControl) return; // Skip state updates during mind control
+
             State newState = currentState;
             bool isAlone = allHoundeyes.Count == 1;
 
@@ -605,11 +821,13 @@ namespace GPhys.Types.Objects
 
         private void HandleState(float distanceToPlayer)
         {
+            if (isCharging && mindControl)
+                return;
             switch (currentState)
             {
                 case State.Idle:
                     SetAnimation("houndeye_skeleton_idle2");
-                    if (Random.Range(0, 50) == Random.Range(0, 50))
+                    if (!mindControl && Random.Range(0, 50) == Random.Range(0, 50))
                     {
                         string[] randomAnims = new string[] { "houndeye_skeleton_idle1", "houndeye_skeleton_idle3", "houndeye_skeleton_idle5", "houndeye_skeleton_idle6", "houndeye_skeleton_idle7", "houndeye_skeleton_idle8" };
                         StartNamedCoroutine("RandomIdleAnim", playRandomAnimAndGoBackToNormalAfter(randomAnims));
@@ -619,24 +837,44 @@ namespace GPhys.Types.Objects
 
                 case State.Patrol:
                     SetAnimation("houndeye_skeleton_walk");
-                    Patrol();
+                    if (mindControl)
+                    {
+                        // Movement handled by HandleMindControlMovement
+                    }
+                    else
+                    {
+                        Patrol();
+                    }
                     StopNamedCoroutine("RandomIdleAnim");
                     break;
 
                 case State.Alert:
                     SetAnimation("houndeye_skeleton_idle2");
-                    LookAt(player.position, turnSpeed);
+                    if (!mindControl)
+                    {
+                        LookAt(player.position, turnSpeed);
+                    }
                     if (rb != null) rb.velocity = new Vector3(0, rb.velocity.y, 0);
                     break;
 
                 case State.Chasing:
                     SetAnimation("houndeye_skeleton_run");
-                    ChasePlayer();
+                    if (mindControl)
+                    {
+                        // Movement handled by HandleMindControlMovement
+                    }
+                    else
+                    {
+                        ChasePlayer();
+                    }
                     break;
 
                 case State.Charging:
                     SetAnimation("houndeye_skeleton_attack");
-                    LookAt(player.position, turnSpeed);
+                    if (!mindControl)
+                    {
+                        LookAt(player.position, turnSpeed);
+                    }
                     if (rb != null) rb.velocity = new Vector3(0, rb.velocity.y, 0);
                     break;
 
@@ -738,6 +976,7 @@ namespace GPhys.Types.Objects
             }
         }
 
+        public bool isCharging = false;
         private IEnumerator ChargeAttack()
         {
             if (houndeyeType == HoundeyeType.Suicidal)
@@ -754,8 +993,14 @@ namespace GPhys.Types.Objects
                 }
                 yield break;
             }
+            isCharging = true;
 
             chargeStartTime = Time.time;
+
+            if(mindControl)
+            {
+                SetAnimation("houndeye_skeleton_attack");
+            }
 
             var sound = houndeyeType == HoundeyeType.Normal ? Plugin.Instance.HoundeyechargeSounds[Random.Range(0, Plugin.Instance.HoundeyechargeSounds.Length)] : Plugin.Instance.HoundeyeAltchargeSounds[Random.Range(0, Plugin.Instance.HoundeyeAltchargeSounds.Length)];
 
@@ -771,15 +1016,12 @@ namespace GPhys.Types.Objects
 
             yield return new WaitForSeconds(totalChargeTime);
 
-            if (currentState == State.Charging)
-            {
-                ChangeState(State.SonicAttack);
-            }
+            ChangeState(State.SonicAttack);
         }
 
         private IEnumerator PerformSonicAttack()
         {
-            if (!canAttack || player == null)
+            if ((!canAttack && !mindControl) || (player == null && !mindControl))
             {
                 ChangeState(State.Chasing);
                 yield break;
@@ -797,15 +1039,20 @@ namespace GPhys.Types.Objects
                 sonicChargeLight.enabled = false;
             }
 
+            if(mindControl)
+            {
+                SetAnimation("houndeye_skeleton_whimper");
+            }
+
             PlaySound(Plugin.Instance.HoundeyeboomSounds);
 
-            float distanceToPlayer = GetDistanceToPlayer();
+            float distanceToPlayer = !mindControl ? GetDistanceToPlayer() : 0f;
 
             int squadCount = 1 + nearbyPack.Count;
             float squadBonus = 1f + (Mathf.Max(0, squadCount - 1) * 1.1f);
             float baseDamage = sonicAttackDamage * squadBonus;
 
-            if (distanceToPlayer <= sonicAttackRange)
+            if (distanceToPlayer <= sonicAttackRange && !mindControl)
             {
                 if (houndeyeType == HoundeyeType.Knockback)
                 {
@@ -824,6 +1071,7 @@ namespace GPhys.Types.Objects
 
                     if (player.transform.root == GorillaTagger.Instance.transform.root)
                     {
+                        EZBHaptic.GPhysHaptics.PlayNPCHaptic("houndeye", "sonic");
                         GTHealth.Instance.Damage(damage, GTHealth.DamageType.Sonic);
                     }
                     else if (player.GetComponent<GNPC>() != null)
@@ -833,7 +1081,8 @@ namespace GPhys.Types.Objects
                     }
                 }
             }
-            ChangeState(State.Chasing);
+            isCharging = false;
+            ChangeState(mindControl ? State.Idle : State.Chasing);
             curreentSATime = Time.time + sonicAttackCooldown;
         }
 

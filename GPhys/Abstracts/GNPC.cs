@@ -108,6 +108,11 @@ namespace GPhys.Abstracts
         public System.Action<GNPC> OnDeath;
 
         /// <summary>
+        /// Lets you control the minds of npcs, how fun! 
+        /// </summary>
+        public bool mindControl = false;
+
+        /// <summary>
         /// A woman participating in a survey was asked how she felt about condoms. She said, "Depends on what's in it for me."
         /// </summary>
         public abstract string NpcClass { get; }
@@ -126,6 +131,21 @@ namespace GPhys.Abstracts
         public Dictionary<Type, string> gnpcNpcClass = new Dictionary<Type, string>();
 
         public SkinnedMeshRenderer[] skinnedMeshRenderers;
+
+        // Mind Control Camera System
+        protected Camera mindControlCamera;
+        protected GameObject mindControlCameraObject;
+        protected float cameraDistance = 15f;
+        protected float cameraHeight = 5f;
+        protected float mouseSensitivity = 2f;
+        protected float cameraYaw = 0f;
+        protected float cameraPitch = 0f;
+        protected float minPitch = -30f;
+        protected float maxPitch = 80f;
+        protected bool cursorLocked = false;
+        protected Vector3 targetCameraPosition;
+        protected float cameraFollowSpeed = 5f;
+        protected Camera playerCamera;
 
         public bool canThink
         {
@@ -173,6 +193,105 @@ namespace GPhys.Abstracts
             }
         }
 
+        public virtual void CreateMindControlCamera()
+        {
+            if (mindControlCameraObject != null)
+                return;
+
+            mindControlCameraObject = new GameObject("MindControlCamera");
+            mindControlCamera = mindControlCameraObject.AddComponent<Camera>();
+
+            mindControlCamera.fieldOfView = 75f;
+            mindControlCamera.nearClipPlane = 0.1f;
+            mindControlCamera.farClipPlane = 1000f;
+            // set priority to as high as possible
+            mindControlCamera.depth = 1000f;
+
+            cameraYaw = transform.eulerAngles.y;
+            cameraPitch = 15f;
+
+            CalculateTargetCameraPosition();
+            mindControlCamera.transform.position = targetCameraPosition;
+            mindControlCamera.transform.LookAt(transform.position + Vector3.up * cameraHeight);
+
+            Cursor.lockState = CursorLockMode.Locked;
+            Cursor.visible = false;
+            cursorLocked = true;
+
+            playerCamera = mindControlCamera;
+        }
+
+        public virtual void DestroyMindControlCamera()
+        {
+            if (mindControlCameraObject != null)
+            {
+                Destroy(mindControlCameraObject);
+                mindControlCameraObject = null;
+                mindControlCamera = null;
+            }
+
+            Cursor.lockState = CursorLockMode.None;
+            Cursor.visible = true;
+            cursorLocked = false;
+        }
+
+        public virtual void CalculateTargetCameraPosition()
+        {
+            if (mindControlCamera == null)
+                return;
+
+            float yawRad = cameraYaw * Mathf.Deg2Rad;
+            float pitchRad = cameraPitch * Mathf.Deg2Rad;
+
+            Vector3 offset = new Vector3(
+                Mathf.Sin(yawRad) * Mathf.Cos(pitchRad) * cameraDistance,
+                Mathf.Sin(pitchRad) * cameraDistance + cameraHeight,
+                Mathf.Cos(yawRad) * Mathf.Cos(pitchRad) * cameraDistance
+            );
+
+            targetCameraPosition = transform.position + offset;
+        }
+
+        public virtual void UpdateMindControlCameraPosition()
+        {
+            if (mindControlCamera == null)
+                return;
+
+            // Smoothly move camera to target position
+            mindControlCamera.transform.position = Vector3.Lerp(
+                mindControlCamera.transform.position,
+                targetCameraPosition,
+                Time.fixedDeltaTime * cameraFollowSpeed
+            );
+
+            mindControlCamera.transform.LookAt(transform.position + Vector3.up * cameraHeight);
+        }
+
+        public virtual void HandleMindControlCameraInput()
+        {
+            if (!mindControl || mindControlCamera == null)
+                return;
+
+            var mouse = UnityEngine.InputSystem.Mouse.current;
+            if (mouse == null)
+                return;
+
+            Vector2 mouseDelta = mouse.delta.ReadValue();
+
+            cameraYaw += mouseDelta.x * mouseSensitivity * Time.deltaTime * 10f;
+            cameraPitch -= mouseDelta.y * mouseSensitivity * Time.deltaTime * 10f;
+
+            cameraPitch = Mathf.Clamp(cameraPitch, minPitch, maxPitch);
+
+            CalculateTargetCameraPosition();
+
+            float scroll = mouse.scroll.ReadValue().y;
+            if (scroll != 0f)
+            {
+                cameraDistance = Mathf.Clamp(cameraDistance - scroll * 2f, 5f, 50f);
+            }
+        }
+
         public bool isNPCTypeThis(string npcType)
         {
             string thisNpcType = NpcClass.ToLower();
@@ -217,6 +336,12 @@ namespace GPhys.Abstracts
 
         public virtual void FixedUpdate()
         {
+            for (int i = 0; i < skinnedMeshRenderers.Length; i++)
+            {
+                var smr = skinnedMeshRenderers[i];
+                smr.transform.position += new Vector3(0, 00000.1f, 0); // tiny nudge to force update
+            }
+
             if (isDead) return;
             // look at target smoothing
             if (currentTargetLookAt != Vector3.zero)
@@ -226,10 +351,9 @@ namespace GPhys.Abstracts
                 transform.rotation = Quaternion.Slerp(transform.rotation, targetRotation, currentLookAtTime);
             }
 
-            for (int i = 0; i < skinnedMeshRenderers.Length; i++)
+            if(mindControl)
             {
-                var smr = skinnedMeshRenderers[i];
-                smr.transform.position += new Vector3(0, 00000.1f, 0); // tiny nudge to force update
+                HandleMindControlCameraInput();
             }
         }
 
@@ -635,6 +759,8 @@ namespace GPhys.Abstracts
         /// Gets whether the NPC is dead.
         /// </summary>
         public bool IsDead => isDead;
+
+        public bool isBeingMindControlled => mindControl;
 
         /// <summary>
         /// Gets the current health value.

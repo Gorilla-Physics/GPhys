@@ -34,6 +34,8 @@ namespace GPhys.Types.Objects
         private const float VELOCITY_CHECK_THRESHOLD = 0.4f;
         private const float IMPACT_OFFSET = 0.01f;
 
+        public bool wasInHandBefore = false;
+
         public VelocityTracker VelocityTracker { get; private set; }
 
         private void Start()
@@ -59,6 +61,12 @@ namespace GPhys.Types.Objects
         private void Update()
         {
             bool inHand = devHoldable.InHand;
+
+            if(inHand && !wasInHandBefore)
+            {
+                Achievements.AchievementsManager.Instance.UnlockAchievement("ach_resonance_breaker");
+                wasInHandBefore = true;
+            }
 
             if (inHand)
             {
@@ -119,7 +127,7 @@ namespace GPhys.Types.Objects
                 return;
             }
 
-            if (hitObject.TryGetComponent<HeadcrabAI>(out var headcrab))
+            if (hitObject.TryGetComponent<Headcrab>(out var headcrab))
             {
                 headcrab.TakeDamage(damage);
                 PlayRandomSound(hitSounds);
@@ -190,7 +198,7 @@ namespace GPhys.Types.Objects
                 return;
             }
 
-            if (hitObject.TryGetComponent<HeadcrabAI>(out var headcrab))
+            if (hitObject.TryGetComponent<Headcrab>(out var headcrab))
             {
                 headcrab.TakeDamage(damage);
                 PlayRandomSound(hitSounds);

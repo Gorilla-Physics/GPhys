@@ -20,32 +20,34 @@ namespace GPhys.Types.Objects
             Evade,
             Charging,
             Firing,
-            Dead
+            Dead,
+            MindControlled
         }
 
         private State currentState = State.Patrol;
 
-        private const float CHOPPER_MAX_SPEED = 50f;              
-        private const float CHOPPER_MAX_FIRING_SPEED = 30f;       
-        private const float CHOPPER_ACCEL_RATE = 30f;             
-        private const float HELICOPTER_GRAVITY = 20f;               
+        private const float CHOPPER_MAX_SPEED = 50f;
+        private const float CHOPPER_MAX_FIRING_SPEED = 30f;
+        private const float CHOPPER_ACCEL_RATE = 30f;
+        private const float HELICOPTER_GRAVITY = 20f;
         private const float HELICOPTER_DT = 0.1f;
         private const float HELICOPTER_FORCE_BLEND = 0.8f;
 
-        public float cruiseSpeed = 25f;                           
+        public float cruiseSpeed = 25f;
         public float maxSpeed = CHOPPER_MAX_SPEED;
         public float maxSpeedFiring = CHOPPER_MAX_FIRING_SPEED;
         public float acceleration = CHOPPER_ACCEL_RATE;
-        public float turnSpeed = 60f;                              
+        public float turnSpeed = 60f;
         public float uprightForce = 20f;
         public float stabilizationForce = 15f;
         public float hoverHeight = 30f;
 
-        public float maxBankAngle = 25f;                         
-        public float maxPitchAngle = 22.18004f;                    
-        public float bankSensitivity = 1.5f;                   
-        public float stabilizationSpeed = 2f;                      
-        public float rotationDamping = 3f;                       
+
+        public float maxBankAngle = 25f;
+        public float maxPitchAngle = 22.18004f;
+        public float bankSensitivity = 1.5f;
+        public float stabilizationSpeed = 2f;
+        public float rotationDamping = 3f;
 
         public float detectionRange = 80f;
         public float loseTargetRange = 120f;
@@ -108,6 +110,19 @@ namespace GPhys.Types.Objects
         private bool isAttacking = false;
         private bool canSeeTarget = false;
         private int smokeLevel = 0;
+
+        private bool mindControlShooting = false;
+        private bool mindControlBombing = false;
+
+        private Vector3 mindControlMovementInput = Vector3.zero;
+
+        private float mindControlSpeed = 40f;
+        private Vector3 mindControlTargetPosition = Vector3.zero;
+
+
+        public bool chargeUpDebounce = false;
+
+
 
         public static List<Transform> sharedPotentialTargets = new List<Transform>(32);
         private static float lastGlobalTargetScanTime = -100f;
@@ -195,9 +210,9 @@ namespace GPhys.Types.Objects
         private void SetupRigidbody()
         {
             rb.useGravity = false;
-            rb.mass = 3f;         
-            rb.drag = 0.3f;        
-            rb.angularDrag = 2f;      
+            rb.mass = 3f;
+            rb.drag = 0.3f;
+            rb.angularDrag = 2f;
             rb.freezeRotation = false;
             rb.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
         }
@@ -241,9 +256,118 @@ namespace GPhys.Types.Objects
             }
         }
 
+        private void HandleMindControlInput()
+        {
+            if (!mindControl) return;
+
+            var keyboard = UnityEngine.InputSystem.Keyboard.current;
+            if (keyboard == null) return;
+
+            Vector3 movementInput = Vector3.zero;
+
+            if (keyboard.wKey.isPressed) movementInput.z += 1f;
+            if (keyboard.sKey.isPressed) movementInput.z -= 1f;
+            if (keyboard.aKey.isPressed) movementInput.x -= 1f;
+            if (keyboard.dKey.isPressed) movementInput.x += 1f;
+            if (keyboard.eKey.isPressed) movementInput.y += 1f;
+            if (keyboard.qKey.isPressed) movementInput.y -= 1f;
+
+            mindControlMovementInput = movementInput.normalized;
+
+            var mouse = UnityEngine.InputSystem.Mouse.current;
+            if (mouse != null)
+            {
+                mindControlShooting = mouse.rightButton.isPressed;
+                mindControlBombing = mouse.leftButton.wasPressedThisFrame;
+            }
+
+            if (mindControlCamera != null && mindControlMovementInput.magnitude > 0.1f)
+            {
+                Vector3 cameraForward = mindControlCamera.transform.forward;
+                Vector3 cameraRight = mindControlCamera.transform.right;
+                Vector3 cameraUp = Vector3.up;
+
+                cameraForward.y = 0;
+                cameraForward.Normalize();
+
+                Vector3 worldMovement = (cameraForward * mindControlMovementInput.z +
+                                       cameraRight * mindControlMovementInput.x +
+                                       cameraUp * mindControlMovementInput.y) * mindControlSpeed;
+
+                mindControlTargetPosition = transform.position + worldMovement;
+
+                m_vecDesiredFaceDir = cameraForward;
+            }
+            else
+            {
+                mindControlTargetPosition = transform.position;
+            }
+        }
+
+        private void HandleMindControlMovement()
+        {
+            if (!mindControl || currentState != State.MindControlled) return;
+
+            if (mindControlMovementInput.magnitude > 0.1f)
+            {
+                Vector3 direction = (mindControlTargetPosition - transform.position).normalized;
+                Vector3 force = direction * mindControlSpeed * rb.mass;
+                rb.AddForce(force, ForceMode.Force);
+            }
+
+            // Make chopper face AWAY from camera (180 degrees opposite)
+            if (mindControlCamera != null)
+            {
+                float targetYaw = cameraYaw + 180f; // Add 180 degrees to face away from camera
+                float currentYaw = transform.eulerAngles.y;
+                float angleDifference = Mathf.DeltaAngle(currentYaw, targetYaw);
+
+                float rotationSpeed = Mathf.Clamp(angleDifference * 2f, -turnSpeed, turnSpeed);
+                Vector3 currentAngularVelocity = rb.angularVelocity;
+                currentAngularVelocity.y = rotationSpeed * Mathf.Deg2Rad;
+                rb.angularVelocity = currentAngularVelocity;
+            }
+
+            if (mindControlShooting && !chargeUpDebounce)
+            {
+                chargeUpDebounce = true;
+                StartNamedCoroutine("AttackCoroutine", AttackSequence());
+            }
+            else if (!mindControlShooting)
+            {
+                chargeUpDebounce = false;
+            }
+
+            if (mindControlBombing && Time.time - lastBombTime >= bombCooldown)
+            {
+                FireBomb();
+            }
+        }
+
         protected override void Think()
         {
             if (isDead) return;
+
+            if (mindControl && currentState != State.MindControlled)
+            {
+                ChangeState(State.MindControlled);
+                mindControl = true;
+                CreateMindControlCamera();
+            }
+            else if (!mindControl && currentState == State.MindControlled)
+            {
+                ChangeState(State.Patrol);
+                mindControl = false;
+                DestroyMindControlCamera();
+            }
+
+            if (mindControl && currentState == State.MindControlled)
+            {
+                HandleMindControlCameraInput();
+                HandleMindControlInput();
+                UpdateSmokeEffects();
+                return;
+            }
 
             UpdateGlobalTargetCache();
             UpdateTargetDetection();
@@ -257,14 +381,30 @@ namespace GPhys.Types.Objects
             if (isDead) return;
 
             base.Update();
-            Hunt();
+
+            if (mindControl && currentState == State.MindControlled)
+            {
+                HandleMindControlMovement();
+            }
+            else
+            {
+                Hunt();
+            }
+
             UpdateTailAimConstraints();
-            UpdateStabilization();    
+            UpdateStabilization();
         }
 
         private void FixedUpdate()
         {
             if (isDead || rb == null) return;
+
+            // Update camera position with smoothing in FixedUpdate
+            if (mindControl && currentState == State.MindControlled && mindControlCamera != null)
+            {
+                CalculateTargetCameraPosition();
+                UpdateMindControlCameraPosition();
+            }
         }
 
         private void UpdateStabilization()
@@ -285,11 +425,11 @@ namespace GPhys.Types.Objects
                 targetBankAngle = sidewaysMovement * maxBankAngle * bankSensitivity;
 
                 float forwardMovement = Vector3.Dot(movementDirection, forwardDirection);
-                if (forwardMovement > 0.1f)   
+                if (forwardMovement > 0.1f)
                 {
                     targetPitchAngle = maxPitchAngle * forwardMovement;
                 }
-                else if (forwardMovement < -0.1f)   
+                else if (forwardMovement < -0.1f)
                 {
                     targetPitchAngle = -maxPitchAngle * 0.5f * Mathf.Abs(forwardMovement);
                 }
@@ -372,7 +512,7 @@ namespace GPhys.Types.Objects
             if (rb == null) return;
 
             if (m_flGoalSpeed < GetMaxSpeed())
-                m_flGoalSpeed += acceleration * Time.fixedDeltaTime * 0.6f;    
+                m_flGoalSpeed += acceleration * Time.fixedDeltaTime * 0.6f;
 
             Vector3 forward = transform.forward;
             Vector3 right = transform.right;
@@ -381,11 +521,11 @@ namespace GPhys.Types.Objects
             Vector3 angVel = rb.angularVelocity * Mathf.Rad2Deg;
             float flSide = Vector3.Dot(m_vecDesiredFaceDir, right);
 
-            float yawForce = flSide * 35f;    
-            angVel.y = Mathf.Lerp(angVel.y, yawForce, Time.fixedDeltaTime * 3f);   
-            angVel.y *= 0.94f;     
+            float yawForce = flSide * 35f;
+            angVel.y = Mathf.Lerp(angVel.y, yawForce, Time.fixedDeltaTime * 3f);
+            angVel.y *= 0.94f;
 
-            Vector3 vecImpulse = up * (m_flForce * 0.4f);    
+            Vector3 vecImpulse = up * (m_flForce * 0.4f);
             vecImpulse.y -= HELICOPTER_GRAVITY * 0.8f;
             rb.AddForce(vecImpulse, ForceMode.Force);
 
@@ -396,17 +536,17 @@ namespace GPhys.Types.Objects
         {
             Vector3 deltaPos = vecTargetPosition - transform.position;
 
-            float dt = 1.5f;    
+            float dt = 1.5f;
             pVecAccel = new Vector3();
             pVecAccel.x = (deltaPos.x - rb.velocity.x * dt) / (dt * dt);
             pVecAccel.y = (deltaPos.y - rb.velocity.y * dt) / (dt * dt);
             pVecAccel.z = (deltaPos.z - rb.velocity.z * dt) / (dt * dt) + HELICOPTER_GRAVITY;
 
-            pVecAccel.x = Mathf.Clamp(pVecAccel.x, -8f, 8f);    
-            pVecAccel.y = Mathf.Clamp(pVecAccel.y, -8f, 8f);    
-            pVecAccel.z = Mathf.Clamp(pVecAccel.z, -12f, 18f);    
+            pVecAccel.x = Mathf.Clamp(pVecAccel.x, -8f, 8f);
+            pVecAccel.y = Mathf.Clamp(pVecAccel.y, -8f, 8f);
+            pVecAccel.z = Mathf.Clamp(pVecAccel.z, -12f, 18f);
 
-            Vector3 force = pVecAccel * rb.mass * 1.0f;   
+            Vector3 force = pVecAccel * rb.mass * 1.0f;
             rb.AddForce(force, ForceMode.Force);
         }
 
@@ -417,7 +557,7 @@ namespace GPhys.Types.Objects
             if (m_vecDesiredFaceDir.magnitude > 0.1f)
             {
                 Vector3 targetDirection = m_vecDesiredFaceDir;
-                targetDirection.y = 0;   
+                targetDirection.y = 0;
 
                 if (targetDirection.magnitude > 0.1f)
                 {
@@ -438,7 +578,7 @@ namespace GPhys.Types.Objects
         private void ApplySidewaysDrag(Vector3 right)
         {
             Vector3 vecNewVelocity = rb.velocity;
-            vecNewVelocity.x *= 1.0f - Mathf.Abs(right.x) * 0.008f;   
+            vecNewVelocity.x *= 1.0f - Mathf.Abs(right.x) * 0.008f;
             vecNewVelocity.y *= 1.0f - Mathf.Abs(right.y) * 0.008f;
             vecNewVelocity.z *= 1.0f - Mathf.Abs(right.z) * 0.008f;
             rb.velocity = vecNewVelocity;
@@ -446,7 +586,7 @@ namespace GPhys.Types.Objects
 
         private void ApplyGeneralDrag()
         {
-            rb.velocity *= 0.997f;   
+            rb.velocity *= 0.997f;
         }
 
         private Vector3 GetDesiredPosition()
@@ -474,6 +614,8 @@ namespace GPhys.Types.Objects
                     }
                     evasionDirection.y = Mathf.Abs(evasionDirection.y) * 0.5f;
                     return transform.position + evasionDirection * 30f;
+                case State.MindControlled:
+                    return mindControlTargetPosition;
             }
             return transform.position + Vector3.up * hoverHeight;
         }
@@ -487,13 +629,13 @@ namespace GPhys.Types.Objects
                 m_vecTargetPosition = currentTarget.position;
             }
 
-            float maxSpeed = GetMaxSpeed();     
-            float accelRate = acceleration * 0.7f;    
+            float maxSpeed = GetMaxSpeed();
+            float accelRate = acceleration * 0.7f;
 
             Vector3 vecTargetPosition = Vector3.zero;
             float flCurrentSpeed = rb.velocity.magnitude;
             float flDist = Mathf.Min(flCurrentSpeed + accelRate * Time.deltaTime, maxSpeed);
-            float dt = 1.2f;       
+            float dt = 1.2f;
             vecTargetPosition = ComputeActualTargetPosition(flDist, dt, 0f, true);
 
             Vector3 accel;
@@ -590,7 +732,6 @@ namespace GPhys.Types.Objects
             }
         }
 
-
         private bool CanSeeTarget(Transform target)
         {
             if (target == null) return false;
@@ -638,13 +779,16 @@ namespace GPhys.Types.Objects
                         newState = State.Hunt;
                     else if (Vector3.Distance(transform.position, currentTarget.position) > attackRange + 20f)
                         newState = State.Hunt;
-                    else if (!isAttacking)        
+                    else if (!isAttacking)
                         newState = State.Hunt;
                     break;
 
                 case State.Evade:
                     if (timeSinceStateChange > 3f)
                         newState = currentTarget != null ? State.Hunt : State.Patrol;
+                    break;
+
+                case State.MindControlled:
                     break;
             }
 
@@ -674,6 +818,10 @@ namespace GPhys.Types.Objects
                     break;
 
                 case State.Evade:
+                    break;
+
+                case State.MindControlled:
+                    mindControlTargetPosition = transform.position;
                     break;
             }
         }
@@ -705,11 +853,11 @@ namespace GPhys.Types.Objects
             float fireDuration = 1.94f;
             float fireEndTime = Time.time + fireDuration;
 
-            while (Time.time < fireEndTime && currentState == State.Firing && currentTarget != null)
+            while (Time.time < fireEndTime && ((currentState == State.Firing && currentTarget != null) || mindControl))
             {
-                float distanceToTarget = Vector3.Distance(transform.position, currentTarget.position);
+                float distanceToTarget = !mindControl ? Vector3.Distance(transform.position, currentTarget.position) : 0f;
 
-                if (canSeeTarget && distanceToTarget <= gunRange)
+                if ((canSeeTarget || mindControl))
                 {
                     FireGun();
                 }
@@ -729,10 +877,12 @@ namespace GPhys.Types.Objects
         {
             lastGunTime = Time.time;
 
+            Vector3 targetPos = currentTarget != null ? currentTarget.position : transform.position + transform.forward * 50f;
+
             if (gunMounts.Length > 0 && gunMounts[0] != null)
             {
                 Vector3 gunPosition = gunMounts[0].position;
-                Vector3 toTarget = (currentTarget.position - gunPosition).normalized;
+                Vector3 toTarget = (targetPos - gunPosition).normalized;
 
                 int bulletsPerShot = 5;
                 float coneAngle = 18f;
@@ -862,7 +1012,7 @@ namespace GPhys.Types.Objects
 
         public override void TakeDamage(float damage)
         {
-            if (UnityEngine.Random.value < 0.3f && currentState != State.Evade)
+            if (UnityEngine.Random.value < 0.3f && currentState != State.Evade && currentState != State.MindControlled)
             {
                 ChangeState(State.Evade);
             }
@@ -881,6 +1031,11 @@ namespace GPhys.Types.Objects
         protected override void OnDie()
         {
             currentState = State.Dead;
+
+            if (mindControlCamera != null)
+            {
+                DestroyMindControlCamera();
+            }
 
             StopNamedCoroutine("RotorSounds");
             StopNamedCoroutine("AttackSequence");

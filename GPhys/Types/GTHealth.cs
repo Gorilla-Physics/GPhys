@@ -137,6 +137,10 @@ namespace GPhys.Types
                 return;
 
             VibrationManager.DamageVibration(amount);
+
+            // Add haptic feedback for damage
+            EZBHaptic.GPhysHaptics.PlayDamageHaptic(type, amount);
+
             lastDamageTime = Time.time;
 
             float shieldAbsorb = 0f;
@@ -234,6 +238,8 @@ namespace GPhys.Types
             morphineEndTime = Time.time + morphineDuration;
             lastMorphineTime = Time.time;
 
+            EZBHaptic.Play("hev_powerup");
+
             HEVSuit.Instance.PlaySequenceScheduled(
                 new HEVSuit.HEVSuitSequence()
                     .AddStep("impr_boop", 0.5f, 1.4f)
@@ -267,6 +273,8 @@ namespace GPhys.Types
             if (currentHealth > maxHealth)
                 currentHealth = maxHealth;
 
+            EZBHaptic.Play("hev_powerup");
+
             VRGUI.Instance.UpdateHealth(currentHealth);
         }
 
@@ -278,6 +286,8 @@ namespace GPhys.Types
 
             if (currentShield > maxShield)
                 currentShield = maxShield;
+
+            EZBHaptic.Play("hev_powerup");
 
             VRGUI.Instance.UpdateShield(currentShield);
         }

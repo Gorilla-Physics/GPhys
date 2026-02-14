@@ -206,6 +206,8 @@ namespace GPhys.Types.Objects
 
             StartCoroutine(RotateCoolRotateThingABit(50f, 0.5f, 0f));
 
+            EZBHaptic.GPhysHaptics.PlayWeaponHaptic("tau", "fire");
+
             Fire(primaryDamage);
         }
 
@@ -266,6 +268,7 @@ namespace GPhys.Types.Objects
                 audioSource.Play();
                 hasPlayedSpinUp = true;
             }
+            EZBHaptic.GPhysHaptics.PlayWeaponHaptic("tau", "charge");
         }
 
         public void ReleaseCharge()
@@ -285,6 +288,8 @@ namespace GPhys.Types.Objects
 
             VibrationManager.GunshotVibration(devHoldable.InLeftHand);
             VibrationManager.GunshotVibration(!devHoldable.InLeftHand);
+
+            EZBHaptic.GPhysHaptics.PlayWeaponHaptic("tau", "fire");
 
             PlayRandomSound(fireSounds);
             fireEffect?.Play();
@@ -395,7 +400,7 @@ namespace GPhys.Types.Objects
                 return;
             }
 
-            if (hitObject.TryGetComponent<HeadcrabAI>(out var headcrab))
+            if (hitObject.TryGetComponent<Headcrab>(out var headcrab))
             {
                 headcrab.TakeDamage(damage);
                 Debug.Log($"Hit Headcrab for {damage} damage with Tau Cannon");

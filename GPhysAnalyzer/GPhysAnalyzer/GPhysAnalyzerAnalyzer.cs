@@ -46,8 +46,18 @@ namespace GPhysAnalyzer
                 DiagnosticSeverity.Warning,
                 true);
 
+        // makeks it so you cant use [Header("")], since this is a bepinex mod.
+        private static readonly DiagnosticDescriptor NoHeaderRule =
+            new DiagnosticDescriptor(
+                "ED0005",
+                "No Header attribute",
+                "The [Header] attribute is not allowed in this codebase. Please remove it.",
+                "Usage",
+                DiagnosticSeverity.Error,
+                true);
+
         public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics =>
-            ImmutableArray.Create(DeprecatedRule, AsyncVoidRule, UnusedParamRule, EmptyClassRule);
+            ImmutableArray.Create(DeprecatedRule, AsyncVoidRule, UnusedParamRule, EmptyClassRule, NoHeaderRule);
 
         public override void Initialize(AnalysisContext context)
         {
@@ -66,6 +76,7 @@ namespace GPhysAnalyzer
             context.RegisterSymbolAction(AnalyzeNamedType, SymbolKind.NamedType);
 
             context.RegisterSyntaxNodeAction(AnalyzeClassDeclaration, SyntaxKind.ClassDeclaration);
+            context.RegisterSyntaxNodeAction(AnalyzeAttribute, SyntaxKind.Attribute);
         }
 
         #region Deprecated Attribute Checks
@@ -108,6 +119,17 @@ namespace GPhysAnalyzer
 
             if (HasExtremelyDeprecated(symbol))
                 ctx.ReportDiagnostic(Diagnostic.Create(DeprecatedRule, identifier.GetLocation(), symbol.Name));
+        }
+        private static void AnalyzeAttribute(SyntaxNodeAnalysisContext ctx)
+        {
+            var attribute = (AttributeSyntax)ctx.Node;
+            var name = attribute.Name.ToString();
+
+            if (name == "Header" || name == "HeaderAttribute" ||
+                name.EndsWith(".Header") || name.EndsWith(".HeaderAttribute"))
+            {
+                ctx.ReportDiagnostic(Diagnostic.Create(NoHeaderRule, attribute.GetLocation()));
+            }
         }
 
         private static void AnalyzeNamedType(SymbolAnalysisContext ctx)

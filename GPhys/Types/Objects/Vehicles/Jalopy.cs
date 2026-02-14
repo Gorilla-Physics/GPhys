@@ -71,6 +71,11 @@ namespace GPhys.Types.Objects.Vehicles
             var inputPoller = ControllerInputPoller.instance;
             var keyboard = UnityEngine.InputSystem.Keyboard.current;
 
+            if (isPlayerControlling && Mathf.Abs(currentSpeed) > 10f)
+            {
+                EZBHaptic.GPhysHaptics.PlayVehicleHaptic("jalopy", "engine");
+            }
+
             if (isPlayerControlling)
             {
                 var mainCamera = Camera.main;
@@ -318,6 +323,11 @@ namespace GPhys.Types.Objects.Vehicles
                         npc.TakeDamage(100f);
                     }
                 }
+            }
+
+            if (this.gameObject.GetComponent<Rigidbody>().velocity.magnitude > 3f)
+            {
+                EZBHaptic.GPhysHaptics.PlayVehicleHaptic("vehicle", "collision");
             }
         }
 
