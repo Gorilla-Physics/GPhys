@@ -57,7 +57,9 @@ namespace GPhys.Types.Objects
         private State currentState = State.Intro;
         private State previousState;
 
-        public float walkSpeed = 7f;
+		private const float SourceToUnityUnit = 0.01905f; 
+
+		public float walkSpeed = 7f;
         public float runSpeed = 14f;
         public float turnSpeed = 61f;
         public float attackRange = 7f;
@@ -203,7 +205,6 @@ namespace GPhys.Types.Objects
 
             private void FixedUpdate()
             {
-
                 RaycastHit hit;
 
                 // do a spherecast instead of a raycast

@@ -17,7 +17,9 @@ namespace GPhys.Types.Objects
             Teleporting,
             WieldTool,
             RopeTool,
-        }
+            RerouteSoundTool,
+			SpawnMicrophone,
+		}
 
         public Transform gunPoint;
         public ParticleSystem spawnParticle;
@@ -56,18 +58,23 @@ namespace GPhys.Types.Objects
             "Teleporting",
             "Wield Tool",
             "Rope Tool",
-        };
+			"Reroute Sound Tool",
+			"Spawn Microphone",
+		};
 
-        private List<string> allSpawnableNames = new List<string>();
-        private bool isCustomSpawnable = false;
+		private List<string> allSpawnableNames = new List<string>();
+		private bool isCustomSpawnable = false;
 
-        private GameObject wieldStartObject = null;
-        private List<ParentConnection> activeParentConnections = new List<ParentConnection>();
+		private GameObject wieldStartObject = null;
+		private List<ParentConnection> activeParentConnections = new List<ParentConnection>();
 
-        private GameObject ropeStartObject = null;
-        private List<RopeConnection> activeRopes = new List<RopeConnection>();
+		private GameObject ropeStartObject = null;
+		private List<RopeConnection> activeRopes = new List<RopeConnection>();
 
-        private void Start()
+		private GameObject soundSourceObject = null;
+		private List<SoundRerouteConnection> activeSoundReroutes = new List<SoundRerouteConnection>();
+
+		private void Start()
         {
             RefreshSpawnablesList();
         }
@@ -181,35 +188,42 @@ namespace GPhys.Types.Objects
 
                 if (modeText != null)
                     modeText.text = $"Mode: {modeNames[(int)currentMode]}";
+				switch (currentMode)
+				{
+					case ToolGunMode.Spawning:
+						HandleSpawning(triggerValue, inLeftHand, pcLeft, pcRight, pcEnter);
+						break;
 
-                switch (currentMode)
-                {
-                    case ToolGunMode.Spawning:
-                        HandleSpawning(triggerValue, inLeftHand, pcLeft, pcRight, pcEnter);
-                        break;
+					case ToolGunMode.Removing:
+						HandleRemoving(triggerValue, pcEnter);
+						break;
 
-                    case ToolGunMode.Removing:
-                        HandleRemoving(triggerValue, pcEnter);
-                        break;
+					case ToolGunMode.ClearingAll:
+						HandleClearingAll(triggerValue, pcEnter);
+						break;
 
-                    case ToolGunMode.ClearingAll:
-                        HandleClearingAll(triggerValue, pcEnter);
-                        break;
+					case ToolGunMode.Teleporting:
+						HandleTeleporting(triggerValue, pcEnter);
+						break;
 
-                    case ToolGunMode.Teleporting:
-                        HandleTeleporting(triggerValue, pcEnter);
-                        break;
+					case ToolGunMode.WieldTool:
+						HandleWielding(triggerValue, pcEnter);
+						break;
 
-                    case ToolGunMode.WieldTool:
-                        HandleWielding(triggerValue, pcEnter);
-                        break;
+					case ToolGunMode.RopeTool:
+						HandleRope(triggerValue, pcEnter);
+						break;
 
-                    case ToolGunMode.RopeTool:
-                        HandleRope(triggerValue, pcEnter);
-                        break;
-                }
-            }
-            else
+					case ToolGunMode.RerouteSoundTool:
+						HandleSoundReroute(triggerValue, pcEnter);
+						break;
+
+					case ToolGunMode.SpawnMicrophone:
+						HandleSpawnMicrophone(triggerValue, pcEnter);
+						break;
+				}
+			}
+			else
             {
                 rb.isKinematic = false;
                 lineRenderer.enabled = false;
@@ -217,9 +231,182 @@ namespace GPhys.Types.Objects
 
             UpdateRopes();
             UpdateParentConnections();
-        }
+			UpdateSoundReroutes();
+		}
+		private void HandleSpawnMicrophone(float triggerValue, bool pcEnter)
+		{
+			if (objectTypeText != null)
+				objectTypeText.text = "Spawn Microphone: Aim and pull trigger";
 
-        private void HandleWielding(float triggerValue, bool pcEnter)
+			if ((triggerValue > 0.7f && !spawnCooldownActive) || (pcEnter && !spawnCooldownActive))
+			{
+				Ray ray = new Ray(gunPoint.position, gunPoint.forward);
+				if (Physics.Raycast(ray, out RaycastHit hit, maxDistance))
+				{
+					CreateNewMicrophone(hit.point + Vector3.up * 0.5f);
+
+					if (spawnParticle != null)
+						spawnParticle.Play();
+					if (sfxSource != null)
+					{
+						sfxSource.clip = Plugin.Instance.SpawnSFX;
+						sfxSource.PlayOneShot(Plugin.Instance.SpawnSFX);
+					}
+
+					spawnCooldownActive = true;
+					spawnCooldownTimer = spawnCooldownTime;
+				}
+			}
+
+			Ray rayLine = new Ray(gunPoint.position, gunPoint.forward);
+			if (Physics.Raycast(rayLine, out RaycastHit hitLine, maxDistance))
+			{
+				lineRenderer.enabled = true;
+				lineRenderer.SetPosition(0, gunPoint.position);
+				lineRenderer.SetPosition(1, hitLine.point);
+			}
+			else
+			{
+				lineRenderer.enabled = false;
+			}
+		}
+		private GameObject CreateNewMicrophone(Vector3 position)
+		{
+			GameObject microphoneGO = new GameObject("Microphone");
+			microphoneGO.transform.position = position;
+
+			Microphone microphone = microphoneGO.AddComponent<Microphone>();
+
+			microphone.SetSensitivity(1.0f);
+
+			Plugin.Instance.createdObjects.Add(microphoneGO);
+
+			return microphoneGO;
+		}
+
+
+		private void HandleSoundReroute(float triggerValue, bool pcEnter)
+		{
+			if (objectTypeText != null)
+			{
+				if (soundSourceObject != null)
+					objectTypeText.text = $"Sound Reroute: Select speaker (Source: {soundSourceObject.name})";
+				else
+					objectTypeText.text = "Sound Reroute: Select microphone source (or create one)";
+			}
+
+			if ((triggerValue > 0.7f && !spawnCooldownActive) || (pcEnter && !spawnCooldownActive))
+			{
+				Ray ray = new Ray(gunPoint.position, gunPoint.forward);
+				if (Physics.Raycast(ray, out RaycastHit hit, maxDistance))
+				{
+					var obj = hit.collider.gameObject;
+
+					if (Plugin.Instance.createdObjects.Contains(obj))
+					{
+						if (soundSourceObject == null)
+						{
+							var microphone = obj.GetComponent<Microphone>();
+							if (microphone == null)
+							{
+								microphone = obj.AddComponent<Microphone>();
+                                microphone.SetMaxRange(20f);
+							}
+
+							soundSourceObject = obj;
+							if (spawnParticle != null)
+								spawnParticle.Play();
+						}
+						else if (obj != soundSourceObject)
+						{
+							CreateSoundRerouteConnection(soundSourceObject, obj);
+							soundSourceObject = null;
+
+							if (spawnParticle != null)
+								spawnParticle.Play();
+							if (sfxSource != null)
+							{
+								sfxSource.clip = Plugin.Instance.SpawnSFX;
+								sfxSource.PlayOneShot(Plugin.Instance.SpawnSFX);
+							}
+						}
+					}
+				}
+
+				spawnCooldownActive = true;
+				spawnCooldownTimer = spawnCooldownTime;
+			}
+
+			Ray rayLine = new Ray(gunPoint.position, gunPoint.forward);
+			if (Physics.Raycast(rayLine, out RaycastHit hitLine, maxDistance))
+			{
+				lineRenderer.enabled = true;
+				lineRenderer.SetPosition(0, gunPoint.position);
+				lineRenderer.SetPosition(1, hitLine.point);
+			}
+			else
+			{
+				lineRenderer.enabled = false;
+			}
+		}
+
+
+		private void CreateSoundRerouteConnection(GameObject microphoneObj, GameObject speakerObj)
+		{
+			GameObject connectionGO = new GameObject("SoundRerouteConnection");
+			LineRenderer connectionLine = connectionGO.AddComponent<LineRenderer>();
+
+			connectionLine.material = new Material(Shader.Find("Sprites/Default"));
+			connectionLine.startColor = Color.cyan;
+			connectionLine.endColor = Color.blue;
+			connectionLine.startWidth = 0.03f;
+			connectionLine.endWidth = 0.03f;
+			connectionLine.positionCount = 2;
+			connectionLine.useWorldSpace = true;
+
+			var microphone = microphoneObj.GetComponent<Microphone>();
+			if (microphone != null)
+			{
+				microphone.SetSpeaker(speakerObj);
+			}
+
+			SoundRerouteConnection connection = connectionGO.AddComponent<SoundRerouteConnection>();
+			connection.microphoneObject = microphoneObj;
+			connection.speakerObject = speakerObj;
+			connection.lineRenderer = connectionLine;
+
+			activeSoundReroutes.Add(connection);
+			Plugin.Instance.createdObjects.Add(connectionGO);
+		}
+
+		private void UpdateSoundReroutes()
+		{
+			for (int i = activeSoundReroutes.Count - 1; i >= 0; i--)
+			{
+				if (activeSoundReroutes[i] == null)
+				{
+					activeSoundReroutes.RemoveAt(i);
+					continue;
+				}
+
+				var connection = activeSoundReroutes[i];
+				if (connection.microphoneObject != null && connection.speakerObject != null)
+				{
+					connection.lineRenderer.SetPosition(0, connection.microphoneObject.transform.position);
+					connection.lineRenderer.SetPosition(1, connection.speakerObject.transform.position);
+				}
+				else
+				{
+					if (activeSoundReroutes[i] != null)
+						Destroy(activeSoundReroutes[i].gameObject);
+
+					activeSoundReroutes.RemoveAt(i);
+				}
+			}
+		}
+
+
+		private void HandleWielding(float triggerValue, bool pcEnter)
         {
             if (objectTypeText != null)
             {
@@ -774,4 +961,11 @@ namespace GPhys.Types.Objects
         public GameObject childObject;
         public LineRenderer lineRenderer;
     }
+
+	public class SoundRerouteConnection : MonoBehaviour
+	{
+		public GameObject microphoneObject;
+		public GameObject speakerObject;
+		public LineRenderer lineRenderer;
+	}
 }

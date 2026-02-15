@@ -163,7 +163,10 @@ namespace GPhys.Types.Objects
         public bool WillCrawlFromCanisterWhenSpawned = false;
 
         private bool crawlFromCanister = false;
-        private int canisterDirection = 1;    
+        private int canisterDirection = 1;
+
+        public bool gaySexSayGex = false;
+		public GameObject RagdollJumpThing;
 
         private static void UpdateGlobalTargetCache()
         {
@@ -297,7 +300,35 @@ namespace GPhys.Types.Objects
                     break;
             }
 
-            this.CustomRagdollManag += (gameobject) =>
+			if (this.RagdollCounterpart != null)
+			{
+			    if(gaySexSayGex)
+                {
+					RagdollJumpThing = Instantiate(RagdollCounterpart, transform.position, transform.rotation);
+					RagdollJumpThing.AddComponent<Ragdoll>();
+
+					// find all of the bones and set their position/rotation to match the current npc
+					foreach (Transform bone in RagdollJumpThing.GetComponentsInChildren<Transform>())
+					{
+						Transform correspondingBone = transform.Find(bone.name);
+						if (correspondingBone != null)
+						{
+							bone.localPosition = correspondingBone.localPosition;
+							bone.localRotation = correspondingBone.localRotation;
+						}
+					}
+
+					// get all colliders and set their layer to all layers
+					foreach (Collider col in RagdollJumpThing.GetComponentsInChildren<Collider>())
+					{
+						col.includeLayers = ~0;
+                        Physics.IgnoreCollision(col, bodyCollider, true);
+					}
+					RagdollJumpThing.SetActive(false);
+				}
+			}
+
+			this.CustomRagdollManag += (gameobject) =>
             {
                 GameObject obj = (GameObject)gameobject;
                 Rigidbody baseRB = null;
@@ -344,6 +375,29 @@ namespace GPhys.Types.Objects
                 CrawlFromCanister();
             }
         }
+
+        public void HideSex(bool tru)
+        {
+			switch (headcrabType)
+			{
+				case HeadcrabType.Fast:
+					FindBone("headcrab_reference")?.gameObject.SetActive(!tru);
+					break;
+
+				case HeadcrabType.Poison:
+					FindBone("headcrabblack_reference")?.gameObject.SetActive(!tru);
+					break;
+
+				case HeadcrabType.Baby:
+					FindBone("bebcrab_baby_headcrab")?.gameObject.SetActive(!tru);
+					break;
+
+				case HeadcrabType.Normal:
+					FindBone("headcrabclassic_reference")?.gameObject.SetActive(!tru);
+					break;
+			}
+		}
+
         public bool fdkjghdfkjg = false;
 
         private void HandleMindControlInput()
@@ -1297,7 +1351,27 @@ namespace GPhys.Types.Objects
                 PlaySound(HeadcrabattackSounds);
             }
 
-            StartCoroutine(JumpCooldownCoroutine());
+			if (gaySexSayGex)
+			{
+				this.DelayedAction(0.2f, () =>
+                {
+                    FindBone("headcrabclassic.qc_skeleton", RagdollJumpThing.transform)?.SetPositionAndRotation(FindBone("headcrabclassic.qc_skeleton").position, FindBone("headcrabclassic.qc_skeleton").rotation);
+                    RagdollJumpThing.SetActive(true);
+                    foreach (Rigidbody rig in RagdollJumpThing.GetComponentsInChildren<Rigidbody>())
+                    {
+                        rig.interpolation = RigidbodyInterpolation.None;
+                        rig.isKinematic = false;
+                        if (TryGetComponent<Rigidbody>(out Rigidbody npcRb))
+                        {
+                            Vector3 velocity = npcRb.GetPointVelocity(rig.worldCenterOfMass);
+                            rig.velocity = velocity;
+                        }
+                    }
+					this.DelayedAction(0.005f, () => { HideSex(true); });
+				});
+			}
+
+			StartCoroutine(JumpCooldownCoroutine());
 
             jumpStartTime = Time.time;
         }
@@ -1345,6 +1419,18 @@ namespace GPhys.Types.Objects
             yield return new WaitForSeconds(jumpCooldown);
             canJump = true;
             gaySEx = false;
+            if(gaySexSayGex)
+            {
+				// set position to bound centre of ragdoll skinnedmeshrender 
+				Transform skinnedMesh = RagdollJumpThing.GetComponentInChildren<SkinnedMeshRenderer>()?.transform;
+				if (skinnedMesh != null)
+				{
+					Bounds meshBounds = skinnedMesh.GetComponent<SkinnedMeshRenderer>().bounds;
+					transform.position = meshBounds.center;
+				}
+				RagdollJumpThing.SetActive(false);
+				HideSex(false);
+			}
         }
 
         private IEnumerator PerformAttack()

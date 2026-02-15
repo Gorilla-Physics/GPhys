@@ -59,13 +59,46 @@ namespace GPhys.Types
 
         public void Start()
         {
+            Localization.Instance.Init();
             string defaultPath = Path.Combine(
                 Application.streamingAssetsPath,
                 "captions",
-                "gpcaptions.gpcaptions"
+                $"gpcaptions_{Localization.Instance.GetLanguageName()}.gpcaptions"
             );
+            if (File.Exists(defaultPath))
+            {
+                LoadCaptions(defaultPath);
+            }
+            else
+            {
+                DownloadCaptions(defaultPath);
+            }
+        }
 
-            string url = "https://quantumleapstudios.org/gt_bundles/gpcaptions.gpcaptions";
+        public void OnLanguageSwitched(Localization.Language newLang)
+        {
+            string defaultPath = Path.Combine(
+    Application.streamingAssetsPath,
+    "captions",
+    $"gpcaptions_{Localization.Instance.GetLanguageName(newLang)}.gpcaptions"
+);
+            if (File.Exists(defaultPath))
+            {
+                LoadCaptions(defaultPath);
+            }
+            else
+            {
+                DownloadCaptions(defaultPath);
+            }
+        }
+
+        public void DownloadCaptions(string defaultPath)
+        {
+            string url = $"https://quantumleapstudios.org/gt_bundles/gpcaptions.gpcaptions";
+            if(Localization.Instance.CurrentLanguage != Localization.Language.English)
+            {
+                url = $"https://quantumleapstudios.org/gt_bundles/gpcaptions_{Localization.Instance.GetLanguageName()}.gpcaptions";
+            }
 
             if (!Directory.Exists(Path.GetDirectoryName(defaultPath)))
                 Directory.CreateDirectory(Path.GetDirectoryName(defaultPath));

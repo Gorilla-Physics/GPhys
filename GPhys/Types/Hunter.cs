@@ -3,6 +3,7 @@ using GPhys.Types;
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Diagnostics;
 using UnityEngine;
 using Random = UnityEngine.Random;
 
@@ -55,7 +56,7 @@ namespace GPhys.Types
         private const float HUNTER_CHARGE_SPEED = 800f * SOURCE_TO_UNITY;
         private const float HUNTER_ACCELERATION = 600f * SOURCE_TO_UNITY;
         private const float HUNTER_DECELERATION = 800f * SOURCE_TO_UNITY;
-        private const float HUNTER_MAX_YAW_SPEED = 95f;
+        private const float HUNTER_MAX_YAW_SPEED = 245f;
 
         private const float HUNTER_FLECHETTE_MAX_RANGE = 36576f * SOURCE_TO_UNITY;
         private const float HUNTER_FLECHETTE_MIN_RANGE = 314f * SOURCE_TO_UNITY;
@@ -80,7 +81,7 @@ namespace GPhys.Types
         private float unplantTime = 0.3f;
 
         private bool enableSquadShootDelay = true;
-        private bool enableUnplantedShooting = false;
+        private bool enableUnplantedShooting = true;
 
         private float eyeLockDuration = 0f;
         private float eyeLockEndTime = 0f;
@@ -112,7 +113,7 @@ namespace GPhys.Types
         public float chargeDamage = HUNTER_CHARGE_DAMAGE;
         public float meleeDamage = HUNTER_MELEE_DAMAGE;
 
-        public float flechetteCooldown = 3.5f; 
+        public float flechetteCooldown = 3.5f;
         public float chargeCooldown = 8f;
         public float meleeCooldown = 1.5f;
 
@@ -156,6 +157,12 @@ namespace GPhys.Types
         private Vector3 patrolDestination;
         private Vector3 investigatePosition;
         private bool canSeeTarget = false;
+
+        private Vector3 m_vCurrentVelocity;
+        private Vector3 m_vCurrentBanking;
+        private Vector3 m_vNoiseMod;
+        private float m_fHeadYaw;
+        private Vector3 m_vLastPatrolDir;
 
         private Vector3 goalDirection = Vector3.zero;
         private Vector3 currentVelocity = Vector3.zero;
@@ -219,6 +226,12 @@ namespace GPhys.Types
                 this.RagdollCounterpart = Plugin.Instance.HunterCounterpart;
 
             individualTargetCheckTime = Time.time + Random.Range(0f, individualTargetCheckInterval);
+
+            m_vCurrentVelocity = Vector3.zero;
+            m_vCurrentBanking = Vector3.zero;
+            m_vNoiseMod = Vector3.zero;
+            m_fHeadYaw = transform.eulerAngles.y;
+            m_vLastPatrolDir = transform.forward;
         }
 
         private void InitializeComponents()
@@ -245,7 +258,7 @@ namespace GPhys.Types
             {
                 rb.mass = 600f;
                 rb.drag = 0.3f;
-                rb.angularDrag = 2f;
+                rb.angularDrag = 0f;
                 rb.interpolation = RigidbodyInterpolation.Interpolate;
                 rb.constraints = RigidbodyConstraints.FreezeRotationX | RigidbodyConstraints.FreezeRotationZ;
             }
@@ -301,33 +314,299 @@ namespace GPhys.Types
             CheckIfStuck();
         }
 
-        public override void FixedUpdate()
+		public override void FixedUpdate()
+		{
+			if (isDead)
+				return;
+
+			base.FixedUpdate();
+
+			SimulateMovement(Time.fixedDeltaTime);
+			UpdateYaw(Time.fixedDeltaTime);
+		}
+		private void SimulateMovement(float deltaTime)
+		{
+			if (rb == null || isDodging || isFlinching)
+				return;
+
+			deltaTime = Mathf.Max(deltaTime, 0.0001f);
+
+			CalculateMovementGoals();
+
+			Vector3 desiredVelocity = goalDirection * goalSpeed;
+			Vector3 velocityChange = desiredVelocity - rb.velocity;
+			velocityChange.y = 0;
+
+			float maxAccel = acceleration * deltaTime;
+			if (velocityChange.magnitude > maxAccel)
+				velocityChange = velocityChange.normalized * maxAccel;
+
+			rb.AddForce(velocityChange, ForceMode.VelocityChange);
+
+			Vector3 horizontalVelocity = rb.velocity;
+			horizontalVelocity.y = 0;
+			horizontalVelocity *= 0.997f; // General drag
+			rb.velocity = new Vector3(horizontalVelocity.x, rb.velocity.y, horizontalVelocity.z);
+
+			if (horizontalVelocity.sqrMagnitude > 0.01f)
+			{
+				float targetYaw = Mathf.Atan2(horizontalVelocity.x, horizontalVelocity.z) * Mathf.Rad2Deg;
+				goalYaw = targetYaw;
+			}
+			else if (currentTarget != null && (currentState == State.RangeAttack || currentState == State.Alert))
+			{
+				Vector3 toTarget = currentTarget.position - transform.position;
+				goalYaw = Mathf.Atan2(toTarget.x, toTarget.z) * Mathf.Rad2Deg;
+			}
+		}
+
+		private Vector3 ClampMotorForces(Vector3 linear)
         {
-            if (isDead)
-                return;
-
-            base.FixedUpdate();
-            UpdateSourceEngineMovement();
-        }
-        static readonly int LocomotionHash = Animator.StringToHash("Locomotion");
-        private void UpdateAnimation()
-        {
-            if (animator == null) return;
-
-            Vector3 localVel = transform.InverseTransformDirection(rb.linearVelocity);
-            float speed = rb.linearVelocity.magnitude;
-
-            animator.SetFloat("MoveX", localVel.x);
-            animator.SetFloat("MoveZ", localVel.z);
-            animator.SetFloat("Speed", speed / runSpeed);
-
-            if (speed > 0.2f
-                && currentAnimationState != "vj_hunter_z_Hunter_Reference_skeleton_charge_crash"
-                && !string.IsNullOrEmpty(currentAnimationState)
-                && animator.GetCurrentAnimatorStateInfo(0).fullPathHash != LocomotionHash)
+            if (linear.sqrMagnitude > acceleration * acceleration)
             {
-                animator.Play(LocomotionHash, 0, 0f);
+                return linear.normalized * acceleration;
             }
+            return linear;
+        }
+
+        private void ClampMotorForces(ref Vector3 linear, Vector3 angular)
+        {
+            if (linear.sqrMagnitude > acceleration * acceleration)
+            {
+                linear = linear.normalized * acceleration;
+            }
+        }
+
+        private void ApplyGeneralDrag()
+        {
+            m_vCurrentVelocity *= 0.997f;
+        }
+
+        private Vector3 VelocityToAvoidObstacles(float deltaTime)
+        {
+            trace_t tr;
+            Vector3 vTravelDir = m_vCurrentVelocity * deltaTime;
+            Vector3 endPos = transform.position + vTravelDir;
+
+            if (Physics.Raycast(transform.position, vTravelDir.normalized, out RaycastHit hit, vTravelDir.magnitude, obstacleLayer))
+            {
+                Vector3 vBounce = hit.normal * 0.5f * m_vCurrentVelocity.magnitude;
+                return vBounce;
+            }
+
+            float flMinGroundDist = 0f;
+            if (Physics.Raycast(transform.position, Vector3.down, out hit, flMinGroundDist + 1f, obstacleLayer))
+            {
+                if (hit.distance < 0.5f)
+                {
+                    return Vector3.up * 50f / Mathf.Max(hit.distance, 0.1f);
+                }
+            }
+
+            return Vector3.zero;
+        }
+
+		private void UpdateYaw(float deltaTime)
+		{
+			float yawDiff = Mathf.DeltaAngle(m_fHeadYaw, goalYaw);
+			float maxYawSpeed = GetMaxYawSpeed();
+			float newYaw = Mathf.MoveTowardsAngle(m_fHeadYaw, goalYaw, maxYawSpeed * deltaTime);
+			m_fHeadYaw = newYaw;
+
+			if (rb != null)
+			{
+				Quaternion targetRot = Quaternion.Euler(0, m_fHeadYaw, 0);
+				rb.MoveRotation(targetRot);
+			}
+			else
+			{
+				transform.rotation = Quaternion.Euler(0, m_fHeadYaw, 0);
+			}
+
+            LookAt(transform.position + Quaternion.Euler(0, m_fHeadYaw, 0) * Vector3.forward, 900);
+		}
+		private float GetMaxYawSpeed()
+        {
+            switch (currentState)
+            {
+                case State.RangeAttack:
+                    return isPlanted ? 0f : turnSpeed * 0.5f;
+                case State.Alert:
+                    return turnSpeed * 0.5f;
+                case State.ChargeAttack:
+                    return isCharging ? 5f : turnSpeed;
+                default:
+                    return turnSpeed;
+            }
+        }
+
+        private void CalculateMovementGoals()
+        {
+            Vector3 goalDir = Vector3.zero;
+            float targetSpeed = 0f;
+
+            switch (currentState)
+            {
+                case State.Idle:
+                    targetSpeed = 0f;
+                    break;
+
+                case State.Patrol:
+                    goalDir = (patrolDestination - transform.position).normalized;
+                    targetSpeed = walkSpeed;
+                    break;
+
+                case State.Alert:
+                    targetSpeed = 0f;
+                    if (currentTarget != null)
+                    {
+                        Vector3 dirToTarget = (currentTarget.position - transform.position).normalized;
+                        goalYaw = Mathf.Atan2(dirToTarget.x, dirToTarget.z) * Mathf.Rad2Deg;
+                    }
+                    break;
+
+				case State.Hunt:
+				case State.Chase:
+					goalDir = CalculateCombatMovementDirection();
+					targetSpeed = GetCombatSpeed();
+					if (currentTarget != null)
+					{
+						Vector3 dirToTarget = (currentTarget.position - transform.position).normalized;
+						goalYaw = Mathf.Atan2(dirToTarget.x, dirToTarget.z) * Mathf.Rad2Deg;
+					}
+					break;
+
+				case State.RangeAttack:
+                    if (isPlanted)
+                    {
+                        targetSpeed = 0f;
+                        if (currentTarget != null)
+                        {
+                            Vector3 dirToTarget = (currentTarget.position - transform.position).normalized;
+                            goalYaw = Mathf.Atan2(dirToTarget.x, dirToTarget.z) * Mathf.Rad2Deg;
+                        }
+                    }
+                    else
+                    {
+                        goalDir = CalculateStrafingDirection();
+                        targetSpeed = walkSpeed * 0.5f;
+                    }
+                    break;
+
+                case State.ChargeAttack:
+                    if (isCharging && currentTarget != null)
+                    {
+                        goalDir = (currentTarget.position - transform.position).normalized;
+                        targetSpeed = chargeSpeed;
+                    }
+                    else
+                    {
+                        targetSpeed = 0f;
+                    }
+                    break;
+
+                case State.MeleeAttack:
+                    targetSpeed = 0f;
+                    break;
+
+                case State.Investigating:
+                    goalDir = (investigatePosition - transform.position).normalized;
+                    targetSpeed = walkSpeed;
+                    break;
+
+                case State.Planting:
+                case State.Unplanting:
+                    targetSpeed = 0f;
+                    break;
+            }
+
+			if (goalDir.sqrMagnitude > 0.0001f)
+			{
+				goalDir.y = 0;
+				goalDirection = goalDir.normalized;
+			}
+			else
+			{
+				goalDirection = Vector3.zero;
+			}
+
+			goalSpeed = targetSpeed;
+        }
+
+        private Vector3 CalculateCombatMovementDirection()
+        {
+            if (currentTarget == null)
+                return Vector3.zero;
+
+            Vector3 toTarget = currentTarget.position - transform.position;
+            toTarget.y = 0;
+            float distance = toTarget.magnitude;
+
+            if (distance > flechetteRange * 0.7f)
+            {
+                return toTarget.normalized;
+            }
+            else if (distance < flechetteMinRange * 1.2f)
+            {
+                return -toTarget.normalized;
+            }
+            else
+            {
+                Vector3 strafe = Vector3.Cross(toTarget.normalized, Vector3.up);
+                return strafe * (Random.value > 0.5f ? 1f : -1f);
+            }
+        }
+
+        private Vector3 CalculateStrafingDirection()
+        {
+            if (currentTarget == null)
+                return Vector3.zero;
+
+            Vector3 toTarget = currentTarget.position - transform.position;
+            toTarget.y = 0;
+
+            Vector3 strafe = Vector3.Cross(toTarget.normalized, Vector3.up);
+            return strafe * (Random.value > 0.5f ? 1f : -1f);
+        }
+
+        private float GetCombatSpeed()
+        {
+            if (currentTarget == null)
+                return walkSpeed;
+
+            float distance = Vector3.Distance(transform.position, currentTarget.position);
+
+            if (distance > flechetteRange * 0.7f)
+                return runSpeed;
+            else if (distance < flechetteMinRange * 1.2f)
+                return walkSpeed;
+            else
+                return runSpeed * 0.7f;
+        }
+
+        private void CheckIfStuck()
+        {
+            float distanceMoved = Vector3.Distance(transform.position, lastPosition);
+
+            if (distanceMoved < 0.1f && goalSpeed > 1f)
+            {
+                stuckTimer += Time.deltaTime;
+                if (stuckTimer > 2f)
+                {
+                    Vector3 randomDirection = Random.insideUnitSphere;
+                    randomDirection.y = 0;
+                    randomDirection.Normalize();
+
+                    m_vCurrentVelocity = randomDirection * runSpeed + Vector3.up * 2f;
+                    stuckTimer = 0f;
+                }
+            }
+            else
+            {
+                stuckTimer = 0f;
+            }
+
+            lastPosition = transform.position;
         }
 
         #region Target Detection
@@ -399,7 +678,6 @@ namespace GPhys.Types
                     if (currentState == State.Idle || currentState == State.Patrol || currentState == State.Investigating)
                     {
                         ChangeState(State.Alert);
-                        PlaySound(alertSounds);
                     }
                 }
                 else
@@ -467,9 +745,9 @@ namespace GPhys.Types
                 case State.Patrol:
                     if (currentTarget != null)
                         newState = State.Alert;
-                    else if (Vector3.Distance(transform.position, patrolDestination) < 3f)
-                        SetRandomPatrolDestination();
-                    break;
+					else if (Vector3.Distance(transform.position, patrolDestination) < 1.2f)
+						SetRandomPatrolDestination();
+					break;
 
                 case State.Alert:
                     if (currentTarget == null)
@@ -575,19 +853,23 @@ namespace GPhys.Types
             {
                 case State.Idle:
                     goalSpeed = 0f;
-                    break;
+					animator.Play(LocomotionHash, 0, 0f);
+					break;
 
                 case State.Patrol:
                     SetRandomPatrolDestination();
-                    break;
+					animator.Play(LocomotionHash, 0, 0f);
+					break;
 
                 case State.Alert:
                     goalSpeed = 0f;
-                    break;
+					animator.Play(LocomotionHash, 0, 0f);
+					break;
 
                 case State.Hunt:
                 case State.Chase:
-                    break;
+					animator.Play(LocomotionHash, 0, 0f);
+					break;
 
                 case State.RangeAttack:
                     if (!isPlanted && !enableUnplantedShooting)
@@ -606,7 +888,8 @@ namespace GPhys.Types
 
                 case State.Investigating:
                     investigateTimer = 8f;
-                    break;
+					animator.Play(LocomotionHash, 0, 0f);
+					break;
 
                 case State.Dodge:
                     StartNamedCoroutine("DodgeSequence", PerformDodge());
@@ -616,254 +899,6 @@ namespace GPhys.Types
                     StartNamedCoroutine("FlinchSequence", PerformFlinch());
                     break;
             }
-        }
-
-        #endregion
-
-        #region Source Engine Movement
-
-        private void UpdateSourceEngineMovement()
-        {
-            if (rb == null || isDead || isDodging || isFlinching)
-                return;
-
-            CalculateMovementGoals();
-            UpdateSourceEngineYaw();
-            UpdateSourceEngineSpeed();
-            ApplySourceEngineVelocity();
-
-            isMoving = currentSpeed > 0.5f;
-        }
-
-        private void CalculateMovementGoals()
-        {
-            Vector3 goalDir = Vector3.zero;
-            float targetSpeed = 0f;
-
-            switch (currentState)
-            {
-                case State.Idle:
-                    targetSpeed = 0f;
-                    break;
-
-                case State.Patrol:
-                    goalDir = (patrolDestination - transform.position).normalized;
-                    targetSpeed = walkSpeed;
-                    break;
-
-                case State.Alert:
-                    targetSpeed = 0f;
-                    if (currentTarget != null)
-                    {
-                        Vector3 dirToTarget = (currentTarget.position - transform.position).normalized;
-                        goalYaw = Mathf.Atan2(dirToTarget.x, dirToTarget.z) * Mathf.Rad2Deg;
-                    }
-                    break;
-
-                case State.Hunt:
-                case State.Chase:
-                    goalDir = CalculateCombatMovementDirection();
-                    targetSpeed = GetCombatSpeed();
-                    break;
-
-                case State.RangeAttack:
-                    if (isPlanted)
-                    {
-                        targetSpeed = 0f;
-                        if (currentTarget != null)
-                        {
-                            Vector3 dirToTarget = (currentTarget.position - transform.position).normalized;
-                            goalYaw = Mathf.Atan2(dirToTarget.x, dirToTarget.z) * Mathf.Rad2Deg;
-                        }
-                    }
-                    else
-                    {
-                        goalDir = CalculateStrafingDirection();
-                        targetSpeed = walkSpeed * 0.5f;
-                    }
-                    break;
-
-                case State.ChargeAttack:
-                    if (isCharging && currentTarget != null)
-                    {
-                        goalDir = (currentTarget.position - transform.position).normalized;
-                        targetSpeed = chargeSpeed;
-                    }
-                    else
-                    {
-                        targetSpeed = 0f;
-                    }
-                    break;
-
-                case State.MeleeAttack:
-                    targetSpeed = 0f;
-                    break;
-
-                case State.Investigating:
-                    goalDir = (investigatePosition - transform.position).normalized;
-                    targetSpeed = walkSpeed;
-                    break;
-
-                case State.Planting:
-                case State.Unplanting:
-                    targetSpeed = 0f;
-                    break;
-            }
-
-            if (goalDir != Vector3.zero)
-            {
-                goalDir.y = 0;
-                goalDirection = goalDir;
-                goalYaw = Mathf.Atan2(goalDir.x, goalDir.z) * Mathf.Rad2Deg;
-            }
-
-            goalSpeed = targetSpeed;
-        }
-
-        private Vector3 CalculateCombatMovementDirection()
-        {
-            if (currentTarget == null)
-                return Vector3.zero;
-
-            Vector3 toTarget = currentTarget.position - transform.position;
-            toTarget.y = 0;
-            float distance = toTarget.magnitude;
-
-            if (distance > flechetteRange * 0.7f)
-            {
-                return toTarget.normalized;
-            }
-            else if (distance < flechetteMinRange * 1.2f)
-            {
-                return -toTarget.normalized;
-            }
-            else
-            {
-                Vector3 strafe = Vector3.Cross(toTarget.normalized, Vector3.up);
-                return strafe * (Random.value > 0.5f ? 1f : -1f);
-            }
-        }
-
-        private Vector3 CalculateStrafingDirection()
-        {
-            if (currentTarget == null)
-                return Vector3.zero;
-
-            Vector3 toTarget = currentTarget.position - transform.position;
-            toTarget.y = 0;
-
-            Vector3 strafe = Vector3.Cross(toTarget.normalized, Vector3.up);
-            return strafe * (Random.value > 0.5f ? 1f : -1f);
-        }
-
-        private float GetCombatSpeed()
-        {
-            if (currentTarget == null)
-                return walkSpeed;
-
-            float distance = Vector3.Distance(transform.position, currentTarget.position);
-
-            if (distance > flechetteRange * 0.7f)
-                return runSpeed;
-            else if (distance < flechetteMinRange * 1.2f)
-                return walkSpeed;
-            else
-                return runSpeed * 0.7f;
-        }
-
-        private void UpdateSourceEngineYaw()
-        {
-            float yawDiff = Mathf.DeltaAngle(currentYaw, goalYaw);
-            float maxYawSpeed = GetMaxYawSpeed();
-
-            float smoothTime = 0.18f;       
-            float velocity = 0f;
-            currentYaw = Mathf.SmoothDampAngle(currentYaw, goalYaw, ref velocity, smoothTime, maxYawSpeed, Time.fixedDeltaTime);
-
-            transform.rotation = Quaternion.Euler(0, currentYaw, 0);
-        }
-
-        private float GetMaxYawSpeed()
-        {
-            switch (currentState)
-            {
-                case State.RangeAttack:
-                    return isPlanted ? 0f : turnSpeed * 0.5f;
-                case State.Alert:
-                    return turnSpeed * 0.5f;
-                case State.ChargeAttack:
-                    return isCharging ? 5f : turnSpeed;
-                default:
-                    return turnSpeed;
-            }
-        }
-
-        private void UpdateSourceEngineSpeed()
-        {
-            float smoothTime = 0.22f; 
-            float velocity = 0f;
-            currentSpeed = Mathf.SmoothDamp(currentSpeed, goalSpeed, ref velocity, smoothTime, float.MaxValue, Time.fixedDeltaTime);
-            currentSpeed = Mathf.Max(0f, currentSpeed);
-            currentVelocity = goalDirection * currentSpeed;
-        }
-
-        private void ApplySourceEngineVelocity()
-        {
-            Vector3 finalVelocity = new Vector3(currentVelocity.x, rb.velocity.y, currentVelocity.z);
-            Vector3 avoidanceForceVec = CalculateAvoidanceForce();
-            finalVelocity += avoidanceForceVec;
-
-            rb.velocity = finalVelocity;
-        }
-
-        private Vector3 CalculateAvoidanceForce()
-        {
-            Vector3 avoidanceForceVec = Vector3.zero;
-
-            Vector3[] directions = {
-                transform.forward,
-                transform.forward + transform.right * 0.5f,
-                transform.forward - transform.right * 0.5f,
-                transform.right,
-                -transform.right
-            };
-
-            foreach (Vector3 direction in directions)
-            {
-                if (Physics.Raycast(transform.position + Vector3.up * 0.5f, direction, out RaycastHit hit, avoidanceRange, obstacleLayer))
-                {
-                    Vector3 avoidDirection = Vector3.Reflect(direction, hit.normal);
-                    float strength = (avoidanceRange - hit.distance) / avoidanceRange;
-                    avoidanceForceVec += avoidDirection * strength * avoidanceForce * Time.fixedDeltaTime;
-                }
-            }
-
-            return avoidanceForceVec;
-        }
-
-        private void CheckIfStuck()
-        {
-            float distanceMoved = Vector3.Distance(transform.position, lastPosition);
-
-            if (distanceMoved < 0.1f && goalSpeed > 1f)
-            {
-                stuckTimer += Time.deltaTime;
-                if (stuckTimer > 2f)
-                {
-                    Vector3 randomDirection = Random.insideUnitSphere;
-                    randomDirection.y = 0;
-                    randomDirection.Normalize();
-
-                    rb.velocity = randomDirection * runSpeed + Vector3.up * 2f;
-                    stuckTimer = 0f;
-                }
-            }
-            else
-            {
-                stuckTimer = 0f;
-            }
-
-            lastPosition = transform.position;
         }
 
         #endregion
@@ -887,14 +922,16 @@ namespace GPhys.Types
 
                 case State.Alert:
                     PlayAnim(idleAnim);
-                    if (currentTarget != null) LookAt(currentTarget.position, turnSpeed);
+                    if (currentTarget != null) TurnHeadToTarget();
                     break;
 
-                case State.RangeAttack:
-                    PlayAnim(rangeAttackAnim);
-                    break;
+				case State.RangeAttack:
+					PlayAnim(rangeAttackAnim);
+					if (currentTarget != null)
+						LookAt(currentTarget.position, turnSpeed * 2f);
+					break;
 
-                case State.MeleeAttack:
+				case State.MeleeAttack:
                     PlayAnim(meleeAttackAnim);
                     break;
 
@@ -903,7 +940,6 @@ namespace GPhys.Types
                         PlayAnim(chargeLoopAnim);
                     else
                         PlayAnim(chargeStartAnim);
-                    LookAt(currentTarget.position, turnSpeed);
                     break;
 
                 case State.Dodge:
@@ -914,6 +950,37 @@ namespace GPhys.Types
                     PlayAnim(flinchAnim);
                     break;
             }
+        }
+
+        private void TurnHeadToTarget()
+        {
+            if (currentTarget != null)
+            {
+                Vector3 moveTarget = currentTarget.position;
+                float desYaw = Mathf.Atan2(moveTarget.x - transform.position.x, moveTarget.z - transform.position.z) * Mathf.Rad2Deg;
+                goalYaw = desYaw;
+            }
+        }
+
+        static readonly int LocomotionHash = Animator.StringToHash("Locomotion");
+        private void UpdateAnimation()
+        {
+            if (animator == null) return;
+
+            Vector3 localVel = transform.InverseTransformDirection(rb.linearVelocity);
+            float speed = rb.linearVelocity.magnitude;
+
+            animator.SetFloat("MoveX", localVel.x);
+            animator.SetFloat("MoveZ", localVel.z);
+            animator.SetFloat("Speed", speed / runSpeed);
+
+            /*if (speed > 0.2f
+                && currentAnimationState != "vj_hunter_z_Hunter_Reference_skeleton_charge_crash"
+                && !string.IsNullOrEmpty(currentAnimationState)
+                && animator.GetCurrentAnimatorStateInfo(0).fullPathHash != LocomotionHash)
+            {
+                animator.Play(LocomotionHash, 0, 0f);
+            }*/
         }
 
         #endregion
@@ -971,11 +1038,10 @@ namespace GPhys.Types
             lastFlechetteTime = Time.time;
 
             LockBothEyes(2f);
-            PlaySound(attackSounds);
 
             yield return new WaitForSeconds(0.3f);
 
-            BeginVolley(4, Time.time); 
+            BeginVolley(4, Time.time);
 
             while (volleyCount < volleyMax && currentTarget != null)
             {
@@ -1032,7 +1098,7 @@ namespace GPhys.Types
                     {
                         GTHealth.Instance.Damage(flechetteDamage, GTHealth.DamageType.Bullet);
                     }
-                    else if (hitTransform.TryGetComponent(out GNPC npc))
+                    else if (hitTransform.TryGetComponent<GNPC>(out var npc))
                     {
                         npc.TakeDamage(flechetteDamage);
                     }
@@ -1060,8 +1126,9 @@ namespace GPhys.Types
             isCharging = false;
             lastChargeTime = Time.time;
 
-            PlaySound(chargeSounds);
-            PlayAnim(chargeStartAnim);
+            LookAt(currentTarget.position, turnSpeed * 2f);
+
+			PlayAnim(chargeStartAnim);
 
             yield return new WaitForSeconds(0.2f);
 
@@ -1072,19 +1139,34 @@ namespace GPhys.Types
             float chargeTime = 3f;
             float chargeStartTime = Time.time;
 
-            while (Time.time - chargeStartTime < chargeTime && currentTarget != null && !isDead)
-            {
-                LookAt(currentTarget.position, turnSpeed);
+            Vector3 InitialDir = ForwardBasedOffOfVelocity();
 
-                float distSqr = (transform.position - currentTarget.position).sqrMagnitude;
-                if (distSqr < meleeRangeSqr)
+			while (Time.time - chargeStartTime < chargeTime && currentTarget != null && !isDead)
+            {
+				if ((transform.position - currentTarget.position).sqrMagnitude < meleeRangeSqr)
+				{
+					DealChargeDamage(currentTarget);
                     break;
-                yield return null;
-            }
-
-            if ((transform.position - currentTarget.position).sqrMagnitude < meleeRangeSqr)
-            {
-                DealChargeDamage(currentTarget);
+				}
+				if (isGrounded)
+				{
+					Vector3 desiredVelocity = InitialDir * chargeSpeed;
+					Vector3 velocityChange = desiredVelocity - rb.velocity;
+					velocityChange.y = 0;
+					rb.AddForce(velocityChange, ForceMode.VelocityChange);
+				}
+                // check if its hitting anything
+                if (Physics.Raycast(transform.position + Vector3.up * 0.5f, transform.forward, out RaycastHit hit, 1f, obstacleLayer))
+                {
+                    if (hit.transform != null && hit.transform != transform)
+                    {
+                        DealChargeDamage(hit.transform);
+                        break;
+                    }
+                }
+                // look at velocity forward
+                LookAt(transform.position + ForwardBasedOffOfVelocity() * 5, turnSpeed * 2f);
+				yield return null;
             }
 
             isCharging = false;
@@ -1097,6 +1179,18 @@ namespace GPhys.Types
             isAttacking = false;
         }
 
+        public Vector3 ForwardBasedOffOfVelocity()
+        {
+            Vector3 velocity = Vector3.zero;
+			if (rb != null)
+				velocity = rb.velocity;
+			velocity.y = 0;
+			if (velocity.sqrMagnitude > 0.1f)
+				return velocity.normalized;
+			else
+				return transform.forward;
+		}
+
         private IEnumerator PerformMeleeAttack()
         {
             isMeleeing = true;
@@ -1104,7 +1198,6 @@ namespace GPhys.Types
             lastMeleeTime = Time.time;
 
             PlayAnim(meleeAttackAnim);
-            PlaySound(attackSounds);
 
             yield return new WaitForSeconds(0.5f);
 
@@ -1129,7 +1222,7 @@ namespace GPhys.Types
                 knockback.y = 0.3f;
                 GTHealth.Instance.DoLaunch(knockback * 5f);
             }
-            else if (target.TryGetComponent(out GNPC npc))
+            else if (target.TryGetComponent<GNPC>(out var npc))
             {
                 npc.TakeDamage(meleeDamage);
             }
@@ -1153,7 +1246,7 @@ namespace GPhys.Types
                 knockback.y = 0.5f;
                 GTHealth.Instance.DoLaunch(knockback * 15f);
             }
-            else if (target.TryGetComponent(out GNPC npc))
+            else if (target.TryGetComponent<GNPC>(out var npc))
             {
                 npc.TakeDamage(chargeDamage);
             }
@@ -1169,7 +1262,7 @@ namespace GPhys.Types
             lastDodgeTime = Time.time;
 
             Vector3 dodgeDirection = Random.value > 0.5f ? transform.right : -transform.right;
-            rb.velocity = dodgeDirection * runSpeed * 1.5f;
+            m_vCurrentVelocity = dodgeDirection * runSpeed * 1.5f;
 
             PlayAnim(dodgeAnim);
 
@@ -1215,38 +1308,24 @@ namespace GPhys.Types
             eyeLockEndTime = Time.time + duration;
         }
 
-        #endregion
+		#endregion
 
-        #region Utility
+		#region Utility
 
-        private void SetRandomPatrolDestination()
-        {
-            Vector2 randomOffset = Random.insideUnitCircle * 15f;
-            patrolDestination = transform.position + new Vector3(randomOffset.x, 0, randomOffset.y);
-        }
+		private void SetRandomPatrolDestination()
+		{
+			float minPatrolRadius = 10f;
+			float maxPatrolRadius = 25f;
+			Vector2 randomOffset = Random.insideUnitCircle.normalized * Random.Range(minPatrolRadius, maxPatrolRadius);
+			patrolDestination = transform.position + new Vector3(randomOffset.x, 0, randomOffset.y);
+		}
 
-        private void PlayAnim(string animName)
+		private void PlayAnim(string animName)
         {
             if (animator != null && !string.IsNullOrEmpty(animName) && currentAnimationState != animName)
             {
                 animator.CrossFade(animName, 0.2f);
                 currentAnimationState = animName;
-            }
-        }
-
-        private void PlaySound(AudioClip[] clips)
-        {
-            if (clips == null || clips.Length == 0 || audioSource == null)
-                return;
-
-            if (Time.time - lastSoundTime < 0.5f)
-                return;
-
-            var clip = clips[Random.Range(0, clips.Length)];
-            if (clip != null)
-            {
-                audioSource.PlayOneShot(clip);
-                lastSoundTime = Time.time;
             }
         }
 
@@ -1264,7 +1343,6 @@ namespace GPhys.Types
 
             if (currentState == State.Idle && Time.time - lastSoundTime > Random.Range(8f, 15f))
             {
-                PlaySound(idleSounds);
             }
         }
 
@@ -1306,8 +1384,6 @@ namespace GPhys.Types
 
         protected override void OnTakeDamage(float damage)
         {
-            PlaySound(painSounds);
-
             if (bloodEffect != null)
             {
                 bloodEffect.Play();
@@ -1338,7 +1414,6 @@ namespace GPhys.Types
         protected override void OnDie()
         {
             currentState = State.Dead;
-            PlaySound(deathSounds);
 
             isAttacking = false;
             isCharging = false;
@@ -1398,5 +1473,9 @@ namespace GPhys.Types
         }
 
         #endregion
+    }
+
+    public class trace_t
+    {
     }
 }

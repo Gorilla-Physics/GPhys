@@ -55,9 +55,18 @@ namespace GPhysAnalyzer
                 "Usage",
                 DiagnosticSeverity.Error,
                 true);
+        // same with SerializeField
+        private static readonly DiagnosticDescriptor NoSerializeFieldRule =
+            new DiagnosticDescriptor(
+                "ED0006",
+                "No SerializeField attribute",
+                "The [SerializeField] attribute is not allowed in this codebase. Please remove it.",
+                "Usage",
+                DiagnosticSeverity.Warning,
+                true);
 
         public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics =>
-            ImmutableArray.Create(DeprecatedRule, AsyncVoidRule, UnusedParamRule, EmptyClassRule, NoHeaderRule);
+            ImmutableArray.Create(DeprecatedRule, AsyncVoidRule, UnusedParamRule, EmptyClassRule, NoHeaderRule, NoSerializeFieldRule);
 
         public override void Initialize(AnalysisContext context)
         {
@@ -129,6 +138,11 @@ namespace GPhysAnalyzer
                 name.EndsWith(".Header") || name.EndsWith(".HeaderAttribute"))
             {
                 ctx.ReportDiagnostic(Diagnostic.Create(NoHeaderRule, attribute.GetLocation()));
+            }
+            if (name == "SerializeField" || name == "SerializeFieldAttribute" ||
+                name.EndsWith(".SerializeField") || name.EndsWith(".SerializeFieldAttribute"))
+            {
+                ctx.ReportDiagnostic(Diagnostic.Create(NoSerializeFieldRule, attribute.GetLocation()));
             }
         }
 

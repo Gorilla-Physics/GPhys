@@ -273,6 +273,14 @@ namespace GPhys.Types.Objects
         private void ProcessHit(RaycastHit hit)
         {
             GameObject hitObject = hit.collider.gameObject;
+            if(hitObject.TryGetComponent<Rigidbody>(out var rb))
+            {
+                if (hitObject.transform.root.TryGetComponent<Ragdoll>(out var rag))
+                {
+                    Vector3 forceDirection = hit.point - shootPoint.position;
+                    rb.AddForceAtPosition(forceDirection.normalized * damage * 0.4f, hit.point, ForceMode.Impulse);
+                }
+            }
 
             hit.PlayImpactSound(ImpactSoundManager.ImpactType.ImpactBullet);
 

@@ -1163,22 +1163,6 @@ namespace GPhys
         {
             var urpAsset = LoadAsset<UnityEngine.Rendering.Universal.UniversalRenderPipelineAsset>("URP-HighFidelity");
             GraphicsSettings.renderPipelineAsset = urpAsset;
-
-            var rendererData = GetRendererData((UniversalRenderPipelineAsset)GraphicsSettings.renderPipelineAsset);
-            if (rendererData == null)
-            {
-                Debug.LogError("RendererData not found");
-                return;
-            }
-
-            ScreenShakeController.Instance.GetCurrentShakeValue(); // just so that the instance is created
-
-            var featureInstance  = new PeripheralShakeEffect();
-            featureInstance.material = new Material(AssetBundle.LoadAsset<Shader>("PeripheralShake"));
-
-            rendererData.rendererFeatures.Add(featureInstance);
-            featureInstance.Create();
-            rendererData.SetDirty();
         }
 
         public static ScriptableRendererData GetRendererData(UniversalRenderPipelineAsset urp)
@@ -2039,7 +2023,7 @@ namespace GPhys
             allPrefabs.Add(CreateGPhysObject(ApachePrefab, (pos, rot) => SpawnApache(pos + new Vector3(0, 12, 0), rot), new GPhysObject.Data { NickName = "Apache", ObjectType = "Entities" }, (pos, rot) => SpawnApache(pos + new Vector3(0, 12, 0), rot).gameObject));
             //allPrefabs.Add(CreateGPhysObject(OspreyPrefab, (pos, rot) => SpawnOsprey(pos + new Vector3(0, 12, 0), rot), new GPhysObject.Data { NickName = "Osprey", ObjectType = "Entities" }, (pos, rot) => SpawnOsprey(pos + new Vector3(0, 12, 0), rot).gameObject));
             allPrefabs.Add(CreateGPhysObject(AttackChopperPrefab, (pos, rot) => SpawnHunterChopper(pos + new Vector3(0, 12, 0), rot), new GPhysObject.Data { NickName = "Hunter Chopper", ObjectType = "Entities" }, (pos, rot) => SpawnHunterChopper(pos + new Vector3(0, 12, 0), rot).gameObject));
-            //allPrefabs.Add(CreateGPhysObject(HunterPrefab, (pos, rot) => SpawnHunter(pos + new Vector3(0, 5, 0), rot), new GPhysObject.Data { NickName = "Hunter", ObjectType = "Entities" }, (pos, rot) => SpawnHunter(pos + new Vector3(0, 5, 0), rot).gameObject));
+            allPrefabs.Add(CreateGPhysObject(HunterPrefab, (pos, rot) => SpawnHunter(pos + new Vector3(0, 5, 0), rot), new GPhysObject.Data { NickName = "Hunter", ObjectType = "Entities" }, (pos, rot) => SpawnHunter(pos + new Vector3(0, 5, 0), rot).gameObject));
 
             // Vehicles
             allPrefabs.Add(CreateGPhysObject(AirboatPrefab, (pos, rot) => SpawnAirboat(pos, rot), new GPhysObject.Data { NickName = "Airboat", ObjectType = "Vehicles" }, (pos, rot) => SpawnAirboat(pos, rot)));

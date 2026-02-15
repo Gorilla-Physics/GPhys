@@ -191,6 +191,13 @@ namespace GPhys.Abstracts
             {
                 Debug.LogWarning("GNPC Start: Failed to notify network event.");
             }
+
+            List<AudioSource> sourcesInMe = new List<AudioSource>();
+            sourcesInMe.AddRange(GetComponentsInChildren<AudioSource>());
+            for(int i = 0; i < sourcesInMe.Count; i++)
+            {
+                sourcesInMe[i].outputAudioMixerGroup = Plugin.Instance.mainMixer.FindMatchingGroups("Sounds")[0]; 
+            }
         }
 
         public virtual void CreateMindControlCamera()
@@ -656,6 +663,12 @@ namespace GPhys.Abstracts
 
             if (RagdollCounterpart != null)
             {
+                // get all colliders of this object and destroy them
+                foreach (Collider col in GetComponentsInChildren<Collider>())
+                {
+                    Destroy(col);
+                }
+
                 GameObject ragdoll = Instantiate(RagdollCounterpart, transform.position, transform.rotation);
                 ragdoll.AddComponent<Ragdoll>();
 
@@ -680,6 +693,12 @@ namespace GPhys.Abstracts
                 {
                     rig.interpolation = RigidbodyInterpolation.None;
                     rig.isKinematic = false;
+                    // calculate the velocity based on the current velocity of the npc based off of the mass and center of mass
+                    if (TryGetComponent<Rigidbody>(out Rigidbody npcRb))
+                    {
+                        Vector3 velocity = npcRb.GetPointVelocity(rig.worldCenterOfMass);
+                        rig.velocity = velocity;
+                    }
                 }
 
                 Plugin.Instance.createdObjects.Add(ragdoll);
