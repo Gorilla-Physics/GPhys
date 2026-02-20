@@ -72,6 +72,23 @@ namespace GPhys.Types.Campaign
             return patrolNodes;
         }
 
+        public GameObject getSpookNodes(bool isSecond)
+        {
+            GameObject final = null;
+            string name = isSecond ? "Spook2" : "Spook";
+            var obj = GameObject.Find(name);
+            if (obj == null)
+            {
+                Debug.LogWarning($"[CampaignManager] Could not find spook node with name {name}.");
+            }
+            else
+            {
+                Debug.Log($"[CampaignManager] Found spook node at position {obj.transform.position}.");
+                final = obj;
+            }
+            return final;
+        }
+
         // there is only 1 web node per state, so we can just return a dictionary of them
         public Dictionary<Gonarch.CampaignState, List<Gonarch.GonarchWebNode>> GetGonarchWebNodes()
         {
@@ -190,6 +207,8 @@ namespace GPhys.Types.Campaign
             Instance.CurrentMap = Instance.CurrentChapter.Maps[0];
             Instance.CurrentRoom = Instance.CurrentMap.Rooms[0];
             Instance.CurrentRoom.LoadRoom();
+
+            LambdaCacheSpawner.Instance.ClearAllCaches();
 
             GameObject.Find("Environment Objects/").SetActive(false);
             //  GameObject.Find("ToolGunPipe_P(Clone)").SetActive(false);

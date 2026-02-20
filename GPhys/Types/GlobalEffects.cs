@@ -326,7 +326,7 @@ namespace GPhys.Types
             public void TogglePlayerAndCosmeticsVisibility(bool visible)
             {
                 GameObject skin = GameObject.Find("Player Objects/Local VRRig/Local Gorilla Player/gorilla_new/");
-                GameObject cosmetics = GameObject.Find("Player Objects/Local VRRig/Local Gorilla Player/GorillaPlayerNetworkedRigAnchor/rig/body/");
+                GameObject cosmetics = GameObject.Find("Player Objects/Local VRRig/Local Gorilla Player/rig/");
 
                 if (skin != null)
                     skin.SetActive(visible);

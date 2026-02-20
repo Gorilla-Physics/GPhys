@@ -8,24 +8,41 @@ using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 using Collision = UnityEngine.Collision;
+using Random = UnityEngine.Random;
 
 namespace GPhys.Types.Objects
 {
     public class Antlion : GNPC
     {
+        public class AntlionSkin : INPCSkin
+        {
+            public string Name { get; }
+            private Material material;
+            public AntlionSkin(string name, Material material)
+            {
+                Name = name;
+                this.material = material;
+            }
+
+            public void ApplyTo(GameObject npc) => npc.transform.GetChild(0).GetChild(1).GetComponent<SkinnedMeshRenderer>().material = material;
+            
+            [ExtremelyDeprecated]
+            public void RemoveFrom(GameObject npc) => throw new NotImplementedException("This skin does not support removal. It is meant to be a permanent replacement for the original materials.");
+        }
+
         public override string NpcClass => "Xen-AntlionSpecies";
 
         private enum State
-        { Idle, Patrol, Burrowed, Emerging, Hunt, Charge, Leap, Attack, Retreating, Flanking, Ambush, CombatBurrowed, Dead }
+        { Intro, Idle, Patrol, Burrowed, Emerging, Hunt, Charge, Leap, Attack, Retreating, Flanking, Ambush, CombatBurrowed, Dead }
 
-        private State currentState = State.Idle;
+        private State currentState = State.Intro;
         private State previousState;
 
-        public float walkSpeed = 3f;
+        public float walkSpeed = 5f;
         public float runSpeed = 8f;
         public float chargeSpeed = 12f;
         public float climbSpeed = 6f;
-        public float turnSpeed = 70f;
+        public float turnSpeed = 0.9f;
         public float detectionRange = 15f;
         public float loseTargetRange = 25f;
         public float leapForce = 12f;
@@ -109,6 +126,13 @@ namespace GPhys.Types.Objects
         private const string ANIM_ATTACK = "Attack_antlion";
         private const string ANIM_DEATH = "Death_antlion";
         private const string ANIM_CLIMB = "Climb_antlion";
+        private const string ANIM_JUMP_START = "jump_start";
+        private const string ANIM_JUMP_STOP = "jump_stop";
+        private const string ANIM_CHARGE_START = "charge_start";
+        private const string ANIM_CHARGE_END = "charge_end";
+        private const string ANIM_DISTRACT1 = "distract1";
+
+        private bool hasPlayedDistract = false;
 
         private float detectRangeSqr;
         private float loseTargetRangeSqr;
@@ -136,6 +160,15 @@ namespace GPhys.Types.Objects
         private float individualTargetCheckTime;
         private readonly float individualTargetCheckInterval = 0.5f;
         public static bool isPlayingMusic = false;
+        public bool isPlayingNonOverridableAnimation = false;
+
+        private bool isStrafing = false;
+        private float strafeTimer = 0f;
+        private float strafeDuration = 1.5f;
+        private int strafeDirection = 0;
+        private bool isSneaking = false;
+        private float sneakChance = 0f; 
+        private float sneakSpeed = 1.5f;  // sneak speed
 
         protected override void Start()
         {
@@ -176,6 +209,18 @@ namespace GPhys.Types.Objects
             stateChangeTime = Time.time;
             individualTargetCheckTime = Time.time + UnityEngine.Random.Range(0f, individualTargetCheckInterval);
 
+            Plugin.Instance.antlionSkins.ForEach(
+                (antlionskin) => 
+                    availableSkins.Add(new AntlionSkin(
+                        antlionskin.name, 
+                            antlionskin
+                    )
+                )
+            );
+
+            // random skin
+            ApplySkin(availableSkins[Random.Range(0, availableSkins.Count)]);
+
             isEverythingSetup = true;
 
             this.RagdollCounterpart = Plugin.Instance.AntlionCounterpart;
@@ -199,6 +244,19 @@ namespace GPhys.Types.Objects
                 Destroy(this.gameObject.GetComponent<Rigidbody>());
                 Destroy(this.gameObject.GetComponent<CapsuleCollider>());
             };
+            currentState = State.Intro;
+            StartNamedCoroutine("IntroSequence", IntroSequence());
+        }
+        private IEnumerator IntroSequence()
+        {
+            animator.Play(ANIM_EMERGE);
+            PlaySound(emergeSounds);
+            if (emergeEffect != null)
+                emergeEffect.Play();
+
+            yield return new WaitForSeconds(1.01f);
+
+            ChangeState(State.Hunt);
         }
 
         protected override void OnDestroy()
@@ -214,7 +272,7 @@ namespace GPhys.Types.Objects
 
         protected override void Think()
         {
-            if (isDead || !isEverythingSetup) return;
+            if (isDead || !isEverythingSetup || currentState == State.Intro || isPlayingNonOverridableAnimation) return;
 
             UpdateGlobalTargetCache();
 
@@ -231,7 +289,18 @@ namespace GPhys.Types.Objects
             UpdatePackCoordination();
             UpdateCombatState();
             UpdateState();
+            WalkAnim();
             HandleCurrentState();
+        }
+
+
+
+        public void WalkAnim()
+        {
+            float moveX = Vector3.Dot(rb.velocity, transform.right);
+            float moveZ = Vector3.Dot(rb.velocity, transform.forward);
+            animator.SetFloat("MoveX", moveX);
+            animator.SetFloat("MoveZ", moveZ);
         }
 
         private static List<Transform> boneSearchList = new List<Transform>(32);
@@ -398,6 +467,17 @@ namespace GPhys.Types.Objects
             if (distSqr <= detectionDist * detectionDist)
             {
                 lastKnownTargetPosition = playerTransform.position;
+
+                if (!hasPlayedDistract)
+                {
+                    PlayAnim_NOINTERUPT(ANIM_DISTRACT1, 3.12f);
+                    hasPlayedDistract = true;
+                }
+
+                if (isBurrowed && Time.time - lastBurrowTime > emergeCooldown)
+                {
+                    ChangeState(State.Emerging);
+                }
 
                 if (isBurrowed && Time.time - lastBurrowTime > emergeCooldown)
                 {
@@ -680,6 +760,11 @@ namespace GPhys.Types.Objects
         {
             if (currentState == newState) return;
 
+            if (currentState == State.Charge && newState != State.Charge)
+            {
+                PlayAnim_NOINTERUPT(ANIM_CHARGE_END, 1.03f);
+            }
+
             StopNamedCoroutine("EmergingSequence");
             StopNamedCoroutine("AttackSequence");
             StopNamedCoroutine("LeapSequence");
@@ -717,7 +802,11 @@ namespace GPhys.Types.Objects
                     break;
 
                 case State.Hunt:
-                    PlayAnim(isClimbing ? ANIM_CLIMB : ANIM_RUN);
+                    if (playerTransform != null)
+                    {
+                        float distanceToPlayer = Vector3.Distance(transform.position, playerTransform.position);
+                        PlayAnim(distanceToPlayer > 4.5f ? ANIM_RUN : ANIM_WALK);
+                    }
                     break;
 
                 case State.Flanking:
@@ -730,10 +819,14 @@ namespace GPhys.Types.Objects
                     break;
 
                 case State.Charge:
-                    PlayAnim(ANIM_CHARGE);
-                    PlaySound(chargeSounds);
-                    chargeStartTime = Time.time;
-                    isCharging = true;
+                    PlayAnim_NOINTERUPT(ANIM_CHARGE_START, 0.19f);
+                    this.DelayedAction(0.19f, () =>
+                    {
+                        PlayAnim(ANIM_CHARGE);
+                        PlaySound(chargeSounds);
+                        chargeStartTime = Time.time;
+                        isCharging = true;
+                    });
                     break;
 
                 case State.Leap:
@@ -786,6 +879,12 @@ namespace GPhys.Types.Objects
                 case State.Hunt:
                     if (playerTransform != null)
                     {
+                        if (!isStrafing && UnityEngine.Random.value < 0.3f)
+                        {
+                            isStrafing = true;
+                            strafeTimer = strafeDuration;
+                            strafeDirection = UnityEngine.Random.value > 0.5f ? 1 : -1;
+                        }
                         ChaseTarget();
                         PlayMovementSounds();
                     }
@@ -848,12 +947,37 @@ namespace GPhys.Types.Objects
                     }
                     break;
             }
+            if (isStrafing)
+            {
+                strafeTimer -= Time.deltaTime;
+                if (strafeTimer <= 0f)
+                {
+                    isStrafing = false;
+                }
+            }
         }
 
         private void ChaseTarget()
         {
             Vector3 targetPos = predictedTargetPosition.sqrMagnitude > 0 ? predictedTargetPosition : playerTransform.position;
-            Vector3 direction = (targetPos - transform.position).normalized;
+
+            float smoothTime = 0.18f;
+            lastKnownTargetPosition = Vector3.Lerp(lastKnownTargetPosition, targetPos, smoothTime);
+
+            Vector3 direction = (lastKnownTargetPosition - transform.position).normalized;
+
+            float distanceToPlayer = Vector3.Distance(transform.position, playerTransform.position);
+            float speed = runSpeed;
+
+            if (isSneaking)
+            {
+                speed = sneakSpeed;
+                direction = (direction + UnityEngine.Random.insideUnitSphere * 0.2f).normalized;
+            }
+            else if (distanceToPlayer < 4.5f)
+            {
+                speed = walkSpeed;
+            }
 
             if (nearbyPack.Count > 0)
             {
@@ -870,10 +994,8 @@ namespace GPhys.Types.Objects
                 direction = (direction + separation * 0.4f).normalized;
             }
 
-            MoveAlongSurface(direction, runSpeed);
-            LookAt(targetPos, turnSpeed);
-
-            lastKnownTargetPosition = targetPos;
+            MoveAlongSurface(direction, speed);
+            LookAt(lastKnownTargetPosition, turnSpeed);
         }
 
         private void MoveToFlankingPosition()
@@ -1074,6 +1196,9 @@ namespace GPhys.Types.Objects
             if (!canLeap || playerTransform == null) yield break;
 
             canLeap = false;
+            PlayAnim_NOINTERUPT(ANIM_JUMP_START, 0.19f);
+            yield return new WaitForSeconds(0.19f);
+
             PlayAnim(ANIM_LEAP);
             PlaySound(attackSounds);
 
@@ -1116,6 +1241,9 @@ namespace GPhys.Types.Objects
                 }
                 yield return null;
             }
+
+            PlayAnim_NOINTERUPT(ANIM_JUMP_STOP, 0.21f);
+            yield return new WaitForSeconds(0.21f);
 
             canLeap = true;
 
@@ -1178,7 +1306,9 @@ namespace GPhys.Types.Objects
                    (transform.position - playerTransform.position).sqrMagnitude <= attackRangeSqr &&
                    currentState == State.Attack)
             {
-                PlayAnim(ANIM_ATTACK);
+                int animIdx = UnityEngine.Random.Range(1, 6); 
+                string animName = $"attack{animIdx}";
+                PlayAnim(animName);
                 PlaySound(attackSounds);
 
                 yield return new WaitForSeconds(0.25f);
@@ -1263,10 +1393,58 @@ namespace GPhys.Types.Objects
             AttackTarget(collision);
         }
 
+        public string currentAnim = "";
+        public List<string> scheduledAnims = new List<string>();
         private void PlayAnim(string animName)
         {
-            if (animator != null && !string.IsNullOrEmpty(animName))
+            if (animator != null && !string.IsNullOrEmpty(animName) && currentAnim != animName)
+            {
+                if(isPlayingNonOverridableAnimation)
+                {
+                    scheduledAnims.Add(animName);
+                    return;
+                }
+
                 animator.CrossFade(animName, 0.15f);
+                currentAnim = animName;
+            }
+        }
+
+        private void PlayAnim_NOINTERUPT(string animName, float animLength)
+        {
+            if (animator == null || string.IsNullOrEmpty(animName) || isPlayingNonOverridableAnimation)
+                return;
+
+            animator.CrossFade(animName, 0.15f);
+            isPlayingNonOverridableAnimation = true;
+
+            float finalLength = animLength;
+
+            if (animator.runtimeAnimatorController != null)
+            {
+                var clips = animator.runtimeAnimatorController.animationClips;
+                for (int i = 0; i < clips.Length; i++)
+                {
+                    Debug.Log($"Clip {i}: {clips[i].name} ({clips[i].length}s)");
+                    if (clips[i].name == animName)
+                    {
+                        finalLength = clips[i].length;
+                        Debug.Log($"Found clip '{animName}' with length {finalLength}s");
+                        break;
+                    }
+                }
+            }
+
+            this.DelayedAction(finalLength, () =>
+            {
+                isPlayingNonOverridableAnimation = false;
+                if (scheduledAnims.Count > 0)
+                {
+                    string nextAnim = scheduledAnims[0];
+                    scheduledAnims.RemoveAt(0);
+                    PlayAnim(nextAnim);
+                }
+            });
         }
 
         private void PlaySound(AudioClip[] clips)

@@ -24,6 +24,9 @@ public static class LoadingScreen
     public static GameObject eulaScreen;
     public static AudioSource eulaAudioSource;
 
+    public static GameObject telemetryConsentScreen;
+    public static Canvas telemetryConsentCanvas;
+
     public static async Task StartLoadingScreen()
     {
         Console.WriteLine("[LoadingScreen] Starting loading screen...");
@@ -92,16 +95,111 @@ public static class LoadingScreen
                 fillImage.enabled = eulaAcceptSlider.value >= 0f;
                 if (eulaAcceptSlider.value >= 1f)
                 {
-                    PlayerPrefs.SetInt("GPhys_EulaAccepted", 1);
+                    PlayerPrefs.SetInt("GPhys_EulaAccepted_Updated", 1);
                     PlayerPrefs.Save();
-                    StopEulaScreen();
-                    Console.WriteLine("[LoadingScreen] EULA accepted, proceeding to cleanup.");
+
+                    // Disable EULA Canvas
+                    var eulaCanvas = eulaScreen.transform.FindBone("Canvas")?.GetComponent<Canvas>();
+                    if (eulaCanvas != null)
+                        eulaCanvas.enabled = false;
+
+                    // Enable TelemetryConsent
+                    telemetryConsentScreen = eulaScreen.transform.FindBone("TelementryConsent")?.gameObject;
+                    if (telemetryConsentScreen != null)
+                        telemetryConsentScreen.SetActive(true);
+
+                    coroutineHost.StartCoroutine(WaitForTelemetryConsent());
+                    Console.WriteLine("[LoadingScreen] EULA accepted, showing telemetry consent.");
                     break;
                 }
             }
             yield return null;
         }
         Console.WriteLine("[LoadingScreen] Input processing complete.");
+    }
+    public static IEnumerator WaitForTelemetryConsent()
+    {
+        Console.WriteLine("[LoadingScreen] Waiting for telemetry consent...");
+        bool consentGiven = false;
+        bool wasAlreadyHoldingDownButton = ControllerInputPoller.instance.rightControllerPrimaryButton || Keyboard.current.aKey.isPressed;
+        float holdTime = 0f;
+        float requiredHoldTime = 5f;
+        bool holdingAccept = false;
+        bool holdingDeny = false;
+        TextMeshProUGUI consentText = telemetryConsentScreen.transform.FindBone("Panel (1)").FindBone("Text (TMP)")?.GetComponent<TextMeshProUGUI>();
+        TextMeshProUGUI noConsentText = telemetryConsentScreen.transform.FindBone("Panel (1)").FindBone("Text (TMP) (1)")?.GetComponent<TextMeshProUGUI>();
+        string originalConsentText = consentText != null ? consentText.text : "";
+        string originalNoConsentText = noConsentText != null ? noConsentText.text : "";
+
+        while (!consentGiven)
+        {
+            if (wasAlreadyHoldingDownButton)
+            {
+                // Wait until they release the button before accepting input, to prevent accidental consent from holding down the button during EULA acceptance
+                if (!ControllerInputPoller.instance.rightControllerPrimaryButton && !Keyboard.current.aKey.isPressed &&
+                    !ControllerInputPoller.instance.rightControllerSecondaryButton && !Keyboard.current.bKey.isPressed)
+                {
+                    wasAlreadyHoldingDownButton = false;
+                    Console.WriteLine("[LoadingScreen] Button released, now accepting telemetry consent input.");
+                }
+                yield return null;
+                continue;
+            }
+
+            bool acceptPressed = ControllerInputPoller.instance.rightControllerPrimaryButton || Keyboard.current.aKey.isPressed;
+            bool denyPressed = ControllerInputPoller.instance.rightControllerSecondaryButton || Keyboard.current.bKey.isPressed;
+
+            if (acceptPressed)
+            {
+                if (!holdingAccept)
+                {
+                    holdingAccept = true;
+                    holdTime = 0f;
+                }
+                consentText.text = $"Holding... {holdTime:F1}s";
+                holdTime += Time.deltaTime;
+                if (holdTime >= requiredHoldTime)
+                {
+                    PlayerPrefs.SetInt("GPhys_TelemetryConsent", 1);
+                    PlayerPrefs.Save();
+                    consentGiven = true;
+                }
+            }
+            else if (denyPressed)
+            {
+                if (!holdingDeny)
+                {
+                    holdingDeny = true;
+                    holdTime = 0f;
+                }
+                holdTime += Time.deltaTime;
+                noConsentText.text = $"Holding... {holdTime:F1}s";
+                if (holdTime >= requiredHoldTime)
+                {
+                    PlayerPrefs.SetInt("GPhys_TelemetryConsent", 0);
+                    PlayerPrefs.Save();
+                    consentGiven = true;
+                }
+            }
+            else
+            {
+                holdingAccept = false;
+                holdingDeny = false;
+                holdTime = 0f;
+                if (consentText != null)
+                    consentText.text = originalConsentText;
+                if (noConsentText != null)
+                    noConsentText.text = originalNoConsentText;
+            }
+
+            yield return null;
+        }
+
+        if (telemetryConsentScreen != null)
+            telemetryConsentScreen.SetActive(false);
+
+        StopEulaScreen();
+        Console.WriteLine("[LoadingScreen] Telemetry consent processed, proceeding to cleanup.");
     }
 
     public static void StopEulaScreen()
@@ -231,7 +329,7 @@ public static class LoadingScreen
         {
             if (coroutineHost != null)
             {
-                if (!PlayerPrefs.HasKey("GPhys_EulaAccepted") || PlayerPrefs.GetInt("GPhys_EulaAccepted", 0) == 0)
+                if (!PlayerPrefs.HasKey("GPhys_EulaAccepted_Updated") || PlayerPrefs.GetInt("GPhys_EulaAccepted_Updated", 0) == 0)
                 {
                     coroutineHost.StartCoroutine(waitForCleanupThenEula());
                     return;
@@ -321,7 +419,7 @@ public static class LoadingScreen
 
         GTPlayer.Instance.disableMovement = false;
 
-        if (firstLoad && !((!PlayerPrefs.HasKey("GPhys_EulaAccepted") || PlayerPrefs.GetInt("GPhys_EulaAccepted", 0) == 0)))
+        if (firstLoad && !((!PlayerPrefs.HasKey("GPhys_EulaAccepted_Updated") || PlayerPrefs.GetInt("GPhys_EulaAccepted_Updated", 0) == 0)))
         {
             IntroManager.StartCreditsScreen();
         }

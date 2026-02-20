@@ -6,11 +6,121 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.XR;
+using CommonUsages = UnityEngine.XR.CommonUsages;
 
 namespace GPhys.Types
 {
     public class HEVSuit : Singleton<HEVSuit>
     {
+        public class GroundDetector : MonoBehaviour
+        {
+            private GTPlayer player;
+            public bool IsGrounded { get; private set; }
+            public float GroundDistance { get; private set; }
+            public Vector3 GroundNormal { get; private set; }
+
+            public float groundCheckDistance = 0.5f;
+            public float raycastOffset = 0.2f;
+            public float sphereCastRadius = 0.45f;
+            public LayerMask groundLayers;
+            public LayerMask additionalGroundLayers;
+            public float coyoteTime = 0f;
+
+            private float lastGroundedTime;
+            private List<Collider> ignoredColliders = new List<Collider>();
+            private bool wasGroundedLastFrame = false;
+
+            private void Start()
+            {
+                player = GTPlayer.Instance;
+                if (groundLayers == 0)
+                {
+                    groundLayers = LayerMask.GetMask("Gorilla Object", "Default", "NoMirror");
+                }
+
+                var playerColliders = player.GetComponentsInChildren<Collider>();
+                ignoredColliders.AddRange(playerColliders);
+
+                GroundDistance = float.MaxValue;
+                GroundNormal = Vector3.up;
+            }
+
+            private void Update()
+            {
+                CheckGround();
+
+                if (IsGrounded)
+                {
+                    lastGroundedTime = Time.time;
+                    if (!wasGroundedLastFrame)
+                    {
+                        wasGroundedLastFrame = true;
+                    }
+                }
+                else
+                {
+                    wasGroundedLastFrame = false;
+                }
+            }
+
+            private void CheckGround()
+            {
+                Vector3 rayStart = player.transform.position;
+                RaycastHit hit;
+                bool hitSomething = false;
+
+                if (Physics.SphereCast(rayStart, sphereCastRadius, Vector3.down, out hit,
+                    groundCheckDistance, groundLayers | additionalGroundLayers))
+                {
+                    if (!ignoredColliders.Contains(hit.collider))
+                    {
+                        IsGrounded = true;
+                        GroundDistance = hit.distance;
+                        GroundNormal = hit.normal;
+                        hitSomething = true;
+                    }
+                }
+
+                if (!hitSomething && Physics.Raycast(rayStart, Vector3.down, out hit,
+                    groundCheckDistance + raycastOffset, groundLayers | additionalGroundLayers))
+                {
+                    if (!ignoredColliders.Contains(hit.collider))
+                    {
+                        IsGrounded = true;
+                        GroundDistance = hit.distance;
+                        GroundNormal = hit.normal;
+                        hitSomething = true;
+                    }
+                }
+
+                if (!hitSomething)
+                {
+                    if (Time.time - lastGroundedTime <= coyoteTime)
+                    {
+                        IsGrounded = true;
+                    }
+                    else
+                    {
+                        IsGrounded = false;
+                        GroundDistance = float.MaxValue;
+                        GroundNormal = Vector3.up;
+                    }
+                }
+            }
+
+            public bool InCoyoteTime()
+            {
+                return Time.time - lastGroundedTime <= coyoteTime;
+            }
+
+            public bool JustLanded()
+            {
+                return IsGrounded && !wasGroundedLastFrame;
+            }
+        }
+
         public enum SuitIntroStage
         {
             None,
@@ -41,6 +151,59 @@ namespace GPhys.Types
         public HandPairs HEVHands => new HandPairs(leftHEVHand, rightHEVHand);
 
         public bool debugHands = false;
+
+        public bool isPCOrConsoleMode = false;
+        public bool wasPCConsoleBefore = false;
+
+        public enum BobbingPattern
+        {
+            Classic,
+            Lemniscate,
+            Cycloid,
+            Natural,
+            GoldSrc
+        }
+
+        public BobbingPattern currentPattern = BobbingPattern.GoldSrc;
+        private float _lastJumpPressTime = -1f;
+        private float _lastJumpTime = -1f;
+        private float _jumpBufferTime = 0.2f;
+        private float _jumpCooldown = 0.25f;
+        private float _bHopForce = 6f;
+        private float _bHopMaxSpeed = 8f;
+        private float _strafeAcceleration = 12f;
+        private float _maxAirStrafeSpeed = 6f;
+        private float _airStrafeAcceleration = 8f;
+        private float _groundAcceleration = 18f;
+        private float _airAcceleration = 6f;
+        private bool _bHopEnabled = false;
+        private bool _strafingEnabled = true;
+        private bool _isCrouching = false;
+        private bool _canMove = true;
+        private bool _ignoreFreeze = false;
+        private bool _isMoving = false;
+        private bool _debug = false;
+        private float _speed = 3.0f;
+        private float _bobRotationTime = 0f;
+        private Quaternion _baseHeadRotation = Quaternion.identity;
+        private float _ScrollAmountCurrent = 0f;
+        private float _scrollSpeed = 0.05f;
+        private Vector3 currentVelocity = Vector3.zero;
+        private bool isEmoting = false;
+        private GroundDetector groundDetector;
+        private int _TransparentFX = 1;
+        private int _IgnoreRaycast = 2;
+        private int _Zone = 3;
+        private int _GorillaTrigger = 4;
+        private int _GorillaBoundary = 5;
+        private int _GorillaCosmetics = 6;
+        private int _GorillaParticle = 7;
+        public bool overrideMouseCentre = false;
+        public bool overrideMouseCentreValue = false; 
+        public bool overrideShowMouse = false;
+        public bool overrideShowMouseValue = false;
+        public bool overrideMousePosition = false;
+        public Vector2 mouseOverridePosition = Vector2.zero;
 
         public void PlaySound(string name, float pitch = 1f, bool showCaption = false)
         {
@@ -98,6 +261,10 @@ namespace GPhys.Types
 
             leftHEVHand = new HEVHand(true, GTPlayer.Instance.LeftHand.controllerTransform);
             rightHEVHand = new HEVHand(false, GTPlayer.Instance.RightHand.controllerTransform);
+
+            // setup stuff
+            groundDetector = GorillaTagger.Instance.AddComponent<GroundDetector>();
+            groundDetector.groundLayers = LayerMask.GetMask("Gorilla Object", "Default", "NoMirror");
         }
 
         public void Heal(float health, float currentHealth)
@@ -112,6 +279,7 @@ namespace GPhys.Types
             PlaySequenceScheduled(heal, true, false);
         }
 
+        // chatgpt gang
         public string[] GetHealth(float targ)
         {
             // Converts a float health value to a string array of spoken number tokens.
@@ -244,6 +412,477 @@ namespace GPhys.Types
                         }
                     }
                 }
+            }
+            if (isPCOrConsoleMode)
+            {
+                if (!wasPCConsoleBefore)
+                {
+                    LockMouseToCenter();
+                    GlobalEffects.ScreenEffects.Instance.HidePlayerAndCosmetics();
+                    wasPCConsoleBefore = true;
+                }
+                HandleInput();
+            }
+        }
+        // more chat g p tay
+        private void HandleInput()
+        {
+            if(Plugin.Instance.menuEnabled)
+            {
+                return;
+            }
+
+            var keyboard = Keyboard.current;
+            var mouse = Mouse.current;
+            var gorillaTagger = GorillaTagger.Instance;
+
+            // Add this after the keyboard variable in HandleInput()
+            var gamepad = Gamepad.current;
+
+            // Keyboard input
+            bool moveForward = keyboard.wKey.isPressed;
+            bool moveBackward = keyboard.sKey.isPressed;
+            bool moveLeft = keyboard.aKey.isPressed;
+            bool moveRight = keyboard.dKey.isPressed;
+            bool moveUp = keyboard.spaceKey.isPressed;
+            bool moveDown = keyboard.ctrlKey.isPressed;
+            bool increaseSpeed = keyboard.shiftKey.isPressed;
+            bool resetVelocity = keyboard.fKey.isPressed;
+            bool moveLeftHand = keyboard.qKey.isPressed;
+            bool moveRightHand = keyboard.eKey.isPressed;
+            bool lookLeft = keyboard.leftArrowKey.isPressed;
+            bool lookRight = keyboard.rightArrowKey.isPressed;
+
+            // Controller input (Gamepad)
+            if (gamepad != null)
+            {
+                // Movement (left stick)
+                Vector2 leftStick = gamepad.leftStick.ReadValue();
+                moveForward |= leftStick.y > 0.3f;
+                moveBackward |= leftStick.y < -0.3f;
+                moveLeft |= leftStick.x < -0.3f;
+                moveRight |= leftStick.x > 0.3f;
+                moveUp |= gamepad.buttonSouth.isPressed;
+                moveDown |= gamepad.buttonEast.isPressed;
+                increaseSpeed |= gamepad.leftShoulder.isPressed;
+                resetVelocity |= gamepad.buttonNorth.isPressed;
+                moveLeftHand |= gamepad.leftTrigger.ReadValue() > 0.5f;
+                moveRightHand |= gamepad.rightTrigger.ReadValue() > 0.5f;
+            }
+
+            if (moveUp)
+            {
+                _lastJumpPressTime = Time.time;
+            }
+
+            /*if (resetVelocity)
+            {
+                int numRays = 36;
+                float angleStep = 360f / numRays;
+                float rayDistance = 0.7f;
+
+                for (int i = 0; i < numRays; i++)
+                {
+                    float angle = i * angleStep;
+                    Vector3 direction = Quaternion.Euler(0, angle, 0) * Vector3.forward;
+
+                    Ray ray = new Ray(GorillaLocomotion.GTPlayer.Instance.transform.position, direction);
+
+                    if (Physics.Raycast(ray, out RaycastHit hit, rayDistance, terrainLayer) ||
+                        Physics.Raycast(ray, out RaycastHit hit2, rayDistance, terrainLayer2) ||
+                        Physics.Raycast(ray, out RaycastHit hit3, rayDistance, terrainLayer3))
+                    {
+                        gorillaTagger.rigidbody.velocity = Vector3.zero;
+                        currentVelocity = Vector3.zero;
+                        break;
+                    }
+                }
+            }*/
+
+            HandleMovement(moveForward, moveBackward, moveLeft, moveRight, moveUp, moveDown, increaseSpeed, lookLeft, lookRight);
+            HandleMouseLook(mouse);
+        }
+        private void UpdateHeadBobbingRotation()
+        {
+            var cameraTransform = GorillaTagger.Instance.mainCamera.transform;
+
+            bool isWalking = Keyboard.current.wKey.isPressed || Keyboard.current.sKey.isPressed ||
+                             Keyboard.current.aKey.isPressed || Keyboard.current.dKey.isPressed;
+
+            if (isWalking)
+            {
+                _isMoving = true;
+                _bobRotationTime += Time.deltaTime * _speed;
+
+                Quaternion bobRotation = GetBobbingRotation(currentPattern);
+                cameraTransform.localRotation = _baseHeadRotation * bobRotation;
+            }
+            else
+            {
+                _isMoving = false;
+                _bobRotationTime = 0;
+                if (currentVelocity.magnitude < 2)
+                {
+                    cameraTransform.localRotation = _baseHeadRotation;
+                }
+                else
+                {
+                    Quaternion bobRotation = GetBobbingRotation(currentPattern);
+                    cameraTransform.localRotation = _baseHeadRotation * bobRotation;
+                }
+            }
+        }
+
+        private Quaternion GetBobbingRotation(BobbingPattern pattern)
+        {
+            float t = _bobRotationTime * _speed;
+            float xoffset = 0f, yoffset = 0f, zoffset = 0f;
+
+            switch (pattern)
+            {
+                case BobbingPattern.Classic:
+                    xoffset = Mathf.Sin(t) * 2.0f;
+                    yoffset = Mathf.Cos(t * 2.0f) * 2.0f;
+                    break;
+
+                case BobbingPattern.Lemniscate:
+                    float denom = 1 + Mathf.Pow(Mathf.Sin(t), 2);
+                    xoffset = (2.0f * Mathf.Cos(t)) / denom;
+                    yoffset = (2.0f * Mathf.Sin(t) * Mathf.Cos(t)) / denom;
+                    break;
+
+                case BobbingPattern.Natural:
+                    xoffset = Mathf.Sin(t) * 0.8f;
+                    yoffset = Mathf.Sin(t * 2.0f) * 1.2f;
+                    zoffset = Mathf.Cos(t * 2.0f) * 0.4f;
+                    break;
+
+                case BobbingPattern.Cycloid:
+                    float radius = 1.0f;
+                    xoffset = (radius * (t - Mathf.Sin(t))) % (2 * Mathf.PI) - Mathf.PI;
+                    yoffset = radius * (1 - Mathf.Cos(t)) - radius;
+                    xoffset *= 0.3f;
+                    yoffset *= 0.3f;
+                    break;
+
+                case BobbingPattern.GoldSrc:
+                    {
+                        // Use horizontal speed for bobbing frequency/amplitude
+                        Vector3 localVelocity = GorillaTagger.Instance.mainCamera.transform.InverseTransformDirection(currentVelocity);
+                        float localSpeed = new Vector3(localVelocity.x, 0, localVelocity.z).magnitude;
+
+                        // Bobbing parameters
+                        float bobSpeed = Mathf.Clamp(localSpeed * 0.18f, 0.0f, 1.0f); 
+                        float bobAmount = Mathf.Lerp(0.0f, 1.5f, bobSpeed); 
+
+                        // Smooth the bob time
+                        _bobRotationTime = Mathf.Lerp(_bobRotationTime, _bobRotationTime + Time.deltaTime * (6.0f + bobSpeed * 8.0f), 0.5f);
+
+                        float bobSin = Mathf.Sin(_bobRotationTime) * bobAmount;
+                        float bobCos = Mathf.Cos(_bobRotationTime * 2.0f) * bobAmount * 0.5f;
+
+                        yoffset = bobSin;
+                        xoffset = bobCos;
+
+                        break;
+                    }
+            }
+
+            return Quaternion.Euler(yoffset, 0f, xoffset);
+        }
+
+        private void HandleMovement(bool moveForward, bool moveBackward, bool moveLeft, bool moveRight, bool moveUp, bool moveDown, bool increaseSpeed, bool strafeLeft, bool strafeRight)
+        {
+            var gorillaTagger = GorillaTagger.Instance;
+            Transform cameraTransform = gorillaTagger.mainCamera.transform;
+            bool isGrounded = groundDetector != null ? groundDetector.IsGrounded : true;
+
+            if (!_isCrouching)
+            {
+                _speed = increaseSpeed ? 4.5f : 3.0f;
+            }
+            else
+            {
+                _speed = increaseSpeed ? 2.2f : 1.5f;
+            }
+
+            if (_canMove)
+            {
+                Vector3 desiredVelocity = Vector3.zero;
+                float friction = isGrounded ? 8.0f : 0.5f;
+                float jumpForce = _bHopEnabled ? _bHopForce : 4f;
+
+                Vector3 forward = gorillaTagger.bodyCollider.transform.forward;
+                Vector3 right = gorillaTagger.bodyCollider.transform.right;
+
+                if (moveForward)
+                    desiredVelocity += forward;
+                if (moveBackward)
+                    desiredVelocity -= forward;
+
+                if (_strafingEnabled)
+                {
+                    if (moveLeft)
+                        desiredVelocity -= right;
+                    if (moveRight)
+                        desiredVelocity += right;
+                }
+                else
+                {
+                    if (moveLeft)
+                        GTPlayer.Instance.Turn(-2f);
+                    if (moveRight)
+                        GTPlayer.Instance.Turn(2f);
+                }
+
+                if (strafeLeft)
+                    desiredVelocity -= right;
+                if (strafeRight)
+                    desiredVelocity += right;
+
+                if (desiredVelocity.magnitude > 0.1f)
+                    desiredVelocity.Normalize();
+
+                bool shouldJump = false;
+                if (Time.time - _lastJumpPressTime < _jumpBufferTime)
+                {
+                    if (isGrounded && Time.time - _lastJumpTime > _jumpCooldown)
+                    {
+                        shouldJump = true;
+                        _lastJumpTime = Time.time;
+                        _lastJumpPressTime = -1f;
+                    }
+                }
+
+                if (moveUp && isGrounded)
+                {
+                    gorillaTagger.rigidbody.velocity = new Vector3(gorillaTagger.rigidbody.velocity.x, 0, gorillaTagger.rigidbody.velocity.z);
+                    gorillaTagger.rigidbody.AddForce(Vector3.up * jumpForce, ForceMode.VelocityChange);
+                    if (_debug) Debug.Log("Jump executed!");
+                }
+
+                float accelerationTime = isGrounded ? 0.07f : 0.2f;
+                float currentAcceleration = isGrounded ? _groundAcceleration : _airAcceleration;
+
+                if (_bHopEnabled && !isGrounded)
+                {
+                    if (desiredVelocity.magnitude > 0.1f)
+                    {
+                        Vector3 horizontalVelocity = new Vector3(currentVelocity.x, 0, currentVelocity.z);
+                        float currentSpeed = horizontalVelocity.magnitude;
+
+                        Vector3 accelerationDir = desiredVelocity.normalized;
+                        Vector3 strafeAcceleration = accelerationDir * _strafeAcceleration * Time.deltaTime;
+
+                        float projVel = Vector3.Dot(horizontalVelocity, accelerationDir);
+                        float accelVel = _strafeAcceleration * Time.deltaTime;
+
+                        if (projVel + accelVel < _bHopMaxSpeed)
+                        {
+                            currentVelocity += strafeAcceleration;
+
+                            horizontalVelocity = new Vector3(currentVelocity.x, 0, currentVelocity.z);
+                            if (horizontalVelocity.magnitude > _bHopMaxSpeed)
+                            {
+                                horizontalVelocity = horizontalVelocity.normalized * _bHopMaxSpeed;
+                                currentVelocity.x = horizontalVelocity.x;
+                                currentVelocity.z = horizontalVelocity.z;
+                            }
+                        }
+                    }
+
+                    float airDrag = 0.03f;
+                    if (currentVelocity.magnitude > 0.1f)
+                    {
+                        currentVelocity *= (1.0f - (airDrag * Time.deltaTime));
+                    }
+
+                    if (desiredVelocity.magnitude > 0.1f)
+                    {
+                        Vector3 horizontalVelocity = new Vector3(currentVelocity.x, 0, currentVelocity.z);
+
+                        Vector3 airStrafeDir = new Vector3(desiredVelocity.x, 0, desiredVelocity.z).normalized;
+
+                        float projVel = Vector3.Dot(horizontalVelocity, airStrafeDir);
+
+                        if (projVel < _maxAirStrafeSpeed)
+                        {
+                            currentVelocity += airStrafeDir * _airStrafeAcceleration * Time.deltaTime;
+
+                            horizontalVelocity = new Vector3(currentVelocity.x, 0, currentVelocity.z);
+                            if (horizontalVelocity.magnitude > _maxAirStrafeSpeed)
+                            {
+                                horizontalVelocity = horizontalVelocity.normalized * _maxAirStrafeSpeed;
+                                currentVelocity.x = horizontalVelocity.x;
+                                currentVelocity.z = horizontalVelocity.z;
+                            }
+                        }
+                    }
+                }
+                else
+                {
+                    if (desiredVelocity.magnitude > 0.1f)
+                    {
+                        Vector3 targetVelocity = desiredVelocity * _speed;
+
+                        Vector3 velocityChange = Vector3.Lerp(
+                            new Vector3(currentVelocity.x, 0, currentVelocity.z),
+                            new Vector3(targetVelocity.x, 0, targetVelocity.z),
+                            Time.deltaTime / accelerationTime
+                        );
+
+                        currentVelocity.x = velocityChange.x;
+                        currentVelocity.z = velocityChange.z;
+                    }
+                    else if (isGrounded)
+                    {
+                        currentVelocity.x = Mathf.Lerp(currentVelocity.x, 0, friction * Time.deltaTime);
+                        currentVelocity.z = Mathf.Lerp(currentVelocity.z, 0, friction * Time.deltaTime);
+                    }
+                }
+
+                gorillaTagger.rigidbody.transform.position += currentVelocity * Time.deltaTime;
+
+                if (desiredVelocity.magnitude > 0)
+                {
+                    float bobMagnitude = isGrounded ? 0.15f : 0.05f;
+                    float bobFrequency = _speed * 3.5f;
+
+                    float bodyBob = 1.9691f + Mathf.Sin(Time.time * bobFrequency) * bobMagnitude;
+                    float breathingEffect = Mathf.Sin(Time.time * 1.5f) * 0.025f;
+                    SetBodyColliderScale(new Vector3(0, bodyBob + breathingEffect, 0));
+                }
+            }
+
+            if (moveDown)
+            {
+                SetBodyColliderScale(new Vector3(0, 1.1f, 0));
+            }
+
+            if (!_isMoving && !moveDown)
+            {
+                float idleBreathing = Mathf.Sin(Time.time * 1.5f) * 0.05f;
+                float minorSway = Mathf.Sin(Time.time * 0.7f) * 0.02f;
+                SetBodyColliderScale(new Vector3(0, 1.9691f + idleBreathing + minorSway, 0));
+            }
+
+            _isCrouching = moveDown;
+
+            if (_debug && groundDetector != null && Keyboard.current.hKey.isPressed)
+            {
+                Debug.Log($"Is Grounded: {groundDetector.IsGrounded}, Ground Distance: {groundDetector.GroundDistance:F2}, Velocity: {currentVelocity:F2}");
+            }
+        }
+
+        public int NoInvisLayerMask()
+        {
+            int transparentFXMask = 1 << _TransparentFX;
+            int ignoreRaycastMask = 1 << _IgnoreRaycast;
+            int zoneMask = 1 << _Zone;
+            int gorillaTriggerMask = 1 << _GorillaTrigger;
+            int gorillaBoundaryMask = 1 << _GorillaBoundary;
+            int gorillaCosmeticsMask = 1 << _GorillaCosmetics;
+            int gorillaParticleMask = 1 << _GorillaParticle;
+
+            int mask = transparentFXMask | ignoreRaycastMask | zoneMask | gorillaTriggerMask | gorillaBoundaryMask | gorillaCosmeticsMask | gorillaParticleMask;
+
+            return ~mask;
+        }
+
+        private void HandleMouseLook(Mouse mouse)
+        {
+            var cameraTransform = GorillaTagger.Instance.mainCamera.transform;
+
+            // Gamepad support
+            var gamepad = Gamepad.current;
+            Vector2 lookDelta = Vector2.zero;
+
+            // Mouse look
+            if (mouse != null && mouse.delta != null)
+            {
+                lookDelta += mouse.delta.value;
+            }
+
+            // Gamepad right stick look
+            if (gamepad != null)
+            {
+                // Sensitivity multiplier for gamepad
+                float gamepadLookSensitivity = 3.5f;
+                lookDelta += gamepad.rightStick.ReadValue() * gamepadLookSensitivity;
+            }
+
+            if (mouse == null || !mouse.rightButton.isPressed)
+            {
+                GTPlayer.Instance.Turn(lookDelta.x / 10f);
+                Vector3 headRotation = GorillaTagger.Instance.offlineVRRig.headConstraint.eulerAngles;
+                headRotation.x -= lookDelta.y / 10f;
+
+                if (headRotation.x > 180f)
+                {
+                    headRotation.x -= 360f;
+                }
+
+                headRotation.x = Mathf.Clamp(headRotation.x, -60f, 60f);
+                if (!isEmoting)
+                {
+                    GorillaTagger.Instance.offlineVRRig.headConstraint.eulerAngles = headRotation;
+                }
+
+                headRotation.y += 90f;
+
+                if (!isEmoting)
+                {
+                    GTPlayer.Instance.headCollider.transform.localEulerAngles = new Vector3(headRotation.x, 0f, 0f);
+                }
+                else
+                {
+                    GTPlayer.Instance.headCollider.transform.localEulerAngles = new Vector3(GTPlayer.Instance.headCollider.transform.localEulerAngles.x - lookDelta.y / 10f, 0f, 0f);
+                }
+                LockMouseToCenter();
+
+                _baseHeadRotation = cameraTransform.localRotation;
+            }
+            else if (mouse.rightButton.isPressed)
+            {
+                LockMouseToCenter(false);
+            }
+
+            if (!isEmoting)
+            {
+                Vector3 headConstraintEuler = GorillaTagger.Instance.offlineVRRig.headConstraint.rotation.eulerAngles;
+                Quaternion bobRotation = GetBobbingRotation(currentPattern);
+                headConstraintEuler.y = cameraTransform.rotation.eulerAngles.y;
+                headConstraintEuler.z = cameraTransform.rotation.eulerAngles.z;
+                GorillaTagger.Instance.offlineVRRig.headConstraint.rotation = Quaternion.Euler(headConstraintEuler);
+            }
+        }
+
+        private void LockMouseToCenter(bool Lock = true)
+        {
+            Cursor.lockState = overrideMouseCentre ? Lock ? CursorLockMode.Locked : CursorLockMode.None : overrideMouseCentreValue ? CursorLockMode.Locked : CursorLockMode.None;
+            Cursor.visible = overrideShowMouse ? !overrideShowMouseValue : Lock ? false : true;
+
+            if(overrideMousePosition)
+            {
+                Cursor.SetCursor(null, mouseOverridePosition, CursorMode.Auto);
+            }
+        }
+
+        private void HandleGripButtons(bool isLeft, bool isActive)
+        {
+
+        }
+
+        private void SetBodyColliderScale(Vector3 scale)
+        {
+            var bodyColliderTransform = GameObject.Find("Player Objects/Player VR Controller/GorillaPlayer/TurnParent/Main Camera/Body Collider/")?.transform;
+            if (bodyColliderTransform != null)
+            {
+                bodyColliderTransform.localScale = scale;
+            }
+            else
+            {
+                Debug.LogError("Body Collider not found.");
             }
         }
 
@@ -496,6 +1135,31 @@ namespace GPhys.Types
                     bool isApproaching = approachSpeed > 0.2f; // threshold for approaching
                     CurrentInputs.Add(new HEVInput(Hand, HEVInput.HEVHandInputType.ComeCloser,
                         (isPressingPrimary && isApproaching) ? 1f : 0f));
+
+                    var hand = InputDevices.GetDeviceAtXRNode(Hand.isLeft ? XRNode.LeftHand : XRNode.RightHand);
+
+                    if (hand.TryGetFeatureValue(CommonUsages.devicePosition, out Vector3 position))
+                    {
+                        Hand.controllerEquivalentPosition = position;
+                    }
+
+                    if (hand.TryGetFeatureValue(CommonUsages.deviceRotation, out Quaternion rotation))
+                    {
+                        Hand.controllerEquivalentRotation = rotation;
+                    }
+                }
+
+                public void FixedUpdate()
+                {
+                    // overrides
+                    if (Hand.overrideNormalHandPosition)
+                    {
+                        Hand.handTransform.position = Hand.overriddenHandPosition;
+                    }
+                    if (Hand.overrideNormalHandRotation)
+                    {
+                        Hand.handTransform.rotation = Hand.overriddenHandRotation;
+                    }
                 }
 
                 public float GetInput(HEVInput.HEVHandInputType type)
@@ -513,6 +1177,16 @@ namespace GPhys.Types
             public Transform handTransform;
             public Vector3 lastPosition;
             public Quaternion lastRotation;
+            // the actual VR controllers instead of the hand transforms, mainly used for 2 handed weapons and such.
+            public Vector3 controllerEquivalentPosition;
+            public Quaternion controllerEquivalentRotation;
+
+            // overides the hand transform, doesnt override controller equivalent.
+            // can be used for stuff like mounted weapons.
+            public bool overrideNormalHandPosition;
+            public bool overrideNormalHandRotation;
+            public Vector3 overriddenHandPosition;
+            public Quaternion overriddenHandRotation;
 
             public HEVInputManager manager;
 

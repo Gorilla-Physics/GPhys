@@ -1173,6 +1173,11 @@ namespace GPhys.Types.Objects
                     ? Vector3.Distance(transform.position, playerTransform.position)
                     : float.MaxValue;
 
+            if(isSpooking)
+            {
+                return;
+            }
+
             // Check if we should scurry to web based on health
             if (
                 currentState != State.ScurryingToWeb
@@ -1375,6 +1380,11 @@ namespace GPhys.Types.Objects
             if (currentState == newState)
                 return;
 
+            if (isSpooking)
+            {
+                return;
+            }
+
             if (stayInPlace && (newState == State.Attack || newState == State.ChargeAttack || newState == State.SlamAttack))
             {
                 // Stay in current state or switch to Hunt if valid ranged attacks are available
@@ -1494,6 +1504,7 @@ namespace GPhys.Types.Objects
                 case State.DamagingWeb:
                     isDamagingWeb = true;
                     webDamageTimer = webDamageTime;
+                    didDamageWebThisFrame = false; 
                     break;
 
                 case State.Dead:
@@ -1606,6 +1617,47 @@ namespace GPhys.Types.Objects
             }
         }
 
+        public bool isSpooking = false;
+        public bool didSpookFirst = false;
+        public bool didSpookLast = false;
+        public void Spook(bool isSecond)
+        {
+            GameObject Spook = CampaignManager.Instance.getSpookNodes(isSecond);
+            if(!isSecond)
+            {
+                if (didSpookFirst)
+                {
+                    return;
+                }
+                didSpookFirst = true;
+                this.rb.isKinematic = true;
+                // teleport to spook
+                Warp(new Vector3(22.5735f, -1.508f, -99.33f), false);
+                this.transform.rotation = Spook.transform.rotation;
+                PlayAnim("gonarch_reference_skeleton_c4a2c_finalchase_reach1");
+                isSpooking = true;
+                stayInPlace = true;          
+            }
+            else
+            {
+                if (didSpookLast)
+                {
+                    return;
+                }
+                didSpookLast = true;
+                this.rb.isKinematic = true;
+                // teleport to spook
+                Warp(Spook.transform, false);
+                this.transform.rotation = Spook.transform.rotation;
+                float delay = 2.03f;
+                this.DelayedAction(delay, () => PlaySound(alertSounds));
+                this.DelayedAction(delay, () => MusicPlayer.PlayMusic(67));
+                PlayAnim("gonarch_reference_skeleton_c4a2b_crystal_ambush", true, 4.04f);
+                isSpooking = true;
+                stayInPlace = true;
+            }
+        }
+
         public void StartAscension()
         {
             // using incremental follow to go through the ascension sequence
@@ -1655,6 +1707,7 @@ namespace GPhys.Types.Objects
         private float animationEndTime = 0f;
         private bool waitingForTeleport = false; // ADD THIS LINE
 
+        /// chatgpt cuz im LAZY
         private void HandleIncrementalFollow()
         {
             if (currentIFTarget == null || rb == null)
@@ -1762,10 +1815,11 @@ namespace GPhys.Types.Objects
                 currentIFTarget = null;
                 incrementalFollow = false;
                 isPlayingTargetAnimation = false;
-                waitingForTeleport = false; // ADD THIS LINE
+                waitingForTeleport = false;
                 return;
             }
-
+            GetComponentsInChildren<TwoBoneIKConstraint>().ForEach(c => c.weight = 0); // reset ik constraints to prevent weird limb stuff after teleport
+            GetComponentInChildren<Rig>().weight = 0; // often re-enabled during animations, so reset it too
             var targets = IFTargets.Keys.ToList();
 
             if (currentIFTarget == null)
@@ -1786,17 +1840,7 @@ namespace GPhys.Types.Objects
                         currentIFTarget = null;
                         incrementalFollow = false;
                         isPlayingTargetAnimation = false;
-                        waitingForTeleport = false; // ADD THIS LINE
-                        return;
-                    }
-                    if (currentIFTarget == targets[targets.Count - 1])
-                    {
-                        // last target reached
-                        Debug.Log("[Gonarch] SetNextIncrementalTarget: Last target reached");
-                        currentIFTarget = null;
-                        incrementalFollow = false;
-                        isPlayingTargetAnimation = false;
-                        waitingForTeleport = false; // ADD THIS LINE
+                        waitingForTeleport = false;
                         return;
                     }
                     currentIFTarget = targets[nextIndex];
@@ -2424,6 +2468,14 @@ namespace GPhys.Types.Objects
                     noNoAttacky = false;
                     didDamageWebThisFrame = false;
                 }
+            }
+
+            if(animName == "gonarch_reference_skeleton_c4a2b_crystal_ambush")
+            {
+                isSpooking = false;
+                stayInPlace = false;
+                this.rb.isKinematic = false;
+                noNoAttacky = false;
             }
 
             // ADD THIS: Move to next target after teleport
@@ -3065,11 +3117,11 @@ namespace GPhys.Types.Objects
             PlayAnim(runAnimString);
         }
 
-        public void Warp(Vector3 position) => StartCoroutine(FrameWarp(position));
+        public void Warp(Vector3 position, bool ResetKinematic = true) => StartCoroutine(FrameWarp(position, ResetKinematic));
 
-        public void Warp(Transform t) => Warp(t.position);
+        public void Warp(Transform t, bool ResetKinematic = true) => Warp(t.position, ResetKinematic);
 
-        public IEnumerator FrameWarp(Vector3 p)
+        public IEnumerator FrameWarp(Vector3 p, bool ResetKinematic = true)
         {
             if (rb == null)
                 yield break;
@@ -3089,7 +3141,10 @@ namespace GPhys.Types.Objects
             }
 
             rb.transform.position = p;
-            rb.isKinematic = false;
+            if (ResetKinematic)
+            {
+                rb.isKinematic = false;
+            }
             rb.velocity = Vector3.zero;
             rb.angularVelocity = Vector3.zero;
         }
@@ -3110,6 +3165,7 @@ namespace GPhys.Types.Objects
             }
             webDamageTimer -= Time.deltaTime;
         }
+        
 
         public IEnumerator StopDamagingWeb()
         {
@@ -3135,7 +3191,7 @@ namespace GPhys.Types.Objects
             hasForceWalkToTarget = true;
             if (campaignState == CampaignState.Phase2)
             {
-                MusicPlayer.FadeOut(5, true);
+                MusicPlayer.CrossFade(122, 5);
                 this.transform.rotation = webgoonrot;
                 Warp(webgoonpos);
                 PlayAnim("gonarch_reference_skeleton_c4a2c_chase_jump", true, 5.11f);
@@ -3147,8 +3203,10 @@ namespace GPhys.Types.Objects
             }
             if (campaignState == CampaignState.Phase3)
             {
-                // rage music, final phase
-                //MusicPlayer.PlayMusic(9, false);
+                /*if (MusicPlayer.Source.time < 60f)
+                {
+                    MusicPlayer.CrossFade(60.36f - 5f, 5);
+                }*/
             }
             else if (campaignState == CampaignState.Phase4)
             {

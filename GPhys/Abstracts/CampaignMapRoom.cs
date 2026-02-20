@@ -287,6 +287,14 @@ namespace GPhys.Abstracts
                                     Gonarch.CampaignInstance.StartAscension();
                                     break;
 
+                                case "GonarchSpook1":
+                                    Gonarch.CampaignInstance.Spook(false);
+                                    break;
+
+                                case "GonarchSpook2":
+                                    Gonarch.CampaignInstance.Spook(true);
+                                    break;
+
                                 case "HEVLongJumpSpawn":
                                     Plugin.Instance.SpawnHEVLongJumpModule(GTPlayer.Instance.transform.position + GTPlayer.Instance.transform.forward * 2f, Quaternion.identity);
                                     GameObject tpEffect = UnityEngine.Object.Instantiate(Plugin.Instance.TPTPrtedPrefab, GTPlayer.Instance.transform.position + GTPlayer.Instance.transform.forward * 2f, Quaternion.identity);

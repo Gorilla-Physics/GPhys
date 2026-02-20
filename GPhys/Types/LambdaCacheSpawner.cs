@@ -635,11 +635,6 @@ namespace GPhys.Types
 
             ApplyCacheTransform(cacheData, cacheObj);
 
-            if (Plugin.Instance != null)
-            {
-                Plugin.Instance.createdObjects.Add(cacheObj);
-            }
-
             Debug.Log($"[LambdaCacheSpawner] Spawned Lambda Cache with ID: {newId} at {position}");
         }
 
@@ -654,7 +649,7 @@ namespace GPhys.Types
             return maxId + 1;
         }
 
-        private void ClearAllCaches()
+        public void ClearAllCaches()
         {
             foreach (var cacheObj in spawnedCaches)
             {
@@ -682,10 +677,6 @@ namespace GPhys.Types
             {
                 if (spawnedCaches[index] != null)
                 {
-                    if (Plugin.Instance != null)
-                    {
-                        Plugin.Instance.createdObjects.Remove(spawnedCaches[index]);
-                    }
                     Destroy(spawnedCaches[index]);
                 }
 

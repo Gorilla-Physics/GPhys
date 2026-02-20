@@ -23,7 +23,7 @@ namespace GPhys.Types
 
         #region Mono Behaviour
 
-        public static Dictionary<MonoBehaviour, List<Transform>> _cachedChildTransforms = new Dictionary<MonoBehaviour, List<Transform>>();
+        public static Dictionary<Transform, List<Transform>> _cachedChildTransforms = new Dictionary<Transform, List<Transform>>();
 
         public static Dictionary<MonoBehaviour, List<Coroutine>> _delayedActions
                 = new Dictionary<MonoBehaviour, List<Coroutine>>();
@@ -66,10 +66,10 @@ namespace GPhys.Types
 
         public static Transform FindBone(this MonoBehaviour mb, string name, Transform targ = null)
         {
-            if (!_cachedChildTransforms.TryGetValue(mb, out var boneSearchList))
+            if (!_cachedChildTransforms.TryGetValue(mb.transform, out var boneSearchList))
             {
                 boneSearchList = new List<Transform>();
-                _cachedChildTransforms.Add(mb, boneSearchList);
+                _cachedChildTransforms.Add(mb.transform, boneSearchList);
             }
 
             boneSearchList.Clear();
@@ -103,6 +103,44 @@ namespace GPhys.Types
             return null;
         }
 
+        public static Transform FindBone(this Transform transform, string name, Transform targ = null)
+        {
+            if (!_cachedChildTransforms.TryGetValue(transform, out var boneSearchList))
+            {
+                boneSearchList = new List<Transform>();
+                _cachedChildTransforms.Add(transform, boneSearchList);
+            }
+
+            boneSearchList.Clear();
+            var root = targ == null ? transform : targ;
+            boneSearchList.Add(root);
+
+            while (boneSearchList.Count > 0)
+            {
+                var current = boneSearchList[boneSearchList.Count - 1];
+                boneSearchList.RemoveAt(boneSearchList.Count - 1);
+
+                if (current.name == name)
+                    return current;
+
+                if (current.name.ToLower() == name.ToLower())
+                    return current;
+
+                for (int i = 0; i < current.childCount; i++)
+                    boneSearchList.Add(current.GetChild(i));
+            }
+
+            foreach (var t in root.GetComponentsInChildren<Transform>(true))
+            {
+                if (t.name == name)
+                    return t;
+
+                if (t.name.ToLower() == name.ToLower())
+                    return t;
+            }
+
+            return null;
+        }
         #endregion Mono Behaviour
 
         #region Particle System

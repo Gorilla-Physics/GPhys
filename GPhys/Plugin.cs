@@ -330,6 +330,7 @@ namespace GPhys
         public AudioClip[] AntlionburrowSounds;
         public AudioClip[] AntliondeathSounds;
         public AudioClip[] AntlionfootstepSounds;
+        public Material[] antlionSkins;
 
         public GameObject AntlionGuardPrefab { get; private set; } = null;
 
@@ -876,6 +877,7 @@ namespace GPhys
         public static ConfigEntry<bool> ShouldUseCaptions { get; private set; }              // pretty obvious, innit
         public static ConfigEntry<bool> ToolgunVoiceCommands { get; private set; }           // if true, you can use voice commands with the toolgun
         public static ConfigEntry<bool> VehicleHeadRotation { get; private set; }            // if false, the player will not rotate with vehicles
+        public static ConfigEntry<bool> AngryAntlions { get; private set; }              // if true, antlions will spawn when touching the sand.
 
         public static Hashtable GPhysProperties { get; private set; } = new Hashtable
 {
@@ -894,7 +896,7 @@ namespace GPhys
     }
 };
 
-        public GPhysBuildType buildType = GPhysBuildType.Beta;
+        public GPhysBuildType buildType = GPhysBuildType.Lambda;
 
         public static string discordStatusString = "Object Count - 0 | GNPC Count - 0";
 
@@ -1327,6 +1329,12 @@ namespace GPhys
                 "VoiceCommands",
                 true,
                 "Whether or not the toolgun should use voice commands"
+            );
+            AngryAntlions = Config.Bind(
+                "Misc",
+                "AngryAntlions",
+                false,
+                "If true, antlions will spawn when touching the sand."
             );
         }
 
@@ -1800,6 +1808,17 @@ namespace GPhys
             CityScannerPrefab = LoadAsset<GameObject>("CityScanner_P");
             ManHackPrefab = LoadAsset<GameObject>("ManHack_P");
             AntlionPrefab = LoadAsset<GameObject>("Antlion_P");
+            // 7 skins
+            antlionSkins = new Material[] { 
+                LoadAsset<Material>("antlion_high"), 
+                LoadAsset<Material>("antlion_high_alt 1"), 
+                LoadAsset<Material>("antlion_high_alt 2"),
+                LoadAsset<Material>("antlion_high_alt 3"),
+                LoadAsset<Material>("antlion_high_alt 4"),
+                LoadAsset<Material>("antlion_high_alt 5"),
+                LoadAsset<Material>("antlion_high_alt 6"),
+                LoadAsset<Material>("antlion_high_alt 7"),
+            };
             AntlionGuardPrefab = LoadAsset<GameObject>("AntlionGuard_P");
             BarneyCalhounPrefab = LoadAsset<GameObject>("BarneyCalhoun_P");
             bloodPrefab = LoadAsset<GameObject>("BloodShot_P");
@@ -2023,7 +2042,7 @@ namespace GPhys
             allPrefabs.Add(CreateGPhysObject(ApachePrefab, (pos, rot) => SpawnApache(pos + new Vector3(0, 12, 0), rot), new GPhysObject.Data { NickName = "Apache", ObjectType = "Entities" }, (pos, rot) => SpawnApache(pos + new Vector3(0, 12, 0), rot).gameObject));
             //allPrefabs.Add(CreateGPhysObject(OspreyPrefab, (pos, rot) => SpawnOsprey(pos + new Vector3(0, 12, 0), rot), new GPhysObject.Data { NickName = "Osprey", ObjectType = "Entities" }, (pos, rot) => SpawnOsprey(pos + new Vector3(0, 12, 0), rot).gameObject));
             allPrefabs.Add(CreateGPhysObject(AttackChopperPrefab, (pos, rot) => SpawnHunterChopper(pos + new Vector3(0, 12, 0), rot), new GPhysObject.Data { NickName = "Hunter Chopper", ObjectType = "Entities" }, (pos, rot) => SpawnHunterChopper(pos + new Vector3(0, 12, 0), rot).gameObject));
-            allPrefabs.Add(CreateGPhysObject(HunterPrefab, (pos, rot) => SpawnHunter(pos + new Vector3(0, 5, 0), rot), new GPhysObject.Data { NickName = "Hunter", ObjectType = "Entities" }, (pos, rot) => SpawnHunter(pos + new Vector3(0, 5, 0), rot).gameObject));
+            //allPrefabs.Add(CreateGPhysObject(HunterPrefab, (pos, rot) => SpawnHunter(pos + new Vector3(0, 5, 0), rot), new GPhysObject.Data { NickName = "Hunter", ObjectType = "Entities" }, (pos, rot) => SpawnHunter(pos + new Vector3(0, 5, 0), rot).gameObject));
 
             // Vehicles
             allPrefabs.Add(CreateGPhysObject(AirboatPrefab, (pos, rot) => SpawnAirboat(pos, rot), new GPhysObject.Data { NickName = "Airboat", ObjectType = "Vehicles" }, (pos, rot) => SpawnAirboat(pos, rot)));
@@ -2043,6 +2062,17 @@ namespace GPhys
             allPrefabs.Add(CreateGPhysObject(BugPrefab, (pos, rot) => SpawnBug(pos + new Vector3(0, 2, 0), rot), new GPhysObject.Data { NickName = "Bug", ObjectType = "Allies" }, (pos, rot) => SpawnBug(pos + new Vector3(0, 2, 0), rot).gameObject));
             allPrefabs.Add(CreateGPhysObject(RoachPrefab, (pos, rot) => SpawnRoach(pos + new Vector3(0, 2, 0), rot), new GPhysObject.Data { NickName = "Roach", ObjectType = "Allies" }, (pos, rot) => SpawnRoach(pos + new Vector3(0, 2, 0), rot).gameObject));
             //allPrefabs.Add(CreateGPhysObject(HeadcrabSlowPrefab, (pos, rot) => SpawnNavigationDebugNPC(pos), new GPhysObject.Data { NickName = "Navigation Debug NPC", ObjectType = "Allies" }, (pos, rot) => SpawnNavigationDebugNPC(pos).gameObject));
+            
+            PooledNPCSpawns.Instance.RegisterGNPC("Antlion", (pos, rot, n) => SpawnAntlion(pos, rot).GetComponent<GNPC>());
+            PooledNPCSpawns.Instance.AddSpawn(
+                "AntlionSand",
+                new List<List<string>>
+                {
+                    new List<string> { "Antlion", "Antlion", "Antlion" },
+                    new List<string> { "Antlion", "Antlion" },
+                    new List<string> { "Antlion", "Antlion", "Antlion", "Antlion" },
+                }
+            );
         }
 
         public void LoadAudioClips()
@@ -5320,9 +5350,25 @@ namespace GPhys
                     }
                 });
 
+        public bool isMenuButtonPressed()
+        {
+            bool final = false;
+            if (Gamepad.current != null)
+            {
+                final = Gamepad.current.buttonWest.isPressed;
+            }
+            if (!final)
+            {
+                if (Keyboard.current == null) return false;
+                final = Keyboard.current.rKey.isPressed;
+            }
+            return final;
+        }
+
         public void Update()
         {
-            menuEnabled = UnityInput.Current.GetKey(menuKey);
+            // if menu isnt enabled and Gamepad.current.buttonWest.isPressed is on, enable menu
+            menuEnabled = isMenuButtonPressed();
 
             customPlugins.ForEach(plugin => plugin.Update());
             PluginLoader.UpdateScriptedPlugins();
@@ -10610,7 +10656,10 @@ namespace GPhys
 
         public GameObject TPC;
         public string currentHovered = "";
+        static int dpadSelectedIndex = 0;
+        static int dpadLastFrameCount = -1;
 
+        //' chat gpt'
         private void DrawSpawnableButtons()
         {
             if (TPC == null)
@@ -10620,8 +10669,7 @@ namespace GPhys
                 ? GorillaTagger.Instance.bodyCollider.transform.position + new Vector3(0, 0.4f, 0)
                 : TPC.transform.position;
 
-            const int buttonWidth = 100,
-                margin = 10;
+            const int buttonWidth = 100, margin = 10;
             int buttonsPerRow = Mathf.FloorToInt((Screen.width - 120) / (buttonWidth + margin));
             int sectionY = 0;
             int currentIndex = 0;
@@ -10652,8 +10700,13 @@ namespace GPhys
                 lastCalculatedContentHeight = sectionY;
             }
 
-            void Draw(string name, Action action)
+            void Draw(string name, Action action, bool isSelected = false)
             {
+                if (!HEVSuit.Instance.isPCOrConsoleMode)
+                {
+                    dpadSelectedIndex = -1; // no selection
+                }
+
                 int column = currentIndex % buttonsPerRow;
                 int row = currentIndex / buttonsPerRow;
                 int x = column * (buttonWidth + margin);
@@ -10667,12 +10720,13 @@ namespace GPhys
                 // Detect hover
                 bool isHover = buttonRect.Contains(Event.current.mousePosition);
 
-                // Optionally change style on hover
+                // Optionally change style on hover or selection
                 GUIStyle style = new GUIStyle(itemButtonStyle);
-                if (isHover)
+                if (isHover || isSelected)
                 {
-                    style.normal.textColor = Color.yellow; // example hover effect
-                                                           // You can also change background, fontStyle, etc.
+                    style.normal.textColor = Color.yellow;
+                    if (isSelected)
+                        style.normal.background = MakeTexture(new Color(0.3f, 0.5f, 0.8f));
                 }
 
                 if (GUI.Button(buttonRect, new GUIContent(name, icon), style))
@@ -10695,6 +10749,10 @@ namespace GPhys
                 currentIndex++;
             }
 
+            int totalButtons = 0;
+            List<(Action action, string name, int sectionStartIndex, int sectionLength)> buttonActions = new List<(Action, string, int, int)>();
+            int sectionStartIndex = 0;
+
             // Group GPhysObjects by ObjectType
             var groupedObjects = allPrefabs
                 .Where(obj => obj != null && obj.Prefab != null && obj.Info != null)
@@ -10705,15 +10763,15 @@ namespace GPhys
             foreach (var group in groupedObjects)
             {
                 DrawSectionHeader(group.Key);
-
-                // Draw buttons in the original order of allPrefabs
+                int sectionButtonCount = 0;
                 foreach (var gphysObj in allPrefabs.Where(obj => obj != null && obj.Prefab != null && obj.Info != null && obj.Info.ObjectType == group.Key))
                 {
                     string displayName = !string.IsNullOrEmpty(gphysObj.Info.NickName)
                         ? gphysObj.Info.NickName
                         : gphysObj.Prefab.name;
 
-                    Draw(displayName, () =>
+                    int thisButtonIndex = totalButtons;
+                    Action spawnAction = () =>
                     {
                         if (gphysObj.RaycastedSpawnAction != null)
                         {
@@ -10727,9 +10785,19 @@ namespace GPhys
                         {
                             Debug.LogWarning($"No spawn action available for {displayName}");
                         }
-                    });
+                    };
+                    buttonActions.Add((spawnAction, displayName, sectionStartIndex, 0));
+                    Draw(displayName, spawnAction, dpadSelectedIndex == thisButtonIndex);
+                    totalButtons++;
+                    sectionButtonCount++;
                 }
-
+                // Update section length for this section
+                for (int i = sectionStartIndex; i < sectionStartIndex + sectionButtonCount; i++)
+                {
+                    var tuple = buttonActions[i];
+                    buttonActions[i] = (tuple.action, tuple.name, sectionStartIndex, sectionButtonCount);
+                }
+                sectionStartIndex += sectionButtonCount;
                 EndSection();
             }
 
@@ -10737,12 +10805,75 @@ namespace GPhys
             if (customSpawnables.Count > 0)
             {
                 DrawSectionHeader("Addons");
+                int sectionButtonCount = 0;
                 foreach (var customSpawnable in customSpawnables)
-                    Draw(
-                        customSpawnable.Key,
-                        () => SpawnCustomObject(customSpawnable.Key, basePos, Quaternion.identity)
-                    );
+                {
+                    int thisButtonIndex = totalButtons;
+                    Action spawnAction = () => SpawnCustomObject(customSpawnable.Key, basePos, Quaternion.identity);
+                    buttonActions.Add((spawnAction, customSpawnable.Key, sectionStartIndex, 0));
+                    Draw(customSpawnable.Key, spawnAction,HEVSuit.Instance.isPCOrConsoleMode && dpadSelectedIndex == thisButtonIndex);
+                    totalButtons++;
+                    sectionButtonCount++;
+                }
+                for (int i = sectionStartIndex; i < sectionStartIndex + sectionButtonCount; i++)
+                {
+                    var tuple = buttonActions[i];
+                    buttonActions[i] = (tuple.action, tuple.name, sectionStartIndex, sectionButtonCount);
+                }
+                sectionStartIndex += sectionButtonCount;
                 EndSection();
+            }
+
+            // --- Gamepad DPad navigation logic ---
+            if (Gamepad.current != null && totalButtons > 0 && HEVSuit.Instance.isPCOrConsoleMode)
+            {
+                // Only update once per frame
+                if (dpadLastFrameCount != Time.frameCount)
+                {
+                    dpadLastFrameCount = Time.frameCount;
+                    int prevIndex = dpadSelectedIndex;
+                    int col = dpadSelectedIndex % buttonsPerRow;
+                    int row = dpadSelectedIndex / buttonsPerRow;
+
+                    // DPad navigation
+                    if (Gamepad.current.dpad.right.wasPressedThisFrame)
+                    {
+                        if (col < buttonsPerRow - 1 && dpadSelectedIndex + 1 < totalButtons)
+                            dpadSelectedIndex++;
+                    }
+                    else if (Gamepad.current.dpad.left.wasPressedThisFrame)
+                    {
+                        if (col > 0)
+                            dpadSelectedIndex--;
+                    }
+                    else if (Gamepad.current.dpad.down.wasPressedThisFrame)
+                    {
+                        if (dpadSelectedIndex + buttonsPerRow < totalButtons)
+                            dpadSelectedIndex += buttonsPerRow;
+                        else
+                        {
+                            // Clamp to last button in last row
+                            int lastRow = (totalButtons - 1) / buttonsPerRow;
+                            dpadSelectedIndex = Math.Min(dpadSelectedIndex + buttonsPerRow, totalButtons - 1);
+                        }
+                    }
+                    else if (Gamepad.current.dpad.up.wasPressedThisFrame)
+                    {
+                        if (dpadSelectedIndex - buttonsPerRow >= 0)
+                            dpadSelectedIndex -= buttonsPerRow;
+                    }
+
+                    // Clamp index
+                    dpadSelectedIndex = Mathf.Clamp(dpadSelectedIndex, 0, totalButtons - 1);
+
+                    // DPad/A button to activate
+                    if (Gamepad.current.aButton.wasPressedThisFrame)
+                    {
+                        buttonActions[dpadSelectedIndex].action?.Invoke();
+                        OnNetworkEventHappened();
+                        uiAudioSource.PlayOneShot(clickAudioClip);
+                    }
+                }
             }
         }
 
@@ -11317,7 +11448,58 @@ namespace GPhys
         #endregion GUI
         #region Callbacks
 
-        public void OnSceneLoaded(Scene scene, LoadSceneMode mode) => UpdateWaterVols();
+        public Dictionary<Collider, Vector3> lastHitPositions = new Dictionary<Collider, Vector3>();
+
+        public void OnSceneLoaded(Scene scene, LoadSceneMode mode)
+        {
+            UpdateWaterVols();
+
+            if (AngryAntlions.Value)
+            {
+                List<GorillaSurfaceOverride> overrides =
+                    new List<GorillaSurfaceOverride>(FindObjectsOfType<GorillaSurfaceOverride>());
+
+                List<GorillaSurfaceOverride> sandOverrides =
+                    overrides.Where(o => o.overrideIndex == 197).ToList();
+
+                for (int i = 0, len = sandOverrides.Count; i < len; i++)
+                {
+                    var o = sandOverrides[i];
+                    var trigger = o.gameObject.AddComponent<SurfaceTrigger>();
+
+                    trigger.componentTypeList = new List<Type> { typeof(Scientist) };
+                    trigger.objectList = new List<GameObject>
+        {
+            GTPlayer.Instance.bodyCollider.gameObject
+        };
+
+                    trigger.OnSurfaceDetected += (col) =>
+                    {
+                        Vector3 hitPos = col.transform.position;
+
+                        if (lastHitPositions.TryGetValue(col, out var lastPos))
+                        {
+                            if (Vector3.Distance(hitPos, lastPos) < 30f)
+                                return;
+                        }
+
+                        PooledNPCSpawns.Instance.Spawn(
+                            "AntlionSand",
+                            hitPos,
+                            Quaternion.identity,
+                            null
+                        );
+
+                        lastHitPositions[col] = hitPos;
+                    };
+
+                    trigger.OnSurfaceLost += (col) =>
+                    {
+                        lastHitPositions[col] = col.transform.position;
+                    };
+                }
+            }
+        }
 
         public void OnNetworkEventHappened() => UpdateProps();
 

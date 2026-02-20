@@ -26,6 +26,13 @@ namespace GPhys.Abstracts
             Neutral
         }
 
+        public interface INPCSkin
+        {
+            string Name { get; }
+            void ApplyTo(GameObject npc);
+            void RemoveFrom(GameObject npc);
+        }
+
         /// <summary>
         /// The maximum health value for this NPC.
         /// </summary>
@@ -146,6 +153,9 @@ namespace GPhys.Abstracts
         protected Vector3 targetCameraPosition;
         protected float cameraFollowSpeed = 5f;
         protected Camera playerCamera;
+
+        protected INPCSkin currentSkin;
+        protected List<INPCSkin> availableSkins = new List<INPCSkin>();
 
         public bool canThink
         {
@@ -703,6 +713,19 @@ namespace GPhys.Abstracts
 
                 Plugin.Instance.createdObjects.Add(ragdoll);
                 CustomRagdollManag.Invoke(ragdoll);
+
+                // apply skin to ragdoll if we have one
+                if (currentSkin != null)
+                {
+                    try
+                    {
+                        currentSkin.ApplyTo(ragdoll);
+                    }
+                    catch
+                    {
+                        Debug.LogWarning("Failed to apply skin to ragdoll.");
+                    }
+                }
             }
 
             OnDie();
@@ -772,6 +795,23 @@ namespace GPhys.Abstracts
 
         #endregion Abstract Methods
 
+        #region Skins
+
+        #endregion
+        public virtual void AddSkin(INPCSkin skin)
+        {
+            if (!availableSkins.Contains(skin))
+                availableSkins.Add(skin);
+        }
+
+        public virtual void ApplySkin(INPCSkin skin)
+        {
+            skin.ApplyTo(this.gameObject);
+            currentSkin = skin;
+        }
+
+        public virtual INPCSkin GetCurrentSkin() => currentSkin;
+        public virtual IEnumerable<INPCSkin> GetAvailableSkins() => availableSkins;
         #region Properties
 
         /// <summary>
