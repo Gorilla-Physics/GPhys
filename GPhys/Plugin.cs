@@ -1,4 +1,19 @@
-﻿using BepInEx;
+﻿// GPhys - Gorilla Physics
+// The experience Gorilla Tag was meant to be
+//
+// Copyright (C) 2024-2026  Rhosyn Celyn
+// Lambda Reclamation / GPhys Team
+// https://github.com/Gorilla-Physics
+//
+// This file is part of GPhys and is licensed under the GPhys License.
+//
+// You must provide full credit to "Rhosyn Celyn" and the "Lambda Reclamation / GPhys Team"
+// wherever this code or assets are used, distributed, or modified.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND.
+// See the GPhys License for details.
+
+using BepInEx;
 using BepInEx.Configuration;
 using GorillaLocomotion;
 using GorillaLocomotion.Swimming;
@@ -679,6 +694,9 @@ namespace GPhys
 
         public AudioMixer mainMixer;
 
+        public GameObject BluePortalPrefab;
+        public GameObject OrangePortalPrefab;
+
         public GameObject GunshipMachineProjectile;
         public GameObject GunshipMachineProjectile_Hit;
         public GameObject ChainGunProjectile;
@@ -952,7 +970,7 @@ namespace GPhys
         {
             if (!WasSteamVRInited)
                 return false;
-            if(!XRSettings.isDeviceActive)
+            if (!XRSettings.isDeviceActive)
                 return false;
             if (OpenVR.System == null || OpenVR.Compositor == null)
                 return false;
@@ -1809,9 +1827,9 @@ namespace GPhys
             ManHackPrefab = LoadAsset<GameObject>("ManHack_P");
             AntlionPrefab = LoadAsset<GameObject>("Antlion_P");
             // 7 skins
-            antlionSkins = new Material[] { 
-                LoadAsset<Material>("antlion_high"), 
-                LoadAsset<Material>("antlion_high_alt 1"), 
+            antlionSkins = new Material[] {
+                LoadAsset<Material>("antlion_high"),
+                LoadAsset<Material>("antlion_high_alt 1"),
                 LoadAsset<Material>("antlion_high_alt 2"),
                 LoadAsset<Material>("antlion_high_alt 3"),
                 LoadAsset<Material>("antlion_high_alt 4"),
@@ -1898,6 +1916,8 @@ namespace GPhys
             AttackChopperPrefab = LoadAsset<GameObject>("HunterChopper_P");
             HunterPrefab = LoadAsset<GameObject>("Hunter_P");
             LambdaCachePrefab = LoadAsset<GameObject>("LambdaCache_P");
+            BluePortalPrefab = LoadAsset<GameObject>("Portal_P");
+            OrangePortalPrefab = LoadAsset<GameObject>("Orange_Portal_P");
 
             #region Ragdoll Counterparts (not spawnable)
 
@@ -1972,6 +1992,8 @@ namespace GPhys
                 new GPhysObject.Data { NickName = "Battery", ObjectType = "Phys Objects" },
                 (pos, rot) => SpawnBattery(pos + new Vector3(0, 2, 2), rot)
             ));
+
+            allPrefabs.Add(CreateGPhysObject(BluePortalPrefab, (pos, rot) => SpawnPortal(pos, rot), new GPhysObject.Data { NickName = "Portal", ObjectType = "Phys Objects" }, (pos, rot) => SpawnPortal(pos, rot), (pos) => SpawnPortal(pos, Quaternion.identity)));
 
             // Weapons
             allPrefabs.Add(CreateGPhysObject(PhysGunPrefab, (pos, rot) => SpawnPhysGun(pos, rot), new GPhysObject.Data { NickName = "PhysGun", ObjectType = "Weapons" }, (pos, rot) => SpawnPhysGun(pos, rot)));
@@ -2062,7 +2084,7 @@ namespace GPhys
             allPrefabs.Add(CreateGPhysObject(BugPrefab, (pos, rot) => SpawnBug(pos + new Vector3(0, 2, 0), rot), new GPhysObject.Data { NickName = "Bug", ObjectType = "Allies" }, (pos, rot) => SpawnBug(pos + new Vector3(0, 2, 0), rot).gameObject));
             allPrefabs.Add(CreateGPhysObject(RoachPrefab, (pos, rot) => SpawnRoach(pos + new Vector3(0, 2, 0), rot), new GPhysObject.Data { NickName = "Roach", ObjectType = "Allies" }, (pos, rot) => SpawnRoach(pos + new Vector3(0, 2, 0), rot).gameObject));
             //allPrefabs.Add(CreateGPhysObject(HeadcrabSlowPrefab, (pos, rot) => SpawnNavigationDebugNPC(pos), new GPhysObject.Data { NickName = "Navigation Debug NPC", ObjectType = "Allies" }, (pos, rot) => SpawnNavigationDebugNPC(pos).gameObject));
-            
+
             PooledNPCSpawns.Instance.RegisterGNPC("Antlion", (pos, rot, n) => SpawnAntlion(pos, rot).GetComponent<GNPC>());
             PooledNPCSpawns.Instance.AddSpawn(
                 "AntlionSand",
@@ -5386,7 +5408,7 @@ namespace GPhys
                 GlobalEffects.ScreenEffects.Instance.TakeScreenshot(fullPath, false, true);
             }
 
-            if(Keyboard.current.zKey.wasPressedThisFrame)
+            if (Keyboard.current.zKey.wasPressedThisFrame)
             {
                 Undo();
             }
@@ -6252,6 +6274,74 @@ namespace GPhys
 
             createdObjects.Add(plane);
             return plane;
+        }
+
+        public GameObject SpawnPortal(Vector3 position, Quaternion rotation, bool autoLinkToAnotherIfExisting = true)
+        {
+            GameObject PortalPrefab = BluePortalPrefab;
+            if (autoLinkToAnotherIfExisting)
+            {
+                // first of all, just check if there are any existing portals
+                MirrorReflection[] existingPortals = FindObjectsOfType<MirrorReflection>();
+
+                // make sure it doesnt already have a linked portal
+                existingPortals = existingPortals.Where(p => p.linkedPortal == null).ToArray();
+                if (existingPortals.Length > 0)
+                {
+                    PortalPrefab = OrangePortalPrefab;
+                    Debug.Log("Existing unlinked portals found, new portal will attempt to link to them.");
+                }
+            }
+
+            if (PortalPrefab == null)
+            {
+                Debug.LogError("Portal prefab is null. Cannot spawn portal.");
+                return null;
+            }
+            GameObject portal = Instantiate(PortalPrefab, position, rotation);
+            if (portal == null)
+            {
+                Debug.LogError("Failed to instantiate Portal.");
+                return null;
+            }
+            MirrorReflection leftEye = portal.AddComponent<MirrorReflection>();
+            MirrorReflection rightEye = portal.AddComponent<MirrorReflection>();
+            leftEye.reflectionType = MirrorReflection.ReflectionType.leftEye;
+            rightEye.reflectionType = MirrorReflection.ReflectionType.rightEye;
+            leftEye.otherEye = rightEye;
+            rightEye.otherEye = leftEye;
+            leftEye.tuffrender = portal.transform.FindBone("View").gameObject.GetComponent<MeshRenderer>();
+            rightEye.tuffrender = portal.transform.FindBone("View").gameObject.GetComponent<MeshRenderer>();
+
+            // add the Portal type to "View"
+            Portal sex = portal.transform.FindBone("View").AddComponent<Portal>();
+            sex.IsPlaced = true;
+            sex.mirrorReflection = leftEye; // just assign one of the mirror reflections, it doesnt matter which one
+            leftEye.Init();
+            rightEye.Init();
+            if (autoLinkToAnotherIfExisting)
+            {
+                MirrorReflection[] existingPortals = FindObjectsOfType<MirrorReflection>();
+                // make sure it isnt ours
+                existingPortals = existingPortals.Where(p => p != leftEye && p != rightEye).ToArray();
+                // make sure it doesnt already have a linked portal
+                existingPortals = existingPortals.Where(p => p.linkedPortal == null).ToArray();
+
+                // get specifically the left eyes first
+                MirrorReflection existingLeftEye = existingPortals.FirstOrDefault(p => p.reflectionType == MirrorReflection.ReflectionType.leftEye);
+                MirrorReflection existingRightEye = existingPortals.FirstOrDefault(p => p.reflectionType == MirrorReflection.ReflectionType.rightEye);
+
+                if (existingLeftEye != null && existingRightEye != null)
+                {
+                    leftEye.linkedPortal = existingLeftEye;
+                    existingLeftEye.linkedPortal = leftEye;
+                    rightEye.linkedPortal = existingRightEye;
+                    existingRightEye.linkedPortal = rightEye;
+                    Debug.Log("Auto-linked new portal to existing portal pair.");
+                }
+            }
+            createdObjects.Add(portal);
+            return portal;
         }
 
         public GameObject SpawnJalopy(Vector3 position, Quaternion rotation)
@@ -7258,7 +7348,7 @@ namespace GPhys
 
         public GNPC SpawnOsprey(Vector3 position, Quaternion rotation)
         {
-            if(OspreyPrefab == null)
+            if (OspreyPrefab == null)
             {
                 Debug.LogError("Osprey prefab is null. Cannot spawn Osprey.");
                 return null;
@@ -7326,7 +7416,7 @@ namespace GPhys
 
         public GNPC SpawnHunter(Vector3 position, Quaternion rotation)
         {
-            if(HunterPrefab == null)
+            if (HunterPrefab == null)
             {
                 Debug.LogError("Hunter prefab is null. Cannot spawn Hunter.");
                 return null;
@@ -7345,7 +7435,7 @@ namespace GPhys
         // Called AttackChopper in files, so refer to it as such.
         public GNPC SpawnHunterChopper(Vector3 position, Quaternion rotation)
         {
-            if(AttackChopperPrefab == null)
+            if (AttackChopperPrefab == null)
             {
                 Debug.LogError("Hunter Chopper prefab is null. Cannot spawn Hunter Chopper.");
                 return null;
@@ -8927,7 +9017,7 @@ namespace GPhys
                     }
                 }
             }
-            if(showNotif)
+            if (showNotif)
             {
                 NotificationSystem.Instance.ShowNotification(NotificationSystem.NotificationType.Cleanup, $"Cleaned up {objectCount} {(objectCount > 1 ? "objects" : "object")}");
             }
@@ -9440,7 +9530,7 @@ namespace GPhys
 
         public void OnGUI()
         {
-            if(!didGameFinallyInit)
+            if (!didGameFinallyInit)
             {
                 // draw Texture2D GPhysIconWithBG in the center of the screen, and then have a background behind it with the color 82, 113, 255 that covers the whole screen
                 GUI.Box(
@@ -9543,7 +9633,7 @@ namespace GPhys
                 customPlugins[i].OnGUI();
         }
 
-        
+
         public void DrawUtilContent()
         {
             const int buttonWidth = 140;
@@ -10811,7 +10901,7 @@ namespace GPhys
                     int thisButtonIndex = totalButtons;
                     Action spawnAction = () => SpawnCustomObject(customSpawnable.Key, basePos, Quaternion.identity);
                     buttonActions.Add((spawnAction, customSpawnable.Key, sectionStartIndex, 0));
-                    Draw(customSpawnable.Key, spawnAction,HEVSuit.Instance.isPCOrConsoleMode && dpadSelectedIndex == thisButtonIndex);
+                    Draw(customSpawnable.Key, spawnAction, HEVSuit.Instance.isPCOrConsoleMode && dpadSelectedIndex == thisButtonIndex);
                     totalButtons++;
                     sectionButtonCount++;
                 }

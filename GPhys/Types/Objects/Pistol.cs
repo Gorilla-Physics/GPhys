@@ -1,6 +1,4 @@
 ﻿using GPhys.Abstracts;
-
-using GPhys.Abstracts;
 using GPhys.Types.Achievements;
 using GPhys.Types.Objects.RaceX.StandFamily;
 using System;

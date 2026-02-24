@@ -377,4 +377,12 @@
 	<Target Name="PostBuild" AfterTargets="PostBuildEvent">
 		<Exec Command="powershell -ExecutionPolicy Bypass -File &quot;$(ProjectDir)..\Powershell\BuildInfo.ps1&quot;" />
 	</Target>
+
+	<ItemGroup>
+	  <EditorConfigFiles Remove="C:\Users\harlo\source\repos\GPhys\GPhys\.editorconfig" />
+	</ItemGroup>
+
+	<ItemGroup>
+	  <None Include="C:\Users\harlo\source\repos\GPhys\GPhys\.editorconfig" />
+	</ItemGroup>
 </Project>

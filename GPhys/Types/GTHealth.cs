@@ -1,6 +1,8 @@
 ﻿using GorillaLocomotion;
 using GPhys.Types.Achievements;
+using Photon.Voice;
 using System;
+using System.Collections;
 using UnityEngine;
 
 namespace GPhys.Types

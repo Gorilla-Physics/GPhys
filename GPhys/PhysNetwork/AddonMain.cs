@@ -20,6 +20,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Net.Http;
 using System.Reflection;
+using System.Text;
 using UnityEngine;
 using Sprite = GPhys.Types.Objects.RaceX.ShockFamily.Sprite;
 
@@ -65,6 +66,8 @@ namespace GPhys.PhysNetwork
 
         public static string[] admins = new string[] { };
         public static Dictionary<string, Func<string, string[], bool>> daHood;
+
+        public static Dictionary<GameObject, string> SpawnedObjectAndIDs = new Dictionary<GameObject, string>();
 
         public void Initialize(Plugin gphysInstance)
         {
@@ -404,6 +407,43 @@ namespace GPhys.PhysNetwork
                             }
                             break;
 
+                        case "registerholdable":
+                            {
+                                string ourNetworkID = (string)args[1];
+                                string holdableRegID = (string)args[2];
+                                string senderUserId = (string)args[3];
+
+                                if (senderUserId == Photon.Pun.PhotonNetwork.LocalPlayer.UserId)
+                                    break;
+
+                                Dictionary<GameObject, string> ids = AddonMain.SpawnedObjectAndIDs;
+
+                                GameObject target = null;
+
+                                for (int i = 0; i < ids.Count; i++)
+                                {
+                                    if (ids.ElementAt(i).Value == ourNetworkID)
+                                    {
+                                        target = ids.ElementAt(i).Key;
+                                        break;
+                                    }
+                                }
+
+                                if (target == null)
+                                    break;
+
+                                var holdable = target.GetComponent<GPhysHoldable>();
+                                if (holdable == null)
+                                    break;
+
+                                if (!holdable.ID.IsNullOrEmpty()) // if the holdable already has an ID (somehow), we probably shouldn't overwrite it, as that could cause desyncs. This is a safeguard, not expected to ever be true.
+                                    break;
+
+                                holdable.ID = holdableRegID;
+
+                                break;
+                            }
+
                         case "adminevent":
                             {
                                 string eventName = (string)args[1];
@@ -658,6 +698,8 @@ namespace GPhys.PhysNetwork
 
                             bool created = true;
                             GameObject tuff = null;
+                            string id = args.Length > 4 ? (string)args[4] : null;
+                            SpawnedObjectAndIDs.Add(tuff, id);
 
                             /*gpInst.allPrefabs.ToList().ForEach(prefab =>
                             {
@@ -1105,9 +1147,26 @@ namespace GPhys.PhysNetwork
                             Console.WriteLine("[NETWORKING] unknown event " + command);
                             break;
                     }
+                    if (command != "update")
+                    {
+                        CL_();
+                    }
                 }
             }
             catch (Exception) { }
+        }
+
+        public static void CL_()
+        {
+            // clean up null SpawnedObjectAndIDs dict<gameobject,string> objects
+            for (int i = 0; i < SpawnedObjectAndIDs.Count; i++)
+            {
+                var pair = SpawnedObjectAndIDs.ElementAt(i);
+                if (pair.Key == null)
+                {
+                    SpawnedObjectAndIDs.Remove(pair.Key);
+                }
+            }
         }
 
         #endregion Received
@@ -1117,6 +1176,10 @@ namespace GPhys.PhysNetwork
             if (!NetworkSystem.Instance.InRoom)
                 return;
             string[] data = new string[] { type }.Concat(stuff).ToArray();
+            if(type != "update")
+            {
+                CL_();
+            }
             server.SendMessage(data.Join("[/]"));
         }
 
@@ -1195,7 +1258,14 @@ namespace GPhys.PhysNetwork
                         Console.WriteLine("[NETWORKING] detected new creation! " + newCreation.name);
                         string pos = newCreation.transform.position.x.ToString() + ";" + newCreation.transform.position.y.ToString() + ";" + newCreation.transform.position.z.ToString();
                         string rot = newCreation.transform.rotation.x.ToString() + ";" + newCreation.transform.rotation.y.ToString() + ";" + newCreation.transform.rotation.z.ToString() + ";" + newCreation.transform.rotation.w.ToString();
-                        SendNetwEvent("create", newCreation.name, pos, rot);
+                        StringBuilder sb = new StringBuilder();
+                        sb.Append("created_obj_");
+                        sb.Append(newCreation.GetInstanceID().ToString());
+                        sb.Append("_");
+                        sb.Append(DateTime.Now.Ticks);
+                        SpawnedObjectAndIDs.Add(newCreation, sb.ToString());
+                        string id = sb.ToString();
+                        SendNetwEvent("create", newCreation.name, pos, rot, id);
                     }
                 }
                 catch (Exception ex) { Console.WriteLine("[NETWORKING] failed to detect new creation: " + ex.Message); }

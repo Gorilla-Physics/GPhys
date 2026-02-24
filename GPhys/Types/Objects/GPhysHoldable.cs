@@ -1,6 +1,9 @@
 ﻿using GorillaLocomotion;
 using GPhys.PhysNetwork;
 using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text;
 using UnityEngine;
 
 namespace GPhys.Types.Objects
@@ -24,6 +27,8 @@ namespace GPhys.Types.Objects
         public Transform ownerHandLeft;
         public string ownerUserId = "";
         public bool isMine => !Photon.Pun.PhotonNetwork.InRoom || (Photon.Pun.PhotonNetwork.LocalPlayer.UserId == ownerUserId || ownerUserId == "");
+        public bool isTwoHanded = true;
+        public override bool TwoHanded => isTwoHanded;
 
         public virtual void OnGrab(bool isLeft)
         {
@@ -86,9 +91,40 @@ namespace GPhys.Types.Objects
 
         public void Update()
         {
-            if (ID.IsNullOrEmpty())
+            if (Photon.Pun.PhotonNetwork.InRoom)
             {
-                ID = Guid.NewGuid().ToString() + gameObject.name.ComputeSHV2();
+                if (ID.IsNullOrEmpty())
+                {
+                    Dictionary<GameObject, string> ids = AddonMain.SpawnedObjectAndIDs;
+                    string ourNetworkID = null;
+                    // find our ID in the dictionary
+                    for (int i = 0; i < ids.Count; i++)
+                    {
+                        if (ids.ElementAt(i).Key == gameObject)
+                        {
+                            ourNetworkID = ids.ElementAt(i).Value;
+                            break;
+                        }
+                    }
+                    if(ourNetworkID == null) return;
+                    if (Photon.Pun.PhotonNetwork.LocalPlayer.UserId.IsNullOrEmpty()) return;
+                    if (isMine)
+                    {
+                        StringBuilder sb = new StringBuilder();
+                        sb.Append("holdable_");
+                        sb.Append(GetInstanceID());
+                        sb.Append("_");
+                        sb.Append(DateTime.Now.Ticks);
+                        ID = sb.ToString();
+                        // send an event to sync the ID with other players
+                        AddonMain.SendNetwEvent(
+                            "registerholdable",
+                            ourNetworkID,
+                            ID,
+                            Photon.Pun.PhotonNetwork.LocalPlayer.UserId
+                        );
+                    }
+                }
             }
 
             if (isMine)

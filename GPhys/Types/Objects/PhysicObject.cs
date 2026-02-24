@@ -15,6 +15,7 @@ namespace GPhys.Types.Objects
                 Plugin.Instance.IgnoreAllPlayerColliders(GTPlayer.Instance.gameObject, this.gameObject.GetComponent<Collider>());
                 this.gameObject.layer = 18;
             }
+            this.gameObject.AddComponent<PortalObject>();
         }
 
         public void OnCollisionEnter(Collision collision)

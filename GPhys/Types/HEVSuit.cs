@@ -424,6 +424,13 @@ namespace GPhys.Types
                 HandleInput();
             }
         }
+        public List<Camera> GetAllCamerasInScene()
+        {
+            return Camera.allCameras.ToList();
+        }
+
+        public Dictionary<Camera,float> CameraFOVs = new Dictionary<Camera, float>();
+
         // more chat g p tay
         private void HandleInput()
         {
@@ -436,7 +443,6 @@ namespace GPhys.Types
             var mouse = Mouse.current;
             var gorillaTagger = GorillaTagger.Instance;
 
-            // Add this after the keyboard variable in HandleInput()
             var gamepad = Gamepad.current;
 
             // Keyboard input
@@ -452,6 +458,7 @@ namespace GPhys.Types
             bool moveRightHand = keyboard.eKey.isPressed;
             bool lookLeft = keyboard.leftArrowKey.isPressed;
             bool lookRight = keyboard.rightArrowKey.isPressed;
+            bool zoomIn = keyboard.bKey.isPressed;
 
             // Controller input (Gamepad)
             if (gamepad != null)
@@ -468,6 +475,7 @@ namespace GPhys.Types
                 resetVelocity |= gamepad.buttonNorth.isPressed;
                 moveLeftHand |= gamepad.leftTrigger.ReadValue() > 0.5f;
                 moveRightHand |= gamepad.rightTrigger.ReadValue() > 0.5f;
+                zoomIn |= gamepad.rightShoulder.isPressed;
             }
 
             if (moveUp)
@@ -501,6 +509,29 @@ namespace GPhys.Types
 
             HandleMovement(moveForward, moveBackward, moveLeft, moveRight, moveUp, moveDown, increaseSpeed, lookLeft, lookRight);
             HandleMouseLook(mouse);
+
+            // smoothed zoom with every camera in the scene
+            if (zoomIn)
+            {
+                foreach (var cam in GetAllCamerasInScene())
+                {
+                    if (!CameraFOVs.ContainsKey(cam))
+                    {
+                        CameraFOVs[cam] = cam.fieldOfView;
+                    }
+                    cam.fieldOfView = Mathf.Lerp(cam.fieldOfView, 30f, _scrollSpeed);
+                }
+            }
+            else
+            {
+                foreach (var cam in GetAllCamerasInScene())
+                {
+                    if (CameraFOVs.ContainsKey(cam))
+                    {
+                        cam.fieldOfView = Mathf.Lerp(cam.fieldOfView, CameraFOVs[cam], _scrollSpeed);
+                    }
+                }
+            }
         }
         private void UpdateHeadBobbingRotation()
         {
@@ -859,13 +890,8 @@ namespace GPhys.Types
 
         private void LockMouseToCenter(bool Lock = true)
         {
-            Cursor.lockState = overrideMouseCentre ? Lock ? CursorLockMode.Locked : CursorLockMode.None : overrideMouseCentreValue ? CursorLockMode.Locked : CursorLockMode.None;
+            Cursor.lockState = !overrideMouseCentre ? Lock ? CursorLockMode.Locked : CursorLockMode.None : overrideMouseCentreValue ? CursorLockMode.Locked : CursorLockMode.None;
             Cursor.visible = overrideShowMouse ? !overrideShowMouseValue : Lock ? false : true;
-
-            if(overrideMousePosition)
-            {
-                Cursor.SetCursor(null, mouseOverridePosition, CursorMode.Auto);
-            }
         }
 
         private void HandleGripButtons(bool isLeft, bool isActive)

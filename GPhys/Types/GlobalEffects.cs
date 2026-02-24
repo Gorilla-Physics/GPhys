@@ -452,15 +452,14 @@ namespace GPhys.Types
                 }
             }
 
-            public void FlashScreen(float duration, Color color)
+            public void FlashScreen(float duration, Color color, bool fadeOutAfterSeconds = false)
             {
-                StartCoroutine(FlashAllCameras(duration, color));
+                StartCoroutine(FlashAllCameras(duration, color, fadeOutAfterSeconds));
             }
 
-            private IEnumerator FlashAllCameras(float duration, Color color)
+            private IEnumerator FlashAllCameras(float duration, Color color, bool fadeOutAfterSeconds)
             {
                 var cameras = Camera.allCameras;
-                var overlays = new GameObject[cameras.Length];
 
                 for (int i = 0; i < cameras.Length; i++)
                 {
@@ -468,9 +467,8 @@ namespace GPhys.Types
 
                     var overlay = GameObject.CreatePrimitive(PrimitiveType.Quad);
                     overlay.name = "FlashOverlay";
-                    overlay.transform.SetParent(cam.transform);
+                    overlay.transform.SetParent(cam.transform, false);
                     overlay.transform.localPosition = new Vector3(0, 0, 0.5f);
-                    overlay.transform.localRotation = Quaternion.identity;
                     overlay.transform.localScale = new Vector3(3f, 3f, 1f);
 
                     Destroy(overlay.GetComponent<Collider>());
@@ -479,23 +477,19 @@ namespace GPhys.Types
                     mat.color = color;
                     overlay.GetComponent<MeshRenderer>().material = mat;
 
-                    overlays[i] = overlay;
-
-                    StartCoroutine(FadeOutOverlay(mat, duration));
+                    StartCoroutine(FadeAndDestroy(overlay, mat, duration, fadeOutAfterSeconds));
                 }
 
-                yield return new WaitForSeconds(duration);
-
-                for (int i = 0; i < overlays.Length; i++)
-                {
-                    if (overlays[i] != null)
-                        Destroy(overlays[i]);
-                }
+                yield break;
             }
 
-            private IEnumerator FadeOutOverlay(Material mat, float duration)
+            private IEnumerator FadeAndDestroy(GameObject overlay, Material mat, float duration, bool fadeOutAfterSeconds)
             {
+                if (fadeOutAfterSeconds)
+                    yield return new WaitForSeconds(duration);
+
                 float startTime = Time.time;
+
                 while (Time.time - startTime < duration)
                 {
                     float t = (Time.time - startTime) / duration;
@@ -503,6 +497,8 @@ namespace GPhys.Types
                     mat.color = new Color(mat.color.r, mat.color.g, mat.color.b, alpha);
                     yield return null;
                 }
+
+                Destroy(overlay);
             }
         }
     }
