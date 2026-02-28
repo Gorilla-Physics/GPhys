@@ -26,6 +26,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
+using Random = UnityEngine.Random;
 
 namespace GPhys.Abstracts
 {
@@ -364,6 +365,13 @@ namespace GPhys.Abstracts
 
             UpdateGrounded();
             UpdateThinking();
+        }
+
+        public virtual void Gib()
+        {
+            BloodSystem.SplashBlood(transform.position, 1f);
+            GibSystem.SpawnGibExplosion("GorillaGib", transform.position, Random.Range(3, 4), 15, 10);
+            GameObject.Destroy(gameObject, 0.001f);
         }
 
         public virtual void FixedUpdate()

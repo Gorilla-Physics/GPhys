@@ -868,16 +868,39 @@ namespace GPhys.Types.Objects.FlyingNPCs
                 fallBone.gameObject.GetComponent<ParticleSystem>()?.Play();
             }
 
+            StartCoroutine(DeathStuff());
+
             var explosive = gameObject.AddComponent<ExplosiveObject>();
             explosive.manualDetonation = true;
             explosive.destructOnTouch = true;
-            explosive.explosionForce = 19000f;
-            explosive.explosionRadius = 12f;
+            explosive.explosionData.ExplosionForce = 19000f;
+            explosive.explosionData.ExplosionRadius = 12f;
             explosive.explosionDelay = 0f;
             explosive.dontDestroy = true;
             explosive.ignoreColliders.Add(this.gameObject.GetComponent<Collider>());
+            explosive.onExplode += () =>
+            {
+                isDeadFully = true;
+            };
             if (audioSource != null) explosive.source = audioSource;
             if (engineEffect != null) explosive.effect = engineEffect;
+        }
+
+        bool isDeadFully = false;
+
+        public IEnumerator DeathStuff()
+        {
+            // explode every 0.2-1.2 seconds til the ship has fully fallen
+            float timer = 0f;
+            while (true)
+            {
+                if (isDeadFully)
+                {
+                    yield break;
+                }
+                ExplosionLibrary.Instance.Explode("VisualGunship", transform.position + new Vector3(UnityEngine.Random.Range(-3f, 3f), UnityEngine.Random.Range(-2f, 2f), UnityEngine.Random.Range(-3f, 3f)));
+                yield return new WaitForSeconds(UnityEngine.Random.Range(0.2f, 1.2f));
+            }
         }
 
         protected override void HandleStateChange()

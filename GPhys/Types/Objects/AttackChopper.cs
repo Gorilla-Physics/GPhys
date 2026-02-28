@@ -58,9 +58,9 @@ namespace GPhys.Types.Objects
         public float hoverHeight = 30f;
 
 
-        public float maxBankAngle = 25f;
-        public float maxPitchAngle = 22.18004f;
-        public float bankSensitivity = 1.5f;
+        public float maxBankAngle = 29f;
+        public float maxPitchAngle = 24.18004f;
+        public float bankSensitivity = 1.8f;
         public float stabilizationSpeed = 2f;
         public float rotationDamping = 3f;
 
@@ -953,7 +953,7 @@ namespace GPhys.Types.Objects
                 }
 
                 var explosive = bomb.AddComponent<ExplosiveObject>();
-                explosive.damageAmount = bombDamage;
+                explosive.explosionData.DamageAmount = bombDamage;
                 explosive.destructOnTouch = true;
                 explosive.explosionDelay = 5f;
 
@@ -998,9 +998,17 @@ namespace GPhys.Types.Objects
 
         private void SetRandomPatrolTarget()
         {
-            Vector2 randomOffset = UnityEngine.Random.insideUnitCircle * 80f;
-            float randomHeight = UnityEngine.Random.Range(20f, 40f);
-            patrolTarget = transform.position + new Vector3(randomOffset.x, randomHeight - transform.position.y, randomOffset.y);
+            var airNode = GPhys.Types.PathFinder.GetRandomAirNode(transform.position.y);
+            if (airNode != null)
+            {
+                patrolTarget = airNode.Position;
+            }
+            else
+            {
+                Vector2 randomOffset = UnityEngine.Random.insideUnitCircle * 80f;
+                float randomHeight = UnityEngine.Random.Range(20f, 40f);
+                patrolTarget = transform.position + new Vector3(randomOffset.x, randomHeight - transform.position.y, randomOffset.y);
+            }
         }
 
         private void PlaySound(AudioClip[] clips)

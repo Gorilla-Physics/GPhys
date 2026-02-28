@@ -112,7 +112,7 @@ namespace GPhys
         public AudioClip[] HitSFX { get; private set; } = new AudioClip[4];
         public AudioClip[] PhysGunSFX { get; private set; } = new AudioClip[17];
         public AudioClip SpawnSFX { get; private set; }
-        public AudioClip boomSFX { get; private set; }
+        public AudioClip boomSFX;
         public List<GameObject> PhysicPrefabs { get; private set; } = new List<GameObject>();
         public GameObject PhysGunPrefab { get; private set; }
         public GameObject ToolGunPrefab { get; private set; }
@@ -1261,6 +1261,56 @@ namespace GPhys
             audioEffects.Init();
 
             EZBHaptic.Instance.Init();
+
+            ExplosionLibrary.Instance.RegisterExplosionType("Default", new ExplosionLibrary.ExplosionData() { 
+                BoomSFX = new AudioClip[] { 
+                    LoadAsset<AudioClip>("explode00"),
+                    LoadAsset<AudioClip>("explode01"),
+                    LoadAsset<AudioClip>("explode02"),
+                    LoadAsset<AudioClip>("explode03"),
+                    LoadAsset<AudioClip>("explode04"),
+                    LoadAsset<AudioClip>("explode05"),
+                    LoadAsset<AudioClip>("explode06")
+                },
+                ParticlePrefab = LoadAsset<GameObject>("ExplosionEffect"),
+                DamagePlayer = true,
+                DamageAmount = 90f,
+            });
+
+            ExplosionLibrary.Instance.RegisterExplosionType("VisualDefault", new ExplosionLibrary.ExplosionData()
+            {
+                BoomSFX = new AudioClip[] {
+                    LoadAsset<AudioClip>("explode00"),
+                    LoadAsset<AudioClip>("explode01"),
+                    LoadAsset<AudioClip>("explode02"),
+                    LoadAsset<AudioClip>("explode03"),
+                    LoadAsset<AudioClip>("explode04"),
+                    LoadAsset<AudioClip>("explode05"),
+                    LoadAsset<AudioClip>("explode06")
+                },
+                ParticlePrefab = LoadAsset<GameObject>("ExplosionEffect"),
+                DamagePlayer = false,
+                DamageAmount = 0f,
+                doWeDamageAtAllOrAreWeVisible = false,
+            });
+            ExplosionLibrary.Instance.RegisterExplosionType("VisualGunship", new ExplosionLibrary.ExplosionData()
+            {
+                BoomSFX = new AudioClip[] {
+                    LoadAsset<AudioClip>("explode00"),
+                    LoadAsset<AudioClip>("explode01"),
+                    LoadAsset<AudioClip>("explode02"),
+                    LoadAsset<AudioClip>("explode03"),
+                    LoadAsset<AudioClip>("explode04"),
+                    LoadAsset<AudioClip>("explode05"),
+                    LoadAsset<AudioClip>("explode06")
+                },
+                ParticlePrefab = LoadAsset<GameObject>("ExplosionEffect"),
+                DamagePlayer = false,
+                DamageAmount = 0f,
+                doWeDamageAtAllOrAreWeVisible = false,
+                EffectScale = 2.5f,
+                AudioDistanceMultiplier = 8.5f
+            });
         }
 
         private void SetupVRGUI()
@@ -1361,6 +1411,10 @@ namespace GPhys
             new GameObject("GPhys Captions Manager").AddComponent<CaptionsManager>();
             CaptionsManager.Instance.backgroundImage = VRGUI.Instance.findBone("BGImage").GetComponent<Image>();
             CaptionsManager.Instance.captionText = VRGUI.Instance.captionsText;
+
+
+            PathFinder.BakeOrLoadNavmesh(false);
+            PathFinder.Instance.doIExist(); 
         }
 
         private void SetupPlatformDetection()
@@ -5508,6 +5562,7 @@ namespace GPhys
             {
                 ExplosiveObject obj = physicObject.AddComponent<ExplosiveObject>();
                 obj.manualDetonation = true;
+                obj.catchOnFire = true;
                 obj.source = physicObject
                     .transform.GetChild(0)
                     .gameObject.GetComponent<AudioSource>();
@@ -11543,6 +11598,9 @@ namespace GPhys
         public void OnSceneLoaded(Scene scene, LoadSceneMode mode)
         {
             UpdateWaterVols();
+
+            PathFinder.Instance.myCocksName = scene.name;
+            PathFinder.BakeOrLoadNavmesh(false);
 
             if (AngryAntlions.Value)
             {

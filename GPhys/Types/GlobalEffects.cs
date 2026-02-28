@@ -1,19 +1,4 @@
-﻿// GPhys - Gorilla Physics
-// The experience Gorilla Tag was meant to be
-//
-// Copyright (C) 2024-2026  Rhosyn Celyn
-// Lambda Reclamation / GPhys Team
-// https://github.com/Gorilla-Physics
-//
-// This file is part of GPhys and is licensed under the GPhys License.
-//
-// You must provide full credit to "Rhosyn Celyn" and the "Lambda Reclamation / GPhys Team"
-// wherever this code or assets are used, distributed, or modified.
-//
-// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND.
-// See the GPhys License for details.
-
-using GorillaLocomotion;
+﻿using GorillaLocomotion;
 using GPhys.Types.HEVModules;
 using HarmonyLib;
 using System;
@@ -28,7 +13,7 @@ using Random = UnityEngine.Random;
 
 namespace GPhys.Types
 {
-    public class GlobalEffects 
+    public class GlobalEffects
     {
         public static class MapEffects
         {
@@ -53,9 +38,15 @@ namespace GPhys.Types
             private readonly List<AudioLowPassFilter> cachedFilters = new List<AudioLowPassFilter>(16);
             private readonly List<float> originalVolumes = new List<float>(16);
 
+            // Stores the PRE-MUFFLING volume for every source we've ever touched.
+            // Never overwritten once set — only cleared when muffling ends completely.
+            private readonly Dictionary<AudioSource, float> trueOriginalVolumes = new Dictionary<AudioSource, float>();
+
             private bool mufflingActive = false;
 
             private const float TWO_PI = 2f * Mathf.PI;
+
+            private Coroutine mufflingCoroutine;
 
             public void Init()
             {
@@ -67,7 +58,82 @@ namespace GPhys.Types
                 source.playOnAwake = false;
 
                 generatedClips = new Dictionary<EffectType, AudioClip>(1);
-                generatedClips[EffectType.EarRing] = GenerateEarRingClip(8000f, 3f, 0.2f, 1.5f, 0.8f);
+                generatedClips[EffectType.EarRing] = GenerateEarRingClip();
+
+                if (ASOPM.Instance != null)
+                {
+                    ASOPM.Instance.OnAudioSourcePlay += HandleNewAudioSourcePlay;
+                    ASOPM.Instance.OnAudioSourcePlayOneShot += HandleNewAudioSourcePlayOneShot;
+                }
+            }
+
+            private void OnDestroy()
+            {
+                if (ASOPM.Instance != null)
+                {
+                    ASOPM.Instance.OnAudioSourcePlay -= HandleNewAudioSourcePlay;
+                    ASOPM.Instance.OnAudioSourcePlayOneShot -= HandleNewAudioSourcePlayOneShot;
+                }
+            }
+
+            public void HandleNewAudioSourcePlay(AudioSource newSource)
+            {
+                if (mufflingActive)
+                    ApplyMufflingToSource(newSource);
+            }
+
+            public bool HandleNewAudioSourcePlayOneShot(AudioSource newSource, AudioClip clip, float volume)
+            {
+                if (mufflingActive)
+                    ApplyMufflingToSource(newSource);
+                return false;
+            }
+
+            private void ApplyMufflingToSource(AudioSource s)
+            {
+                if (s == null || s == source || s == MusicPlayer.Source)
+                    return;
+                if (affectedSources.Contains(s))
+                    return;
+
+                // Only record the true original if we haven't seen this source before.
+                // If we have seen it, its volume is already modified — use the saved value.
+                if (!trueOriginalVolumes.ContainsKey(s))
+                    trueOriginalVolumes[s] = s.volume;
+
+                float trueVol = trueOriginalVolumes[s];
+
+                affectedSources.Add(s);
+                originalVolumes.Add(trueVol);
+
+                var filter = s.GetComponent<AudioLowPassFilter>();
+                if (filter == null)
+                    filter = s.gameObject.AddComponent<AudioLowPassFilter>();
+
+                cachedFilters.Add(filter);
+                filter.cutoffFrequency = 300f;
+                s.volume = trueVol * 0.5f;
+            }
+
+            public void Update()
+            {
+                if (!mufflingActive)
+                {
+                    for (int i = affectedSources.Count - 1; i >= 0; i--)
+                    {
+                        var s = affectedSources[i];
+                        if (s == null)
+                        {
+                            var filter = cachedFilters[i];
+                            if (filter != null)
+                                Destroy(filter);
+
+                            affectedSources.RemoveAt(i);
+                            cachedFilters.RemoveAt(i);
+                            originalVolumes.RemoveAt(i);
+                        }
+                    }
+                }
             }
 
             public void PlayEffect(EffectType type)
@@ -75,17 +141,31 @@ namespace GPhys.Types
                 if (!generatedClips.TryGetValue(type, out AudioClip clip))
                     return;
 
+                if (type == EffectType.EarRing)
+                {
+                    if (mufflingActive)
+                    {
+                        if (mufflingCoroutine != null)
+                            StopCoroutine(mufflingCoroutine);
+                        // Do NOT clear trueOriginalVolumes here — we need those saved values.
+                        mufflingCoroutine = StartCoroutine(ApplyMuffling(clip.length, skipFadeIn: true));
+                    }
+                    else
+                    {
+                        mufflingCoroutine = StartCoroutine(ApplyMuffling(clip.length, skipFadeIn: false));
+                    }
+
+                    if (source.isPlaying)
+                        return;
+                }
+
                 source.Stop();
                 source.clip = clip;
                 source.Play();
-
-                if (type == EffectType.EarRing)
-                    StartCoroutine(ApplyMuffling(clip.length));
             }
 
-            private System.Collections.IEnumerator ApplyMuffling(float duration)
+            private IEnumerator ApplyMuffling(float duration, bool skipFadeIn)
             {
-                if (mufflingActive) yield break;
                 mufflingActive = true;
 
                 affectedSources.Clear();
@@ -99,46 +179,121 @@ namespace GPhys.Types
                 {
                     var s = allSources[i];
                     if (s == source) continue;
+                    if (s == MusicPlayer.Source) continue;
+
+                    // If we've seen this source before (e.g. chained explosion), its volume
+                    // is already halved — use the saved true original, not the current value.
+                    if (!trueOriginalVolumes.ContainsKey(s))
+                        trueOriginalVolumes[s] = s.volume;
+
+                    float trueVol = trueOriginalVolumes[s];
 
                     affectedSources.Add(s);
-                    originalVolumes.Add(s.volume);
+                    originalVolumes.Add(trueVol);
 
                     var filter = s.GetComponent<AudioLowPassFilter>();
                     if (filter == null)
                         filter = s.gameObject.AddComponent<AudioLowPassFilter>();
 
                     cachedFilters.Add(filter);
-                    filter.cutoffFrequency = 800f;
-                    s.volume *= 0.5f;
+
+                    if (skipFadeIn)
+                    {
+                        // Already muffled (or mid-fade-out) — snap immediately.
+                        filter.cutoffFrequency = 300f;
+                        s.volume = trueVol * 0.5f;
+                    }
+                    else
+                    {
+                        filter.cutoffFrequency = 22000f;
+                        s.volume = trueVol;
+                    }
+                }
+
+                if (!skipFadeIn)
+                {
+                    float fadeInTime = 0.1f;
+                    float fadeInElapsed = 0f;
+                    while (fadeInElapsed < fadeInTime)
+                    {
+                        float t = fadeInElapsed / fadeInTime;
+                        float cutoff = Mathf.Lerp(22000f, 300f, t);
+                        float vol = Mathf.Lerp(1f, 0.5f, t);
+
+                        for (int i = 0; i < affectedSources.Count; i++)
+                        {
+                            if (cachedFilters[i] != null)
+                                cachedFilters[i].cutoffFrequency = cutoff;
+                            if (affectedSources[i] != null)
+                                affectedSources[i].volume = originalVolumes[i] * vol;
+                        }
+
+                        fadeInElapsed += Time.deltaTime;
+                        yield return null;
+                    }
+                }
+
+                // Snap to fully muffled state.
+                for (int i = 0; i < affectedSources.Count; i++)
+                {
+                    if (cachedFilters[i] != null)
+                        cachedFilters[i].cutoffFrequency = 300f;
+                    if (affectedSources[i] != null)
+                        affectedSources[i].volume = originalVolumes[i] * 0.5f;
                 }
 
                 yield return new WaitForSeconds(duration);
 
+                float fadeOutTime = 0.7f;
+                float fadeOutElapsed = 0f;
+                while (fadeOutElapsed < fadeOutTime)
+                {
+                    float t = fadeOutElapsed / fadeOutTime;
+                    float cutoff = Mathf.Lerp(300f, 22000f, t);
+                    float vol = Mathf.Lerp(0.5f, 1f, t);
+
+                    for (int i = 0; i < affectedSources.Count; i++)
+                    {
+                        if (cachedFilters[i] != null)
+                            cachedFilters[i].cutoffFrequency = cutoff;
+                        if (affectedSources[i] != null)
+                            affectedSources[i].volume = originalVolumes[i] * vol;
+                    }
+
+                    fadeOutElapsed += Time.deltaTime;
+                    yield return null;
+                }
+
+                // Restore everything exactly and clean up.
                 int affectedCount = affectedSources.Count;
                 for (int i = 0; i < affectedCount; i++)
                 {
-                    var s = affectedSources[i];
-                    var filter = cachedFilters[i];
-
-                    if (filter != null)
-                        Destroy(filter);
-
-                    if (s != null)
-                        s.volume = originalVolumes[i];
+                    if (cachedFilters[i] != null)
+                        Destroy(cachedFilters[i]);
+                    if (affectedSources[i] != null)
+                        affectedSources[i].volume = originalVolumes[i];
                 }
 
+                affectedSources.Clear();
+                cachedFilters.Clear();
+                originalVolumes.Clear();
+                trueOriginalVolumes.Clear(); // Safe to clear now — muffling is fully done.
+
                 mufflingActive = false;
+                mufflingCoroutine = null;
             }
 
             private AudioClip GenerateEarRingClip(
                 float baseFreq = 3000f,
-                float duration = 3.0f,
-                float fadeIn = 0.1f,
-                float fadeOut = 1.5f,
-                float maxVolume = 0.8f,
+                float duration = 3.2f,
+                float fadeIn = 0.2f,
+                float fadeOut = 1.6f,
+                float maxVolume = 0.4f,
                 float lfoRate = 0.25f,
-                float lfoAmp = 0.2f
-            )
+                float lfoAmp = 0.25f,
+                float delayTime = 0.02f,
+                int delayTaps = 2,
+                float feedback = 0.15f)
             {
                 const int sampleRate = 44100;
                 int sampleCount = Mathf.RoundToInt(sampleRate * duration);
@@ -151,6 +306,11 @@ namespace GPhys.Types
                 float invFadeOut = 1f / fadeOut;
                 float fadeOutStart = duration - fadeOut;
 
+                int delaySamples = Mathf.RoundToInt(sampleRate * delayTime);
+                int delayBufferSize = delaySamples * delayTaps;
+                float[] delayBuffer = new float[delayBufferSize];
+                int delayIndex = 0;
+
                 for (int i = 0; i < sampleCount; i++)
                 {
                     float t = i * invSampleRate;
@@ -162,15 +322,34 @@ namespace GPhys.Types
                         env = (duration - t) * invFadeOut;
 
                     float lfo = 1f + lfoAmp * Mathf.Sin(lfoRateTwoPi * t);
-                    float sample = Mathf.Sin(baseFreqTwoPi * t);
-                    data[i] = sample * maxVolume * env * lfo;
+                    float dry = Mathf.Sin(baseFreqTwoPi * t) * maxVolume * env * lfo;
+
+                    float wet = 0f;
+                    for (int tap = 1; tap <= delayTaps; tap++)
+                    {
+                        int readIndex = delayIndex - delaySamples * tap;
+                        if (readIndex < 0)
+                            readIndex += delayBufferSize;
+                        wet += delayBuffer[readIndex];
+                    }
+
+                    wet *= feedback;
+                    float output = dry + wet;
+
+                    delayBuffer[delayIndex] = output;
+                    delayIndex++;
+                    if (delayIndex >= delayBufferSize)
+                        delayIndex = 0;
+
+                    data[i] = output;
                 }
 
-                AudioClip clip = AudioClip.Create("EarRing", sampleCount, 1, sampleRate, false);
+                AudioClip clip = AudioClip.Create("ShockMuffle3", sampleCount, 1, sampleRate, false);
                 clip.SetData(data, 0);
                 return clip;
             }
         }
+
         public class ScreenEffects : Singleton<ScreenEffects>
         {
             public bool isFollowingObject = false;
@@ -209,14 +388,12 @@ namespace GPhys.Types
                 {
                     isFollowingObject = false;
                     objectToFollow = null;
-                    // keep the left and right of the rotation, but no up and down or anything else
                     GTPlayer.Instance.turnParent.transform.rotation = Quaternion.Euler(0f, GTPlayer.Instance.turnParent.transform.rotation.eulerAngles.y, 0f);
                 }
             }
 
             public void RestartFollowing(bool setAsForever)
             {
-                // used for a rigidbody that makes the player look funky without smoothing
                 isFollowingObject = true;
                 smoothPlayer = true;
                 foreverFollowing = setAsForever;
@@ -276,20 +453,15 @@ namespace GPhys.Types
                 if (!withGUI)
                     GL.Clear(true, true, Color.black);
 
-                if(!Directory.Exists(System.IO.Path.GetDirectoryName(path)))
-                {
+                if (!Directory.Exists(System.IO.Path.GetDirectoryName(path)))
                     System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path));
-                }
 
                 int width = Screen.width;
                 int height = Screen.height;
                 Texture2D screenImage = new Texture2D(width, height, TextureFormat.RGB24, false);
-                //Get Image from screen
                 screenImage.ReadPixels(new Rect(0, 0, width, height), 0, 0);
                 screenImage.Apply();
-                //Convert to png
                 byte[] imageBytes = screenImage.EncodeToPNG();
-                //Save image to file
                 System.IO.File.WriteAllBytes(path, imageBytes);
                 Debug.Log($"Screenshot saved to: {path}");
                 Destroy(screenImage);
@@ -384,20 +556,9 @@ namespace GPhys.Types
                 StartCoroutine(ShakeRoutine(duration, amplitude, frequency, direction, oneShot));
             }
 
-            public void DoShake(float duration)
-            {
-                DoShake(duration, 1f, 20f, Vector3.one, false);
-            }
-
-            public void DoShake(float duration, float amplitude)
-            {
-                DoShake(duration, amplitude, 20f, Vector3.one, false);
-            }
-
-            public void DoShake()
-            {
-                DoShake(0.5f, 1f, 20f, Vector3.one, false);
-            }
+            public void DoShake(float duration) => DoShake(duration, 1f, 20f, Vector3.one, false);
+            public void DoShake(float duration, float amplitude) => DoShake(duration, amplitude, 20f, Vector3.one, false);
+            public void DoShake() => DoShake(0.5f, 1f, 20f, Vector3.one, false);
 
             public void DamageShake(float damage, Vector3 direction)
             {
@@ -419,9 +580,7 @@ namespace GPhys.Types
                 bool vrActive = UnityEngine.XR.XRSettings.isDeviceActive;
 
                 for (int i = 0; i < cams.Length; i++)
-                {
                     originalRot[i] = cams[i].transform.localRotation;
-                }
 
                 float elapsed = 0f;
 
@@ -435,15 +594,10 @@ namespace GPhys.Types
                     float shakeZ = Mathf.Sin(elapsed * frequency) * amplitude * fade * direction.z;
 
                     Vector3 baseEuler;
-
                     if (vrActive)
-                    {
                         baseEuler = InputTracking.GetLocalRotation(UnityEngine.XR.XRNode.Head).eulerAngles;
-                    }
                     else
-                    {
                         baseEuler = cams[0].transform.localRotation.eulerAngles - originalRot[0].eulerAngles;
-                    }
 
                     Quaternion offset = Quaternion.Euler(
                         baseEuler.x + shakeX,
@@ -452,19 +606,14 @@ namespace GPhys.Types
                     );
 
                     for (int i = 0; i < cams.Length; i++)
-                    {
                         cams[i].transform.localRotation = originalRot[i] * offset;
-                    }
 
                     elapsed += Time.deltaTime;
                     yield return null;
                 }
 
-                // restore
                 for (int i = 0; i < cams.Length; i++)
-                {
                     cams[i].transform.localRotation = originalRot[i];
-                }
             }
 
             public void FlashScreen(float duration, Color color, bool fadeOutAfterSeconds = false)

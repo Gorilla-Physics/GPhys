@@ -16,11 +16,13 @@
 using GorillaLocomotion;
 using GPhys.Types.Patches;
 using HarmonyLib;
+using Photon.Voice;
 using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Text;
 using UnityEngine;
+using UnityEngine.Rendering;
 using static GPhys.Types.ImpactSoundManager;
 using Random = UnityEngine.Random;
 
@@ -310,6 +312,18 @@ namespace GPhys.Types
 
         #region Audio
 
+        public static void PlayClipsAtPoint(this AudioSource source, AudioClip[] clips, Vector3 position, float volume = 1f)
+        {
+            if (clips == null || clips.Length == 0) return;
+            PlayClipAtPoint(clips[UnityEngine.Random.Range(0, clips.Length)], position, volume);
+        }
+
+        public static void PlayClipsAtPoint(this AudioClip[] clips, Vector3 position, float volume = 1f)
+        {
+            if (clips == null || clips.Length == 0) return;
+            PlayClipAtPoint(clips[UnityEngine.Random.Range(0, clips.Length)], position, volume);
+        }
+
         public static void PlayClip2D(this AudioClip clip, float volume = 1f)
         {
             AudioSource tempAudio = new GameObject("TempAudio").AddComponent<AudioSource>();
@@ -325,6 +339,7 @@ namespace GPhys.Types
         {
             AudioSource tempAudio = new GameObject("TempAudio").AddComponent<AudioSource>();
             tempAudio.outputAudioMixerGroup = Plugin.Instance.mainMixer.FindMatchingGroups("Sounds")[0];
+            GlobalEffects.AudioEffects.Instance.HandleNewAudioSourcePlayOneShot(tempAudio, clip, volume);
             tempAudio.clip = clip;
             tempAudio.volume = volume;
             tempAudio.transform.position = position;
@@ -349,6 +364,7 @@ namespace GPhys.Types
                 var sound = ImpactSoundManager.Instance.GetRandomSound(surfaceType, impactType);
                 if (sound != null)
                 {
+                    GlobalEffects.AudioEffects.Instance.HandleNewAudioSourcePlayOneShot(source, sound, 1f);
                     source.PlayOneShot(sound);
                 }
             }
@@ -365,6 +381,7 @@ namespace GPhys.Types
             var sound = ImpactSoundManager.Instance.GetRandomSound(surfaceType, impactType);
             if (sound != null)
             {
+                GlobalEffects.AudioEffects.Instance.HandleNewAudioSourcePlayOneShot(source, sound, 1f);
                 source.PlayOneShot(sound);
             }
         }
@@ -375,6 +392,7 @@ namespace GPhys.Types
             var sound = ImpactSoundManager.Instance.GetRandomSound(surfaceType, impactType);
             if (sound != null)
             {
+                GlobalEffects.AudioEffects.Instance.HandleNewAudioSourcePlayOneShot(source, sound, 1f);
                 source.PlayOneShot(sound);
             }
         }
@@ -392,6 +410,7 @@ namespace GPhys.Types
                 var sound = ImpactSoundManager.Instance.GetRandomSound(surfaceType, ImpactSoundManager.ImpactType.Footstep);
                 if (sound != null)
                 {
+                    GlobalEffects.AudioEffects.Instance.HandleNewAudioSourcePlayOneShot(source, sound, 1f);
                     source.PlayOneShot(sound, 0.7f);
                 }
             }

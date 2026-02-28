@@ -732,9 +732,9 @@ namespace GPhys.Types.Objects
             }
             rocketScript.destructOnTouch = true;
             rocketScript.manualDetonation = false;
-            rocketScript.damagePlayer = true;
-            rocketScript.isLethal = false;
-            rocketScript.damageAmount = rocketDamage;
+            rocketScript.explosionData.DamagePlayer = true;
+            rocketScript.explosionData.IsLethal = false;
+            rocketScript.explosionData.DamageAmount = rocketDamage;
             rocketScript.effect = rocket.transform.GetChild(0).GetComponent<ParticleSystem>();
             rocketScript.source = rocket.gameObject.GetComponent<AudioSource>();
             rocketScript.explosionDelay = 12f;

@@ -913,9 +913,9 @@ namespace GPhys.Types.Objects
                 ExplosiveObject g = grenade.AddComponent<ExplosiveObject>();
                 g.effect = grenade.transform.GetChild(0).GetComponent<ParticleSystem>();
                 g.source = grenade.transform.GetChild(0).GetComponent<AudioSource>();
-                g.damagePlayer = true;
-                g.isLethal = false;
-                g.damageAmount = 25f;
+                g.explosionData.DamagePlayer = true;
+                g.explosionData.IsLethal = false;
+                g.explosionData.DamageAmount = 25f;
                 g.explosionDelay = 3f;
 
                 if (grenadeRb != null)

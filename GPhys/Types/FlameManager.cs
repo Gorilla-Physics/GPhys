@@ -21,6 +21,7 @@ using UnityEngine;
 using Photon.Pun;
 using Object = UnityEngine.Object;
 using Random = UnityEngine.Random;
+using GPhys.Types.Objects;
 
 namespace GPhys.Types
 {
@@ -237,6 +238,14 @@ namespace GPhys.Types
         private static void CheckForFireSpread()
         {
             var npcs = Plugin.SpawnedGNPCs_GNPCType;
+
+            var explosives = Plugin.Instance != null && Plugin.Instance.createdObjects != null
+    ? Plugin.Instance.createdObjects
+        .Where(obj => obj != null && obj.GetComponent<ExplosiveObject>() != null)
+        .ToList()
+    : new List<GameObject>();
+
+            // remove them from the list if they are also in the NPC list to avoid duplicates
             var player = GPhys.Abstracts.GNPC.GlobalGorillaTransform;
 
             for (int i = 0; npcs != null && i < npcs.Count; i++)
@@ -247,6 +256,18 @@ namespace GPhys.Types
                     if (IsNearFlame(npc.transform.position))
                     {
                         IgniteEntity(npc.gameObject, false, true);
+                    }
+                }
+            }
+
+            for (int i = 0; explosives != null && i < explosives.Count; i++)
+            {
+                var explosive = explosives[i];
+                if (explosive != null && explosive.GetComponent<ExplosiveObject>() != null)
+                {
+                    if (IsNearFlame(explosive.transform.position))
+                    {
+                        IgniteEntity(explosive.gameObject, false, true);
                     }
                 }
             }
@@ -320,6 +341,22 @@ namespace GPhys.Types
             for (int i = burningEntities.Count - 1; i >= 0; i--)
             {
                 var burningEntity = burningEntities[i];
+
+                // check if the object is an explosive object, if it is then explode it by running TryExplode() and removing it from the burning entities list
+                // explode after 3s of being on fire
+                if (burningEntity.entity != null)
+                {
+                    var explosive = burningEntity.entity.GetComponent<ExplosiveObject>();
+                    if (explosive != null)
+                    {
+                        if (currentTime - burningEntity.ignitionTime > 3f)
+                        {
+                            explosive.Explode();
+                            ExtinguishEntity(i);
+                            continue;
+                        }
+                    }
+                }
 
                 if (burningEntity.entity == null)
                 {

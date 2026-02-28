@@ -96,9 +96,9 @@ namespace GPhys.Types.HEVModules
         public void ThrowGrenade(Vector3 velocity, GameObject gren)
         {
             ExplosiveObject ex = gren.AddComponent<ExplosiveObject>();
-            ex.isLethal = false;
-            ex.damageAmount = 30f;
-            ex.explosionRadius = 5f;
+            ex.explosionData.IsLethal = false;
+            ex.explosionData.DamageAmount = 30f;
+            ex.explosionData.ExplosionRadius = 5f;
             ex.explosionDelay = 3f;
             Debug.Log($"Grenade thrown with velocity: {velocity}");
         }
