@@ -57,10 +57,9 @@ namespace GPhys.Types.Objects
         public float stabilizationForce = 15f;
         public float hoverHeight = 30f;
 
-
-        public float maxBankAngle = 29f;
-        public float maxPitchAngle = 24.18004f;
-        public float bankSensitivity = 1.8f;
+        public float maxBankAngle = 25f;
+        public float maxPitchAngle = 22.18004f;
+        public float bankSensitivity = 1.5f;
         public float stabilizationSpeed = 2f;
         public float rotationDamping = 3f;
 

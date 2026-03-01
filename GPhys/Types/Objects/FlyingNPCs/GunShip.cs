@@ -134,8 +134,8 @@ namespace GPhys.Types.Objects.FlyingNPCs
         public float flightVerticalOscillation = 20f;
 
         // these move the tail (the back rotor), for aesthetic purposes
-        public MultiAimConstraint Forward;
-        public MultiAimConstraint Backward;
+        public MultiRotationConstraint Forward;
+        public MultiRotationConstraint Backward;
         public Transform rotationConstraintObj;
 
         private float desiredPitch = 0f;
@@ -168,7 +168,41 @@ namespace GPhys.Types.Objects.FlyingNPCs
         private bool isReloading = false;
         public float reloadDuration = 2.12f;
 
+        private Vector3 previousPosition;
+        private float currentBankAngle = 0f;
+        private float currentPitchAngle = 0f;
 
+        public float hoverHeight = 30f;
+
+        private const float GUNSHIP_MAX_SPEED = 50f;
+        private const float GUNSHIP_ACCEL_RATE = 30f;
+        private const float GUNSHIP_GRAVITY = 0f;
+        private const float GUNSHIP_FORCE = 40f;
+        private const float GUNSHIP_TURN_SPEED = 60f;
+        private const float GUNSHIP_UPRIGHT_FORCE = 20f;
+        private const float GUNSHIP_STABILIZATION_FORCE = 15f;
+
+        public float maxBankAngle = 21f;
+        public float maxPitchAngle = 80.18f;
+        public float bankSensitivity = -1.8f;
+        public float stabilizationSpeed = 2f;
+        public float rotationDamping = 5f;
+
+        private Vector3 m_vecDesiredFaceDir = Vector3.forward;
+        private Vector3 m_vecTargetPosition;
+        private float m_flGoalSpeed = 0f;
+        private Vector3 m_vecRandomOffset = Vector3.zero;
+        private float m_flRandomOffsetTime = -100f;
+
+        private Vector3 storedPos = Vector3.zero;
+        private Vector3 storedVel = Vector3.zero;
+        private float storedPitch = 0f;
+        private float storedYaw = 0f;
+
+        public const string m_poseFin_Sway = "Sway";
+        public const string m_poseFin_Accel = "Accel";
+        public const string m_poseNeck_Up = "Up";
+        public const string m_poseNeck_Right = "Right";
         protected override void Start()
         {
             isCombine = true;
@@ -189,7 +223,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
             if (!dontPlayMusic)
             {
-                MusicPlayer.PlayMusic(1, true);
+                MusicPlayer.PlayMusic(121, true);
             }
 
             findBone("gunship.qc_skeleton").localRotation = Quaternion.Euler(270f, 270f, 0f);
@@ -202,6 +236,10 @@ namespace GPhys.Types.Objects.FlyingNPCs
             rb = GetComponent<Rigidbody>();
             if (rb == null)
                 rb = gameObject.AddComponent<Rigidbody>();
+
+            rb.linearDamping = 1f;
+            rb.angularDamping = 0.2f;
+            rb.mass = 100;
 
             rb.collisionDetectionMode = CollisionDetectionMode.Continuous;
             rb.includeLayers = groundLayer;
@@ -221,6 +259,8 @@ namespace GPhys.Types.Objects.FlyingNPCs
                 weaponAudioSource = weaponAudio.AddComponent<AudioSource>();
             }
 
+            previousPosition = transform.position;
+
             SetupGunMounts();
             SetupBones();
 
@@ -229,9 +269,11 @@ namespace GPhys.Types.Objects.FlyingNPCs
             cachedPosition = transform.position;
 
             // find MultiAimConstraints (Normally named "Forward", "Backward", "Left", "Right")
-            Forward = findBone("Forward")?.GetComponent<MultiAimConstraint>();
-            Backward = findBone("Down")?.GetComponent<MultiAimConstraint>();
-            rotationConstraintObj = findBone("RotationConstraint");
+            Forward = findBone("Forward")?.GetComponent<MultiRotationConstraint>();
+            Backward = findBone("Down")?.GetComponent<MultiRotationConstraint>();
+            // rotationConstraintObj = findBone("gunship.qc_skeleton");
+
+            Animator = GetComponentInChildren<Animator>();
 
             if (searchLight != null)
                 searchLight.enabled = true;
@@ -343,7 +385,6 @@ namespace GPhys.Types.Objects.FlyingNPCs
         private void HandleMindControlMovement()
         {
             if (!mindControl) return;
-
             if (mindControlCamera == null) return;
 
             Vector3 cameraForward = mindControlCamera.transform.forward;
@@ -359,8 +400,30 @@ namespace GPhys.Types.Objects.FlyingNPCs
                                        cameraUp * mindControlMovementInput.y);
 
                 targetVelocity = worldMovement.normalized * mindControlSpeed;
+
+                // Set desired facing direction to movement direction
+                Vector3 horizontalMovement = new Vector3(worldMovement.x, 0, worldMovement.z);
+                if (horizontalMovement.magnitude > 0.1f)
+                {
+                    m_vecDesiredFaceDir = horizontalMovement.normalized;
+                }
+                else
+                {
+                    // If not moving horizontally, face camera forward
+                    Vector3 cameraHorizontalForward = new Vector3(cameraForward.x, 0, cameraForward.z).normalized;
+                    if (cameraHorizontalForward.magnitude > 0.1f)
+                        m_vecDesiredFaceDir = cameraHorizontalForward;
+                }
+            }
+            else
+            {
+                // If not moving, face camera forward
+                Vector3 cameraHorizontalForward = new Vector3(cameraForward.x, 0, cameraForward.z).normalized;
+                if (cameraHorizontalForward.magnitude > 0.1f)
+                    m_vecDesiredFaceDir = cameraHorizontalForward;
             }
 
+            // Velocity logic unchanged
             if (targetVelocity.magnitude > 0.1f)
             {
                 mindControlVelocity = Vector3.MoveTowards(mindControlVelocity, targetVelocity,
@@ -374,39 +437,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
             if (mindControlVelocity.magnitude > 0.01f)
             {
-                Vector3 targetPosition = transform.position + mindControlVelocity * Time.deltaTime;
-
-                if (!isAttacking) 
-                {
-                    rb.velocity = Vector3.Lerp(rb.velocity, mindControlVelocity, Time.deltaTime * 8f);
-                }
-
-                Vector3 horizontalMovement = new Vector3(mindControlVelocity.x, 0, mindControlVelocity.z);
-                if (horizontalMovement.magnitude > 1f)
-                {
-                    Vector3 lookDirection = horizontalMovement.normalized;
-                    SetTargetRotation(transform.position + lookDirection * 10f);
-                }
-            }
-
-            if (mindControlMovementInput.magnitude <= 0.1f)
-            {
-                Vector3 cameraHorizontalForward = new Vector3(cameraForward.x, 0, cameraForward.z).normalized;
-                if (cameraHorizontalForward.magnitude > 0.1f)
-                {
-                    SetTargetRotation(transform.position + cameraHorizontalForward * 10f);
-                }
-            }
-
-            if (fallbackTarget != null)
-            {
-                Vector3 cameraLookPosition = mindControlCamera.transform.position + mindControlCamera.transform.forward * 100f;
-                fallbackTarget.position = cameraLookPosition;
-
-                if (currentTarget == null || currentTarget == fallbackTarget)
-                {
-                    currentTarget = fallbackTarget;
-                }
+                rb.velocity = Vector3.Lerp(rb.velocity, mindControlVelocity, Time.deltaTime * 8f);
             }
         }
 
@@ -491,6 +522,24 @@ namespace GPhys.Types.Objects.FlyingNPCs
             desiredRoll = rightRoll + leftRoll;
         }
 
+        public float distToStop = 34f;
+        public bool isCloseTo = false;
+
+        private Vector3 GetDesiredHoverPosition()
+        {
+            if (currentTarget != null)
+            {
+                isCloseTo = currentTarget.position.isCloseTo(this.transform.position, distToStop);
+                if (!isCloseTo)
+                    return currentTarget.position + Vector3.up * hoverHeight;
+                else
+                    return transform.position;
+            }
+            else
+            {
+                return new Vector3(patrolTarget.x, hoverHeight, patrolTarget.z);
+            }
+        }
 
         private void SetupGunMounts()
         {
@@ -688,10 +737,238 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
             /*UpdateArmTracking();
             UpdatePropeller();*/
-            NewNeckTracking();
-            UpdateVisualRotation();
+            GunShipHuntMovement();
 
+            UpdateStabilization();
             UpdateTailAimConstraints();
+            NewNeckTracking();
+            //UpdateVisualRotation();
+        }
+
+        private void GunShipHuntMovement()
+        {
+            if (currentTarget != null)
+            {
+                m_vecTargetPosition = GetDesiredHoverPosition();
+            }
+            else
+            {
+                m_vecTargetPosition = patrolTarget;
+            }
+
+            float maxSpeed = GUNSHIP_MAX_SPEED;
+            float accelRate = GUNSHIP_ACCEL_RATE * 0.7f;
+
+            Vector3 vecTargetPosition = ComputeActualTargetPosition(maxSpeed, 1.2f, true);
+            Vector3 desiredFaceDir = currentTarget != null
+                ? isCloseTo
+                    ? ComputeActualTargetPosition(currentTarget.transform.position, maxSpeed, 1.2f, true) 
+                        : vecTargetPosition 
+                            : vecTargetPosition;
+            // basically, if we have a target and we're close to it, we want to aim directly at it, otherwise we just want to aim in the direction we're moving (which is what vecTargetPosition is for)
+
+            Vector3 accel;
+            UpdateFacingDirection(desiredFaceDir, isCloseTo);
+            ComputeVelocity(vecTargetPosition, out accel);
+            ComputeAngularVelocity(accel, m_vecDesiredFaceDir);
+            Flight();
+        }
+
+        private Vector3 ComputeActualTargetPosition(float flSpeed, float dt, bool bApplyNoise)
+        {
+            if (bApplyNoise && Time.time >= m_flRandomOffsetTime)
+            {
+                m_vecRandomOffset = new Vector3(
+                    UnityEngine.Random.Range(-8f, 8f),
+                    UnityEngine.Random.Range(-5f, 5f),
+                    UnityEngine.Random.Range(-8f, 8f)
+                );
+                m_flRandomOffsetTime = Time.time + 1.0f;
+            }
+
+            Vector3 dest = m_vecTargetPosition - transform.position;
+            float flDistToDesired = dest.magnitude;
+            if (flDistToDesired > flSpeed * dt)
+            {
+                float scale = (flSpeed * dt) / flDistToDesired;
+                dest *= scale;
+            }
+            dest += transform.position;
+
+            if (bApplyNoise)
+                dest += m_vecRandomOffset;
+
+            return dest;
+        }
+
+        public Vector3 ComputeActualTargetPosition(Vector3 targetBase, float flSpeed, float dt, bool bApplyNoise)
+        {
+            if (bApplyNoise && Time.time >= m_flRandomOffsetTime)
+            {
+                m_vecRandomOffset = new Vector3(
+                    UnityEngine.Random.Range(-8f, 8f),
+                    UnityEngine.Random.Range(-5f, 5f),
+                    UnityEngine.Random.Range(-8f, 8f)
+                );
+                m_flRandomOffsetTime = Time.time + 1.0f;
+            }
+            Vector3 dest = targetBase - transform.position;
+            float flDistToDesired = dest.magnitude;
+            if (flDistToDesired > flSpeed * dt)
+            {
+                float scale = (flSpeed * dt) / flDistToDesired;
+                dest *= scale;
+            }
+            dest += transform.position;
+            if (bApplyNoise)
+                dest += m_vecRandomOffset;
+            return dest;
+        }
+
+        private void UpdateFacingDirection(Vector3 vecActualDesiredPosition, bool forceDesiredDir = false)
+        {
+            Vector3 targetDir = m_vecTargetPosition - transform.position;
+            Vector3 desiredDir = vecActualDesiredPosition - transform.position;
+
+            targetDir.Normalize();
+            desiredDir.Normalize();
+            if (forceDesiredDir)
+            {
+                m_vecDesiredFaceDir = desiredDir;
+                return;
+            }
+
+            if (currentTarget != null)
+            {
+                m_vecDesiredFaceDir = targetDir;
+            }
+            else
+            {
+                m_vecDesiredFaceDir = desiredDir;
+            }
+        }
+
+        private void ComputeVelocity(Vector3 vecTargetPosition, out Vector3 pVecAccel)
+        {
+            Vector3 deltaPos = vecTargetPosition - transform.position;
+            float dt = 1.5f;
+            pVecAccel = new Vector3();
+            pVecAccel.x = (deltaPos.x - rb.velocity.x * dt) / (dt * dt);
+            pVecAccel.y = (deltaPos.y - rb.velocity.y * dt) / (dt * dt);
+            pVecAccel.z = (deltaPos.z - rb.velocity.z * dt) / (dt * dt) + GUNSHIP_GRAVITY;
+
+            pVecAccel.x = Mathf.Clamp(pVecAccel.x, -8f, 8f);
+            pVecAccel.y = Mathf.Clamp(pVecAccel.y, -8f, 8f);
+            pVecAccel.z = Mathf.Clamp(pVecAccel.z, -12f, 18f);
+
+            Vector3 force = pVecAccel * rb.mass * 1.0f;
+            rb.AddForce(force, ForceMode.Force);
+        }
+
+        private void ComputeAngularVelocity(Vector3 vecGoalUp, Vector3 vecFacingDirection)
+        {
+            if (isDead) return;
+
+            if (m_vecDesiredFaceDir.magnitude > 0.1f)
+            {
+                Vector3 targetDirection = m_vecDesiredFaceDir;
+                targetDirection.y = 0;
+
+                if (targetDirection.magnitude > 0.1f)
+                {
+                    float currentYaw = transform.eulerAngles.y;
+                    float targetYaw = Quaternion.LookRotation(targetDirection).eulerAngles.y;
+
+                    float angleDifference = Mathf.DeltaAngle(currentYaw, targetYaw);
+
+                    float rotationSpeed = Mathf.Clamp(angleDifference * 0.5f, -GUNSHIP_TURN_SPEED, GUNSHIP_TURN_SPEED);
+
+                    Vector3 currentAngularVelocity = rb.angularVelocity;
+                    currentAngularVelocity.y = rotationSpeed * Mathf.Deg2Rad;
+                    rb.angularVelocity = currentAngularVelocity;
+                }
+            }
+        }
+
+        private void Flight()
+        {
+            if (rb == null) return;
+
+            if (m_flGoalSpeed < GUNSHIP_MAX_SPEED)
+                m_flGoalSpeed += GUNSHIP_ACCEL_RATE * Time.fixedDeltaTime * 0.6f;
+
+            Vector3 forward = transform.forward;
+            Vector3 right = transform.right;
+            Vector3 up = transform.up;
+
+            Vector3 angVel = rb.angularVelocity * Mathf.Rad2Deg;
+            float flSide = Vector3.Dot(m_vecDesiredFaceDir, right);
+
+            float yawForce = flSide * 35f;
+            angVel.y = Mathf.Lerp(angVel.y, yawForce, Time.fixedDeltaTime * 3f);
+            angVel.y *= 0.94f;
+
+            // --- Altitude Correction ---
+            float altitudeCorrection = 0f;
+            float desiredY = m_vecTargetPosition.y;
+            float altitudeError = desiredY - transform.position.y;
+            altitudeCorrection = Mathf.Clamp(altitudeError * 2f, -GUNSHIP_FORCE, GUNSHIP_FORCE); 
+
+            // --- Upward force calculation ---
+            float requiredUpwardForce = GUNSHIP_GRAVITY * rb.mass; // Counteract gravity
+            float totalUpwardForce = (GUNSHIP_FORCE * 0.4f) + altitudeCorrection + requiredUpwardForce * 0.8f;
+
+            Vector3 vecImpulse = up * totalUpwardForce;
+            rb.AddForce(vecImpulse, ForceMode.Force);
+
+            rb.angularVelocity = angVel * Mathf.Deg2Rad;
+        }
+        
+
+        // --- Improved tilt/banking, copied from AttackChopper ---
+        private void UpdateStabilization()
+        {
+            Vector3 currentPosition = transform.position;
+            Vector3 movementVector = currentPosition - previousPosition;
+
+            float targetBankAngle = 0f;
+            float targetPitchAngle = 0f;
+
+            if (movementVector.magnitude > 0.01f)
+            {
+                Vector3 movementDirection = movementVector.normalized;
+                Vector3 rightDirection = transform.right;
+                Vector3 forwardDirection = transform.forward;
+
+                float sidewaysMovement = Vector3.Dot(movementDirection, rightDirection);
+                targetBankAngle = sidewaysMovement * maxBankAngle * bankSensitivity;
+
+                float forwardMovement = Vector3.Dot(movementDirection, forwardDirection);
+                if (forwardMovement > 0.1f)
+                {
+                    targetPitchAngle = maxPitchAngle * forwardMovement;
+                }
+                else if (forwardMovement < -0.1f)
+                {
+                    targetPitchAngle = -maxPitchAngle * 0.5f * Mathf.Abs(forwardMovement);
+                }
+            }
+
+            targetBankAngle = Mathf.Clamp(targetBankAngle, -maxBankAngle, maxBankAngle);
+            targetPitchAngle = Mathf.Clamp(targetPitchAngle, -maxPitchAngle * 0.5f, maxPitchAngle);
+
+            currentBankAngle = Mathf.Lerp(currentBankAngle, targetBankAngle, Time.deltaTime * stabilizationSpeed);
+            currentPitchAngle = Mathf.Lerp(currentPitchAngle, targetPitchAngle, Time.deltaTime * stabilizationSpeed);
+
+            Vector3 targetEulerAngles = new Vector3(currentPitchAngle, transform.eulerAngles.y, currentBankAngle);
+            Quaternion targetRotation = Quaternion.Euler(targetEulerAngles);
+
+            transform.rotation = Quaternion.Slerp(transform.rotation, targetRotation, Time.deltaTime * stabilizationSpeed);
+
+            Vector3 dampedAngularVelocity = rb.angularVelocity / (1f + rotationDamping * Time.deltaTime);
+            rb.angularVelocity = dampedAngularVelocity;
+
+            previousPosition = currentPosition;
         }
 
         public override void FixedUpdate()
@@ -700,15 +977,18 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
             base.FixedUpdate();
 
+            transform.GetChild(0).localPosition = Vector3.zero;
+            transform.GetChild(0).localRotation = Quaternion.identity;
+            if (!isInitialized || rb == null) return;
+
+            FinMovement();
+
             if (mindControl && mindControlCamera != null)
             {
                 CalculateTargetCameraPosition();
                 UpdateMindControlCameraPosition();
+                return;
             }
-
-            transform.GetChild(0).localPosition = Vector3.zero;
-            transform.GetChild(0).localRotation = Quaternion.identity;
-            if (!isInitialized || rb == null) return;
 
             if (isIn2DMode)
             {
@@ -721,24 +1001,30 @@ namespace GPhys.Types.Objects.FlyingNPCs
                 rb.velocity = vel;
             }
 
-            ApplyMovementForces();
-            ApplyStabilizationForces();
+            //ApplyMovementForces();
+            // ApplyStabilizationForces();
         }
+
+        Quaternion startRotation = Quaternion.identity;
+
+        private bool rotationInitialized;
 
         private void UpdateVisualRotation()
         {
             if (rotationConstraintObj == null)
                 return;
 
+            if (!rotationInitialized)
+            {
+                startRotation = rotationConstraintObj.localRotation;
+                rotationInitialized = true;
+            }
+
+
             Vector3 localVel = transform.InverseTransformDirection(rb.velocity);
 
-            float forwardPitch = Mathf.Clamp(localVel.z, 0f, 1f) * -4f;
-            float backwardPitch = Mathf.Clamp(-localVel.z, 0f, 1f) * 4f;
-            float pitch = forwardPitch + backwardPitch;
-
-            float leftRoll = Mathf.Clamp(-localVel.x, 0f, 1f) * 4f;
-            float rightRoll = Mathf.Clamp(localVel.x, 0f, 1f) * -4f;
-            float roll = leftRoll + rightRoll;
+            float pitch = -localVel.z * 4f;
+            float roll = -localVel.x * 4f;
 
             Quaternion targetRot = Quaternion.Euler(pitch, 0f, roll);
             rotationConstraintObj.localRotation = Quaternion.Slerp(
@@ -748,6 +1034,37 @@ namespace GPhys.Types.Objects.FlyingNPCs
             );
         }
 
+        public float m_flForce = 0;
+        public float speed;
+        public float speed_right;
+        public Vector3 previousVelocity = Vector3.zero;
+        private float accelResponsiveness = 5f;
+        private float swayResponsiveness = 5f;
+
+        private void FinMovement()
+        {
+            if (!rb || !Animator)
+                return;
+
+            float thing = UnityEngine.Vector3.Dot(rb.velocity, transform.forward);
+            float thing2 = UnityEngine.Vector3.Dot(rb.velocity, transform.right);
+            SetPoseParameter(GPhys.Types.Objects.FlyingNPCs.GunShip.m_poseFin_Accel, thing);
+            SetPoseParameter(GPhys.Types.Objects.FlyingNPCs.GunShip.m_poseFin_Sway, thing2);
+        }
+
+        public float GetPoseParameter(string name)
+        {
+            if (Animator == null)
+                return 0f;
+
+            return Animator.GetFloat(name);
+        }
+
+        public bool SetPoseParameter(string name, float value)
+        {
+            Animator.SetFloat(name, value);
+            return true;
+        }
 
         public void NewNeckTracking()
         {
@@ -760,7 +1077,6 @@ namespace GPhys.Types.Objects.FlyingNPCs
             {
                 if (mindControl && mindControlCamera != null)
                 {
-                    // During mind control, look where the camera is pointing
                     targetLookAtPosition = transform.position + mindControlCamera.transform.forward * 50f;
                     shouldTrack = true;
                 }
@@ -788,7 +1104,6 @@ namespace GPhys.Types.Objects.FlyingNPCs
             {
                 if (mindControl && mindControlCamera != null)
                 {
-                    // Look where camera is pointing when no target
                     targetLookAtPosition = transform.position + mindControlCamera.transform.forward * 50f;
                 }
                 else
@@ -818,6 +1133,31 @@ namespace GPhys.Types.Objects.FlyingNPCs
                 previousLookAtPosition = targetLookAtPosition;
                 hasValidLookAtTarget = true;
             }
+
+            /*// we now use an animation blend for neck tracking
+            float UpBlend = 0f;
+            float RightBlend = 0f;
+
+            // Calculate blends based on target position
+            if (currentTarget != null)
+            {
+                Vector3 localTargetPos = this.transform.InverseTransformPoint(currentTarget.position);
+                UpBlend = Mathf.Clamp(localTargetPos.y, -1f, 1f);
+                RightBlend = Mathf.Clamp(localTargetPos.x, -1f, 1f);
+            }
+            else if (mindControl && mindControlCamera != null)
+            {
+                Vector3 cameraForward = mindControlCamera.transform.forward;
+                UpBlend = Mathf.Clamp(cameraForward.y, -1f, 1f);
+                RightBlend = Mathf.Clamp(cameraForward.x, -1f, 1f);
+            }
+            else
+            {
+                UpBlend = 0f;
+                RightBlend = 0f;
+            }
+            SetPoseParameter(m_poseNeck_Up, UpBlend);
+            SetPoseParameter(m_poseNeck_Right, RightBlend);*/
         }
 
         private void UpdateTargetDetectionThrottled()
@@ -847,6 +1187,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
             {
                 rb.useGravity = true;
                 rb.drag = 0.5f;
+                rb.AddForce(rb.velocity * 2f, ForceMode.VelocityChange);
             }
 
             if (engineEffect != null)
@@ -1591,7 +1932,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
         protected override void OnTakeDamage(float damage)
         {
             base.OnTakeDamage(damage);
-            PlayAnimation("hurt", 0.1f, 0);
+           // PlayAnimation("hurt", 0.1f, 0);
         }
 
         private IEnumerator FireMachineGunBurst()

@@ -469,7 +469,7 @@ namespace GPhys.Types
         #region GTPlayer
 
         public static float lastWarpTime = -1f;
-        public static float warpCooldown = 0.08f; 
+        public static float warpCooldown = 0.08f;
 
         private static Portal lastInPortal = null;
         private static Portal lastOutPortal = null;
@@ -497,7 +497,7 @@ namespace GPhys.Types
             GTHealth.Instance.StartCoroutine(WarpThroughPortalCoroutine(gtplayer, outTransform, 0.015f, velocity));
         }
 
-        private static IEnumerator WarpThroughPortalCoroutine(GTPlayer gtplayer, Transform outTransform, float duration,Vector3 velocity)
+        private static IEnumerator WarpThroughPortalCoroutine(GTPlayer gtplayer, Transform outTransform, float duration, Vector3 velocity)
         {
             float timer = 0f;
             WaitForFixedUpdate waitForFixed = new WaitForFixedUpdate();
@@ -533,8 +533,8 @@ namespace GPhys.Types
             gtplayer.bodyCollider.isTrigger = false;
             gtplayer.headCollider.isTrigger = false;
             gtplayer.locomotionEnabledLayers = baseMask;
-          // Quaternion lastRotation = gtplayer.transform.GetChild(0).rotation;
-           // gtplayer.transform.GetChild(0).rotation = Quaternion.Euler(outTransform.rotation.x, outTransform.rotation.y, outTransform.rotation.z);
+            // Quaternion lastRotation = gtplayer.transform.GetChild(0).rotation;
+            // gtplayer.transform.GetChild(0).rotation = Quaternion.Euler(outTransform.rotation.x, outTransform.rotation.y, outTransform.rotation.z);
             GTHealth.Instance.DoLaunch(outTransform.up * velocity.magnitude);
             GTHealth.Instance.StartCoroutine(QuicklyRotatePlayerToWorldUp(gtplayer, 0.2f));
         }
@@ -554,6 +554,17 @@ namespace GPhys.Types
             gtplayer.transform.GetChild(0).rotation = targetRotation;
         }
 
+        #endregion
+
+        #region Vector3
+        public static float DistanceTo(this Vector3 vector, Vector3 other)
+        {
+            return Vector3.Distance(vector, other);
+        }
+        public static bool isCloseTo(this Vector3 vector, Vector3 other, float threshold)
+        {
+            return Vector3.Distance(vector, other) <= threshold;
+        }
         #endregion
     }
 }
