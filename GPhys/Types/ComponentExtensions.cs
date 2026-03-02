@@ -40,6 +40,17 @@ namespace GPhys.Types
             return component;
         }
 
+        public class AudioPeak
+        {
+            public float PeakValue { get; private set; }
+            public float PeakTime { get; private set; }
+            public AudioPeak(float peakValue, float peakTime)
+            {
+                PeakValue = peakValue;
+                PeakTime = peakTime;
+            }
+        }
+
         #region Mono Behaviour
 
         public static Dictionary<Transform, List<Transform>> _cachedChildTransforms = new Dictionary<Transform, List<Transform>>();
@@ -312,6 +323,47 @@ namespace GPhys.Types
 
         #region Audio
 
+        /* void CSoundControllerImp::SoundChangePitch( CSoundPatch *pSound, float pitchTarget, float deltaTime )
+        {
+        pSound->ChangePitch( pitchTarget, deltaTime );
+        } */
+
+        public static AudioPeak[] GetAudioPeaks(this AudioSource source, float threshold = 0.6f, int sampleSize = 1024)
+        {
+            if (source == null || !source.isPlaying)
+                return System.Array.Empty<AudioPeak>();
+
+            float[] samples = new float[sampleSize];
+            source.GetOutputData(samples, 0);
+
+            List<AudioPeak> peaks = new List<AudioPeak>();
+
+            float maxAmp = 0f;
+
+            for (int i = 0; i < samples.Length; i++)
+            {
+                float amp = Mathf.Abs(samples[i]);
+                if (amp > maxAmp)
+                    maxAmp = amp;
+            }
+
+            if (maxAmp >= threshold)
+            {
+                peaks.Add(new AudioPeak(maxAmp, source.time));
+            }
+
+            return peaks.ToArray();
+        }
+
+        public static void SoundChangePitch(this AudioSource source, float targetPitch, float deltaTime)
+        {
+            if (source == null) return;
+            float sourceEnginePitch = targetPitch; // 0-100
+            float unityConversion; // 0-1
+            unityConversion = sourceEnginePitch / 100f;
+            source.pitch = Mathf.MoveTowards(source.pitch, unityConversion, deltaTime);
+        }
+
         public static void PlayClipsAtPoint(this AudioSource source, AudioClip[] clips, Vector3 position, float volume = 1f)
         {
             if (clips == null || clips.Length == 0) return;
@@ -516,7 +568,7 @@ namespace GPhys.Types
                 Physics.SyncTransforms();
                 gtplayer.GetComponent<Rigidbody>().isKinematic = true;
                 Traverse.Create(gtplayer).Field("lastLeftHandPosition")
-    .SetValue(gtplayer.LeftHand.handFollower.transform.position);
+        .SetValue(gtplayer.LeftHand.handFollower.transform.position);
                 Traverse.Create(gtplayer).Field("lastRightHandPosition")
                     .SetValue(gtplayer.LeftHand.handFollower.transform.position);
 

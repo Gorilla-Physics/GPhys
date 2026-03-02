@@ -126,15 +126,19 @@ namespace GPhys.Types.Objects
 
                     if (bestTarget != null)
                     {
-                        rocketScript.SetTarget(bestTarget.transform.position);
+                        Vector3 leadPos = bestTarget.transform.position;
+                        if (bestTarget.GetComponent<Rigidbody>())
+                        {
+                            float rocketSpeed = rocketScript.speed;
+                            Vector3 toTarget = bestTarget.transform.position - rocketScript.transform.position;
+                            float timeToTarget = toTarget.magnitude / rocketSpeed;
+                            leadPos += bestTarget.GetComponent<Rigidbody>().velocity * timeToTarget;
+                        }
+                        rocketScript.SetTarget(leadPos);
                         continue;
                     }
 
                     Transform head = GTPlayer.Instance.headCollider.transform;
-                    if (Plugin.RocketLauncherDirType.Value == RocketDirType.Hand)
-                    {
-                        rocketScript.SetTarget(head.position + head.forward * 1000f);
-                    }
                     rocketScript.SetTarget(head.position + head.forward * 1000f);
                 }
             }

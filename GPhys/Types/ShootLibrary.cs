@@ -14,6 +14,7 @@
 // See the GPhys License for details.
 
 using GPhys.Abstracts;
+using GPhys.Types.Objects;
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -594,6 +595,20 @@ namespace GPhys.Types
         private bool hasExploded = false;
         public List<Transform> ignoredTransforms = new List<Transform>();
         public static List<ShootLibraryProjectile> ActiveProjectiles = new List<ShootLibraryProjectile>();  
+
+        public void Update()
+        {
+            // check for Rockets, and if we are atleast 6 units away from it then handle a collison and set its isAuger boolean to true
+            Rocket.activeRockets.ForEach(rocket =>
+            {
+                if (rocket == null || rocket.transform == null || rocket.isAuger) return;
+                if (Vector3.Distance(transform.position, rocket.transform.position) <= 1.5f)
+                {
+                    HandleCollision(rocket.transform, rocket.transform.position);
+                    rocket.ShotDown();
+                }
+            });
+        }
 
         public void Initialize(BulletConfig config, Transform shooter,
             System.Action<Transform, float, Vector3> onHit, float damageMultiplier, List<Transform> ignoredTransforms)

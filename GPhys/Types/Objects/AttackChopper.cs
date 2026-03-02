@@ -36,6 +36,7 @@ namespace GPhys.Types.Objects
             Charging,
             Firing,
             Dead,
+            Bombing,
             MindControlled
         }
 
@@ -55,7 +56,7 @@ namespace GPhys.Types.Objects
         public float turnSpeed = 60f;
         public float uprightForce = 20f;
         public float stabilizationForce = 15f;
-        public float hoverHeight = 30f;
+        public float hoverHeight = 15f;
 
         public float maxBankAngle = 25f;
         public float maxPitchAngle = 22.18004f;
@@ -136,7 +137,9 @@ namespace GPhys.Types.Objects
 
         public bool chargeUpDebounce = false;
 
-
+        private Vector3 bombingDestination;
+        private Coroutine bombingCoroutine;
+        private bool isBombing = false;
 
         public static List<Transform> sharedPotentialTargets = new List<Transform>(32);
         private static float lastGlobalTargetScanTime = -100f;
@@ -148,12 +151,16 @@ namespace GPhys.Types.Objects
         private float individualTargetCheckTime;
         private readonly float individualTargetCheckInterval = 0.4f;
 
-        public static GameObject BombPrefab;
+        private List<BoxCollider> boxColliders = new List<BoxCollider>();
+        private int scheduledExplosionCount = 0;
+
+        public GameObject RotorWash;
+        public FanManager.ParticleFan rotorWashFan;
 
         protected override void Start()
         {
             isCombine = true;
-            maxHealth = 400f;
+            maxHealth = 5600f;
             isDangerous = true;
             isMachineryOrPowerful = true;
 
@@ -169,8 +176,20 @@ namespace GPhys.Types.Objects
 
             previousPosition = transform.position;
 
+            boxColliders.AddRange(GetComponents<BoxCollider>());
+
             Left = FindBone("Left")?.GetComponent<MultiAimConstraint>();
             Right = FindBone("Right")?.GetComponent<MultiAimConstraint>();
+
+            RotorWash = Instantiate(Plugin.Instance.RotorWash);
+            rotorWashFan = RotorWash.AddComponent<FanManager.ParticleFan>();
+            rotorWashFan.Spawn(
+                FanManager.ParticleFan.ParticleFanType_t.PARTICLE_FAN_TYPE_ROTOR_WASH,
+                transform.position,
+                Vector3.down,
+                new List<ParticleSystem>() { RotorWash.transform.GetChild(0).GetComponent<ParticleSystem>() },
+                true
+            );
         }
 
         private void InitializeComponents()
@@ -325,9 +344,21 @@ namespace GPhys.Types.Objects
             if (mindControlMovementInput.magnitude > 0.1f)
             {
                 Vector3 direction = (mindControlTargetPosition - transform.position).normalized;
-                Vector3 force = direction * mindControlSpeed * rb.mass;
-                rb.AddForce(force, ForceMode.Force);
+                //Vector3 force = direction * mindControlSpeed * rb.mass;
+                //rb.AddForce(force, ForceMode.Force);
+                m_vecTargetPosition = mindControlTargetPosition + direction * 12f;
+                //VisualDebug.Instance.DrawSphere("gay", m_vecTargetPosition, 1f, Color.cyan, 0.1f);
             }
+            else
+            {
+                m_vecTargetPosition = transform.position;
+            }
+
+            float accelRate = acceleration * 0.7f;
+            Vector3 accel;
+
+            ComputeVelocity(m_vecTargetPosition, out accel);
+            ComputeAngularVelocity(accel, m_vecDesiredFaceDir);
 
             // Make chopper face AWAY from camera (180 degrees opposite)
             if (mindControlCamera != null)
@@ -340,6 +371,8 @@ namespace GPhys.Types.Objects
                 Vector3 currentAngularVelocity = rb.angularVelocity;
                 currentAngularVelocity.y = rotationSpeed * Mathf.Deg2Rad;
                 rb.angularVelocity = currentAngularVelocity;
+
+                UpdateFacingDirection(this.transform.position + mindControlCamera.transform.forward * 6f, true);
             }
 
             if (mindControlShooting && !chargeUpDebounce)
@@ -392,6 +425,13 @@ namespace GPhys.Types.Objects
 
         private void Update()
         {
+            if(RotorWash != null)
+            {
+                if(rotorWashFan != null)
+                {
+                    rotorWashFan.SetBasePosition(transform.position + Vector3.down * 1.5f);
+                }
+            }
             if (isDead) return;
 
             base.Update();
@@ -405,8 +445,51 @@ namespace GPhys.Types.Objects
                 Hunt();
             }
 
-            UpdateTailAimConstraints();
+            GunShipHuntMovement();
+
             UpdateStabilization();
+            UpdateTailAimConstraints();
+        }
+
+        private void GunShipHuntMovement()
+        {
+            if(mindControl)
+            {
+                Flight();
+                return;
+            }
+
+            if (isBombing)
+            {
+                m_vecTargetPosition = bombingDestination;
+            }
+            else
+            {
+                if (currentTarget != null)
+                {
+                    m_vecTargetPosition = GetDesiredHoverPosition();
+                }
+                else
+                {
+                    m_vecTargetPosition = patrolTarget;
+                }
+            }
+
+            float MaxSpeed = maxSpeed;
+            float accelRate = acceleration * 0.7f;
+
+            Vector3 vecTargetPosition = ComputeActualTargetPosition(MaxSpeed, 1.2f, true);
+            Vector3 desiredFaceDir = isBombing ? ComputeActualTargetPosition(bombingDestination, MaxSpeed, 1.2f, true) : currentTarget != null
+                ? isCloseTo
+                    ? ComputeActualTargetPosition(currentTarget.transform.position, MaxSpeed, 1.2f, true)
+                    : vecTargetPosition
+                : vecTargetPosition;
+
+            Vector3 accel;
+            UpdateFacingDirection(desiredFaceDir, isCloseTo);
+            ComputeVelocity(vecTargetPosition, out accel);
+            ComputeAngularVelocity(accel, m_vecDesiredFaceDir);
+            Flight();
         }
 
         private void FixedUpdate()
@@ -476,7 +559,7 @@ namespace GPhys.Types.Objects
             return maxSpeedFiring;
         }
 
-        private Vector3 ComputeActualTargetPosition(float flSpeed, float flTime, float flPerpDist, bool bApplyNoise)
+        private Vector3 ComputeActualTargetPosition(float flSpeed, float dt, bool bApplyNoise)
         {
             if (bApplyNoise && Time.time >= m_flRandomOffsetTime)
             {
@@ -488,11 +571,11 @@ namespace GPhys.Types.Objects
                 m_flRandomOffsetTime = Time.time + 1.0f;
             }
 
-            Vector3 dest = GetDesiredPosition() - transform.position;
+            Vector3 dest = m_vecTargetPosition - transform.position;
             float flDistToDesired = dest.magnitude;
-            if (flDistToDesired > flSpeed * flTime)
+            if (flDistToDesired > flSpeed * dt)
             {
-                float scale = (flSpeed * flTime) / flDistToDesired;
+                float scale = (flSpeed * dt) / flDistToDesired;
                 dest *= scale;
             }
             dest += transform.position;
@@ -503,13 +586,43 @@ namespace GPhys.Types.Objects
             return dest;
         }
 
-        private void UpdateFacingDirection(Vector3 vecActualDesiredPosition)
+        public Vector3 ComputeActualTargetPosition(Vector3 targetBase, float flSpeed, float dt, bool bApplyNoise)
+        {
+            if (bApplyNoise && Time.time >= m_flRandomOffsetTime)
+            {
+                m_vecRandomOffset = new Vector3(
+                    UnityEngine.Random.Range(-8f, 8f),
+                    UnityEngine.Random.Range(-5f, 5f),
+                    UnityEngine.Random.Range(-8f, 8f)
+                );
+                m_flRandomOffsetTime = Time.time + 1.0f;
+            }
+            Vector3 dest = targetBase - transform.position;
+            float flDistToDesired = dest.magnitude;
+            if (flDistToDesired > flSpeed * dt)
+            {
+                float scale = (flSpeed * dt) / flDistToDesired;
+                dest *= scale;
+            }
+            dest += transform.position;
+            if (bApplyNoise)
+                dest += m_vecRandomOffset;
+            return dest;
+        }
+
+
+        private void UpdateFacingDirection(Vector3 vecActualDesiredPosition, bool forceDesiredDir = false)
         {
             Vector3 targetDir = m_vecTargetPosition - transform.position;
             Vector3 desiredDir = vecActualDesiredPosition - transform.position;
 
             targetDir.Normalize();
             desiredDir.Normalize();
+            if (forceDesiredDir)
+            {
+                m_vecDesiredFaceDir = desiredDir;
+                return;
+            }
 
             if (currentTarget != null)
             {
@@ -525,7 +638,7 @@ namespace GPhys.Types.Objects
         {
             if (rb == null) return;
 
-            if (m_flGoalSpeed < GetMaxSpeed())
+            if (m_flGoalSpeed < maxSpeed)
                 m_flGoalSpeed += acceleration * Time.fixedDeltaTime * 0.6f;
 
             Vector3 forward = transform.forward;
@@ -539,22 +652,28 @@ namespace GPhys.Types.Objects
             angVel.y = Mathf.Lerp(angVel.y, yawForce, Time.fixedDeltaTime * 3f);
             angVel.y *= 0.94f;
 
-            Vector3 vecImpulse = up * (m_flForce * 0.4f);
-            vecImpulse.y -= HELICOPTER_GRAVITY * 0.8f;
+            float altitudeCorrection = 0f;
+            float desiredY = m_vecTargetPosition.y;
+            float altitudeError = desiredY - transform.position.y;
+            altitudeCorrection = Mathf.Clamp(altitudeError * 2f, -uprightForce, uprightForce);
+
+            float requiredUpwardForce = 0f; 
+            float totalUpwardForce = (uprightForce * 0.4f) + altitudeCorrection + requiredUpwardForce * 0.8f;
+
+            Vector3 vecImpulse = up * totalUpwardForce;
             rb.AddForce(vecImpulse, ForceMode.Force);
 
             rb.angularVelocity = angVel * Mathf.Deg2Rad;
         }
 
-        private void ComputeVelocity(Vector3 vecTargetPosition, float flAdditionalHeight, float flMinDistFromSegment, float flMaxDistFromSegment, out Vector3 pVecAccel)
+        private void ComputeVelocity(Vector3 vecTargetPosition, out Vector3 pVecAccel)
         {
             Vector3 deltaPos = vecTargetPosition - transform.position;
-
             float dt = 1.5f;
             pVecAccel = new Vector3();
             pVecAccel.x = (deltaPos.x - rb.velocity.x * dt) / (dt * dt);
             pVecAccel.y = (deltaPos.y - rb.velocity.y * dt) / (dt * dt);
-            pVecAccel.z = (deltaPos.z - rb.velocity.z * dt) / (dt * dt) + HELICOPTER_GRAVITY;
+            pVecAccel.z = (deltaPos.z - rb.velocity.z * dt) / (dt * dt);
 
             pVecAccel.x = Mathf.Clamp(pVecAccel.x, -8f, 8f);
             pVecAccel.y = Mathf.Clamp(pVecAccel.y, -8f, 8f);
@@ -612,8 +731,7 @@ namespace GPhys.Types.Objects
                 case State.Hunt:
                 case State.Charging:
                 case State.Firing:
-                    if (currentTarget != null)
-                        return currentTarget.position + Vector3.up * hoverHeight;
+                    GetDesiredHoverPosition();
                     break;
                 case State.Evade:
                     Vector3 evasionDirection = Vector3.zero;
@@ -634,29 +752,99 @@ namespace GPhys.Types.Objects
             return transform.position + Vector3.up * hoverHeight;
         }
 
+        public float lastBombRunTime = -100f;
+
+        private void StartBombingRun()
+        {
+            if (currentTarget == null)
+                return;
+
+            if(lastBombRunTime + 50f > Time.time) // we don't want to cosntatly start bombing runs if the player is just outside of range, so we add a cooldown to it. This also prevents us from starting multiple runs at once
+                return;
+            lastBombRunTime = Time.time;
+
+            isBombing = true;
+
+            bombingCoroutine = StartNamedCoroutine("BombingRun", BombingRun());
+        }
+
+        private IEnumerator BombingRun()
+        {
+            const float chargeDuration = 8f;
+            const float sphereRadius = 8f;
+            const float forwardCheckDistance = 12f;
+            const float bombInterval = 0.7f;
+
+            float startTime = Time.time;
+            float lastBombTime = Time.time - bombInterval;
+
+            Vector3 startPosition = transform.position;
+
+            // Lock direction once. No corrections mid-run.
+            Vector3 chargeDirection = (currentTarget.position - startPosition).normalized;
+
+            while (isBombing)
+            {
+                // Stop after duration
+                if (Time.time - startTime >= chargeDuration)
+                {
+                    break;
+                }
+
+                // SphereCast forward to detect walls/ground
+                if (Physics.SphereCast(
+                        transform.position,
+                        sphereRadius,
+                        chargeDirection,
+                        out RaycastHit hit,
+                        forwardCheckDistance,
+                        groundLayer))
+                {
+                    break;
+                }
+
+                // Push target position forward aggressively
+                m_vecTargetPosition = transform.position + chargeDirection * 100f;
+
+                // Fire bombs on interval
+                if (Time.time - lastBombTime >= bombInterval)
+                {
+                    FireBomb();
+                    lastBombTime = Time.time;
+                }
+
+                yield return null;
+            }
+
+            isBombing = false;
+
+            // After charge, transition cleanly
+            ChangeState(State.Evade);
+        }
+
+        public float distToStop = 34f;
+        public bool isCloseTo = false;
+
+        private Vector3 GetDesiredHoverPosition()
+        {
+            if (currentTarget != null)
+            {
+                isCloseTo = currentTarget.position.isCloseTo(this.transform.position, distToStop);
+                if (!isCloseTo)
+                    return currentTarget.position + Vector3.up * hoverHeight;
+                else
+                    return transform.position;
+            }
+            else
+            {
+                return new Vector3(patrolTarget.x, hoverHeight, patrolTarget.z);
+            }
+        }
+
         private void Hunt()
         {
             if (isDead) return;
 
-            if (currentTarget != null)
-            {
-                m_vecTargetPosition = currentTarget.position;
-            }
-
-            float maxSpeed = GetMaxSpeed();
-            float accelRate = acceleration * 0.7f;
-
-            Vector3 vecTargetPosition = Vector3.zero;
-            float flCurrentSpeed = rb.velocity.magnitude;
-            float flDist = Mathf.Min(flCurrentSpeed + accelRate * Time.deltaTime, maxSpeed);
-            float dt = 1.2f;
-            vecTargetPosition = ComputeActualTargetPosition(flDist, dt, 0f, true);
-
-            Vector3 accel;
-            UpdateFacingDirection(vecTargetPosition);
-            ComputeVelocity(vecTargetPosition, 0f, 0f, 0f, out accel);
-            ComputeAngularVelocity(accel, m_vecDesiredFaceDir);
-            Flight();
         }
 
         private static void UpdateGlobalTargetCache()
@@ -755,6 +943,10 @@ namespace GPhys.Types.Objects
 
         private void UpdateState()
         {
+            // Prevent state changes while bombing
+            if (currentState == State.Bombing)
+                return;
+
             State newState = currentState;
             float timeSinceStateChange = Time.time - lastStateChangeTime;
 
@@ -779,6 +971,8 @@ namespace GPhys.Types.Objects
                         newState = State.Patrol;
                     else if (Vector3.Distance(transform.position, currentTarget.position) <= attackRange)
                         newState = State.Charging;
+                    else if (currentTarget != null && Vector3.Distance(transform.position, currentTarget.position) <= bombRange && isAllowedToFireBomb)
+                        newState = State.Bombing;
                     break;
 
                 case State.Charging:
@@ -794,7 +988,16 @@ namespace GPhys.Types.Objects
                     else if (Vector3.Distance(transform.position, currentTarget.position) > attackRange + 20f)
                         newState = State.Hunt;
                     else if (!isAttacking)
-                        newState = State.Hunt;
+                    {
+                        if (UnityEngine.Random.value < 0.3f && !(lastBombRunTime + 50f > Time.time)) // 30% chance to go into bombing mode after firing
+                        {
+                            newState = State.Bombing;
+                        }
+                        else
+                        {
+                            newState = State.Hunt;
+                        }
+                    }
                     break;
 
                 case State.Evade:
@@ -812,6 +1015,10 @@ namespace GPhys.Types.Objects
 
         private void ChangeState(State newState)
         {
+            // Only allow leaving Bombing state if explicitly requested
+            if (currentState == State.Bombing && newState != State.Hunt && newState != State.Evade)
+                return;
+
             StopNamedCoroutine("AttackSequence");
 
             currentState = newState;
@@ -837,8 +1044,13 @@ namespace GPhys.Types.Objects
                 case State.MindControlled:
                     mindControlTargetPosition = transform.position;
                     break;
+
+                case State.Bombing:
+                    StartBombingRun();
+                    break;
             }
         }
+
 
         protected override void HandleStateChange()
         {
@@ -876,10 +1088,10 @@ namespace GPhys.Types.Objects
                     FireGun();
                 }
 
-                if (distanceToTarget <= bombRange && Time.time - lastBombTime >= bombCooldown)
+                /*if (distanceToTarget <= bombRange && Time.time - lastBombTime >= bombCooldown)
                 {
                     FireBomb();
-                }
+                }*/
 
                 yield return new WaitForSeconds(gunFireRate);
             }
@@ -930,33 +1142,18 @@ namespace GPhys.Types.Objects
             }
         }
 
-        public bool isAllowedToFireBomb = false;
+        public bool isAllowedToFireBomb = true;
 
         private void FireBomb()
         {
-            if (!isAllowedToFireBomb) return;
-
             lastBombTime = Time.time;
 
-            if (bombMounts.Length > 0 && bombMounts[0] != null && BombPrefab != null)
+            if (bombMounts.Length > 0 && bombMounts[0] != null)
             {
                 Vector3 bombPosition = bombMounts[0].position;
                 Vector3 targetDirection = (currentTarget.position - bombPosition).normalized;
 
-                GameObject bomb = Instantiate(BombPrefab, bombPosition, Quaternion.LookRotation(targetDirection));
-
-                var bombRb = bomb.GetComponent<Rigidbody>();
-                if (bombRb != null)
-                {
-                    bombRb.velocity = targetDirection * 25f + rb.velocity;
-                }
-
-                var explosive = bomb.AddComponent<ExplosiveObject>();
-                explosive.explosionData.DamageAmount = bombDamage;
-                explosive.destructOnTouch = true;
-                explosive.explosionDelay = 5f;
-
-                PlaySound(bombSounds);
+                GameObject bomb = Plugin.Instance.SpawnHelicopterBomb(bombPosition, Quaternion.identity);
             }
         }
 
@@ -978,18 +1175,26 @@ namespace GPhys.Types.Objects
 
                 for (int i = 0; i < smokeEffects.Length; i++)
                 {
-                    if (smokeEffects[i] != null)
+                    var effect = smokeEffects[i];
+                    if (effect == null) continue;
+
+                    if (i < smokeLevel)
                     {
-                        if (i < smokeLevel)
+                        if (!effect.isPlaying)
                         {
-                            if (!smokeEffects[i].isPlaying)
-                                smokeEffects[i].Play();
+                            int explosionCount = 2;
+                            for (int s = 0; s < explosionCount; s++)
+                            {
+                                float delay = UnityEngine.Random.Range(1f, 8f);
+                                StartCoroutine(ScheduleDamageExplosion(delay));
+                            }
+                            effect.Play();
                         }
-                        else
-                        {
-                            if (smokeEffects[i].isPlaying)
-                                smokeEffects[i].Stop();
-                        }
+                    }
+                    else
+                    {
+                        if (effect.isPlaying)
+                            effect.Stop();
                     }
                 }
             }
@@ -1044,10 +1249,40 @@ namespace GPhys.Types.Objects
 
         protected override void OnTakeDamage(float damage)
         {
+            base.OnTakeDamage(damage);
+
             if (UnityEngine.Random.value < 0.2f)
             {
                 PlaySound(alertSounds);
             }
+            // check if the health is below certain thresholds and spawn explosions on the body if so
+            if (GetHealthPercentage() < 0.75f)
+            {
+                int explosionCount = Mathf.Clamp(Mathf.CeilToInt((1f - GetHealthPercentage()) * 3f), 1, 3);
+                for (int i = 0; i < explosionCount; i++)
+                {
+                    float delay = UnityEngine.Random.Range(1f, 8f);
+                    StartCoroutine(ScheduleDamageExplosion(delay));
+                }
+            }
+        }
+
+        private IEnumerator ScheduleDamageExplosion(float delay)
+        {
+            yield return new WaitForSeconds(delay);
+
+            if (isDead || boxColliders == null || boxColliders.Count == 0)
+                yield break;
+
+            var box = boxColliders[UnityEngine.Random.Range(0, boxColliders.Count)];
+            if (box == null) yield break;
+
+            Vector3 center = box.transform.TransformPoint(box.center);
+            Vector3 offset = UnityEngine.Random.insideUnitSphere * 2f;
+            Vector3 explosionPos = center + offset;
+
+            if (ExplosionLibrary.Instance != null)
+                ExplosionLibrary.Instance.Explode("VisualDefault", explosionPos);
         }
 
         protected override void OnDie()
@@ -1087,6 +1322,11 @@ namespace GPhys.Types.Objects
             StartNamedCoroutine("DeathSequence", DeathSequence());
         }
 
+        public void OnDestroy()
+        {
+            Destroy(RotorWash);
+        }
+
         private IEnumerator DeathSequence()
         {
             float deathTime = 0f;
@@ -1096,6 +1336,7 @@ namespace GPhys.Types.Objects
                 if (UnityEngine.Random.value < 0.1f)
                 {
                     Vector3 explosionPos = transform.position + UnityEngine.Random.insideUnitSphere * 5f;
+                    ExplosionLibrary.Instance.Explode("VisualGunship", this.transform);
                 }
 
                 deathTime += Time.deltaTime;
@@ -1136,6 +1377,100 @@ namespace GPhys.Types.Objects
                 }
             }
             return null;
+        }
+
+        public class CBaseHeliBomb : MonoBehaviour
+        {
+            public const float BOMB_RAMP_SOUND_TIME = 2.5f;
+            public AudioSource audioSource;
+            public float BOMB_SPAWN_TIME = 0f;
+            public float BOMB_LIFETIME = 3f;
+            public Renderer bombRenderer;
+
+            public Coroutine bombFlicker;
+
+            public void Start()
+            {
+                bombRenderer = GetComponentInChildren<Renderer>();
+                BOMB_SPAWN_TIME = Time.time;
+                audioSource = getFirstLoopingSourceOnMe();
+                StartCoroutine(BombLifecycle());
+            }
+
+            public AudioSource getFirstLoopingSourceOnMe()
+            {
+                List<AudioSource> sources = new List<AudioSource>(GetComponents<AudioSource>());
+                for (int i = 0; i < sources.Count; i++)
+                {
+                    if (sources[i].isPlaying && sources[i].loop)
+                        return sources[i];
+                }
+                return null;
+            }
+
+            public IEnumerator BombLifecycle()
+            {
+                yield return new WaitForSeconds(BOMB_RAMP_SOUND_TIME);
+
+                while (this.gameObject != null)
+                {
+                    if (audioSource != null)
+                    {
+                        audioSource.SoundChangePitch(140f, Time.deltaTime);
+                    }
+
+                    yield return null;
+                }
+
+                Destroy(gameObject);
+            }
+
+            public void Update()
+            {
+                FlickerMaterial();
+            }
+
+            public void FlickerMaterial()
+            {
+                if (bombFlicker != null) return;
+                bombFlicker = StartCoroutine(FlickerMaterial_IE());
+            }
+
+            public IEnumerator FlickerMaterial_IE()
+            {
+                float endTime = BOMB_SPAWN_TIME + Mathf.Max(0.0f, BOMB_LIFETIME);
+                float blinkStart = endTime - 2.0f;
+                float fastBlinkStart = endTime - 1.0f;
+
+                if (blinkStart < Time.time)
+                    blinkStart = Time.time;
+
+                float timeToSlowStart = blinkStart - Time.time;
+                if (timeToSlowStart > 0f)
+                    yield return new WaitForSeconds(timeToSlowStart);
+
+                bool isOn = false;
+
+                while (Time.time < endTime && this != null)
+                {
+                    isOn = !isOn;
+                    bombRenderer.material.mainTexture = isOn ? Plugin.Instance.BombOn : Plugin.Instance.BombOff;
+
+                    float interval = (Time.time >= fastBlinkStart) ? 0.1f : 0.2f;
+
+                    float remaining = endTime - Time.time;
+                    if (remaining <= 0f) break;
+                    if (remaining < interval)
+                        interval = remaining;
+
+                    yield return new WaitForSeconds(interval);
+                }
+
+                if (bombRenderer != null)
+                    bombRenderer.material.mainTexture = Plugin.Instance.BombOff;
+
+                bombFlicker = null;
+            }
         }
     }
 }

@@ -22,6 +22,7 @@ using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Animations.Rigging;
+using UnityEngine.InputSystem;
 
 namespace GPhys.Types.Objects.FlyingNPCs
 {
@@ -203,6 +204,12 @@ namespace GPhys.Types.Objects.FlyingNPCs
         public const string m_poseFin_Accel = "Accel";
         public const string m_poseNeck_Up = "Up";
         public const string m_poseNeck_Right = "Right";
+
+        private Transform lastNonRocketTarget;
+        private Rocket currentRocketTarget;
+        private float rocketAvoidanceRange = 30f; 
+        private float rocketAvoidanceSpeed = 7f;  
+
         protected override void Start()
         {
             isCombine = true;
@@ -331,6 +338,26 @@ namespace GPhys.Types.Objects.FlyingNPCs
             var keyboard = UnityEngine.InputSystem.Keyboard.current;
             if (keyboard == null) return;
 
+            if (mindControlCamera != null && mindControlMovementInput.magnitude > 0.1f)
+            {
+                Vector3 cameraForward = mindControlCamera.transform.forward;
+                Vector3 cameraRight = mindControlCamera.transform.right;
+                Vector3 cameraUp = Vector3.up;
+
+                cameraForward.y = 0;
+                cameraForward.Normalize();
+
+                Vector3 worldMovement = (cameraForward * mindControlMovementInput.z +
+                                       cameraRight * mindControlMovementInput.x +
+                                       cameraUp * mindControlMovementInput.y) * mindControlSpeed;
+
+                mindControlTargetPosition = transform.position + worldMovement;
+            }
+            else
+            {
+                mindControlTargetPosition = transform.position;
+            }
+
             Vector3 movementInput = Vector3.zero;
 
             if (keyboard.wKey.isPressed) movementInput.z += 1f;
@@ -381,7 +408,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
                 }
             }
         }
-
+        private Vector3 mindControlTargetPosition = Vector3.zero;
         private void HandleMindControlMovement()
         {
             if (!mindControl) return;
@@ -390,6 +417,19 @@ namespace GPhys.Types.Objects.FlyingNPCs
             Vector3 cameraForward = mindControlCamera.transform.forward;
             Vector3 cameraRight = mindControlCamera.transform.right;
             Vector3 cameraUp = mindControlCamera.transform.up;
+
+            if (mindControlMovementInput.magnitude > 0.1f)
+            {
+                Vector3 direction = (mindControlTargetPosition - transform.position).normalized;
+                //Vector3 force = direction * mindControlSpeed * rb.mass;
+                //rb.AddForce(force, ForceMode.Force);
+                m_vecTargetPosition = mindControlTargetPosition + direction * 12f;
+                //VisualDebug.Instance.DrawSphere("gay", m_vecTargetPosition, 1f, Color.cyan, 0.1f);
+            }
+            else
+            {
+                m_vecTargetPosition = transform.position;
+            }
 
             Vector3 targetVelocity = Vector3.zero;
 
@@ -400,27 +440,23 @@ namespace GPhys.Types.Objects.FlyingNPCs
                                        cameraUp * mindControlMovementInput.y);
 
                 targetVelocity = worldMovement.normalized * mindControlSpeed;
-
-                // Set desired facing direction to movement direction
-                Vector3 horizontalMovement = new Vector3(worldMovement.x, 0, worldMovement.z);
-                if (horizontalMovement.magnitude > 0.1f)
-                {
-                    m_vecDesiredFaceDir = horizontalMovement.normalized;
-                }
-                else
-                {
-                    // If not moving horizontally, face camera forward
-                    Vector3 cameraHorizontalForward = new Vector3(cameraForward.x, 0, cameraForward.z).normalized;
-                    if (cameraHorizontalForward.magnitude > 0.1f)
-                        m_vecDesiredFaceDir = cameraHorizontalForward;
-                }
             }
-            else
+
+            if (mindControlCamera != null)
             {
-                // If not moving, face camera forward
-                Vector3 cameraHorizontalForward = new Vector3(cameraForward.x, 0, cameraForward.z).normalized;
-                if (cameraHorizontalForward.magnitude > 0.1f)
-                    m_vecDesiredFaceDir = cameraHorizontalForward;
+                float CameraYaw = mindControlCamera.transform.eulerAngles.y;
+                float targetYaw = CameraYaw; 
+                float currentYaw = transform.eulerAngles.y;
+                float angleDifference = Mathf.DeltaAngle(currentYaw, targetYaw);
+
+                float rotationSpeed = Mathf.Clamp(angleDifference * 2f, -60, 60);
+                Vector3 currentAngularVelocity = rb.angularVelocity;
+                currentAngularVelocity.y = rotationSpeed * Mathf.Deg2Rad;
+                rb.angularVelocity = currentAngularVelocity;
+
+                UpdateFacingDirection(this.transform.position + mindControlCamera.transform.forward * 6f, true);
+
+                VisualDebug.Instance.DrawLine("key_sixseven", transform.position, transform.position + mindControlCamera.transform.forward * 6f, Color.magenta, 0.1f);
             }
 
             // Velocity logic unchanged
@@ -709,6 +745,17 @@ namespace GPhys.Types.Objects.FlyingNPCs
                 return;
             }
 
+            if(currentTarget != null || (mindControl && (Keyboard.current.leftShiftKey.isPressed || Keyboard.current.rightShiftKey.isPressed)))
+            {
+                rb.linearDamping = 0;
+                maxSpeed = 900;
+            }
+            else
+            {
+                rb.linearDamping = 1f;
+                maxSpeed = GUNSHIP_MAX_SPEED;
+            }
+
             if (mindControl)
             {
                 HandleMindControlMovement();
@@ -739,6 +786,29 @@ namespace GPhys.Types.Objects.FlyingNPCs
             UpdatePropeller();*/
             GunShipHuntMovement();
 
+            // Rocket avoidance logic
+            if (currentRocketTarget != null && currentRocketTarget.isActiveAndEnabled)
+            {
+                if (currentRocketTarget.isAuger)
+                {
+                    if (lastNonRocketTarget != null)
+                    {
+                        currentTarget = lastNonRocketTarget;
+                        currentRocketTarget = null;
+                    }
+                }
+                else
+                {
+                    // MAKE SURE THE STATE IS ATTACK!!!
+                    if (currentState != State.Attack)
+                    {
+                        // change the state
+                        currentState = State.Attack;
+                        HandleStateChange();
+                    }
+                }
+            }
+
             UpdateStabilization();
             UpdateTailAimConstraints();
             NewNeckTracking();
@@ -747,13 +817,28 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
         private void GunShipHuntMovement()
         {
-            if (currentTarget != null)
+            if (mindControl)
             {
-                m_vecTargetPosition = GetDesiredHoverPosition();
+                Flight();
+                return;
+            }
+
+            if (currentRocketTarget == null)
+            {
+                if (currentTarget != null)
+                {
+                    m_vecTargetPosition = GetDesiredHoverPosition();
+                }
+                else
+                {
+                    m_vecTargetPosition = patrolTarget;
+                }
             }
             else
             {
-                m_vecTargetPosition = patrolTarget;
+                Vector3 awayFromRocket = (cachedPosition - currentRocketTarget.transform.position).normalized;
+                Vector3 avoidPosition = cachedPosition + awayFromRocket * rocketAvoidanceRange;
+                m_vecTargetPosition = Vector3.Lerp(m_vecTargetPosition, avoidPosition, Time.deltaTime * rocketAvoidanceSpeed);
             }
 
             float maxSpeed = GUNSHIP_MAX_SPEED;
@@ -1212,16 +1297,40 @@ namespace GPhys.Types.Objects.FlyingNPCs
             StartCoroutine(DeathStuff());
 
             var explosive = gameObject.AddComponent<ExplosiveObject>();
-            explosive.manualDetonation = true;
+            explosive.manualDetonation = false;
             explosive.destructOnTouch = true;
             explosive.explosionData.ExplosionForce = 19000f;
             explosive.explosionData.ExplosionRadius = 12f;
-            explosive.explosionDelay = 0f;
+            explosive.explosionDelay = 8f;
             explosive.dontDestroy = true;
             explosive.ignoreColliders.Add(this.gameObject.GetComponent<Collider>());
             explosive.onExplode += () =>
             {
                 isDeadFully = true;
+
+                // destroy all colliders in this gameobject (not children)
+                foreach (var col in this.GetComponents<Collider>())
+                {
+                    Destroy(col);
+                }
+
+                this.findBone("gibs").gameObject.SetActive(true);
+                // get all gib rigidbodies and add explosion force to them
+                foreach (var rb in this.findBone("gibs").GetComponentsInChildren<Rigidbody>())
+                {
+                    rb.AddExplosionForce(20000f, explosive.transform.position, 15f);
+                    // add a bit of direction force so it explodes where the gunship is moving towards instead of just exploding in place
+                    rb.AddForce(rb.velocity.normalized * 500f, ForceMode.Force);
+                    rb.includeLayers = groundLayer;
+                }
+                // get all colliders in gibs and set them to be on the ground layer so they interact with the environment
+                foreach (var col in this.findBone("gibs").GetComponentsInChildren<Collider>())
+                {
+                    col.includeLayers = groundLayer;
+                }
+
+                Destroy(this.gameObject.transform.GetChild(0));
+                gameObject.GetComponentInChildren<SkinnedMeshRenderer>().enabled = false;
             };
             if (audioSource != null) explosive.source = audioSource;
             if (engineEffect != null) explosive.effect = engineEffect;
@@ -1279,6 +1388,8 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
             Transform bestTarget = null;
             float closestDistanceSqr = float.MaxValue;
+            Rocket nearestRocket = null;
+            float nearestRocketDistSqr = float.MaxValue;
 
             if (ActiveTargets != null && ActiveTargets.Count > 0)
             {
@@ -1295,6 +1406,18 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
                     var npcTransform = npc.transform;
                     if (npcTransform == null) continue;
+
+                    // Check for Rocket
+                    if (npc.TryGetComponent<Rocket>(out Rocket rocket))
+                    {
+                        float rocketDistSqr = (cachedPosition - npcTransform.position).sqrMagnitude;
+                        if (rocketDistSqr < rocketAvoidanceRange * rocketAvoidanceRange && rocketDistSqr < nearestRocketDistSqr)
+                        {
+                            nearestRocket = rocket;
+                            nearestRocketDistSqr = rocketDistSqr;
+                        }
+                        continue; // Don't treat Rocket as a normal target
+                    }
 
                     float distanceSqr = (cachedPosition - npcTransform.position).sqrMagnitude;
                     if (distanceSqr < detectionRangeSqr && distanceSqr < closestDistanceSqr)
@@ -1313,6 +1436,25 @@ namespace GPhys.Types.Objects.FlyingNPCs
                 }
             }
 
+            // If a Rocket is close, target it for avoidance
+            if (nearestRocket != null)
+            {
+                Debug.Log("GunShip detected rocket for avoidance!");
+                currentRocketTarget = nearestRocket;
+                currentTarget = nearestRocket.transform;
+                // Save last non-rocket target
+                if (lastNonRocketTarget == null || lastNonRocketTarget != currentTarget)
+                    lastNonRocketTarget = bestTarget;
+                lastKnownTargetPosition = currentTarget.position;
+                hasLostTarget = false;
+                return;
+            }
+            else
+            {
+                currentRocketTarget = null;
+            }
+
+            // Normal target selection
             if (bestTarget == null)
             {
                 var player = GorillaTagger.Instance;
@@ -1330,6 +1472,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
             if (bestTarget != null)
             {
                 currentTarget = bestTarget;
+                lastNonRocketTarget = bestTarget;
                 lastKnownTargetPosition = bestTarget.position;
                 hasLostTarget = false;
 
@@ -1385,48 +1528,20 @@ namespace GPhys.Types.Objects.FlyingNPCs
         {
             if (mindControl)
             {
-                // Movement handled by HandleMindControlMovement
                 return;
             }
 
             float distanceToPatrol = Vector3.Distance(cachedPosition, patrolTarget);
 
-            if (waitingAtPatrol)
+            if (distanceToPatrol < 16f) // we're fat as fuck so we gotta make sure our butts dont touch a wall
             {
-                patrolWaitTimer -= Time.deltaTime;
-
-                patrolDriftOffset = new Vector3(
-                    Mathf.Sin(Time.time * 0.4f) * 2f,
-                    0f,
-                    Mathf.Cos(Time.time * 0.3f) * 2f
-                );
-
-                if (patrolWaitTimer <= 0f)
-                {
-                    waitingAtPatrol = false;
-                    SetRandomPatrolTarget();
-                }
+                SetRandomPatrolTarget();
                 return;
             }
 
-            if (distanceToPatrol < 12f)
-            {
-                waitingAtPatrol = true;
-                patrolWaitTimer = patrolWaitTime;
-                patrolDriftOffset = Vector3.zero;
-                return;
-            }
+            m_vecTargetPosition = patrolTarget;
 
-            Vector3 targetWithDrift = patrolTarget + new Vector3(
-                Mathf.Sin(Time.time * 0.3f) * 5f,
-                0f,
-                Mathf.Cos(Time.time * 0.3f) * 5f
-            );
-
-            Vector3 flatTarget = new Vector3(targetWithDrift.x, cachedPosition.y, targetWithDrift.z);
-            SetTargetMovement(flatTarget, maxSpeed * 0.6f);
-
-            SetTargetRotation(flatTarget + Vector3.up * 10f);
+            UpdateFacingDirection(patrolTarget, false);
         }
 
         private void HandleHunt()
@@ -1921,13 +2036,21 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
         private void SetRandomPatrolTarget()
         {
-            float patrolRadius = 180f;
-            Vector2 randCircle = UnityEngine.Random.insideUnitCircle * patrolRadius;
+            var airNode = GPhys.Types.PathFinder.GetRandomAirNode(transform.position.y);
+            if (airNode != null)
+            {
+                patrolTarget = airNode.Position;
+            }
+            else
+            {
+                float patrolRadius = 180f;
+                Vector2 randCircle = UnityEngine.Random.insideUnitCircle * patrolRadius;
 
-            float newX = Mathf.Clamp(transform.position.x + randCircle.x, boundaryMin.x + 50f, boundaryMax.x - 50f);
-            float newZ = Mathf.Clamp(transform.position.z + randCircle.y, boundaryMin.z + 50f, boundaryMax.z - 50f);
+                float newX = Mathf.Clamp(transform.position.x + randCircle.x, boundaryMin.x + 50f, boundaryMax.x - 50f);
+                float newZ = Mathf.Clamp(transform.position.z + randCircle.y, boundaryMin.z + 50f, boundaryMax.z - 50f);
 
-            patrolTarget = new Vector3(newX, transform.position.y, newZ);
+                patrolTarget = new Vector3(newX, transform.position.y, newZ);
+            }
         }
         protected override void OnTakeDamage(float damage)
         {
@@ -1958,27 +2081,64 @@ namespace GPhys.Types.Objects.FlyingNPCs
             Vector3 targetPosition;
             Vector3 shootDirection;
 
-            if (mindControl && mindControlCamera != null)
-            {
-                Transform gunMount = gunMounts[0];
-                if (gunMount == null) return;
+            Transform gunMountTransform = gunMounts[0];
+            if (gunMountTransform == null) return;
 
+            // --- Rocket Prediction ---
+            if (currentTarget != null && currentTarget.TryGetComponent<Rocket>(out Rocket rocket))
+            {
+                // Get rocket velocity (if Rigidbody attached)
+                Vector3 rocketVelocity = Vector3.zero;
+                var rocketRb = rocket.GetComponent<Rigidbody>();
+                if (rocketRb != null)
+                    rocketVelocity = rocketRb.velocity;
+
+                Vector3 gunPos = gunMountTransform.position;
+                Vector3 toRocket = rocket.transform.position - gunPos;
+                float bulletSpeed = 35f;
+
+                // Quadratic intercept calculation
+                float a = Vector3.Dot(rocketVelocity, rocketVelocity) - bulletSpeed * bulletSpeed;
+                float b = 2f * Vector3.Dot(toRocket, rocketVelocity);
+                float c = Vector3.Dot(toRocket, toRocket);
+
+                float discriminant = b * b - 4f * a * c;
+                float t = 0f;
+                if (discriminant > 0.001f && Mathf.Abs(a) > 0.001f)
+                {
+                    float sqrtDisc = Mathf.Sqrt(discriminant);
+                    float t1 = (-b + sqrtDisc) / (2f * a);
+                    float t2 = (-b - sqrtDisc) / (2f * a);
+                    t = Mathf.Min(t1, t2);
+                    if (t < 0f) t = Mathf.Max(t1, t2); // Use positive time
+                    if (t < 0f) t = 0f; // Clamp to now if negative
+                }
+                else
+                {
+                    t = toRocket.magnitude / bulletSpeed; // fallback: direct shot
+                }
+
+                targetPosition = rocket.transform.position + rocketVelocity * t;
+                shootDirection = (targetPosition - gunPos).normalized;
+            }
+            else if (mindControl && mindControlCamera != null)
+            {
                 shootDirection = mindControlCamera.transform.forward;
 
                 var nearestGNPC = FindNearestGNPCForAttack();
                 if (nearestGNPC != null && mindControlAttacking)
                 {
                     targetPosition = nearestGNPC.position;
-                    shootDirection = (targetPosition - gunMount.position).normalized;
+                    shootDirection = (targetPosition - gunMountTransform.position).normalized;
                 }
                 else
                 {
-                    targetPosition = gunMount.position + shootDirection * attackRange;
+                    targetPosition = gunMountTransform.position + shootDirection * attackRange;
 
                     if (Physics.Raycast(mindControlCamera.transform.position, shootDirection, out RaycastHit cameraHit, attackRange * 2f))
                     {
                         targetPosition = cameraHit.point;
-                        shootDirection = (targetPosition - gunMount.position).normalized;
+                        shootDirection = (targetPosition - gunMountTransform.position).normalized;
                     }
                 }
             }
@@ -1986,13 +2146,10 @@ namespace GPhys.Types.Objects.FlyingNPCs
             {
                 if (currentTarget == null) return;
                 targetPosition = currentTarget.position;
-                shootDirection = (targetPosition - gunMounts[0].position).normalized;
+                shootDirection = (targetPosition - gunMountTransform.position).normalized;
             }
 
             lastMachineGunTime = Time.time;
-
-            Transform gunMountTransform = gunMounts[0];
-            if (gunMountTransform == null) return;
 
             Vector3 endPosition = gunMountTransform.position + shootDirection * attackRange;
 
@@ -2012,7 +2169,15 @@ namespace GPhys.Types.Objects.FlyingNPCs
                 finalPos = endPosition;
             }
 
-            ShootLibrary.Instance.FireShot(BulletType.GunshipMachine, gunMountTransform.position, finalPos, gunMountTransform, null, 1, new List<Transform>() { this.transform });
+            List<Transform> ignoredTransforms = new List<Transform>() { this.transform };
+
+            ShootLibrary.Instance.FireShot(BulletType.GunshipMachine,
+                gunMountTransform.position,
+                finalPos,
+                gunMountTransform,
+                (t, f, r) => { if (currentRocketTarget != null) { if (t == currentRocketTarget.transform) { currentRocketTarget.ShotDown(); } } },
+                1,
+                ignoredTransforms);
 
             PlayWeaponSound(machineGunSounds);
         }
@@ -2089,6 +2254,11 @@ namespace GPhys.Types.Objects.FlyingNPCs
                         ActiveTargets.Add(npc.gameObject);
                     }
                 }
+                Rocket.activeRockets.ForEach(r =>
+                {
+                    if (r != null && r.gameObject.activeInHierarchy)
+                        ActiveTargets.Add(r.gameObject);
+                });
                 yield return new WaitForSeconds(10f);
             }
         }

@@ -679,6 +679,8 @@ namespace GPhys.Abstracts
             // Override in derived classes for damage reactions
         }
 
+        public bool destroyRagdoll = true;
+
         /// <summary>
         /// Handles NPC death, triggers OnDeath event and stops thinking.
         /// </summary>
@@ -696,10 +698,13 @@ namespace GPhys.Abstracts
 
             if (RagdollCounterpart != null)
             {
-                // get all colliders of this object and destroy them
-                foreach (Collider col in GetComponentsInChildren<Collider>())
+                if (destroyRagdoll)
                 {
-                    Destroy(col);
+                    // get all colliders of this object and destroy them
+                    foreach (Collider col in GetComponentsInChildren<Collider>())
+                    {
+                        Destroy(col);
+                    }
                 }
 
                 GameObject ragdoll = Instantiate(RagdollCounterpart, transform.position, transform.rotation);

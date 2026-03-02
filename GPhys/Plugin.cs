@@ -798,6 +798,12 @@ namespace GPhys
         public AudioClip[] HunterdeathSounds;
         public AudioClip HunterflechetteFireSound;
 
+        public GameObject RotorWash;
+
+        public GameObject ChopperBomb;
+        public Texture2D BombOff;
+        public Texture2D BombOn;
+
         public Texture2D GPhysIconWithBG;
         public bool didGameFinallyInit = false;
 
@@ -828,6 +834,7 @@ namespace GPhys
         public GameObject BabyVortigoreCounterpart;
         public GameObject ShockTrooperCounterpart;
         public GameObject HunterCounterpart;
+        public GameObject GunShipCounterpart;
 
         #endregion Ragdoll Counterparts
 
@@ -1841,6 +1848,10 @@ namespace GPhys
             PhysicPrefabs.Add(LoadAsset<GameObject>("TungstenCube"));
             PhysGunPrefab = LoadAsset<GameObject>("PhysGun_P");
             BombPrefab = LoadAsset<GameObject>("Bomb_P");
+            ChopperBomb = LoadAsset<GameObject>("HelicopterBomb_P");
+            RotorWash = LoadAsset<GameObject>("RotorWash_P");
+            BombOff = LoadAsset<Texture2D>("helicopter_bomb_off01");
+            BombOn = LoadAsset<Texture2D>("helicopter_bomb01");
             ToolGunPrefab = LoadAsset<GameObject>("ToolGun_P");
             HeadcrabPrefab = LoadAsset<GameObject>("Headcrab_P");
             HeadcrabSlowPrefab = LoadAsset<GameObject>("SlowHeadcrab_P");
@@ -1995,6 +2006,7 @@ namespace GPhys
             VortigoreCounterpart = LoadAsset<GameObject>("VortigoreRagdoll_P");
             BabyVortigoreCounterpart = LoadAsset<GameObject>("VortigoreBabyRagdoll_P");
             ShockTrooperCounterpart = LoadAsset<GameObject>("ShockTrooperRagdoll_P");
+            GunShipCounterpart = LoadAsset<GameObject>("GunshipRagdoll_P");
 
             #endregion Ragdoll Counterparts (not spawnable)
 
@@ -2053,6 +2065,7 @@ namespace GPhys
             allPrefabs.Add(CreateGPhysObject(PhysGunPrefab, (pos, rot) => SpawnPhysGun(pos, rot), new GPhysObject.Data { NickName = "PhysGun", ObjectType = "Weapons" }, (pos, rot) => SpawnPhysGun(pos, rot)));
             allPrefabs.Add(CreateGPhysObject(ToolGunPrefab, (pos, rot) => SpawnToolGun(pos, rot), new GPhysObject.Data { NickName = "ToolGun", ObjectType = "Weapons" }, (pos, rot) => SpawnToolGun(pos, rot)));
             allPrefabs.Add(CreateGPhysObject(BombPrefab, (pos, rot) => SpawnBomb(pos, rot), new GPhysObject.Data { NickName = "Bomb", ObjectType = "Weapons" }, (pos, rot) => SpawnBomb(pos, rot)));
+            allPrefabs.Add(CreateGPhysObject(ChopperBomb, (pos, rot) => SpawnHelicopterBomb(pos, rot), new GPhysObject.Data { NickName = "Chopper Bomb", ObjectType = "Weapons" }, (pos, rot) => SpawnHelicopterBomb(pos, rot)));
             allPrefabs.Add(CreateGPhysObject(PistolPrefab, (pos, rot) => SpawnPistol(pos, rot), new GPhysObject.Data { NickName = "Pistol", ObjectType = "Weapons" }, (pos, rot) => SpawnPistol(pos, rot)));
             allPrefabs.Add(CreateGPhysObject(RocketLauncherPrefab, (pos, rot) => SpawnRocketLauncher(pos, rot), new GPhysObject.Data { NickName = "RocketLauncher", ObjectType = "Weapons" }, (pos, rot) => SpawnRocketLauncher(pos, rot)));
             allPrefabs.Add(CreateGPhysObject(CumLauncherPrefab, (pos, rot) => SpawnRocketLauncher(pos, rot, RocketType.Mortar), new GPhysObject.Data { NickName = "MortarLauncher", ObjectType = "Weapons" }, (pos, rot) => SpawnRocketLauncher(pos, rot, RocketType.Mortar)));
@@ -6046,6 +6059,22 @@ namespace GPhys
             Debug.Log($"Spawned Airboat at {position}");
             createdObjects.Add(airboat);
             return airboat;
+        }
+
+        public GameObject SpawnHelicopterBomb(Vector3 position, Quaternion rotation)
+        {
+            GameObject bomb = Instantiate(ChopperBomb, position, rotation);
+            if (bomb == null)
+            {
+                Debug.LogError("Failed to instantiate Helicopter Bomb.");
+                return null;
+            }
+            var bombController = bomb.AddComponent<ExplosiveObject>();
+            bombController.explosionDelay = 3f;
+            bombController.manualDetonation = false;
+            bombController.destructOnTouch = false;
+            var cbase = bomb.AddComponent<AttackChopper.CBaseHeliBomb>();
+            return bomb;
         }
 
         public static GNPC[] EmulateFindGNPC() => SpawnedGNPCs_GNPCType.ToArray();

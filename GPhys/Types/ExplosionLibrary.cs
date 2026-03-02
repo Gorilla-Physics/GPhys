@@ -132,17 +132,6 @@ namespace GPhys.Types
                             npc.TakeDamage(data.DamageAmount);
                     }
 
-                    if (hit.transform.root == GorillaTagger.Instance.transform.root && data.DamagePlayer)
-                    {
-                        float distance = Vector3.Distance(hit.transform.position, pos);
-                        float damageMultiplier = 1f - (distance / data.ExplosionRadius);
-                        if (damageMultiplier > 0f)
-                        {
-                            float finalDamage = data.DamageAmount * damageMultiplier;
-                            GTHealth.Instance.Damage(finalDamage, GTHealth.DamageType.Blast);
-                        }
-                    }
-
                     if (hit.TryGetComponent(out ExplosiveObject eo) && !eo.hasExploded)
                         chain.Add(eo);
                 }
@@ -157,6 +146,17 @@ namespace GPhys.Types
                 else
                 {
                     eo.CatchOnFire();
+                }
+            }
+
+            if(GTPlayer.Instance.headCollider.transform.position.isCloseTo(pos, data.ExplosionRadius))
+            {
+                float distance = Vector3.Distance(GTPlayer.Instance.headCollider.transform.position, pos);
+                float damageMultiplier = 1f - (distance / data.ExplosionRadius);
+                if (damageMultiplier > 0f)
+                {
+                    float finalDamage = data.DamageAmount * damageMultiplier;
+                    GTHealth.Instance.Damage(finalDamage, GTHealth.DamageType.Blast);
                 }
             }
 

@@ -530,6 +530,13 @@ namespace GPhys.Types
             return airNodes[UnityEngine.Random.Range(0, topCount)];
         }
 
+        public static PathNode GetRandomGroundNode()
+        {
+            List<PathNode> groundNodes = new List<PathNode>(GetNodesOfType(PathNode.NodeType.Ground));
+            if (groundNodes.Count == 0) return null;
+            return groundNodes[UnityEngine.Random.Range(0, groundNodes.Count)];
+        }
+
         public static PathNode GetClosestNode(Vector3 position, PathNode.NodeType? typeFilter = null)
         {
             PathNode closest = null;

@@ -33,6 +33,8 @@ namespace GPhys.Types.Objects
         public bool manualDetonation = false;
         public bool destructOnTouch = false;
 
+        public bool doShootLibProjectilesExplodeMe = false;
+
         public float MaxHealth = 20f;
         public float Health = 20f;
 
@@ -100,8 +102,28 @@ namespace GPhys.Types.Objects
 
         private void OnCollisionEnter(Collision collision)
         {
+            if(this.gameObject.name == "HelicopterBomb_P(Clone)" || this.gameObject.name == "HelicopterBomb_P (Clone)")
+            {
+                if(collision.collider.TryGetComponent(out AttackChopper ch))
+                {
+                    return;
+                }
+                else if (collision.collider.transform.root.TryGetComponent(out AttackChopper ap))
+                {
+                    return;
+                }
+            }
+            if(this.gameObject.transform.root.TryGetComponent<Ragdoll>(out Ragdoll rag))
+            {
+                return;
+            }
+
             if (destructOnTouch && !manualDetonation && !hasExploded)
             {
+                if(!doShootLibProjectilesExplodeMe && collision.collider.TryGetComponent(out ShootLibraryProjectile _))
+                {
+                    return;
+                }
                 TryExplode();
             }
         }
