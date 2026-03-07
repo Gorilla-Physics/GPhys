@@ -1378,7 +1378,7 @@ namespace GPhys.PhysNetwork
 
             #region Share targets
 
-            foreach (VRRig player in GorillaParent.instance.vrrigs)
+            foreach (VRRig player in GlobalPlayerManager.Instance.ActiveRigs)
             {
                 if (player == null || player.isLocal)
                 {

@@ -28,6 +28,22 @@ namespace GPhys.Types.Objects.FlyingNPCs
 {
     public class GunShip : GNPC
     {
+        public abstract class GunShipSequence
+        {
+            protected GunShip gunShip;
+
+            public GunShipSequence(GunShip gunShip)
+            {
+                this.gunShip = gunShip;
+            }
+
+            public virtual void OnStart() { }
+
+            public virtual void OnUpdate() { }
+            public virtual void OnEnd() { }
+            public virtual bool ShouldTrigger() => false;
+        }
+
         public override string NpcClass => "Combine";
         public static GunShip onlyOneGunShipInstance;
 
@@ -52,6 +68,8 @@ namespace GPhys.Types.Objects.FlyingNPCs
         public AudioClip[] engineSounds;
         public AudioClip[] machineGunSounds;
         public AudioClip[] alertSounds;
+        public AudioClip chargeUp_belly;
+        public AudioClip attack_belly;
         public AudioSource audioSource;
         public AudioSource weaponAudioSource;
 
@@ -81,7 +99,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
         public float targetDetectionInterval = 0.3f;
 
         private enum State
-        { Patrol, Hunt, Attack, Evade, Dead }
+        { Patrol, Hunt, Attack, Dead, BellyCannonAttack }
 
         private State currentState = State.Patrol;
 
@@ -137,6 +155,8 @@ namespace GPhys.Types.Objects.FlyingNPCs
         // these move the tail (the back rotor), for aesthetic purposes
         public MultiRotationConstraint Forward;
         public MultiRotationConstraint Backward;
+        public MultiRotationConstraint Left;
+        public MultiRotationConstraint Right;
         public Transform rotationConstraintObj;
 
         private float desiredPitch = 0f;
@@ -208,7 +228,41 @@ namespace GPhys.Types.Objects.FlyingNPCs
         private Transform lastNonRocketTarget;
         private Rocket currentRocketTarget;
         private float rocketAvoidanceRange = 30f; 
-        private float rocketAvoidanceSpeed = 7f;  
+        private float rocketAvoidanceSpeed = 7f;
+
+        public GameObject RotorWash;
+        public FanManager.ParticleFan rotorWashFan;
+
+        private List<GunShipSequence> sequences = new List<GunShipSequence>();
+        private GunShipSequence activeSequence;
+
+        public Transform bellyCannon;
+        public ParticleSystem bellyCannonEffect;
+
+        private float lastBellyCannonTime = -100f;
+        private List<Transform> bellyCannonTargets = new List<Transform>(); 
+        private float bellyCannonCooldown = 30f;
+        private float bellyCannonChargeTime = 1.254444f;
+        private float bellyCannonPatrolChanceInterval = 25f;
+        private float lastBellyCannonPatrolCheck = 0f;
+        private System.Random bellyCannonRandom = new System.Random();
+
+        private float desperacyToKill = 0f;
+        private float bellyAttackDesperacyThreshold = 8f;
+        private float lastDesperacyUpdateTime = 0f;
+
+        public float velocityOvershootStrength = 1.2f;
+        public float velocityCorrectionStrength = 0.7f; 
+
+        public float angularOvershootStrength = 1.1f;
+        public float angularCorrectionStrength = 0.6f;
+
+        private Vector3 velocityIntegral = Vector3.zero;
+        private Vector3 angularIntegral = Vector3.zero;
+
+        private Vector3[] patrolAirNodes = new Vector3[3];
+        private int currentPatrolNodeIndex = 0;
+        private float airNodeSwitchDistance = 24f; 
 
         protected override void Start()
         {
@@ -248,6 +302,9 @@ namespace GPhys.Types.Objects.FlyingNPCs
             rb.angularDamping = 0.2f;
             rb.mass = 100;
 
+            bellyCannon = findBone("Ilovevore123"); // yo who the FUCK named this (hint: its ME)
+            bellyCannonEffect = bellyCannon.GetComponentInChildren<ParticleSystem>();
+
             rb.collisionDetectionMode = CollisionDetectionMode.Continuous;
             rb.includeLayers = groundLayer;
             GetComponent<Collider>().includeLayers = groundLayer;
@@ -278,6 +335,8 @@ namespace GPhys.Types.Objects.FlyingNPCs
             // find MultiAimConstraints (Normally named "Forward", "Backward", "Left", "Right")
             Forward = findBone("Forward")?.GetComponent<MultiRotationConstraint>();
             Backward = findBone("Down")?.GetComponent<MultiRotationConstraint>();
+            //Left = findBone("Left")?.GetComponent<MultiRotationConstraint>();
+           // Right = findBone("Right")?.GetComponent<MultiRotationConstraint>();
             // rotationConstraintObj = findBone("gunship.qc_skeleton");
 
             Animator = GetComponentInChildren<Animator>();
@@ -300,10 +359,31 @@ namespace GPhys.Types.Objects.FlyingNPCs
             fallbackTarget = new GameObject("GunShipFallbackTarget").transform;
             fallbackTarget.position = new Vector3(9999f, -999f, 9999f);
 
-            StartNamedCoroutine("EngineSound", PlayEngineSounds());
+            //StartNamedCoroutine("EngineSound", PlayEngineSounds());
             StartNamedCoroutine("UpdatePersTargets", UpdateActiveTargets());
 
+            RotorWash = Instantiate(Plugin.Instance.RotorWash);
+            rotorWashFan = RotorWash.AddComponent<FanManager.ParticleFan>();
+            rotorWashFan.Spawn(
+                FanManager.ParticleFan.ParticleFanType_t.PARTICLE_FAN_TYPE_ROTOR_WASH,
+                transform.position,
+                Vector3.down,
+                new List<ParticleSystem>() { RotorWash.transform.GetChild(0).GetComponent<ParticleSystem>() },
+                true
+            );
+
             isInitialized = true;
+        }
+
+        public void LateUpdate()
+        {
+            if(isDead) return;
+            if (bellyCannon != null)
+            {
+                // set rotation to down 359.993, 0.002732762, -0.001194001 (not local)
+                bellyCannon.rotation = Quaternion.Euler(359.993f, 0.002732762f, -0.001194001f);
+                // this is so it points straight down.
+            }
         }
 
         public override void HandleMindControlCameraInput()
@@ -330,6 +410,9 @@ namespace GPhys.Types.Objects.FlyingNPCs
                 cameraDistance = Mathf.Clamp(cameraDistance - scroll * 2f, 15f, 50f);
             }
         }
+
+        public bool isBellyControlMind = false;
+        public bool isBellyControlMindDebounce = false;
 
         private void HandleMindControlInput()
         {
@@ -373,6 +456,8 @@ namespace GPhys.Types.Objects.FlyingNPCs
             bool isShiftHeld = keyboard.leftShiftKey.isPressed || keyboard.rightShiftKey.isPressed;
             float currentMaxSpeed = isShiftHeld ? mindControlMaxSpeed * mindControlBoostMultiplier : mindControlMaxSpeed;
 
+            isBellyControlMind = Mouse.current.middleButton.wasPressedThisFrame;
+
             // Update speed based on input
             if (mindControlMovementInput.magnitude > 0.1f)
             {
@@ -405,6 +490,15 @@ namespace GPhys.Types.Objects.FlyingNPCs
                 else if (!mindControlAttacking)
                 {
                     mindControlAttackDebounce = false;
+                }
+
+                if(isBellyControlMind && !isBellyControlMindDebounce)
+                {
+                    StartCoroutine(BellyCannonAttackRoutine());
+                }
+                else if (!isBellyControlMind)
+                {
+                    isBellyControlMindDebounce = false;
                 }
             }
         }
@@ -456,7 +550,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
                 UpdateFacingDirection(this.transform.position + mindControlCamera.transform.forward * 6f, true);
 
-                VisualDebug.Instance.DrawLine("key_sixseven", transform.position, transform.position + mindControlCamera.transform.forward * 6f, Color.magenta, 0.1f);
+            //    VisualDebug.Instance.DrawLine("key_sixseven", transform.position, transform.position + mindControlCamera.transform.forward * 6f, Color.magenta, 0.1f);
             }
 
             // Velocity logic unchanged
@@ -500,13 +594,68 @@ namespace GPhys.Types.Objects.FlyingNPCs
             return nearest;
         }
 
+        private void UpdateDesperacy()
+        {
+            // Only increase desperacy if we have a valid target (not patrol/fallback)
+            bool validTarget = currentTarget != null && currentTarget != fallbackTarget;
+
+            if (validTarget)
+            {
+                if (Time.time - lastDesperacyUpdateTime >= 0.8f)
+                {
+                    desperacyToKill += 0.1f;
+                    lastDesperacyUpdateTime = Time.time;
+                }
+
+                if (desperacyToKill >= bellyAttackDesperacyThreshold)
+                {
+                    bellyAttackDesperacyThreshold *= UnityEngine.Random.Range(2, 4);
+                    desperacyToKill = 0f; 
+                    if (currentTarget != null)
+                    {
+                        Debug.Log("Desperacy threshold reached, attempting belly cannon attack on target: " + currentTarget.name);
+                        if ((currentState == State.Attack || currentState == State.Hunt))
+                        {
+                            Vector3 targetPos = Vector3.zero;
+                            if (currentTarget != null)
+                            {
+                                targetPos = currentTarget.position + Vector3.up * 12f;
+                            }
+                            else if (bellyCannonTargets.Count > 0)
+                            {
+                                targetPos = bellyCannonTargets[bellyCannonRandom.Next(bellyCannonTargets.Count)].position;
+                            }
+                            else
+                            {
+                                targetPos = transform.position + Vector3.up * 12f;
+                            }
+                            StartCoroutine(BellyCannonAttackRoutine(targetPos));
+                        }
+                    }
+                }
+            }
+            else
+            {
+                ResetDesperacy();
+                bellyAttackDesperacyThreshold = 8f; // reset threshold when we lose the target
+            }
+        }
+
+        private void ResetDesperacy()
+        {
+            desperacyToKill = 0f;
+            bellyAttackDesperacyThreshold = 8f;
+            lastDesperacyUpdateTime = Time.time;
+        }
+
+
         protected override void OnDestroy()
         {
             if (fallbackTarget != null)
             {
                 Destroy(fallbackTarget.gameObject);
             }
-
+            Destroy(RotorWash);
             if (!dontPlayMusic)
             {
                 MusicPlayer.StopMusic();
@@ -563,18 +712,66 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
         private Vector3 GetDesiredHoverPosition()
         {
-            if (currentTarget != null)
+            if (currentState == State.BellyCannonAttack)
             {
-                isCloseTo = currentTarget.position.isCloseTo(this.transform.position, distToStop);
-                if (!isCloseTo)
+                // Hover above target position if available, else stay in place
+                if (currentTarget != null)
                     return currentTarget.position + Vector3.up * hoverHeight;
+                else if (bellyCannonTargets.Count > 0)
+                    return bellyCannonTargets[0].position + Vector3.up * hoverHeight;
                 else
                     return transform.position;
             }
             else
             {
-                return new Vector3(patrolTarget.x, hoverHeight, patrolTarget.z);
+                if (currentTarget != null)
+                {
+                    isCloseTo = currentTarget.position.isCloseTo(this.transform.position, distToStop);
+                    if (!isCloseTo)
+                        return currentTarget.position + Vector3.up * hoverHeight;
+                    else
+                        return transform.position;
+                }
+                else
+                {
+                    return new Vector3(patrolTarget.x, hoverHeight, patrolTarget.z);
+                }
             }
+        }
+
+        private IEnumerator BellyCannonAttackRoutine(Vector3 targetPosition)
+        {
+            currentState = State.BellyCannonAttack;
+            if (bellyCannonEffect != null)
+                bellyCannonEffect.Play();
+            PlaySound(new[] { chargeUp_belly });
+
+            yield return new WaitForSeconds(bellyCannonChargeTime);
+
+            PlaySound(new[] { attack_belly });
+
+            // Raycast down from bellyCannon
+            if (bellyCannon != null)
+            {
+                if (Physics.Raycast(bellyCannon.position, Vector3.down, out RaycastHit hit, int.MaxValue, groundLayer))
+                {
+                    OnBellyCannonHit(hit);
+                }
+            }
+
+            lastBellyCannonTime = Time.time;
+            currentState = State.Hunt;
+        }
+
+        private IEnumerator BellyCannonAttackRoutine()
+        {
+            StartCoroutine(BellyCannonAttackRoutine(currentTarget != null ? currentTarget.position : transform.position));
+            yield return null;
+        }
+
+        public void OnBellyCannonHit(RaycastHit hit)
+        {
+            ExplosionLibrary.Instance.Explode("GunshipBelly_Explode", hit.point);
         }
 
         private void SetupGunMounts()
@@ -713,6 +910,8 @@ namespace GPhys.Types.Objects.FlyingNPCs
                 }
             }
 
+            UpdateDesperacy();
+
             cachedPosition = transform.position;
             UpdateTargetDetectionThrottled();
 
@@ -729,23 +928,30 @@ namespace GPhys.Types.Objects.FlyingNPCs
                 case State.Attack:
                     HandleAttack();
                     break;
-
-                case State.Evade:
-                    HandleEvade();
-                    break;
             }
         }
 
+        public bool overrideHasSpeed = false;
+
         private void Update()
         {
+            if (RotorWash != null)
+            {
+                if (rotorWashFan != null)
+                {
+                    rotorWashFan.SetBasePosition(transform.position + Vector3.down * 1.5f);
+                }
+            }
+
             if (isDead)
             {
                 SetTargetMovement(transform.position + Vector3.down * 5f, maxSpeed * 2f);
                 rb.AddForce(Vector3.down * boundaryForce, ForceMode.Force);
                 return;
             }
+            UpdateSequences();
 
-            if(currentTarget != null || (mindControl && (Keyboard.current.leftShiftKey.isPressed || Keyboard.current.rightShiftKey.isPressed)))
+            if (currentTarget != null || (mindControl && (Keyboard.current.leftShiftKey.isPressed || Keyboard.current.rightShiftKey.isPressed)) || overrideHasSpeed)
             {
                 rb.linearDamping = 0;
                 maxSpeed = 900;
@@ -815,6 +1021,18 @@ namespace GPhys.Types.Objects.FlyingNPCs
             //UpdateVisualRotation();
         }
 
+        public Vector3 overrideTargetPosition = Vector3.zero;
+        public bool useOverrideTargetPosition = false;
+        public Vector3 overrideTargetRotation = Vector3.zero;
+        public bool useOverrideTargetRotation = false;
+
+        public void SetTargetPosition(Vector3 targetPosition, float speed)
+        {
+            overrideTargetPosition = targetPosition;
+            useOverrideTargetPosition = true;
+            m_flGoalSpeed = speed;
+        }
+
         private void GunShipHuntMovement()
         {
             if (mindControl)
@@ -823,33 +1041,54 @@ namespace GPhys.Types.Objects.FlyingNPCs
                 return;
             }
 
-            if (currentRocketTarget == null)
+            if (currentState == State.Patrol && bellyCannonTargets.Count > 0)
             {
-                if (currentTarget != null)
+                if (Time.time - lastBellyCannonPatrolCheck > bellyCannonPatrolChanceInterval)
                 {
-                    m_vecTargetPosition = GetDesiredHoverPosition();
+                    lastBellyCannonPatrolCheck = Time.time;
+                    if (bellyCannonRandom.NextDouble() < 0.005)
+                    {
+                        var target = bellyCannonTargets[bellyCannonRandom.Next(bellyCannonTargets.Count)];
+                        StartCoroutine(BellyCannonAttackRoutine(target.position));
+                        return;
+                    }
+                }
+            }
+
+            if (!useOverrideTargetPosition)
+            {
+                if (currentRocketTarget == null)
+                {
+                    if (currentTarget != null)
+                    {
+                        m_vecTargetPosition = GetDesiredHoverPosition();
+                    }
+                    else
+                    {
+                        m_vecTargetPosition = patrolTarget;
+                    }
                 }
                 else
                 {
-                    m_vecTargetPosition = patrolTarget;
+                    Vector3 awayFromRocket = (cachedPosition - currentRocketTarget.transform.position).normalized;
+                    Vector3 avoidPosition = cachedPosition + awayFromRocket * rocketAvoidanceRange;
+                    m_vecTargetPosition = Vector3.Lerp(m_vecTargetPosition, avoidPosition, Time.deltaTime * rocketAvoidanceSpeed);
                 }
             }
             else
             {
-                Vector3 awayFromRocket = (cachedPosition - currentRocketTarget.transform.position).normalized;
-                Vector3 avoidPosition = cachedPosition + awayFromRocket * rocketAvoidanceRange;
-                m_vecTargetPosition = Vector3.Lerp(m_vecTargetPosition, avoidPosition, Time.deltaTime * rocketAvoidanceSpeed);
+                m_vecTargetPosition = overrideTargetPosition;
             }
 
             float maxSpeed = GUNSHIP_MAX_SPEED;
             float accelRate = GUNSHIP_ACCEL_RATE * 0.7f;
 
             Vector3 vecTargetPosition = ComputeActualTargetPosition(maxSpeed, 1.2f, true);
-            Vector3 desiredFaceDir = currentTarget != null
+            Vector3 desiredFaceDir = !useOverrideTargetRotation ? currentTarget != null
                 ? isCloseTo
                     ? ComputeActualTargetPosition(currentTarget.transform.position, maxSpeed, 1.2f, true) 
                         : vecTargetPosition 
-                            : vecTargetPosition;
+                            : vecTargetPosition : ComputeActualTargetPosition(overrideTargetRotation, maxSpeed, 1.2f, true);
             // basically, if we have a target and we're close to it, we want to aim directly at it, otherwise we just want to aim in the direction we're moving (which is what vecTargetPosition is for)
 
             Vector3 accel;
@@ -1172,9 +1411,9 @@ namespace GPhys.Types.Objects.FlyingNPCs
                 }
                 else
                 {
-                    Vector3 localTargetPos = LookAtTransform.InverseTransformPoint(currentTarget.position);
+                    Vector3 localTargetPos = transform.InverseTransformPoint(currentTarget.position);
 
-                    if (localTargetPos.z > -7.36f)
+                    if (localTargetPos.z > 7.36f)
                     {
                         targetLookAtPosition = currentTarget.position;
                         shouldTrack = true;
@@ -1329,6 +1568,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
                     col.includeLayers = groundLayer;
                 }
 
+                Destroy(RotorWash);
                 Destroy(this.gameObject.transform.GetChild(0));
                 gameObject.GetComponentInChildren<SkinnedMeshRenderer>().enabled = false;
             };
@@ -1370,14 +1610,33 @@ namespace GPhys.Types.Objects.FlyingNPCs
             }
         }
 
+        public void AddSequence(GunShipSequence sequence)
+        {
+            sequences.Add(sequence);
+        }
+
+        private void UpdateSequences()
+        {
+            if (activeSequence != null)
+            {
+                activeSequence.OnUpdate();
+            }
+            else
+            {
+                foreach (var seq in sequences)
+                {
+                    if (seq.ShouldTrigger())
+                    {
+                        activeSequence = seq;
+                        seq.OnStart();
+                        break;
+                    }
+                }
+            }
+        }
 
         public override void TakeDamage(float damage)
         {
-            if (currentState != State.Evade && UnityEngine.Random.value < 0.3f && !mindControl)
-            {
-                currentState = State.Evade;
-                evasionTimer = 3f;
-            }
             PlaySound(alertSounds);
             base.TakeDamage(damage);
         }
@@ -1491,32 +1750,9 @@ namespace GPhys.Types.Objects.FlyingNPCs
                     currentTarget = null;
                     hasLostTarget = true;
                     searchTimer = 5f;
+                    ResetDesperacy();
                 }
             }
-        }
-
-        private int GetTargetScore(Collider target)
-        {
-            if (target == GorillaTagger.Instance.headCollider || target == GorillaTagger.Instance.bodyCollider)
-                return 1000;
-
-            if (target.gameObject.TryGetComponent<Headcrab>(out _))
-                return 300;
-            if (target.gameObject.TryGetComponent<Houndeye>(out _))
-                return 400;
-            if (target.gameObject.TryGetComponent<BullSquid>(out _))
-                return 500;
-            if (target.gameObject.TryGetComponent<Barnacle>(out _))
-                return 200;
-
-            if (target.gameObject.TryGetComponent<GNPC>(out _))
-                return 250;
-
-            var rb = target.attachedRigidbody;
-            if (rb != null && !rb.isKinematic && rb.gameObject.activeInHierarchy)
-                return 100;
-
-            return 0;
         }
 
         private bool CanSeeTarget(Transform target)
@@ -1527,20 +1763,25 @@ namespace GPhys.Types.Objects.FlyingNPCs
         private void HandlePatrol()
         {
             if (mindControl)
-            {
                 return;
+
+            float distanceToNode = Vector3.Distance(cachedPosition, patrolTarget);
+
+            if (distanceToNode < airNodeSwitchDistance)
+            {
+                currentPatrolNodeIndex = (currentPatrolNodeIndex + 1) % 3;
+
+                var newAirNode = GPhys.Types.PathFinder.GetRandomAirNode(transform.position.y);
+                if (newAirNode != null)
+                    patrolAirNodes[(currentPatrolNodeIndex + 2) % 3] = newAirNode.Position;
+                else
+                    patrolAirNodes[(currentPatrolNodeIndex + 2) % 3] = transform.position + UnityEngine.Random.insideUnitSphere * 120f;
             }
 
-            float distanceToPatrol = Vector3.Distance(cachedPosition, patrolTarget);
-
-            if (distanceToPatrol < 16f) // we're fat as fuck so we gotta make sure our butts dont touch a wall
-            {
-                SetRandomPatrolTarget();
-                return;
-            }
+            Vector3 nextNode = patrolAirNodes[currentPatrolNodeIndex];
+            patrolTarget = Vector3.Lerp(patrolTarget, nextNode, Time.deltaTime * 0.7f);
 
             m_vecTargetPosition = patrolTarget;
-
             UpdateFacingDirection(patrolTarget, false);
         }
 
@@ -2036,22 +2277,18 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
         private void SetRandomPatrolTarget()
         {
-            var airNode = GPhys.Types.PathFinder.GetRandomAirNode(transform.position.y);
-            if (airNode != null)
+            for (int i = 0; i < 3; i++)
             {
-                patrolTarget = airNode.Position;
+                var airNode = GPhys.Types.PathFinder.GetRandomAirNode(transform.position.y);
+                if (airNode != null)
+                    patrolAirNodes[i] = airNode.Position;
+                else
+                    patrolAirNodes[i] = transform.position + UnityEngine.Random.insideUnitSphere * 120f;
             }
-            else
-            {
-                float patrolRadius = 180f;
-                Vector2 randCircle = UnityEngine.Random.insideUnitCircle * patrolRadius;
-
-                float newX = Mathf.Clamp(transform.position.x + randCircle.x, boundaryMin.x + 50f, boundaryMax.x - 50f);
-                float newZ = Mathf.Clamp(transform.position.z + randCircle.y, boundaryMin.z + 50f, boundaryMax.z - 50f);
-
-                patrolTarget = new Vector3(newX, transform.position.y, newZ);
-            }
+            currentPatrolNodeIndex = 0;
+            patrolTarget = patrolAirNodes[currentPatrolNodeIndex];
         }
+
         protected override void OnTakeDamage(float damage)
         {
             base.OnTakeDamage(damage);

@@ -18,13 +18,16 @@ using GPhys.Types.Priority_Queue;
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Drawing;
 using System.IO;
 using System.Text;
 using System.Threading.Tasks;
 using Unity.AI.Navigation;
 using UnityEngine;
 using UnityEngine.AI;
+using UnityEngine.InputSystem;
 using UnityEngine.Networking;
+using Color = UnityEngine.Color;
 
 namespace GPhys.Types
 {
@@ -42,6 +45,16 @@ namespace GPhys.Types
             }
             public Vector3 Position;
             public NodeType Type;
+        }
+
+        public class PathFinderAgent : MonoBehaviour
+        {
+            public PathNode.NodeType PreferredNodeType = PathNode.NodeType.Ground;
+            public PathNode.NodeType[] AllowedNodeTypes = new[] { PathNode.NodeType.Ground};
+
+            // sticks onto nodes and stuff like a navmeshagent 
+
+
         }
 
         public class BestPathResult
@@ -165,6 +178,16 @@ namespace GPhys.Types
                 Instance.StartCoroutine(SaveNodesAsync(DefaultSavePath));
         }
 
+        public void Update()
+        {
+            if (Keyboard.current.kKey.wasPressedThisFrame)
+            {
+                PathNode node1 = GetClosestNode(GTPlayer.Instance.transform.position, PathNode.NodeType.Ground);
+                PathNode node2 = GetRandomGroundNode(node1.Position.y);
+                BestPathResult result = FindBestPath(node1.Position, node2.Position, PathNode.NodeType.Ground, visualize: true);
+            }
+        }
+
         public static IEnumerator SaveNodesAsync(string filePath)
         {
             if (IsSaving)
@@ -195,9 +218,9 @@ namespace GPhys.Types
                     using (FileStream fs = new FileStream(filePath, FileMode.Create, FileAccess.Write, FileShare.None, 65536, useAsync: true))
                     using (BinaryWriter bw = new BinaryWriter(fs, Encoding.UTF8, leaveOpen: false))
                     {
-                        bw.Write(FileHeader.ToCharArray());    
-                        bw.Write(FileVersion);                
-                        bw.Write(snapshot.Length);            
+                        bw.Write(FileHeader.ToCharArray());
+                        bw.Write(FileVersion);
+                        bw.Write(snapshot.Length);
 
                         foreach (PathNode node in snapshot)
                         {
@@ -517,7 +540,7 @@ namespace GPhys.Types
 
             Nodes.AddRange(airNodes);
             Debug.Log($"[PathFinder] Generated {airNodesAdded} air nodes.");
-           // VisualizeAirNodes();
+            // VisualizeAirNodes();
         }
 
         public static PathNode GetRandomAirNode(float perferredHeight)
@@ -537,6 +560,16 @@ namespace GPhys.Types
             return groundNodes[UnityEngine.Random.Range(0, groundNodes.Count)];
         }
 
+        public static PathNode GetRandomGroundNode(float perferredHeight)
+        {
+            List<PathNode> groundNodes = new List<PathNode>(GetNodesOfType(PathNode.NodeType.Ground));
+            if (groundNodes.Count == 0) return null;
+            groundNodes.Sort((a, b) =>
+                Mathf.Abs(a.Position.y - perferredHeight).CompareTo(Mathf.Abs(b.Position.y - perferredHeight)));
+            int topCount = Mathf.Max(1, groundNodes.Count / 4);
+            return groundNodes[UnityEngine.Random.Range(0, topCount)];
+        }
+
         public static PathNode GetClosestNode(Vector3 position, PathNode.NodeType? typeFilter = null)
         {
             PathNode closest = null;
@@ -554,64 +587,179 @@ namespace GPhys.Types
         public static BestPathResult FindBestPath(Vector3 start, Vector3 end,
             PathNode.NodeType? typeFilter = null, bool visualize = false)
         {
+            const float stepDistance = 6f;
+            const float agentHeight = 1.6f;
+            const int maxSteps = 512;
+            const float raycastHeight = 1.2f;
+            const float sphereRadius = 0.8f;
+
+            int groundLayer = LayerMask.GetMask("Gorilla Object", "Default", "NoMirror");
+
             PathNode startNode = GetClosestNode(start, typeFilter);
             PathNode endNode = GetClosestNode(end, typeFilter);
 
-            if (startNode == null || endNode == null) return null;
+            if (startNode == null || endNode == null)
+                return null;
 
-            var openSet = new SimplePriorityQueue<PathNode>();
+            var open = new FastPriorityQueue<PathNodeRecord>(Nodes.Count);
+            var nodeRecords = new Dictionary<PathNode, PathNodeRecord>();
             var cameFrom = new Dictionary<PathNode, PathNode>();
-            var gScore = new Dictionary<PathNode, float>();
-            var fScore = new Dictionary<PathNode, float>();
+            var closed = new HashSet<PathNode>();
 
-            gScore[startNode] = 0f;
-            fScore[startNode] = Vector3.Distance(startNode.Position, endNode.Position);
-            openSet.Enqueue(startNode, fScore[startNode]);
-
-            float neighborRadiusSqr = NeighborRadius * NeighborRadius;
-
-            while (openSet.Count > 0)
+            PathNodeRecord startRecord = new PathNodeRecord
             {
-                PathNode current = openSet.Dequeue();
-                float currentG = gScore.GetValueOrDefault(current, float.PositiveInfinity);
+                Node = startNode,
+                G = 0f,
+                F = Vector3.Distance(startNode.Position, endNode.Position)
+            };
+
+            nodeRecords[startNode] = startRecord;
+            open.Enqueue(startRecord, startRecord.F);
+
+            int steps = 0;
+
+            while (open.Count > 0 && steps < maxSteps)
+            {
+                steps++;
+
+                PathNodeRecord currentRecord = open.Dequeue();
+                PathNode current = currentRecord.Node;
 
                 if (current == endNode)
+                    break;
+
+                closed.Add(current);
+
+                Vector3 forward = (endNode.Position - current.Position).normalized;
+                Vector3 left = Vector3.Cross(Vector3.up, forward).normalized;
+                Vector3 right = -left;
+
+                foreach (var neighbor in Nodes)
                 {
-                    var path = new List<PathNode>();
-                    PathNode temp = current;
-                    while (cameFrom.ContainsKey(temp)) { path.Add(temp); temp = cameFrom[temp]; }
-                    path.Add(startNode);
-                    path.Reverse();
+                    if (neighbor == current)
+                        continue;
 
-                    if (visualize)
-                        Plugin.Instance.SpawnPhysGun(current.Position, Quaternion.identity);
+                    if (typeFilter.HasValue && neighbor.Type != typeFilter.Value)
+                        continue;
 
-                    return new BestPathResult { Path = path, TotalCost = gScore[current] };
-                }
+                    if (closed.Contains(neighbor))
+                        continue;
 
-                foreach (PathNode neighbor in Nodes)
-                {
-                    if (neighbor == current) continue;
-                    if (typeFilter.HasValue && neighbor.Type != typeFilter.Value) continue;
-                    if ((neighbor.Position - current.Position).sqrMagnitude > neighborRadiusSqr) continue;
+                    float heightDiff = Mathf.Abs(neighbor.Position.y - current.Position.y);
+                    if (heightDiff > agentHeight)
+                        continue;
 
-                    float tentativeG = currentG + Vector3.Distance(current.Position, neighbor.Position);
-                    float neighborG = gScore.GetValueOrDefault(neighbor, float.PositiveInfinity);
+                    float dist = Vector3.Distance(current.Position, neighbor.Position);
+                    if (dist > stepDistance)
+                        continue;
 
-                    if (tentativeG < neighborG)
+                    Vector3 rayOrigin = current.Position + Vector3.up * raycastHeight;
+                    Vector3 rayDir = (neighbor.Position - current.Position).normalized;
+
+                    Vector3 dir = (neighbor.Position - current.Position).normalized;
+
+                    float forwardDot = Vector3.Dot(dir, forward);
+                    float leftDot = Vector3.Dot(dir, left);
+                    float rightDot = Vector3.Dot(dir, right);
+
+                    float directionalBonus = 1f;
+
+                    if (forwardDot > 0.7f)
+                        directionalBonus = 0.7f;
+                    else if (leftDot > 0.7f || rightDot > 0.7f)
+                        directionalBonus = 0.9f;
+
+                    float tentativeG = currentRecord.G + dist;
+                    float h = Vector3.Distance(neighbor.Position, endNode.Position);
+                    float f = (tentativeG + h) * directionalBonus;
+
+                    PathNodeRecord neighborRecord;
+
+                    if (!nodeRecords.TryGetValue(neighbor, out neighborRecord))
                     {
-                        cameFrom[neighbor] = current;
-                        gScore[neighbor] = tentativeG;
-                        float newF = tentativeG + Vector3.Distance(neighbor.Position, endNode.Position);
-                        fScore[neighbor] = newF;
+                        neighborRecord = new PathNodeRecord();
+                        neighborRecord.Node = neighbor;
+                        nodeRecords[neighbor] = neighborRecord;
+                    }
+                    else if (tentativeG >= neighborRecord.G)
+                    {
+                        continue;
+                    }
 
-                        if (!openSet.Contains(neighbor)) openSet.Enqueue(neighbor, newF);
-                        else openSet.UpdatePriority(neighbor, newF);
+                    cameFrom[neighbor] = current;
+
+                    neighborRecord.G = tentativeG;
+                    neighborRecord.F = f;
+
+                    if (open.Contains(neighborRecord))
+                        open.UpdatePriority(neighborRecord, f);
+                    else
+                        open.Enqueue(neighborRecord, f);
+                }
+            }
+
+            List<PathNode> path = new List<PathNode>();
+            PathNode cur = endNode;
+
+            if (!cameFrom.ContainsKey(endNode))
+                return null;
+
+            while (cur != startNode)
+            {
+                path.Add(cur);
+                cur = cameFrom[cur];
+            }
+
+            path.Add(startNode);
+            path.Reverse();
+
+            float totalCost = 0f;
+
+            for (int i = 0; i < path.Count - 1; i++)
+                totalCost += Vector3.Distance(path[i].Position, path[i + 1].Position);
+
+            if (visualize)
+            {
+                foreach (var node in path)
+                {
+                    var sphere = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+                    sphere.transform.localScale = Vector3.one * 0.5f;
+                    sphere.transform.position = node.Position;
+
+                    var renderer = sphere.GetComponent<Renderer>();
+                    if (renderer != null)
+                    {
+                        renderer.material = new Material(Shader.Find("GorillaTag/UberShader"));
+                        renderer.material.color = Color.blue;
+                        renderer.material.SetOverrideTag("RenderType", "Transparent");
+                        renderer.material.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.SrcAlpha);
+                        renderer.material.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+                        renderer.material.SetInt("_ZWrite", 0);
+                        renderer.material.DisableKeyword("_ALPHATEST_ON");
+                        renderer.material.EnableKeyword("_ALPHABLEND_ON");
+                        renderer.material.DisableKeyword("_ALPHAPREMULTIPLY_ON");
+                        renderer.material.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
+
+                        var matColor = renderer.material.color;
+                        matColor.a = 0.6f;
+                        renderer.material.color = matColor;
                     }
                 }
             }
 
-            return null;
+            return new BestPathResult
+            {
+                Path = path,
+                TotalCost = totalCost
+            };
+        }
+
+
+        public class PathNodeRecord : FastPriorityQueueNode
+        {
+            public PathNode Node;
+            public float G;
+            public float F;
         }
     }
 }

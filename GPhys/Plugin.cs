@@ -702,6 +702,9 @@ namespace GPhys
         public GameObject ChainGunProjectile;
         public GameObject ChainGunProjectile_Hit;
 
+        public AudioClip gunship_belly_chargeUp;
+        public AudioClip gunship_belly_attack;
+
         public GameObject AttackChopperPrefab;
         /*
         02/01/2026  02:12 PM            70,448 aheli_charge_up.wav
@@ -798,16 +801,24 @@ namespace GPhys
         public AudioClip[] HunterdeathSounds;
         public AudioClip HunterflechetteFireSound;
 
+        public GameObject DropshipPrefab;
+        public GameObject DropshipContainerPrefab;
+
         public GameObject RotorWash;
 
         public GameObject ChopperBomb;
         public Texture2D BombOff;
         public Texture2D BombOn;
 
+        public GameObject gunshipBellyBoom;
+
         public Texture2D GPhysIconWithBG;
         public bool didGameFinallyInit = false;
 
         public bool isInPSVR2 = false;
+
+        public RenderTexture OnGUITexture; // renders only the ongui
+        public Camera guiCamera;
 
         public AudioClip drip3;
 
@@ -1123,6 +1134,8 @@ namespace GPhys
             Combinelogo = AssetBundle.LoadAsset<Texture2D>("Combine_main_symbol");
             mainMixer = AssetBundle.LoadAsset<AudioMixer>("MainMixer");
 
+           // OnGUITexture = new RenderTexture(1024, 1024, 24);
+
             WaterMaterial = AssetBundle.LoadAsset<Material>("goon 1");
         }
 
@@ -1284,6 +1297,25 @@ namespace GPhys
                 DamageAmount = 90f,
             });
 
+            ExplosionLibrary.Instance.RegisterExplosionType("GunshipBelly_Explode", new ExplosionLibrary.ExplosionData()
+            {
+                BoomSFX = new AudioClip[] {
+                    LoadAsset<AudioClip>("explode00"),
+                    LoadAsset<AudioClip>("explode01"),
+                    LoadAsset<AudioClip>("explode02"),
+                    LoadAsset<AudioClip>("explode03"),
+                    LoadAsset<AudioClip>("explode04"),
+                    LoadAsset<AudioClip>("explode05"),
+                    LoadAsset<AudioClip>("explode06")
+                },
+                ParticlePrefab = LoadAsset<GameObject>("GunshipBelly_Explode"),
+                DamagePlayer = true,
+                DamageAmount = 300f,
+                AudioDistanceMultiplier = 17f,
+                ExplosionRadius = 20f,
+                ExplosionForce = 29942f,
+            });
+
             ExplosionLibrary.Instance.RegisterExplosionType("VisualDefault", new ExplosionLibrary.ExplosionData()
             {
                 BoomSFX = new AudioClip[] {
@@ -1316,7 +1348,7 @@ namespace GPhys
                 DamageAmount = 0f,
                 doWeDamageAtAllOrAreWeVisible = false,
                 EffectScale = 2.5f,
-                AudioDistanceMultiplier = 8.5f
+                AudioDistanceMultiplier = 12.5f
             });
         }
 
@@ -1983,6 +2015,8 @@ namespace GPhys
             LambdaCachePrefab = LoadAsset<GameObject>("LambdaCache_P");
             BluePortalPrefab = LoadAsset<GameObject>("Portal_P");
             OrangePortalPrefab = LoadAsset<GameObject>("Orange_Portal_P");
+            DropshipPrefab = LoadAsset<GameObject>("Dropship_P");
+            DropshipContainerPrefab = LoadAsset<GameObject>("Cargo_P");
 
             #region Ragdoll Counterparts (not spawnable)
 
@@ -2132,6 +2166,7 @@ namespace GPhys
             //allPrefabs.Add(CreateGPhysObject(OspreyPrefab, (pos, rot) => SpawnOsprey(pos + new Vector3(0, 12, 0), rot), new GPhysObject.Data { NickName = "Osprey", ObjectType = "Entities" }, (pos, rot) => SpawnOsprey(pos + new Vector3(0, 12, 0), rot).gameObject));
             allPrefabs.Add(CreateGPhysObject(AttackChopperPrefab, (pos, rot) => SpawnHunterChopper(pos + new Vector3(0, 12, 0), rot), new GPhysObject.Data { NickName = "Hunter Chopper", ObjectType = "Entities" }, (pos, rot) => SpawnHunterChopper(pos + new Vector3(0, 12, 0), rot).gameObject));
             //allPrefabs.Add(CreateGPhysObject(HunterPrefab, (pos, rot) => SpawnHunter(pos + new Vector3(0, 5, 0), rot), new GPhysObject.Data { NickName = "Hunter", ObjectType = "Entities" }, (pos, rot) => SpawnHunter(pos + new Vector3(0, 5, 0), rot).gameObject));
+            allPrefabs.Add(CreateGPhysObject(DropshipPrefab, (pos, rot) => SpawnDropship(pos + new Vector3(0, 12, 0), rot), new GPhysObject.Data { NickName = "Dropship", ObjectType = "Entities" }, (pos, rot) => SpawnDropship(pos + new Vector3(0, 12, 0), rot).gameObject));
 
             // Vehicles
             allPrefabs.Add(CreateGPhysObject(AirboatPrefab, (pos, rot) => SpawnAirboat(pos, rot), new GPhysObject.Data { NickName = "Airboat", ObjectType = "Vehicles" }, (pos, rot) => SpawnAirboat(pos, rot)));
@@ -2710,6 +2745,7 @@ namespace GPhys
                 LoadAsset<AudioClip>("You're Not Supposed to Be Here"), // 134
                 LoadAsset<AudioClip>("Zero Point Energy Field"), // 135
                 LoadAsset<AudioClip>("420j-weed"), // 136
+                LoadAsset<AudioClip>("Triumph"), // 137
             };
 
             SuspenceClips = new AudioClip[]
@@ -3142,6 +3178,9 @@ namespace GPhys
                     LoadAsset<AudioClip>("gunship_pain"),
                     LoadAsset<AudioClip>("ping_patrol"),
             };
+
+            gunship_belly_chargeUp = LoadAsset<AudioClip>("gs_charging");
+            gunship_belly_attack = LoadAsset<AudioClip>("gs_fire");
 
             GSengineSounds = new AudioClip[]
             {
@@ -6869,6 +6908,8 @@ namespace GPhys
                     : new AudioClip[0];
             gunshipAI.alertSounds =
                 GSalertSounds != null ? (AudioClip[])GSalertSounds.Clone() : new AudioClip[0];
+            gunshipAI.chargeUp_belly = gunship_belly_chargeUp;
+            gunshipAI.attack_belly = gunship_belly_attack;
 
             createdObjects.Add(gunship);
 
@@ -7514,6 +7555,24 @@ namespace GPhys
             Hunter hunterAI = hunter.AddComponent<Hunter>();
             createdObjects.Add(hunter);
             return hunterAI;
+        }
+
+        public GNPC SpawnDropship(Vector3 position, Quaternion rotation)
+        {
+            if (DropshipPrefab == null)
+            {
+                Debug.LogError("Dropship prefab is null. Cannot spawn Dropship.");
+                return null;
+            }
+            GameObject dropship = Instantiate(DropshipPrefab, position, rotation);
+            if (dropship == null)
+            {
+                Debug.LogError("Failed to instantiate Dropship.");
+                return null;
+            }
+            DropShip dropshipAI = dropship.AddComponent<DropShip>();
+            createdObjects.Add(dropship);
+            return dropshipAI;
         }
 
         // Called AttackChopper in files, so refer to it as such.

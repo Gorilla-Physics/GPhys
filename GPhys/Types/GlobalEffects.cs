@@ -56,6 +56,7 @@ namespace GPhys.Types
                 source.spatialBlend = 0f;
                 source.loop = false;
                 source.playOnAwake = false;
+                source.outputAudioMixerGroup = Plugin.Instance.mainMixer.FindMatchingGroups("Sounds")[0];
 
                 generatedClips = new Dictionary<EffectType, AudioClip>(1);
                 generatedClips[EffectType.EarRing] = GenerateEarRingClip();

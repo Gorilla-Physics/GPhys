@@ -1103,7 +1103,7 @@ namespace GPhys.Types.Objects
         {
             lastGunTime = Time.time;
 
-            Vector3 targetPos = currentTarget != null ? currentTarget.position : transform.position + transform.forward * 50f;
+            Vector3 targetPos =  (currentTarget != null && !mindControl) ? currentTarget.position : transform.position + transform.forward * 50f;
 
             if (gunMounts.Length > 0 && gunMounts[0] != null)
             {

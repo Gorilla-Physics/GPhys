@@ -16,6 +16,7 @@
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.XR;
 
 namespace GPhys.Types
 {
@@ -23,6 +24,21 @@ namespace GPhys.Types
     {
         public Dictionary<string, SphereDebug> sphereDebugs = new Dictionary<string, SphereDebug>();
         public Dictionary<string, LineDebug> lineDebugs = new Dictionary<string, LineDebug>();
+        public Dictionary<string, TextDebug> textDebugs = new Dictionary<string, TextDebug>();
+
+        public class TextDebug
+        {
+            public GameObject textObj;
+            public float duration;
+            public float startTime;
+
+            public TextDebug(GameObject obj, float dur)
+            {
+                textObj = obj;
+                duration = dur;
+                startTime = Time.time;
+            }
+        }
 
         public class LineDebug
         {
@@ -137,6 +153,35 @@ namespace GPhys.Types
                     line.material.color = Color.white;
                 }
                 lineDebugs.Add(key, new LineDebug(lineObj, duration));
+            }
+        }
+
+        public void DrawText(string key, string text, Vector3 position, Color? color = null, float duration = 1f)
+        {
+            if (textDebugs.ContainsKey(key))
+            {
+                var debug = textDebugs[key];
+                var tm = debug.textObj.GetComponent<TextMesh>();
+                tm.text = text;
+                debug.textObj.transform.position = position;
+                debug.startTime = Time.time;
+
+                debug.textObj.transform.rotation = Quaternion.LookRotation(debug.textObj.transform.position - Camera.main.transform.position);
+                if (color.HasValue)
+                    tm.color = color.Value;
+            }
+            else
+            {
+                GameObject textObj = new GameObject("DebugText");
+                var tm = textObj.AddComponent<TextMesh>();
+                tm.text = text;
+                tm.fontSize = 32;
+                tm.anchor = TextAnchor.MiddleCenter;
+                tm.alignment = TextAlignment.Center;
+                tm.color = color ?? Color.white;
+                textObj.transform.position = position;
+                textObj.transform.localScale = Vector3.one * 0.2f;
+                textDebugs.Add(key, new TextDebug(textObj, duration));
             }
         }
     }

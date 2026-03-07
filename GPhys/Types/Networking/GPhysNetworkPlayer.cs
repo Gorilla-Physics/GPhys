@@ -29,19 +29,20 @@ namespace GPhys.Types.Networking
             if (reset)
                 players.Clear();
 
-            GorillaParent.instance.vrrigs.ForEach(vrrig =>
+            GlobalPlayerManager.Instance.ActiveRigs.ForEach(vrrig =>
             {
                 if (vrrig.isLocal)
                     return;
 
-                bool hasGPhysInstalled = vrrig.OwningNetPlayer.GetPlayerRef().CustomProperties.ContainsKey("GPhys");
+                /*bool hasGPhysInstalled = vrrig.OwningNetPlayer.GetPlayerRef().CustomProperties.ContainsKey("GPhys");
                 if (hasGPhysInstalled)
                 {
                     GPhysNetworkPlayer gPhysPlayer = vrrig.gameObject.GetOrAddComponent<GPhysNetworkPlayer>();
                     gPhysPlayer.ParentVRRig = vrrig;
                     gPhysPlayer.Init();
                     players.Add(gPhysPlayer);
-                }
+                }*/
+                // the gphys prop was retired in favour for the WS network system
             });
         }
 

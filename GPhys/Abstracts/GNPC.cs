@@ -268,6 +268,40 @@ namespace GPhys.Abstracts
             cursorLocked = false;
         }
 
+        public virtual int GetTargetScore(Collider target)
+        {
+            if (target == GorillaTagger.Instance.headCollider || target == GorillaTagger.Instance.bodyCollider)
+                return 1000;
+
+            if (target.gameObject.TryGetComponent<Headcrab>(out _))
+                return 300;
+            if (target.gameObject.TryGetComponent<Houndeye>(out _))
+                return 400;
+            if (target.gameObject.TryGetComponent<BullSquid>(out _))
+                return 500;
+            if (target.gameObject.TryGetComponent<Barnacle>(out _))
+                return 200;
+
+            if (target.gameObject.TryGetComponent<GNPC>(out GNPC npc))
+            {
+                if (npc.NpcClass == this.NpcClass)
+                {
+                    return 0;
+                }
+                if(npc.isNPCTypeThis(npc.NpcClass))
+                {
+                    return 0;
+                }
+                return 250;
+            }
+
+            var rb = target.attachedRigidbody;
+            if (rb != null && !rb.isKinematic && rb.gameObject.activeInHierarchy)
+                return 100;
+
+            return 0;
+        }
+
         public virtual void CalculateTargetCameraPosition()
         {
             if (mindControlCamera == null)

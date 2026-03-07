@@ -24,6 +24,7 @@ using System.Text;
 using System.Threading.Tasks;
 using TMPro;
 using UnityEngine;
+using UnityEngine.UI;
 
 namespace GPhys.Types
 {
@@ -35,13 +36,23 @@ namespace GPhys.Types
         private static MonoBehaviour coroutineHost;
         private static AssetBundle cachedBundle;
         public static TextMeshProUGUI creditsText;
+        public static RawImage gphysIcon;
+        private static Vector3 creditsTextStartPosition;
+        private static float scrollSpeed = 0f;
+        private static float fadeOutPosition = 27114.18f; // Position where text starts fading out
 
         public static async Task StartCreditsScreen()
         {
             Console.WriteLine("[CreditsManager] Starting credits screen...");
-            creditsScreen = GameObject.Instantiate(Plugin.Instance.CreditScreen, GorillaTagger.Instance.bodyCollider.gameObject.transform);
-            creditsScreen.transform.localPosition = new Vector3(0, 0, 0);
-            creditsScreen.transform.localRotation = Quaternion.identity;
+            creditsScreen = GameObject.Instantiate(Plugin.Instance.CreditScreen);
+            // Remove parenting to bodyCollider
+            // creditsScreen.transform.SetParent(GorillaTagger.Instance.bodyCollider.gameObject.transform);
+
+            creditsScreen.transform.position = GorillaTagger.Instance.bodyCollider.gameObject.transform.position;
+            creditsScreen.transform.rotation = GorillaTagger.Instance.bodyCollider.gameObject.transform.rotation;
+
+            // Attach updater component
+            creditsScreen.AddComponent<CreditsScreenFollower>().Init(GorillaTagger.Instance.bodyCollider.gameObject.transform);
 
             originalLayerMask = Camera.main.cullingMask;
             Camera.main.cullingMask = 1 << LayerMask.NameToLayer("MetaReportScreen");
@@ -53,70 +64,184 @@ namespace GPhys.Types
             coroutineHost = GorillaTagger.Instance;
             GTPlayer.Instance.disableMovement = true;
 
-            MusicPlayer.PlayMusic(7);
+            MusicPlayer.PlayMusic(137);
 
-            coroutineHost.StartCoroutine(waitUntilCreditsEnded());
+            creditsText = creditsScreen.GetComponentInChildren<TextMeshProUGUI>();
+            gphysIcon = creditsScreen.transform.FindBone("gphys").GetComponent<RawImage>();
 
-            creditsText = creditsScreen.GetComponentInChildren<TextMeshProUGUI>(true);
+            // Store initial position and set up initial states
+            creditsTextStartPosition = creditsText.transform.localPosition;
 
-            string users = "Loading credits...";
-            using (var httpClient = new System.Net.Http.HttpClient())
+            float duration = 231f;
+            scrollSpeed = (fadeOutPosition - creditsTextStartPosition.y) / duration;
+
+            gphysIcon.color = new Color(gphysIcon.color.r, gphysIcon.color.g, gphysIcon.color.b, 0.6431373f);
+
+            coroutineHost.StartCoroutine(ScrollingCreditsSequence());
+        }
+
+        private static IEnumerator ScrollingCreditsSequence()
+        {
+            // Phase 1: Scroll credits upward
+            float elapsedTime = 0f;
+            Vector3 currentPosition = creditsTextStartPosition;
+
+            while (currentPosition.y < fadeOutPosition)
             {
-                try
+                elapsedTime += Time.deltaTime;
+                currentPosition.y = creditsTextStartPosition.y + (scrollSpeed * elapsedTime);
+                creditsText.transform.localPosition = currentPosition;
+                yield return null;
+            }
+
+            coroutineHost.StartCoroutine(FadeOutCreditsText());
+            coroutineHost.StartCoroutine(FadeInGPhysIcon());
+            coroutineHost.StartCoroutine(ChangeSphereColor());
+
+            yield return new WaitForSeconds(8f);
+
+            coroutineHost.StartCoroutine(fadeOuteverything());
+        }
+
+        private static IEnumerator FadeOutCreditsText()
+        {
+            float duration = 2f;
+            float elapsed = 0f;
+            Color startColor = creditsText.color;
+            Color endColor = new Color(startColor.r, startColor.g, startColor.b, 0f);
+
+            while (elapsed < duration)
+            {
+                elapsed += Time.deltaTime;
+                float t = elapsed / duration;
+                creditsText.color = Color.Lerp(startColor, endColor, t);
+                yield return null;
+            }
+
+            creditsText.color = endColor;
+        }
+
+        private static IEnumerator FadeInGPhysIcon()
+        {
+            float duration = 2f;
+            float elapsed = 0f;
+            Color startColor = gphysIcon.color;
+            Color endColor = new Color(startColor.r, startColor.g, startColor.b, 1f);
+
+            while (elapsed < duration)
+            {
+                elapsed += Time.deltaTime;
+                float t = elapsed / duration;
+                gphysIcon.color = Color.Lerp(startColor, endColor, t);
+                yield return null;
+            }
+
+            gphysIcon.color = endColor;
+        }
+
+        public static IEnumerator fadeOuteverything()
+        {
+            // Fades out all visible elements to black, then stops credits screen
+            float duration = 15f;
+            float elapsed = 0f;
+
+            GameObject sphere = creditsScreen.transform.FindBone("Sphere").gameObject;
+
+            // Ensure CanvasGroup exists for full-screen fade
+            CanvasGroup canvasGroup = creditsScreen.GetComponent<CanvasGroup>();
+            if (canvasGroup == null)
+                canvasGroup = creditsScreen.AddComponent<CanvasGroup>();
+
+            // Optionally fade out individual elements (creditsText, gphysIcon)
+            Color creditsStart = creditsText.color;
+            Color creditsEnd = new Color(creditsStart.r, creditsStart.g, creditsStart.b, 0f);
+
+            Color iconStart = gphysIcon.color;
+            Color iconEnd = new Color(iconStart.r, iconStart.g, iconStart.b, 0f);
+
+            Color SphereStart = new Color(0.3215686f, 0.4431373f, 1f); // #5271FF
+            Color SphereEnd = new Color(SphereStart.r, SphereStart.g, SphereStart.b, 0f);
+
+            while (elapsed < duration)
+            {
+                elapsed += Time.deltaTime;
+                float t = elapsed / duration;
+
+                // Fade out everything
+                canvasGroup.alpha = Mathf.Lerp(1f, 0f, t);
+                creditsText.color = Color.Lerp(creditsStart, creditsEnd, t);
+                gphysIcon.color = Color.Lerp(iconStart, iconEnd, t);
+                sphere.GetComponent<MeshRenderer>().material.color = Color.Lerp(SphereStart, SphereEnd, t);
+
+                yield return null;
+            }
+
+            canvasGroup.alpha = 0f;
+            creditsText.color = creditsEnd;
+            gphysIcon.color = iconEnd;
+            StopCreditsScreen();
+        }
+
+
+        private static IEnumerator ChangeSphereColor()
+        {
+            // Find the Sphere GameObject
+            GameObject sphere = creditsScreen.transform.FindBone("Sphere").gameObject;
+            if (sphere == null)
+            {
+                Debug.LogWarning("[CreditsManager] Could not find GameObject named 'Sphere'");
+                yield break;
+            }
+
+            MeshRenderer sphereRenderer = sphere.GetComponent<MeshRenderer>();
+            if (sphereRenderer == null)
+            {
+                Debug.LogWarning("[CreditsManager] Sphere GameObject does not have a MeshRenderer component");
+                yield break;
+            }
+
+            float duration = 2f;
+            float elapsed = 0f;
+            Color startColor = sphereRenderer.material.color;
+            Color targetColor = new Color(0.3215686f, 0.4431373f, 1f); // #5271FF
+
+            while (elapsed < duration)
+            {
+                elapsed += Time.deltaTime;
+                float t = elapsed / duration;
+                sphereRenderer.material.color = Color.Lerp(startColor, targetColor, t);
+                yield return null;
+            }
+
+            sphereRenderer.material.color = targetColor;
+        }
+
+        private class CreditsScreenFollower : MonoBehaviour
+        {
+            private Transform target;
+
+            public void Init(Transform followTarget)
+            {
+                target = followTarget;
+            }
+
+            void FixedUpdate()
+            {
+                if (target != null)
                 {
-                    users = await httpClient.GetStringAsync("http://srv836644.hstgr.cloud:5000/1387505193687584879/1394939180395659294?return=nickname");
-                }
-                catch (Exception ex)
-                {
-                    users = "Error loading credits.";
-                    Debug.LogError($"[{PluginInfo.Name}] Error fetching credits: {ex}");
+                    transform.position = target.position;
+                    //transform.rotation = target.rotation;
                 }
             }
 
-            // Original credits block as a verbatim string
-            string originalCredits = @"†NitriX†
-LUCA LUCA VZ GT
-foggyie
-Tree
-ZLOTHY
-☆UNKNOWN☆
-MonsterMonk
-Mellow
-B135
-Bubbles
-MattxDragon
-King_Noob
-Industry
-0Opium
-kaiju
-M1ztyk
-RaiseEvent200
-Nugget
-Rusty
-Vlact
-Sunny dee
-Rose
-Cumslut FYS <color=blue><3</color>
-menker
-chris
--Ｃzangilos-
-Gummy
-SigmaBobGaming36
-✿✮Saber✮✿
-chubby cuh
-Gtag Mods
-Orange
-pBv
-shavine
-† JUst daT TyYt GuY †
-bing
-Official Idiot
-ღ Tyy ღ
-skellon
-some kid";
-
-            // Replace the original credits with the fetched users
-            creditsText.text = creditsText.text.Replace(originalCredits, users);
+            void LateUpdate()
+            {
+                if (target != null)
+                {
+                    transform.position = target.position;
+                    //  transform.rotation = target.rotation;
+                }
+            }
         }
 
         public static IEnumerator waitUntilCreditsEnded()
