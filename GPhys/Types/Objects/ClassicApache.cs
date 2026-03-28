@@ -22,7 +22,7 @@ using UnityEngine;
 
 namespace GPhys.Types.Objects
 {
-    public class Apache : GNPC
+    public class ClassicApache : GNPC
     {
         public override string NpcClass => "United States";
 
@@ -260,7 +260,7 @@ namespace GPhys.Types.Objects
             {
                 var npc = cachedNPCs[i];
                 if (npc == null || npc.IsDead) continue;
-                if (npc is Apache) continue;
+                if (npc is ClassicApache) continue;
 
                 if (npc is Scientist sci && !sci.IsDead)
                     sharedPotentialTargets.Add(sci.transform);

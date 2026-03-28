@@ -53,6 +53,7 @@ public static class LoadingScreen
         loadingAudioSource = new GameObject("IntroLoad_Mus_GPhys").AddComponent<AudioSource>();
         loadingAudioSource.clip = bundle.LoadAsset<AudioClip>("hl2_intro");
         loadingAudioSource.loop = true;
+        loadingAudioSource.volume = 0.5f;
         loadingAudioSource.Play();
         originalLayerMask = Camera.main.cullingMask;
         Camera.main.cullingMask = 1 << LayerMask.NameToLayer("MetaReportScreen");

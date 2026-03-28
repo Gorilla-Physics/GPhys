@@ -26,7 +26,7 @@ namespace GPhys.Types.Objects
     {
         public override string NpcClass => "Combine";
 
-        private enum State
+        public enum State
         {
             Idle,
             Patrol,
@@ -40,14 +40,14 @@ namespace GPhys.Types.Objects
             MindControlled
         }
 
-        private State currentState = State.Patrol;
+        public State currentState = State.Patrol;
 
-        private const float CHOPPER_MAX_SPEED = 50f;
-        private const float CHOPPER_MAX_FIRING_SPEED = 30f;
-        private const float CHOPPER_ACCEL_RATE = 30f;
-        private const float HELICOPTER_GRAVITY = 20f;
-        private const float HELICOPTER_DT = 0.1f;
-        private const float HELICOPTER_FORCE_BLEND = 0.8f;
+        public const float CHOPPER_MAX_SPEED = 50f;
+        public const float CHOPPER_MAX_FIRING_SPEED = 30f;
+        public const float CHOPPER_ACCEL_RATE = 30f;
+        public const float HELICOPTER_GRAVITY = 20f;
+        public const float HELICOPTER_DT = 0.1f;
+        public const float HELICOPTER_FORCE_BLEND = 0.8f;
 
         public float cruiseSpeed = 25f;
         public float maxSpeed = CHOPPER_MAX_SPEED;
@@ -59,9 +59,9 @@ namespace GPhys.Types.Objects
         public float hoverHeight = 15f;
 
         public float maxBankAngle = 25f;
-        public float maxPitchAngle = 22.18004f;
-        public float bankSensitivity = 1.5f;
-        public float stabilizationSpeed = 2f;
+        public float maxPitchAngle = 32.18004f;
+        public float bankSensitivity = -1.5f;
+        public float stabilizationSpeed = 3f;
         public float rotationDamping = 3f;
 
         public float detectionRange = 80f;
@@ -70,22 +70,22 @@ namespace GPhys.Types.Objects
         public float gunRange = 320f;
         public float bombRange = 80f;
 
-        private float m_flForce = 40f;
-        private Vector3 m_vecDesiredFaceDir = Vector3.forward;
-        private Vector3 m_vecTargetPosition;
-        private float m_flGoalSpeed = 0f;
-        private float m_flInitialSpeed = 0f;
-        private float m_flRandomOffsetTime = -100f;
-        private Vector3 m_vecRandomOffset = Vector3.zero;
-        private Vector3 m_vecAngAcceleration = Vector3.zero;
-        private float m_flGoalRollDmg = 0f;
+        public float m_flForce = 40f;
+        public Vector3 m_vecDesiredFaceDir = Vector3.forward;
+        public Vector3 m_vecTargetPosition;
+        public float m_flGoalSpeed = 0f;
+        public float m_flInitialSpeed = 0f;
+        public float m_flRandomOffsetTime = -100f;
+        public Vector3 m_vecRandomOffset = Vector3.zero;
+        public Vector3 m_vecAngAcceleration = Vector3.zero;
+        public float m_flGoalRollDmg = 0f;
 
-        private Vector3 previousPosition;
-        private float currentBankAngle = 0f;
-        private float currentPitchAngle = 0f;
+        public Vector3 previousPosition;
+        public float currentBankAngle = 0f;
+        public float currentPitchAngle = 0f;
 
         public float gunDamage = 8f;
-        public float gunFireRate = 0.02f;
+        public float gunFireRate = 0.08f;
         public float bombDamage = 100f;
         public float bombCooldown = 3f;
         public float chargeTime = 2f;
@@ -109,50 +109,61 @@ namespace GPhys.Types.Objects
 
         public MultiAimConstraint Left;
         public MultiAimConstraint Right;
-        private float aimBlendSpeed = 5f;
+        public float aimBlendSpeed = 5f;
 
-        private Transform currentTarget;
-        private Vector3 lastKnownTargetPosition;
-        private Vector3 patrolTarget;
-        private Vector3 desiredPosition;
-        private Vector3 desiredVelocity;
+        public Transform currentTarget;
+        public Vector3 lastKnownTargetPosition;
+        public Vector3 patrolTarget;
+        public Vector3 desiredPosition;
+        public Vector3 desiredVelocity;
 
-        private float lastGunTime;
-        private float lastBombTime;
-        private float lastStateChangeTime;
-        private float chargeStartTime;
+        // Path following variables
+        public List<PathFinder.PathNode> currentPath;
+        public int currentPathIndex = 0;
+        public Vector3 currentPathTarget;
+        public float pathPointSmoothingDistance = 8f;
+        public float pathPointMinDistance = 3f;
+        public bool isFollowingPath = false;
+        public float lastPathUpdateTime = -100f;
+        public float pathUpdateInterval = 2f;
 
-        private bool isAttacking = false;
-        private bool canSeeTarget = false;
-        private int smokeLevel = 0;
+        public float lastGunTime;
+        public float lastBombTime;
+        public float lastStateChangeTime;
+        public float chargeStartTime;
 
-        private bool mindControlShooting = false;
-        private bool mindControlBombing = false;
+        public bool isAttacking = false;
+        public bool canSeeTarget = false;
+        public int smokeLevel = 0;
 
-        private Vector3 mindControlMovementInput = Vector3.zero;
+        public bool mindControlShooting = false;
+        public bool mindControlBombing = false;
 
-        private float mindControlSpeed = 40f;
-        private Vector3 mindControlTargetPosition = Vector3.zero;
+        public Vector3 mindControlMovementInput = Vector3.zero;
 
+        public float mindControlSpeed = 40f;
+        public Vector3 mindControlTargetPosition = Vector3.zero;
+
+        public bool debugMovement = false;
 
         public bool chargeUpDebounce = false;
 
-        private Vector3 bombingDestination;
-        private Coroutine bombingCoroutine;
-        private bool isBombing = false;
+        public Vector3 bombingDestination;
+        public Coroutine bombingCoroutine;
+        public bool isBombing = false;
 
         public static List<Transform> sharedPotentialTargets = new List<Transform>(32);
-        private static float lastGlobalTargetScanTime = -100f;
-        private static readonly float globalTargetScanInterval = 0.3f;
-        private static readonly List<GNPC> cachedNPCs = new List<GNPC>(64);
-        private static float lastNPCCacheTime = -100f;
-        private static readonly float npcCacheInterval = 0.5f;
+        public static float lastGlobalTargetScanTime = -100f;
+        public static readonly float globalTargetScanInterval = 0.3f;
+        public static readonly List<GNPC> cachedNPCs = new List<GNPC>(64);
+        public static float lastNPCCacheTime = -100f;
+        public static readonly float npcCacheInterval = 0.5f;
 
-        private float individualTargetCheckTime;
-        private readonly float individualTargetCheckInterval = 0.4f;
+        public float individualTargetCheckTime;
+        public readonly float individualTargetCheckInterval = 0.4f;
 
-        private List<BoxCollider> boxColliders = new List<BoxCollider>();
-        private int scheduledExplosionCount = 0;
+        public List<BoxCollider> boxColliders = new List<BoxCollider>();
+        public int scheduledExplosionCount = 0;
 
         public GameObject RotorWash;
         public FanManager.ParticleFan rotorWashFan;
@@ -188,11 +199,12 @@ namespace GPhys.Types.Objects
                 transform.position,
                 Vector3.down,
                 new List<ParticleSystem>() { RotorWash.transform.GetChild(0).GetComponent<ParticleSystem>() },
+                                new List<ParticleSystem>() { RotorWash.transform.GetChild(1).GetComponent<ParticleSystem>() },
                 true
             );
         }
 
-        private void InitializeComponents()
+        public virtual void InitializeComponents()
         {
             rb = GetComponent<Rigidbody>();
             if (rb == null)
@@ -219,7 +231,7 @@ namespace GPhys.Types.Objects
             SetupRigidbody();
         }
 
-        private void UpdateTailAimConstraints()
+        public virtual void UpdateTailAimConstraints()
         {
             if (Left == null || Right == null)
                 return;
@@ -240,7 +252,7 @@ namespace GPhys.Types.Objects
             Left.weight = Mathf.Lerp(Left.weight, leftWeight, Time.deltaTime * aimBlendSpeed);
         }
 
-        private void SetupRigidbody()
+        public virtual void SetupRigidbody()
         {
             rb.useGravity = false;
             rb.mass = 3f;
@@ -250,7 +262,7 @@ namespace GPhys.Types.Objects
             rb.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
         }
 
-        private void SetupWeaponMounts()
+        public virtual void SetupWeaponMounts()
         {
             gunMounts = new Transform[] { FindBone("Shot") };
             if (gunMounts == null || gunMounts.Length == 0)
@@ -277,7 +289,7 @@ namespace GPhys.Types.Objects
             }
         }
 
-        private void SetupEffects()
+        public virtual void SetupEffects()
         {
             muzzleFlashEffect = FindBone("vfx_MuzzleFlash_01").GetComponent<ParticleSystem>();
             smokeEffects = new ParticleSystem[] { FindBone("SmokeEffect (L0)").GetComponent<ParticleSystem>(), FindBone("SmokeEffect (L1)").GetComponent<ParticleSystem>(), FindBone("SmokeEffect (L2)").GetComponent<ParticleSystem>() };
@@ -289,7 +301,7 @@ namespace GPhys.Types.Objects
             }
         }
 
-        private void HandleMindControlInput()
+        public virtual void HandleMindControlInput()
         {
             if (!mindControl) return;
 
@@ -337,7 +349,7 @@ namespace GPhys.Types.Objects
             }
         }
 
-        private void HandleMindControlMovement()
+        public virtual void HandleMindControlMovement()
         {
             if (!mindControl || currentState != State.MindControlled) return;
 
@@ -423,7 +435,7 @@ namespace GPhys.Types.Objects
             UpdateSmokeEffects();
         }
 
-        private void Update()
+        public virtual void Update()
         {
             if(RotorWash != null)
             {
@@ -451,7 +463,44 @@ namespace GPhys.Types.Objects
             UpdateTailAimConstraints();
         }
 
-        private void GunShipHuntMovement()
+        public int currentPage = 0;
+
+        public virtual void OnGUI()
+        {
+            if(debugMovement)
+            {
+                // ui where you can set the target position, play with the pitch and bank stuff, etc.
+                // this is NOT a debbugger but rather an inspector
+                // 2 pages, 1 for values, and one for debug visualizations (like showing the target position, desired face dir, etc.)
+                // ai is normally disabled when this is open, so you can freely move the target position around and see how the chopper reacts to it without the ai trying to change it back
+                int w = 300;
+                int h = 25;
+                // make a gui window
+                GUILayout.BeginArea(new Rect(10, 10, w + 20, (h + 5) * 10 + 30));
+                switch(currentPage)
+                {
+                    case 0:
+                        GUILayout.Label("Debug Movement - Values");
+                        hoverHeight = GUILayout.HorizontalSlider(hoverHeight, 0f, 50f);
+                        GUILayout.Label($"Hover Height: {hoverHeight:F1}");
+                        GUILayout.Space(10);
+                        // stablization 
+                        allowUpdateStabilization = GUILayout.Toggle(allowUpdateStabilization, "Allow Stabilization");
+                        if (!allowUpdateStabilization)
+                        {
+                            overrideTargetBankAngle = GUILayout.HorizontalSlider(overrideTargetBankAngle, -maxBankAngle, maxBankAngle);
+                            overrideTargetPitchAngle = GUILayout.HorizontalSlider(overrideTargetPitchAngle, -maxPitchAngle, maxPitchAngle);
+                            GUILayout.Label($"Override Bank Angle: {overrideTargetBankAngle:F1}");
+                            GUILayout.Label($"Override Pitch Angle: {overrideTargetPitchAngle:F1}");
+                        }
+                        // m_vecTargetPosition
+                        // not implemented
+                        break;
+                }
+            }
+        }
+
+        public virtual void GunShipHuntMovement()
         {
             if(mindControl)
             {
@@ -459,22 +508,24 @@ namespace GPhys.Types.Objects
                 return;
             }
 
-            if (isBombing)
+            if (!debugMovement)
             {
-                m_vecTargetPosition = bombingDestination;
-            }
-            else
-            {
-                if (currentTarget != null)
+                if (isBombing)
                 {
-                    m_vecTargetPosition = GetDesiredHoverPosition();
+                    m_vecTargetPosition = bombingDestination;
                 }
                 else
                 {
-                    m_vecTargetPosition = patrolTarget;
+                    if (currentTarget != null)
+                    {
+                        m_vecTargetPosition = GetDesiredHoverPosition();
+                    }
+                    else
+                    {
+                        m_vecTargetPosition = patrolTarget;
+                    }
                 }
             }
-
             float MaxSpeed = maxSpeed;
             float accelRate = acceleration * 0.7f;
 
@@ -492,7 +543,7 @@ namespace GPhys.Types.Objects
             Flight();
         }
 
-        private void FixedUpdate()
+        public virtual void FixedUpdate()
         {
             if (isDead || rb == null) return;
 
@@ -504,36 +555,99 @@ namespace GPhys.Types.Objects
             }
         }
 
-        private void UpdateStabilization()
+        public bool allowUpdateStabilization = true;
+        public float overrideTargetBankAngle = 0f;
+        public float overrideTargetPitchAngle = 0f;
+
+        public float breakThreshold = 12f;
+        public float brakePower = 0.88f;
+        public bool isBraking = false;
+
+        public bool useBraking = true;
+
+        public float referencePitchAngle = 0f;
+        public float referenceBankAngle = 0f;
+
+        public float timerSinceLastTargetSight = 0f;
+
+        public virtual void UpdateStabilization()
         {
             Vector3 currentPosition = transform.position;
             Vector3 movementVector = currentPosition - previousPosition;
 
-            float targetBankAngle = 0f;
-            float targetPitchAngle = 0f;
+            float targetBankAngle = allowUpdateStabilization ? 0f : overrideTargetBankAngle;
+            float targetPitchAngle = allowUpdateStabilization ? 0f : overrideTargetPitchAngle;
 
-            if (movementVector.magnitude > 0.01f)
+            if (allowUpdateStabilization)
             {
-                Vector3 movementDirection = movementVector.normalized;
-                Vector3 rightDirection = transform.right;
-                Vector3 forwardDirection = transform.forward;
-
-                float sidewaysMovement = Vector3.Dot(movementDirection, rightDirection);
-                targetBankAngle = sidewaysMovement * maxBankAngle * bankSensitivity;
-
-                float forwardMovement = Vector3.Dot(movementDirection, forwardDirection);
-                if (forwardMovement > 0.1f)
+                if (movementVector.magnitude > 0.01f)
                 {
-                    targetPitchAngle = maxPitchAngle * forwardMovement;
-                }
-                else if (forwardMovement < -0.1f)
-                {
-                    targetPitchAngle = -maxPitchAngle * 0.5f * Mathf.Abs(forwardMovement);
+                    Vector3 movementDirection = movementVector.normalized;
+                    Vector3 rightDirection = transform.right;
+                    Vector3 forwardDirection = transform.forward;
+
+                    float sidewaysMovement = Vector3.Dot(movementDirection, rightDirection);
+
+                    float forwardMovement = Vector3.Dot(movementDirection, forwardDirection);
+                    Vector3 toTarget = m_vecTargetPosition - transform.position;
+                    toTarget.y = 0f;
+                    float flatDistToTarget = toTarget.magnitude;
+
+                    float forwardSpeed = Vector3.Dot(rb.velocity, forwardDirection);
+
+                    if (!isBraking)
+                    {
+                        if (forwardMovement > 0.1f)
+                            referencePitchAngle = maxPitchAngle * forwardMovement;
+                        else if (forwardMovement < -0.1f)
+                            referencePitchAngle = -maxPitchAngle * 2.5f * Mathf.Abs(forwardMovement);
+                        else
+                            referencePitchAngle = 0f;
+
+                        referenceBankAngle = sidewaysMovement * maxBankAngle * bankSensitivity;
+                    }
+
+                    if (useBraking)
+                    {
+                        float distanceFactor = Mathf.Clamp01(1f - (flatDistToTarget / breakThreshold));
+                        float velocityFactor = Mathf.Clamp01(forwardSpeed / cruiseSpeed);
+                        float absSideways = sidewaysMovement;
+                        float brakeStrength = distanceFactor * velocityFactor * brakePower;
+                        bool canBrake = true;
+
+                        if (forwardSpeed < 5f && !isBraking)
+                        {
+                            canBrake = false;
+                        }
+                        else if (forwardSpeed > 5f || isBraking)
+                        {
+                            canBrake = true;
+                        }
+
+                        if (brakeStrength > 0.05f && canBrake)
+                        {
+                            targetPitchAngle = -maxPitchAngle * 5.5f * brakeStrength;
+                            targetBankAngle *= -maxBankAngle * 5.5f * brakeStrength;
+
+                            isBraking = true;
+                        }
+                        else
+                        {
+                            isBraking = false;
+                            targetPitchAngle = referencePitchAngle;
+                        }
+                        //VisualDebug.Instance.DrawText($"stabilization{this.GetInstanceID()}", $"Bank: {targetBankAngle:F1}\nPitch: {targetPitchAngle:F1}\nBraking: {isBraking}\nBreakStrength: {brakeStrength}", transform.position + Vector3.up * 2f, Color.yellow, 0.1f);
+
+                    }
+                    else
+                    {
+                        targetPitchAngle = referencePitchAngle;
+                    }
                 }
             }
 
             targetBankAngle = Mathf.Clamp(targetBankAngle, -maxBankAngle, maxBankAngle);
-            targetPitchAngle = Mathf.Clamp(targetPitchAngle, -maxPitchAngle * 0.5f, maxPitchAngle);
+            targetPitchAngle = Mathf.Clamp(targetPitchAngle, -maxPitchAngle * 5.5f, maxPitchAngle);
 
             currentBankAngle = Mathf.Lerp(currentBankAngle, targetBankAngle, Time.deltaTime * stabilizationSpeed);
             currentPitchAngle = Mathf.Lerp(currentPitchAngle, targetPitchAngle, Time.deltaTime * stabilizationSpeed);
@@ -544,22 +658,23 @@ namespace GPhys.Types.Objects
             transform.rotation = Quaternion.Slerp(transform.rotation, targetRotation, Time.deltaTime * stabilizationSpeed);
 
             Vector3 dampedAngularVelocity = rb.angularVelocity / (1f + rotationDamping * Time.deltaTime);
+
             rb.angularVelocity = dampedAngularVelocity;
 
             previousPosition = currentPosition;
         }
 
-        private float GetMaxSpeed()
+        public float GetMaxSpeed()
         {
             return maxSpeed;
         }
 
-        private float GetMaxSpeedFiring()
+        public float GetMaxSpeedFiring()
         {
             return maxSpeedFiring;
         }
 
-        private Vector3 ComputeActualTargetPosition(float flSpeed, float dt, bool bApplyNoise)
+        public Vector3 ComputeActualTargetPosition(float flSpeed, float dt, bool bApplyNoise)
         {
             if (bApplyNoise && Time.time >= m_flRandomOffsetTime)
             {
@@ -611,7 +726,7 @@ namespace GPhys.Types.Objects
         }
 
 
-        private void UpdateFacingDirection(Vector3 vecActualDesiredPosition, bool forceDesiredDir = false)
+        public virtual void UpdateFacingDirection(Vector3 vecActualDesiredPosition, bool forceDesiredDir = false)
         {
             Vector3 targetDir = m_vecTargetPosition - transform.position;
             Vector3 desiredDir = vecActualDesiredPosition - transform.position;
@@ -634,7 +749,7 @@ namespace GPhys.Types.Objects
             }
         }
 
-        private void Flight()
+        public virtual void Flight()
         {
             if (rb == null) return;
 
@@ -666,7 +781,7 @@ namespace GPhys.Types.Objects
             rb.angularVelocity = angVel * Mathf.Deg2Rad;
         }
 
-        private void ComputeVelocity(Vector3 vecTargetPosition, out Vector3 pVecAccel)
+        public virtual void ComputeVelocity(Vector3 vecTargetPosition, out Vector3 pVecAccel)
         {
             Vector3 deltaPos = vecTargetPosition - transform.position;
             float dt = 1.5f;
@@ -683,7 +798,7 @@ namespace GPhys.Types.Objects
             rb.AddForce(force, ForceMode.Force);
         }
 
-        private void ComputeAngularVelocity(Vector3 vecGoalUp, Vector3 vecFacingDirection)
+        public virtual void ComputeAngularVelocity(Vector3 vecGoalUp, Vector3 vecFacingDirection)
         {
             if (isDead) return;
 
@@ -708,7 +823,7 @@ namespace GPhys.Types.Objects
             }
         }
 
-        private void ApplySidewaysDrag(Vector3 right)
+        public virtual void ApplySidewaysDrag(Vector3 right)
         {
             Vector3 vecNewVelocity = rb.velocity;
             vecNewVelocity.x *= 1.0f - Mathf.Abs(right.x) * 0.008f;
@@ -717,12 +832,12 @@ namespace GPhys.Types.Objects
             rb.velocity = vecNewVelocity;
         }
 
-        private void ApplyGeneralDrag()
+        public virtual void ApplyGeneralDrag()
         {
             rb.velocity *= 0.997f;
         }
 
-        private Vector3 GetDesiredPosition()
+        public Vector3 GetDesiredPosition()
         {
             switch (currentState)
             {
@@ -754,7 +869,7 @@ namespace GPhys.Types.Objects
 
         public float lastBombRunTime = -100f;
 
-        private void StartBombingRun()
+        public virtual void StartBombingRun()
         {
             if (currentTarget == null)
                 return;
@@ -768,7 +883,7 @@ namespace GPhys.Types.Objects
             bombingCoroutine = StartNamedCoroutine("BombingRun", BombingRun());
         }
 
-        private IEnumerator BombingRun()
+        public IEnumerator BombingRun()
         {
             const float chargeDuration = 8f;
             const float sphereRadius = 8f;
@@ -825,7 +940,7 @@ namespace GPhys.Types.Objects
         public float distToStop = 34f;
         public bool isCloseTo = false;
 
-        private Vector3 GetDesiredHoverPosition()
+        public Vector3 GetDesiredHoverPosition()
         {
             if (currentTarget != null)
             {
@@ -837,17 +952,25 @@ namespace GPhys.Types.Objects
             }
             else
             {
-                return new Vector3(patrolTarget.x, hoverHeight, patrolTarget.z);
+                // Use path following for patrol
+                if (isFollowingPath && currentPath != null)
+                {
+                    return currentPathTarget;
+                }
+                else
+                {
+                    return new Vector3(patrolTarget.x, hoverHeight, patrolTarget.z);
+                }
             }
         }
 
-        private void Hunt()
+        public virtual void Hunt()
         {
             if (isDead) return;
 
         }
 
-        private static void UpdateGlobalTargetCache()
+        public static void UpdateGlobalTargetCache()
         {
             if (Time.time - lastGlobalTargetScanTime < globalTargetScanInterval) return;
 
@@ -869,16 +992,14 @@ namespace GPhys.Types.Objects
                 var npc = cachedNPCs[i];
                 if (npc == null || npc.IsDead || npc.IsCombine) continue;
 
-                if (npc is Scientist sci && !sci.IsDead)
-                    sharedPotentialTargets.Add(sci.transform);
-                else if (npc is BarneyCalhoun barney && !barney.IsDead)
-                    sharedPotentialTargets.Add(barney.transform);
+                 if (npc.NpcClass != "Combine")
+                    sharedPotentialTargets.Add(npc.transform);
             }
 
             lastGlobalTargetScanTime = Time.time;
         }
 
-        private void UpdateTargetDetection()
+        public virtual void UpdateTargetDetection()
         {
             if (Time.time < individualTargetCheckTime) return;
             individualTargetCheckTime = Time.time + individualTargetCheckInterval;
@@ -934,14 +1055,14 @@ namespace GPhys.Types.Objects
             }
         }
 
-        private bool CanSeeTarget(Transform target)
+        public bool CanSeeTarget(Transform target)
         {
             if (target == null) return false;
 
             return true;
         }
 
-        private void UpdateState()
+        public virtual void UpdateState()
         {
             // Prevent state changes while bombing
             if (currentState == State.Bombing)
@@ -962,8 +1083,15 @@ namespace GPhys.Types.Objects
                 case State.Patrol:
                     if (currentTarget != null)
                         newState = State.Hunt;
-                    else if (Vector3.Distance(transform.position, patrolTarget) < 10f)
-                        SetRandomPatrolTarget();
+                    else 
+                    {
+                        // Update path following during patrol
+                        UpdatePathFollowing();
+                        
+                        // Check if we need to set a new patrol target (for non-path following)
+                        if (!isFollowingPath && Vector3.Distance(transform.position, patrolTarget) < 10f)
+                            SetRandomPatrolTarget();
+                    }
                     break;
 
                 case State.Hunt:
@@ -1013,7 +1141,7 @@ namespace GPhys.Types.Objects
                 ChangeState(newState);
         }
 
-        private void ChangeState(State newState)
+        public virtual void ChangeState(State newState)
         {
             // Only allow leaving Bombing state if explicitly requested
             if (currentState == State.Bombing && newState != State.Hunt && newState != State.Evade)
@@ -1056,11 +1184,11 @@ namespace GPhys.Types.Objects
         {
         }
 
-        private void HandleCurrentState()
+        public virtual void HandleCurrentState()
         {
         }
 
-        private IEnumerator AttackSequence()
+        public IEnumerator AttackSequence()
         {
             isAttacking = true;
 
@@ -1099,7 +1227,7 @@ namespace GPhys.Types.Objects
             isAttacking = false;
         }
 
-        private void FireGun()
+        public virtual void FireGun()
         {
             lastGunTime = Time.time;
 
@@ -1144,7 +1272,7 @@ namespace GPhys.Types.Objects
 
         public bool isAllowedToFireBomb = true;
 
-        private void FireBomb()
+        public virtual void FireBomb()
         {
             lastBombTime = Time.time;
 
@@ -1157,7 +1285,7 @@ namespace GPhys.Types.Objects
             }
         }
 
-        private void UpdateSmokeEffects()
+        public virtual void UpdateSmokeEffects()
         {
             if (smokeEffects == null) return;
 
@@ -1200,22 +1328,107 @@ namespace GPhys.Types.Objects
             }
         }
 
-        private void SetRandomPatrolTarget()
+        public virtual void SetRandomPatrolTarget()
         {
-            var airNode = GPhys.Types.PathFinder.GetRandomAirNode(transform.position.y);
-            if (airNode != null)
+            var startNode = PathFinder.GetClosestNode(transform.position, PathFinder.PathNode.NodeType.Air);
+            var endNode = PathFinder.GetRandomAirNode(transform.position.y);
+            
+            if (startNode != null && endNode != null)
             {
-                patrolTarget = airNode.Position;
+                var pathResult = PathFinder.FindBestPath(
+                    startNode.Position, 
+                    endNode.Position, 
+                    PathFinder.PathNode.NodeType.Air, 
+                    false
+                );
+                
+                if (pathResult != null && pathResult.Path.Count > 1)
+                {
+                    currentPath = pathResult.Path;
+                    currentPathIndex = 0;
+                    isFollowingPath = true;
+                    lastPathUpdateTime = Time.time;
+                    
+                    // Set initial target to first path point
+                    UpdateCurrentPathTarget();
+                    patrolTarget = endNode.Position; // Keep final destination for reference
+                }
+                else
+                {
+                    // Fallback to old behavior if pathfinding fails
+                    FallbackToSimplePatrol(endNode);
+                }
             }
             else
             {
+                // Fallback to old behavior if nodes not found
                 Vector2 randomOffset = UnityEngine.Random.insideUnitCircle * 80f;
                 float randomHeight = UnityEngine.Random.Range(20f, 40f);
                 patrolTarget = transform.position + new Vector3(randomOffset.x, randomHeight - transform.position.y, randomOffset.y);
+                isFollowingPath = false;
             }
         }
 
-        private void PlaySound(AudioClip[] clips)
+        public virtual void FallbackToSimplePatrol(PathFinder.PathNode endNode)
+        {
+            patrolTarget = endNode.Position;
+            isFollowingPath = false;
+            currentPath = null;
+            currentPathIndex = 0;
+        }
+
+        public virtual void UpdateCurrentPathTarget()
+        {
+            if (currentPath == null || currentPathIndex >= currentPath.Count)
+            {
+                isFollowingPath = false;
+                return;
+            }
+            
+            currentPathTarget = currentPath[currentPathIndex].Position;
+        }
+
+        public virtual void UpdatePathFollowing()
+        {
+            if (!isFollowingPath || currentPath == null)
+                return;
+                
+            // Check if we're close enough to current path point to move to next
+            float distanceToCurrentTarget = Vector3.Distance(transform.position, currentPathTarget);
+            
+            if (distanceToCurrentTarget <= pathPointMinDistance)
+            {
+                // Move to next path point
+                currentPathIndex++;
+                
+                if (currentPathIndex >= currentPath.Count)
+                {
+                    // Reached end of path, generate new one
+                    SetRandomPatrolTarget();
+                    return;
+                }
+                
+                UpdateCurrentPathTarget();
+            }
+            else if (distanceToCurrentTarget <= pathPointSmoothingDistance && currentPathIndex < currentPath.Count - 1)
+            {
+                // Start smoothing towards next point when close enough
+                Vector3 nextPathTarget = currentPath[currentPathIndex + 1].Position;
+                float smoothFactor = (pathPointSmoothingDistance - distanceToCurrentTarget) / (pathPointSmoothingDistance - pathPointMinDistance);
+                smoothFactor = Mathf.Clamp01(smoothFactor);
+                
+                // Smooth interpolation between current and next path point
+                currentPathTarget = Vector3.Lerp(currentPath[currentPathIndex].Position, nextPathTarget, smoothFactor);
+            }
+            
+            // Regenerate path if too old
+            if (Time.time - lastPathUpdateTime > pathUpdateInterval)
+            {
+                SetRandomPatrolTarget();
+            }
+        }
+
+        public virtual void PlaySound(AudioClip[] clips)
         {
             if (clips == null || clips.Length == 0 || weaponAudioSource == null) return;
 
@@ -1267,7 +1480,7 @@ namespace GPhys.Types.Objects
             }
         }
 
-        private IEnumerator ScheduleDamageExplosion(float delay)
+        public IEnumerator ScheduleDamageExplosion(float delay)
         {
             yield return new WaitForSeconds(delay);
 
@@ -1322,12 +1535,12 @@ namespace GPhys.Types.Objects
             StartNamedCoroutine("DeathSequence", DeathSequence());
         }
 
-        public void OnDestroy()
+        public virtual void OnDestroy()
         {
             Destroy(RotorWash);
         }
 
-        private IEnumerator DeathSequence()
+        public IEnumerator DeathSequence()
         {
             float deathTime = 0f;
 
@@ -1360,7 +1573,7 @@ namespace GPhys.Types.Objects
             Destroy(gameObject, 0.1f);
         }
 
-        private Transform FindBone(string name)
+        public Transform FindBone(string name)
         {
             var stack = new Stack<Transform>();
             stack.Push(transform);
@@ -1389,7 +1602,7 @@ namespace GPhys.Types.Objects
 
             public Coroutine bombFlicker;
 
-            public void Start()
+            public virtual void Start()
             {
                 bombRenderer = GetComponentInChildren<Renderer>();
                 BOMB_SPAWN_TIME = Time.time;
@@ -1425,12 +1638,12 @@ namespace GPhys.Types.Objects
                 Destroy(gameObject);
             }
 
-            public void Update()
+            public virtual void Update()
             {
                 FlickerMaterial();
             }
 
-            public void FlickerMaterial()
+            public virtual void FlickerMaterial()
             {
                 if (bombFlicker != null) return;
                 bombFlicker = StartCoroutine(FlickerMaterial_IE());

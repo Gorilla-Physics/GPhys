@@ -171,7 +171,7 @@ namespace GPhys.Types.GameModes
 
         private GNPC SpawnRandomEnemy(Vector3 pos, Quaternion rot)
         {
-            return Plugin.Instance.spawnRandomNPC(pos, rot, new Type[] { typeof(Strider) });
+            return Plugin.Instance.spawnRandomNPC(pos, rot, new Type[] { typeof(ClassicStrider) });
         }
     }
 }

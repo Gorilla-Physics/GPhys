@@ -1,19 +1,5 @@
-﻿// GPhys - Gorilla Physics
-// The experience Gorilla Tag was meant to be
-//
-// Copyright (C) 2024-2026  Rhosyn Celyn
-// Lambda Reclamation / GPhys Team
-// https://github.com/Gorilla-Physics
-//
-// This file is part of GPhys and is licensed under the GPhys License.
-//
-// You must provide full credit to "Rhosyn Celyn" and the "Lambda Reclamation / GPhys Team"
-// wherever this code or assets are used, distributed, or modified.
-//
-// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND.
-// See the GPhys License for details.
-
-using GorillaLocomotion;
+﻿using GorillaLocomotion;
+using GorillaTag;
 using GPhys.Types.Priority_Queue;
 using System;
 using System.Collections;
@@ -47,14 +33,53 @@ namespace GPhys.Types
             public NodeType Type;
         }
 
+        public class JumpArch
+        {
+            public PathNode Start;
+            public PathNode End;
+            public Vector3 ControlPoint;
+        }
+
         public class PathFinderAgent : MonoBehaviour
         {
+            public float moveSpeed = 4.5f;
+            public Transform target;
+
+            public float stickDistance = 0.15f;
+            public float maxVerticalOverride = 3f;
+
             public PathNode.NodeType PreferredNodeType = PathNode.NodeType.Ground;
-            public PathNode.NodeType[] AllowedNodeTypes = new[] { PathNode.NodeType.Ground};
+            public PathNode.NodeType[] AllowedNodeTypes = new[] { PathNode.NodeType.Ground };
 
-            // sticks onto nodes and stuff like a navmeshagent 
+            private Vector3 velocity;
 
+            void Update()
+            {
+                if (target == null || PathFinderMesh.Instance == null) return;
 
+                var mesh = PathFinderMesh.Instance;
+
+                bool meshAllows = mesh.CanWalkBetween(transform.position, target.position, AllowedNodeTypes, stickDistance);
+                bool overrideStick = !meshAllows && Mathf.Abs(target.position.y - transform.position.y) <= maxVerticalOverride;
+
+                if (!overrideStick)
+                {
+                    PathNode support = mesh.GetClosestSupport(transform.position, AllowedNodeTypes, stickDistance, PreferredNodeType);
+                    if (support != null)
+                    {
+                        var pos = transform.position;
+                        pos.y = support.Position.y;
+                        transform.position = pos;
+                    }
+                }
+
+                Vector3 dir = (target.position - transform.position);
+                if (dir.sqrMagnitude > 0.001f)
+                    dir = dir.normalized;
+
+                velocity = dir * moveSpeed;
+                transform.position += velocity * Time.deltaTime;
+            }
         }
 
         public class BestPathResult
@@ -82,6 +107,10 @@ namespace GPhys.Types
         private static Vector3[] MeshVerts;
         private static int[] MeshIndecies;
 
+        private const float NeighborCellSize = 8f; 
+        private static Dictionary<Vector3Int, List<PathNode>> _nodeGrid;
+        private static int _nodeGridCount = -1;
+
         public static List<PathNode> Nodes { get; private set; } = new List<PathNode>();
 
         private const float ClimbSlopeAngle = 45f;
@@ -105,7 +134,7 @@ namespace GPhys.Types
             Instance.StartCoroutine(AutoLoadOrBake(makeVisualiser));
         }
 
-        public static void BakeNavmesh(bool makeVisualiser, bool autoSave = true)
+        public static void BakeNavmesh(bool makeVisualiser, bool autoSave = true, bool onlyForNav = false)
         {
             NavMesh.RemoveAllNavMeshData();
             if (activeInstance.valid)
@@ -125,11 +154,13 @@ namespace GPhys.Types
             surface.tileSize = 124;
             surface.voxelSize = 0.2f;
             surface.layerMask = LayerMask.GetMask("Gorilla Object", "Default", "NoMirror");
+            surface.agentTypeID = 0;
 
             agent = new GameObject("NavMeshAgent").AddComponent<NavMeshAgent>();
             agent.height = 1.0f;
             agent.radius = 0.3f;
             agent.avoidancePriority = 99;
+            agent.agentTypeID = 0;
 
             surface.BuildNavMesh();
 
@@ -171,8 +202,11 @@ namespace GPhys.Types
 
             activeInstance = NavMesh.AddNavMeshData(navMeshData);
 
+            if (onlyForNav)
+                return;
             GenerateNodesFromMesh();
             GenerateAirNodes();
+            //PathFinderMesh.Rebuild(Nodes, NeighborRadius);
 
             if (autoSave)
                 Instance.StartCoroutine(SaveNodesAsync(DefaultSavePath));
@@ -298,6 +332,7 @@ namespace GPhys.Types
             }
 
             Nodes = loadedNodes;
+            //PathFinderMesh.Rebuild(Nodes, NeighborRadius);
             Debug.Log($"[PathFinder] Loaded {Nodes.Count} nodes from file.");
             onComplete?.Invoke();
         }
@@ -360,6 +395,7 @@ namespace GPhys.Types
                 }
 
                 Nodes = loadedNodes;
+               // PathFinderMesh.Rebuild(Nodes, NeighborRadius);
                 Debug.Log($"[PathFinder] Loaded {Nodes.Count} nodes from URL.");
                 onComplete?.Invoke();
             }
@@ -371,6 +407,7 @@ namespace GPhys.Types
             if (File.Exists(path))
             {
                 Debug.Log("[PathFinder] Found saved nodes – loading instead of baking.");
+                BakeNavmesh(makeVisualiser, autoSave: false, onlyForNav: true); // actually, lets bake for navmeshagents
                 yield return Instance.StartCoroutine(LoadNodesFromFileAsync(path));
             }
             else
@@ -540,7 +577,6 @@ namespace GPhys.Types
 
             Nodes.AddRange(airNodes);
             Debug.Log($"[PathFinder] Generated {airNodesAdded} air nodes.");
-            // VisualizeAirNodes();
         }
 
         public static PathNode GetRandomAirNode(float perferredHeight)
@@ -584,8 +620,72 @@ namespace GPhys.Types
             return closest;
         }
 
+        private static Vector3Int GetCellKey(Vector3 position)
+        {
+            return new Vector3Int(
+                Mathf.FloorToInt(position.x / NeighborCellSize),
+                Mathf.FloorToInt(position.y / NeighborCellSize),
+                Mathf.FloorToInt(position.z / NeighborCellSize));
+        }
+
+        private static void EnsureNodeGrid()
+        {
+            if (_nodeGrid != null && _nodeGridCount == Nodes.Count) return;
+
+            _nodeGrid = new Dictionary<Vector3Int, List<PathNode>>(Nodes.Count);
+            foreach (var node in Nodes)
+            {
+                var key = GetCellKey(node.Position);
+                if (!_nodeGrid.TryGetValue(key, out var bucket))
+                {
+                    bucket = new List<PathNode>();
+                    _nodeGrid[key] = bucket;
+                }
+                bucket.Add(node);
+            }
+            _nodeGridCount = Nodes.Count;
+        }
+
+        private static IEnumerable<PathNode> GetNearbyNodes(Vector3 position, float radius)
+        {
+            EnsureNodeGrid();
+
+            int range = Mathf.CeilToInt(radius / NeighborCellSize);
+            var center = GetCellKey(position);
+
+            for (int dx = -range; dx <= range; dx++)
+                for (int dy = -range; dy <= range; dy++)
+                    for (int dz = -range; dz <= range; dz++)
+                    {
+                        var key = new Vector3Int(center.x + dx, center.y + dy, center.z + dz);
+                        if (_nodeGrid.TryGetValue(key, out var bucket))
+                        {
+                            foreach (var node in bucket)
+                                yield return node;
+                        }
+                    }
+        }
+
+        public static Vector3 GetNormalFromNodesNearby(Vector3 point)
+        {
+            // get all the nodes in that area and calculate the normals based on the positions of the nodes, weighted by distance.
+            Vector3 normal = Vector3.zero;
+            float totalWeight = 0f;
+
+            foreach (var node in GetNearbyNodes(point, NeighborRadius))
+            {
+                Vector3 toNode = node.Position - point;
+                float distSqr = toNode.sqrMagnitude;
+                if (distSqr < 0.001f) continue;
+                float weight = 1f / distSqr;
+                normal += toNode.normalized * weight;
+                totalWeight += weight;
+            }
+            return normal;
+        }
+
         public static BestPathResult FindBestPath(Vector3 start, Vector3 end,
-            PathNode.NodeType? typeFilter = null, bool visualize = false)
+                PathNode.NodeType? typeFilter = null, bool visualize = false)
         {
             const float stepDistance = 6f;
             const float agentHeight = 1.6f;
@@ -634,7 +734,7 @@ namespace GPhys.Types
                 Vector3 left = Vector3.Cross(Vector3.up, forward).normalized;
                 Vector3 right = -left;
 
-                foreach (var neighbor in Nodes)
+                foreach (var neighbor in GetNearbyNodes(current.Position, stepDistance + NeighborCellSize))
                 {
                     if (neighbor == current)
                         continue;
@@ -653,9 +753,6 @@ namespace GPhys.Types
                     if (dist > stepDistance)
                         continue;
 
-                    Vector3 rayOrigin = current.Position + Vector3.up * raycastHeight;
-                    Vector3 rayDir = (neighbor.Position - current.Position).normalized;
-
                     Vector3 dir = (neighbor.Position - current.Position).normalized;
 
                     float forwardDot = Vector3.Dot(dir, forward);
@@ -673,12 +770,9 @@ namespace GPhys.Types
                     float h = Vector3.Distance(neighbor.Position, endNode.Position);
                     float f = (tentativeG + h) * directionalBonus;
 
-                    PathNodeRecord neighborRecord;
-
-                    if (!nodeRecords.TryGetValue(neighbor, out neighborRecord))
+                    if (!nodeRecords.TryGetValue(neighbor, out var neighborRecord))
                     {
-                        neighborRecord = new PathNodeRecord();
-                        neighborRecord.Node = neighbor;
+                        neighborRecord = new PathNodeRecord { Node = neighbor };
                         nodeRecords[neighbor] = neighborRecord;
                     }
                     else if (tentativeG >= neighborRecord.G)
@@ -740,9 +834,9 @@ namespace GPhys.Types
                         renderer.material.DisableKeyword("_ALPHAPREMULTIPLY_ON");
                         renderer.material.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
 
-                        var matColor = renderer.material.color;
-                        matColor.a = 0.6f;
-                        renderer.material.color = matColor;
+                        var matColour = renderer.material.color;
+                        matColour.a = 0.6f;
+                        renderer.material.color = matColour;
                     }
                 }
             }
@@ -753,13 +847,274 @@ namespace GPhys.Types
                 TotalCost = totalCost
             };
         }
+        public static JumpArch GenerateJumpArch(PathNode startNode, PathNode endNode, float sphereRadius = 1.0f, float heightOffset = 10.0f)
+        {
+            if (startNode == null || endNode == null)
+            {
+                Debug.LogWarning("[PathFinder] Cannot generate jump arch - start or end node is null");
+                return null;
+            }
 
+            var jumpArch = new JumpArch
+            {
+                Start = startNode,
+                End = endNode
+            };
+
+            Vector3 baseControlPoint = CalculateBaseControlPoint(startNode.Position, endNode.Position, heightOffset);
+            jumpArch.ControlPoint = FindOptimalControlPoint(startNode.Position, endNode.Position, baseControlPoint, sphereRadius);
+
+            return jumpArch;
+        }
+
+        private static Vector3 CalculateBaseControlPoint(Vector3 start, Vector3 end, float heightOffset)
+        {
+            Vector3 midpoint = (start + end) * 0.5f;
+            float distance = Vector3.Distance(start, end);
+            float adaptiveHeight = Mathf.Max(heightOffset, distance * 0.3f);
+            float baseHeight = Mathf.Max(start.y, end.y);
+            midpoint.y = baseHeight + adaptiveHeight;
+            return midpoint;
+        }
+
+        private static Vector3 FindOptimalControlPoint(Vector3 start, Vector3 end, Vector3 baseControlPoint, float sphereRadius)
+        {
+            int groundLayer = LayerMask.GetMask("Gorilla Object", "Default", "NoMirror");
+            Vector3 optimalControlPoint = baseControlPoint;
+
+            if (!CheckControlPointCollision(start, end, baseControlPoint, sphereRadius, groundLayer))
+            {
+                return baseControlPoint;
+            }
+
+            Debug.Log("[PathFinder] Base control point has collision, searching for alternative...");
+
+            float searchRadius = Vector3.Distance(start, end) * 0.2f;
+            int maxAttempts = 12;
+
+            for (int i = 0; i < maxAttempts; i++)
+            {
+                Vector3 testPoint = baseControlPoint;
+                float angle = (i * 30f) * Mathf.Deg2Rad;
+                float radius = searchRadius * (1f + (i / 4f) * 0.5f);
+
+                Vector3 offset = new Vector3(
+                    Mathf.Cos(angle) * radius,
+                    (i % 4) * 5f,
+                    Mathf.Sin(angle) * radius
+                );
+
+                testPoint += offset;
+
+                if (!CheckControlPointCollision(start, end, testPoint, sphereRadius, groundLayer))
+                {
+                    Debug.Log($"[PathFinder] Found valid control point after {i + 1} attempts");
+                    return testPoint;
+                }
+            }
+
+            Debug.LogWarning("[PathFinder] Could not find collision-free control point, using elevated fallback");
+            optimalControlPoint.y += 20f;
+            return optimalControlPoint;
+        }
+
+        private static bool CheckControlPointCollision(Vector3 start, Vector3 end, Vector3 controlPoint, float sphereRadius, LayerMask groundLayer)
+        {
+            int sampleCount = 10;
+
+            for (int i = 0; i <= sampleCount; i++)
+            {
+                float t = i / (float)sampleCount;
+                Vector3 arcPoint = CalculateBezierPoint(start, controlPoint, end, t);
+
+                if (i > 0)
+                {
+                    float prevT = (i - 1) / (float)sampleCount;
+                    Vector3 prevArcPoint = CalculateBezierPoint(start, controlPoint, end, prevT);
+
+                    Vector3 direction = (arcPoint - prevArcPoint).normalized;
+                    float distance = Vector3.Distance(prevArcPoint, arcPoint);
+
+                    if (Physics.SphereCast(prevArcPoint, sphereRadius, direction, out RaycastHit hit, distance, groundLayer))
+                    {
+                        return true;
+                    }
+                }
+
+                if (Physics.CheckSphere(arcPoint, sphereRadius, groundLayer))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private static Vector3 CalculateBezierPoint(Vector3 p0, Vector3 p1, Vector3 p2, float t)
+        {
+            float u = 1f - t;
+            float tt = t * t;
+            float uu = u * u;
+
+            Vector3 point = uu * p0;
+            point += 2f * u * t * p1;
+            point += tt * p2;
+
+            return point;
+        }
+
+        public static Vector3[] SampleJumpArc(JumpArch jumpArch, int sampleCount = 20)
+        {
+            if (jumpArch == null)
+                return new Vector3[0];
+
+            Vector3[] points = new Vector3[sampleCount + 1];
+
+            for (int i = 0; i <= sampleCount; i++)
+            {
+                float t = i / (float)sampleCount;
+                points[i] = CalculateBezierPoint(jumpArch.Start.Position, jumpArch.ControlPoint, jumpArch.End.Position, t);
+            }
+
+            return points;
+        }
+
+        public static void TestJumpArchGeneration()
+        {
+            if (Nodes.Count < 2)
+            {
+                Debug.LogWarning("[PathFinder] Not enough nodes to test jump arch generation");
+                return;
+            }
+
+            var groundNodes = new List<PathNode>(GetNodesOfType(PathNode.NodeType.Ground));
+            if (groundNodes.Count < 2)
+            {
+                Debug.LogWarning("[PathFinder] Not enough ground nodes to test jump arch generation");
+                return;
+            }
+
+            var startNode = groundNodes[UnityEngine.Random.Range(0, groundNodes.Count)];
+            var endNode = groundNodes[UnityEngine.Random.Range(0, groundNodes.Count)];
+
+            if (startNode == endNode && groundNodes.Count > 1)
+            {
+                endNode = groundNodes.Find(n => n != startNode) ?? endNode;
+            }
+
+            var jumpArch = GenerateJumpArch(startNode, endNode);
+            if (jumpArch != null)
+            {
+                Debug.Log($"[PathFinder] Generated jump arch: Distance = {Vector3.Distance(startNode.Position, endNode.Position):F2}m, Control Point Height = {jumpArch.ControlPoint.y:F2}");
+            }
+        }
 
         public class PathNodeRecord : FastPriorityQueueNode
         {
             public PathNode Node;
             public float G;
             public float F;
+        }
+    }
+
+    public class PathFinderMesh
+    {
+        public static PathFinderMesh Instance { get; private set; }
+
+        private readonly List<PathFinder.PathNode> nodes;
+        private readonly Dictionary<PathFinder.PathNode, List<PathFinder.PathNode>> neighbors;
+
+        private PathFinderMesh(List<PathFinder.PathNode> nodes, float neighborRadius)
+        {
+            this.nodes = nodes;
+            neighbors = new Dictionary<PathFinder.PathNode, List<PathFinder.PathNode>>(nodes.Count);
+
+            float neighborRadiusSqr = neighborRadius * neighborRadius;
+
+            for (int i = 0; i < nodes.Count; i++)
+            {
+                var a = nodes[i];
+                var list = new List<PathFinder.PathNode>();
+
+                for (int j = 0; j < nodes.Count; j++)
+                {
+                    if (i == j) continue;
+                    var b = nodes[j];
+                    if ((a.Position - b.Position).sqrMagnitude <= neighborRadiusSqr)
+                        list.Add(b);
+                }
+
+                neighbors[a] = list;
+            }
+        }
+
+        public static void Rebuild(List<PathFinder.PathNode> nodes, float neighborRadius)
+        {
+            if (nodes == null || nodes.Count == 0)
+            {
+                Instance = null;
+                return;
+            }
+            Instance = new PathFinderMesh(nodes, neighborRadius);
+        }
+
+        public PathFinder.PathNode GetClosestSupport(Vector3 position, PathFinder.PathNode.NodeType[] allowed, float maxSnap, PathFinder.PathNode.NodeType preferred)
+        {
+            PathFinder.PathNode best = null;
+            float bestDist = float.MaxValue;
+            float maxSnapSqr = maxSnap * maxSnap;
+
+            foreach (var node in nodes)
+            {
+                if (Array.IndexOf(allowed, node.Type) < 0) continue;
+                float dist = (position - node.Position).sqrMagnitude;
+                if (dist <= maxSnapSqr)
+                {
+                    if (best == null || node.Type == preferred || dist < bestDist)
+                    {
+                        best = node;
+                        bestDist = dist;
+                        if (node.Type == preferred) break;
+                    }
+                }
+            }
+
+            return best;
+        }
+
+        public bool CanWalkBetween(Vector3 startPos, Vector3 endPos, PathFinder.PathNode.NodeType[] allowed, float snapDistance)
+        {
+            PathFinder.PathNode start = GetClosestSupport(startPos, allowed, snapDistance, allowed.Length > 0 ? allowed[0] : PathFinder.PathNode.NodeType.Ground);
+            PathFinder.PathNode end = GetClosestSupport(endPos, allowed, snapDistance, allowed.Length > 0 ? allowed[0] : PathFinder.PathNode.NodeType.Ground);
+            if (start == null || end == null) return false;
+            return IsReachable(start, end, allowed);
+        }
+
+        private bool IsReachable(PathFinder.PathNode start, PathFinder.PathNode goal, PathFinder.PathNode.NodeType[] allowed)
+        {
+            var allowedSet = new HashSet<PathFinder.PathNode.NodeType>(allowed);
+            var open = new Queue<PathFinder.PathNode>();
+            var visited = new HashSet<PathFinder.PathNode>();
+
+            open.Enqueue(start);
+            visited.Add(start);
+
+            while (open.Count > 0)
+            {
+                var current = open.Dequeue();
+                if (current == goal) return true;
+
+                if (!neighbors.TryGetValue(current, out var adj)) continue;
+
+                foreach (var n in adj)
+                {
+                    if (!allowedSet.Contains(n.Type)) continue;
+                    if (visited.Add(n))
+                        open.Enqueue(n);
+                }
+            }
+
+            return false;
         }
     }
 }

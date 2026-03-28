@@ -16,6 +16,7 @@
 using System;
 using System.Collections.Generic;
 using System.Text;
+using UnityEngine;
 
 namespace GPhys.Types
 {
@@ -54,6 +55,14 @@ namespace GPhys.Types
                 return;
 
             UpdateActiveRigsList(rigs);
+
+            Debug.Log($"[GlobalPlayerManager] Updated active rigs list. Total rigs: {ActiveRigs.Count}");
+            for (int i = 0; i < ActiveRigs.Count; i++)
+            {
+                var rig = ActiveRigs[i];
+                if (rig != null)
+                    Debug.Log($"[GlobalPlayerManager] Rig {i}: {rig.playerNameVisible} (InstanceID: {rig.GetInstanceID()})");
+            }
         }
 
         private void InitializeReflection()

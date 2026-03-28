@@ -834,7 +834,7 @@ namespace GPhys.Types
 
             return ~mask;
         }
-
+        public static float FollowYawOffset = 0f;
         private void HandleMouseLook(Mouse mouse)
         {
             var cameraTransform = GorillaTagger.Instance.mainCamera.transform;
@@ -859,7 +859,11 @@ namespace GPhys.Types
 
             if (mouse == null || !mouse.rightButton.isPressed)
             {
-                GTPlayer.Instance.Turn(lookDelta.x / 10f);
+                if (!GPhys.Types.GlobalEffects.ScreenEffects.Instance.isFollowingObject)
+                {
+                    GTPlayer.Instance.Turn(lookDelta.x / 10f);
+                }
+                HEVSuit.FollowYawOffset += lookDelta.x / 10f;
                 Vector3 headRotation = GorillaTagger.Instance.offlineVRRig.headConstraint.eulerAngles;
                 headRotation.x -= lookDelta.y / 10f;
 

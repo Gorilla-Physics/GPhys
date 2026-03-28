@@ -22,6 +22,7 @@ using System.Buffers.Text;
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.AI;
 
 namespace GPhys.Types.Objects
 {
@@ -183,6 +184,10 @@ namespace GPhys.Types.Objects
         public bool gaySexSayGex = false;
 		public GameObject RagdollJumpThing;
 
+        private GameObject navAgentObject;
+        private UnityEngine.AI.NavMeshAgent navAgent;
+        private bool usingNavAgent = false;
+
         private static void UpdateGlobalTargetCache()
         {
             if (Time.time - lastGlobalTargetScanTime < globalTargetScanInterval) return;
@@ -289,6 +294,26 @@ namespace GPhys.Types.Objects
             loseTargetRangeSqr = loseTargetRange * loseTargetRange;
             attackRangeSqr = attackRange * attackRange;
             jumpDistanceSqr = jumpDistance * jumpDistance;
+
+            navAgentObject = new GameObject($"{name}_NavAgent");
+            navAgentObject.transform.position = transform.position;
+            navAgentObject.transform.rotation = transform.rotation;
+            navAgent = navAgentObject.AddComponent<UnityEngine.AI.NavMeshAgent>();
+            navAgent.agentTypeID = 0;
+            // get collider height and radius
+            navAgent.height = GetComponent<Collider>().bounds.size.y;
+            navAgent.radius = GetComponent<Collider>().bounds.size.x / 2f;
+            navAgent.speed = walkSpeed;
+            navAgent.angularSpeed = 1200f;
+            navAgent.stoppingDistance = 0.1f;
+            navAgent.acceleration = 32f;
+            navAgent.obstacleAvoidanceType = UnityEngine.AI.ObstacleAvoidanceType.HighQualityObstacleAvoidance;
+            navAgent.autoBraking = true;
+            navAgent.autoTraverseOffMeshLink = true;
+            navAgent.autoRepath = true;
+            navAgent.updateRotation = false;
+            navAgent.updateUpAxis = false;
+            navAgentObject.hideFlags = HideFlags.HideInHierarchy;
 
             cameraHeight = 0f;
 
@@ -574,6 +599,13 @@ namespace GPhys.Types.Objects
 
             if (mindControl)
             {
+                if (usingNavAgent && navAgent != null)
+                {
+                    navAgent.Warp(transform.position);
+                    navAgent.SetDestination(transform.position);
+                    usingNavAgent = false;
+                }
+
                 HandleMindControlMovement();
 
                 if (mindControlCamera != null)
@@ -627,7 +659,7 @@ namespace GPhys.Types.Objects
                 UpdateState(distanceToPlayerSqr);
             }
 
-            HandleState(mindControl ? 0f : GetDistanceToPlayerSquared());
+                HandleState(mindControl ? 0f : GetDistanceToPlayerSquared());
 
             if (UnityEngine.Random.Range(0f, 1f) < 0.02f)
             {
@@ -757,6 +789,9 @@ namespace GPhys.Types.Objects
             {
                 Destroy(fallbackTarget.gameObject);
             }
+
+            if (navAgentObject != null)
+                GameObject.Destroy(navAgentObject);
         }
 
         protected override void HandleStateChange()
@@ -796,6 +831,13 @@ namespace GPhys.Types.Objects
         {
             if (!crawlFromCanister || currentState != State.CrawlingFromCanister)
                 yield break;
+
+            if (usingNavAgent && navAgent != null)
+            {
+                navAgent.Warp(transform.position);
+                navAgent.SetDestination(transform.position);
+                usingNavAgent = false;
+            }
 
             SetAnimation(GetCanisterAnimation());
 
@@ -915,6 +957,12 @@ namespace GPhys.Types.Objects
                         currentState = State.Patrol;
                         lastStateChangeTime = Time.time;
                     }
+                    if (!usingNavAgent && navAgent != null)
+                    {
+                        navAgentObject.transform.position = transform.position;
+                        navAgentObject.transform.rotation = transform.rotation;
+                        usingNavAgent = true;
+                    }
                     break;
 
                 case State.ThreatDisplay:
@@ -962,6 +1010,15 @@ namespace GPhys.Types.Objects
                             currentState = State.Preparing;
                         }
                     }
+                    // NavMeshAgent pathfinding logic
+                    if (!usingNavAgent)
+                    {
+                        navAgentObject.transform.position = transform.position;
+                        navAgentObject.transform.rotation = transform.rotation;
+                        usingNavAgent = true;
+                    }
+                    navAgent.speed = runSpeed;
+                    navAgent.SetDestination(player.position);
                     break;
 
                 case State.Preparing:
@@ -970,6 +1027,12 @@ namespace GPhys.Types.Objects
                     break;
 
                 case State.Jumping:
+                    if (usingNavAgent && navAgent != null)
+                    {
+                        navAgent.Warp(transform.position);
+                        navAgent.SetDestination(transform.position);
+                        usingNavAgent = false;
+                    }
                     if (Time.time - jumpStartTime > CalculateJumpDuration(lastJumpTraj))
                     {
                         currentState = State.Idle;
@@ -1042,8 +1105,39 @@ namespace GPhys.Types.Objects
                     else
                     {
                         Patrol();
+
+                        if (navAgent.isOnNavMesh)
+                        {
+                            if (usingNavAgent && navAgent != null)
+                            {
+                                Vector3 toNavAgent = navAgentObject.transform.position - transform.position;
+                                float dist = toNavAgent.magnitude;
+                                if (dist > 0.05f)
+                                {
+                                    Vector3 move = toNavAgent.normalized * walkSpeed * Time.deltaTime;
+                                    if (move.magnitude > dist) move = toNavAgent;
+                                    transform.position += move;
+                                    Quaternion targetRot = Quaternion.LookRotation(toNavAgent.normalized, GetGroundNormal());
+                                    //transform.rotation = Quaternion.Slerp(transform.rotation, targetRot, turnSpeed * Time.deltaTime);
+                                    // only left and right
+                                    Vector3 euler = transform.rotation.eulerAngles;
+                                    float angleDiff = Mathf.DeltaAngle(euler.y, targetRot.eulerAngles.y);
+                                    if (Mathf.Abs(angleDiff) > 5f)
+                                    {
+                                        float turnDirection = Mathf.Sign(angleDiff);
+                                        euler.y += turnDirection * turnSpeed * Time.deltaTime;
+                                        transform.rotation = Quaternion.Euler(euler);
+                                    }
+                                }
+                            }
+                        }
+                        else
+                        {
+                            Patrol();
+                        }
                     }
                     break;
+
 
                 case State.Alert:
                     SetAnimation(GetThreatAnimation());
@@ -1073,7 +1167,35 @@ namespace GPhys.Types.Objects
                     }
                     else
                     {
-                        ChasePlayer();
+                        if (navAgent.isOnNavMesh)
+                        {
+                            if (usingNavAgent && navAgent != null)
+                            {
+                                Vector3 toNavAgent = navAgentObject.transform.position - transform.position;
+                                float dist = toNavAgent.magnitude;
+                                if (dist > 0.05f)
+                                {
+                                    Vector3 move = toNavAgent.normalized * runSpeed * Time.deltaTime;
+                                    if (move.magnitude > dist) move = toNavAgent;
+                                    transform.position += move;
+                                    Vector3 direction = toNavAgent.normalized;
+                                    Quaternion targetRot = Quaternion.LookRotation(toNavAgent.normalized, GetGroundNormal());
+                                    Vector3 euler = transform.rotation.eulerAngles;
+                                    float angleDiff = Mathf.DeltaAngle(euler.y, targetRot.eulerAngles.y);
+                                    Vector3 groundNormal = GetGroundNormal();
+                                    if (direction.sqrMagnitude > 0.01f)
+                                    {
+                                        Quaternion targetRotation = Quaternion.LookRotation(direction, groundNormal);
+                                        transform.rotation = Quaternion.Slerp(transform.rotation, targetRotation, turnSpeed * Time.deltaTime);
+                                    }
+                                }
+                            }
+                        }
+                        else
+                        {
+                            ChasePlayer();
+                        }
+                            lastKnownPlayerPosition = player.position;
                     }
                     break;
 
@@ -1253,13 +1375,27 @@ namespace GPhys.Types.Objects
 
             if (!isTurning)
             {
-                transform.Translate(Vector3.forward * walkSpeed * Time.deltaTime);
-
+                if (!navAgent.isOnNavMesh)
+                {
+                    transform.Translate(Vector3.forward * walkSpeed * Time.deltaTime);
+                }
+                else
+                {
+                    navAgent.speed = walkSpeed;
+                    // navAgent.SetDestination(transform.position + transform.forward * 2f);
+                    // sample a positon
+                    Vector3 basePos = transform.position + transform.forward * 2f;
+                    NavMeshHit hit;
+                    if (NavMesh.SamplePosition(basePos, out hit, 1f, NavMesh.AllAreas))
+                    {
+                        navAgent.SetDestination(hit.position);
+                    }
+                }
                 if (UnityEngine.Random.Range(0f, 1f) < 0.005f)
                 {
                     isTurning = true;
                     float turnAmount = UnityEngine.Random.Range(-90f, 90f);
-                    targetRotation = transform.rotation * Quaternion.Euler(0, turnAmount, 0);
+                    //targetRotation = transform.rotation * Quaternion.Euler(0, turnAmount, 0);
                 }
             }
         }
@@ -1342,7 +1478,12 @@ namespace GPhys.Types.Objects
         private void JumpAtPlayer()
         {
             if (!canJump || !isGrounded || (player == null && !mindControl)) return;
-
+            if (usingNavAgent && navAgent != null)
+            {
+                navAgent.Warp(transform.position);
+                navAgent.SetDestination(transform.position);
+                usingNavAgent = false;
+            }
             Vector3 targetPosition = player == null ? transform.position + transform.forward * 5 : player.position;
             Vector3 jumpDirection = CalculateJumpTrajectory(targetPosition);
             lastJumpTraj = targetPosition;
@@ -1454,6 +1595,13 @@ namespace GPhys.Types.Objects
             {
                 attackingCoroutine = null;
                 yield break;
+            }
+
+            if (usingNavAgent && navAgent != null)
+            {
+                navAgent.Warp(transform.position);
+                navAgent.SetDestination(transform.position);
+                usingNavAgent = false;
             }
 
             canAttack = false;

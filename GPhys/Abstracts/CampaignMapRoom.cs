@@ -37,6 +37,11 @@ namespace GPhys.Abstracts
     /// </summary>
     public abstract class CampaignMapRoom
     {
+        public class CampaignMapRoomLightData
+        {
+            public LightmapData[] lightmapData;
+        }
+
         /// <summary>
         /// The unique identifier for the room.
         /// </summary>
@@ -70,7 +75,7 @@ namespace GPhys.Abstracts
         /// <summary>
         /// The spawn position of the player when the room is loaded.
         /// </summary>
-        public Vector3 spawnPos { get; }
+        public virtual Vector3 spawnPos { get; }
 
         private Scene? _loadedScene;
 
@@ -251,6 +256,12 @@ namespace GPhys.Abstracts
                         continue;
                     }
 
+                    if(child.gameObject.GetComponent<SkinnedMeshRenderer>() !=null)
+                    {
+                        child.gameObject.AddComponent<SkinnedMeshRendererFixer>();
+                        continue;
+                    }
+
                     if (child.name == "mapparent" || child.name == "scenaaa" || child.name == "MainScene")
                     {
                         MapObjectParent = child.gameObject;
@@ -270,6 +281,23 @@ namespace GPhys.Abstracts
                             child.GetChild(2).gameObject
                         };
                         continue;
+                    }
+
+                    if(child.name.Contains("CommentaryNode"))
+                    {
+                        // only param is index, then call Plugin.Instance.SpawnGCCommentaryNode with positon and index
+                        int index = 0;
+                        // get the number
+                        string numberStr = child.name.Replace("CommentaryNode|", "");
+                        if (int.TryParse(numberStr, out int parsedIndex))
+                        {
+                            index = parsedIndex;
+                        }
+                        else
+                        {
+                            Debug.LogError($"Failed to parse commentary node index from name: {child.name}");
+                        }
+                        Plugin.Instance.SpawnGCCommentaryNode(child.position, index);
                     }
 
                     if (child.name == "Teleporter|NextRoom ")
@@ -318,6 +346,7 @@ namespace GPhys.Abstracts
                                     source.spatialBlend = 1f;
                                     source.Play();
                                     break;
+
                             }
                         };
                         // set to ignore raycast layer

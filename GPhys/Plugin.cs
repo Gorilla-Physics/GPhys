@@ -23,6 +23,7 @@ using GPhys.PhysNetwork;
 using GPhys.Types;
 using GPhys.Types.Achievements;
 using GPhys.Types.Campaign;
+using GPhys.Types.Campaign.TechDemo.Chapters;
 using GPhys.Types.Campaign.Xen.Chapters;
 using GPhys.Types.GameModes;
 using GPhys.Types.HEVModules;
@@ -34,6 +35,7 @@ using GPhys.Types.Objects.FishNPCs;
 using GPhys.Types.Objects.FlyingNPCs;
 using GPhys.Types.Objects.Healers;
 using GPhys.Types.Objects.Insect;
+using GPhys.Types.Objects.NPCForks;
 using GPhys.Types.Objects.RaceX.PitFamily;
 using GPhys.Types.Objects.RaceX.ShockFamily;
 using GPhys.Types.Objects.RaceX.ShockFamily.Heavy;
@@ -161,6 +163,8 @@ namespace GPhys
         public GameObject AirboatPrefab { get; private set; }
         public AudioClip[] AirboatEngineSounds { get; private set; }
         public AudioClip[] AirboatGunSounds { get; private set; }
+        public AudioClip AirBoatshootLoop;
+        public AudioClip[] AirBoatlastShoot;
         public AudioClip[] MusicClips;
         public AudioSource Music2D;
 
@@ -184,6 +188,7 @@ namespace GPhys
         public GameObject LavaPrefab { get; private set; } = null;
 
         public GameObject PistolPrefab { get; private set; } = null;
+        public GameObject NPCPistolPrefab { get; private set; } = null;
         public AudioClip[] PistolshootSounds;
         public AudioClip[] PistolreloadSounds;
         public AudioClip[] PistolemptyClickSounds;
@@ -275,19 +280,29 @@ namespace GPhys
         public AudioClip[] GSmachineGunSounds;
         public AudioClip[] GSalertSounds;
 
+        public GameObject Classic_StriderPrefab;
+        public AudioClip[] Classic_StriderwalkSounds;
+        public AudioClip[] Classic_StrideralertSounds;
+        public AudioClip[] Classic_StridercannonSounds;
+        public AudioClip[] Classic_StriderdamageSounds;
+        public AudioClip[] Classic_StriderdeathSounds;
+        public AudioClip[] Classic_StriderShootWarningLayerSounds; // shoot_warning_layer_01 - shoot_warning_layer_03
+        public AudioClip[] Classic_StriderBodyLoopSounds; // body_loop_a, body_loop_b
+        public AudioClip[] Classic_StriderPingSounds; // ping_dry, ping_wet
+        public AudioClip[] Classic_StriderTargetAcquiredSounds; // target_acquired, target_acquired_wet
+        public AudioClip[] Classic_StriderMovementGruntSounds; // dry_01 - dry_09, wet_01 - wet_09 (from movement_grunt)
+        public AudioClip[] Classic_StriderIdleVoxSounds; // vox_dry_01 - vox_dry_08, vox_wet_01 - vox_wet_08 (from idle)
+        public AudioClip[] Classic_StriderDamagedFlinchSounds; // flinch_01 - flinch_03, flinch_wet_01 - flinch_wet_03
+
         public GameObject StriderPrefab;
-        public AudioClip[] StriderwalkSounds;
+        public AudioClip[] StrideridleSounds;
         public AudioClip[] StrideralertSounds;
-        public AudioClip[] StridercannonSounds;
-        public AudioClip[] StriderdamageSounds;
+        public AudioClip[] StriderpainSounds;
         public AudioClip[] StriderdeathSounds;
-        public AudioClip[] StriderShootWarningLayerSounds; // shoot_warning_layer_01 - shoot_warning_layer_03
-        public AudioClip[] StriderBodyLoopSounds; // body_loop_a, body_loop_b
-        public AudioClip[] StriderPingSounds; // ping_dry, ping_wet
-        public AudioClip[] StriderTargetAcquiredSounds; // target_acquired, target_acquired_wet
-        public AudioClip[] StriderMovementGruntSounds; // dry_01 - dry_09, wet_01 - wet_09 (from movement_grunt)
-        public AudioClip[] StriderIdleVoxSounds; // vox_dry_01 - vox_dry_08, vox_wet_01 - vox_wet_08 (from idle)
-        public AudioClip[] StriderDamagedFlinchSounds; // flinch_01 - flinch_03, flinch_wet_01 - flinch_wet_03
+        public AudioClip[] StriderfootstepSounds;
+        public AudioClip[] StridergunSounds;
+        public AudioClip StridercannonChargeSounds;
+        public AudioClip StridercannonFireSounds;
 
         public GameObject JalopyPrefab;
 
@@ -706,6 +721,7 @@ namespace GPhys
         public AudioClip gunship_belly_attack;
 
         public GameObject AttackChopperPrefab;
+        public GameObject FriendlyAttackChopperPrefab;
         /*
         02/01/2026  02:12 PM            70,448 aheli_charge_up.wav
         02/01/2026  02:12 PM             9,702 aheli_crash_alert2.wav
@@ -804,6 +820,8 @@ namespace GPhys
         public GameObject DropshipPrefab;
         public GameObject DropshipContainerPrefab;
 
+        public GameObject MetrocopPrefab;
+
         public GameObject RotorWash;
 
         public GameObject ChopperBomb;
@@ -821,6 +839,16 @@ namespace GPhys
         public Camera guiCamera;
 
         public AudioClip drip3;
+
+        public GameObject CommentaryNodePrefab;
+        public Material highlightCommentary;
+        public Material nonHighlightCommentary;
+        public AudioClip AttackChopperCommentary;
+        public AudioClip DropshipCommentary;
+        public AudioClip GunshipCommentary;
+        public AudioClip HeadcrabCommentary;
+        public AudioClip HeadcrabCanisterCommentary;
+        public AudioClip HoundeyeCommentary;
 
         #region Ragdoll Counterparts
 
@@ -1252,6 +1280,8 @@ namespace GPhys
             CosmeticLJ.transform.localRotation = Quaternion.Euler(270f, 0f, 0f);
             CosmeticLJ.SetActive(false);
 
+            LiveEventSystem.Instance.Init();
+
             /*localHostLibrary = GorillaTagger.Instance.gameObject.AddComponent<LocalHostLibrary>();
             localHostLibrary.Init();*/
         }
@@ -1284,13 +1314,9 @@ namespace GPhys
 
             ExplosionLibrary.Instance.RegisterExplosionType("Default", new ExplosionLibrary.ExplosionData() { 
                 BoomSFX = new AudioClip[] { 
-                    LoadAsset<AudioClip>("explode00"),
-                    LoadAsset<AudioClip>("explode01"),
-                    LoadAsset<AudioClip>("explode02"),
-                    LoadAsset<AudioClip>("explode03"),
-                    LoadAsset<AudioClip>("explode04"),
-                    LoadAsset<AudioClip>("explode05"),
-                    LoadAsset<AudioClip>("explode06")
+                    LoadAsset<AudioClip>("explode3normal"),
+                    LoadAsset<AudioClip>("explode4normal"),
+                    LoadAsset<AudioClip>("explode5normal"),
                 },
                 ParticlePrefab = LoadAsset<GameObject>("ExplosionEffect"),
                 DamagePlayer = true,
@@ -1319,13 +1345,9 @@ namespace GPhys
             ExplosionLibrary.Instance.RegisterExplosionType("VisualDefault", new ExplosionLibrary.ExplosionData()
             {
                 BoomSFX = new AudioClip[] {
-                    LoadAsset<AudioClip>("explode00"),
-                    LoadAsset<AudioClip>("explode01"),
-                    LoadAsset<AudioClip>("explode02"),
-                    LoadAsset<AudioClip>("explode03"),
-                    LoadAsset<AudioClip>("explode04"),
-                    LoadAsset<AudioClip>("explode05"),
-                    LoadAsset<AudioClip>("explode06")
+                    LoadAsset<AudioClip>("explode3normal"),
+                    LoadAsset<AudioClip>("explode4normal"),
+                    LoadAsset<AudioClip>("explode5normal"),
                 },
                 ParticlePrefab = LoadAsset<GameObject>("ExplosionEffect"),
                 DamagePlayer = false,
@@ -1335,20 +1357,18 @@ namespace GPhys
             ExplosionLibrary.Instance.RegisterExplosionType("VisualGunship", new ExplosionLibrary.ExplosionData()
             {
                 BoomSFX = new AudioClip[] {
-                    LoadAsset<AudioClip>("explode00"),
-                    LoadAsset<AudioClip>("explode01"),
-                    LoadAsset<AudioClip>("explode02"),
-                    LoadAsset<AudioClip>("explode03"),
-                    LoadAsset<AudioClip>("explode04"),
-                    LoadAsset<AudioClip>("explode05"),
-                    LoadAsset<AudioClip>("explode06")
+                    LoadAsset<AudioClip>("explode3normal"),
+                    LoadAsset<AudioClip>("explode4normal"),
+                    LoadAsset<AudioClip>("explode5normal"),
                 },
                 ParticlePrefab = LoadAsset<GameObject>("ExplosionEffect"),
                 DamagePlayer = false,
                 DamageAmount = 0f,
                 doWeDamageAtAllOrAreWeVisible = false,
                 EffectScale = 2.5f,
-                AudioDistanceMultiplier = 12.5f
+                AudioDistanceMultiplier = 1.2f,
+                AudioVolume = 8f,
+                RolloffMode = AudioRolloffMode.Linear,
             });
         }
 
@@ -1407,6 +1427,8 @@ namespace GPhys
 
         private void SetupConfiguration()
         {
+         //   GameObject.Find("Miscellaneous Scripts/PrivateUIRoom_HandRays/")?.SetActive(false);
+
             HealthDisplayType = Config.Bind(
                 "VR GUI",
                 "HealthDisplayType",
@@ -1881,6 +1903,9 @@ namespace GPhys
             PhysGunPrefab = LoadAsset<GameObject>("PhysGun_P");
             BombPrefab = LoadAsset<GameObject>("Bomb_P");
             ChopperBomb = LoadAsset<GameObject>("HelicopterBomb_P");
+            CommentaryNodePrefab = LoadAsset<GameObject>("CommentaryNode_P");
+            highlightCommentary = LoadAsset<Material>("speech_info");
+            nonHighlightCommentary = LoadAsset<Material>("speech_info_off");
             RotorWash = LoadAsset<GameObject>("RotorWash_P");
             BombOff = LoadAsset<Texture2D>("helicopter_bomb_off01");
             BombOn = LoadAsset<Texture2D>("helicopter_bomb01");
@@ -1900,6 +1925,7 @@ namespace GPhys
             petRockPrefab = LoadAsset<GameObject>("PetRock_P");
             ScoutCarPrefab = LoadAsset<GameObject>("ScoutCar_P");
             PistolPrefab = LoadAsset<GameObject>("Pistol_P");
+            NPCPistolPrefab = LoadAsset<GameObject>("NPCPistol_P");
             BulletHolePrefab = LoadAsset<GameObject>("GunshotHole_P");
             BulletHoleBloodPrefab = LoadAsset<GameObject>("GunshotHole_P");
             SCP173Prefab = LoadAsset<GameObject>("SCP173_P");
@@ -1911,6 +1937,7 @@ namespace GPhys
             RocketProjectilePrefab = LoadAsset<GameObject>("RocketProjectile_P");
             BarnaclePrefab = LoadAsset<GameObject>("Barnacle_P");
             GunShipPrefab = LoadAsset<GameObject>("Gunship_P");
+            Classic_StriderPrefab = LoadAsset<GameObject>("ClassicStrider_P");
             StriderPrefab = LoadAsset<GameObject>("Strider_P");
             JalopyPrefab = LoadAsset<GameObject>("Jalopy_P");
             GonarchPrefab = LoadAsset<GameObject>("Gonarch_P");
@@ -2004,19 +2031,21 @@ namespace GPhys
             ArcherPrefab = LoadAsset<GameObject>("Archer_P");
             ApachePrefab = LoadAsset<GameObject>("Apache_P");
             ApacheRocketPrefab = LoadAsset<GameObject>("ApacheMissile_P");
-            Apache.RocketPrefab = ApacheRocketPrefab;
+            ClassicApache.RocketPrefab = ApacheRocketPrefab;
             OspreyPrefab = LoadAsset<GameObject>("Osprey_P");
             GunshipMachineProjectile = LoadAsset<GameObject>("GunshipMachine");
             GunshipMachineProjectile_Hit = LoadAsset<GameObject>("GunshipMachine_Impact");
             ChainGunProjectile = LoadAsset<GameObject>("ChainGunProjectile");
             ChainGunProjectile_Hit = LoadAsset<GameObject>("ChainGunProjectile_Impact");
             AttackChopperPrefab = LoadAsset<GameObject>("HunterChopper_P");
+            FriendlyAttackChopperPrefab = LoadAsset<GameObject>("LambdaHunterChopper_P");
             HunterPrefab = LoadAsset<GameObject>("Hunter_P");
             LambdaCachePrefab = LoadAsset<GameObject>("LambdaCache_P");
             BluePortalPrefab = LoadAsset<GameObject>("Portal_P");
             OrangePortalPrefab = LoadAsset<GameObject>("Orange_Portal_P");
             DropshipPrefab = LoadAsset<GameObject>("Dropship_P");
             DropshipContainerPrefab = LoadAsset<GameObject>("Cargo_P");
+            MetrocopPrefab = LoadAsset<GameObject>("Metrocop_P");
 
             #region Ragdoll Counterparts (not spawnable)
 
@@ -2034,7 +2063,7 @@ namespace GPhys
             HEVZombieCounterpart = LoadAsset<GameObject>("HEVZombieRagdoll_P");
             VortigauntCounterpart = LoadAsset<GameObject>("VortigauntRagdoll_P");
             HumanGruntCounterpart = LoadAsset<GameObject>("HumanGruntRagdoll_P");
-            StriderCounterpart = LoadAsset<GameObject>("StriderRagdoll_P");
+            StriderCounterpart = LoadAsset<GameObject>("ClassicStriderRagdoll_P");
             PitdroneCounterpart = LoadAsset<GameObject>("PitdroneRagdoll_P");
             ShockRoachCounterpart = LoadAsset<GameObject>("ShockRoachRagdoll_P");
             VortigoreCounterpart = LoadAsset<GameObject>("VortigoreRagdoll_P");
@@ -2125,7 +2154,7 @@ namespace GPhys
             allPrefabs.Add(CreateGPhysObject(SCP173Prefab, (pos, rot) => SpawnSCP173(pos + new Vector3(0, 0, 3), rot), new GPhysObject.Data { NickName = "SCP173", ObjectType = "Entities" }, (pos, rot) => SpawnSCP173(pos + new Vector3(0, 0, 3), rot)));
             allPrefabs.Add(CreateGPhysObject(SCP096Prefab, (pos, rot) => SpawnSCP096(pos + new Vector3(0, 0, 3), rot), new GPhysObject.Data { NickName = "SCP096", ObjectType = "Entities" }, (pos, rot) => SpawnSCP096(pos + new Vector3(0, 0, 3), rot)));
             allPrefabs.Add(CreateGPhysObject(GunShipPrefab, (pos, rot) => SpawnGunship(pos + new Vector3(0, 12, 0), rot), new GPhysObject.Data { NickName = "GunShip", ObjectType = "Entities" }, (pos, rot) => SpawnGunship(pos + new Vector3(0, 12, 0), rot).gameObject));
-            allPrefabs.Add(CreateGPhysObject(StriderPrefab, (pos, rot) => SpawnStrider(pos + new Vector3(0, 64, 0), rot), new GPhysObject.Data { NickName = "Strider", ObjectType = "Entities" }, (pos, rot) => SpawnStrider(pos + new Vector3(0, 64, 0), rot).gameObject));
+            allPrefabs.Add(CreateGPhysObject(Classic_StriderPrefab, (pos, rot) => SpawnClassicStrider(pos + new Vector3(0, 64, 0), rot), new GPhysObject.Data { NickName = "Strider", ObjectType = "Entities" }, (pos, rot) => SpawnClassicStrider(pos + new Vector3(0, 64, 0), rot).gameObject));
             allPrefabs.Add(CreateGPhysObject(GonarchPrefab, (pos, rot) => SpawnGonarch(pos + new Vector3(0, 0, 3), rot), new GPhysObject.Data { NickName = "Gonarch", ObjectType = "Entities" }, (pos, rot) => SpawnGonarch(pos + new Vector3(0, 0, 3), rot).gameObject));
             allPrefabs.Add(CreateGPhysObject(NihilanthPrefab, (pos, rot) => SpawnNihilanth(pos + new Vector3(0, 34, 0), rot), new GPhysObject.Data { NickName = "Nihilanth", ObjectType = "Entities" }, (pos, rot) => SpawnNihilanth(pos + new Vector3(0, 34, 0), rot).gameObject));
             allPrefabs.Add(CreateGPhysObject(CityScannerPrefab, (pos, rot) => SpawnCityScanner(pos + new Vector3(0, 2, 0), rot), new GPhysObject.Data { NickName = "City Scanner", ObjectType = "Entities" }, (pos, rot) => SpawnCityScanner(pos + new Vector3(0, 2, 0), rot).gameObject));
@@ -2167,6 +2196,8 @@ namespace GPhys
             allPrefabs.Add(CreateGPhysObject(AttackChopperPrefab, (pos, rot) => SpawnHunterChopper(pos + new Vector3(0, 12, 0), rot), new GPhysObject.Data { NickName = "Hunter Chopper", ObjectType = "Entities" }, (pos, rot) => SpawnHunterChopper(pos + new Vector3(0, 12, 0), rot).gameObject));
             //allPrefabs.Add(CreateGPhysObject(HunterPrefab, (pos, rot) => SpawnHunter(pos + new Vector3(0, 5, 0), rot), new GPhysObject.Data { NickName = "Hunter", ObjectType = "Entities" }, (pos, rot) => SpawnHunter(pos + new Vector3(0, 5, 0), rot).gameObject));
             allPrefabs.Add(CreateGPhysObject(DropshipPrefab, (pos, rot) => SpawnDropship(pos + new Vector3(0, 12, 0), rot), new GPhysObject.Data { NickName = "Dropship", ObjectType = "Entities" }, (pos, rot) => SpawnDropship(pos + new Vector3(0, 12, 0), rot).gameObject));
+            // SpawnMetrocop
+            allPrefabs.Add(CreateGPhysObject(MetrocopPrefab, (pos, rot) => SpawnMetrocop(pos + new Vector3(0, 2, 0), rot), new GPhysObject.Data { NickName = "Metrocop", ObjectType = "Entities" }, (pos, rot) => SpawnMetrocop(pos + new Vector3(0, 2, 0), rot).gameObject));
 
             // Vehicles
             allPrefabs.Add(CreateGPhysObject(AirboatPrefab, (pos, rot) => SpawnAirboat(pos, rot), new GPhysObject.Data { NickName = "Airboat", ObjectType = "Vehicles" }, (pos, rot) => SpawnAirboat(pos, rot)));
@@ -2185,6 +2216,7 @@ namespace GPhys
             allPrefabs.Add(CreateGPhysObject(HairPrefab, (pos, rot) => SpawnHair(pos, rot), new GPhysObject.Data { NickName = "Hair", ObjectType = "Allies" }, (pos, rot) => SpawnHair(pos, rot).gameObject, (pos) => TrySpawnHair(pos)));
             allPrefabs.Add(CreateGPhysObject(BugPrefab, (pos, rot) => SpawnBug(pos + new Vector3(0, 2, 0), rot), new GPhysObject.Data { NickName = "Bug", ObjectType = "Allies" }, (pos, rot) => SpawnBug(pos + new Vector3(0, 2, 0), rot).gameObject));
             allPrefabs.Add(CreateGPhysObject(RoachPrefab, (pos, rot) => SpawnRoach(pos + new Vector3(0, 2, 0), rot), new GPhysObject.Data { NickName = "Roach", ObjectType = "Allies" }, (pos, rot) => SpawnRoach(pos + new Vector3(0, 2, 0), rot).gameObject));
+            allPrefabs.Add(CreateGPhysObject(FriendlyAttackChopperPrefab, (pos, rot) => SpawnLambdaChopper(pos + new Vector3(0, 12, 0), rot), new GPhysObject.Data { NickName = "Lambda Chopper (Friendly)", ObjectType = "Allies" }, (pos, rot) => SpawnLambdaChopper(pos + new Vector3(0, 12, 0), rot).gameObject));
             //allPrefabs.Add(CreateGPhysObject(HeadcrabSlowPrefab, (pos, rot) => SpawnNavigationDebugNPC(pos), new GPhysObject.Data { NickName = "Navigation Debug NPC", ObjectType = "Allies" }, (pos, rot) => SpawnNavigationDebugNPC(pos).gameObject));
 
             PooledNPCSpawns.Instance.RegisterGNPC("Antlion", (pos, rot, n) => SpawnAntlion(pos, rot).GetComponent<GNPC>());
@@ -2221,6 +2253,11 @@ namespace GPhys
             HitSFX[3] = LoadAsset<AudioClip>(
                 "Hollywoodedge,_Bullet_Hits_Glass_Med_FS026204"
             );
+            AirBoatshootLoop = LoadAsset<AudioClip>("airboat_gun_loop2");
+            AirBoatlastShoot = new AudioClip[] { 
+                LoadAsset<AudioClip>("airboat_gun_lastshot1"), 
+                LoadAsset<AudioClip>("airboat_gun_lastshot2") 
+            };
             TeleportSound = LoadAsset<AudioClip>("beamstart14");
             PhysGunSFX[0] = LoadAsset<AudioClip>("hold_loop");
             PhysGunSFX[1] = LoadAsset<AudioClip>("physcannon_charge");
@@ -2947,6 +2984,13 @@ namespace GPhys
 
             drip3 = LoadAsset<AudioClip>("drip3");
 
+            AttackChopperCommentary = LoadAsset<AudioClip>("AttackChopperCommentary");
+            DropshipCommentary = LoadAsset<AudioClip>("DropshipCommentary");
+            GunshipCommentary = LoadAsset<AudioClip>("GunshipCommentary");
+            HeadcrabCommentary = LoadAsset<AudioClip>("HeadcrabCommentary");
+            HeadcrabCanisterCommentary = LoadAsset<AudioClip>("HeadcrabCanister");
+            HoundeyeCommentary = LoadAsset<AudioClip>("HoundeyeCommentary");
+
             TentaclealertSounds = new AudioClip[]
             {
                                                                                                         // there are 10 of these
@@ -3619,14 +3663,486 @@ namespace GPhys
                     LoadAsset<AudioClip>("ichy_die4"),
             };
 
-            StrideralertSounds = new AudioClip[]
+            /*If love is blind, why is lingerie so popular?
+             *         public AudioClip[] StrideridleSounds;
+        public AudioClip[] StrideralertSounds;
+        public AudioClip[] StriderpainSounds;
+        public AudioClip[] StriderdeathSounds;
+        public AudioClip[] StriderfootstepSounds;
+        public AudioClip[] StridergunSounds;
+        public AudioClip StridercannonChargeSounds;
+        public AudioClip StridercannonFireSounds; 
+            
+            
+    Directory: C:\Users\harlo\GTAG mod URP\Assets\BundledAssets\GPhys\Audio\Strider\combat\damaged
+
+
+Mode                 LastWriteTime         Length Name
+----                 -------------         ------ ----
+-a----        18/07/2025     13:22         167508 flinch_01.wav
+-a----        18/07/2025     13:22         155276 flinch_02.wav
+-a----        18/07/2025     13:22         171272 flinch_03.wav
+-a----        18/07/2025     13:22         441044 flinch_wet_01.wav
+-a----        18/07/2025     13:22         441044 flinch_wet_02.wav
+-a----        18/07/2025     13:22         441044 flinch_wet_03.wav
+-a----        18/07/2025     13:22         162804 shake_01.wav
+-a----        18/07/2025     13:22         146340 shake_02.wav
+-a----        18/07/2025     13:22         145400 shake_03.wav
+-a----        18/07/2025     13:22         146812 shake_04.wav
+-a----        18/07/2025     13:22         441044 shake_wet_01.wav
+-a----        18/07/2025     13:22         441044 shake_wet_02.wav
+-a----        18/07/2025     13:22         441044 shake_wet_03.wav
+-a----        18/07/2025     13:22         441044 shake_wet_04.wav
+
+
+    Directory: C:\Users\harlo\GTAG mod URP\Assets\BundledAssets\GPhys\Audio\Strider\combat\idle
+
+
+Mode                 LastWriteTime         Length Name
+----                 -------------         ------ ----
+-a----        18/07/2025     13:22         387656 vox_dry_01.wav
+-a----        18/07/2025     13:22         388596 vox_dry_02.wav
+-a----        18/07/2025     13:22         368368 vox_dry_03.wav
+-a----        18/07/2025     13:22         378248 vox_dry_04.wav
+-a----        18/07/2025     13:22         460096 vox_dry_05.wav
+-a----        18/07/2025     13:22         356608 vox_dry_06.wav
+-a----        18/07/2025     13:22         392360 vox_dry_07.wav
+-a----        18/07/2025     13:22         469976 vox_dry_08.wav
+-a----        18/07/2025     13:22         882044 vox_wet_01.wav
+-a----        18/07/2025     13:22         705644 vox_wet_02.wav
+-a----        18/07/2025     13:22         705644 vox_wet_03.wav
+-a----        18/07/2025     13:22         793844 vox_wet_04.wav
+-a----        18/07/2025     13:22         882044 vox_wet_05.wav
+-a----        18/07/2025     13:22         882044 vox_wet_06.wav
+-a----        18/07/2025     13:22         705644 vox_wet_07.wav
+-a----        18/07/2025     13:22         793844 vox_wet_08.wav
+
+
+    Directory: C:\Users\harlo\GTAG mod URP\Assets\BundledAssets\GPhys\Audio\Strider\combat\movement_grunt
+
+
+Mode                 LastWriteTime         Length Name
+----                 -------------         ------ ----
+-a----        18/07/2025     13:22         184676 dry_01.wav
+-a----        18/07/2025     13:22         191028 dry_02.wav
+-a----        18/07/2025     13:22         184912 dry_03.wav
+-a----        18/07/2025     13:22         228660 dry_04.wav
+-a----        18/07/2025     13:22         239948 dry_05.wav
+-a----        18/07/2025     13:22         217372 dry_06.wav
+-a----        18/07/2025     13:22         213608 dry_07.wav
+-a----        18/07/2025     13:22         311452 dry_08.wav
+-a----        18/07/2025     13:22         288872 dry_09.wav
+-a----        18/07/2025     13:22         529244 wet_01.wav
+-a----        18/07/2025     13:22         529244 wet_02.wav
+-a----        18/07/2025     13:22         529244 wet_03.wav
+-a----        18/07/2025     13:22         529244 wet_04.wav
+-a----        18/07/2025     13:22         529244 wet_05.wav
+-a----        18/07/2025     13:22         529244 wet_06.wav
+-a----        18/07/2025     13:22         529244 wet_07.wav
+-a----        18/07/2025     13:22         529244 wet_08.wav
+-a----        18/07/2025     13:22         529244 wet_09.wav
+
+
+    Directory: C:\Users\harlo\GTAG mod URP\Assets\BundledAssets\GPhys\Audio\Strider\combat\seq_arena_entry
+
+
+Mode                 LastWriteTime         Length Name
+----                 -------------         ------ ----
+-a----        18/07/2025     13:22         361312 vox_backup.wav
+-a----        18/07/2025     13:22         858556 vox_backup_wet.wav
+-a----        18/07/2025     13:22         127996 vox_grunt.wav
+-a----        18/07/2025     13:22         338732 vox_grunt_wet.wav
+-a----        18/07/2025     13:22         414468 vox_shoot_warning.wav
+-a----        18/07/2025     13:22         810208 vox_shoot_warning_wet.wav
+
+
+    Directory: C:\Users\harlo\GTAG mod URP\Assets\BundledAssets\GPhys\Audio\Strider\combat\seq_cover_smash
+
+
+Mode                 LastWriteTime         Length Name
+----                 -------------         ------ ----
+-a----        18/07/2025     13:22         323212 fx_backup_dry.wav
+-a----        18/07/2025     13:22         529244 fx_backup_wet.wav
+-a----        18/07/2025     13:22         595572 fx_impact_dry.wav
+-a----        18/07/2025     13:22         705644 fx_impact_wet.wav
+-a----        18/07/2025     13:22         167980 fx_raise_leg_dry.wav
+-a----        18/07/2025     13:22         352844 fx_raise_leg_wet.wav
+-a----        18/07/2025     13:22         133168 vox_attack_grunt.wav
+-a----        18/07/2025     13:22         404356 vox_attack_grunt_wet.wav
+-a----        18/07/2025     13:22         193616 vox_backup.wav
+-a----        18/07/2025     13:22         632208 vox_backup_wet.wav
+-a----        18/07/2025     13:22         161864 vox_raise_leg.wav
+-a----        18/07/2025     13:22         413292 vox_raise_leg_wet.wav
+-a----        18/07/2025     13:22         249124 vox_warning.wav
+-a----        18/07/2025     13:22         576284 vox_warning_wet.wav
+
+
+    Directory: C:\Users\harlo\GTAG mod URP\Assets\BundledAssets\GPhys\Audio\Strider\combat\seq_death
+
+
+Mode                 LastWriteTime         Length Name
+----                 -------------         ------ ----
+-a----        18/07/2025     13:22         151984 death_vox_a_dry.wav
+-a----        18/07/2025     13:22         326972 death_vox_a_wet.wav
+-a----        18/07/2025     13:22         338028 death_vox_b_dry.wav
+-a----        18/07/2025     13:22         421996 death_vox_b_wet.wav
+-a----        18/07/2025     13:22         263940 death_vox_c_dry.wav
+-a----        18/07/2025     13:22         504548 death_vox_c_wet.wav
+-a----        18/07/2025     13:22         272112 explo_base.wav
+-a----        18/07/2025     13:22         180856 explo_flavor.wav
+-a----        18/07/2025     13:22         657776 explo_reverb.wav
+-a----        18/07/2025     13:22         204552 fall_dry.wav
+-a----        18/07/2025     13:22         501844 fall_wet.wav
+-a----        18/07/2025     13:22         894276 land_core.wav
+-a----        18/07/2025     13:22         882044 land_flavor.wav
+-a----        18/07/2025     13:22         617408 land_reverb_front_l.wav
+-a----        18/07/2025     13:22         617408 land_reverb_front_r.wav
+-a----        18/07/2025     13:22         617408 land_reverb_rear_l.wav
+-a----        18/07/2025     13:22         617408 land_reverb_rear_r.wav
+-a----        18/07/2025     13:22        1620104 land_rocks.wav
+-a----        18/07/2025     13:22        1159580 land_rumble.wav
+-a----        18/07/2025     13:22        1538776 land_wet.wav
+-a----        18/07/2025     13:22          53436 plasma_a_dry.wav
+-a----        18/07/2025     13:22         176444 plasma_a_wet.wav
+-a----        18/07/2025     13:22         138344 plasma_b_dry.wav
+-a----        18/07/2025     13:22         269584 plasma_b_wet.wav
+-a----        18/07/2025     13:22         128464 zap_dry_01.wav
+-a----        18/07/2025     13:22         120468 zap_dry_02.wav
+-a----        18/07/2025     13:22          72016 zap_dry_03.wav
+-a----        18/07/2025     13:22         182560 zap_dry_04.wav
+-a----        18/07/2025     13:22         248416 zap_wet_01.wav
+-a----        18/07/2025     13:22         278052 zap_wet_02.wav
+-a----        18/07/2025     13:22         270056 zap_wet_03.wav
+-a----        18/07/2025     13:22         260176 zap_wet_04.wav
+
+
+    Directory: C:\Users\harlo\GTAG mod URP\Assets\BundledAssets\GPhys\Audio\Strider\combat\seq_elevator_chase
+
+
+Mode                 LastWriteTime         Length Name
+----                 -------------         ------ ----
+-a----        18/07/2025     13:22         508312 vox_a.wav
+-a----        18/07/2025     13:22         751828 vox_a_wet.wav
+-a----        18/07/2025     13:22         184676 vox_b.wav
+-a----        18/07/2025     13:22         481736 vox_b_wet.wav
+-a----        18/07/2025     13:22         324620 vox_c.wav
+-a----        18/07/2025     13:22         623324 vox_c_wet.wav
+-a----        18/07/2025     13:22         364840 vox_d.wav
+-a----        18/07/2025     13:22         626148 vox_d_wet.wav
+-a----        18/07/2025     13:22         455628 vox_e.wav
+-a----        18/07/2025     13:22         863288 vox_e_wet.wav
+-a----        18/07/2025     13:22         376836 vox_f.wav
+-a----        18/07/2025     13:22         748456 vox_f_wet.wav
+
+
+    Directory: C:\Users\harlo\GTAG mod URP\Assets\BundledAssets\GPhys\Audio\Strider\combat\seq_headbutt
+
+
+Mode                 LastWriteTime         Length Name
+----                 -------------         ------ ----
+-a----        18/07/2025     13:22         610156 fx_backup_dry.wav
+-a----        18/07/2025     13:22         705644 fx_backup_wet.wav
+-a----        18/07/2025     13:22         368840 fx_impact_a_dry.wav
+-a----        18/07/2025     13:22         697944 fx_impact_a_wet.wav
+-a----        18/07/2025     13:22         529244 fx_impact_b_dry.wav
+-a----        18/07/2025     13:22         772728 fx_impact_b_wet.wav
+-a----        18/07/2025     13:22         375424 vox_backup.wav
+-a----        18/07/2025     13:22         642848 vox_backup_wet.wav
+-a----        18/07/2025     13:22         119056 vox_pound.wav
+-a----        18/07/2025     13:22         352612 vox_pound_wet.wav
+-a----        18/07/2025     13:22         123292 vox_push.wav
+-a----        18/07/2025     13:22         401296 vox_push_wet.wav
+-a----        18/07/2025     13:22         169860 vox_warning.wav
+-a----        18/07/2025     13:22         401532 vox_warning_wet.wav
+
+
+    Directory: C:\Users\harlo\GTAG mod URP\Assets\BundledAssets\GPhys\Audio\Strider\combat\seq_heli_kill
+
+
+Mode                 LastWriteTime         Length Name
+----                 -------------         ------ ----
+-a----        18/07/2025     13:22         127996 vox_prepare.wav
+-a----        18/07/2025     13:22         301572 vox_prepare_wet.wav
+-a----        18/07/2025     13:22         301572 vox_warning.wav
+-a----        18/07/2025     13:22        1028604 vox_warning_wet.wav
+
+
+    Directory: C:\Users\harlo\GTAG mod URP\Assets\BundledAssets\GPhys\Audio\Strider\combat\seq_heli_pounce
+
+
+Mode                 LastWriteTime         Length Name
+----                 -------------         ------ ----
+-a----        18/07/2025     13:22         805372 fx_impact_dry.wav
+-a----        18/07/2025     13:22         922028 fx_impact_wet.wav
+-a----        18/07/2025     13:22         446692 fx_riser_dry.wav
+-a----        18/07/2025     13:22         573932 fx_riser_wet.wav
+-a----        18/07/2025     13:22         409292 vox_growl.wav
+-a----        18/07/2025     13:22         675540 vox_growl_wet.wav
+
+
+    Directory: C:\Users\harlo\GTAG mod URP\Assets\BundledAssets\GPhys\Audio\Strider\combat\seq_intro
+
+
+Mode                 LastWriteTime         Length Name
+----                 -------------         ------ ----
+-a----        18/07/2025     13:22         664956 fx_powerup_dry.wav
+-a----        18/07/2025     13:22         882044 fx_powerup_wet.wav
+-a----        18/07/2025     13:22         725636 vox_recover.wav
+-a----        18/07/2025     13:22        1015404 vox_recover_wet.wav
+
+
+    Directory: C:\Users\harlo\GTAG mod URP\Assets\BundledAssets\GPhys\Audio\Strider\combat\seq_pit_recover
+
+
+Mode                 LastWriteTime         Length Name
+----                 -------------         ------ ----
+-a----        18/07/2025     13:22         532772 vox_a.wav
+-a----        18/07/2025     13:22         765200 vox_a_wet.wav
+-a----        18/07/2025     13:22         472796 vox_b.wav
+-a----        18/07/2025     13:22         701412 vox_b_wet.wav
+-a----        18/07/2025     13:22         235952 vox_c.wav
+-a----        18/07/2025     13:22         461036 vox_c_wet.wav
+-a----        18/07/2025     13:22         289340 vox_d.wav
+-a----        18/07/2025     13:22         699532 vox_d_wet.wav
+-a----        18/07/2025     13:22         299692 vox_start.wav
+-a----        18/07/2025     13:22         617444 vox_start_wet.wav
+
+
+    Directory: C:\Users\harlo\GTAG mod URP\Assets\BundledAssets\GPhys\Audio\Strider\combat\warp_cannon
+
+
+Mode                 LastWriteTime         Length Name
+----                 -------------         ------ ----
+-a----        18/07/2025     13:22         443164 failed_shot_blast.wav
+-a----        18/07/2025     13:22         248888 failed_shot_core.wav
+-a----        18/07/2025     13:22         175504 failed_shot_mech.wav
+-a----        18/07/2025     13:22         705644 failed_shot_wet.wav
+-a----        18/07/2025     13:22         357080 shoot_blast.wav
+-a----        18/07/2025     13:22         264880 shoot_core.wav
+-a----        18/07/2025     13:22         129876 shoot_mech.wav
+-a----        13/09/2025     10:27         129876 shoot_mech_2.wav
+-a----        18/07/2025     13:22         841916 shoot_wet.wav
+-a----        18/07/2025     13:22         526776 warning_long_dry.wav
+-a----        18/07/2025     13:22         684832 warning_long_wet.wav
+-a----        18/07/2025     13:22         253708 warning_short_dry.wav
+-a----        18/07/2025     13:22         423052 warning_short_wet.wav
+
+
+    Directory: C:\Users\harlo\GTAG mod URP\Assets\BundledAssets\GPhys\Audio\Strider\combat
+
+
+Mode                 LastWriteTime         Length Name
+----                 -------------         ------ ----
+-a----        18/07/2025     13:22         352844 ping_dry.wav
+-a----        18/07/2025     13:22         529244 ping_wet.wav
+-a----        18/07/2025     13:22         335204 shoot_warning_01.wav
+-a----        18/07/2025     13:22         352844 shoot_warning_02.wav
+-a----        18/07/2025     13:22         352844 shoot_warning_03.wav
+-a----        18/07/2025     13:22         352844 shoot_warning_layer_01.wav
+-a----        18/07/2025     13:22         352844 shoot_warning_layer_02.wav
+-a----        18/07/2025     13:22         352844 shoot_warning_layer_03.wav
+-a----        18/07/2025     13:22         269116 target_acquired.wav
+-a----        18/07/2025     13:22         529244 target_acquired_wet.wav
+
+
+    Directory: C:\Users\harlo\GTAG mod URP\Assets\BundledAssets\GPhys\Audio\Strider\misc
+
+
+Mode                 LastWriteTime         Length Name
+----                 -------------         ------ ----
+-a----        18/07/2025     13:22         793844 distant_call_01.wav
+-a----        18/07/2025     13:22         835948 distant_call_02.wav
+-a----        18/07/2025     13:22         866524 distant_call_03.wav
+-a----        18/07/2025     13:22         844412 distant_call_04.wav
+
+
+    Directory: C:\Users\harlo\GTAG mod URP\Assets\BundledAssets\GPhys\Audio\Strider\movement
+
+
+Mode                 LastWriteTime         Length Name
+----                 -------------         ------ ----
+-a----        18/07/2025     13:22         293576 move_01.wav
+-a----        18/07/2025     13:22         249828 move_02.wav
+-a----        18/07/2025     13:22         247948 move_03.wav
+-a----        18/07/2025     13:22         249356 move_04.wav
+-a----        18/07/2025     13:22         256884 move_05.wav
+-a----        18/07/2025     13:22         252652 move_06.wav
+-a----        18/07/2025     13:22         246064 move_07.wav
+-a----        18/07/2025     13:22         222544 move_08.wav
+-a----        18/07/2025     13:22         233836 move_09.wav
+-a----        18/07/2025     13:22         264644 move_10.wav
+
+
+    Directory: C:\Users\harlo\GTAG mod URP\Assets\BundledAssets\GPhys\Audio\Strider\old
+
+
+Mode                 LastWriteTime         Length Name
+----                 -------------         ------ ----
+-a----        18/07/2025     13:22         423952 strider_steps_detail_01.wav
+-a----        18/07/2025     13:22         420148 strider_steps_detail_02.wav
+-a----        18/07/2025     13:22         386300 strider_steps_detail_03.wav
+-a----        18/07/2025     13:22         411576 strider_steps_detail_04.wav
+-a----        18/07/2025     13:22         385592 strider_steps_lfe_01.wav
+-a----        18/07/2025     13:22         432996 strider_steps_lfe_02.wav
+-a----        18/07/2025     13:22         434608 strider_steps_lfe_03.wav
+-a----        18/07/2025     13:22         411576 strider_steps_lfe_04.wav
+-a----        18/07/2025     13:22         446380 strider_vox_alert_high_01.wav
+-a----        18/07/2025     13:22         382780 strider_vox_alert_high_02.wav
+-a----        18/07/2025     13:22         376036 strider_vox_alert_high_03.wav
+-a----        18/07/2025     13:22         338244 strider_vox_alert_med_01.wav
+-a----        18/07/2025     13:22         576932 strider_vox_alert_med_02.wav
+-a----        18/07/2025     13:22         493276 strider_vox_alert_med_03.wav
+-a----        18/07/2025     13:22         488972 strider_vox_alert_med_04.wav
+-a----        18/07/2025     13:22         387384 strider_vox_alert_med_05.wav
+-a----        18/07/2025     13:22         269284 strider_vox_alert_small_01.wav
+-a----        18/07/2025     13:22         715616 strider_vox_answer_01.wav
+-a----        18/07/2025     13:22         680428 strider_vox_answer_02.wav
+-a----        18/07/2025     13:22         507972 strider_vox_call_01.wav
+-a----        18/07/2025     13:22         532428 strider_vox_curiosity_high_01.wav
+-a----        18/07/2025     13:22         576356 strider_vox_curiosity_high_02.wav
+-a----        18/07/2025     13:22         480044 strider_vox_curiosity_med_01.wav
+-a----        18/07/2025     13:22         437460 strider_vox_curiosity_med_02.wav
+-a----        18/07/2025     13:22         602184 strider_vox_curiosity_med_03.wav
+-a----        18/07/2025     13:22         533564 strider_vox_curiosity_med_04.wav
+-a----        18/07/2025     13:22         567964 strider_vox_curiosity_med_05.wav
+-a----        18/07/2025     13:22         417780 strider_vox_general_01.wav
+-a----        18/07/2025     13:22         405540 strider_vox_general_02.wav
+-a----        18/07/2025     13:22         427544 strider_vox_general_03.wav
+-a----        18/07/2025     13:22         397868 strider_vox_general_04.wav
+-a----        18/07/2025     13:22         510116 strider_vox_general_05.wav
+-a----        18/07/2025     13:22         558892 strider_vox_general_06.wav
+-a----        18/07/2025     13:22         600140 strider_vox_moan_low_01.wav
+-a----        18/07/2025     13:22         883140 strider_vox_moan_low_02.wav
+-a----        18/07/2025     13:22         658604 strider_vox_moan_low_03.wav
+-a----        18/07/2025     13:22         897108 strider_vox_moan_low_04.wav
+-a----        18/07/2025     13:22         936364 strider_vox_moan_low_05.wav
+-a----        18/07/2025     13:22         818092 strider_vox_moan_low_06.wav
+-a----        18/07/2025     13:22         365948 strider_vox_ping_01.wav
+-a----        18/07/2025     13:22         336236 strider_vox_ping_02.wav
+
+
+    Directory: C:\Users\harlo\GTAG mod URP\Assets\BundledAssets\GPhys\Audio\Strider\steps
+
+
+Mode                 LastWriteTime         Length Name
+----                 -------------         ------ ----
+-a----        18/07/2025     13:22         176444 combat_step_01.wav
+-a----        18/07/2025     13:22         176444 combat_step_02.wav
+-a----        18/07/2025     13:22         176444 combat_step_03.wav
+-a----        18/07/2025     13:22         194084 combat_step_04.wav
+-a----        18/07/2025     13:22         194084 combat_step_05.wav
+-a----        18/07/2025     13:22         264644 combat_step_layer_dry_01.wav
+-a----        18/07/2025     13:22         264644 combat_step_layer_dry_02.wav
+-a----        18/07/2025     13:22         264644 combat_step_layer_dry_03.wav
+-a----        18/07/2025     13:22         264644 combat_step_layer_dry_04.wav
+-a----        18/07/2025     13:22         264644 combat_step_layer_dry_05.wav
+-a----        18/07/2025     13:22         264644 combat_step_layer_dry_06.wav
+-a----        18/07/2025     13:22         264644 combat_step_layer_dry_07.wav
+-a----        18/07/2025     13:22         264644 combat_step_layer_dry_08.wav
+-a----        18/07/2025     13:22         225368 combat_step_layer_dry_09.wav
+-a----        18/07/2025     13:22         221132 combat_step_layer_dry_10.wav
+-a----        18/07/2025     13:22         317564 combat_step_layer_wet_01.wav
+-a----        18/07/2025     13:22         317564 combat_step_layer_wet_02.wav
+-a----        18/07/2025     13:22         317564 combat_step_layer_wet_03.wav
+-a----        18/07/2025     13:22         317564 combat_step_layer_wet_04.wav
+-a----        18/07/2025     13:22         317564 combat_step_layer_wet_05.wav
+-a----        18/07/2025     13:22         317564 combat_step_layer_wet_06.wav
+-a----        18/07/2025     13:22         317564 combat_step_layer_wet_07.wav
+-a----        18/07/2025     13:22         317564 combat_step_layer_wet_08.wav
+-a----        18/07/2025     13:22         317564 combat_step_layer_wet_09.wav
+-a----        18/07/2025     13:22         317564 combat_step_layer_wet_10.wav
+-a----        18/07/2025     13:22         194084 construction_step_01.wav
+-a----        18/07/2025     13:22         194084 construction_step_02.wav
+-a----        18/07/2025     13:22         194084 construction_step_03.wav
+-a----        18/07/2025     13:22         229364 construction_step_04.wav
+-a----        18/07/2025     13:22         211724 construction_step_05.wav
+-a----        18/07/2025     13:22        1022600 deep_step_long.wav
+-a----        18/07/2025     13:22         601048 deep_step_short.wav
+-a----        18/07/2025     13:22         423404 distant_step_01.wav
+-a----        18/07/2025     13:22         423404 distant_step_02.wav
+-a----        18/07/2025     13:22         423404 distant_step_03.wav
+-a----        18/07/2025     13:22         423404 distant_step_04.wav
+-a----        18/07/2025     13:22         423404 distant_step_05.wav
+-a----        18/07/2025     13:22         352844 step_lfe_01.wav
+-a----        18/07/2025     13:22         352844 step_lfe_02.wav
+-a----        18/07/2025     13:22         352844 step_lfe_03.wav
+-a----        18/07/2025     13:22         352844 step_lfe_04.wav
+
+
+    Directory: C:\Users\harlo\GTAG mod URP\Assets\BundledAssets\GPhys\Audio\Strider
+
+
+Mode                 LastWriteTime         Length Name
+----                 -------------         ------ ----
+-a----        18/07/2025     13:22         255824 body_loop_a.wav
+-a----        18/07/2025     13:22         424460 body_loop_b.wav
+             */
+
+            StrideralertSounds = new[]
+                    {
+            LoadAsset<AudioClip>("vox_growl"),
+            LoadAsset<AudioClip>("vox_warning"),
+        };
+
+            StrideridleSounds = new[]
+            {
+            LoadAsset<AudioClip>("vox_dry_01"),
+            LoadAsset<AudioClip>("vox_dry_02"),
+            LoadAsset<AudioClip>("vox_dry_03"),
+            LoadAsset<AudioClip>("vox_dry_04"),
+            LoadAsset<AudioClip>("vox_dry_05"),
+            LoadAsset<AudioClip>("vox_dry_06"),
+        };
+
+            StriderpainSounds = new[]
+            {
+            LoadAsset<AudioClip>("flinch_01"),
+            LoadAsset<AudioClip>("flinch_02"),
+            LoadAsset<AudioClip>("flinch_03"),
+            LoadAsset<AudioClip>("shake_01"),
+            LoadAsset<AudioClip>("shake_02"),
+            LoadAsset<AudioClip>("shake_03"),
+            LoadAsset<AudioClip>("shake_04"),
+        };
+
+            StriderdeathSounds = new[]
+            {
+            LoadAsset<AudioClip>("death_vox_a_dry"),
+            LoadAsset<AudioClip>("death_vox_b_dry"),
+            LoadAsset<AudioClip>("death_vox_c_dry"),
+        };
+
+            StriderfootstepSounds = new[]
+            {
+            LoadAsset<AudioClip>("combat_step_layer_dry_01"),
+            LoadAsset<AudioClip>("combat_step_layer_dry_02"),
+            LoadAsset<AudioClip>("combat_step_layer_dry_03"),
+            LoadAsset<AudioClip>("combat_step_layer_dry_04"),
+            LoadAsset<AudioClip>("combat_step_layer_dry_05"),
+            LoadAsset<AudioClip>("combat_step_layer_dry_06"),
+            LoadAsset<AudioClip>("combat_step_layer_dry_07"),
+            LoadAsset<AudioClip>("combat_step_layer_dry_08"),
+            LoadAsset<AudioClip>("combat_step_layer_dry_09"),
+            LoadAsset<AudioClip>("combat_step_layer_dry_10"),
+        };
+
+            StridergunSounds = new[]
+            {
+            LoadAsset<AudioClip>("shoot_mech"),
+            LoadAsset<AudioClip>("shoot_mech_2"),
+        };
+
+            StridercannonChargeSounds = gunship_belly_chargeUp;
+            StridercannonFireSounds = LoadAsset<AudioClip>("shoot_blast");
+
+            Classic_StrideralertSounds = new AudioClip[]
             {
                     LoadAsset<AudioClip>("vox_warning"),
                     LoadAsset<AudioClip>("vox_shoot_warning"),
                     LoadAsset<AudioClip>("vox_grunt"),
             };
 
-            StriderwalkSounds = new AudioClip[]
+            Classic_StriderwalkSounds = new AudioClip[]
             {
                     LoadAsset<AudioClip>("combat_step_01"),
                     LoadAsset<AudioClip>("combat_step_02"),
@@ -3635,38 +4151,38 @@ namespace GPhys
                     LoadAsset<AudioClip>("combat_step_05"),
             };
 
-            StridercannonSounds = new AudioClip[]
+            Classic_StridercannonSounds = new AudioClip[]
             {
                     LoadAsset<AudioClip>("shoot_mech"),
                     LoadAsset<AudioClip>("shoot_mech_2"),
             };
 
-            StriderShootWarningLayerSounds = new AudioClip[]
+            Classic_StriderShootWarningLayerSounds = new AudioClip[]
 {
     LoadAsset<AudioClip>("shoot_warning_layer_01"),
     LoadAsset<AudioClip>("shoot_warning_layer_02"),
     LoadAsset<AudioClip>("shoot_warning_layer_03"),
 }; // Strider shoot warning layers
 
-            StriderBodyLoopSounds = new AudioClip[]
+            Classic_StriderBodyLoopSounds = new AudioClip[]
             {
     LoadAsset<AudioClip>("body_loop_a"),
     LoadAsset<AudioClip>("body_loop_b"),
             }; // Strider body loop
 
-            StriderPingSounds = new AudioClip[]
+            Classic_StriderPingSounds = new AudioClip[]
             {
     LoadAsset<AudioClip>("ping_dry"),
     LoadAsset<AudioClip>("ping_wet"),
             }; // Strider ping
 
-            StriderTargetAcquiredSounds = new AudioClip[]
+            Classic_StriderTargetAcquiredSounds = new AudioClip[]
             {
     LoadAsset<AudioClip>("target_acquired"),
     LoadAsset<AudioClip>("target_acquired_wet"),
             }; // Strider target acquired
 
-            StriderMovementGruntSounds = new AudioClip[]
+            Classic_StriderMovementGruntSounds = new AudioClip[]
             {
     LoadAsset<AudioClip>("dry_01"),
     LoadAsset<AudioClip>("dry_02"),
@@ -3688,7 +4204,7 @@ namespace GPhys
     LoadAsset<AudioClip>("wet_09"),
             }; // Strider movement grunts
 
-            StriderIdleVoxSounds = new AudioClip[]
+            Classic_StriderIdleVoxSounds = new AudioClip[]
             {
     LoadAsset<AudioClip>("vox_dry_01"),
     LoadAsset<AudioClip>("vox_dry_02"),
@@ -3708,7 +4224,7 @@ namespace GPhys
     LoadAsset<AudioClip>("vox_wet_08"),
             }; // Strider idle vox
 
-            StriderDamagedFlinchSounds = new AudioClip[]
+            Classic_StriderDamagedFlinchSounds = new AudioClip[]
             {
     LoadAsset<AudioClip>("flinch_01"),
     LoadAsset<AudioClip>("flinch_02"),
@@ -3718,7 +4234,7 @@ namespace GPhys
     LoadAsset<AudioClip>("flinch_wet_03"),
             }; // Strider damaged flinch
 
-            StriderdamageSounds = new AudioClip[]
+            Classic_StriderdamageSounds = new AudioClip[]
             {
                     LoadAsset<AudioClip>("striderx_pain2"),
                     LoadAsset<AudioClip>("striderx_pain5"),
@@ -3726,7 +4242,7 @@ namespace GPhys
                     LoadAsset<AudioClip>("striderx_pain8"),
             };
 
-            StriderdeathSounds = new AudioClip[]
+            Classic_StriderdeathSounds = new AudioClip[]
             {
                     LoadAsset<AudioClip>("striderx_die1"),
             };
@@ -4114,6 +4630,69 @@ namespace GPhys
                 "tau_gauss_overcharged"
             );
             TauCannonspinUpSound = TauCannonchargeSounds[0];
+
+            // load all clips first
+            List<AudioClip> clips = new List<AudioClip>();
+
+            string[] names =
+            {
+    "fcitadel_10sectosingularity",
+    "fcitadel_15sectosingularity",
+    "fcitadel_1minutetosingularity",
+    "fcitadel_2minutestosingularity",
+    "fcitadel_30sectosingularity",
+    "fcitadel_3minutestosingularity",
+    "fcitadel_45sectosingularity",
+    "fcitadel_confiscating",
+    "fcitadel_confiscationfailure",
+    "fcitadel_deploy",
+    "fcitadel_transportsequence",
+    "fprison_airwatchdispatched",
+    "fprison_contactlostlandsea",
+    "fprison_containexogens",
+    "fprison_deployinb4",
+    "fprison_deservicepoliticalconscripts",
+    "fprison_detectionsystemsout",
+    "fprison_dropforcesixandeight",
+    "fprison_exogenbreach",
+    "fprison_freemanlocated",
+    "fprison_interfacebypass",
+    "fprison_missionfailurereminder",
+    "fprison_nonstandardexogen",
+    "fprison_perimeterrestrictors",
+    "fprison_restrictorsdisengaged",
+    "f_anticitizenreport_spkr",
+    "f_anticivil1_5_spkr",
+    "f_anticivilevidence_3_spkr",
+    "f_capitalmalcompliance_spkr",
+    "f_ceaseevasionlevelfive_spkr",
+    "f_citizenshiprevoked_6_spkr",
+    "f_confirmcivilstatus_1_spkr",
+    "f_evasionbehavior_2_spkr",
+    "f_innactionisconspiracy_spkr",
+    "f_localunrest_spkr",
+    "f_protectionresponse_1_spkr",
+    "f_protectionresponse_4_spkr",
+    "f_protectionresponse_5_spkr",
+    "f_rationunitsdeduct_3_spkr",
+    "f_sociolevel1_4_spkr",
+    "f_trainstation_assemble_spkr",
+    "f_trainstation_assumepositions_spkr",
+    "f_trainstation_cooperation_spkr",
+    "f_trainstation_inform_spkr",
+    "f_trainstation_offworldrelocation_spkr",
+    "f_unrestprocedure1_spkr"
+};
+
+            foreach (string n in names)
+            {
+                AudioClip clip = LoadAsset<AudioClip>(n);
+                if (clip == null)
+                    continue;
+
+                clips.Add(clip);
+                Overwatch.Instance.soundEffects.Add(n, clip);
+            }
 
             NihilanthattackSounds = new AudioClip[]
             {
@@ -5811,6 +6390,68 @@ namespace GPhys
             return magnet;
         }
 
+        public AudioClip GCFromIndec(int index)
+        {
+            AudioClip commentary = null;
+            switch(index)
+            {
+                case 0:
+                    commentary = AttackChopperCommentary;
+                    break;
+                case 1:
+                    commentary = DropshipCommentary;
+                    break;
+                case 2:
+                    commentary = GunshipCommentary;
+                    break;
+                case 3:
+                    commentary = HeadcrabCommentary;
+                    break;
+                case 4:
+                    commentary = HeadcrabCanisterCommentary;
+                    break;
+                case 5:
+                    commentary = HoundeyeCommentary;
+                    break;
+                default:
+                    Debug.LogError("Invalid index for GCFromIndec. Returning null.");
+                    break;
+            }
+            return commentary;
+        }
+
+        public CommentaryNode SpawnGCCommentaryNode(Vector3 position, int index)
+        {
+            AudioClip commentary = GCFromIndec(index);
+            if (commentary == null)
+            {
+                Debug.LogError("Commentary clip is null. Cannot spawn Commentary Node.");
+                return null;
+            }
+            return SpawnCommentaryNode(position, commentary);
+        }
+
+        public CommentaryNode SpawnCommentaryNode(Vector3 position, AudioClip commentary)
+        {
+            if(CommentaryNodePrefab == null)
+            {
+                Debug.LogError("Commentary Node prefab is null. Cannot spawn Commentary Node.");
+                return null;
+            }
+            GameObject nodeObj = Instantiate(CommentaryNodePrefab, position, Quaternion.identity);
+            if (nodeObj == null)
+            {
+                Debug.LogError("Failed to instantiate Commentary Node.");
+                return null;
+            }
+            CommentaryNode node = nodeObj.AddComponent<CommentaryNode>();
+            node.commentaryAudio = commentary;
+            node.highlightMaterial = highlightCommentary;
+            node.nonHighlightMaterial = nonHighlightCommentary;
+            createdObjects.Add(nodeObj);
+            return node;
+        }
+
         public GameObject SpawnToolGun(Vector3 position, Quaternion rotation, bool forceInHand = false, bool leftHand = false)
         {
             GameObject toolGun = Instantiate(ToolGunPrefab, position, rotation);
@@ -5853,6 +6494,30 @@ namespace GPhys
 
             createdObjects.Add(toolGun);
             return toolGun;
+        }
+
+        public NPCPistol SpawnNPCPistol(Transform parent, GNPC owner)
+        {
+            if(NPCPistolPrefab == null)
+            {
+                Debug.LogError("NPC Pistol prefab is null. Cannot spawn NPC Pistol.");
+                return null;
+            }
+            GameObject pistolObj = Instantiate(NPCPistolPrefab, parent);
+            pistolObj.transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
+            if (pistolObj == null)
+            {
+                Debug.LogError("Failed to instantiate NPC Pistol.");
+                return null;
+            }
+            NPCPistol pistol = pistolObj.AddComponent<NPCPistol>();
+            pistol.shootPoint = pistolObj.transform.FindBone("ShootPoint");
+            pistol.audioSource = pistolObj.GetComponent<AudioSource>();
+            pistol.muzzleFlash = pistolObj.transform.FindBone("ShootPoint").GetComponentInChildren<ParticleSystem>(); ;
+            pistol.owner = owner;
+            pistol.shootSounds = (AudioClip[])PistolshootSounds.Clone();
+            pistol.emptyClickSounds = (AudioClip[])PistolreloadSounds.Clone();
+            return pistol;
         }
 
         public GameObject SpawnPistol(Vector3 position, Quaternion rotation)
@@ -6001,11 +6666,13 @@ namespace GPhys
                 return null;
             }
 
-            var airboatController = airboat.AddComponent<AirboatController>();
+            var airboatController = airboat.AddComponent<Airboat>();
             airboatController.rb = airboat.GetComponent<Rigidbody>();
-            airboatController.audioSource = airboat.GetComponent<AudioSource>();
-            if (airboatController.audioSource == null)
-                airboatController.audioSource = airboat.AddComponent<AudioSource>();
+            airboatController.engineAudio = airboat.GetComponent<AudioSource>();
+            if (airboatController.engineAudio == null)
+                airboatController.engineAudio = airboat.AddComponent<AudioSource>();
+            airboatController.shootLoop = AirBoatshootLoop;
+            airboatController.lastShoot = AirBoatlastShoot;
 
             airboat.layer = 18;
 
@@ -6019,7 +6686,7 @@ namespace GPhys
                 "GorillaEquipmentContainer"
             );
 
-            airboatController.seat = airboat.transform.GetChild(1);
+            airboatController.seatTransform = airboat.transform.GetChild(1);
 
             try
             {
@@ -6885,7 +7552,7 @@ namespace GPhys
             return scp173;
         }
 
-        public GNPC SpawnGunship(Vector3 position, Quaternion rotation, bool noMusic = false)
+        public GNPC SpawnGunship(Vector3 position, Quaternion rotation, bool noMusic = false, bool isLiveEventShip = false)
         {
             if (GunShipPrefab == null)
             {
@@ -6910,6 +7577,7 @@ namespace GPhys
                 GSalertSounds != null ? (AudioClip[])GSalertSounds.Clone() : new AudioClip[0];
             gunshipAI.chargeUp_belly = gunship_belly_chargeUp;
             gunshipAI.attack_belly = gunship_belly_attack;
+            gunshipAI.isLiveEventShip = isLiveEventShip;
 
             createdObjects.Add(gunship);
 
@@ -7557,6 +8225,24 @@ namespace GPhys
             return hunterAI;
         }
 
+        public GNPC SpawnMetrocop(Vector3 position, Quaternion rotation, bool isSimple = false)
+        {
+            if (MetrocopPrefab == null)
+            {
+                Debug.LogError("Metrocop prefab is null. Cannot spawn Metrocop.");
+                return null;
+            }
+            GameObject metrocop = Instantiate(MetrocopPrefab, position, rotation);
+            if (metrocop == null)
+            {
+                Debug.LogError("Failed to instantiate Metrocop.");
+                return null;
+            }
+            Metrocop metrocopAI = metrocop.AddComponent<Metrocop>();
+            metrocopAI.metrocopType = isSimple ? MetrocopType.Simple : MetrocopType.Normal;
+            return metrocopAI;
+        }
+
         public GNPC SpawnDropship(Vector3 position, Quaternion rotation)
         {
             if (DropshipPrefab == null)
@@ -7590,6 +8276,38 @@ namespace GPhys
                 return null;
             }
             AttackChopper hunterChopperAI = hunterChopper.AddComponent<AttackChopper>();
+            hunterChopperAI.chargeUp = AttackChopperchargeUp;
+            hunterChopperAI.gunSound = AttackChoppergunSound;
+            hunterChopperAI.bombSounds =
+                AttackChopperbombSounds != null
+                    ? (AudioClip[])AttackChopperbombSounds.Clone()
+                    : new AudioClip[0];
+            hunterChopperAI.alertSounds =
+                AttackChopperalertSounds != null
+                    ? (AudioClip[])AttackChopperalertSounds.Clone()
+                    : new AudioClip[0];
+            hunterChopperAI.deathSounds =
+                AttackChopperdeathSounds != null
+                    ? (AudioClip[])AttackChopperdeathSounds.Clone()
+                    : new AudioClip[0];
+            createdObjects.Add(hunterChopper);
+            return hunterChopperAI;
+        }
+
+        public GNPC SpawnLambdaChopper(Vector3 position, Quaternion rotation)
+        {
+            if (FriendlyAttackChopperPrefab == null)
+            {
+                Debug.LogError("Hunter Chopper prefab is null. Cannot spawn Hunter Chopper.");
+                return null;
+            }
+            GameObject hunterChopper = Instantiate(FriendlyAttackChopperPrefab, position, rotation);
+            if (hunterChopper == null)
+            {
+                Debug.LogError("Failed to instantiate Hunter Chopper.");
+                return null;
+            }
+            LambdaChopper hunterChopperAI = hunterChopper.AddComponent<LambdaChopper>();
             hunterChopperAI.chargeUp = AttackChopperchargeUp;
             hunterChopperAI.gunSound = AttackChoppergunSound;
             hunterChopperAI.bombSounds =
@@ -7845,8 +8563,46 @@ namespace GPhys
             return crowbar;
         }
 
+        public GNPC SpawnClassicStrider(Vector3 position, Quaternion rotation)
+        {
+            if (Classic_StriderPrefab == null)
+            {
+                Debug.LogError("Strider prefab is null. Cannot spawn Strider.");
+                return null;
+            }
+            GameObject strider = Instantiate(Classic_StriderPrefab, position, rotation);
+            if (strider == null)
+            {
+                Debug.LogError("Failed to instantiate Strider.");
+                return null;
+            }
+            ClassicStrider striderAI = strider.AddComponent<ClassicStrider>();
+            striderAI.walkSounds = Classic_StriderwalkSounds;
+            striderAI.alertSounds = Classic_StrideralertSounds;
+            striderAI.cannonSounds = Classic_StridercannonSounds;
+            striderAI.damageSounds = Classic_StriderdamageSounds;
+            striderAI.deathSounds = Classic_StriderdeathSounds;
+            striderAI.ShootWarningLayerSounds = Classic_StriderShootWarningLayerSounds;
+            striderAI.animator = strider.GetComponentInChildren<Animator>();
+
+            createdObjects.Add(strider);
+
+            return striderAI;
+        }
+
         public GNPC SpawnStrider(Vector3 position, Quaternion rotation)
         {
+            /* public AudioClip[] StrideridleSounds;
+        public AudioClip[] StrideralertSounds;
+        public AudioClip[] StriderpainSounds;
+        public AudioClip[] StriderdeathSounds;
+        public AudioClip[] StriderfootstepSounds;
+        public AudioClip[] StridergunSounds;
+        public AudioClip StridercannonChargeSounds;
+        public AudioClip StridercannonFireSounds; 
+            
+            */
+
             if (StriderPrefab == null)
             {
                 Debug.LogError("Strider prefab is null. Cannot spawn Strider.");
@@ -7859,12 +8615,14 @@ namespace GPhys
                 return null;
             }
             Strider striderAI = strider.AddComponent<Strider>();
-            striderAI.walkSounds = StriderwalkSounds;
+            striderAI.idleSounds = StrideridleSounds;
             striderAI.alertSounds = StrideralertSounds;
-            striderAI.cannonSounds = StridercannonSounds;
-            striderAI.damageSounds = StriderdamageSounds;
+            striderAI.painSounds = StriderpainSounds;
             striderAI.deathSounds = StriderdeathSounds;
-            striderAI.ShootWarningLayerSounds = StriderShootWarningLayerSounds;
+            striderAI.footstepSounds = StriderfootstepSounds;
+            striderAI.gunSounds = StridergunSounds;
+            striderAI.cannonChargeSounds = StridercannonChargeSounds;
+            striderAI.cannonFireSounds = StridercannonFireSounds;
             striderAI.animator = strider.GetComponentInChildren<Animator>();
 
             createdObjects.Add(strider);
@@ -8030,7 +8788,7 @@ namespace GPhys
                 (HeadcrabPrefab, (pos, rot) => SpawnHeadcrab(pos, rot)),
                 (HoundeyePrefab, (pos, rot) => SpawnHoundeye(pos, rot)),
                 (GunShipPrefab, (pos, rot) => SpawnGunship(pos, rot, true)),
-                (StriderPrefab, (pos, rot) => SpawnStrider(pos, rot)),
+                (Classic_StriderPrefab, (pos, rot) => SpawnClassicStrider(pos, rot)),
                 (BullsquidPrefab, (pos, rot) => SpawnBullSquid(pos, rot)),
                 (GonarchPrefab, (pos, rot) => SpawnGonarch(pos, rot)),
             };
@@ -8293,7 +9051,7 @@ namespace GPhys
                 return null;
             }
 
-            Apache apacheAI = apache.AddComponent<Apache>();
+            ClassicApache apacheAI = apache.AddComponent<ClassicApache>();
 
             apacheAI.rotorSounds =
                 ApacherotorSounds != null
@@ -11213,6 +11971,7 @@ namespace GPhys
                 }
             },
             { "Test Campaign", () => CampaignManager.EnterCampaignMode(typeof(XenChapter)) },
+            { "Tech Demo", () => CampaignManager.EnterCampaignMode(typeof(TechDemoChapter)) },
             {
                 "Spawn Fire",
                 () =>

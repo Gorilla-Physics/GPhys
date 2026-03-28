@@ -394,6 +394,25 @@ namespace GPhys.PhysNetwork
 
                             break;
 
+                        case "GunShipSpawned":
+                            string gunshipID = (string)args[1];
+                            // if the gunship id matches one of ours, set a temp value to that, and then destroy all other gunships.
+                            foreach (GameObject obj in gpInst.createdObjects)
+                            {
+                                if (!obj.TryGetComponent<GunShip>(out var gunship))
+                                    continue;
+                                if (SpawnedObjectAndIDs[obj] == gunshipID)
+                                {
+                                    Console.WriteLine("[NETWORKING] marked gunship " + gunshipID + " as mine.");
+                                }
+                                else
+                                {
+                                    GameObject.Destroy(obj);
+                                    Console.WriteLine("[NETWORKING] destroyed non-mine gunship");
+                                }
+                            }
+                            break;
+
                         case "grabholdable":
                             string holdableID = (string)args[1];
                             bool isLeftHand = bool.Parse((string)args[2]);

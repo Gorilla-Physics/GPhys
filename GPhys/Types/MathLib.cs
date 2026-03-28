@@ -681,6 +681,7 @@ namespace GPhys.Types
             float t2 = t * t;
             float t3 = t2 * t;
 
+            // a little nasty but we can fix that later
             output = 0.5f * ((2f * p2) +
                 (-p1 + p3) * t +
                 (2f * p1 - 5f * p2 + 4f * p3 - p4) * t2 +

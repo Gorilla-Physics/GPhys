@@ -14,17 +14,15 @@
 // See the GPhys License for details.
 
 using GorillaLocomotion;
-using System;
-using System.Collections.Generic;
-using System.Text;
 using UnityEngine;
 using UnityEngine.Events;
 using UnityEngine.InputSystem;
 using UnityEngine.XR;
+using GPhys.Abstracts;
 
 namespace GPhys.Types.Objects.Vehicles
 {
-    public class Plane : MonoBehaviour
+    public class Plane : GVehicle
     {
         public Rigidbody rb;
         public Collider planeCollider;
@@ -37,33 +35,25 @@ namespace GPhys.Types.Objects.Vehicles
         public float maxLiftSpeed = 50f;
         public float dragFactor = 0.02f;
 
-        public AudioSource engineAudio;
         public AudioSource oneHitSFX;
-
         public Transform centerOfLift;
-
-        public Transform seatTransform;
-        public Transform leavePoint;
 
         public bool isEngineRunning = false;
         public bool isPlayerInPlane = false;
 
         public UnityEvent onEngineStart;
         public UnityEvent onEngineStop;
-        public UnityEvent onPlayerEnter;
-        public UnityEvent onPlayerLeave;
 
-        private bool isPlayerControlling;
         private float thrustInput;
         private float pitchInput;
         private float rollInput;
         private float yawInput;
         private float currentSpeed;
-        private Vector3 lastValidPosition;
-        public Quaternion rotationLast;
 
-        private void Start()
+        protected override void Start()
         {
+            base.Start();
+
             if (rb == null)
                 rb = GetComponent<Rigidbody>();
 
@@ -72,40 +62,16 @@ namespace GPhys.Types.Objects.Vehicles
 
             if (rb != null)
                 rb.drag = dragFactor;
-
-            lastValidPosition = transform.position;
         }
 
-        private void FixedUpdate()
+        protected override void FixedUpdate()
         {
-            HandleInput();
-
-            if (isPlayerControlling && isEngineRunning)
-            {
-                HandlePlayerPosition();
-                ApplyFlightPhysics();
-                CheckExitInput();
-            }
-            else if (isPlayerControlling && !isEngineRunning)
-            {
-                HandlePlayerPosition();
-                CheckEngineStartInput();
-                CheckExitInput();
-            }
-            else
-            {
-                CheckEnterInput();
-            }
-
-            UpdateAudio();
-
-            if (Physics.Raycast(transform.position, Vector3.down, out RaycastHit hit, 100f))
-                lastValidPosition = transform.position;
-
+            HandlePlaneInput();
+            base.FixedUpdate();
             PreventExtremeAngles();
         }
 
-        private void HandleInput()
+        private void HandlePlaneInput()
         {
             var inputPoller = ControllerInputPoller.instance;
             var keyboard = Keyboard.current;
@@ -155,56 +121,45 @@ namespace GPhys.Types.Objects.Vehicles
             }
         }
 
-        private void CheckEngineStartInput()
+        protected override Vector2 GetMovementInput(ControllerInputPoller inputPoller, Keyboard keyboard)
         {
-            var inputPoller = ControllerInputPoller.instance;
-            var keyboard = Keyboard.current;
+            // For planes, we handle input differently, so return zero here
+            return Vector2.zero;
+        }
 
-            bool startPressed = false;
+        protected override bool GetPrimaryActionInput(ControllerInputPoller inputPoller, Keyboard keyboard)
+        {
+            // Engine start input when not running
+            if (!isEngineRunning)
+            {
+                if (inputPoller != null && inputPoller.leftControllerPrimaryButton)
+                    return true;
 
-            if (inputPoller != null && inputPoller.leftControllerPrimaryButton)
-                startPressed = true;
+                if (keyboard != null && keyboard.eKey.wasPressedThisFrame)
+                    return true;
+            }
 
-            if (keyboard != null && keyboard.eKey.wasPressedThisFrame)
-                startPressed = true;
+            return false;
+        }
 
-            if (startPressed)
+        protected override void ApplyVehiclePhysics(Vector2 movementInput, bool primaryAction, bool secondaryAction)
+        {
+            if (primaryAction && !isEngineRunning)
+            {
                 StartEngine();
-        }
-
-        private void HandlePlayerPosition()
-        {
-            var mainCamera = Camera.main;
-
-            if (mainCamera != null && GTPlayer.Instance != null)
-            {
-                Vector3 headOffset =
-                    mainCamera.transform.position - GTPlayer.Instance.transform.position;
-                Vector3 seatHeadPosition = seatTransform.position - headOffset;
-
-                GTPlayer.Instance.transform.position = seatHeadPosition;
-                GTPlayer.Instance.lastHeadPosition = seatHeadPosition;
-            }
-            else if (GTPlayer.Instance != null)
-            {
-                GTPlayer.Instance.transform.position = seatTransform.position;
-                GTPlayer.Instance.lastHeadPosition = seatTransform.position;
+                return;
             }
 
-            if (GTPlayer.Instance != null)
-            {
-                GTPlayer.Instance.turnParent.transform.rotation = seatTransform.rotation;
-                GTHealth.Instance.DoLaunch(Vector3.zero);
-            }
-        }
+            if (!isEngineRunning)
+                return;
 
-        private void ApplyFlightPhysics()
-        {
             currentSpeed = rb.velocity.magnitude;
 
+            // Apply thrust
             Vector3 thrust = transform.forward * thrustInput * thrustPower;
             rb.AddForce(thrust * Time.fixedDeltaTime);
 
+            // Apply lift
             if (currentSpeed > minSpeedForLift)
             {
                 float liftMultiplier = Mathf.Clamp01(
@@ -224,6 +179,7 @@ namespace GPhys.Types.Objects.Vehicles
                     rb.AddForce(lift * Time.fixedDeltaTime);
             }
 
+            // Apply control inputs
             float controlEffectiveness = Mathf.Clamp01(currentSpeed / minSpeedForLift);
 
             rb.AddTorque(
@@ -244,13 +200,14 @@ namespace GPhys.Types.Objects.Vehicles
                 transform.up * yawInput * turnPower * controlEffectiveness * Time.fixedDeltaTime
             );
 
+            // Apply drag
             Vector3 drag = -rb.velocity * (rb.velocity.magnitude * dragFactor);
             rb.AddForce(drag);
 
             rb.angularVelocity *= 0.98f;
         }
 
-        private void UpdateAudio()
+        protected override void UpdateVehicleAudio()
         {
             if (engineAudio != null && isEngineRunning)
             {
@@ -270,55 +227,17 @@ namespace GPhys.Types.Objects.Vehicles
             }
         }
 
-        private void CheckEnterInput()
+        protected override void OnVehicleEntered()
         {
-            if (!GPhysGorTag.isInVehicle)
-            {
-                var inputPoller = ControllerInputPoller.instance;
-                var keyboard = Keyboard.current;
-
-                bool enterPressed = false;
-
-                if (inputPoller != null && inputPoller.rightGrab)
-                    enterPressed = true;
-
-                if (keyboard != null && keyboard.enterKey.wasPressedThisFrame)
-                    enterPressed = true;
-
-                if (enterPressed)
-                {
-                    if (
-                        GorillaTagger.Instance != null
-                        && GorillaTagger.Instance.bodyCollider != null
-                    )
-                    {
-                        if (
-                            Vector3.Distance(
-                                GorillaTagger.Instance.bodyCollider.transform.position,
-                                transform.position
-                            ) < 6f
-                        )
-                            OnPlayerEnter();
-                    }
-                }
-            }
+            isPlayerInPlane = true;
+            onPlayerEnter?.Invoke();
         }
 
-        private void CheckExitInput()
+        protected override void OnVehicleExited()
         {
-            var inputPoller = ControllerInputPoller.instance;
-            var keyboard = Keyboard.current;
-
-            bool exitPressed = false;
-
-            if (inputPoller != null && inputPoller.rightControllerSecondaryButton)
-                exitPressed = true;
-
-            if (keyboard != null && keyboard.mKey.wasPressedThisFrame)
-                exitPressed = true;
-
-            if (exitPressed)
-                OnPlayerExit();
+            isPlayerInPlane = false;
+            StopEngine();
+            onPlayerLeave?.Invoke();
         }
 
         public void StartEngine()
@@ -337,63 +256,6 @@ namespace GPhys.Types.Objects.Vehicles
 
             if (engineAudio != null)
                 engineAudio.Stop();
-        }
-
-        public void OnPlayerEnter()
-        {
-            if (!ModdingLockedMeasures.isInModdedLobby)
-            {
-                Debug.Log("Non Modded lobbies are not allowed to use vehicles.");
-                return;
-            }
-
-            GPhysGorTag.isInVehicle = true;
-            isPlayerControlling = true;
-            isPlayerInPlane = true;
-            rotationLast = GTPlayer.Instance.turnParent.transform.rotation;
-
-            onPlayerEnter?.Invoke();
-        }
-
-        public void OnPlayerExit()
-        {
-            GPhysGorTag.isInVehicle = false;
-            isPlayerControlling = false;
-            isPlayerInPlane = false;
-
-            StopEngine();
-            onPlayerLeave?.Invoke();
-
-            GTPlayer.Instance.turnParent.transform.rotation = rotationLast;
-            GorillaTagger.Instance.rigidbody.isKinematic = false;
-
-            if (GTPlayer.Instance != null && seatTransform != null)
-            {
-                Vector3 exitPosition =
-                    leavePoint != null ? leavePoint.position : CalculateExitPosition();
-                GTPlayer.Instance.transform.position = exitPosition;
-            }
-        }
-
-        private Vector3 CalculateExitPosition()
-        {
-            Camera mainCamera = Camera.main;
-            Vector3 exitDirection = -seatTransform.right;
-
-            if (mainCamera != null)
-            {
-                Vector3 camRight = mainCamera.transform.right;
-                Vector3 toLeft = -seatTransform.right;
-                Vector3 toRight = seatTransform.right;
-
-                float leftDot = Vector3.Dot(camRight, toLeft);
-                float rightDot = Vector3.Dot(camRight, toRight);
-
-                exitDirection = leftDot > rightDot ? toLeft : toRight;
-            }
-
-            Vector3 exitOffset = exitDirection.normalized * 3f;
-            return seatTransform.position + exitOffset + Vector3.up * 1f;
         }
 
         public void AdjustDrag(float newDrag)

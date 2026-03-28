@@ -24,12 +24,14 @@ namespace GPhys.Types
             public float ExplosionDelay = 3f;
             public float EffectScale = 1f;
             public float AudioDistanceMultiplier = 1f;
+            public float AudioVolume = 1f;
             public bool IsLethal = true;
             public float DamageAmount = 90f;
             public bool DamagePlayer = true;
             public bool doWeDamageAtAllOrAreWeVisible = true;
             public List<Collider> IgnoreColliders = new List<Collider>();
             public Action OnExplode;
+            public AudioRolloffMode RolloffMode = AudioRolloffMode.Logarithmic;
 
             public void Modify(Action<ExplosionData> modifier)
             {
@@ -114,7 +116,7 @@ namespace GPhys.Types
                         {
                             if (npc.maxHealth > 120 || npc.IsCombine || npc.isMachineryOrPowerful)
                             {
-                                if (npc.GetType() == typeof(Apache))
+                                if (npc.GetType() == typeof(ClassicApache))
                                     continue;
                                 npc.TakeDamage(120);
                             }
@@ -188,6 +190,8 @@ namespace GPhys.Types
                 audioSource.clip = clip;
                 audioSource.spatialBlend = 1f;
                 audioSource.maxDistance = 50f * data.AudioDistanceMultiplier;
+                audioSource.volume = data.AudioVolume;
+                audioSource.rolloffMode = data.RolloffMode;
                 audioSource.Play();
                 GameObject.Destroy(audioSource.gameObject, audioSource.clip.length + 0.1f);
             }

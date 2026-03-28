@@ -110,7 +110,6 @@ namespace GPhys.Types
             }
             StartCoroutine(PlaySentenceCoroutine(sentences[sentenceName], onPlay));
         }
-
         private System.Collections.IEnumerator PlaySentenceCoroutine(SentenceEntry sentence, Action<SentenceEntry, float, float, AudioClip> onPlay)
         {
             int currentPitch = 100;
@@ -125,9 +124,16 @@ namespace GPhys.Types
                 }
                 if (string.IsNullOrEmpty(word.audioFile))
                     continue;
+
+                if (sentences.TryGetValue(word.audioFile, out var nestedSentence))
+                {
+                    yield return StartCoroutine(PlaySentenceCoroutine(nestedSentence, onPlay));
+                    continue;
+                }
+
                 if (!loadedClips.TryGetValue(word.audioFile, out AudioClip clip))
                 {
-                    clip = Plugin.Instance.AssetBundle.LoadAsset<AudioClip>(word.audioFile);
+                    clip = Plugin.Instance.LoadAsset<AudioClip>(word.audioFile);
                     if (clip == null)
                     {
                         Debug.LogWarning($"Audio clip '{word.audioFile}' not found in asset bundle");

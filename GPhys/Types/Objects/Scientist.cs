@@ -21,6 +21,7 @@ using GPhys.Types.Achievements;
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.AI;
 
 namespace GPhys.Types.Objects
 {
@@ -108,6 +109,8 @@ namespace GPhys.Types.Objects
 
         private float initTime = -1f;
 
+        private NavMeshAgent navAgent;
+
         protected override void Start()
         {
             isDangerous = false;
@@ -120,6 +123,13 @@ namespace GPhys.Types.Objects
             if (audioSource == null) audioSource = gameObject.AddComponent<AudioSource>();
             animator = GetComponentInChildren<Animator>();
             bodyCollider = GetComponent<Collider>();
+
+            navAgent = gameObject.AddComponent<NavMeshAgent>();
+            navAgent.agentTypeID = 0;
+            navAgent.height = 0.97f;
+            navAgent.radius = 0.12f;
+            navAgent.speed = walkSpeed;
+            navAgent.angularSpeed = 1200f;
 
             velocityTracker = gameObject.AddComponent<VelocityTracker>();
 
@@ -417,8 +427,11 @@ namespace GPhys.Types.Objects
                     {
                         if (!isHealing)
                         {
-                            MoveTowards(playerTransform.position, walkSpeed);
-                            ImprovedLookAt(playerTransform.position, turnSpeed);
+                            //MoveTowards(playerTransform.position, walkSpeed);
+                            //ImprovedLookAt(playerTransform.position, turnSpeed);
+                            Vector3 targ = playerTransform.position;
+                            NavMesh.SamplePosition(targ, out NavMeshHit hit, 1f, NavMesh.AllAreas);
+                            navAgent.SetDestination(hit.position);
                         }
                         if (lastIsMoving != isMoving)
                         {
@@ -446,30 +459,36 @@ namespace GPhys.Types.Objects
                         Vector3 awayDir;
                         if (panicSourceNpc != null)
                         {
-                            awayDir = transform.position - panicSourceNpc.transform.position;
-                            awayDir.y = 0;
-                            if (awayDir.sqrMagnitude < 0.01f)
-                                awayDir = UnityEngine.Random.insideUnitSphere;
+                            panicTargetPosition = FindBestEscapePosition(panicSourceNpc.transform.position);
                         }
                         else
                         {
-                            awayDir = UnityEngine.Random.insideUnitSphere;
-                            awayDir.y = 0;
+                            // If no threat, just pick a random far position
+                            panicTargetPosition = FindBestEscapePosition(transform.position + UnityEngine.Random.onUnitSphere * 5f);
                         }
-                        panicTargetPosition = transform.position + awayDir.normalized * 10f;
+
                         isPanic = false;
                     }
                     else if (Time.time >= panicRunStartTime && !isPanic)
                     {
                         PlayAnim("scientist_qc_skeleton_run");
                         isPanic = true;
-                        rb.velocity = (panicTargetPosition - transform.position).normalized * runSpeed;
+                        //rb.velocity = (panicTargetPosition - transform.position).normalized * runSpeed;
+                        // use the navmesh instead
+                        Vector3 targ = panicTargetPosition;
+                        NavMesh.SamplePosition(targ, out NavMeshHit hit, 1f, NavMesh.AllAreas);
+                        navAgent.SetDestination(hit.position);
+                        navAgent.speed = runSpeed;
                         nextStateChangeTime = Time.time + panicRunDuration;
                     }
                     else if (isPanic)
                     {
-                        rb.velocity = (panicTargetPosition - transform.position).normalized * runSpeed;
-                        ImprovedLookAt(panicTargetPosition, turnSpeed);
+                        //rb.velocity = (panicTargetPosition - transform.position).normalized * runSpeed;
+                       // ImprovedLookAt(panicTargetPosition, turnSpeed);
+                       navAgent.speed = runSpeed;
+                        Vector3 targ = panicTargetPosition;
+                        NavMesh.SamplePosition(targ, out NavMeshHit hit, 1f, NavMesh.AllAreas);
+                        navAgent.SetDestination(hit.position);
                         if (Time.time >= nextStateChangeTime)
                         {
                             rb.velocity = Vector3.zero;
@@ -493,6 +512,52 @@ namespace GPhys.Types.Objects
                     break;
             }
         }
+
+        private Vector3 FindBestEscapePosition(Vector3 threatPosition, float minDistance = 8f, float maxDistance = 18f, int samples = 16)
+        {
+            Vector3 bestPosition = transform.position;
+            float bestScore = float.MinValue;
+            Vector3 origin = transform.position;
+            Vector3 awayDir = (origin - threatPosition).normalized;
+            float baseY = origin.y;
+
+            for (int i = 0; i < samples; i++)
+            {
+                // Spread samples in a cone away from the threat, with some randomization
+                float angle = (i / (float)samples) * 120f - 60f; // -60 to +60 degrees
+                Quaternion rot = Quaternion.AngleAxis(angle, Vector3.up);
+                Vector3 dir = rot * awayDir;
+                float dist = UnityEngine.Random.Range(minDistance, maxDistance);
+
+                // Optionally try some elevation
+                float elevation = UnityEngine.Random.value > 0.7f ? UnityEngine.Random.Range(1.5f, 4f) : 0f;
+
+                Vector3 candidate = origin + dir * dist + Vector3.up * elevation;
+
+                // Check if candidate is on NavMesh
+                if (NavMesh.SamplePosition(candidate, out NavMeshHit hit, 2.0f, NavMesh.AllAreas))
+                {
+                    float distFromThreat = Vector3.Distance(hit.position, threatPosition);
+                    float yDiff = hit.position.y - baseY;
+
+                    // Score: prefer farther, and (optionally) higher positions
+                    float score = distFromThreat + yDiff * 1.5f;
+
+                    // Optionally, penalize positions that are too close to the threat or too close to the NPC
+                    if (distFromThreat < minDistance) score -= 10f;
+                    if (Vector3.Distance(hit.position, origin) < 2f) score -= 5f;
+
+                    if (score > bestScore)
+                    {
+                        bestScore = score;
+                        bestPosition = hit.position;
+                    }
+                }
+            }
+
+            return bestPosition;
+        }
+
 
         private void MoveTowards(Vector3 target, float speed)
         {

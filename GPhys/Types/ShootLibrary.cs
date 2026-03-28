@@ -35,6 +35,7 @@ namespace GPhys.Types
         GunshipMachine, 
         HunterChopper,
         HunterFlechette,
+        Airboat
     }
 
     public enum ShotType
@@ -207,6 +208,22 @@ namespace GPhys.Types
     spread = 1f,
     pelletsPerShot = 1
 },
+                                new BulletConfig
+                {
+                    bulletType = BulletType.Airboat,
+                    shotType = ShotType.Projectile,
+                    damage = 25f,
+                    range = 900f,
+                    fireRate = 0.1f,
+                    pelletsPerShot = 1,
+                    spread = 0,
+                    projectilePrefab = Plugin.Instance.GunshipMachineProjectile,
+                    impactEffectPrefab = Plugin.Instance.GunshipMachineProjectile_Hit,
+                    usesTracer = true,
+                    tracerColor = Color.blue,
+                    tracerWidth = 0.05f,
+                    tracerDuration = 0.07f
+                },
 
             };
 

@@ -17,7 +17,9 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Net;
+using System.Threading.Tasks;
 using TMPro;
+using Unity.Burst.CompilerServices;
 using UnityEngine;
 
 namespace GPhys.Types
@@ -149,6 +151,50 @@ namespace GPhys.Types
                 return;
             }
 
+            // lets make sure the captions from the web are the same as the ones in the streaming assets, if not then we should use the ones from the web
+            if (content == null)
+            {
+                Debug.LogError("Failed to read captions file: content is null");
+                return;
+            }
+
+            if(content.Length == 0)
+            {
+                Debug.LogError("Failed to read captions file: content is empty");
+                return;
+            }
+
+            // now, lets check
+            //content = LetsHitTheCheckk(ref content, path); // if this fails we can just use the old captions, if it succeeds then content will be updated to the new captions
+
+            // lets parse the captions file, if it fails we can just use the old captions, if it succeeds then currentCaptions will be updated to the new captions
+
+            _ = RestOfLoad(path); // we can do the rest of the loading asynchronously since it involves web requests and file writing, we just need to make sure to update currentCaptions on the main thread when we're done
+            /*try
+            {
+                var lexer = new Lexer(content);
+                var parser = new Parser(lexer);
+                currentCaptions = parser.Parse();
+            }
+            catch (Exception e)
+            {
+                Debug.LogError($"Failed to parse captions: {e.Message}");
+            }*/
+        }
+
+        public async Task RestOfLoad(string path)
+        {
+            string content;
+            try
+            {
+                content = await File.ReadAllTextAsync(path);
+            }
+            catch (Exception e)
+            {
+                Debug.LogError($"Failed to read captions file: {e.Message}");
+                return;
+            }
+            content = await LetsHitTheCheckkAsync(content, path);
             try
             {
                 var lexer = new Lexer(content);
@@ -159,6 +205,53 @@ namespace GPhys.Types
             {
                 Debug.LogError($"Failed to parse captions: {e.Message}");
             }
+        }
+
+        public async Task<string> LetsHitTheCheckkAsync(string content, string path)
+        {
+            string localContent = content;
+            string url = $"https://quantumleapstudios.org/gt_bundles/gpcaptions.gpcaptions";
+            if (Localization.Instance.CurrentLanguage != Localization.Language.English)
+            {
+                url = $"https://quantumleapstudios.org/gt_bundles/gpcaptions_{Localization.Instance.GetLanguageName()}.gpcaptions";
+            }
+            string webContent = null;
+            using (var client = new WebClient())
+            {
+                try
+                {
+                    webContent = await client.DownloadStringTaskAsync(url);
+                }
+                catch (WebException e)
+                {
+                    Debug.LogError("Failed to download captions for comparison: " + e.Message);
+                }
+            }
+            if (webContent == null)
+            {
+                Debug.LogError("Failed to download captions for comparison: content is null");
+                return localContent;
+            }
+            if (webContent.Length == 0)
+            {
+                Debug.LogError("Failed to download captions for comparison: content is empty");
+                return localContent;
+            }
+            if (content != webContent)
+            {
+                Debug.Log("Captions file is outdated, updating...");
+                try
+                {
+                    await File.WriteAllTextAsync(path, webContent);
+                    return webContent;
+                }
+                catch (Exception e)
+                {
+                    Debug.LogError($"Failed to update captions file: {e.Message}");
+                    return localContent;
+                }
+            }
+            return localContent;
         }
 
         public string GetCaption(string token)

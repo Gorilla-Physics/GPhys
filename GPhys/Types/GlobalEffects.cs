@@ -547,7 +547,16 @@ namespace GPhys.Types
                         GTPlayer.Instance.lastHeadPosition = objectToFollow.transform.position;
                     }
 
-                    GTPlayer.Instance.turnParent.transform.rotation = objectToFollow.transform.rotation;
+                    if (HEVSuit.Instance.isPCOrConsoleMode)
+                    {
+                        GTPlayer.Instance.turnParent.transform.rotation =
+    objectToFollow.transform.rotation * Quaternion.Euler(0f, HEVSuit.FollowYawOffset, 0f);
+
+                    }
+                    else
+                    {
+                        GTPlayer.Instance.turnParent.transform.rotation = objectToFollow.transform.rotation;
+                    }
                     GTHealth.Instance.DoLaunch(Vector3.zero);
                 }
             }

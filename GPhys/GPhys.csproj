@@ -271,6 +271,9 @@
     <Reference Include="UnityEngine.TerrainPhysicsModule">
       <HintPath>$(GameAssemblyPath)\UnityEngine.TerrainPhysicsModule.dll</HintPath>
     </Reference>
+    <Reference Include="UnityEngine.TextCoreFontEngineModule">
+      <HintPath>..\..\..\..\..\..\Program Files (x86)\Steam\steamapps\common\Gorilla Tag\Gorilla Tag_Data\Managed\UnityEngine.TextCoreFontEngineModule.dll</HintPath>
+    </Reference>
     <Reference Include="UnityEngine.TextCoreModule">
       <HintPath>$(GameAssemblyPath)\UnityEngine.TextCoreModule.dll</HintPath>
     </Reference>
@@ -352,7 +355,6 @@
   </ItemGroup>
 
   <ItemGroup>
-    <Folder Include="Types\Campaign\TechDemo\" />
     <Folder Include="Types\Objects\Nextbots\" />
   </ItemGroup>
 

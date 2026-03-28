@@ -76,8 +76,10 @@ namespace GPhys.Types
             }
         }
 
-
         private List<Caption> activeCaptions = new List<Caption>();
+        private Queue<Caption> captionQueue = new Queue<Caption>();
+        private Coroutine sequentialCaptionCoroutine;
+        private bool isDisplayingSequentialCaptions = false;
 
         public GameObject vrGuiObject;
         public Canvas vrGuiCanvas;
@@ -1157,8 +1159,32 @@ namespace GPhys.Types
             string text = isToken ? CaptionsManager.Instance.GetCaption(token) : token;
             if (string.IsNullOrEmpty(text) || !Plugin.ShouldUseCaptions.Value) return;
 
-            activeCaptions.Add(new Caption(text, color, duration, 0.4f));
+            // Split caption if it exceeds 3 lines
+            var captionParts = SplitCaptionIfTooLong(text, duration);
+
+            if (captionParts.Count > 1)
+            {
+                // Queue sequential captions
+                foreach (var part in captionParts)
+                {
+                    captionQueue.Enqueue(new Caption(part.text, color, part.duration, 0.4f));
+                }
+
+                // Start sequential display if not already running
+                if (!isDisplayingSequentialCaptions)
+                {
+                    if (sequentialCaptionCoroutine != null)
+                        StopCoroutine(sequentialCaptionCoroutine);
+                    sequentialCaptionCoroutine = StartCoroutine(DisplaySequentialCaptions());
+                }
+            }
+            else
+            {
+                // Single caption, add directly
+                activeCaptions.Add(new Caption(text, color, duration, 0.4f));
+            }
         }
+
         public void ShowCaptionsText_VTime(string token, Color color, float visibleTime = 3f, float fadeTime = 2f, bool isToken = true)
         {
             if (!Plugin.ShouldUseCaptions.Value) return;
@@ -1166,9 +1192,131 @@ namespace GPhys.Types
             string text = isToken ? CaptionsManager.Instance.GetCaption(token) : token;
             if (string.IsNullOrEmpty(text)) return;
 
-            activeCaptions.Add(new Caption(text, color, visibleTime, fadeTime));
+            // Split caption if it exceeds 3 lines
+            var captionParts = SplitCaptionIfTooLong(text, visibleTime);
+
+            if (captionParts.Count > 1)
+            {
+                // Queue sequential captions
+                foreach (var part in captionParts)
+                {
+                    captionQueue.Enqueue(new Caption(part.text, color, part.duration, fadeTime));
+                }
+
+                // Start sequential display if not already running
+                if (!isDisplayingSequentialCaptions)
+                {
+                    if (sequentialCaptionCoroutine != null)
+                        StopCoroutine(sequentialCaptionCoroutine);
+                    sequentialCaptionCoroutine = StartCoroutine(DisplaySequentialCaptions());
+                }
+            }
+            else
+            {
+                // Single caption, add directly
+                activeCaptions.Add(new Caption(text, color, visibleTime, fadeTime));
+            }
         }
 
+        private IEnumerator DisplaySequentialCaptions()
+        {
+            isDisplayingSequentialCaptions = true;
+
+            while (captionQueue.Count > 0)
+            {
+                Caption currentCaption = captionQueue.Dequeue();
+                activeCaptions.Add(currentCaption);
+
+                // Wait for this caption to finish (visible time + fade time)
+                float totalTime = currentCaption.visibleTime + currentCaption.fadeTime;
+                yield return new WaitForSeconds(totalTime);
+
+                // Remove the caption (it should already be expired, but ensure it's removed)
+                activeCaptions.Remove(currentCaption);
+            }
+
+            isDisplayingSequentialCaptions = false;
+            sequentialCaptionCoroutine = null;
+        }
+
+        private List<(string text, float duration)> SplitCaptionIfTooLong(string text, float originalDuration)
+        {
+            var result = new List<(string text, float duration)>();
+
+            // Split text into lines by \n, then further split each line into 72-char chunks without cutting words
+            List<string> allLines = new List<string>();
+            string[] lines = text.Split('\n');
+            foreach (var line in lines)
+            {
+                int start = 0;
+                while (start < line.Length)
+                {
+                    int maxLen = Mathf.Min(72, line.Length - start);
+                    string chunk = line.Substring(start, maxLen);
+
+                    // If chunk is not the end of the line and doesn't end with whitespace, avoid splitting a word
+                    if (start + maxLen < line.Length && !char.IsWhiteSpace(line[start + maxLen]))
+                    {
+                        int lastSpace = chunk.LastIndexOf(' ');
+                        if (lastSpace > 0)
+                        {
+                            chunk = chunk.Substring(0, lastSpace);
+                            // Move start to after the last space
+                            start += lastSpace + 1;
+                        }
+                        else
+                        {
+                            // No space found, just take the chunk as is
+                            start += maxLen;
+                        }
+                    }
+                    else
+                    {
+                        start += maxLen;
+                    }
+
+                    allLines.Add(chunk);
+                }
+            }
+
+            // Group lines into chunks of 3
+            var captionParts = new List<string>();
+            for (int i = 0; i < allLines.Count; i += 3)
+            {
+                var chunk = new List<string>();
+                for (int j = 0; j < 3 && i + j < allLines.Count; j++)
+                {
+                    chunk.Add(allLines[i + j]);
+                }
+                captionParts.Add(string.Join("\n", chunk));
+            }
+
+            // Calculate duration for each part
+            float totalParts = captionParts.Count;
+            float baseDurationPerPart = originalDuration / totalParts;
+            float minimumDuration = 2f;
+            float durationPerPart = Mathf.Max(baseDurationPerPart, minimumDuration);
+
+            foreach (var part in captionParts)
+            {
+                result.Add((part, durationPerPart));
+            }
+
+            return result;
+        }
+
+        private int CountLines(string text)
+        {
+            if (string.IsNullOrEmpty(text)) return 0;
+
+            int count = 1;
+            for (int i = 0; i < text.Length; i++)
+            {
+                if (text[i] == '\n')
+                    count++;
+            }
+            return count;
+        }
         public void HideCaptionsText()
         {
             isCaptionsVisible = false;

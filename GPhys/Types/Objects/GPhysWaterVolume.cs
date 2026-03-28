@@ -27,7 +27,7 @@ namespace GPhys.Types.Objects
         {
             var collider = water.gameObject.GetComponent<Collider>();
             if (collider == null)
-                throw new InvalidOperationException("steve fix this you fucking idiot.");
+                throw new InvalidOperationException("rhosyn fix this girly pop");
 
             return collider.bounds.max.y;
         }
