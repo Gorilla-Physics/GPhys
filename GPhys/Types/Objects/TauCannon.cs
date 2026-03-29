@@ -18,9 +18,12 @@ using GPhys.Abstracts;
 using GPhys.Abstracts;
 
 using GPhys.Types.Objects.RaceX.StandFamily;
+using GPhys.Types.Objects.Vehicles;
 using Photon.Pun;
 using System.Collections;
 using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.XR;
 using Random = UnityEngine.Random;
 
 namespace GPhys.Types.Objects
@@ -73,19 +76,25 @@ namespace GPhys.Types.Objects
         public float currentSpinSpeed = 0f; // put this at class level
         public float spinDampSpeed = 4f;    // how quickly it slows down
 
+        public bool isVehicleCannon = false;
+        public ScoutCar carParent;
+
         public void Start()
         {
             audioSource = GetComponent<AudioSource>();
             if (audioSource == null)
                 audioSource = gameObject.AddComponent<AudioSource>();
 
-            devHoldable = GetComponent<GPhysHoldable>();
-            rb = GetComponent<Rigidbody>();
+            if (!isVehicleCannon)
+            {
+                devHoldable = GetComponent<GPhysHoldable>();
+                rb = GetComponent<Rigidbody>();
+            }
 
             shootPoint = this.transform.Find("LR");
 
             beamRenderer = GetComponentInChildren<LineRenderer>();
-            coolRotateTHing = this.transform.GetChild(1).GetChild(0).GetChild(0).GetChild(0);
+            coolRotateTHing = this.transform.FindBone("Rig_Buggy.gun_cylinders");
 
             if (beamRenderer != null)
             {
@@ -97,21 +106,27 @@ namespace GPhys.Types.Objects
 
         public void Update()
         {
-            bool inHand = devHoldable.InHand;
-            bool inLeftHand = devHoldable.InLeftHand;
+            bool inHand = isVehicleCannon && carParent.isPlayerControlling;
+            bool inLeftHand = !isVehicleCannon;
+            if(!isVehicleCannon)
+            {
+                inHand = devHoldable.InHand;
+                inLeftHand = devHoldable.InLeftHand;
+            }
 
             if (inHand)
             {
-                rb.isKinematic = true;
+                if (!isVehicleCannon)
+                    rb.isKinematic = true;
 
                 float triggerValue = ControllerInputPoller.TriggerFloat(
                     inLeftHand ? UnityEngine.XR.XRNode.LeftHand : UnityEngine.XR.XRNode.RightHand
                 );
 
-                bool primaryPressed = triggerValue > TRIGGER_THRESHOLD;
-                bool secondaryPressed = inLeftHand
+                bool primaryPressed = triggerValue > TRIGGER_THRESHOLD || Mouse.current.leftButton.isPressed;
+                bool secondaryPressed = (inLeftHand
                     ? ControllerInputPoller.instance.leftControllerSecondaryButton
-                    : ControllerInputPoller.instance.rightControllerSecondaryButton;
+                    : ControllerInputPoller.instance.rightControllerSecondaryButton) || Mouse.current.rightButton.isPressed;
 
                 if (primaryPressed && canShoot && !isCharging)
                 {
@@ -147,7 +162,8 @@ namespace GPhys.Types.Objects
             }
             else
             {
-                rb.isKinematic = false;
+                if (!isVehicleCannon)
+                    rb.isKinematic = false;
                 if (isCharging)
                 {
                     StopCharging();
@@ -157,16 +173,28 @@ namespace GPhys.Types.Objects
 
         public void LateUpdate()
         {
-            if (hasPlayedSpinUp && audioSource.isPlaying)
+            if (isVehicleCannon)
             {
-                if (audioSource.time >= audioSource.clip.length)
-                {
-                    audioSource.time = 3.63f;
-                    audioSource.Play();
-                }
+                if (carParent == null)
+                    carParent = GetComponentInParent<ScoutCar>();
+            }
+            if (shootPoint == null)
+                shootPoint = this.transform.FindBone("LR");
+            if (coolRotateTHing == null)
+                coolRotateTHing = this.transform.FindBone("Rig_Buggy.gun_cylinders");
+            if (beamRenderer == null)
+                beamRenderer = GetComponentInChildren<LineRenderer>();
+            if (audioSource == null)
+            {
+                if (GetComponent<AudioSource>() == null)
+                    audioSource = gameObject.AddComponent<AudioSource>();
+                else
+                    audioSource = GetComponent<AudioSource>();
             }
 
-            beamRenderer.SetPosition(0, shootPoint.position);
+            // Add null checks before using
+            if (beamRenderer != null && shootPoint != null)
+                beamRenderer.SetPosition(0, shootPoint.position);
 
             if (isCharging)
             {
@@ -174,35 +202,43 @@ namespace GPhys.Types.Objects
                 float spinSpeed = Mathf.Lerp(0f, 980f, chargePercent);
                 currentSpinSpeed = spinSpeed;
 
-                coolRotateTHing.Rotate(Vector3.up, currentSpinSpeed * Time.deltaTime, Space.Self);
+                if (coolRotateTHing != null)
+                    coolRotateTHing.Rotate(new Vector3(0, 0, 1), currentSpinSpeed * Time.deltaTime, Space.Self);
 
                 float normalizedSpeed = spinSpeed / 980f;
                 float duration = 0.05f;
                 float frequency = Mathf.Lerp(0.2f, 1f, normalizedSpeed);
                 float amplitude = Mathf.Lerp(0.1f, 1f, normalizedSpeed);
-                bool isLeftHand = devHoldable.InLeftHand;
+
+                bool isLeftHand = false;
+                if (devHoldable != null)
+                    isLeftHand = devHoldable.InLeftHand;
 
                 VibrationManager.Vibrate(duration, frequency, amplitude, isLeftHand);
             }
             else
             {
-                // Smoothly damp the spin speed toward zero
                 currentSpinSpeed = Mathf.Lerp(currentSpinSpeed, 0f, Time.deltaTime * spinDampSpeed);
 
                 if (Mathf.Abs(currentSpinSpeed) > 0.01f)
                 {
-                    coolRotateTHing.Rotate(Vector3.up, currentSpinSpeed * Time.deltaTime, Space.Self);
+                    if (coolRotateTHing != null)
+                        coolRotateTHing.Rotate(new Vector3(0, 0, 1), currentSpinSpeed * Time.deltaTime, Space.Self);
 
                     float normalizedSpeed = Mathf.Clamp01(Mathf.Abs(currentSpinSpeed) / 980f);
                     float duration = 0.05f;
                     float frequency = Mathf.Lerp(0.2f, 1f, normalizedSpeed);
                     float amplitude = Mathf.Lerp(0.1f, 1f, normalizedSpeed);
-                    bool isLeftHand = devHoldable.InLeftHand;
+
+                    bool isLeftHand = false;
+                    if (devHoldable != null)
+                        isLeftHand = devHoldable.InLeftHand;
 
                     VibrationManager.Vibrate(duration, frequency, amplitude, isLeftHand);
                 }
             }
         }
+
 
         public void PrimaryAttack()
         {
@@ -212,9 +248,16 @@ namespace GPhys.Types.Objects
 
             wasLastAttackCharged = false;
 
-            VibrationManager.GunshotVibration(devHoldable.InLeftHand);
+            if (!isVehicleCannon)
+            {
+                VibrationManager.GunshotVibration(devHoldable.InLeftHand);
+            }
+            else
+            {
+                VibrationManager.GunshotVibration(false);
+            }
 
-            PlayRandomSound(fireSounds);
+                PlayRandomSound(fireSounds);
             fireEffect?.Play();
 
             aftershockTime = Time.time + Random.Range(0.3f, 0.8f);
@@ -238,14 +281,14 @@ namespace GPhys.Types.Objects
                 float targetStrength = Mathf.Lerp(startStrength, endStrength, Mathf.SmoothStep(0f, 1f, t));
                 float currentStrength = Mathf.SmoothDamp(strength, targetStrength, ref smoothVelocity, 0.1f);
 
-                coolRotateTHing.Rotate(Vector3.up, currentStrength * Time.deltaTime * 60f, Space.Self);
+                coolRotateTHing.Rotate(new Vector3(0, 0, 1), currentStrength * Time.deltaTime * 60f, Space.Self);
 
                 strength = currentStrength;
                 elapsed += Time.deltaTime;
                 yield return null;
             }
 
-            coolRotateTHing.Rotate(Vector3.up, endStrength * Time.deltaTime * 60f, Space.Self);
+            coolRotateTHing.Rotate(new Vector3(0, 0, 1), endStrength * Time.deltaTime * 60f, Space.Self);
         }
 
         public void SecondaryAttack()
@@ -301,8 +344,8 @@ namespace GPhys.Types.Objects
 
             StopCharging();
 
-            VibrationManager.GunshotVibration(devHoldable.InLeftHand);
-            VibrationManager.GunshotVibration(!devHoldable.InLeftHand);
+            VibrationManager.GunshotVibration(true);
+            VibrationManager.GunshotVibration(false);
 
             EZBHaptic.GPhysHaptics.PlayWeaponHaptic("tau", "fire");
 
@@ -311,8 +354,17 @@ namespace GPhys.Types.Objects
 
             aftershockTime = Time.time + Random.Range(0.3f, 0.8f);
 
+            Vector3 baseControllerPos = XRSettings.isDeviceActive ? HEVSuit.Instance.rightHEVHand.handTransform.position : Camera.main.transform.position;
+            Vector3 aimDirection = XRSettings.isDeviceActive ? HEVSuit.Instance.rightHEVHand.handTransform.forward : Camera.main.transform.forward;
+
             Vector3 startPos = shootPoint.position;
             Vector3 direction = shootPoint.forward;
+
+            if (isVehicleCannon)
+            {
+                startPos = shootPoint.position;
+                direction = aimDirection;
+            }
 
             FireBeam(startPos, direction, damage, MAX_BOUNCES);
         }
@@ -368,8 +420,17 @@ namespace GPhys.Types.Objects
 
         public void Fire(float damage)
         {
+            Vector3 baseControllerPos = XRSettings.isDeviceActive ? HEVSuit.Instance.rightHEVHand.handTransform.position : Camera.main.transform.position;
+            Vector3 aimDirection = XRSettings.isDeviceActive ? HEVSuit.Instance.rightHEVHand.handTransform.forward : Camera.main.transform.forward;
+
             Vector3 startPos = shootPoint.position;
             Vector3 direction = shootPoint.forward;
+
+            if(isVehicleCannon)
+            {
+                startPos = shootPoint.position;
+                direction = aimDirection;
+            }
 
             if (Photon.Pun.PhotonNetwork.InRoom && devHoldable != null)
             {

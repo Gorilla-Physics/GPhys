@@ -16,6 +16,8 @@
 using GorillaLocomotion;
 using UnityEngine;
 using GPhys.Abstracts;
+using UnityEngine.InputSystem;
+using UnityEngine.XR;
 
 namespace GPhys.Types.Objects.Vehicles
 {
@@ -47,10 +49,87 @@ namespace GPhys.Types.Objects.Vehicles
         private float boostTimer;
         private float boostCooldownTimer;
 
+        public Transform WeaponAim;
+        public Transform Crosshair;
+
+        public TauCannon tauCannon;
+
         protected override void Start()
         {
             base.Start();
             SetupAllWheelColliders();
+            TauCannon cannon = this.transform.FindBone("Rig_Buggy.Gun_Parent").AddComponent<TauCannon>();
+            cannon.isVehicleCannon = true;
+            cannon.chargeSounds = (AudioClip[])Plugin.Instance.TauCannonchargeSounds.Clone();
+            cannon.fireSounds = (AudioClip[])Plugin.Instance.TauCannonfireSounds.Clone();
+            cannon.aftershockSounds = (AudioClip[])Plugin.Instance.TauCannonaftershockSounds.Clone();
+            cannon.overchargeSound = Plugin.Instance.TauCannonoverchargeSound;
+            cannon.spinUpSound = Plugin.Instance.TauCannonspinUpSound;
+            WeaponAim = transform.FindBone("WeaponAim");
+            Crosshair = transform.FindBone("Aim");
+        }
+
+        public void FixedUpdate()
+        {
+            UpdateWheelVisuals();
+            base.FixedUpdate();
+        }
+
+        public void Update()
+        {
+            UpdateShoothair();
+        }
+
+        public float lastShootTime = 0f;
+        public bool didPlayLastSound = false;
+
+        public void UpdateShoothair()
+        {
+            if (HEVSuit.Instance == null || HEVSuit.Instance.rightHEVHand == null) return;
+            if (Camera.main == null) return;
+
+            if (WeaponAim == null || Crosshair == null) return;
+
+            if (!isPlayerControlling)
+            {
+                if (Crosshair.gameObject.activeSelf)
+                    Crosshair.gameObject.SetActive(false);
+                if (WeaponAim.gameObject.activeSelf)
+                    WeaponAim.gameObject.SetActive(false);
+                return;
+            }
+            else
+            {
+                if (!Crosshair.gameObject.activeSelf)
+                    Crosshair.gameObject.SetActive(true);
+                if (!WeaponAim.gameObject.activeSelf)
+                    WeaponAim.gameObject.SetActive(true);
+            }
+
+            // Crosshair first
+            Vector3 baseControllerPos = XRSettings.isDeviceActive ? HEVSuit.Instance.rightHEVHand.handTransform.position : Camera.main.transform.position;
+            Vector3 aimDirection = XRSettings.isDeviceActive ? HEVSuit.Instance.rightHEVHand.handTransform.forward : Camera.main.transform.forward;
+            float centreOffset = 6f;
+
+            if (Crosshair != null)
+            {
+                Crosshair.position = baseControllerPos + aimDirection * centreOffset;
+                Crosshair.LookAt(Camera.main.transform);
+            }
+
+            // now weapon aim
+            if (WeaponAim != null)
+            {
+                Transform baseTransform = XRSettings.isDeviceActive
+                    ? HEVSuit.Instance.rightHEVHand.handTransform
+                    : Camera.main.transform;
+
+                float forwardOffset = 0.5f;
+                WeaponAim.position = baseTransform.position + baseTransform.forward * forwardOffset;
+
+                Quaternion alignmentOffset = Quaternion.Euler(-90f, 90f, 0f);
+                WeaponAim.rotation = baseTransform.rotation * alignmentOffset;
+            }
         }
 
         protected override void ApplyVehiclePhysics(Vector2 movementInput, bool primaryAction, bool secondaryAction)
@@ -69,7 +148,6 @@ namespace GPhys.Types.Objects.Vehicles
 
             UpdateBoostCooldown();
             ApplyWheelPhysics(torque);
-            UpdateWheelVisuals();
         }
 
         protected override void UpdateVehicleAudio()
@@ -179,19 +257,7 @@ namespace GPhys.Types.Objects.Vehicles
         {
             if (wheel == null) return;
 
-            var spring = wheel.suspensionSpring;
-            spring.spring = 35000f;
-            spring.damper = 2500f;
-            spring.targetPosition = 0.4f;
 
-            wheel.suspensionSpring = spring;
-            wheel.suspensionDistance = 0.35f;
-            wheel.forceAppPointDistance = 0.1f;
-            wheel.mass = 40f;
-            wheel.wheelDampingRate = 1.5f;
-
-            wheel.sidewaysFriction = SetupFriction(wheel.sidewaysFriction, 2.5f, 0.8f, 0.5f, 0.2f);
-            wheel.forwardFriction = SetupFriction(wheel.forwardFriction, 2.0f, 0.7f, 0.5f, 0.2f);
         }
 
         private WheelFrictionCurve SetupFriction(WheelFrictionCurve friction, float extremum, float extremumSlip, float asymptote, float asymptoteSlip)
@@ -222,7 +288,8 @@ namespace GPhys.Types.Objects.Vehicles
             Quaternion rot;
             collider.GetWorldPose(out pos, out rot);
 
-            wheelTransform.rotation = rot;
+            wheelTransform.GetChild(0).rotation = rot;
+            wheelTransform.GetChild(0).position = pos;
 
             // Handle steering visualization for front wheels
             if (collider == frontLeftWheel || collider == frontRightWheel)

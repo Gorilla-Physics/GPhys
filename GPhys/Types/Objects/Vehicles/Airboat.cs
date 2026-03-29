@@ -130,8 +130,21 @@ namespace GPhys.Types.Objects.Vehicles
             // shooting now
             if (ShootPoint == null) return;
 
-            bool isTrigger = HEVSuit.Instance.rightHEVHand.manager.GetInput(HEVSuit.HEVHand.HEVInput.HEVHandInputType.Trigger) > 0.5f || Mouse.current.leftButton.isPressed;
-            if(isTrigger)
+            bool isTrigger = false;
+
+            // VR trigger
+            if (HEVSuit.Instance.rightHEVHand.manager != null)
+                isTrigger |= HEVSuit.Instance.rightHEVHand.manager.GetInput(HEVSuit.HEVHand.HEVInput.HEVHandInputType.Trigger) > 0.5f;
+
+            // Mouse trigger
+            if (Mouse.current != null && Mouse.current.leftButton.isPressed)
+                isTrigger = true;
+
+            // Gamepad trigger
+            if (Gamepad.current != null && Gamepad.current.rightTrigger.isPressed)
+                isTrigger = true;
+
+            if (isTrigger)
             {
                 if(didPlayLastSound)
                 {
@@ -221,7 +234,7 @@ namespace GPhys.Types.Objects.Vehicles
             {
                 if (inputPoller != null)
                 {
-                    forwardInput = inputPoller.rightControllerPrimary2DAxis.y;
+                    forwardInput = inputPoller.leftControllerPrimary2DAxis.y;
                     turnInput = inputPoller.rightControllerPrimary2DAxis.x;
                 }
 
@@ -231,6 +244,12 @@ namespace GPhys.Types.Objects.Vehicles
                     if (keyboard.sKey.isPressed) forwardInput -= 1f;
                     if (keyboard.aKey.isPressed) turnInput -= 1f;
                     if (keyboard.dKey.isPressed) turnInput += 1f;
+                }
+
+                if(Gamepad.current != null)
+                {
+                    forwardInput += Gamepad.current.leftStick.y.ReadValue();
+                    turnInput += Gamepad.current.leftStick.x.ReadValue();
                 }
 
                 forwardInput = Mathf.Clamp(forwardInput, -1f, 1f);

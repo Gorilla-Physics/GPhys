@@ -6072,6 +6072,8 @@ Mode                 LastWriteTime         Length Name
             return final;
         }
 
+        public float connectHEVTime = 0f;
+
         public void Update()
         {
             // if menu isnt enabled and Gamepad.current.buttonWest.isPressed is on, enable menu
@@ -6079,6 +6081,22 @@ Mode                 LastWriteTime         Length Name
 
             customPlugins.ForEach(plugin => plugin.Update());
             PluginLoader.UpdateScriptedPlugins();
+
+            // either hold both triggers to connect OR on PC press the minus key and equals key at the same time
+            // hold for 3s
+            if((Gamepad.current != null && Gamepad.current.leftTrigger.isPressed && Gamepad.current.rightTrigger.isPressed) || (Keyboard.current != null && Keyboard.current.minusKey.isPressed && Keyboard.current.equalsKey.isPressed))
+            {
+                connectHEVTime += Time.deltaTime;
+                if (connectHEVTime >= 3f)
+                {
+                    connectHEVTime = 0f;
+                    HEVSuit.Instance.isPCOrConsoleMode = true;
+                }
+            }
+            else
+            {
+                connectHEVTime = 0f;
+            }
 
             if (Keyboard.current.f11Key.wasPressedThisFrame)
             {
