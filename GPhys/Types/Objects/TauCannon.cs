@@ -125,8 +125,8 @@ namespace GPhys.Types.Objects
 
                 bool primaryPressed = triggerValue > TRIGGER_THRESHOLD || Mouse.current.leftButton.isPressed;
                 bool secondaryPressed = (inLeftHand
-                    ? ControllerInputPoller.instance.leftControllerSecondaryButton
-                    : ControllerInputPoller.instance.rightControllerSecondaryButton) || Mouse.current.rightButton.isPressed;
+                    ? ControllerInputPoller.instance.leftControllerPrimaryButton
+                    : ControllerInputPoller.instance.rightControllerPrimaryButton) || Mouse.current.rightButton.isPressed;
 
                 if (primaryPressed && canShoot && !isCharging)
                 {

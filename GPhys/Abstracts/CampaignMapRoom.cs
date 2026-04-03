@@ -241,7 +241,7 @@ namespace GPhys.Abstracts
             }
             return RenderSettings.skybox;
         }
-
+        public bool chopperAlrSpawned = false;
         private void ProcessSceneObjects(Scene scene)
         {
             Plugin.Instance.createdObjects.ForEach(UnityEngine.Object.Destroy); // remove all objects created by the plugin, we are loading a new room so they should be gone.
@@ -345,6 +345,17 @@ namespace GPhys.Abstracts
                                     source.clip = Plugin.Instance.TeleportSound;
                                     source.spatialBlend = 1f;
                                     source.Play();
+                                    break;
+
+                                case "SpawnChopper":
+                                    if (!chopperAlrSpawned)
+                                    {
+                                        GameObject spawnPoint = GameObject.Find("AttackChopperSpawnPoint");
+                                        AttackChopper chopper = (AttackChopper)Plugin.Instance.SpawnHunterChopper(spawnPoint.transform.position, spawnPoint.transform.rotation);
+                                        chopper.AddSequence(new AttackChopper.AttackChopper_TechDemoSequence(chopper));
+                                        MusicPlayer.PlayMusic(139);
+                                        chopperAlrSpawned = true;
+                                    }
                                     break;
 
                             }

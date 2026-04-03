@@ -305,6 +305,7 @@ namespace GPhys
         public AudioClip StridercannonFireSounds;
 
         public GameObject JalopyPrefab;
+        public GameObject APCPrefab;
 
         public GameObject GonarchPrefab;
         public AudioClip[] GonarchfootstepSounds;
@@ -579,6 +580,7 @@ namespace GPhys
         public AudioClip[] humanGruntfootstepSounds;
 
         public GameObject GrenadePrefab;
+        public GameObject SMGGrenadePrefab;
 
         public static GameObject displacerCannonObject;
         public static GameObject displacerCannonProjectilePrefab;
@@ -716,12 +718,15 @@ namespace GPhys
         public GameObject GunshipMachineProjectile_Hit;
         public GameObject ChainGunProjectile;
         public GameObject ChainGunProjectile_Hit;
+        public GameObject ChopperProjectile;
+        public GameObject ChopperProjectile_Hit;
 
         public AudioClip gunship_belly_chargeUp;
         public AudioClip gunship_belly_attack;
 
         public GameObject AttackChopperPrefab;
         public GameObject FriendlyAttackChopperPrefab;
+        public GameObject Ka12Prefab;
         /*
         02/01/2026  02:12 PM            70,448 aheli_charge_up.wav
         02/01/2026  02:12 PM             9,702 aheli_crash_alert2.wav
@@ -738,6 +743,10 @@ namespace GPhys
         public AudioClip[] AttackChopperbombSounds;
         public AudioClip[] AttackChopperalertSounds;
         public AudioClip[] AttackChopperdeathSounds;
+
+        public AudioClip Ka12Charge;
+        public AudioClip Ka12GunSound;
+        public AudioClip[] Ka12AlertAndDeath;
 
         public GameObject HunterFlechetteProjectile;
         public GameObject HunterFlechetteProjectile_Hit;
@@ -821,6 +830,11 @@ namespace GPhys
         public GameObject DropshipContainerPrefab;
 
         public GameObject MetrocopPrefab;
+        public GameObject SMGPrefab;
+        public AudioClip smgShotSound;
+        public AudioClip smgGrenadeShotSound;
+        public AudioClip[] smgReloadSounds;
+        public AudioClip[] smgEmptyClickSounds;
 
         public GameObject RotorWash;
 
@@ -1940,6 +1954,7 @@ namespace GPhys
             Classic_StriderPrefab = LoadAsset<GameObject>("ClassicStrider_P");
             StriderPrefab = LoadAsset<GameObject>("Strider_P");
             JalopyPrefab = LoadAsset<GameObject>("Jalopy_P");
+            APCPrefab = LoadAsset<GameObject>("APC_P");
             GonarchPrefab = LoadAsset<GameObject>("Gonarch_P");
             GonarchFootParticlePrefab = LoadAsset<GameObject>("GonarchStep_P");
             mortarPrefab = LoadAsset<GameObject>("Mortar_P");                       // looks ass tbh
@@ -2002,6 +2017,7 @@ namespace GPhys
             BatteryPrefab = LoadAsset<GameObject>("Battery_P");
             humanGruntPrefab = LoadAsset<GameObject>("HumanGrunt_P");
             GrenadePrefab = LoadAsset<GameObject>("Grenade_P");
+            SMGGrenadePrefab = LoadAsset<GameObject>("AR2Grenade_P");
             PitdronePrefab = LoadAsset<GameObject>("PitDrone_P");
             Pitdrone.spikeProjectilePrefab = LoadAsset<GameObject>("PitdroneHorn_P");
             ShockRoachPrefab = LoadAsset<GameObject>("ShockRoach_P");
@@ -2035,10 +2051,13 @@ namespace GPhys
             OspreyPrefab = LoadAsset<GameObject>("Osprey_P");
             GunshipMachineProjectile = LoadAsset<GameObject>("GunshipMachine");
             GunshipMachineProjectile_Hit = LoadAsset<GameObject>("GunshipMachine_Impact");
-            ChainGunProjectile = LoadAsset<GameObject>("ChainGunProjectile");
+            ChainGunProjectile = LoadAsset<GameObject>("ChopperMachine");
             ChainGunProjectile_Hit = LoadAsset<GameObject>("ChainGunProjectile_Impact");
+            ChopperProjectile = LoadAsset<GameObject>("ChopperMachine");
+            ChopperProjectile_Hit = LoadAsset<GameObject>("ChopperMachine_Impact");
             AttackChopperPrefab = LoadAsset<GameObject>("HunterChopper_P");
             FriendlyAttackChopperPrefab = LoadAsset<GameObject>("LambdaHunterChopper_P");
+            Ka12Prefab = LoadAsset<GameObject>("Ka27_P");
             HunterPrefab = LoadAsset<GameObject>("Hunter_P");
             LambdaCachePrefab = LoadAsset<GameObject>("LambdaCache_P");
             BluePortalPrefab = LoadAsset<GameObject>("Portal_P");
@@ -2046,6 +2065,7 @@ namespace GPhys
             DropshipPrefab = LoadAsset<GameObject>("Dropship_P");
             DropshipContainerPrefab = LoadAsset<GameObject>("Cargo_P");
             MetrocopPrefab = LoadAsset<GameObject>("Metrocop_P");
+            SMGPrefab = LoadAsset<GameObject>("SMG_P");
 
             #region Ragdoll Counterparts (not spawnable)
 
@@ -2138,6 +2158,8 @@ namespace GPhys
             allPrefabs.Add(CreateGPhysObject(TauCannonPrefab, (pos, rot) => SpawnTauCannon(pos, rot), new GPhysObject.Data { NickName = "Tau Cannon", ObjectType = "Weapons" }, (pos, rot) => SpawnTauCannon(pos, rot)));
             allPrefabs.Add(CreateGPhysObject(LongJumpModel, (pos, rot) => SpawnHEVLongJumpModule(pos + new Vector3(0, 3, 5), rot), new GPhysObject.Data { NickName = "HEV Long Jump Module", ObjectType = "Weapons" }, (pos, rot) => SpawnHEVLongJumpModule(pos + new Vector3(0, 3, 5), rot)));
             allPrefabs.Add(CreateGPhysObject(displacerCannonObject, (pos, rot) => SpawnDisplacerCannon(pos + new Vector3(0, 2, 0), rot), new GPhysObject.Data { NickName = "Displacer Cannon", ObjectType = "Weapons" }, (pos, rot) => SpawnDisplacerCannon(pos + new Vector3(0, 2, 0), rot)));
+            //smg
+            allPrefabs.Add(CreateGPhysObject(SMGPrefab, (pos, rot) => SpawnSMG(pos, rot), new GPhysObject.Data { NickName = "SMG", ObjectType = "Weapons" }, (pos, rot) => SpawnSMG(pos, rot)));
 
             // Entities
             allPrefabs.Add(CreateGPhysObject(HeadcrabPrefab, (pos, rot) => SpawnHeadcrab(pos, rot), new GPhysObject.Data { NickName = "Fast Headcrab", ObjectType = "Entities" }, (pos, rot) => SpawnHeadcrab(pos, rot).gameObject));
@@ -2198,12 +2220,14 @@ namespace GPhys
             allPrefabs.Add(CreateGPhysObject(DropshipPrefab, (pos, rot) => SpawnDropship(pos + new Vector3(0, 12, 0), rot), new GPhysObject.Data { NickName = "Dropship", ObjectType = "Entities" }, (pos, rot) => SpawnDropship(pos + new Vector3(0, 12, 0), rot).gameObject));
             // SpawnMetrocop
             allPrefabs.Add(CreateGPhysObject(MetrocopPrefab, (pos, rot) => SpawnMetrocop(pos + new Vector3(0, 2, 0), rot), new GPhysObject.Data { NickName = "Metrocop", ObjectType = "Entities" }, (pos, rot) => SpawnMetrocop(pos + new Vector3(0, 2, 0), rot).gameObject));
-
+            allPrefabs.Add(CreateGPhysObject(Ka12Prefab, (pos, rot) => SpawnKa_12(pos + new Vector3(0, 12, 0), rot), new GPhysObject.Data { NickName = "Ka-27", ObjectType = "Entities" }, (pos, rot) => SpawnKa_12(pos + new Vector3(0, 12, 0), rot).gameObject));
+            
             // Vehicles
             allPrefabs.Add(CreateGPhysObject(AirboatPrefab, (pos, rot) => SpawnAirboat(pos, rot), new GPhysObject.Data { NickName = "Airboat", ObjectType = "Vehicles" }, (pos, rot) => SpawnAirboat(pos, rot)));
             allPrefabs.Add(CreateGPhysObject(ScoutCarPrefab, (pos, rot) => SpawnScoutCar(pos, rot), new GPhysObject.Data { NickName = "ScoutCar", ObjectType = "Vehicles" }, (pos, rot) => SpawnScoutCar(pos, rot)));
             allPrefabs.Add(CreateGPhysObject(JalopyPrefab, (pos, rot) => SpawnJalopy(pos, rot), new GPhysObject.Data { NickName = "Jalopy", ObjectType = "Vehicles" }, (pos, rot) => SpawnJalopy(pos, rot)));
             allPrefabs.Add(CreateGPhysObject(PlanePrefab, (pos, rot) => SpawnPlane(pos + new Vector3(0, 10, 0), rot), new GPhysObject.Data { NickName = "Plane", ObjectType = "Vehicles" }, (pos, rot) => SpawnPlane(pos + new Vector3(0, 10, 0), rot)));
+            allPrefabs.Add(CreateGPhysObject(APCPrefab, (pos, rot) => SpawnAPC(pos, rot), new GPhysObject.Data { NickName = "APC", ObjectType = "Vehicles" }, (pos, rot) => SpawnAPC(pos, rot)));
 
             // Allies
             allPrefabs.Add(CreateGPhysObject(ScientistPrefab, (pos, rot) => SpawnScientist(pos + new Vector3(0, 2, 0), rot), new GPhysObject.Data { NickName = "Scientist", ObjectType = "Allies" }, (pos, rot) => SpawnScientist(pos + new Vector3(0, 2, 0), rot).gameObject));
@@ -2277,6 +2301,16 @@ namespace GPhys
             PhysGunSFX[15] = LoadAsset<AudioClip>("superphys_small_zap3");
             PhysGunSFX[16] = LoadAsset<AudioClip>("superphys_small_zap4");
             gonarchIntro = LoadAsset<AudioClip>("gon_introduction");
+            smgShotSound = LoadAsset<AudioClip>("smg1_fire1");
+            smgGrenadeShotSound = LoadAsset<AudioClip>("grenade_launcher1");
+            smgReloadSounds = new AudioClip[]
+            {
+                    LoadAsset<AudioClip>("smg1_reload"),
+            };
+            smgEmptyClickSounds = new AudioClip[]
+            {
+                    LoadAsset<AudioClip>("switch_single"),
+            };
             HeadcrabidleSounds = new AudioClip[]
             {
                     LoadAsset<AudioClip>("hc_idle1"),
@@ -2507,6 +2541,14 @@ namespace GPhys
 
             AttackChopperchargeUp = LoadAsset<AudioClip>("aheli_charge_up");
             AttackChoppergunSound = LoadAsset<AudioClip>("aheli_weapon_fire_loop3");
+
+            Ka12Charge = LoadAsset<AudioClip>("attackchoppicharge");
+            Ka12GunSound = LoadAsset<AudioClip>("aheli_weapon_fire");
+
+            Ka12AlertAndDeath = new AudioClip[]
+            {
+                LoadAsset<AudioClip>("apc_alarm_pass1"),
+            };
 
             AttackChopperbombSounds = new AudioClip[]
             {
@@ -2783,6 +2825,8 @@ namespace GPhys
                 LoadAsset<AudioClip>("Zero Point Energy Field"), // 135
                 LoadAsset<AudioClip>("420j-weed"), // 136
                 LoadAsset<AudioClip>("Triumph"), // 137
+                LoadAsset<AudioClip>("Gravity Grenade Conflict"), // 138
+                LoadAsset<AudioClip>("Gravity Perforation Detail"), // 139
             };
 
             SuspenceClips = new AudioClip[]
@@ -2985,7 +3029,7 @@ namespace GPhys
             drip3 = LoadAsset<AudioClip>("drip3");
 
             AttackChopperCommentary = LoadAsset<AudioClip>("AttackChopperCommentary");
-            DropshipCommentary = LoadAsset<AudioClip>("DropshipCommentary");
+            DropshipCommentary = LoadAsset<AudioClip>("DropshipCommentry");
             GunshipCommentary = LoadAsset<AudioClip>("GunshipCommentary");
             HeadcrabCommentary = LoadAsset<AudioClip>("HeadcrabCommentary");
             HeadcrabCanisterCommentary = LoadAsset<AudioClip>("HeadcrabCanister");
@@ -5106,6 +5150,18 @@ Mode                 LastWriteTime         Length Name
                 return clip;
             }
 
+            manager.RegisterWhoosh(new AudioClip[] { LoadAsset<AudioClip>("bulletltor03"), 
+                LoadAsset<AudioClip>("bulletltor04"),
+            LoadAsset<AudioClip>("bulletltor05"),
+            LoadAsset<AudioClip>("bulletltor06"),
+            LoadAsset<AudioClip>("bulletltor07"),
+            LoadAsset<AudioClip>("bulletltor09"),
+            LoadAsset<AudioClip>("bulletltor10"),
+            LoadAsset<AudioClip>("bulletltor11"),
+            LoadAsset<AudioClip>("bulletltor12"),
+            LoadAsset<AudioClip>("bulletltor13"),
+            LoadAsset<AudioClip>("bulletltor14"),});
+
             manager.RegisterSurface(SurfaceType.Body, new SurfaceSoundData
             {
                 ImpactHard = new AudioClip[]
@@ -5954,14 +6010,6 @@ Mode                 LastWriteTime         Length Name
                 ImpactHard = new AudioClip[] { LoadAsset("wood_panel_impact_hard1") },
                 Break = new AudioClip[] { LoadAsset("wood_panel_break1") }
             });
-
-            manager.RegisterWhoosh(new AudioClip[]
-            {
-                LoadAsset("whoosh_huge1"),
-                LoadAsset("whoosh_huge2"),
-                LoadAsset("whoosh_large1"),
-                LoadAsset("whoosh_large4")
-            });
         }
 
         private IntPtr CustomWndProc(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam)
@@ -6536,6 +6584,45 @@ Mode                 LastWriteTime         Length Name
             pistol.shootSounds = (AudioClip[])PistolshootSounds.Clone();
             pistol.emptyClickSounds = (AudioClip[])PistolreloadSounds.Clone();
             return pistol;
+        }
+        public GameObject SpawnSMG(Vector3 position, Quaternion rotation)
+        {
+            GameObject smg = Instantiate(SMGPrefab, position, rotation);
+            if (smg == null)
+            {
+                Debug.LogError("Failed to instantiate Tool Gun.");
+                return null;
+            }
+            smg.AddComponent<SMG>();
+            smg.GetComponent<SMG>().shootPoint = smg.transform.GetChild(0);
+            smg.AddComponent<GPhysHoldable>();
+            smg.GetComponent<SMG>().audioSource = smg.GetComponent<AudioSource>();
+            smg.GetComponent<SMG>().shootEffect = smg
+                .transform.GetChild(0)
+                .GetChild(0)
+                .GetChild(0)
+                .gameObject.GetComponent<ParticleSystem>();
+            smg.GetComponent<SMG>().smgShotSound = smgShotSound;
+            smg.GetComponent<SMG>().reloadSounds = smgReloadSounds;
+            smg.GetComponent<SMG>().emptyClickSounds = smgEmptyClickSounds;
+            smg.GetComponent<SMG>().smgGrenadeShotSound = smgGrenadeShotSound;
+            smg.GetComponent<SMG>().bulletHolePrefab = BulletHolePrefab;
+            smg.GetComponent<SMG>().bulletHoleBloodPrefab = BulletHoleBloodPrefab;
+            smg.layer = 18;
+            IgnoreObject(smg.GetComponents<Collider>()[0]);
+            IgnoreObject(smg.GetComponents<Collider>()[1]);
+            IgnoreObject(
+                smg.GetComponents<Collider>()[0],
+                PipeToolGun.transform.GetChild(0).GetComponent<MeshCollider>()
+            );
+            IgnoreObject(
+                smg.GetComponents<Collider>()[1],
+                PipeToolGun.transform.GetChild(0).GetComponent<MeshCollider>()
+            );
+            Debug.Log("Spawned smg");
+
+            createdObjects.Add(smg);
+            return smg;
         }
 
         public GameObject SpawnPistol(Vector3 position, Quaternion rotation)
@@ -7152,6 +7239,187 @@ Mode                 LastWriteTime         Length Name
             return portal;
         }
 
+        public GameObject SpawnAPC(Vector3 position, Quaternion rotation)
+        {
+            if (APCPrefab == null)
+            {
+                Debug.LogError("APC prefab is null. Cannot spawn jalopy.");
+                return null;
+            }
+
+            GameObject jalopy = Instantiate(APCPrefab, position, rotation);
+            if (jalopy == null)
+            {
+                Debug.LogError("Failed to instantiate APC.");
+                return null;
+            }
+
+            var jalopyController = jalopy.AddComponent<APC>();
+
+            jalopyController.frontLeftWheelTransform = jalopyController.transform.FindBone("APC.Wheel_FL_Rotate").parent;
+            jalopyController.frontRightWheelTransform = jalopyController.transform.FindBone("APC.Wheel_FR_Rotate").parent;
+            jalopyController.rearLeftWheelTransform = jalopyController.transform.FindBone("APC.Wheel_RL_Rotate").parent;
+            jalopyController.rearRightWheelTransform = jalopyController.transform.FindBone("APC.Wheel_RR_Rotate").parent;
+
+            if (jalopyController.frontLeftWheelTransform) jalopyController.frontLeftWheel = jalopyController.frontLeftWheelTransform.GetComponent<WheelCollider>();
+            if (jalopyController.frontRightWheelTransform) jalopyController.frontRightWheel = jalopyController.frontRightWheelTransform.GetComponent<WheelCollider>();
+            if (jalopyController.rearLeftWheelTransform) jalopyController.rearLeftWheel = jalopyController.rearLeftWheelTransform.GetComponent<WheelCollider>();
+            if (jalopyController.rearRightWheelTransform) jalopyController.rearRightWheel = jalopyController.rearRightWheelTransform.GetComponent<WheelCollider>();
+
+            jalopy.layer = 18;
+
+            jalopy.GetComponent<Collider>().includeLayers = LayerMask.GetMask(
+                "Gorilla Object",
+                "Default",
+                "NoMirror"
+            );
+            jalopy.GetComponent<Collider>().excludeLayers = LayerMask.GetMask(
+                "Gorilla Head",
+                "GorillaEquipmentContainer"
+            );
+
+
+            jalopyController.frontLeftWheel.includeLayers = LayerMask.GetMask(
+                "Gorilla Object",
+                "Default",
+                "NoMirror"
+            );
+            jalopyController.frontRightWheel.includeLayers = LayerMask.GetMask(
+                "Gorilla Object",
+                "Default",
+                "NoMirror"
+            );
+            jalopyController.rearLeftWheel.includeLayers = LayerMask.GetMask(
+                "Gorilla Object",
+                "Default",
+                "NoMirror"
+            );
+            jalopyController.rearRightWheel.includeLayers = LayerMask.GetMask(
+                "Gorilla Object",
+                "Default",
+                "NoMirror"
+            );
+            jalopyController.frontLeftWheel.excludeLayers = LayerMask.GetMask(
+                "Gorilla Head",
+                "GorillaEquipmentContainer"
+            );
+            jalopyController.frontRightWheel.excludeLayers = LayerMask.GetMask(
+                "Gorilla Head",
+                "GorillaEquipmentContainer"
+            );
+            jalopyController.rearLeftWheel.excludeLayers = LayerMask.GetMask(
+                "Gorilla Head",
+                "GorillaEquipmentContainer"
+            );
+            jalopyController.rearRightWheel.excludeLayers = LayerMask.GetMask(
+                "Gorilla Head",
+                "GorillaEquipmentContainer"
+            );
+
+            jalopyController.frontLeftWheelTransform =
+                jalopyController.frontLeftWheel.transform.GetChild(0);
+            jalopyController.frontRightWheelTransform =
+                jalopyController.frontRightWheel.transform.GetChild(0);
+            jalopyController.rearLeftWheelTransform =
+                jalopyController.rearLeftWheel.transform.GetChild(0);
+            jalopyController.rearRightWheelTransform =
+                jalopyController.rearRightWheel.transform.GetChild(0);
+
+            jalopyController.engineAudio = jalopy.GetComponent<AudioSource>();
+
+            jalopyController.seatTransform = jalopy.transform.GetChild(0);
+
+            IgnoreObject(jalopy.GetComponent<Collider>(), jalopyController.frontLeftWheel);
+            IgnoreObject(jalopy.GetComponent<Collider>(), jalopyController.frontRightWheel);
+            IgnoreObject(jalopy.GetComponent<Collider>(), jalopyController.rearLeftWheel);
+            IgnoreObject(jalopy.GetComponent<Collider>(), jalopyController.rearRightWheel);
+
+            try
+            {
+                IgnoreObject(jalopy.GetComponent<Collider>(), null, jalopy.transform);
+                IgnoreObject(
+                    VRRig.LocalRig.gameObject.GetComponent<Collider>(),
+                    jalopy.GetComponent<Collider>(),
+                    jalopy.transform
+                );
+                IgnoreObject(
+                    jalopy.gameObject.GetComponent<Collider>(),
+                    jalopy.GetComponent<Collider>(),
+                    jalopy.transform
+                );
+                try
+                {
+                    IgnoreObject(
+                        GameObject.Find("Local Gorilla Player").gameObject.GetComponent<Collider>(),
+                        jalopy.GetComponent<Collider>(),
+                        jalopy.transform
+                    );
+                }
+                catch (Exception ex)
+                {
+                    Debug.LogWarning(
+                        $"Failed to ignore Local Gorilla Player collider: {ex.Message}"
+                    );
+                }
+
+                Collider jalopyCol = jalopy.GetComponent<Collider>();
+                if (jalopyCol != null)
+                    IgnoreObject(jalopyCol, jalopy.GetComponent<Collider>(), jalopy.transform);
+
+                if (VRRig.LocalRig != null)
+                {
+                    Collider rigCol = VRRig.LocalRig.gameObject.GetComponent<Collider>();
+                    if (rigCol != null)
+                        IgnoreObject(rigCol, null, jalopy.transform);
+
+                    foreach (Transform child in VRRig.LocalRig.transform)
+                    {
+                        Collider childCol = child.GetComponent<Collider>();
+                        if (childCol != null)
+                            IgnoreObject(
+                                childCol,
+                                jalopy.GetComponent<Collider>(),
+                                jalopy.transform
+                            );
+                    }
+                }
+
+                if (GTPlayer.Instance != null)
+                {
+                    foreach (Transform child in GTPlayer.Instance.transform)
+                    {
+                        Collider childCol = child.GetComponent<Collider>();
+                        if (childCol != null)
+                            IgnoreObject(
+                                childCol,
+                                jalopy.GetComponent<Collider>(),
+                                jalopy.transform
+                            );
+                    }
+                }
+            }
+            catch (Exception e)
+            {
+                Debug.LogException(e, this);
+                Debug.LogWarning($"Failed to ignore Local Gorilla Player collider: {e.Message}");
+            }
+
+            IgnoreAllPlayerColliders(
+                GameObject.Find("Local Gorilla Player"),
+                jalopy.GetComponent<Collider>(),
+                jalopy.transform
+            );
+            IgnoreAllPlayerColliders(
+                GTPlayer.Instance.gameObject,
+                jalopy.GetComponent<Collider>(),
+                jalopy.transform
+            );
+
+            Debug.Log($"Spawned jalopy at {position}");
+            createdObjects.Add(jalopy);
+            return jalopy;
+        }
+
         public GameObject SpawnJalopy(Vector3 position, Quaternion rotation)
         {
             if (JalopyPrefab == null)
@@ -7365,6 +7633,7 @@ Mode                 LastWriteTime         Length Name
             createdObjects.Add(jalopy);
             return jalopy;
         }
+
 
         public GNPC SpawnControlSphere(Vector3 position, Quaternion rotation)
         {
@@ -8339,6 +8608,34 @@ Mode                 LastWriteTime         Length Name
             hunterChopperAI.deathSounds =
                 AttackChopperdeathSounds != null
                     ? (AudioClip[])AttackChopperdeathSounds.Clone()
+                    : new AudioClip[0];
+            createdObjects.Add(hunterChopper);
+            return hunterChopperAI;
+        }
+
+        public GNPC SpawnKa_12(Vector3 position, Quaternion rotation)
+        {
+            if (Ka12Prefab == null)
+            {
+                Debug.LogError("Hunter Chopper prefab is null. Cannot spawn Hunter Chopper.");
+                return null;
+            }
+            GameObject hunterChopper = Instantiate(Ka12Prefab, position, rotation);
+            if (hunterChopper == null)
+            {
+                Debug.LogError("Failed to instantiate Hunter Chopper.");
+                return null;
+            }
+            Ka_27 hunterChopperAI = hunterChopper.AddComponent<Ka_27>();
+            hunterChopperAI.chargeUp = Ka12Charge;
+            hunterChopperAI.gunSound = Ka12GunSound;
+            hunterChopperAI.alertSounds =
+                Ka12AlertAndDeath != null
+                    ? (AudioClip[])Ka12AlertAndDeath.Clone()
+                    : new AudioClip[0];
+            hunterChopperAI.deathSounds =
+                Ka12AlertAndDeath != null
+                    ? (AudioClip[])Ka12AlertAndDeath.Clone()
                     : new AudioClip[0];
             createdObjects.Add(hunterChopper);
             return hunterChopperAI;

@@ -31,7 +31,7 @@ namespace GPhys.Types.Networking
         public Action<string> onMessage;
         private string serverUrl = "wss://gphysnetworking.quantumleapstudios.org";
         public bool debugLogs = true;
-        public bool includeUpdateLogs = false;
+        public bool includeUpdateLogs = true;
 
         public async Task Connect()
         {

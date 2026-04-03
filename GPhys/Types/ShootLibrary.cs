@@ -13,7 +13,9 @@
 // THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND.
 // See the GPhys License for details.
 
+using GorillaLocomotion;
 using GPhys.Abstracts;
+using GPhys.Types.Audial;
 using GPhys.Types.Objects;
 using System;
 using System.Collections;
@@ -35,7 +37,9 @@ namespace GPhys.Types
         GunshipMachine, 
         HunterChopper,
         HunterFlechette,
-        Airboat
+        Airboat,
+        AR2,
+        Chopper
     }
 
     public enum ShotType
@@ -192,6 +196,22 @@ namespace GPhys.Types
                     tracerWidth = 0.05f,
                     tracerDuration = 0.07f
                 },
+                                new BulletConfig
+                {
+                    bulletType = BulletType.Chopper,
+                    shotType = ShotType.Projectile,
+                    damage = 75f,
+                    range = 900f,
+                    fireRate = 0.08f,
+                    pelletsPerShot = 8,
+                    spread = 5,
+                    projectilePrefab = Plugin.Instance.ChopperProjectile,
+                    impactEffectPrefab = Plugin.Instance.ChopperProjectile_Hit,
+                    usesTracer = true,
+                    tracerColor = Color.blue,
+                    tracerWidth = 0.05f,
+                    tracerDuration = 0.07f
+                },
                 new BulletConfig
 {
     bulletType = BulletType.HunterFlechette,
@@ -224,6 +244,21 @@ namespace GPhys.Types
                     tracerWidth = 0.05f,
                     tracerDuration = 0.07f
                 },
+                                                new BulletConfig
+                {
+                    bulletType = BulletType.AR2,
+                    shotType = ShotType.Projectile,
+                    damage = 25f,
+                    range = 900f,
+                    fireRate = 0.1f,
+                    pelletsPerShot = 1,
+                    projectilePrefab = Plugin.Instance.GunshipMachineProjectile,
+                    impactEffectPrefab = Plugin.Instance.GunshipMachineProjectile_Hit,
+                    usesTracer = true,
+                    tracerColor = Color.blue,
+                    tracerWidth = 0.05f,
+                    tracerDuration = 0.07f
+                }
 
             };
 
@@ -416,6 +451,8 @@ namespace GPhys.Types
                 case BulletType.ChainGun: return 60f;
                 case BulletType.StriderCannon: return 180f;
                 case BulletType.HunterFlechette: return 85f; 
+                case BulletType.AR2: return 135f;
+                case BulletType.Chopper: return 120f;
                 default: return 35f;
             }
         }
@@ -612,6 +649,7 @@ namespace GPhys.Types
         private bool hasExploded = false;
         public List<Transform> ignoredTransforms = new List<Transform>();
         public static List<ShootLibraryProjectile> ActiveProjectiles = new List<ShootLibraryProjectile>();  
+        public bool playedWooshSound = false;
 
         public void Update()
         {
@@ -625,6 +663,40 @@ namespace GPhys.Types
                     rocket.ShotDown();
                 }
             });
+
+            if(!playedWooshSound)
+            {
+                if(GTPlayer.Instance.headCollider.transform.position.isCloseTo(transform.position, 2.6f))
+                {
+                    // dot product
+                    float closenessToLeft = Vector3.Dot((transform.position - GTPlayer.Instance.headCollider.transform.position).normalized, -GTPlayer.Instance.headCollider.transform.right);
+                    float closenessToRight = Vector3.Dot((transform.position - GTPlayer.Instance.headCollider.transform.position).normalized, GTPlayer.Instance.headCollider.transform.right);
+                    float pan = Mathf.Clamp(closenessToRight - closenessToLeft, -1f, 1f);
+
+                    // if too close to centre, dont play
+                    if (Mathf.Abs(pan) < 0.3f)
+                    {
+                        return;
+                    }
+                    AudioClip clip = ImpactSoundManager.Instance.GetRandomWhoosh();
+                    // temp clip that gets added to this
+                    AudioSource temp = new GameObject("TempAudio").AddComponent<AudioSource>();
+                    temp.gameObject.transform.position = transform.position;
+                    temp.clip = clip;
+                    temp.spatialBlend = 1f;
+                    temp.maxDistance = 0.7f;
+                    // effect to make the position more obvious
+                    temp.panStereo = pan;
+                    temp.gameObject.AddComponent<AudioEffectPanControl>().PanAmount = pan;
+                    // volume to distance
+                    temp.volume = Mathf.Clamp01(1f - Vector3.Distance(GTPlayer.Instance.headCollider.transform.position, transform.position) / 2.6f);
+
+                    temp.Play();
+                    Destroy(temp.gameObject, clip.length + 0.2f);
+                    playedWooshSound = true;
+                    Debug.Log($"Played whoosh sound for projectile at {transform.position}");
+                }
+            }
         }
 
         public void Initialize(BulletConfig config, Transform shooter,
@@ -717,6 +789,11 @@ namespace GPhys.Types
                 default:
                     lifetime = 10f;
                     break;
+            }
+
+            if(GetComponent<Rigidbody>() != null)
+            {
+                GetComponent<Rigidbody>().collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
             }
 
             Destroy(gameObject, lifetime);

@@ -26,6 +26,7 @@ using GPhys.Types.Objects.RaceX.PitFamily;
 using GPhys.Types.Objects.RaceX.ShockFamily;
 using GPhys.Types.Objects.RaceX.ShockFamily.Heavy;
 using GPhys.Types.Objects.SCPs;
+using GPhys.Types.Objects.Vehicles;
 using HarmonyLib;
 using Photon.Pun;
 using Photon.Realtime;
@@ -364,6 +365,23 @@ namespace GPhys.PhysNetwork
             }
         }
 
+        // desearlizeDict
+        public static Dictionary<string, object> DeserializeDictionary(string dictStr)
+        {
+            Dictionary<string, object> dict = new Dictionary<string, object>();
+            string[] pairs = dictStr.Split(";");
+            foreach (string pair in pairs)
+            {
+                string[] kv = pair.Split(":");
+                if (kv.Length == 2)
+                {
+                    dict[kv[0]] = kv[1];
+                }
+            }
+            return dict;
+        }
+
+
         public static void NetwEventReceived(string msg)
         {
             try
@@ -410,6 +428,31 @@ namespace GPhys.PhysNetwork
                                     GameObject.Destroy(obj);
                                     Console.WriteLine("[NETWORKING] destroyed non-mine gunship");
                                 }
+                            }
+                            break;
+
+                        case "caraction":
+                            string carID = (string)args[1];
+                            string action2 = (string)args[2];
+                            string[] extraData2 = args.Length > 3 ? args.Skip(3).ToArray() : new string[] { };
+                            foreach (GameObject obj in gpInst.createdObjects)
+                            {
+                                if (!obj.TryGetComponent<GVehicle>(out var vehicle))
+                                    continue;
+                                if (SpawnedObjectAndIDs[obj] != carID)
+                                    continue;
+                                // get the actual type (since GVehicle is an abstract)
+                                switch (vehicle.GetType().Name.ToLower())
+                                {
+                                    case "apc":
+                                        if (action2 == "ShootRocket")
+                                        {
+                                            ((APC)vehicle).FireRocket(ParseVector3(extraData2[0]));
+                                            Console.WriteLine("[NETWORKING] boosted scout car " + carID + ".");
+                                        }
+                                        break;
+                                }
+                                break;
                             }
                             break;
 
@@ -601,6 +644,14 @@ namespace GPhys.PhysNetwork
                                             }
                                             break;
 
+                                        case "shootgrenade":
+                                            if(obj.TryGetComponent<SMG>(out var smg))
+                                            {
+                                                smg.ShootGrenade();
+                                                Console.WriteLine($"[NETWORKING] networked SMG grenade shot from player {playerID3}");
+                                            }
+                                            break;
+
                                         case "displacershoot":
                                             if (obj.TryGetComponent<DisplacerCannon>(out var displaceShoot))
                                             {
@@ -732,6 +783,7 @@ namespace GPhys.PhysNetwork
 
                             bool created = true;
                             GameObject tuff = null;
+                            tuff = Plugin.Instance.SpawnObjectWithName(cleanedUpType, pos, rot);
                             string id = args.Length > 4 ? (string)args[4] : null;
                             SpawnedObjectAndIDs.Add(tuff, id);
 
@@ -744,7 +796,6 @@ namespace GPhys.PhysNetwork
                                     created = true;
                                 }
                             });*/
-                            tuff = Plugin.Instance.SpawnObjectWithName(cleanedUpType, pos, rot);
                             created = tuff != null;
                             if (created)
                             {
@@ -1086,6 +1137,15 @@ namespace GPhys.PhysNetwork
 
                                         gpInst.StartCoroutine(MoveObject(obj, newPos, newRot));
 
+                                        if (parts.Length > 11 && !string.IsNullOrEmpty(parts[11]))
+                                        {
+                                            var data = DeserializeDictionary(parts[11]);
+                                            foreach (var obs in obj.GetComponents<IGPhysObservable>())
+                                            {
+                                                obs.OnGPhysDeserializeView(data);
+                                            }
+                                        }
+
                                         switch (objectType)
                                         {
                                             case "0":
@@ -1189,6 +1249,59 @@ namespace GPhys.PhysNetwork
             }
             catch (Exception) { }
         }
+        public static Dictionary<string, object> GetNetworkedValues(GameObject obj)
+        {
+            var dict = new Dictionary<string, object>();
+            foreach (var comp in obj.GetComponents<MonoBehaviour>())
+            {
+                if (comp == null) continue;
+                var type = comp.GetType();
+
+                // Fields
+                foreach (var field in type.GetFields(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance))
+                {
+                    if (Attribute.IsDefined(field, typeof(NetworkedValueAttribute)))
+                    {
+                        dict[type.FullName + "." + field.Name] = field.GetValue(comp);
+                    }
+                }
+                // Properties
+                foreach (var prop in type.GetProperties(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance))
+                {
+                    if (Attribute.IsDefined(prop, typeof(NetworkedValueAttribute)) && prop.CanRead)
+                    {
+                        dict[type.FullName + "." + prop.Name] = prop.GetValue(comp);
+                    }
+                }
+            }
+            return dict;
+        }
+
+        public static void SetNetworkedValues(GameObject obj, Dictionary<string, object> values)
+        {
+            foreach (var comp in obj.GetComponents<MonoBehaviour>())
+            {
+                if (comp == null) continue;
+                var type = comp.GetType();
+
+                foreach (var field in type.GetFields(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance))
+                {
+                    string key = type.FullName + "." + field.Name;
+                    if (Attribute.IsDefined(field, typeof(NetworkedValueAttribute)) && values.ContainsKey(key))
+                    {
+                        field.SetValue(comp, Convert.ChangeType(values[key], field.FieldType));
+                    }
+                }
+                foreach (var prop in type.GetProperties(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance))
+                {
+                    string key = type.FullName + "." + prop.Name;
+                    if (Attribute.IsDefined(prop, typeof(NetworkedValueAttribute)) && prop.CanWrite && values.ContainsKey(key))
+                    {
+                        prop.SetValue(comp, Convert.ChangeType(values[key], prop.PropertyType));
+                    }
+                }
+            }
+        }
 
         public static void CL_()
         {
@@ -1274,6 +1387,10 @@ namespace GPhys.PhysNetwork
             object value = stateField.GetValue(ai);
             return ";" + ((int)value).ToString();
         }
+        string SerializeDictionary(Dictionary<string, object> dict)
+        {
+            return string.Join(";", dict.Select(kv => $"{kv.Key}:{kv.Value}"));
+        }
 
         public void Update()
         {
@@ -1298,6 +1415,7 @@ namespace GPhys.PhysNetwork
                         sb.Append("_");
                         sb.Append(DateTime.Now.Ticks);
                         SpawnedObjectAndIDs.Add(newCreation, sb.ToString());
+                        newCreation.AddComponent<NetworkedObject>().isMine = true;
                         string id = sb.ToString();
                         SendNetwEvent("create", newCreation.name, pos, rot, id);
                     }
@@ -1387,6 +1505,17 @@ namespace GPhys.PhysNetwork
                         {
                             dataToSend[dataToSend.Count - 1] += ";";
                         }
+
+                        var data = new Dictionary<string, object>();
+                        foreach (var obs in obj.GetComponents<IGPhysObservable>())
+                            obs.OnGPhysSerializeView(data);
+
+                        if (data.Count > 0)
+                        {
+                            string serialized = SerializeDictionary(data);
+
+                            dataToSend[dataToSend.Count - 1] += ";" + serialized;
+                        }
                     }
                 }
                 catch (Exception) { }
@@ -1455,4 +1584,12 @@ namespace GPhys.PhysNetwork
 
         #endregion Update
     }
+
+    public interface IGPhysObservable
+    {
+        void OnGPhysSerializeView(Dictionary<string, object> data);
+
+        void OnGPhysDeserializeView(Dictionary<string, object> data);
+    }
+
 }

@@ -1,14 +1,17 @@
 ﻿using GorillaLocomotion;
+using GorillaTagScripts.CustomMapSupport;
 using GPhys.Abstracts;
+using GPhys.PhysNetwork;
 using GPhys.Types.Objects.Extensions;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.UIElements;
 using UnityEngine.XR;
 
 namespace GPhys.Types.Objects.Vehicles
 {
-    public class Airboat : GVehicle
+    public class Airboat : GVehicle, PhysNetwork.IGPhysObservable
     {
         public Rigidbody rb;
         public float enginePower = 3450f;
@@ -36,6 +39,11 @@ namespace GPhys.Types.Objects.Vehicles
         public ParticleSystem muzzleFlash;
 
         public float shootCooldown = 0.08f;
+
+        public bool isShooting = false;
+        public Vector3 baseControllerPos;
+        public Vector3 aimDirection;
+        public bool isInsideOfMe = false;
 
         protected override void Start()
         {
@@ -74,6 +82,51 @@ namespace GPhys.Types.Objects.Vehicles
             base.FixedUpdate();
             PreventFlipping();
             UpdateShoothair();
+
+            if (isShooting)
+            {
+                if (didPlayLastSound)
+                {
+                    if (weaponAudio != null && weaponAudio.isPlaying)
+                    {
+                        weaponAudio.Stop();
+                    }
+                }
+                if (Time.time - lastShootTime >= shootCooldown)
+                {
+                    Shoot(baseControllerPos + aimDirection * (6f * 25f));
+                }
+                didPlayLastSound = false;
+            }
+            else
+            {
+                if (weaponAudio != null && weaponAudio.isPlaying && !didPlayLastSound)
+                {
+                    didPlayLastSound = true;
+                    weaponAudio.Stop();
+                    if (lastShoot != null && lastShoot.Length > 0)
+                    {
+                        AudioClip clip = lastShoot[UnityEngine.Random.Range(0, lastShoot.Length)];
+                        weaponAudio.PlayOneShot(clip);
+                    }
+                }
+            }
+
+            if (isInsideOfMe)
+            {
+                if (WeaponAim != null)
+                {
+                    Transform baseTransform = XRSettings.isDeviceActive
+                        ? HEVSuit.Instance.rightHEVHand.handTransform
+                        : Camera.main.transform;
+
+                    float forwardOffset = 0.5f;
+                    WeaponAim.position = baseTransform.position + baseTransform.forward * forwardOffset;
+
+                    Quaternion alignmentOffset = Quaternion.Euler(-90f, 180f, 0f);
+                    WeaponAim.rotation = baseTransform.rotation * alignmentOffset;
+                }
+            }
         }
 
         public float lastShootTime = 0f;
@@ -85,6 +138,18 @@ namespace GPhys.Types.Objects.Vehicles
             if(Camera.main == null) return;
 
             if(WeaponAim == null || Crosshair == null) return;
+
+            if (GetComponent<NetworkedObject>().isMine)
+            {
+                if (!isInsideOfMe && isPlayerControlling)
+                {
+                    isInsideOfMe = true;
+                }
+                else if (isInsideOfMe && !isPlayerControlling)
+                {
+                    isInsideOfMe = false;
+                }
+            }
 
             if (!isPlayerControlling)
             {
@@ -103,28 +168,14 @@ namespace GPhys.Types.Objects.Vehicles
             }
 
             // Crosshair first
-            Vector3 baseControllerPos = XRSettings.isDeviceActive ? HEVSuit.Instance.rightHEVHand.handTransform.position : Camera.main.transform.position;
-            Vector3 aimDirection = XRSettings.isDeviceActive ? HEVSuit.Instance.rightHEVHand.handTransform.forward : Camera.main.transform.forward;
+            baseControllerPos = XRSettings.isDeviceActive ? HEVSuit.Instance.rightHEVHand.handTransform.position : Camera.main.transform.position;
+            aimDirection = XRSettings.isDeviceActive ? HEVSuit.Instance.rightHEVHand.handTransform.forward : Camera.main.transform.forward;
             float centreOffset = 6f;
 
             if (Crosshair != null)
             {
                 Crosshair.position = baseControllerPos + aimDirection * centreOffset;
                 Crosshair.LookAt(Camera.main.transform);
-            }
-
-            // now weapon aim
-            if (WeaponAim != null)
-            {
-                Transform baseTransform = XRSettings.isDeviceActive
-                    ? HEVSuit.Instance.rightHEVHand.handTransform
-                    : Camera.main.transform;
-
-                float forwardOffset = 0.5f; 
-                WeaponAim.position = baseTransform.position + baseTransform.forward * forwardOffset;
-
-                Quaternion alignmentOffset = Quaternion.Euler(-90f, 180f, 0f);
-                WeaponAim.rotation = baseTransform.rotation * alignmentOffset;
             }
 
             // shooting now
@@ -144,34 +195,7 @@ namespace GPhys.Types.Objects.Vehicles
             if (Gamepad.current != null && Gamepad.current.rightTrigger.isPressed)
                 isTrigger = true;
 
-            if (isTrigger)
-            {
-                if(didPlayLastSound)
-                {
-                    if (weaponAudio != null && weaponAudio.isPlaying)
-                    {
-                        weaponAudio.Stop();
-                    }
-                }
-                if (Time.time - lastShootTime >= shootCooldown)
-                {
-                    Shoot(baseControllerPos + aimDirection * (centreOffset * 25f));
-                }
-                didPlayLastSound = false;
-            }
-            else
-            {
-                if (weaponAudio != null && weaponAudio.isPlaying && !didPlayLastSound)
-                {
-                    didPlayLastSound = true;
-                    weaponAudio.Stop();
-                    if (lastShoot != null && lastShoot.Length > 0)
-                    {
-                        AudioClip clip = lastShoot[UnityEngine.Random.Range(0, lastShoot.Length)];
-                        weaponAudio.PlayOneShot(clip);
-                    }
-                }
-            }
+            isShooting = isTrigger;
         }
 
         public void Shoot(Vector3 targetPos)
@@ -405,6 +429,40 @@ namespace GPhys.Types.Objects.Vehicles
                 if (rb != null)
                     rb.angularVelocity = Vector3.zero;
             }
+        }
+
+        public void OnGPhysSerializeView(Dictionary<string, object> data)
+        {
+            // network shoot, base controller pos, aim direction, is shooting
+            data["isShooting"] = isShooting;
+            data["baseControllerPos"] = baseControllerPos.ToString();
+            data["aimDirection"] = aimDirection.ToString();
+            data["isInsideOfMe"] = isInsideOfMe;
+        }
+
+        public void OnGPhysDeserializeView(Dictionary<string, object> data)
+        {
+            if (data.TryGetValue("isShooting", out object isShootingObj) && isShootingObj is bool)
+                isShooting = (bool)isShootingObj;
+            if (data.TryGetValue("baseControllerPos", out object baseControllerPosObj) && baseControllerPosObj is string)
+                baseControllerPos = ParseV3FromString((string)baseControllerPosObj);
+            if (data.TryGetValue("aimDirection", out object aimDirectionObj) && aimDirectionObj is string)
+                aimDirection = ParseV3FromString((string)aimDirectionObj);
+            if (data.TryGetValue("isInsideOfMe", out object isInsideOfMeObj) && isInsideOfMeObj is bool)
+                isInsideOfMe = (bool)isInsideOfMeObj;
+        }
+
+        public Vector3 ParseV3FromString(string t)
+        {
+            string[] parts = t.Trim('(', ')').Split(',');
+            if (parts.Length != 3) return Vector3.zero;
+            if (float.TryParse(parts[0], out float x) &&
+                float.TryParse(parts[1], out float y) &&
+                float.TryParse(parts[2], out float z))
+            {
+                return new Vector3(x, y, z);
+            }
+            return Vector3.zero;
         }
     }
 }

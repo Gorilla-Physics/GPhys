@@ -43,4 +43,24 @@ namespace GPhys.Types
     }
 
     #endregion Roslyn
+
+    #region Other
+
+    [AttributeUsage(AttributeTargets.Field | AttributeTargets.Property)]
+    public class NetworkedValueAttribute : Attribute
+    {
+    }
+    [AttributeUsage(AttributeTargets.Method)]
+    public class NetworkedFunctionAttribute : Attribute { }
+    [AttributeUsage(AttributeTargets.Method, Inherited = false)]
+    public class GPhysRPCAttribute : Attribute
+    {
+        public string Name { get; }
+        public GPhysRPCAttribute(string name = null)
+        {
+            Name = name;
+        }
+    }
+
+    #endregion
 }

@@ -241,7 +241,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
         public bool startWithContainer = true;
         private Container activeDropShipContainer;
         private float lastShootTime = 0f;
-        private float shootInterval = 0.08f;
+        private float shootInterval = 0.11f;
 
         private const float DROP_HOVER_HEIGHT = 4.3176f;
         private const float ENEMY_NEAR_DIST = 40f;
@@ -251,7 +251,6 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
         private Container cachedNearestContainer = null;
 
-        // Cache the calculated spots to avoid recalculating every frame
         private Vector3 cachedPickupSpot = Vector3.zero;
         private Vector3 cachedDropSpot = Vector3.zero;
         private bool hasCalculatedPickupSpot = false;
@@ -277,7 +276,6 @@ namespace GPhys.Types.Objects.FlyingNPCs
         public PassiveModeConfig passiveModeConfig = new PassiveModeConfig();
         public FollowPathConfig followPathConfig = new FollowPathConfig();
 
-        // Path following state variables
         private int currentWaypointIndex = 0;
         private float currentPathSpeed;
         private float waypointWaitStartTime;
@@ -290,7 +288,6 @@ namespace GPhys.Types.Objects.FlyingNPCs
         private int arcPointIndex = 0;
         private bool followingArc = false;
 
-        // Passive mode state variables
         private Vector3 passiveHoverTarget;
         private float lastDriftChangeTime;
         private Vector3 currentDriftDirection;
@@ -310,7 +307,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
             InitializeComponents();
             SetupAudio();
-            InitializeMovementMode(); // Replace SetRandomPatrolTarget() with this
+            InitializeMovementMode(); 
 
             previousPosition = transform.position;
             individualTargetCheckTime = Time.time + UnityEngine.Random.Range(0f, individualTargetCheckInterval);
@@ -371,7 +368,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
                 containerObj.transform.localRotation = Quaternion.identity;
 
                 if (containerObj.GetComponent<Container>() == null)
-                    activeDropShipContainer = containerObj.AddComponent<DropShipContainer>(); // default is just a regular container if not already one, but can be overridden by passing in a specific container
+                    activeDropShipContainer = containerObj.AddComponent<DropShipContainer>();                     
                 else
                     activeDropShipContainer = containerObj.GetComponent<Container>();
                 if (activeDropShipContainer.GetType() == typeof(DropShipContainer))
@@ -541,9 +538,6 @@ namespace GPhys.Types.Objects.FlyingNPCs
             AnimationUpdate();
 
             HandleContainerShooting();
-          /*  string debugText = $"State: {currentState}\nTarget: {(currentTarget != null ? currentTarget.name : "None")}\nHas Container: {activeDropShipContainer != null}";
-
-            VisualDebug.Instance.DrawText(GetInstanceID().ToString(), debugText, this.transform.position, Color.white, 1f);*/
         }
 
         private Vector3 FindOptimalDropOrPickupSpot(bool forPickup)
@@ -617,7 +611,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
                 if (Time.time - lastShootTime > shootInterval)
                 {
                     ShootLibrary.Instance.FireAtTarget(
-                        BulletType.GunshipMachine,
+                        BulletType.AR2,
                         activeDropShipContainer.FindBone("ShootEnd"),
                         target
                     );
@@ -687,7 +681,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
             }
             return bestTarget;
         }
-        private float animSmoothTime = 0.15f; // much lower is usually right for animation blending
+        private float animSmoothTime = 0.15f;         
 
         private float currentMoveX;
         private float currentMoveZ;
@@ -709,9 +703,6 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
             Vector3 localVelocity = transform.InverseTransformDirection(rb.velocity);
 
-            // Normalize by the horizontal magnitude so values stay in [-1, 1] range
-            // while preserving the directional ratio between X and Z.
-            // This gives full animation range of motion regardless of actual speed.
             float horizontalSpeed = new Vector2(localVelocity.x, localVelocity.z).magnitude;
             Vector3 normalizedVelocity = horizontalSpeed > 0.001f
                 ? new Vector3(localVelocity.x / horizontalSpeed, 0f, localVelocity.z / horizontalSpeed)
@@ -722,13 +713,6 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
             currentMoveX = Mathf.SmoothDamp(currentMoveX, smoothedVelX, ref moveXVelocity, animSmoothTime);
             currentMoveZ = Mathf.SmoothDamp(currentMoveZ, smoothedVelZ, ref moveZVelocity, animSmoothTime);
-
-            //bool GorD = 
-               // (currentState == State.PickingUpContainer || currentState == State.DroppingContainer) 
-                  //  ? isAboutToGrabOrDropContainer() 
-                    //    : false; // if we're not on that state, whats the point of even checking, just set it to false to save some performance on the checks
-
-            //animator.SetFloat("isHover", GorD ? 1f : 0f);
 
             animator.SetFloat(moveXParam, currentMoveX);
             animator.SetFloat(moveZParam, currentMoveZ);
@@ -746,11 +730,8 @@ namespace GPhys.Types.Objects.FlyingNPCs
         }
 
 
-        // check if its grabbing or dropping and check the distance and the target position, and if its close to being almost directly above it will turn this on
-
         public bool isAboutToGrabOrDropContainer()
         {
-            // Only relevant in these states
             if (currentState == State.PickingUpContainer)
             {
                 if (activeDropShipContainer == null && hasCalculatedPickupSpot)
@@ -796,7 +777,6 @@ namespace GPhys.Types.Objects.FlyingNPCs
             float maxSpeed = DROPSHIP_MAX_SPEED;
             float accelRate = DROPSHIP_ACCEL_RATE * 0.8f;
 
-            // Handle combat states first (these override movement modes)
             switch (currentState)
             {
                 case State.PickingUpContainer:
@@ -829,7 +809,6 @@ namespace GPhys.Types.Objects.FlyingNPCs
                     break;
 
                 default:
-                    // Handle movement modes for normal states
                     HandleMovementMode();
                     targetPos = m_vecTargetPosition;
                     break;
@@ -865,7 +844,6 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
         private void HandlePatrolMovement()
         {
-            // Existing patrol logic
             if (Vector3.Distance(transform.position, patrolTarget) < 20f)
                 SetRandomPatrolTarget();
 
@@ -876,20 +854,18 @@ namespace GPhys.Types.Objects.FlyingNPCs
         {
             Vector3 targetPosition = passiveModeConfig.hoverPosition;
 
-            // Handle random drift
             if (passiveModeConfig.enableRandomDrift)
             {
                 if (Time.time - lastDriftChangeTime > passiveModeConfig.driftChangeInterval)
                 {
                     currentDriftDirection = Random.insideUnitSphere;
-                    currentDriftDirection.y *= 0.5f; // Reduce vertical drift
+                    currentDriftDirection.y *= 0.5f;    
                     lastDriftChangeTime = Time.time;
                 }
 
                 Vector3 driftOffset = currentDriftDirection * passiveModeConfig.hoverRadius;
                 targetPosition += driftOffset;
 
-                // Apply drift speed
                 passiveHoverTarget = Vector3.MoveTowards(passiveHoverTarget, targetPosition,
                     passiveModeConfig.driftSpeed * Time.deltaTime);
             }
@@ -898,7 +874,6 @@ namespace GPhys.Types.Objects.FlyingNPCs
                 passiveHoverTarget = targetPosition;
             }
 
-            // Handle vertical bobbing
             if (passiveModeConfig.bobVertically)
             {
                 float bobOffset = Mathf.Sin((Time.time - bobStartTime) * passiveModeConfig.bobFrequency * 2 * Mathf.PI)
@@ -908,7 +883,6 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
             m_vecTargetPosition = passiveHoverTarget;
 
-            // Handle facing direction
             if (passiveModeConfig.facePlayer && GlobalGorillaTransform != null)
             {
                 Vector3 dirToPlayer = (GlobalGorillaTransform.position - transform.position).normalized;
@@ -964,14 +938,12 @@ namespace GPhys.Types.Objects.FlyingNPCs
                 return;
             }
 
-            // Check if path is completed
             if (pathCompleted)
             {
                 HandlePathCompletion();
                 return;
             }
 
-            // Get current waypoint
             PathWaypoint currentWaypoint = GetCurrentWaypoint();
             if (currentWaypoint == null)
             {
@@ -979,18 +951,15 @@ namespace GPhys.Types.Objects.FlyingNPCs
                 return;
             }
 
-            // Calculate target position with interpolation
             Vector3 targetPos = CalculateInterpolatedPosition(currentWaypoint);
             m_vecTargetPosition = targetPos;
 
-            // Calculate speed with multipliers
             float effectiveSpeed = followPathConfig.pathSpeed * followPathConfig.globalSpeedMultiplier;
             if (followPathConfig.useWaypointSpeedMultipliers)
             {
                 effectiveSpeed *= currentWaypoint.speedMultiplier;
             }
 
-            // Apply adaptive speed based on distance
             if (followPathConfig.adaptiveSpeed)
             {
                 float distanceToTarget = Vector3.Distance(transform.position, targetPos);
@@ -1001,7 +970,6 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
             currentPathSpeed = effectiveSpeed;
 
-            // Handle look ahead for facing direction
             if (followPathConfig.lookAhead)
             {
                 Vector3 lookAheadPos = CalculateLookAheadPosition();
@@ -1024,7 +992,6 @@ namespace GPhys.Types.Objects.FlyingNPCs
                 }
             }
 
-            // Check if we've reached the current waypoint
             float distanceToWaypoint = Vector3.Distance(transform.position, currentWaypoint.position);
             if (distanceToWaypoint <= followPathConfig.waypointReachDistance)
             {
@@ -1071,7 +1038,6 @@ namespace GPhys.Types.Objects.FlyingNPCs
             if (!followPathConfig.smoothCorners)
                 return waypoint.position;
 
-            // Simple smoothing using neighboring waypoints
             Vector3 smoothed = waypoint.position;
 
             if (followPathConfig.waypoints.Count > 2)
@@ -1099,7 +1065,6 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
         private Vector3 CalculateBezierPosition(PathWaypoint waypoint)
         {
-            // Simplified bezier curve using control points
             int prevIndex = GetPreviousWaypointIndex();
             int nextIndex = GetNextWaypointIndex();
 
@@ -1110,11 +1075,9 @@ namespace GPhys.Types.Objects.FlyingNPCs
             Vector3 p1 = waypoint.position;
             Vector3 p2 = followPathConfig.waypoints[nextIndex].position;
 
-            // Calculate control point offset
             Vector3 direction = (p2 - p0).normalized;
             Vector3 controlPoint = p1 + direction * followPathConfig.cornerSmoothRadius;
 
-            // Simple quadratic bezier
             float distanceToWaypoint = Vector3.Distance(transform.position, waypoint.position);
             float t = Mathf.Clamp01(1f - (distanceToWaypoint / followPathConfig.waypointReachDistance));
 
@@ -1199,7 +1162,6 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
             if (currentWaypointIndex >= followPathConfig.waypoints.Count)
             {
-                // Completed one loop
                 completedLoops++;
 
                 if (!followPathConfig.infiniteLoop && completedLoops >= followPathConfig.maxLoops)
@@ -1208,7 +1170,6 @@ namespace GPhys.Types.Objects.FlyingNPCs
                     return;
                 }
 
-                // Handle loop delay
                 if (followPathConfig.loopDelay > 0)
                 {
                     float delay = followPathConfig.loopDelay;
@@ -1221,7 +1182,6 @@ namespace GPhys.Types.Objects.FlyingNPCs
                     {
                         waitingAtWaypoint = true;
                         waypointWaitStartTime = Time.time;
-                        // Create a temporary waypoint for the delay
                         var delayWaypoint = new PathWaypoint(transform.position, delay, 1f, true, "Loop Delay");
                         return;
                     }
@@ -1281,7 +1241,6 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
             if (currentWaypointIndex >= followPathConfig.waypoints.Count)
             {
-                // Path completed, need to return to start
                 switch (followPathConfig.returnMethod)
                 {
                     case PathReturnMethod.Teleport:
@@ -1295,7 +1254,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
                         break;
 
                     case PathReturnMethod.ReverseFollow:
-                        currentWaypointIndex = followPathConfig.waypoints.Count - 2; // Start from second-to-last
+                        currentWaypointIndex = followPathConfig.waypoints.Count - 2;    
                         pingPongReverse = true;
                         break;
                 }
@@ -1326,16 +1285,13 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
             currentArcPoints.Clear();
 
-            // Calculate arc control point
             Vector3 midPoint = (startPos + endPos) * 0.5f;
             midPoint.y += followPathConfig.arcHeight;
 
-            // Add control point offset
             Vector3 direction = (endPos - startPos).normalized;
             Vector3 perpendicular = Vector3.Cross(direction, Vector3.up).normalized;
             midPoint += perpendicular * followPathConfig.arcControlPointOffset;
 
-            // Generate arc points using bezier curve
             for (int i = 0; i <= followPathConfig.arcResolution; i++)
             {
                 float t = (float)i / followPathConfig.arcResolution;
@@ -1353,7 +1309,6 @@ namespace GPhys.Types.Objects.FlyingNPCs
         {
             if (arcPointIndex >= currentArcPoints.Count)
             {
-                // Arc completed
                 followingArc = false;
                 currentWaypointIndex = 0;
                 Debug.Log("[DropShip] Arc return completed, resuming normal path");
@@ -1369,7 +1324,6 @@ namespace GPhys.Types.Objects.FlyingNPCs
                 arcPointIndex++;
             }
 
-            // Set facing direction along arc
             if (arcPointIndex < currentArcPoints.Count - 1)
             {
                 Vector3 nextPoint = currentArcPoints[arcPointIndex + 1];
@@ -1384,7 +1338,6 @@ namespace GPhys.Types.Objects.FlyingNPCs
             switch (followPathConfig.completionBehavior)
             {
                 case PathCompletionBehavior.Stop:
-                    // Just hover at the last waypoint
                     if (followPathConfig.waypoints.Count > 0)
                     {
                         m_vecTargetPosition = followPathConfig.waypoints[followPathConfig.waypoints.Count - 1].position;
@@ -1392,7 +1345,6 @@ namespace GPhys.Types.Objects.FlyingNPCs
                     break;
 
                 default:
-                    // Other behaviors should not reach here, but fallback to patrol
                     Debug.LogWarning("[DropShip] Unexpected path completion state, falling back to patrol");
                     movementMode = MovementMode.Patrol;
                     SetRandomPatrolTarget();
@@ -1400,7 +1352,6 @@ namespace GPhys.Types.Objects.FlyingNPCs
             }
         }
 
-        // Public methods for runtime configuration
         public void SetMovementMode(MovementMode mode)
         {
             movementMode = mode;
@@ -1430,7 +1381,6 @@ namespace GPhys.Types.Objects.FlyingNPCs
             {
                 followPathConfig.waypoints.Insert(index, new PathWaypoint(position, waitTime, speedMultiplier, pauseAtWaypoint, name));
 
-                // Adjust current waypoint index if necessary
                 if (movementMode == MovementMode.FollowPath && index <= currentWaypointIndex)
                 {
                     currentWaypointIndex++;
@@ -1447,7 +1397,6 @@ namespace GPhys.Types.Objects.FlyingNPCs
                 var waypoint = followPathConfig.waypoints[index];
                 followPathConfig.waypoints.RemoveAt(index);
 
-                // Adjust current waypoint index if necessary
                 if (movementMode == MovementMode.FollowPath)
                 {
                     if (index < currentWaypointIndex)
@@ -1509,7 +1458,6 @@ namespace GPhys.Types.Objects.FlyingNPCs
                     break;
                 case MovementMode.Patrol:
                 default:
-                    // Existing patrol initialization
                     SetRandomPatrolTarget();
                     break;
             }
@@ -1525,7 +1473,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
             passiveHoverTarget = passiveModeConfig.hoverPosition;
             lastDriftChangeTime = Time.time;
             currentDriftDirection = Random.insideUnitSphere;
-            currentDriftDirection.y *= 0.5f; // Reduce vertical drift
+            currentDriftDirection.y *= 0.5f;    
             bobStartTime = Time.time;
 
             Debug.Log($"[DropShip] Initialized Passive Mode at position: {passiveModeConfig.hoverPosition}");
@@ -1536,13 +1484,11 @@ namespace GPhys.Types.Objects.FlyingNPCs
             if (followPathConfig.waypoints.Count == 0)
             {
                 Debug.LogWarning("[DropShip] No waypoints defined for Follow Path mode!");
-                // Fall back to patrol mode
                 movementMode = MovementMode.Patrol;
                 SetRandomPatrolTarget();
                 return;
             }
 
-            // Find starting waypoint
             if (followPathConfig.startFromNearestWaypoint)
             {
                 currentWaypointIndex = FindNearestWaypointIndex();
@@ -1757,8 +1703,6 @@ namespace GPhys.Types.Objects.FlyingNPCs
                 vecImpulse += m_vecAvoidanceForce * rb.mass * Time.fixedDeltaTime;
 
                 Vector3 avoidOffset = m_vecAvoidanceForce.normalized * 10f;
-                //m_vecTargetPosition += avoidOffset * Time.fixedDeltaTime * 3f;
-                // update the vec impulse instead
             }
 
             rb.AddForce(vecImpulse, ForceMode.Force);
@@ -2346,15 +2290,13 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
         public abstract class Container : MonoBehaviour
         {
-            public Collider[] disableMeWhenGrabbed = new Collider[0]; // Initialize as empty array
+            public Collider[] disableMeWhenGrabbed = new Collider[0];     
 
-            // when we're grabbed we destroy the rigidbody, instead we should put it on another object until we drop it, then we can re-enable the colliders and move the rigidbody back
             private Rigidbody originalBody;
             private GameObject bodyHolder;
 
             public void Start()
             {
-                // get all colliders
                 for (int i = 0; i < this.gameObject.GetComponentInChildren<Collider>().transform.childCount; i++)
                 {
                     var col = this.gameObject.GetComponentInChildren<Collider>().transform.GetChild(i).GetComponent<Collider>();
@@ -2364,7 +2306,6 @@ namespace GPhys.Types.Objects.FlyingNPCs
                         disableMeWhenGrabbed[disableMeWhenGrabbed.Length - 1] = col;
                     }
                 }
-                // also get the children in me
                 for (int i = 0; i < this.GetComponentsInChildren<Collider>().Length; i++)
                 {
                     var col = this.GetComponentsInChildren<Collider>()[i];
@@ -2432,7 +2373,6 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
         public class DefaultContainer : Container
         {
-            // this one doesnt do anything
         }
 
         public class DropShipContainer : Container

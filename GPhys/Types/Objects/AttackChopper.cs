@@ -17,6 +17,7 @@ using GPhys.Abstracts;
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Threading.Tasks;
 using UnityEngine;
 using UnityEngine.Animations.Rigging;
 
@@ -24,6 +25,199 @@ namespace GPhys.Types.Objects
 {
     public class AttackChopper : GNPC
     {
+        public abstract class AttackChopperSequence
+        {
+            protected AttackChopper chopper;
+
+            public AttackChopperSequence(AttackChopper chopper)
+            {
+                this.chopper = chopper;
+            }
+
+            public virtual void OnStart() { }
+            public virtual void OnUpdate() { }
+            public virtual void OnEnd() { }
+            public virtual bool ShouldTrigger() => false;
+        }
+
+        public class AttackChopper_TechDemoSequence : AttackChopperSequence
+        {
+            public GameObject firstTargetPoint;
+            public GameObject secondObjectPoint; // we bomb during this one
+            public bool firstPointReached = false;
+            public bool secondPointReached = false;
+            public bool sequenceCompleted = false;
+            public Transform currentTarget;
+            public float lastBombShoottime = -100f;
+            public AttackChopper_TechDemoSequence(AttackChopper chopper) : base(chopper)
+            {
+            }
+
+            public override void OnStart()
+            {
+                firstTargetPoint = GameObject.Find("AttackChopperFirstTarget");
+                secondObjectPoint = GameObject.Find("AttackChopperSecondTarget");
+                _ = ManageThis();
+            }
+
+            public async Task ManageThis()
+            {
+                // wait until the distance to the first point is less than 10, then set firstPointReached to true
+                currentTarget = firstTargetPoint.transform;
+                while (!firstPointReached)
+                {
+                    if (Vector3.Distance(chopper.transform.position, firstTargetPoint.transform.position) < 5f)
+                    {
+                        firstPointReached = true;
+                    }
+                    await Task.Yield();
+                }
+                sequenceCompleted = true;
+                // stop it
+
+            }
+
+            public override void OnUpdate()
+            {
+                if (sequenceCompleted)
+                {
+                    chopper.overrideTargetPosition = false;
+                    chopper.overrideFaceDirection = false;
+                    chopper.currentTarget = GlobalGorillaTransform;
+                } return;
+                chopper.overrideTargetPosition = true;
+                chopper.overrideFaceDirection = true;
+                chopper.overridePosition = firstTargetPoint.transform.position;
+                chopper.currentTarget = GlobalGorillaTransform;
+            }
+
+            public override bool ShouldTrigger()
+            {
+                return !sequenceCompleted;
+            }
+        }
+
+
+        public abstract class AttackChopper_TargetArea : MonoBehaviour
+        {
+            public static List<AttackChopper_TargetArea> allTargetAreas = new List<AttackChopper_TargetArea>();
+
+            public virtual void Awake()
+            {
+                allTargetAreas.Add(this);
+            }
+
+            public virtual void OnDestroy()
+            {
+                allTargetAreas.Remove(this);
+            }
+
+            public virtual bool IsPositionInside(Vector3 position)
+            {
+                return false;
+            }
+            public virtual Vector3 GetClosestPoint(Vector3 position)
+            {
+                return transform.position;
+            }
+        }
+        public abstract class AttackChopper_IgnoreArea : AttackChopper_TargetArea
+        {
+        }
+
+        public class AttackChopper_IgnoreBox : AttackChopper_IgnoreArea
+        {
+            public Bounds Bounds;
+
+            public void Start()
+            {
+                // try get collider
+                Collider col = GetComponent<Collider>();
+                // try get bounds
+                if (col != null)
+                {
+                    Bounds = col.bounds;
+                }
+                else
+                {
+                    Bounds = new Bounds(transform.position, Vector3.one * 5f);
+                }
+                // we're allowed to remove the collider if not null
+                if (col != null)
+                {
+                    Destroy(col);
+                }
+            }
+            public override bool IsPositionInside(Vector3 position)
+            {
+                return Bounds.Contains(position);
+            }
+            public override Vector3 GetClosestPoint(Vector3 position)
+            {
+                return Bounds.ClosestPoint(position);
+            }
+        }
+
+        public class AttackChopper_IgnoreSphere : AttackChopper_IgnoreArea
+        {
+            public float Radius = 5f;
+
+            public void Start()
+            {
+                SphereCollider col = GetComponent<SphereCollider>();
+                if (col != null)
+                {
+                    Radius = col.radius * Mathf.Max(transform.localScale.x, transform.localScale.y, transform.localScale.z);
+                    Destroy(col);
+                }
+            }
+
+            public override bool IsPositionInside(Vector3 position)
+            {
+                return Vector3.Distance(transform.position, position) <= Radius;
+            }
+            public override Vector3 GetClosestPoint(Vector3 position)
+            {
+                Vector3 dir = (position - transform.position).normalized;
+                return transform.position + dir * Radius;
+            }
+        }
+
+        public class AttackChopper_BombArea : AttackChopper_TargetArea
+        {
+            public Vector3 pointInWorld;
+            public float radius = 1f;
+            public bool ignoreBomb = false; // does the opposite where the chopper cant bomb no matter what 
+            public bool used = false; // if true, the chopper will ignore this area for bombing, but it will still try to go into it if it's the best position for attacking with guns
+            public bool comeBackAfterSeconds = false; // if true, the chopper will try to come back to this area after leaving it for bombing, even if it has a better position for guns, for a certain amount of seconds
+            public float comeBackTime = 10f; // how many seconds the chopper will try to come back to this area after leaving it for bombing
+
+            public void Start()
+            {
+                pointInWorld = transform.position;
+                radius = transform.localScale.y * radius; 
+            }
+
+            public void Used()
+            {
+                used = true;
+                if (comeBackAfterSeconds)
+                {
+                    this.DelayedAction(comeBackTime, () => used = false);
+                }
+            }
+
+            public override bool IsPositionInside(Vector3 position)
+            {
+                return Vector3.Distance(pointInWorld, position) <= radius;
+            }
+            public override Vector3 GetClosestPoint(Vector3 position)
+            {
+                Vector3 dir = (position - pointInWorld).normalized;
+                return pointInWorld + dir * radius;
+            }
+        }
+
         public override string NpcClass => "Combine";
 
         public enum State
@@ -68,7 +262,7 @@ namespace GPhys.Types.Objects
         public float loseTargetRange = 120f;
         public float attackRange = 120f;
         public float gunRange = 320f;
-        public float bombRange = 80f;
+        public float bombRange = 320f;
 
         public float m_flForce = 40f;
         public Vector3 m_vecDesiredFaceDir = Vector3.forward;
@@ -89,6 +283,9 @@ namespace GPhys.Types.Objects
         public float bombDamage = 100f;
         public float bombCooldown = 3f;
         public float chargeTime = 2f;
+
+        private List<AttackChopperSequence> sequences = new List<AttackChopperSequence>();
+        private AttackChopperSequence activeSequence;
 
         public Rigidbody rb;
         public Animator animator;
@@ -116,6 +313,8 @@ namespace GPhys.Types.Objects
         public Vector3 patrolTarget;
         public Vector3 desiredPosition;
         public Vector3 desiredVelocity;
+
+        public AttackChopper_BombArea currentBombAreaTarget;
 
         // Path following variables
         public List<PathFinder.PathNode> currentPath;
@@ -434,6 +633,30 @@ namespace GPhys.Types.Objects
             HandleCurrentState();
             UpdateSmokeEffects();
         }
+        public void AddSequence(AttackChopperSequence sequence)
+        {
+            sequences.Add(sequence);
+        }
+
+        private void UpdateSequences()
+        {
+            if (activeSequence != null)
+            {
+                activeSequence.OnUpdate();
+            }
+            else
+            {
+                foreach (var seq in sequences)
+                {
+                    if (seq.ShouldTrigger())
+                    {
+                        activeSequence = seq;
+                        seq.OnStart();
+                        break;
+                    }
+                }
+            }
+        }
 
         public virtual void Update()
         {
@@ -447,6 +670,8 @@ namespace GPhys.Types.Objects
             if (isDead) return;
 
             base.Update();
+
+            UpdateSequences();
 
             if (mindControl && currentState == State.MindControlled)
             {
@@ -499,6 +724,10 @@ namespace GPhys.Types.Objects
                 }
             }
         }
+        public bool overrideTargetPosition = false;
+        public Vector3 overridePosition = Vector3.zero;
+        public bool overrideFaceDirection = false;
+        public Vector3 overrideFaceDir = Vector3.forward;
 
         public virtual void GunShipHuntMovement()
         {
@@ -508,7 +737,7 @@ namespace GPhys.Types.Objects
                 return;
             }
 
-            if (!debugMovement)
+            if (!debugMovement && !overrideTargetPosition)
             {
                 if (isBombing)
                 {
@@ -526,15 +755,22 @@ namespace GPhys.Types.Objects
                     }
                 }
             }
+            else
+            {
+                if (overrideTargetPosition)
+                {
+                    m_vecTargetPosition = overridePosition;
+                }
+            }
             float MaxSpeed = maxSpeed;
             float accelRate = acceleration * 0.7f;
 
             Vector3 vecTargetPosition = ComputeActualTargetPosition(MaxSpeed, 1.2f, true);
-            Vector3 desiredFaceDir = isBombing ? ComputeActualTargetPosition(bombingDestination, MaxSpeed, 1.2f, true) : currentTarget != null
+            Vector3 desiredFaceDir = !overrideFaceDirection ? isBombing ? ComputeActualTargetPosition(bombingDestination, MaxSpeed, 1.2f, true) : currentTarget != null
                 ? isCloseTo
                     ? ComputeActualTargetPosition(currentTarget.transform.position, MaxSpeed, 1.2f, true)
                     : vecTargetPosition
-                : vecTargetPosition;
+                : vecTargetPosition : overrideFaceDir;
 
             Vector3 accel;
             UpdateFacingDirection(desiredFaceDir, isCloseTo);
@@ -643,6 +879,7 @@ namespace GPhys.Types.Objects
                     {
                         targetPitchAngle = referencePitchAngle;
                     }
+                    targetBankAngle = referenceBankAngle;
                 }
             }
 
@@ -874,8 +1111,9 @@ namespace GPhys.Types.Objects
             if (currentTarget == null)
                 return;
 
-            if(lastBombRunTime + 50f > Time.time) // we don't want to cosntatly start bombing runs if the player is just outside of range, so we add a cooldown to it. This also prevents us from starting multiple runs at once
+            if(lastBombRunTime + 30f > Time.time) // we don't want to cosntatly start bombing runs if the player is just outside of range, so we add a cooldown to it. This also prevents us from starting multiple runs at once
                 return;
+
             lastBombRunTime = Time.time;
 
             isBombing = true;
@@ -896,7 +1134,37 @@ namespace GPhys.Types.Objects
             Vector3 startPosition = transform.position;
 
             // Lock direction once. No corrections mid-run.
-            Vector3 chargeDirection = (currentTarget.position - startPosition).normalized;
+            Vector3 chargeDirection = (currentBombAreaTarget != null ? currentBombAreaTarget.pointInWorld : currentTarget.position - startPosition).normalized;
+
+            // WAIT! before we do anything, we need to make sure there are no AttackChopper_BombArea's that have ignoreBomb true
+            for (int i = 0; AttackChopper_TargetArea.allTargetAreas.Count > 0; i++)
+            {
+                AttackChopper_TargetArea area = AttackChopper_TargetArea.allTargetAreas[i % AttackChopper_TargetArea.allTargetAreas.Count];
+                if(area.GetType() == typeof(AttackChopper_BombArea))
+                {
+                    AttackChopper_BombArea bombArea = (AttackChopper_BombArea)area;
+                    if (bombArea.ignoreBomb)
+                    {
+                        // now lets calculate and check if inside from bombArea.IsPositionInside, check every 4 unity units, times the max distance we can travel during the charge (chargeDirection * maxSpeed * chargeDuration)
+                        float checkDistance = 4f;
+                        float maxTravelDistance = maxSpeed * chargeDuration;
+                        if (checkDistance > maxTravelDistance)
+                        {
+                            checkDistance = maxTravelDistance;
+                        }
+                        for (float d = 0; d < maxTravelDistance; d += checkDistance)
+                        {
+                            Vector3 checkPos = startPosition + chargeDirection * d;
+                            if (bombArea.IsPositionInside(checkPos))
+                            {
+                                // if we are inside, we need to abort the bombing run
+                                isBombing = false;
+                                yield break;
+                            }
+                        }
+                    }
+                }
+            }
 
             while (isBombing)
             {
@@ -906,7 +1174,6 @@ namespace GPhys.Types.Objects
                     break;
                 }
 
-                // SphereCast forward to detect walls/ground
                 if (Physics.SphereCast(
                         transform.position,
                         sphereRadius,
@@ -918,10 +1185,8 @@ namespace GPhys.Types.Objects
                     break;
                 }
 
-                // Push target position forward aggressively
                 m_vecTargetPosition = transform.position + chargeDirection * 100f;
 
-                // Fire bombs on interval
                 if (Time.time - lastBombTime >= bombInterval)
                 {
                     FireBomb();
@@ -1005,7 +1270,31 @@ namespace GPhys.Types.Objects
             individualTargetCheckTime = Time.time + individualTargetCheckInterval;
 
             Transform bestTarget = null;
+            AttackChopper_BombArea bestBombTarget = null;
+            float closestBombDistance = float.MaxValue;
             float closestDistance = float.MaxValue;
+
+            for(int i = 0; i < AttackChopper_TargetArea.allTargetAreas.Count; i++)
+            {
+                // currentBombAreaTarget
+                AttackChopper_TargetArea area = AttackChopper_TargetArea.allTargetAreas[i];
+                if(area == null) continue;
+                if (area.GetType() == typeof(AttackChopper_BombArea))
+                {
+                    AttackChopper_BombArea bombArea = (AttackChopper_BombArea)area;
+                    if (bombArea.ignoreBomb) continue;
+                    Vector3 closestPoint = bombArea.GetClosestPoint(transform.position);
+                    float distance = Vector3.Distance(transform.position, closestPoint);
+                    if (distance < detectionRange)
+                    {
+                        if (distance < closestBombDistance)
+                        {
+                            closestBombDistance = distance;
+                            bestBombTarget = bombArea;
+                        }
+                    }
+                }
+            }
 
             for (int i = 0; i < sharedPotentialTargets.Count; i++)
             {
@@ -1053,6 +1342,18 @@ namespace GPhys.Types.Objects
                     canSeeTarget = false;
                 }
             }
+
+            if (currentState != State.Bombing) // if we are already bombing, we dont want to change our target area until we are done
+            {
+                if (bestBombTarget != null)
+                {
+                    currentBombAreaTarget = bestBombTarget;
+                }
+                else
+                {
+                    currentBombAreaTarget = null;
+                }
+            }
         }
 
         public bool CanSeeTarget(Transform target)
@@ -1062,11 +1363,24 @@ namespace GPhys.Types.Objects
             return true;
         }
 
+        public int ChopperChanceBomb = 8;
+
         public virtual void UpdateState()
         {
             // Prevent state changes while bombing
             if (currentState == State.Bombing)
                 return;
+
+            if(currentBombAreaTarget != null)
+            {
+                // we have a target!
+                if (currentState != State.Bombing && isAllowedToFireBomb && !currentBombAreaTarget.used) // we dont have a timer limit
+                {
+                    ChangeState(State.Bombing);
+                    currentBombAreaTarget.Used();
+                    return;
+                }
+            }
 
             State newState = currentState;
             float timeSinceStateChange = Time.time - lastStateChangeTime;
@@ -1097,9 +1411,9 @@ namespace GPhys.Types.Objects
                 case State.Hunt:
                     if (currentTarget == null)
                         newState = State.Patrol;
-                    else if (Vector3.Distance(transform.position, currentTarget.position) <= attackRange)
+                    else if (Vector3.Distance(transform.position, currentTarget.position) <= attackRange && UnityEngine.Random.RandomRange(0, ChopperChanceBomb) != UnityEngine.Random.RandomRange(0, ChopperChanceBomb))
                         newState = State.Charging;
-                    else if (currentTarget != null && Vector3.Distance(transform.position, currentTarget.position) <= bombRange && isAllowedToFireBomb)
+                    else if (currentTarget != null && Vector3.Distance(transform.position, currentTarget.position) <= bombRange && isAllowedToFireBomb && !(lastBombRunTime + 30f > Time.time))
                         newState = State.Bombing;
                     break;
 
@@ -1117,7 +1431,7 @@ namespace GPhys.Types.Objects
                         newState = State.Hunt;
                     else if (!isAttacking)
                     {
-                        if (UnityEngine.Random.value < 0.3f && !(lastBombRunTime + 50f > Time.time)) // 30% chance to go into bombing mode after firing
+                        if (UnityEngine.Random.RandomRange(0, ChopperChanceBomb) < UnityEngine.Random.RandomRange(0, ChopperChanceBomb - ((int)(UnityEngine.Random.RandomRange(0, ChopperChanceBomb) * 0.5f))) && !(lastBombRunTime + 50f > Time.time)) // 30% chance to go into bombing mode after firing
                         {
                             newState = State.Bombing;
                         }
@@ -1227,6 +1541,8 @@ namespace GPhys.Types.Objects
             isAttacking = false;
         }
 
+        public BulletType ammoType = BulletType.HunterChopper;
+
         public virtual void FireGun()
         {
             lastGunTime = Time.time;
@@ -1255,7 +1571,7 @@ namespace GPhys.Types.Objects
                     Vector3 endPosition = gunPosition + coneDir * gunRange;
 
                     ShootLibrary.Instance.FireShot(
-                        BulletType.HunterChopper,
+                        ammoType,
                         gunPosition,
                         endPosition,
                         gunMounts[0],
@@ -1279,7 +1595,6 @@ namespace GPhys.Types.Objects
             if (bombMounts.Length > 0 && bombMounts[0] != null)
             {
                 Vector3 bombPosition = bombMounts[0].position;
-                Vector3 targetDirection = (currentTarget.position - bombPosition).normalized;
 
                 GameObject bomb = Plugin.Instance.SpawnHelicopterBomb(bombPosition, Quaternion.identity);
             }
