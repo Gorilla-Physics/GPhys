@@ -51,49 +51,59 @@ namespace GPhys.Types
                 // request to quantumleapstudios.org/gt_bundles/gphysversion.json
                 // if the version is equal to the current version, then dont redownload
 
-                // check if the bepinex/config/gphysversion.json file exists
-                if (File.Exists(Path.Combine(Paths.ConfigPath, "gphysversion.json")))
+                // Check for cached version first
+                if (File.Exists(Path.Combine(Paths.ConfigPath, "gphysversion.json")) && File.Exists(configBundlePath))
                 {
-                    Plugin.currentBundleInfo = JsonConvert.DeserializeObject<AssetBundleInfo>(
-                        File.ReadAllText(Path.Combine(Paths.ConfigPath, "gphysversion.json")));
-                    using (UnityWebRequest versionRequest = UnityWebRequest.Get(versionUrl))
+                    try
                     {
-                        await versionRequest.SendWebRequest();
-                        if (versionRequest.result == UnityWebRequest.Result.Success)
+                        Plugin.currentBundleInfo = JsonConvert.DeserializeObject<AssetBundleInfo>(
+                            File.ReadAllText(Path.Combine(Paths.ConfigPath, "gphysversion.json")));
+
+                        using (UnityWebRequest versionRequest = UnityWebRequest.Get(versionUrl))
                         {
-                            string jsonResponse = versionRequest.downloadHandler.text;
-                            AssetBundleInfo info = JsonConvert.DeserializeObject<AssetBundleInfo>(jsonResponse);
-                            if (info != null && info.Version == Plugin.currentBundleInfo.Version
-                                && File.Exists(configBundlePath))
+                            await versionRequest.SendWebRequest();
+                            if (versionRequest.result == UnityWebRequest.Result.Success)
                             {
-                                // Load bundle from disk
-                                float startTime = Time.realtimeSinceStartup;
-                                byte[] diskData = File.ReadAllBytes(configBundlePath);
-                                AssetBundle bundle2 = AssetBundle.LoadFromMemory(diskData);
-                                float totalTime2 = Time.realtimeSinceStartup - startTime;
-                                progressCallback?.Invoke(1f, totalTime2);
-                                return (bundle2, totalTime2);
+                                string jsonResponse = versionRequest.downloadHandler.text;
+                                AssetBundleInfo info = JsonConvert.DeserializeObject<AssetBundleInfo>(jsonResponse);
+                                if (info != null && info.Version == Plugin.currentBundleInfo.Version)
+                                {
+                                    // Load bundle from disk file instead of memory
+                                    float startTime = Time.realtimeSinceStartup;
+                                    AssetBundle bundle2 = AssetBundle.LoadFromFile(configBundlePath);
+                                    float totalTime2 = Time.realtimeSinceStartup - startTime;
+                                    progressCallback?.Invoke(1f, totalTime2);
+
+                                    if (bundle2 != null)
+                                    {
+                                        Debug.Log($"Loaded cached bundle from disk. Size: {new FileInfo(configBundlePath).Length} bytes");
+                                        return (bundle2, totalTime2);
+                                    }
+                                    else
+                                    {
+                                        Debug.LogWarning("Failed to load cached bundle, proceeding with download.");
+                                    }
+                                }
                             }
                         }
                     }
-                }
-                else
-                {
-                    Debug.LogWarning("gphysversion.json not found in config path.");
-                    // proceed to download the bundle
+                    catch (Exception ex)
+                    {
+                        Debug.LogError($"Failed to load cached bundle: {ex.Message}. Proceeding with download.");
+                    }
                 }
             }
             else if (url == Plugin.Instance.buildType.bundleURL + "camp_scenes")
             {
-                if (File.Exists($"C:\\Users\\{Environment.UserName}\\GTAG mod URP\\Assets\\StreamingAssets\\camp_scenes"))
+                string localPath = $"C:\\Users\\{Environment.UserName}\\GTAG mod URP\\Assets\\StreamingAssets\\camp_scenes";
+                if (File.Exists(localPath))
                 {
-                    AssetBundle localBundle = AssetBundle.LoadFromFile($"C:\\Users\\{Environment.UserName}\\GTAG mod URP\\Assets\\StreamingAssets\\camp_scenes");
+                    AssetBundle localBundle = AssetBundle.LoadFromFile(localPath);
                     progressCallback?.Invoke(1f, 0f);
-                    Debug.Log("Loaded local gphys bundle from StreamingAssets.");
+                    Debug.Log("Loaded local camp_scenes bundle from StreamingAssets.");
                     return (localBundle, 0f);
                 }
             }
-            // this file is from a unity build, so it should always exist and be the latest version
 
             if (string.IsNullOrEmpty(url))
             {
@@ -110,92 +120,127 @@ namespace GPhys.Types
             if (fileSize <= 0)
                 throw new Exception("Could not determine file size for parallel download.");
 
-            int totalChunks = Mathf.CeilToInt(fileSize / (float)ChunkSize);
-            byte[] finalData = new byte[fileSize];
-            long downloadedBytes = 0;
+            // For very large files (>1GB), reduce parallel downloads to avoid memory pressure
+            int adjustedMaxParallel = fileSize > 1_073_741_824 ? 6 : MaxParallelDownloads;
 
-            for (int i = 0; i < totalChunks; i += MaxParallelDownloads)
+            Debug.Log($"Starting download of {fileSize / (1024 * 1024)}MB bundle with {adjustedMaxParallel} parallel connections.");
+
+            int totalChunks = (int)((fileSize + ChunkSize - 1) / ChunkSize);
+
+            // Write directly to file instead of loading entire bundle into memory
+            string tempFilePath = configBundlePath + ".tmp";
+
+            try
             {
-                var tasks = new List<Task>();
-
-                for (int j = 0; j < MaxParallelDownloads && (i + j) < totalChunks; j++)
+                using (FileStream fileStream = new FileStream(tempFilePath, FileMode.Create, FileAccess.Write))
                 {
-                    int chunkIndex = i + j;
-                    long start = chunkIndex * ChunkSize;
-                    long end = Mathf.Min((int)fileSize - 1, (int)(start + ChunkSize - 1));
+                    fileStream.SetLength(fileSize);
+                    long downloadedBytes = 0;
 
-                    tasks.Add(Task.Run(async () =>
+                    for (int i = 0; i < totalChunks; i += adjustedMaxParallel)
                     {
-                        using (UnityWebRequest request = UnityWebRequest.Get(url))
+                        var tasks = new List<Task>();
+
+                        for (int j = 0; j < adjustedMaxParallel && (i + j) < totalChunks; j++)
                         {
-                            request.SetRequestHeader("Range", $"bytes={start}-{end}");
-                            request.downloadHandler = new DownloadHandlerBuffer();
-                            await request.SendWebRequest();
+                            int chunkIndex = i + j;
+                            long start = (long)chunkIndex * ChunkSize;
+                            long end = Math.Min(fileSize - 1, start + ChunkSize - 1);
 
-                            if (request.result != UnityWebRequest.Result.Success)
-                                throw new Exception($"Chunk {chunkIndex} failed: {request.error}");
-
-                            byte[] data = request.downloadHandler.data;
-                            Buffer.BlockCopy(data, 0, finalData, (int)start, data.Length);
-
-                            lock (finalData)
+                            tasks.Add(Task.Run(async () =>
                             {
-                                downloadedBytes += data.Length;
-                                float progress = (float)downloadedBytes / fileSize;
-                                float elapsed = Time.realtimeSinceStartup - startTimeDownload;
-                                // Estimate total time based on current speed
-                                if (progress > 0.01f && elapsed > 0.5f)
+                                using (UnityWebRequest request = UnityWebRequest.Get(url))
                                 {
-                                    estimatedSeconds = (elapsed / progress) - elapsed;
+                                    request.SetRequestHeader("Range", $"bytes={start}-{end}");
+                                    request.downloadHandler = new DownloadHandlerBuffer();
+                                    await request.SendWebRequest();
+
+                                    if (request.result != UnityWebRequest.Result.Success)
+                                        throw new Exception($"Chunk {chunkIndex} failed: {request.error}");
+
+                                    byte[] data = request.downloadHandler.data;
+                                    if (data.Length != (end - start + 1))
+                                        throw new Exception($"Chunk {chunkIndex} size mismatch: expected {end - start + 1}, got {data.Length}");
+
+                                    lock (fileStream)
+                                    {
+                                        fileStream.Seek(start, SeekOrigin.Begin);
+                                        fileStream.Write(data, 0, data.Length);
+                                        downloadedBytes += data.Length;
+
+                                        float progress = (float)downloadedBytes / fileSize;
+                                        float elapsed = Time.realtimeSinceStartup - startTimeDownload;
+                                        if (progress > 0.01f && elapsed > 0.5f)
+                                            estimatedSeconds = (elapsed / progress) - elapsed;
+                                        else
+                                            estimatedSeconds = 0f;
+
+                                        if (progress != lastProgress || Time.realtimeSinceStartup - lastUpdateTime > 0.2f)
+                                        {
+                                            progressCallback?.Invoke(progress, estimatedSeconds);
+                                            lastProgress = progress;
+                                            lastUpdateTime = Time.realtimeSinceStartup;
+                                        }
+                                    }
                                 }
-                                else
-                                {
-                                    estimatedSeconds = 0f;
-                                }
-                                // Only update if progress changed or every 0.2s
-                                if (progress != lastProgress || Time.realtimeSinceStartup - lastUpdateTime > 0.2f)
-                                {
-                                    progressCallback?.Invoke(progress, estimatedSeconds);
-                                    lastProgress = progress;
-                                    lastUpdateTime = Time.realtimeSinceStartup;
-                                }
-                            }
+                            }));
                         }
-                    }));
+
+                        await Task.WhenAll(tasks);
+
+                        // Force garbage collection after each batch for large files
+                        if (fileSize > 1_073_741_824)
+                        {
+                            GC.Collect();
+                            GC.WaitForPendingFinalizers();
+                        }
+                    }
+
+                    // Validate all bytes downloaded
+                    if (downloadedBytes != fileSize)
+                    {
+                        Debug.LogError($"Downloaded bytes ({downloadedBytes}) do not match file size ({fileSize})");
+                        progressCallback?.Invoke(1f, Time.realtimeSinceStartup - startTimeDownload);
+                        return (null, Time.realtimeSinceStartup - startTimeDownload);
+                    }
                 }
 
-                await Task.WhenAll(tasks);
-            }
+                float totalTime = Time.realtimeSinceStartup - startTimeDownload;
+                Debug.Log($"Download complete. Size: {fileSize} bytes. Time: {totalTime} seconds.");
 
-            float totalTime = Time.realtimeSinceStartup - startTimeDownload;
+                // Move temp file to final location
+                if (isMainBundle)
+                {
+                    if (File.Exists(configBundlePath))
+                        File.Delete(configBundlePath);
+                    File.Move(tempFilePath, configBundlePath);
+                }
 
-            // Save bundle to disk
-            if (isMainBundle)
-            {
+                // Load bundle from file instead of memory to avoid memory issues
+                AssetBundle bundle = null;
                 try
                 {
-                    File.WriteAllBytes(configBundlePath, finalData);
+                    string bundlePath = isMainBundle ? configBundlePath : tempFilePath;
+                    bundle = AssetBundle.LoadFromFile(bundlePath);
+
+                    if (!isMainBundle && File.Exists(tempFilePath))
+                        File.Delete(tempFilePath);
                 }
                 catch (Exception ex)
                 {
-                    Debug.LogError($"Failed to write gphysbundle.dat: {ex.Message}");
+                    Debug.LogError($"AssetBundle.LoadFromFile failed: {ex.Message}");
                 }
-            }
 
-            AssetBundle bundle = AssetBundle.LoadFromMemory(finalData);
-
-            if (bundle == null)
-            {
-                progressCallback?.Invoke(1f, totalTime);
-                return (null, totalTime);
-            }
-
-            if (isMainBundle)
-            {
-                // save the version file to bepinex/config/gphysversion.json
-                try
+                if (bundle == null)
                 {
-                    // send a request to quantumleapstudios.org/gt_bundles/gphysversion.json again to get the latest version
+                    Debug.LogError("AssetBundle.LoadFromFile returned null.");
+                    progressCallback?.Invoke(1f, totalTime);
+                    return (null, totalTime);
+                }
+
+                if (isMainBundle)
+                {
+                    // Save version info
                     try
                     {
                         using (UnityWebRequest versionRequest = UnityWebRequest.Get(versionUrl))
@@ -216,26 +261,28 @@ namespace GPhys.Types
                             };
 
                             Plugin.currentBundleInfo = JsonConvert.DeserializeObject<AssetBundleInfo>(await tcs.Task);
+                            string versionFilePath = Path.Combine(Paths.ConfigPath, "gphysversion.json");
+                            string json = JsonConvert.SerializeObject(Plugin.currentBundleInfo, Formatting.Indented);
+                            File.WriteAllText(versionFilePath, json);
                         }
                     }
                     catch (Exception ex)
                     {
-                        Debug.LogError($"Failed to write gphysversion.json: {ex.Message}");
+                        Debug.LogError($"Failed to save version info: {ex.Message}");
                     }
-                    string versionFilePath = Path.Combine(Paths.ConfigPath, "gphysversion.json");
-                    string json = JsonConvert.SerializeObject(Plugin.currentBundleInfo, Formatting.Indented);
-                    File.WriteAllText(versionFilePath, json);
                 }
-                catch (Exception ex)
-                {
-                    Debug.LogError($"Failed to write gphysversion.json: {ex.Message}");
-                }
+
+                progressCallback?.Invoke(1f, totalTime);
+                return (bundle, totalTime);
             }
-
-            progressCallback?.Invoke(1f, totalTime);
-            return (bundle, totalTime);
+            catch (Exception ex)
+            {
+                Debug.LogError($"Bundle download failed: {ex.Message}");
+                if (File.Exists(tempFilePath))
+                    File.Delete(tempFilePath);
+                return (null, Time.realtimeSinceStartup - startTimeDownload);
+            }
         }
-
         private static async Task<long> GetFileSizeAsync(string url)
         {
             using (UnityWebRequest headRequest = UnityWebRequest.Head(url))

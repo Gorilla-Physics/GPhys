@@ -836,6 +836,18 @@ namespace GPhys
         public AudioClip[] smgReloadSounds;
         public AudioClip[] smgEmptyClickSounds;
 
+        public GameObject AR2Prefab;
+        public AudioClip ar2ShotSound;
+        public AudioClip ar2AltFireSound;
+        public AudioClip ar2ReloadFirst;
+        public AudioClip ar2ReloadLast;
+        public AudioClip ar2Charge;
+
+        public GameObject CombineBallPrefab;
+        public AudioClip[] cbslip;
+        public AudioClip[] cbhit;
+        public AudioClip[] cbkill;
+
         public GameObject RotorWash;
 
         public GameObject ChopperBomb;
@@ -924,6 +936,8 @@ namespace GPhys
         public static ABUtilsServer_Memory.AssetBundleInfo currentBundleInfo;
         public CFGParser configParser;
         public bool finishLoad = false;
+
+        public string[] steamParameters;
 
         #endregion Varibles & Enums
 
@@ -1325,6 +1339,7 @@ namespace GPhys
             audioEffects.Init();
 
             EZBHaptic.Instance.Init();
+            FizzleManager.Instance.fizzleMaterial = LoadAsset<Material>("dissolvemurderdiething");
 
             ExplosionLibrary.Instance.RegisterExplosionType("Default", new ExplosionLibrary.ExplosionData() { 
                 BoomSFX = new AudioClip[] { 
@@ -1383,6 +1398,20 @@ namespace GPhys
                 AudioDistanceMultiplier = 1.2f,
                 AudioVolume = 8f,
                 RolloffMode = AudioRolloffMode.Linear,
+            });
+            ExplosionLibrary.Instance.RegisterExplosionType("combineball", new ExplosionLibrary.ExplosionData()
+            {
+                BoomSFX = new AudioClip[] {
+                    LoadAsset<AudioClip>("energy_sing_explosion2"),
+                },
+                ParticlePrefab = LoadAsset<GameObject>("CombineBallExplosion_P"),
+                DamagePlayer = true,
+                AudioVolume = 0.4f,
+                EffectScale = 6.5f,
+                AudioDistanceMultiplier = 0.4f,
+                DamageAmount = 120f,
+                ExplosionRadius = 12f,
+                ExplosionForce = 8000f,
             });
         }
 
@@ -2066,6 +2095,8 @@ namespace GPhys
             DropshipContainerPrefab = LoadAsset<GameObject>("Cargo_P");
             MetrocopPrefab = LoadAsset<GameObject>("Metrocop_P");
             SMGPrefab = LoadAsset<GameObject>("SMG_P");
+            CombineBallPrefab = LoadAsset<GameObject>("Comball_P");
+            AR2Prefab = LoadAsset<GameObject>("AR2_P");
 
             #region Ragdoll Counterparts (not spawnable)
 
@@ -2160,7 +2191,19 @@ namespace GPhys
             allPrefabs.Add(CreateGPhysObject(displacerCannonObject, (pos, rot) => SpawnDisplacerCannon(pos + new Vector3(0, 2, 0), rot), new GPhysObject.Data { NickName = "Displacer Cannon", ObjectType = "Weapons" }, (pos, rot) => SpawnDisplacerCannon(pos + new Vector3(0, 2, 0), rot)));
             //smg
             allPrefabs.Add(CreateGPhysObject(SMGPrefab, (pos, rot) => SpawnSMG(pos, rot), new GPhysObject.Data { NickName = "SMG", ObjectType = "Weapons" }, (pos, rot) => SpawnSMG(pos, rot)));
-
+            allPrefabs.Add(CreateGPhysObject(
+                CombineBallPrefab,
+                (pos, rot) => SpawnCombineBall(pos, rot, Vector3.zero), // Ensure .gameObject is used to convert CombineBall to GameObject
+                new GPhysObject.Data { NickName = "Combine Ball", ObjectType = "Weapons" },
+                (pos, rot) => SpawnCombineBall(pos, rot, Vector3.zero).gameObject // Ensure .gameObject is used here as well
+            ));
+            // ar2
+            allPrefabs.Add(CreateGPhysObject(
+                AR2Prefab,
+                (pos, rot) => SpawnAR2(pos, rot),
+                new GPhysObject.Data { NickName = "AR2", ObjectType = "Weapons" },
+                (pos, rot) => SpawnAR2(pos, rot)
+            ));
             // Entities
             allPrefabs.Add(CreateGPhysObject(HeadcrabPrefab, (pos, rot) => SpawnHeadcrab(pos, rot), new GPhysObject.Data { NickName = "Fast Headcrab", ObjectType = "Entities" }, (pos, rot) => SpawnHeadcrab(pos, rot).gameObject));
             allPrefabs.Add(CreateGPhysObject(HeadcrabSlowPrefab, (pos, rot) => SpawnHeadcrab(pos, rot, HeadcrabType.Normal), new GPhysObject.Data { NickName = "Headcrab", ObjectType = "Entities" }, (pos, rot) => SpawnHeadcrab(pos, rot, HeadcrabType.Normal).gameObject));
@@ -2473,6 +2516,36 @@ namespace GPhys
             {
                     LoadAsset<AudioClip>("heyealt_blast1"),
             };
+
+            /*
+             *          public AudioClip[] cbslip;
+                        public AudioClip[] cbhit;
+                        public AudioClip[] cbkill; 
+             */
+            cbslip = new AudioClip[]
+            {
+                LoadAsset<AudioClip>("energy_sing_flyby1"),
+                LoadAsset<AudioClip>("energy_sing_flyby2"),
+            };
+            cbhit = new AudioClip[]
+            {
+                LoadAsset<AudioClip>("energy_bounce1"),
+                LoadAsset<AudioClip>("energy_bounce2"),
+            };
+            cbkill = new AudioClip[]
+            {
+                LoadAsset<AudioClip>("energy_disintegrate4"),
+                LoadAsset<AudioClip>("energy_disintegrate5"),
+            };
+
+            /*         public AudioClip ar2ShotSound;
+        public AudioClip ar2AltFireSound;*/
+            ar2ShotSound = LoadAsset<AudioClip>("ar_2fire1");
+            ar2AltFireSound = LoadAsset<AudioClip>("ar2secondar");
+            ar2ReloadFirst = LoadAsset<AudioClip>("ar2_reload");
+            ar2ReloadLast = LoadAsset<AudioClip>("ar2_reload_push");
+            ar2Charge = LoadAsset<AudioClip>("ar2_charging");
+
             ArcheridleSounds = new AudioClip[]
 {
     LoadAsset<AudioClip>("arch_idle1"),
@@ -6562,6 +6635,42 @@ Mode                 LastWriteTime         Length Name
             return toolGun;
         }
 
+        public CombineBall SpawnCombineBall(Vector3 positon, Quaternion rotation, Vector3 velocity)
+        {
+            if(CombineBallPrefab == null)
+            {
+                Debug.LogError("Combine Ball prefab is null. Cannot spawn Combine Ball.");
+                return null;
+            }
+            GameObject ballObj = Instantiate(CombineBallPrefab, positon, rotation);
+            if (ballObj == null)
+            {
+                Debug.LogError("Failed to instantiate Combine Ball.");
+                return null;
+            }
+            CombineBall ball = ballObj.AddComponent<CombineBall>();
+            ball.rb = ballObj.GetComponent<Rigidbody>();
+            if (velocity != Vector3.zero)
+            {
+                ball.rb.AddForce(velocity, ForceMode.Impulse);
+            }
+            else
+            {
+                // random dir
+                Vector3 randomDir = new Vector3(
+                    UnityEngine.Random.Range(-1f, 1f),
+                    UnityEngine.Random.Range(-1f, 1f),
+                    UnityEngine.Random.Range(-1f, 1f)
+                ).normalized;
+                ball.rb.AddForce(randomDir * 2f, ForceMode.Impulse);
+            }
+            ball.slip = cbslip;
+            ball.kill = cbkill;
+            ball.hit = cbhit;
+            createdObjects.Add(ballObj);
+            return ball;
+        }
+
         public NPCPistol SpawnNPCPistol(Transform parent, GNPC owner)
         {
             if(NPCPistolPrefab == null)
@@ -6585,6 +6694,47 @@ Mode                 LastWriteTime         Length Name
             pistol.emptyClickSounds = (AudioClip[])PistolreloadSounds.Clone();
             return pistol;
         }
+        public GameObject SpawnAR2(Vector3 position, Quaternion rotation)
+        {
+            GameObject ar2 = Instantiate(AR2Prefab, position, rotation);
+            if (ar2 == null)
+            {
+                Debug.LogError("Failed to instantiate Tool Gun.");
+                return null;
+            }
+            ar2.AddComponent<AR2>();
+            ar2.GetComponent<AR2>().shootPoint = ar2.transform.GetChild(0);
+            ar2.AddComponent<GPhysHoldable>();
+            ar2.GetComponent<AR2>().audioSource = ar2.GetComponent<AudioSource>();
+            ar2.GetComponent<AR2>().shootEffect = ar2
+                .transform.GetChild(0)
+                .GetChild(0)
+                .GetChild(0)
+                .gameObject.GetComponent<ParticleSystem>();
+            ar2.GetComponent<AR2>().ar2AltFireSound = ar2AltFireSound;
+            ar2.GetComponent<AR2>().ar2ShotSound = ar2ShotSound;
+            ar2.GetComponent<AR2>().ar2ReloadFirst = ar2ReloadFirst;
+            ar2.GetComponent<AR2>().ar2ReloadLast = ar2ReloadLast;
+            ar2.GetComponent<AR2>().ar2Charge = ar2Charge;
+            ar2.GetComponent<AR2>().bulletHolePrefab = BulletHolePrefab;
+            ar2.GetComponent<AR2>().bulletHoleBloodPrefab = BulletHoleBloodPrefab;
+            ar2.layer = 18;
+            IgnoreObject(ar2.GetComponents<Collider>()[0]);
+            IgnoreObject(ar2.GetComponents<Collider>()[1]);
+            IgnoreObject(
+                ar2.GetComponents<Collider>()[0],
+                PipeToolGun.transform.GetChild(0).GetComponent<MeshCollider>()
+            );
+            IgnoreObject(
+                ar2.GetComponents<Collider>()[1],
+                PipeToolGun.transform.GetChild(0).GetComponent<MeshCollider>()
+            );
+            Debug.Log("Spawned AR2");
+
+            createdObjects.Add(ar2);
+            return ar2;
+        }
+
         public GameObject SpawnSMG(Vector3 position, Quaternion rotation)
         {
             GameObject smg = Instantiate(SMGPrefab, position, rotation);

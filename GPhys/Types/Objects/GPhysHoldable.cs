@@ -42,7 +42,7 @@ namespace GPhys.Types.Objects
         public Transform ownerHandLeft;
         public string ownerUserId = "";
         public bool isMine => !Photon.Pun.PhotonNetwork.InRoom || (Photon.Pun.PhotonNetwork.LocalPlayer.UserId == ownerUserId || ownerUserId == "");
-        public bool isTwoHanded = true;
+        public bool isTwoHanded = false;
         public override bool TwoHanded => isTwoHanded;
 
         public virtual void OnGrab(bool isLeft)

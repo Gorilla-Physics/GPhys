@@ -730,6 +730,13 @@ namespace GPhys.Abstracts
 
             Plugin.SpawnedGNPCs.Remove(gameObject.name);
 
+            CreateRagdoll();
+
+            OnDie();
+        }
+
+        public void CreateRagdoll()
+        {
             if (RagdollCounterpart != null)
             {
                 if (destroyRagdoll)
@@ -789,8 +796,6 @@ namespace GPhys.Abstracts
                     }
                 }
             }
-
-            OnDie();
         }
 
         /// <summary>

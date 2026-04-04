@@ -664,6 +664,11 @@ namespace GPhys.Types
                 }
             });
 
+            if(shooterTransform.root == GorillaTagger.Instance.transform.root)
+            {
+                return;
+            }
+
             if(!playedWooshSound)
             {
                 if(GTPlayer.Instance.headCollider.transform.position.isCloseTo(transform.position, 2.6f))
