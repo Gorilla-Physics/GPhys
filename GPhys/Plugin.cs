@@ -295,14 +295,12 @@ namespace GPhys
         public AudioClip[] Classic_StriderDamagedFlinchSounds; // flinch_01 - flinch_03, flinch_wet_01 - flinch_wet_03
 
         public GameObject StriderPrefab;
-        public AudioClip[] StrideridleSounds;
-        public AudioClip[] StrideralertSounds;
-        public AudioClip[] StriderpainSounds;
-        public AudioClip[] StriderdeathSounds;
-        public AudioClip[] StriderfootstepSounds;
-        public AudioClip[] StridergunSounds;
-        public AudioClip StridercannonChargeSounds;
-        public AudioClip StridercannonFireSounds;
+        public AudioClip[] striderFootstepSound;
+        public AudioClip[] striderSkewerSound;
+        public AudioClip[] striderMinigun;
+        public AudioClip[] striderAlert;
+        public AudioClip striderDeath;
+        public AudioClip[] striderPain;
 
         public GameObject JalopyPrefab;
         public GameObject APCPrefab;
@@ -2114,7 +2112,7 @@ namespace GPhys
             HEVZombieCounterpart = LoadAsset<GameObject>("HEVZombieRagdoll_P");
             VortigauntCounterpart = LoadAsset<GameObject>("VortigauntRagdoll_P");
             HumanGruntCounterpart = LoadAsset<GameObject>("HumanGruntRagdoll_P");
-            StriderCounterpart = LoadAsset<GameObject>("ClassicStriderRagdoll_P");
+            StriderCounterpart = LoadAsset<GameObject>("StriderRagdoll_P");
             PitdroneCounterpart = LoadAsset<GameObject>("PitdroneRagdoll_P");
             ShockRoachCounterpart = LoadAsset<GameObject>("ShockRoachRagdoll_P");
             VortigoreCounterpart = LoadAsset<GameObject>("VortigoreRagdoll_P");
@@ -2219,7 +2217,7 @@ namespace GPhys
             allPrefabs.Add(CreateGPhysObject(SCP173Prefab, (pos, rot) => SpawnSCP173(pos + new Vector3(0, 0, 3), rot), new GPhysObject.Data { NickName = "SCP173", ObjectType = "Entities" }, (pos, rot) => SpawnSCP173(pos + new Vector3(0, 0, 3), rot)));
             allPrefabs.Add(CreateGPhysObject(SCP096Prefab, (pos, rot) => SpawnSCP096(pos + new Vector3(0, 0, 3), rot), new GPhysObject.Data { NickName = "SCP096", ObjectType = "Entities" }, (pos, rot) => SpawnSCP096(pos + new Vector3(0, 0, 3), rot)));
             allPrefabs.Add(CreateGPhysObject(GunShipPrefab, (pos, rot) => SpawnGunship(pos + new Vector3(0, 12, 0), rot), new GPhysObject.Data { NickName = "GunShip", ObjectType = "Entities" }, (pos, rot) => SpawnGunship(pos + new Vector3(0, 12, 0), rot).gameObject));
-            allPrefabs.Add(CreateGPhysObject(Classic_StriderPrefab, (pos, rot) => SpawnClassicStrider(pos + new Vector3(0, 64, 0), rot), new GPhysObject.Data { NickName = "Strider", ObjectType = "Entities" }, (pos, rot) => SpawnClassicStrider(pos + new Vector3(0, 64, 0), rot).gameObject));
+            allPrefabs.Add(CreateGPhysObject(StriderPrefab, (pos, rot) => SpawnStrider(pos + new Vector3(0, 64, 0), rot), new GPhysObject.Data { NickName = "Strider", ObjectType = "Entities" }, (pos, rot) => SpawnStrider(pos + new Vector3(0, 64, 0), rot).gameObject));
             allPrefabs.Add(CreateGPhysObject(GonarchPrefab, (pos, rot) => SpawnGonarch(pos + new Vector3(0, 0, 3), rot), new GPhysObject.Data { NickName = "Gonarch", ObjectType = "Entities" }, (pos, rot) => SpawnGonarch(pos + new Vector3(0, 0, 3), rot).gameObject));
             allPrefabs.Add(CreateGPhysObject(NihilanthPrefab, (pos, rot) => SpawnNihilanth(pos + new Vector3(0, 34, 0), rot), new GPhysObject.Data { NickName = "Nihilanth", ObjectType = "Entities" }, (pos, rot) => SpawnNihilanth(pos + new Vector3(0, 34, 0), rot).gameObject));
             allPrefabs.Add(CreateGPhysObject(CityScannerPrefab, (pos, rot) => SpawnCityScanner(pos + new Vector3(0, 2, 0), rot), new GPhysObject.Data { NickName = "City Scanner", ObjectType = "Entities" }, (pos, rot) => SpawnCityScanner(pos + new Vector3(0, 2, 0), rot).gameObject));
@@ -3780,477 +3778,39 @@ namespace GPhys
                     LoadAsset<AudioClip>("ichy_die4"),
             };
 
-            /*If love is blind, why is lingerie so popular?
-             *         public AudioClip[] StrideridleSounds;
-        public AudioClip[] StrideralertSounds;
-        public AudioClip[] StriderpainSounds;
-        public AudioClip[] StriderdeathSounds;
-        public AudioClip[] StriderfootstepSounds;
-        public AudioClip[] StridergunSounds;
-        public AudioClip StridercannonChargeSounds;
-        public AudioClip StridercannonFireSounds; 
-            
-            
-    Directory: C:\Users\harlo\GTAG mod URP\Assets\BundledAssets\GPhys\Audio\Strider\combat\damaged
-
-
-Mode                 LastWriteTime         Length Name
-----                 -------------         ------ ----
--a----        18/07/2025     13:22         167508 flinch_01.wav
--a----        18/07/2025     13:22         155276 flinch_02.wav
--a----        18/07/2025     13:22         171272 flinch_03.wav
--a----        18/07/2025     13:22         441044 flinch_wet_01.wav
--a----        18/07/2025     13:22         441044 flinch_wet_02.wav
--a----        18/07/2025     13:22         441044 flinch_wet_03.wav
--a----        18/07/2025     13:22         162804 shake_01.wav
--a----        18/07/2025     13:22         146340 shake_02.wav
--a----        18/07/2025     13:22         145400 shake_03.wav
--a----        18/07/2025     13:22         146812 shake_04.wav
--a----        18/07/2025     13:22         441044 shake_wet_01.wav
--a----        18/07/2025     13:22         441044 shake_wet_02.wav
--a----        18/07/2025     13:22         441044 shake_wet_03.wav
--a----        18/07/2025     13:22         441044 shake_wet_04.wav
-
-
-    Directory: C:\Users\harlo\GTAG mod URP\Assets\BundledAssets\GPhys\Audio\Strider\combat\idle
-
-
-Mode                 LastWriteTime         Length Name
-----                 -------------         ------ ----
--a----        18/07/2025     13:22         387656 vox_dry_01.wav
--a----        18/07/2025     13:22         388596 vox_dry_02.wav
--a----        18/07/2025     13:22         368368 vox_dry_03.wav
--a----        18/07/2025     13:22         378248 vox_dry_04.wav
--a----        18/07/2025     13:22         460096 vox_dry_05.wav
--a----        18/07/2025     13:22         356608 vox_dry_06.wav
--a----        18/07/2025     13:22         392360 vox_dry_07.wav
--a----        18/07/2025     13:22         469976 vox_dry_08.wav
--a----        18/07/2025     13:22         882044 vox_wet_01.wav
--a----        18/07/2025     13:22         705644 vox_wet_02.wav
--a----        18/07/2025     13:22         705644 vox_wet_03.wav
--a----        18/07/2025     13:22         793844 vox_wet_04.wav
--a----        18/07/2025     13:22         882044 vox_wet_05.wav
--a----        18/07/2025     13:22         882044 vox_wet_06.wav
--a----        18/07/2025     13:22         705644 vox_wet_07.wav
--a----        18/07/2025     13:22         793844 vox_wet_08.wav
-
-
-    Directory: C:\Users\harlo\GTAG mod URP\Assets\BundledAssets\GPhys\Audio\Strider\combat\movement_grunt
-
-
-Mode                 LastWriteTime         Length Name
-----                 -------------         ------ ----
--a----        18/07/2025     13:22         184676 dry_01.wav
--a----        18/07/2025     13:22         191028 dry_02.wav
--a----        18/07/2025     13:22         184912 dry_03.wav
--a----        18/07/2025     13:22         228660 dry_04.wav
--a----        18/07/2025     13:22         239948 dry_05.wav
--a----        18/07/2025     13:22         217372 dry_06.wav
--a----        18/07/2025     13:22         213608 dry_07.wav
--a----        18/07/2025     13:22         311452 dry_08.wav
--a----        18/07/2025     13:22         288872 dry_09.wav
--a----        18/07/2025     13:22         529244 wet_01.wav
--a----        18/07/2025     13:22         529244 wet_02.wav
--a----        18/07/2025     13:22         529244 wet_03.wav
--a----        18/07/2025     13:22         529244 wet_04.wav
--a----        18/07/2025     13:22         529244 wet_05.wav
--a----        18/07/2025     13:22         529244 wet_06.wav
--a----        18/07/2025     13:22         529244 wet_07.wav
--a----        18/07/2025     13:22         529244 wet_08.wav
--a----        18/07/2025     13:22         529244 wet_09.wav
-
-
-    Directory: C:\Users\harlo\GTAG mod URP\Assets\BundledAssets\GPhys\Audio\Strider\combat\seq_arena_entry
-
-
-Mode                 LastWriteTime         Length Name
-----                 -------------         ------ ----
--a----        18/07/2025     13:22         361312 vox_backup.wav
--a----        18/07/2025     13:22         858556 vox_backup_wet.wav
--a----        18/07/2025     13:22         127996 vox_grunt.wav
--a----        18/07/2025     13:22         338732 vox_grunt_wet.wav
--a----        18/07/2025     13:22         414468 vox_shoot_warning.wav
--a----        18/07/2025     13:22         810208 vox_shoot_warning_wet.wav
-
-
-    Directory: C:\Users\harlo\GTAG mod URP\Assets\BundledAssets\GPhys\Audio\Strider\combat\seq_cover_smash
-
-
-Mode                 LastWriteTime         Length Name
-----                 -------------         ------ ----
--a----        18/07/2025     13:22         323212 fx_backup_dry.wav
--a----        18/07/2025     13:22         529244 fx_backup_wet.wav
--a----        18/07/2025     13:22         595572 fx_impact_dry.wav
--a----        18/07/2025     13:22         705644 fx_impact_wet.wav
--a----        18/07/2025     13:22         167980 fx_raise_leg_dry.wav
--a----        18/07/2025     13:22         352844 fx_raise_leg_wet.wav
--a----        18/07/2025     13:22         133168 vox_attack_grunt.wav
--a----        18/07/2025     13:22         404356 vox_attack_grunt_wet.wav
--a----        18/07/2025     13:22         193616 vox_backup.wav
--a----        18/07/2025     13:22         632208 vox_backup_wet.wav
--a----        18/07/2025     13:22         161864 vox_raise_leg.wav
--a----        18/07/2025     13:22         413292 vox_raise_leg_wet.wav
--a----        18/07/2025     13:22         249124 vox_warning.wav
--a----        18/07/2025     13:22         576284 vox_warning_wet.wav
-
-
-    Directory: C:\Users\harlo\GTAG mod URP\Assets\BundledAssets\GPhys\Audio\Strider\combat\seq_death
-
-
-Mode                 LastWriteTime         Length Name
-----                 -------------         ------ ----
--a----        18/07/2025     13:22         151984 death_vox_a_dry.wav
--a----        18/07/2025     13:22         326972 death_vox_a_wet.wav
--a----        18/07/2025     13:22         338028 death_vox_b_dry.wav
--a----        18/07/2025     13:22         421996 death_vox_b_wet.wav
--a----        18/07/2025     13:22         263940 death_vox_c_dry.wav
--a----        18/07/2025     13:22         504548 death_vox_c_wet.wav
--a----        18/07/2025     13:22         272112 explo_base.wav
--a----        18/07/2025     13:22         180856 explo_flavor.wav
--a----        18/07/2025     13:22         657776 explo_reverb.wav
--a----        18/07/2025     13:22         204552 fall_dry.wav
--a----        18/07/2025     13:22         501844 fall_wet.wav
--a----        18/07/2025     13:22         894276 land_core.wav
--a----        18/07/2025     13:22         882044 land_flavor.wav
--a----        18/07/2025     13:22         617408 land_reverb_front_l.wav
--a----        18/07/2025     13:22         617408 land_reverb_front_r.wav
--a----        18/07/2025     13:22         617408 land_reverb_rear_l.wav
--a----        18/07/2025     13:22         617408 land_reverb_rear_r.wav
--a----        18/07/2025     13:22        1620104 land_rocks.wav
--a----        18/07/2025     13:22        1159580 land_rumble.wav
--a----        18/07/2025     13:22        1538776 land_wet.wav
--a----        18/07/2025     13:22          53436 plasma_a_dry.wav
--a----        18/07/2025     13:22         176444 plasma_a_wet.wav
--a----        18/07/2025     13:22         138344 plasma_b_dry.wav
--a----        18/07/2025     13:22         269584 plasma_b_wet.wav
--a----        18/07/2025     13:22         128464 zap_dry_01.wav
--a----        18/07/2025     13:22         120468 zap_dry_02.wav
--a----        18/07/2025     13:22          72016 zap_dry_03.wav
--a----        18/07/2025     13:22         182560 zap_dry_04.wav
--a----        18/07/2025     13:22         248416 zap_wet_01.wav
--a----        18/07/2025     13:22         278052 zap_wet_02.wav
--a----        18/07/2025     13:22         270056 zap_wet_03.wav
--a----        18/07/2025     13:22         260176 zap_wet_04.wav
-
-
-    Directory: C:\Users\harlo\GTAG mod URP\Assets\BundledAssets\GPhys\Audio\Strider\combat\seq_elevator_chase
-
-
-Mode                 LastWriteTime         Length Name
-----                 -------------         ------ ----
--a----        18/07/2025     13:22         508312 vox_a.wav
--a----        18/07/2025     13:22         751828 vox_a_wet.wav
--a----        18/07/2025     13:22         184676 vox_b.wav
--a----        18/07/2025     13:22         481736 vox_b_wet.wav
--a----        18/07/2025     13:22         324620 vox_c.wav
--a----        18/07/2025     13:22         623324 vox_c_wet.wav
--a----        18/07/2025     13:22         364840 vox_d.wav
--a----        18/07/2025     13:22         626148 vox_d_wet.wav
--a----        18/07/2025     13:22         455628 vox_e.wav
--a----        18/07/2025     13:22         863288 vox_e_wet.wav
--a----        18/07/2025     13:22         376836 vox_f.wav
--a----        18/07/2025     13:22         748456 vox_f_wet.wav
-
-
-    Directory: C:\Users\harlo\GTAG mod URP\Assets\BundledAssets\GPhys\Audio\Strider\combat\seq_headbutt
-
-
-Mode                 LastWriteTime         Length Name
-----                 -------------         ------ ----
--a----        18/07/2025     13:22         610156 fx_backup_dry.wav
--a----        18/07/2025     13:22         705644 fx_backup_wet.wav
--a----        18/07/2025     13:22         368840 fx_impact_a_dry.wav
--a----        18/07/2025     13:22         697944 fx_impact_a_wet.wav
--a----        18/07/2025     13:22         529244 fx_impact_b_dry.wav
--a----        18/07/2025     13:22         772728 fx_impact_b_wet.wav
--a----        18/07/2025     13:22         375424 vox_backup.wav
--a----        18/07/2025     13:22         642848 vox_backup_wet.wav
--a----        18/07/2025     13:22         119056 vox_pound.wav
--a----        18/07/2025     13:22         352612 vox_pound_wet.wav
--a----        18/07/2025     13:22         123292 vox_push.wav
--a----        18/07/2025     13:22         401296 vox_push_wet.wav
--a----        18/07/2025     13:22         169860 vox_warning.wav
--a----        18/07/2025     13:22         401532 vox_warning_wet.wav
-
-
-    Directory: C:\Users\harlo\GTAG mod URP\Assets\BundledAssets\GPhys\Audio\Strider\combat\seq_heli_kill
-
-
-Mode                 LastWriteTime         Length Name
-----                 -------------         ------ ----
--a----        18/07/2025     13:22         127996 vox_prepare.wav
--a----        18/07/2025     13:22         301572 vox_prepare_wet.wav
--a----        18/07/2025     13:22         301572 vox_warning.wav
--a----        18/07/2025     13:22        1028604 vox_warning_wet.wav
-
-
-    Directory: C:\Users\harlo\GTAG mod URP\Assets\BundledAssets\GPhys\Audio\Strider\combat\seq_heli_pounce
-
-
-Mode                 LastWriteTime         Length Name
-----                 -------------         ------ ----
--a----        18/07/2025     13:22         805372 fx_impact_dry.wav
--a----        18/07/2025     13:22         922028 fx_impact_wet.wav
--a----        18/07/2025     13:22         446692 fx_riser_dry.wav
--a----        18/07/2025     13:22         573932 fx_riser_wet.wav
--a----        18/07/2025     13:22         409292 vox_growl.wav
--a----        18/07/2025     13:22         675540 vox_growl_wet.wav
-
-
-    Directory: C:\Users\harlo\GTAG mod URP\Assets\BundledAssets\GPhys\Audio\Strider\combat\seq_intro
-
-
-Mode                 LastWriteTime         Length Name
-----                 -------------         ------ ----
--a----        18/07/2025     13:22         664956 fx_powerup_dry.wav
--a----        18/07/2025     13:22         882044 fx_powerup_wet.wav
--a----        18/07/2025     13:22         725636 vox_recover.wav
--a----        18/07/2025     13:22        1015404 vox_recover_wet.wav
-
-
-    Directory: C:\Users\harlo\GTAG mod URP\Assets\BundledAssets\GPhys\Audio\Strider\combat\seq_pit_recover
-
-
-Mode                 LastWriteTime         Length Name
-----                 -------------         ------ ----
--a----        18/07/2025     13:22         532772 vox_a.wav
--a----        18/07/2025     13:22         765200 vox_a_wet.wav
--a----        18/07/2025     13:22         472796 vox_b.wav
--a----        18/07/2025     13:22         701412 vox_b_wet.wav
--a----        18/07/2025     13:22         235952 vox_c.wav
--a----        18/07/2025     13:22         461036 vox_c_wet.wav
--a----        18/07/2025     13:22         289340 vox_d.wav
--a----        18/07/2025     13:22         699532 vox_d_wet.wav
--a----        18/07/2025     13:22         299692 vox_start.wav
--a----        18/07/2025     13:22         617444 vox_start_wet.wav
-
-
-    Directory: C:\Users\harlo\GTAG mod URP\Assets\BundledAssets\GPhys\Audio\Strider\combat\warp_cannon
-
-
-Mode                 LastWriteTime         Length Name
-----                 -------------         ------ ----
--a----        18/07/2025     13:22         443164 failed_shot_blast.wav
--a----        18/07/2025     13:22         248888 failed_shot_core.wav
--a----        18/07/2025     13:22         175504 failed_shot_mech.wav
--a----        18/07/2025     13:22         705644 failed_shot_wet.wav
--a----        18/07/2025     13:22         357080 shoot_blast.wav
--a----        18/07/2025     13:22         264880 shoot_core.wav
--a----        18/07/2025     13:22         129876 shoot_mech.wav
--a----        13/09/2025     10:27         129876 shoot_mech_2.wav
--a----        18/07/2025     13:22         841916 shoot_wet.wav
--a----        18/07/2025     13:22         526776 warning_long_dry.wav
--a----        18/07/2025     13:22         684832 warning_long_wet.wav
--a----        18/07/2025     13:22         253708 warning_short_dry.wav
--a----        18/07/2025     13:22         423052 warning_short_wet.wav
-
-
-    Directory: C:\Users\harlo\GTAG mod URP\Assets\BundledAssets\GPhys\Audio\Strider\combat
-
-
-Mode                 LastWriteTime         Length Name
-----                 -------------         ------ ----
--a----        18/07/2025     13:22         352844 ping_dry.wav
--a----        18/07/2025     13:22         529244 ping_wet.wav
--a----        18/07/2025     13:22         335204 shoot_warning_01.wav
--a----        18/07/2025     13:22         352844 shoot_warning_02.wav
--a----        18/07/2025     13:22         352844 shoot_warning_03.wav
--a----        18/07/2025     13:22         352844 shoot_warning_layer_01.wav
--a----        18/07/2025     13:22         352844 shoot_warning_layer_02.wav
--a----        18/07/2025     13:22         352844 shoot_warning_layer_03.wav
--a----        18/07/2025     13:22         269116 target_acquired.wav
--a----        18/07/2025     13:22         529244 target_acquired_wet.wav
-
-
-    Directory: C:\Users\harlo\GTAG mod URP\Assets\BundledAssets\GPhys\Audio\Strider\misc
-
-
-Mode                 LastWriteTime         Length Name
-----                 -------------         ------ ----
--a----        18/07/2025     13:22         793844 distant_call_01.wav
--a----        18/07/2025     13:22         835948 distant_call_02.wav
--a----        18/07/2025     13:22         866524 distant_call_03.wav
--a----        18/07/2025     13:22         844412 distant_call_04.wav
-
-
-    Directory: C:\Users\harlo\GTAG mod URP\Assets\BundledAssets\GPhys\Audio\Strider\movement
-
-
-Mode                 LastWriteTime         Length Name
-----                 -------------         ------ ----
--a----        18/07/2025     13:22         293576 move_01.wav
--a----        18/07/2025     13:22         249828 move_02.wav
--a----        18/07/2025     13:22         247948 move_03.wav
--a----        18/07/2025     13:22         249356 move_04.wav
--a----        18/07/2025     13:22         256884 move_05.wav
--a----        18/07/2025     13:22         252652 move_06.wav
--a----        18/07/2025     13:22         246064 move_07.wav
--a----        18/07/2025     13:22         222544 move_08.wav
--a----        18/07/2025     13:22         233836 move_09.wav
--a----        18/07/2025     13:22         264644 move_10.wav
-
-
-    Directory: C:\Users\harlo\GTAG mod URP\Assets\BundledAssets\GPhys\Audio\Strider\old
-
-
-Mode                 LastWriteTime         Length Name
-----                 -------------         ------ ----
--a----        18/07/2025     13:22         423952 strider_steps_detail_01.wav
--a----        18/07/2025     13:22         420148 strider_steps_detail_02.wav
--a----        18/07/2025     13:22         386300 strider_steps_detail_03.wav
--a----        18/07/2025     13:22         411576 strider_steps_detail_04.wav
--a----        18/07/2025     13:22         385592 strider_steps_lfe_01.wav
--a----        18/07/2025     13:22         432996 strider_steps_lfe_02.wav
--a----        18/07/2025     13:22         434608 strider_steps_lfe_03.wav
--a----        18/07/2025     13:22         411576 strider_steps_lfe_04.wav
--a----        18/07/2025     13:22         446380 strider_vox_alert_high_01.wav
--a----        18/07/2025     13:22         382780 strider_vox_alert_high_02.wav
--a----        18/07/2025     13:22         376036 strider_vox_alert_high_03.wav
--a----        18/07/2025     13:22         338244 strider_vox_alert_med_01.wav
--a----        18/07/2025     13:22         576932 strider_vox_alert_med_02.wav
--a----        18/07/2025     13:22         493276 strider_vox_alert_med_03.wav
--a----        18/07/2025     13:22         488972 strider_vox_alert_med_04.wav
--a----        18/07/2025     13:22         387384 strider_vox_alert_med_05.wav
--a----        18/07/2025     13:22         269284 strider_vox_alert_small_01.wav
--a----        18/07/2025     13:22         715616 strider_vox_answer_01.wav
--a----        18/07/2025     13:22         680428 strider_vox_answer_02.wav
--a----        18/07/2025     13:22         507972 strider_vox_call_01.wav
--a----        18/07/2025     13:22         532428 strider_vox_curiosity_high_01.wav
--a----        18/07/2025     13:22         576356 strider_vox_curiosity_high_02.wav
--a----        18/07/2025     13:22         480044 strider_vox_curiosity_med_01.wav
--a----        18/07/2025     13:22         437460 strider_vox_curiosity_med_02.wav
--a----        18/07/2025     13:22         602184 strider_vox_curiosity_med_03.wav
--a----        18/07/2025     13:22         533564 strider_vox_curiosity_med_04.wav
--a----        18/07/2025     13:22         567964 strider_vox_curiosity_med_05.wav
--a----        18/07/2025     13:22         417780 strider_vox_general_01.wav
--a----        18/07/2025     13:22         405540 strider_vox_general_02.wav
--a----        18/07/2025     13:22         427544 strider_vox_general_03.wav
--a----        18/07/2025     13:22         397868 strider_vox_general_04.wav
--a----        18/07/2025     13:22         510116 strider_vox_general_05.wav
--a----        18/07/2025     13:22         558892 strider_vox_general_06.wav
--a----        18/07/2025     13:22         600140 strider_vox_moan_low_01.wav
--a----        18/07/2025     13:22         883140 strider_vox_moan_low_02.wav
--a----        18/07/2025     13:22         658604 strider_vox_moan_low_03.wav
--a----        18/07/2025     13:22         897108 strider_vox_moan_low_04.wav
--a----        18/07/2025     13:22         936364 strider_vox_moan_low_05.wav
--a----        18/07/2025     13:22         818092 strider_vox_moan_low_06.wav
--a----        18/07/2025     13:22         365948 strider_vox_ping_01.wav
--a----        18/07/2025     13:22         336236 strider_vox_ping_02.wav
-
-
-    Directory: C:\Users\harlo\GTAG mod URP\Assets\BundledAssets\GPhys\Audio\Strider\steps
-
-
-Mode                 LastWriteTime         Length Name
-----                 -------------         ------ ----
--a----        18/07/2025     13:22         176444 combat_step_01.wav
--a----        18/07/2025     13:22         176444 combat_step_02.wav
--a----        18/07/2025     13:22         176444 combat_step_03.wav
--a----        18/07/2025     13:22         194084 combat_step_04.wav
--a----        18/07/2025     13:22         194084 combat_step_05.wav
--a----        18/07/2025     13:22         264644 combat_step_layer_dry_01.wav
--a----        18/07/2025     13:22         264644 combat_step_layer_dry_02.wav
--a----        18/07/2025     13:22         264644 combat_step_layer_dry_03.wav
--a----        18/07/2025     13:22         264644 combat_step_layer_dry_04.wav
--a----        18/07/2025     13:22         264644 combat_step_layer_dry_05.wav
--a----        18/07/2025     13:22         264644 combat_step_layer_dry_06.wav
--a----        18/07/2025     13:22         264644 combat_step_layer_dry_07.wav
--a----        18/07/2025     13:22         264644 combat_step_layer_dry_08.wav
--a----        18/07/2025     13:22         225368 combat_step_layer_dry_09.wav
--a----        18/07/2025     13:22         221132 combat_step_layer_dry_10.wav
--a----        18/07/2025     13:22         317564 combat_step_layer_wet_01.wav
--a----        18/07/2025     13:22         317564 combat_step_layer_wet_02.wav
--a----        18/07/2025     13:22         317564 combat_step_layer_wet_03.wav
--a----        18/07/2025     13:22         317564 combat_step_layer_wet_04.wav
--a----        18/07/2025     13:22         317564 combat_step_layer_wet_05.wav
--a----        18/07/2025     13:22         317564 combat_step_layer_wet_06.wav
--a----        18/07/2025     13:22         317564 combat_step_layer_wet_07.wav
--a----        18/07/2025     13:22         317564 combat_step_layer_wet_08.wav
--a----        18/07/2025     13:22         317564 combat_step_layer_wet_09.wav
--a----        18/07/2025     13:22         317564 combat_step_layer_wet_10.wav
--a----        18/07/2025     13:22         194084 construction_step_01.wav
--a----        18/07/2025     13:22         194084 construction_step_02.wav
--a----        18/07/2025     13:22         194084 construction_step_03.wav
--a----        18/07/2025     13:22         229364 construction_step_04.wav
--a----        18/07/2025     13:22         211724 construction_step_05.wav
--a----        18/07/2025     13:22        1022600 deep_step_long.wav
--a----        18/07/2025     13:22         601048 deep_step_short.wav
--a----        18/07/2025     13:22         423404 distant_step_01.wav
--a----        18/07/2025     13:22         423404 distant_step_02.wav
--a----        18/07/2025     13:22         423404 distant_step_03.wav
--a----        18/07/2025     13:22         423404 distant_step_04.wav
--a----        18/07/2025     13:22         423404 distant_step_05.wav
--a----        18/07/2025     13:22         352844 step_lfe_01.wav
--a----        18/07/2025     13:22         352844 step_lfe_02.wav
--a----        18/07/2025     13:22         352844 step_lfe_03.wav
--a----        18/07/2025     13:22         352844 step_lfe_04.wav
-
-
-    Directory: C:\Users\harlo\GTAG mod URP\Assets\BundledAssets\GPhys\Audio\Strider
-
-
-Mode                 LastWriteTime         Length Name
-----                 -------------         ------ ----
--a----        18/07/2025     13:22         255824 body_loop_a.wav
--a----        18/07/2025     13:22         424460 body_loop_b.wav
-             */
-
-            StrideralertSounds = new[]
-                    {
-            LoadAsset<AudioClip>("vox_growl"),
-            LoadAsset<AudioClip>("vox_warning"),
-        };
-
-            StrideridleSounds = new[]
+            striderFootstepSound = new[]
             {
-            LoadAsset<AudioClip>("vox_dry_01"),
-            LoadAsset<AudioClip>("vox_dry_02"),
-            LoadAsset<AudioClip>("vox_dry_03"),
-            LoadAsset<AudioClip>("vox_dry_04"),
-            LoadAsset<AudioClip>("vox_dry_05"),
-            LoadAsset<AudioClip>("vox_dry_06"),
-        };
-
-            StriderpainSounds = new[]
+                LoadAsset<AudioClip>("strider_step1"),
+                LoadAsset<AudioClip>("strider_step2"),
+                LoadAsset<AudioClip>("strider_step3"),
+                LoadAsset<AudioClip>("strider_step4"),
+                LoadAsset<AudioClip>("strider_step5"),
+                LoadAsset<AudioClip>("strider_step6"),
+            };
+            striderMinigun = new[]
             {
-            LoadAsset<AudioClip>("flinch_01"),
-            LoadAsset<AudioClip>("flinch_02"),
-            LoadAsset<AudioClip>("flinch_03"),
-            LoadAsset<AudioClip>("shake_01"),
-            LoadAsset<AudioClip>("shake_02"),
-            LoadAsset<AudioClip>("shake_03"),
-            LoadAsset<AudioClip>("shake_04"),
-        };
-
-            StriderdeathSounds = new[]
+                LoadAsset<AudioClip>("strider_minigun"),
+                LoadAsset<AudioClip>("strider_minigun2"),
+            };
+            striderSkewerSound = new[]
             {
-            LoadAsset<AudioClip>("death_vox_a_dry"),
-            LoadAsset<AudioClip>("death_vox_b_dry"),
-            LoadAsset<AudioClip>("death_vox_c_dry"),
-        };
-
-            StriderfootstepSounds = new[]
+                LoadAsset<AudioClip>("strider_skewer1"),
+            };
+            striderAlert = new[]
             {
-            LoadAsset<AudioClip>("combat_step_layer_dry_01"),
-            LoadAsset<AudioClip>("combat_step_layer_dry_02"),
-            LoadAsset<AudioClip>("combat_step_layer_dry_03"),
-            LoadAsset<AudioClip>("combat_step_layer_dry_04"),
-            LoadAsset<AudioClip>("combat_step_layer_dry_05"),
-            LoadAsset<AudioClip>("combat_step_layer_dry_06"),
-            LoadAsset<AudioClip>("combat_step_layer_dry_07"),
-            LoadAsset<AudioClip>("combat_step_layer_dry_08"),
-            LoadAsset<AudioClip>("combat_step_layer_dry_09"),
-            LoadAsset<AudioClip>("combat_step_layer_dry_10"),
-        };
-
-            StridergunSounds = new[]
+                LoadAsset<AudioClip>("striderx_alert2"),
+                LoadAsset<AudioClip>("striderx_alert4"),
+                LoadAsset<AudioClip>("striderx_alert5"),
+                LoadAsset<AudioClip>("striderx_alert6"),
+            };
+            striderDeath = LoadAsset<AudioClip>("striderx_die1");
+            striderPain = new[]
             {
-            LoadAsset<AudioClip>("shoot_mech"),
-            LoadAsset<AudioClip>("shoot_mech_2"),
-        };
-
-            StridercannonChargeSounds = gunship_belly_chargeUp;
-            StridercannonFireSounds = LoadAsset<AudioClip>("shoot_blast");
+                LoadAsset<AudioClip>("striderx_pain2"),
+                LoadAsset<AudioClip>("striderx_pain5"),
+                LoadAsset<AudioClip>("striderx_pain7"),
+                LoadAsset<AudioClip>("striderx_pain8"),
+            };
 
             Classic_StrideralertSounds = new AudioClip[]
             {
@@ -9057,16 +8617,6 @@ Mode                 LastWriteTime         Length Name
 
         public GNPC SpawnStrider(Vector3 position, Quaternion rotation)
         {
-            /* public AudioClip[] StrideridleSounds;
-        public AudioClip[] StrideralertSounds;
-        public AudioClip[] StriderpainSounds;
-        public AudioClip[] StriderdeathSounds;
-        public AudioClip[] StriderfootstepSounds;
-        public AudioClip[] StridergunSounds;
-        public AudioClip StridercannonChargeSounds;
-        public AudioClip StridercannonFireSounds; 
-            
-            */
 
             if (StriderPrefab == null)
             {
@@ -9080,7 +8630,15 @@ Mode                 LastWriteTime         Length Name
                 return null;
             }
             Strider striderAI = strider.AddComponent<Strider>();
-            striderAI.idleSounds = StrideridleSounds;
+            striderAI.striderFootstepSound = striderFootstepSound;
+            striderAI.striderSkewerSound = striderSkewerSound;
+            striderAI.striderMinigun = striderMinigun;
+            striderAI.gunship_belly_chargeUp = gunship_belly_chargeUp;
+            striderAI.gunship_belly_attack = gunship_belly_attack;
+            striderAI.striderAlert = striderAlert;
+            striderAI.striderPain = striderPain;
+            striderAI.striderDeath = striderDeath;
+            /*striderAI.idleSounds = StrideridleSounds;
             striderAI.alertSounds = StrideralertSounds;
             striderAI.painSounds = StriderpainSounds;
             striderAI.deathSounds = StriderdeathSounds;
@@ -9088,7 +8646,7 @@ Mode                 LastWriteTime         Length Name
             striderAI.gunSounds = StridergunSounds;
             striderAI.cannonChargeSounds = StridercannonChargeSounds;
             striderAI.cannonFireSounds = StridercannonFireSounds;
-            striderAI.animator = strider.GetComponentInChildren<Animator>();
+            striderAI.animator = strider.GetComponentInChildren<Animator>();*/
 
             createdObjects.Add(strider);
 

@@ -823,7 +823,6 @@ namespace GPhys.Types.Objects
                     Vector3 forwardDirection = transform.forward;
 
                     float sidewaysMovement = Vector3.Dot(movementDirection, rightDirection);
-
                     float forwardMovement = Vector3.Dot(movementDirection, forwardDirection);
                     Vector3 toTarget = m_vecTargetPosition - transform.position;
                     toTarget.y = 0f;
@@ -831,7 +830,16 @@ namespace GPhys.Types.Objects
 
                     float forwardSpeed = Vector3.Dot(rb.velocity, forwardDirection);
 
-                    if (!isBraking)
+                    // Check if target is behind us and we're moving too fast
+                    bool targetBehind = false;
+                    if (currentTarget != null)
+                    {
+                        Vector3 toTargetNormalized = toTarget.normalized;
+                        float dotProduct = Vector3.Dot(forwardDirection, toTargetNormalized);
+                        targetBehind = dotProduct < -0.3f && forwardSpeed > cruiseSpeed * 1.5f;
+                    }
+
+                    if (!isBraking && !targetBehind)
                     {
                         if (forwardMovement > 0.1f)
                             referencePitchAngle = maxPitchAngle * forwardMovement;
@@ -847,23 +855,30 @@ namespace GPhys.Types.Objects
                     {
                         float distanceFactor = Mathf.Clamp01(1f - (flatDistToTarget / breakThreshold));
                         float velocityFactor = Mathf.Clamp01(forwardSpeed / cruiseSpeed);
-                        float absSideways = sidewaysMovement;
                         float brakeStrength = distanceFactor * velocityFactor * brakePower;
+
+                        // Add braking when target is behind and going too fast
+                        if (targetBehind)
+                        {
+                            brakeStrength = Mathf.Max(brakeStrength, 0.8f);
+                        }
+
                         bool canBrake = true;
 
-                        if (forwardSpeed < 5f && !isBraking)
+                        if (forwardSpeed < 5f && !isBraking && !targetBehind)
                         {
                             canBrake = false;
                         }
-                        else if (forwardSpeed > 5f || isBraking)
+                        else if (forwardSpeed > 5f || isBraking || targetBehind)
                         {
                             canBrake = true;
                         }
 
-                        if (brakeStrength > 0.05f && canBrake)
+                        if ((brakeStrength > 0.05f || targetBehind) && canBrake)
                         {
                             targetPitchAngle = -maxPitchAngle * 5.5f * brakeStrength;
-                            targetBankAngle *= -maxBankAngle * 5.5f * brakeStrength;
+                            // Fixed banking calculation - use referenceBankAngle instead of targetBankAngle
+                            targetBankAngle = referenceBankAngle * (1f - brakeStrength * 0.7f);
 
                             isBraking = true;
                         }
@@ -871,15 +886,14 @@ namespace GPhys.Types.Objects
                         {
                             isBraking = false;
                             targetPitchAngle = referencePitchAngle;
+                            targetBankAngle = referenceBankAngle;
                         }
-                        //VisualDebug.Instance.DrawText($"stabilization{this.GetInstanceID()}", $"Bank: {targetBankAngle:F1}\nPitch: {targetPitchAngle:F1}\nBraking: {isBraking}\nBreakStrength: {brakeStrength}", transform.position + Vector3.up * 2f, Color.yellow, 0.1f);
-
                     }
                     else
                     {
                         targetPitchAngle = referencePitchAngle;
+                        targetBankAngle = referenceBankAngle;
                     }
-                    targetBankAngle = referenceBankAngle;
                 }
             }
 

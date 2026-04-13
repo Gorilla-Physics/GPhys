@@ -307,7 +307,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
             InitializeComponents();
             SetupAudio();
-            InitializeMovementMode(); 
+            InitializeMovementMode();
 
             previousPosition = transform.position;
             individualTargetCheckTime = Time.time + UnityEngine.Random.Range(0f, individualTargetCheckInterval);
@@ -368,7 +368,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
                 containerObj.transform.localRotation = Quaternion.identity;
 
                 if (containerObj.GetComponent<Container>() == null)
-                    activeDropShipContainer = containerObj.AddComponent<DropShipContainer>();                     
+                    activeDropShipContainer = containerObj.AddComponent<DropShipContainer>();
                 else
                     activeDropShipContainer = containerObj.GetComponent<Container>();
                 if (activeDropShipContainer.GetType() == typeof(DropShipContainer))
@@ -596,7 +596,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
             if (activeDropShipContainer == null)
                 return;
 
-            if(activeDropShipContainer.GetType() != typeof(DropShipContainer))
+            if (activeDropShipContainer.GetType() != typeof(DropShipContainer))
             {
                 Debug.LogWarning("Active container is not a DropShipContainer! Cannot shoot.");
                 return;
@@ -624,10 +624,10 @@ namespace GPhys.Types.Objects.FlyingNPCs
         private void TryPickupContainer()
         {
             if (activeDropShipContainer != null) return;
-            if (cachedNearestContainer == null) return; 
+            if (cachedNearestContainer == null) return;
 
             float dist = Vector3.Distance(transform.position, cachedNearestContainer.transform.position);
-            if (dist < 11f)
+            if (dist < 3f)
             {
                 GrabContainer(cachedNearestContainer);
                 cachedNearestContainer = null;
@@ -681,7 +681,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
             }
             return bestTarget;
         }
-        private float animSmoothTime = 0.15f;         
+        private float animSmoothTime = 0.15f;
 
         private float currentMoveX;
         private float currentMoveZ;
@@ -697,22 +697,46 @@ namespace GPhys.Types.Objects.FlyingNPCs
         {
             const string moveXParam = "MoveX";
             const string moveZParam = "MoveZ";
+            const string hoverParam = "isHover";
 
             if (animator == null) { Debug.LogWarning("Animator not assigned!"); return; }
             if (rb == null) { Debug.LogWarning("Rigidbody not assigned!"); return; }
 
             Vector3 localVelocity = transform.InverseTransformDirection(rb.velocity);
 
-            float horizontalSpeed = new Vector2(localVelocity.x, localVelocity.z).magnitude;
-            Vector3 normalizedVelocity = horizontalSpeed > 0.001f
-                ? new Vector3(localVelocity.x / horizontalSpeed, 0f, localVelocity.z / horizontalSpeed)
-                : Vector3.zero;
+            bool isNearTarget = Vector3.Distance(transform.position, m_vecTargetPosition) < 8f;
+            bool isBarelyMoving = rb.velocity.magnitude < 2f;
 
-            smoothedVelX = Mathf.SmoothDamp(smoothedVelX, normalizedVelocity.x, ref smoothedVelXVelocity, animSmoothTime);
-            smoothedVelZ = Mathf.SmoothDamp(smoothedVelZ, normalizedVelocity.z, ref smoothedVelZVelocity, animSmoothTime);
+            bool isNearGroundPosition = false;
+            if (Physics.Raycast(transform.position, Vector3.down, out RaycastHit hit, 15f, groundLayer))
+            {
+                isNearGroundPosition = hit.distance < 10f;
+            }
 
-            currentMoveX = Mathf.SmoothDamp(currentMoveX, smoothedVelX, ref moveXVelocity, animSmoothTime);
-            currentMoveZ = Mathf.SmoothDamp(currentMoveZ, smoothedVelZ, ref moveZVelocity, animSmoothTime);
+            bool shouldHover = isNearTarget && isBarelyMoving && isNearGroundPosition && currentState == State.DroppingContainer;
+
+            if (shouldHover)
+            {
+                currentMoveX = Mathf.SmoothDamp(currentMoveX, 0f, ref moveXVelocity, animSmoothTime);
+                currentMoveZ = Mathf.SmoothDamp(currentMoveZ, 0f, ref moveZVelocity, animSmoothTime);
+
+                animator.SetFloat(hoverParam, 1f);
+            }
+            else
+            {
+                float horizontalSpeed = new Vector2(localVelocity.x, localVelocity.z).magnitude;
+                Vector3 normalizedVelocity = horizontalSpeed > 0.001f
+                    ? new Vector3(localVelocity.x / horizontalSpeed, 0f, localVelocity.z / horizontalSpeed)
+                    : Vector3.zero;
+
+                smoothedVelX = Mathf.SmoothDamp(smoothedVelX, normalizedVelocity.x, ref smoothedVelXVelocity, animSmoothTime);
+                smoothedVelZ = Mathf.SmoothDamp(smoothedVelZ, normalizedVelocity.z, ref smoothedVelZVelocity, animSmoothTime);
+
+                currentMoveX = Mathf.SmoothDamp(currentMoveX, smoothedVelX, ref moveXVelocity, animSmoothTime);
+                currentMoveZ = Mathf.SmoothDamp(currentMoveZ, smoothedVelZ, ref moveZVelocity, animSmoothTime);
+
+                animator.SetFloat(hoverParam, 0f);
+            }
 
             animator.SetFloat(moveXParam, currentMoveX);
             animator.SetFloat(moveZParam, currentMoveZ);
@@ -728,8 +752,6 @@ namespace GPhys.Types.Objects.FlyingNPCs
                 hasContainerAnim = false;
             }
         }
-
-
         public bool isAboutToGrabOrDropContainer()
         {
             if (currentState == State.PickingUpContainer)
@@ -859,7 +881,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
                 if (Time.time - lastDriftChangeTime > passiveModeConfig.driftChangeInterval)
                 {
                     currentDriftDirection = Random.insideUnitSphere;
-                    currentDriftDirection.y *= 0.5f;    
+                    currentDriftDirection.y *= 0.5f;
                     lastDriftChangeTime = Time.time;
                 }
 
@@ -1254,7 +1276,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
                         break;
 
                     case PathReturnMethod.ReverseFollow:
-                        currentWaypointIndex = followPathConfig.waypoints.Count - 2;    
+                        currentWaypointIndex = followPathConfig.waypoints.Count - 2;
                         pingPongReverse = true;
                         break;
                 }
@@ -1473,7 +1495,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
             passiveHoverTarget = passiveModeConfig.hoverPosition;
             lastDriftChangeTime = Time.time;
             currentDriftDirection = Random.insideUnitSphere;
-            currentDriftDirection.y *= 0.5f;    
+            currentDriftDirection.y *= 0.5f;
             bobStartTime = Time.time;
 
             Debug.Log($"[DropShip] Initialized Passive Mode at position: {passiveModeConfig.hoverPosition}");
@@ -1737,7 +1759,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
                 out RaycastHit hit, AVOIDANCE_LOOKAHEAD_DIST + speed * AVOIDANCE_PREDICT_TIME, groundLayer))
             {
                 float urgency = 1f - Mathf.Clamp01(hit.distance / (AVOIDANCE_LOOKAHEAD_DIST * 1.5f));
-                urgency = urgency * urgency; 
+                urgency = urgency * urgency;
                 Vector3 avoid = Vector3.Reflect(forward, hit.normal);
                 avoid.y = Mathf.Max(avoid.y, 0.3f);
                 totalAvoidance += avoid * urgency * 2f;
@@ -1942,7 +1964,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
         private void UpdateTargetDetection()
         {
             if (Time.time < individualTargetCheckTime) return;
-            if((currentState != State.Patrol || currentState != State.Idle) && didJustDeploy)
+            if ((currentState != State.Patrol || currentState != State.Idle) && didJustDeploy)
             {
                 currentTarget = null;
                 return;
@@ -2051,7 +2073,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
                     SetRandomPatrolTarget();
                     hasCalculatedPickupSpot = false;
                     hasCalculatedDropSpot = false;
-                    cachedNearestContainer = null; 
+                    cachedNearestContainer = null;
                     break;
 
                 case State.PickingUpContainer:
@@ -2290,7 +2312,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
         public abstract class Container : MonoBehaviour
         {
-            public Collider[] disableMeWhenGrabbed = new Collider[0];     
+            public Collider[] disableMeWhenGrabbed = new Collider[0];
 
             private Rigidbody originalBody;
             private GameObject bodyHolder;

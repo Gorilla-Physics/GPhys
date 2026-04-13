@@ -89,7 +89,7 @@ namespace GPhys.Types.Networking
 
             if (debugLogs)
             {
-                if(includeUpdateLogs && str.Contains("update"))
+                if (includeUpdateLogs && str.Contains("update"))
                 {
                     Debug.Log($"[NETW] Sending: {str}");
                 }
@@ -103,7 +103,7 @@ namespace GPhys.Types.Networking
             await ws.SendAsync(new ArraySegment<byte>(bytes), WebSocketMessageType.Text, true, cts.Token);
 
             //if (debugLogs)
-                //Debug.Log("[NETW] Message sent.");
+            //Debug.Log("[NETW] Message sent.");
         }
 
         public void ConnectToChannel(string channel)

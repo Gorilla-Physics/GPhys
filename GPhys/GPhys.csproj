@@ -354,10 +354,6 @@
     </Reference>
   </ItemGroup>
 
-  <ItemGroup>
-    <Folder Include="Types\Objects\Nextbots\" />
-  </ItemGroup>
-
 <ItemGroup>
   <Content Include="DevInfo\**\*" CopyToOutputDirectory="Never" />
 </ItemGroup>

@@ -13,8 +13,10 @@
 // THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND.
 // See the GPhys License for details.
 
+using GPhys;
 using GPhys.Abstracts;
 using GPhys.Types;
+using GPhys.Types.Objects;
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -22,7 +24,7 @@ using System.Diagnostics;
 using UnityEngine;
 using Random = UnityEngine.Random;
 
-namespace GPhys.Types
+namespace GPhys.Types.Objects
 {
     public class Hunter : GNPC
     {
@@ -238,7 +240,7 @@ namespace GPhys.Types
                 obstacleLayer = groundLayer;
 
             if (Plugin.Instance.HunterCounterpart != null)
-                this.RagdollCounterpart = Plugin.Instance.HunterCounterpart;
+                RagdollCounterpart = Plugin.Instance.HunterCounterpart;
 
             individualTargetCheckTime = Time.time + Random.Range(0f, individualTargetCheckInterval);
 
@@ -1391,7 +1393,7 @@ namespace GPhys.Types
 
         public override void HandleForceChangeState(string newState)
         {
-            if (Enum.TryParse<State>(newState, out State parsedState))
+            if (Enum.TryParse(newState, out State parsedState))
             {
                 ChangeState(parsedState);
             }

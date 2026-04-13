@@ -173,6 +173,8 @@ namespace GPhys.Abstracts
         protected INPCSkin currentSkin;
         protected List<INPCSkin> availableSkins = new List<INPCSkin>();
 
+        private bool diedToSkewer = false;
+
         public bool canThink
         {
             get
@@ -730,12 +732,13 @@ namespace GPhys.Abstracts
 
             Plugin.SpawnedGNPCs.Remove(gameObject.name);
 
-            CreateRagdoll();
+            if(!diedToSkewer)
+                CreateRagdoll();
 
             OnDie();
         }
 
-        public void CreateRagdoll()
+        public GameObject CreateRagdoll()
         {
             if (RagdollCounterpart != null)
             {
@@ -757,6 +760,11 @@ namespace GPhys.Abstracts
                     Transform correspondingBone = transform.Find(bone.name);
                     if (correspondingBone != null)
                     {
+                        if(correspondingBone.gameObject.name == "classicstrider")
+                        {
+                            continue;
+                        }
+
                         bone.localPosition = correspondingBone.localPosition;
                         bone.localRotation = correspondingBone.localRotation;
                     }
@@ -795,9 +803,86 @@ namespace GPhys.Abstracts
                         Debug.LogWarning("Failed to apply skin to ragdoll.");
                     }
                 }
+                return ragdoll;
             }
+            return null;
         }
 
+        public Transform TryFindTorsoOrPelvisFromRagdoll(Transform root)
+        {
+            Rigidbody[] rbs = root.GetComponentsInChildren<Rigidbody>();
+            if (rbs.Length == 0) return null;
+
+            Transform bestCandidate = null;
+            float bestScore = float.MinValue;
+
+            for (int i = 0; i < rbs.Length; i++)
+            {
+                Rigidbody rb = rbs[i];
+                if (rb.transform == root) continue;
+
+                int childCount = rb.transform.childCount;
+                if (childCount < 2) continue;
+
+                int jointConnections = 0;
+                CharacterJoint[] allJoints = root.GetComponentsInChildren<CharacterJoint>();
+                for (int j = 0; j < allJoints.Length; j++)
+                {
+                    if (allJoints[j].connectedBody == rb)
+                        jointConnections++;
+                }
+
+                int depth = 0;
+                Transform current = rb.transform;
+                while (current != null && current != root)
+                {
+                    depth++;
+                    current = current.parent;
+                }
+
+                float score = (jointConnections * 10f) + (childCount * 3f) - (depth * 5f);
+
+                Collider col = rb.GetComponent<Collider>();
+                if (col != null)
+                {
+                    float volume = col.bounds.size.x * col.bounds.size.y * col.bounds.size.z;
+                    score += volume * 2f;
+                }
+
+                if (score > bestScore)
+                {
+                    bestScore = score;
+                    bestCandidate = rb.transform;
+                }
+            }
+
+            return bestCandidate;
+        }
+
+        public void SkewerNPC(Transform skewerFoot)
+        {
+            GameObject ragdoll = CreateRagdoll();
+            if (ragdoll == null)
+            {
+                Gib(); // simple gib mate
+                return;
+            }
+            diedToSkewer = true;
+            Transform torso = TryFindTorsoOrPelvisFromRagdoll(ragdoll.transform);
+            if (torso != null)
+            {
+                FixedJoint joint = torso.gameObject.AddComponent<FixedJoint>();
+                joint.connectedBody = skewerFoot.GetComponent<Rigidbody>();
+                joint.breakForce = 10000f; 
+                joint.breakTorque = 10000f;
+                this.DelayedAction(1.13f, () => // strider lifts foot, joint breaks, looks sick as fuck
+                {
+                    if (joint != null)
+                        Destroy(joint);
+                });
+            }
+            this.DelayedAction(0.001f, () => TakeDamage(99999)); // forces death
+        }
         /// <summary>
         /// Called when the NPC dies. Must be implemented by derived classes.
         /// </summary>

@@ -645,7 +645,7 @@ namespace GPhys.PhysNetwork
                                             break;
 
                                         case "shootgrenade":
-                                            if(obj.TryGetComponent<SMG>(out var smg))
+                                            if (obj.TryGetComponent<SMG>(out var smg))
                                             {
                                                 smg.ShootGrenade();
                                                 Console.WriteLine($"[NETWORKING] networked SMG grenade shot from player {playerID3}");
@@ -1323,7 +1323,7 @@ namespace GPhys.PhysNetwork
             if (!NetworkSystem.Instance.InRoom)
                 return;
             string[] data = new string[] { type }.Concat(stuff).ToArray();
-            if(type != "update")
+            if (type != "update")
             {
                 CL_();
             }
@@ -1485,8 +1485,10 @@ namespace GPhys.PhysNetwork
                 try
                 {
                     GameObject obj = gpInst.createdObjects[i];
-                    if (!obj.TryGetComponent<NetworkedObject>(out var netwObj))
+                    if (obj.TryGetComponent<NetworkedObject>(out var netwObj))
                     {
+                        if(!netwObj.isMine)
+                            continue;
                         dataToSend.Add($"{obj.name}" +
                                        $";{obj.transform.position.x};{obj.transform.position.y};{obj.transform.position.z}" +
                                        $";{obj.transform.rotation.x};{obj.transform.rotation.y};{obj.transform.rotation.z};{obj.transform.rotation.w}"

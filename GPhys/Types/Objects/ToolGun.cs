@@ -34,7 +34,8 @@ namespace GPhys.Types.Objects
             RopeTool,
             RerouteSoundTool,
 			SpawnMicrophone,
-		}
+            TerrainTool,
+        }
 
         public Transform gunPoint;
         public ParticleSystem spawnParticle;
@@ -89,7 +90,17 @@ namespace GPhys.Types.Objects
 		private GameObject soundSourceObject = null;
 		private List<SoundRerouteConnection> activeSoundReroutes = new List<SoundRerouteConnection>();
 
-		private void Start()
+        private int terrainIdCounter = 1000;
+        private int selectedTerrainId = -1;
+        private bool isPlacingTerrain = false;
+        private Vector3 terrainPreviewPosition;
+        private GameObject terrainPreviewObject;
+
+        private Vector3? terrainFirstPoint = null;
+        private Vector3? terrainSecondPoint = null;
+        private GameObject terrainBoxPreview = null;
+
+        private void Start()
         {
             RefreshSpawnablesList();
         }
@@ -236,12 +247,22 @@ namespace GPhys.Types.Objects
 					case ToolGunMode.SpawnMicrophone:
 						HandleSpawnMicrophone(triggerValue, pcEnter);
 						break;
-				}
+
+                    case ToolGunMode.TerrainTool:
+                        HandleTerrainTool();
+                        break;
+                }
 			}
 			else
             {
                 rb.isKinematic = false;
                 lineRenderer.enabled = false;
+            }
+
+            if (currentMode != ToolGunMode.TerrainTool && terrainPreviewObject != null)
+            {
+                Destroy(terrainPreviewObject);
+                terrainPreviewObject = null;
             }
 
             UpdateRopes();
@@ -298,9 +319,152 @@ namespace GPhys.Types.Objects
 
 			return microphoneGO;
 		}
+        private void HandleTerrainTool()
+        {
+            // UI
+            if (objectTypeText != null)
+            {
+                if (selectedTerrainId == -1)
+                {
+                    if (terrainFirstPoint == null)
+                        objectTypeText.text = "Terrain Tool: Aim and pull trigger to set first corner";
+                    else
+                        objectTypeText.text = "Terrain Tool: Aim and pull trigger to set opposite corner";
+                }
+                else
+                {
+                    var mgr = GPhys.Types.Terrain.TerrainManager.Instance;
+                    objectTypeText.text = $"Terrain Tool: Editing {selectedTerrainId} | Mode: {mgr.GetEditMode()} | Size: {mgr.GetBrushSize():0.0} | Strength: {mgr.GetBrushStrength():0.0}";
+                }
+            }
 
+            Ray ray = new Ray(gunPoint.position, gunPoint.forward);
+            if (Physics.Raycast(ray, out RaycastHit hit, maxDistance))
+            {
+                lineRenderer.enabled = true;
+                lineRenderer.SetPosition(0, gunPoint.position);
+                lineRenderer.SetPosition(1, hit.point);
 
-		private void HandleSoundReroute(float triggerValue, bool pcEnter)
+                // Two-point selection logic
+                bool trigger = ControllerInputPoller.TriggerFloat(UnityEngine.XR.XRNode.RightHand) > 0.7f;
+                bool pcEnter = Keyboard.current.enterKey.wasPressedThisFrame;
+
+                if (selectedTerrainId == -1)
+                {
+                    // Show preview box if first point is set
+                    if (terrainFirstPoint != null)
+                    {
+                        Vector3 p1 = terrainFirstPoint.Value;
+                        Vector3 p2 = hit.point;
+                        Vector3 center = (p1 + p2) * 0.5f;
+                        Vector3 size = new Vector3(Mathf.Abs(p2.x - p1.x), 0.2f, Mathf.Abs(p2.z - p1.z));
+
+                        if (terrainBoxPreview == null)
+                        {
+                            terrainBoxPreview = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                            Destroy(terrainBoxPreview.GetComponent<Collider>());
+                            var mr = terrainBoxPreview.GetComponent<MeshRenderer>();
+                            mr.material = new Material(Shader.Find("Universal Render Pipeline/Unlit"));
+                            mr.material.color = new Color(0f, 1f, 0f, 0.3f);
+                        }
+                        terrainBoxPreview.transform.position = center;
+                        terrainBoxPreview.transform.localScale = size + Vector3.up * 0.2f;
+                    }
+                    else
+                    {
+                        if (terrainBoxPreview != null)
+                        {
+                            Destroy(terrainBoxPreview);
+                            terrainBoxPreview = null;
+                        }
+                    }
+
+                    if ((trigger || pcEnter) && !spawnCooldownActive)
+                    {
+                        if (terrainFirstPoint == null)
+                        {
+                            // Set first point
+                            terrainFirstPoint = hit.point;
+                        }
+                        else
+                        {
+                            // Set second point and create terrain
+                            terrainSecondPoint = hit.point;
+                            CreateTerrainFromPoints(terrainFirstPoint.Value, terrainSecondPoint.Value);
+                            terrainFirstPoint = null;
+                            terrainSecondPoint = null;
+                            if (terrainBoxPreview != null)
+                            {
+                                Destroy(terrainBoxPreview);
+                                terrainBoxPreview = null;
+                            }
+                        }
+                        spawnCooldownActive = true;
+                        spawnCooldownTimer = spawnCooldownTime;
+                    }
+                }
+            }
+            else
+            {
+                lineRenderer.enabled = false;
+                if (terrainBoxPreview != null)
+                {
+                    Destroy(terrainBoxPreview);
+                    terrainBoxPreview = null;
+                }
+            }
+
+            // Editing logic
+            if (selectedTerrainId != -1)
+            {
+                if (Keyboard.current.backspaceKey.wasPressedThisFrame)
+                {
+                    selectedTerrainId = -1;
+                }
+            }
+        }
+        private void CreateTerrainFromPoints(Vector3 p1, Vector3 p2)
+        {
+            float widthWorld = Mathf.Abs(p2.x - p1.x);
+            float heightWorld = Mathf.Abs(p2.z - p1.z);
+
+            int gridResolution = 20;
+
+            int width = gridResolution;
+            int height = gridResolution;
+
+            int terrainId = terrainIdCounter++;
+            var terrainData = GPhys.Types.Terrain.TerrainManager.Instance.CreateTerrain(terrainId, $"Terrain_{terrainId}", width, height);
+
+            Vector3 min = new Vector3(Mathf.Min(p1.x, p2.x), Mathf.Min(p1.y, p2.y), Mathf.Min(p1.z, p2.z));
+            Vector3 max = new Vector3(Mathf.Max(p1.x, p2.x), Mathf.Max(p1.y, p2.y), Mathf.Max(p1.z, p2.z));
+
+            for (int z = 0; z <= height; z++)
+            {
+                for (int x = 0; x <= width; x++)
+                {
+                    float tX = (float)x / width;
+                    float tZ = (float)z / height;
+                    float worldX = Mathf.Lerp(min.x, max.x, tX);
+                    float worldZ = Mathf.Lerp(min.z, max.z, tZ);
+                    int idx = z * (width + 1) + x;
+                    if (idx < terrainData.vertices.Count)
+                    {
+                        var vert = terrainData.vertices[idx];
+                        vert.x = worldX;
+                        vert.z = worldZ;
+                        vert.y = min.y;
+                    }
+                }
+            }
+            terrainData.GenerateUVs();
+
+            GPhys.Types.Terrain.TerrainManager.Instance.SpawnTerrain(terrainId, Vector3.zero);
+            selectedTerrainId = terrainId;
+            PlaySpawnEffects();
+        }
+
+        private void HandleSoundReroute(float triggerValue, bool pcEnter)
 		{
 			if (objectTypeText != null)
 			{
