@@ -328,6 +328,27 @@ namespace GPhys.Types
         pSound->ChangePitch( pitchTarget, deltaTime );
         } */
 
+        public static void EmitSound(this MonoBehaviour mb, string clipName = null, float volume = 1f)
+        {
+            AudioClip clip = null;
+            if (!string.IsNullOrEmpty(clipName))
+            {
+                clip = PrecacheAsset<AudioClip>(clipName);
+            }
+            if (clip != null)
+            {
+                if (mb.GetComponent<AudioSource>() is AudioSource source)
+                {
+                    GlobalEffects.AudioEffects.Instance.HandleNewAudioSourcePlayOneShot(source, clip, volume);
+                    source.PlayOneShot(clip, volume);
+                }
+                else
+                {
+                    PlayClipAtPoint(clip, mb.transform.position, volume);
+                }
+            }
+        }
+
         public static AudioPeak[] GetAudioPeaks(this AudioSource source, float threshold = 0.6f, int sampleSize = 1024)
         {
             if (source == null || !source.isPlaying)

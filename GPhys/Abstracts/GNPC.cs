@@ -672,6 +672,50 @@ namespace GPhys.Abstracts
             }
         }
 
+        public virtual void TakeDamage(float damage, GTHealth.DamageType type)
+        {
+            if (!CanTakeDamageOfType(type))
+                return;
+
+            if (isDead) return;
+
+            if (gameObject.TryGetComponent<NetworkedObject>(out var nobj))
+            {
+                Debug.Log("[NETW] " + damage + " damage detected for object " + this.name);
+                AddonMain.SendNetwEvent("harm", this.name, damage.ToString());
+            }
+
+            currentHealth -= damage;
+            OnTakeDamage(damage);
+
+            if (currentHealth <= 0)
+            {
+                Die();
+            }
+        }
+
+        public virtual void TakeDamage(float damage, GTHealth.DamageType type, Vector3 hitPoint, Vector3 normalHit)
+        {
+            if (!CanTakeDamageOfType(type))
+                return;
+
+            if (isDead) return;
+
+            if (gameObject.TryGetComponent<NetworkedObject>(out var nobj))
+            {
+                Debug.Log("[NETW] " + damage + " damage detected for object " + this.name);
+                AddonMain.SendNetwEvent("harm", this.name, damage.ToString());
+            }
+
+            currentHealth -= damage;
+            OnTakeDamage(damage);
+
+            if (currentHealth <= 0)
+            {
+                Die();
+            }
+        }
+
         /// <summary>
         /// Sets the NPC's health to a specific value, clamping it between 0 and maxHealth.
         /// </summary>
@@ -712,10 +756,20 @@ namespace GPhys.Abstracts
         /// <param name="damage">Amount of damage taken.</param>
         protected virtual void OnTakeDamage(float damage)
         {
-            // Override in derived classes for damage reactions
         }
 
         public bool destroyRagdoll = true;
+
+        public virtual bool CanTakeDamageOfType(GTHealth.DamageType type)
+        {
+            return true;
+        }
+
+        public void ForceKill()
+        {
+            currentHealth = 0;
+            Die();
+        }
 
         /// <summary>
         /// Handles NPC death, triggers OnDeath event and stops thinking.

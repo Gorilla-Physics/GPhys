@@ -141,6 +141,13 @@ namespace GPhys.Types.Objects
                 GNPC npc = collision.collider.transform.root.gameObject.GetComponent<GNPC>();
                 if (npc != null && !npc.IsDead)
                 {
+                    if(npc.maxHealth > 250)
+                    {
+                        // don't kill, just explode
+                        Explode();
+                        return;
+                    }
+
                     // Play kill sound
                     var killSound = kill[Random.Range(0, kill.Length)];
                     if (killSound != null)

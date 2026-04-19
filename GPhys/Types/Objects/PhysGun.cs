@@ -209,6 +209,12 @@ namespace GPhys.Types.Objects
                     grabbedRigidbody.useGravity = false;
                     grabOffset = hit.point - rb.position;
                     isGrabbing = true;
+
+                    if (grabbedRigidbody.transform.root.gameObject.GetComponent<CombineMine>())
+                    {
+                        grabbedRigidbody.transform.root.gameObject.GetComponent<CombineMine>().launchedByPhysGun = false;
+                        grabbedRigidbody.transform.root.gameObject.GetComponent<CombineMine>().TryPickupPhysgun();
+                    }
                 }
             }
         }
@@ -227,6 +233,11 @@ namespace GPhys.Types.Objects
                 if (grabbedRigidbody.transform.root.gameObject.GetComponent<ExplosiveObject>() != null)
                 {
                     grabbedRigidbody.transform.root.gameObject.GetComponent<ExplosiveObject>().destructOnTouch = true;
+                }
+
+                if(grabbedRigidbody.transform.root.gameObject.GetComponent<CombineMine>())
+                {
+                    grabbedRigidbody.transform.root.gameObject.GetComponent<CombineMine>().launchedByPhysGun = true;
                 }
 
                 Release();
@@ -256,6 +267,11 @@ namespace GPhys.Types.Objects
 
         private void Release()
         {
+            if (grabbedRigidbody.transform.root.gameObject.GetComponent<CombineMine>())
+            {
+                grabbedRigidbody.transform.root.gameObject.GetComponent<CombineMine>().TryDropPhysgun();
+            }
+
             if (grabbedRigidbody != null)
             {
                 grabbedRigidbody.useGravity = true;

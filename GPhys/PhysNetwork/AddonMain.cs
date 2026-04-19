@@ -926,7 +926,7 @@ namespace GPhys.PhysNetwork
                                         break;
 
                                     case "CityScanner_P(Clone)":
-                                        gpInst.SpawnCityScanner(pos, rot);
+                                        gpInst.SpawnCityScanner(pos, rot, CityScanner.ScannerType.CityScanner);
                                         break;
 
                                     case "ManHack_P(Clone)":

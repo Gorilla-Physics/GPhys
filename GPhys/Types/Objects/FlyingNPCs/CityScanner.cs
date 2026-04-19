@@ -12,60 +12,72 @@
 //
 // THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND.
 // See the GPhys License for details.
-
-using GorillaLocomotion;
 using GPhys.Abstracts;
-
-using GPhys.Abstracts;
-
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Text;
 using System.Threading.Tasks;
 using UnityEngine;
+using static GPhys.Types.Objects.Strider;
+using Random = UnityEngine.Random;
 
 namespace GPhys.Types.Objects.FlyingNPCs
 {
     public class CityScanner : GNPC
     {
-        public override string NpcClass => "Combine";
+        public enum ScannerType
+        {
+            CityScanner,
+            ShieldScanner,
+        }
+        public ScannerType Type = ScannerType.CityScanner;
 
         public enum State
-        { Idle, Patrol, Alert, Chasing, FlashAttack, Dead }
-
+        {
+            Idle,
+            Patrol,
+            Hunt,
+            Dead
+        }
         private State currentState = State.Idle;
-        private State previousState;
 
-        public Transform player;
-        public float detectRange = 18f;
-        public float loseTargetRange = 28f;
-        public float patrolSpeed = 3.5f;
-        public float chaseSpeed = 7f;
-        public float turnSpeed = 7f;
-        public float flashAttackRange = 3.5f;
-        public float flashCooldown = 4f;
-        public float flashDamage = 15f;
-        public float patrolRadius = 12f;
-        public float patrolChangeInterval = 6f;
-
-        public AudioSource audioSource;
-        public AudioClip[] idleSounds;
-        public AudioClip[] alertSounds;
-        public AudioClip[] flashSounds;
-        public AudioClip[] deathSounds;
-        public ParticleSystem flashEffect;
-        public Light flashLight;
-        public Animator animator;
         public Rigidbody rb;
-        public Collider bodyCollider;
+        public Animator animator;
+        private const float SourceToUnity = 0.0254f;
+        private float currentBankAngle = 0f;
+        private const float maxBankAngle = 10f;
+        private const float bankSmoothing = 4f;
 
-        private Vector3 patrolTarget;
-        private float lastStateChangeTime;
-        private float lastFlashTime;
-        private float lastSoundTime;
-        private const float soundInterval = 3f;
-        private float individualTargetCheckTime;
-        private readonly float individualTargetCheckInterval = 0.5f;
+        public Vector3 targetPosition;
+        public Transform currentTarget;
+
+        public Transform lookAtRotation;
+
+        private Vector3 noiseSeed;
+        private float noiseTime;
+
+        public float turnSpeed = 1.8f;
+        public bool isAlerted = false;
+        public bool tryingToPhoto = false;
+
+        public float lastTimeSixSeven = 0f;
+
+        public ParticleSystem effect;
+
+        public Camera ScannerCamera;
+
+        #region shield scanner stuff
+
+        public bool isMouthOpen = false;
+        public float lastLookAroundTime = 0f;
+        public float randomLAT;
+        #endregion
+
+        public const float SCANNER_SPOTLIGHT_FLY_HEIGHT = 72;
+        public const float SCANNER_NOSPOTLIGHT_FLY_HEIGHT = 72;
+
+        public override string NpcClass => "Combine";
 
         public static List<Transform> sharedPotentialTargets = new List<Transform>(32);
         private static float lastGlobalTargetScanTime = -100f;
@@ -74,50 +86,16 @@ namespace GPhys.Types.Objects.FlyingNPCs
         private static float lastNPCCacheTime = -100f;
         private static readonly float npcCacheInterval = 0.5f;
 
-        private readonly Dictionary<Transform, float> ignoredTargets = new Dictionary<Transform, float>(32);
-        private bool obstacleFront, obstacleLeft, obstacleRight, obstacleUp, obstacleDown;
-        private bool obstacleBack, obstacleUpLeft, obstacleUpRight, obstacleDownLeft, obstacleDownRight;
-        private bool obstacleForwardLeft, obstacleForwardRight, obstacleBackLeft, obstacleBackRight;
-        private bool obstacleUpForward, obstacleUpBack, obstacleDownForward, obstacleDownBack;
-        private bool obstacleUpForwardLeft, obstacleUpForwardRight, obstacleUpBackLeft, obstacleUpBackRight;
-        private bool obstacleDownForwardLeft, obstacleDownForwardRight, obstacleDownBackLeft, obstacleDownBackRight;
-        private bool isEscapingAfterFlash = false;
-        private float escapeStartTime;
-        private float escapeDuration = 2.5f;
-        private Vector3 escapeDirection;
-
-        // Mind control variables
-        private Vector3 mindControlMovementInput = Vector3.zero;
-        private float mindControlSpeed = 3.5f;
-        private bool mindControlFlashAttacking = false;
-        private Transform fallbackTarget;
-        private bool mindControlFlashDebounce = false;
-
-        private enum PatrolDirection
-        {
-            Up,
-            Down,
-            Left,
-            Right,
-            Forward,
-            Backward,
-            UpForward,
-            UpBackward,
-            DownForward,
-            DownBackward,
-            LeftUp,
-            RightUp,
-            LeftDown,
-            RightDown
-        }
-
-        private PatrolDirection lastPatrolDirection = PatrolDirection.Up;
-
-        private Vector3 swingStartDir;
-        private Vector3 swingEndDir;
-        private float swingStartTime;
-        private float swingDuration = 1.2f;
-        private bool isSwingingTurn;
+        public float detectionRange = 120f;
+        public float loseTargetRange = 120f;
+        private Vector3 lastKnownTargetPosition;
+        private float individualTargetCheckTime;
+        private readonly float individualTargetCheckInterval = 0.5f;
+        public float lastStateChangeTime;
+        private const float patrolTargetSwitchDistance = 8f;
+        private Vector3 currentPatrolTarget;
+        private bool hasPatrolTarget = false;
+        public Vector3 patrolPos;
 
         protected override void Start()
         {
@@ -125,338 +103,328 @@ namespace GPhys.Types.Objects.FlyingNPCs
             maxHealth = 40f;
             base.Start();
 
-            rb = GetComponent<Rigidbody>();
-            audioSource = GetComponent<AudioSource>();
-            animator = GetComponentInChildren<Animator>();
-            bodyCollider = GetComponent<Collider>();
+            int seed = GetInstanceID() ^ DateTime.Now.Millisecond;
+            UnityEngine.Random.InitState(seed);
+            noiseSeed = new Vector3(UnityEngine.Random.value * 1000f, UnityEngine.Random.value * 1000f, UnityEngine.Random.value * 1000f);
+            noiseTime = UnityEngine.Random.value * 1000f;
 
-            if (rb != null)
-            {
-                rb.freezeRotation = true;
-            }
-
+            lookAtRotation = this.transform.FindBone("LookAtDir");
             lastStateChangeTime = Time.time;
-            SetRandomPatrolTarget();
-
-            flashEffect = transform.GetChild(1).GetComponent<ParticleSystem>();
-
             individualTargetCheckTime = Time.time + UnityEngine.Random.Range(0f, individualTargetCheckInterval);
 
-            if (flashLight != null)
-                flashLight.enabled = false;
+            rb = GetComponent<Rigidbody>();
+            rb.linearDamping = 1.5f;
+            rb.mass = 12;
+            animator = GetComponentInChildren<Animator>();
+            ScannerCamera = GetComponentInChildren<Camera>();
+            effect = transform.FindBone("vfx_MuzzleFlash_02").GetComponent<ParticleSystem>();
+        }
+        private void AddNoiseToVelocity(float deltaTime)
+        {
+            if (rb == null) return;
 
-            // Set mind control camera parameters
-            cameraDistance = 8f;
-            cameraHeight = 1f;
+            noiseTime += deltaTime;
 
-            // Create fallback target for mind control
-            fallbackTarget = new GameObject("CityScannerFallbackTarget").transform;
-            fallbackTarget.position = new Vector3(9999f, -999f, 9999f);
+            float noiseScale = 0.08f;
+            float noiseSpeed = 0.8f;
+
+            Vector3 noiseVec = new Vector3(
+                Mathf.PerlinNoise(noiseSeed.x, noiseTime * noiseSpeed) - 0.5f,
+                Mathf.PerlinNoise(noiseSeed.y, noiseTime * noiseSpeed) - 0.5f,
+                Mathf.PerlinNoise(noiseSeed.z, noiseTime * noiseSpeed) - 0.5f
+            ) * 2f * noiseScale;
+
+            rb.velocity += noiseVec;
         }
 
-        public override void HandleMindControlCameraInput()
+        public void AnimationUpdate()
         {
-            if (!mindControl || mindControlCamera == null)
+            // set floats MoveX (left right) and MoveZ (up down) to velocity
+            if (rb == null) return;
+            if (Type != ScannerType.CityScanner)
+            {
+                if (isMouthOpen)
+                {
+                    animator.SetBool("isOpen", true);
+                    animator.CrossFade("OpenUp", 0.2f);
+                }
+                else if (animator.GetBool("isOpen"))
+                {
+                    animator.SetBool("isOpen", false);
+                    animator.CrossFade("CloseUp", 0.2f);
+                }
+
+                // randomly run "LookFor" trigger every 2-10 seconds
+                if (Time.time - lastLookAroundTime > randomLAT)
+                {
+                    animator.SetTrigger("LookFor");
+                    lastLookAroundTime = Time.time;
+                    randomLAT = UnityEngine.Random.Range(2f, 10f);
+                }
                 return;
+            }
+            Vector3 localVelocity = transform.InverseTransformDirection(rb.velocity);
+            animator.SetFloat("MoveX", localVelocity.x);
+            animator.SetFloat("MoveZ", localVelocity.z);
+            animator.SetBool("Alert", isAlerted);
+        }
 
-            var mouse = UnityEngine.InputSystem.Mouse.current;
-            if (mouse == null)
+        /* float CNPC_CScanner::MinGroundDist( void )
+{
+	if ( m_nFlyMode == SCANNER_FLY_SPOT && !GetHintNode() )
+	{
+		return SCANNER_SPOTLIGHT_FLY_HEIGHT;
+	}
+
+	return SCANNER_NOSPOTLIGHT_FLY_HEIGHT;
+}
+        */
+
+        public float MinGroundDist()
+        {
+            return SCANNER_NOSPOTLIGHT_FLY_HEIGHT;
+        }
+        public void TakePhoto(Transform target) => StartCoroutine(PhotoIE(target));
+
+        private void SnapPhoto(Transform target)
+        {
+            Debug.Log("Snap! CityScanner took a photo at " + Time.time);
+            if (Type == ScannerType.ShieldScanner)
+            {
+                // do shield scanner stuff
+                Strider.ForceAllStridersToNoticeTarget(target);
+                GlobalEffects.ScreenEffects.Instance.FlashScreen(7f, Color.white);
+                effect.Play();
+            }
+            else
+            {
+                StartCoroutine(SnapPhotoIE(target));
+            }
+        }
+
+        public IEnumerator SnapPhotoIE(Transform target)
+        {
+            ScannerCamera.enabled = true;
+
+            ScannerCamera.targetTexture = new RenderTexture(256, 256, 16);
+            ScannerCamera.transform.LookAt(target);
+
+            bool isGP = mindControl ? false : currentTarget.transform.root == GorillaTagger.Instance.transform.root;
+            bool canSeeName = isGP && Vector3.Dot(transform.forward, -GorillaTagger.Instance.bodyCollider.transform.forward) > 0.5f;
+
+            string visibleName = canSeeName
+                ? TextVisibilityUtil.GetVisibleText(ScannerCamera, GorillaTagger.Instance.offlineVRRig.playerText1)
+                : string.Empty;
+
+            Task photoTask = Plugin.TakePhotoAsync(
+                ScannerCamera,
+                BepInEx.Paths.BepInExRootPath + "/Photos/CityScannerPhoto_" + DateTime.Now.ToString("yyyyMMdd_HHmmss") + ".png",
+                true,
+                visibleName
+            );
+
+            yield return new WaitUntil(() => photoTask.IsCompleted);
+            ScannerCamera.enabled = false;
+            GlobalEffects.ScreenEffects.Instance.FlashScreen(2f, Color.white);
+            effect.Play();
+        }
+
+        public IEnumerator PhotoIE(Transform target)
+        {
+            isAlerted = false;
+            tryingToPhoto = true;
+            animator.SetBool("Flare", true);
+            yield return new WaitForSeconds(1f);
+            SnapPhoto(target);
+            isAlerted = true;
+            yield return new WaitForSeconds(1.7f);
+            animator.SetBool("Flare", false);
+            tryingToPhoto = false;
+        }
+
+        public void OnGUI()
+        {
+            return;
+
+            // go to GlobalGorillaTransform
+            if (ScannerCamera == null) return;
+            if (GUI.Button(new Rect(10, 10, 150, 30), "Take Photo"))
+            {
+                TakePhoto(GlobalGorillaTransform);
+            }
+            if (GUI.Button(new Rect(10, 50, 150, 30), "Set Target"))
+            {
+                SetTarget(GlobalGorillaTransform);
+            }
+            if (GUI.Button(new Rect(10, 90, 150, 30), "Clear Target"))
+            {
+                SetTarget(null);
+            }
+            if (GUI.Button(new Rect(10, 130, 150, 30), "Go To Target"))
+            {
+                if (currentTarget != null)
+                {
+                    targetPosition = currentTarget.position;
+                }
+            }
+        }
+
+        public void SetTarget(Transform target)
+        {
+            if (target == null)
+            {
+                currentTarget = null;
                 return;
+            }
+            lastTimeSixSeven = Time.time;
+            currentTarget = target;
+        }
 
-            Vector2 mouseDelta = mouse.delta.ReadValue();
+        public override string GetCurrentState()
+        {
+            return currentState.ToString();
+        }
 
-            cameraYaw += mouseDelta.x * mouseSensitivity * Time.deltaTime * 10f;
-            cameraPitch -= mouseDelta.y * mouseSensitivity * Time.deltaTime * 10f;
-
-            cameraPitch = Mathf.Clamp(cameraPitch, minPitch, maxPitch);
-
-            CalculateTargetCameraPosition();
-
-            float scroll = mouse.scroll.ReadValue().y;
-            if (scroll != 0f)
+        public override void HandleForceChangeState(string newState)
+        {
+            if (Enum.TryParse<State>(newState, out State parsedState))
             {
-                cameraDistance = Mathf.Clamp(cameraDistance - scroll * 0.5f, 4f, 12f);
+                ChangeState(parsedState);
             }
         }
 
-        private void HandleMindControlInput()
+        protected override void HandleStateChange()
         {
-            if (!mindControl) return;
-            if (isDoingFlashAttack) return;
-
-            var keyboard = UnityEngine.InputSystem.Keyboard.current;
-            if (keyboard == null) return;
-
-            Vector3 movementInput = Vector3.zero;
-
-            if (keyboard.wKey.isPressed) movementInput.z += 1f;
-            if (keyboard.sKey.isPressed) movementInput.z -= 1f;
-            if (keyboard.aKey.isPressed) movementInput.x -= 1f;
-            if (keyboard.dKey.isPressed) movementInput.x += 1f;
-            if (keyboard.spaceKey.isPressed) movementInput.y += 1f;
-            if (keyboard.leftCtrlKey.isPressed) movementInput.y -= 1f;
-
-            mindControlMovementInput = movementInput.normalized;
-
-            bool isShiftHeld = keyboard.leftShiftKey.isPressed || keyboard.rightShiftKey.isPressed;
-
-            if (mindControlMovementInput.magnitude > 0.1f)
+            switch (currentState)
             {
-                if (isShiftHeld)
-                {
-                    currentState = State.Chasing;
-                    mindControlSpeed = chaseSpeed;
-                }
-                else
-                {
-                    currentState = State.Patrol;
-                    mindControlSpeed = patrolSpeed;
-                }
-            }
-            else if (!isDoingFlashAttack)
-            {
-                currentState = State.Idle;
-            }
-
-            var mouse = UnityEngine.InputSystem.Mouse.current;
-            if (mouse != null)
-            {
-                mindControlFlashAttacking = mouse.leftButton.isPressed;
-
-                if (mindControlFlashAttacking && !mindControlFlashDebounce)
-                {
-                    mindControlFlashDebounce = true;
-                    currentState = State.FlashAttack;
-                    StartNamedCoroutine("FlashAttack", PerformFlashAttack());
-                }
-                else if (!mindControlFlashAttacking)
-                {
-                    mindControlFlashDebounce = false;
-                }
+                case State.Idle:
+                    Debug.Log("[CityScanner] State changed to Idle");
+                    break;
+                case State.Patrol:
+                    Debug.Log("[CityScanner] State changed to Patrol");
+                    break;
+                case State.Hunt:
+                    Debug.Log("[CityScanner] State changed to Hunt");
+                    break;
             }
         }
 
-        private void HandleMindControlMovement()
+        protected override void OnDie()
         {
-            if (!mindControl) return;
-            if (isDoingFlashAttack) return;
-
-            if (mindControlMovementInput.magnitude > 0.1f && mindControlCamera != null)
-            {
-                Vector3 cameraForward = mindControlCamera.transform.forward;
-                Vector3 cameraRight = mindControlCamera.transform.right;
-                Vector3 cameraUp = mindControlCamera.transform.up;
-
-                Vector3 worldMovement = (cameraForward * mindControlMovementInput.z +
-                                       cameraRight * mindControlMovementInput.x +
-                                       cameraUp * mindControlMovementInput.y);
-
-                Vector3 direction = worldMovement.normalized;
-
-                // Apply obstacle avoidance similar to normal movement
-                if (obstacleFront && Vector3.Dot(direction, transform.forward) > 0)
-                {
-                    if (!obstacleLeft && !obstacleUpLeft)
-                    {
-                        direction = (-transform.right * 0.7f + -transform.forward * 0.5f).normalized;
-                    }
-                    else if (!obstacleRight && !obstacleUpRight)
-                    {
-                        direction = (transform.right * 0.7f + -transform.forward * 0.5f).normalized;
-                    }
-                    else
-                    {
-                        direction = -transform.forward;
-                    }
-                }
-
-                SmoothMoveTowards(direction, mindControlSpeed);
-
-                if (worldMovement.sqrMagnitude > 0.01f)
-                {
-                    Vector3 horizontalMovement = new Vector3(worldMovement.x, 0, worldMovement.z);
-                    if (horizontalMovement.sqrMagnitude > 0.01f)
-                    {
-                        ManualLookAt(transform.position + horizontalMovement.normalized * 2f, turnSpeed);
-                    }
-                }
-            }
-        }
-
-        private Transform FindNearestGNPCForAttack()
-        {
-            Vector3 selfPos = transform.position;
-            Transform nearest = null;
-            float minDistSqr = float.MaxValue;
-            float flashAttackRangeSqr = flashAttackRange * flashAttackRange;
-
-            for (int i = 0; i < Plugin.SpawnedGNPCs_GNPCType.Count; i++)
-            {
-                var npc = Plugin.SpawnedGNPCs_GNPCType[i];
-                if (npc == null || npc.IsDead || npc == this) continue;
-
-                float distSqr = (npc.transform.position - selfPos).sqrMagnitude;
-                if (distSqr < minDistSqr && distSqr < flashAttackRangeSqr)
-                {
-                    minDistSqr = distSqr;
-                    nearest = npc.transform;
-                }
-            }
-
-            return nearest;
-        }
-
-        protected override void OnDestroy()
-        {
-            if (fallbackTarget != null)
-            {
-                Destroy(fallbackTarget.gameObject);
-            }
-            base.OnDestroy();
+            Debug.Log("[CityScanner] Died");
+            ChangeState(State.Dead);
         }
 
         protected override void Think()
         {
             if (isDead) return;
 
-            if (mindControl)
-            {
-                if (mindControlCamera == null)
-                {
-                    CreateMindControlCamera();
-                }
-                HandleMindControlCameraInput();
-                HandleMindControlInput();
-                return;
-            }
-            else
-            {
-                if (mindControlCamera != null)
-                {
-                    DestroyMindControlCamera();
-                }
-            }
-        }
-
-        protected override void Update()
-        {
-            base.Update();
-            if (isDead) return;
-
-            if (rb != null && !rb.freezeRotation)
-                rb.freezeRotation = true;
-
-            ScanForObstacles();
-
-            if (mindControl)
-            {
-                HandleMindControlMovement();
-
-                // Set fallback target for mind control
-                if (mindControlCamera != null)
-                {
-                    Vector3 forwardPosition = transform.position + transform.forward * 8f;
-                    if (fallbackTarget != null)
-                    {
-                        fallbackTarget.position = forwardPosition;
-                        player = fallbackTarget;
-                    }
-                }
-
-                // Handle mind control attack targeting
-                if (mindControlFlashAttacking)
-                {
-                    var nearestGNPC = FindNearestGNPCForAttack();
-                    if (nearestGNPC != null)
-                    {
-                        player = nearestGNPC;
-                    }
-                }
-
-                // Handle state for mind control
-                HandleState(0f);
-                PlayRandomSounds();
-                return;
-            }
-            else
-            {
-                if (mindControlCamera != null)
-                {
-                    DestroyMindControlCamera();
-                }
-            }
-
             UpdateGlobalTargetCache();
-
-            if (Time.time >= individualTargetCheckTime)
-            {
-                player = FindNearestTarget();
-                individualTargetCheckTime = Time.time + individualTargetCheckInterval;
-            }
-
-            float distanceToPlayer = GetDistanceToPlayer();
-
-            UpdateState(distanceToPlayer);
-            HandleState(distanceToPlayer);
-
-            PlayRandomSounds();
+            UpdateTargetDetection();
+            UpdateState();
+            HandleCurrentState();
         }
 
-        public override void FixedUpdate()
+        private void ChangeState(State newState)
         {
-            if (isDead) return;
+            if (currentState == newState)
+                return;
 
-            base.FixedUpdate();
+            currentState = newState;
+            lastStateChangeTime = Time.time;
+            HandleStateChange();
+        }
 
-            if (mindControl && mindControlCamera != null)
+        private void UpdateState()
+        {
+            State newState = currentState;
+            float timeSinceStateChange = Time.time - lastStateChangeTime;
+
+            switch (currentState)
             {
-                CalculateTargetCameraPosition();
-                UpdateMindControlCameraPosition();
+                case State.Idle:
+                    if (currentTarget != null)
+                        newState = State.Hunt;
+                    else if (timeSinceStateChange > 3f)
+                        newState = State.Patrol;
+                    break;
+                case State.Patrol:
+                    if (currentTarget != null)
+                        newState = State.Hunt;
+                    break;
+                case State.Hunt:
+                    if (currentTarget == null)
+                        newState = State.Patrol;
+                    break;
+            }
+
+            if (newState != currentState)
+                ChangeState(newState);
+        }
+
+        private float nextPatrolPathAttemptTime = 0f;
+        private const float patrolPathRetryDelay = 2f;
+
+        private void PatrolUpdate(float deltaTime)
+        {
+            if (!hasPatrolTarget || Vector3.Distance(rb.position, currentPatrolTarget) < patrolTargetSwitchDistance)
+            {
+                var airNode = PathFinder.GetRandomAirNode(transform.position.y);
+                if (airNode != null)
+                {
+                    currentPatrolTarget = airNode.Position;
+                    hasPatrolTarget = true;
+                }
+                else
+                {
+                    hasPatrolTarget = false;
+                    return;
+                }
+            }
+
+            targetPosition = currentPatrolTarget;
+            MoveToTarget(deltaTime, currentPatrolTarget);
+        }
+
+        private void HandleCurrentState()
+        {
+            switch (currentState)
+            {
+                case State.Idle:
+                    break;
+                case State.Patrol:
+                    PatrolUpdate(Time.deltaTime);
+                    break;
+                case State.Hunt:
+                    HuntUpdate(Time.deltaTime);
+                    break;
             }
         }
 
-        private void ScanForObstacles()
+        public float lastPictureTime = -100f;
+        public float lostTargetTime = -100f;
+        public bool didLoseTarget = false;
+        public Transform lastKnownTarget;
+
+        public void HuntUpdate(float deltaTime)
         {
-            float rayLength = 3.5f;
-            Vector3 origin = transform.position;
-            Vector3 forward = transform.forward;
-            Vector3 left = -transform.right;
-            Vector3 right = transform.right;
-            Vector3 up = Vector3.up;
-            Vector3 down = Vector3.down;
-            Vector3 back = -transform.forward;
+            if (currentTarget == null) return;
 
-            obstacleFront = Physics.Raycast(origin, forward, rayLength, groundLayer);
-            obstacleLeft = Physics.Raycast(origin, left, rayLength * 0.75f, groundLayer);
-            obstacleRight = Physics.Raycast(origin, right, rayLength * 0.75f, groundLayer);
-            obstacleUp = Physics.Raycast(origin, up, rayLength * 0.75f, groundLayer);
-            obstacleDown = Physics.Raycast(origin, down, rayLength * 0.75f, groundLayer);
-            obstacleBack = Physics.Raycast(origin, back, rayLength * 0.75f, groundLayer);
+            if (Time.time - lastPictureTime > 5f && transform.position.isCloseTo(currentTarget.position, 2f))
+            {
+                TakePhoto(currentTarget);
+                lastPictureTime = Time.time;
 
-            obstacleUpLeft = Physics.Raycast(origin, (up + left).normalized, rayLength * 0.6f, groundLayer);
-            obstacleUpRight = Physics.Raycast(origin, (up + right).normalized, rayLength * 0.6f, groundLayer);
-            obstacleDownLeft = Physics.Raycast(origin, (down + left).normalized, rayLength * 0.6f, groundLayer);
-            obstacleDownRight = Physics.Raycast(origin, (down + right).normalized, rayLength * 0.6f, groundLayer);
-
-            obstacleForwardLeft = Physics.Raycast(origin, (forward + left).normalized, rayLength * 0.8f, groundLayer);
-            obstacleForwardRight = Physics.Raycast(origin, (forward + right).normalized, rayLength * 0.8f, groundLayer);
-            obstacleBackLeft = Physics.Raycast(origin, (back + left).normalized, rayLength * 0.8f, groundLayer);
-            obstacleBackRight = Physics.Raycast(origin, (back + right).normalized, rayLength * 0.8f, groundLayer);
-
-            obstacleUpForward = Physics.Raycast(origin, (up + forward).normalized, rayLength * 0.7f, groundLayer);
-            obstacleUpBack = Physics.Raycast(origin, (up + back).normalized, rayLength * 0.7f, groundLayer);
-            obstacleDownForward = Physics.Raycast(origin, (down + forward).normalized, rayLength * 0.7f, groundLayer);
-            obstacleDownBack = Physics.Raycast(origin, (down + back).normalized, rayLength * 0.7f, groundLayer);
-
-            obstacleUpForwardLeft = Physics.Raycast(origin, (up + forward + left).normalized, rayLength * 0.5f, groundLayer);
-            obstacleUpForwardRight = Physics.Raycast(origin, (up + forward + right).normalized, rayLength * 0.5f, groundLayer);
-            obstacleUpBackLeft = Physics.Raycast(origin, (up + back + left).normalized, rayLength * 0.5f, groundLayer);
-            obstacleUpBackRight = Physics.Raycast(origin, (up + back + right).normalized, rayLength * 0.5f, groundLayer);
-
-            obstacleDownForwardLeft = Physics.Raycast(origin, (down + forward + left).normalized, rayLength * 0.5f, groundLayer);
-            obstacleDownForwardRight = Physics.Raycast(origin, (down + forward + right).normalized, rayLength * 0.5f, groundLayer);
-            obstacleDownBackLeft = Physics.Raycast(origin, (down + back + left).normalized, rayLength * 0.5f, groundLayer);
-            obstacleDownBackRight = Physics.Raycast(origin, (down + back + right).normalized, rayLength * 0.5f, groundLayer);
+                if (Random.Range(0, 5) < 3)
+                {
+                    // lose target
+                    lastKnownTarget = currentTarget;
+                    currentTarget = null;
+                    lostTargetTime = Time.time;
+                    didLoseTarget = true;
+                    ChangeState(State.Patrol);
+                }
+            }
         }
 
         private static void UpdateGlobalTargetCache()
@@ -465,7 +433,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
             sharedPotentialTargets.Clear();
 
-            if (GTPlayer.Instance != null && GlobalGorillaTransform != null)
+            if (GlobalGorillaTransform != null)
                 sharedPotentialTargets.Add(GlobalGorillaTransform);
 
             if (Time.time - lastNPCCacheTime > npcCacheInterval)
@@ -480,614 +448,220 @@ namespace GPhys.Types.Objects.FlyingNPCs
             {
                 var npc = cachedNPCs[i];
                 if (npc == null || npc.IsDead) continue;
-                if (npc is Scientist sci && !sci.IsDead)
-                    sharedPotentialTargets.Add(sci.transform);
+                if (npc.NpcClass != "Combine")
+                    sharedPotentialTargets.Add(npc.transform);
             }
 
             lastGlobalTargetScanTime = Time.time;
         }
 
-        private Transform FindNearestTarget()
+        private void UpdateTargetDetection()
         {
-            if (mindControl && fallbackTarget != null)
-            {
-                return fallbackTarget;
-            }
+            if (Time.time < individualTargetCheckTime) return;
+            individualTargetCheckTime = Time.time + individualTargetCheckInterval;
 
-            Vector3 selfPos = transform.position;
-            Transform nearest = null;
-            float minDistSqr = float.MaxValue;
-            float now = Time.time;
+            Transform bestTarget = null;
+            float closestDistance = float.MaxValue;
 
             for (int i = 0; i < sharedPotentialTargets.Count; i++)
             {
                 var target = sharedPotentialTargets[i];
                 if (target == null) continue;
 
-                if (ignoredTargets.TryGetValue(target, out float ignoreUntil) && now < ignoreUntil)
+                float distance = Vector3.Distance(transform.position, target.position);
+                if (distance > detectionRange) continue;
+                // ignore lastKnownTarget if lostTargetTime was less than 25 seconds ago and didLoseTarget is true
+                if (lastKnownTarget != null && target == lastKnownTarget && didLoseTarget && Time.time - lostTargetTime < 25f)
                     continue;
-
-                float distSqr = (target.position - selfPos).sqrMagnitude;
-                if (distSqr < minDistSqr && distSqr < detectRange * detectRange)
+                if (CanSeeTarget(target) && distance < closestDistance)
                 {
-                    minDistSqr = distSqr;
-                    nearest = target;
+                    closestDistance = distance;
+                    bestTarget = target;
                 }
             }
-            return nearest;
-        }
 
-        private float GetDistanceToPlayer()
-        {
-            return player != null ? Vector3.Distance(transform.position, player.position) : float.MaxValue;
-        }
-
-        private void UpdateState(float distanceToPlayer)
-        {
-            if (mindControl) return; // Skip state updates during mind control
-
-            previousState = currentState;
-            State newState = currentState;
-
-            switch (currentState)
+            if (bestTarget != null)
             {
-                case State.Idle:
-                    if (player != null && CanSeePlayer() && distanceToPlayer <= detectRange)
-                        newState = State.Alert;
-                    else if (Time.time - lastStateChangeTime > patrolChangeInterval)
-                        newState = State.Patrol;
-                    break;
-
-                case State.Patrol:
-                    if (player != null && CanSeePlayer() && distanceToPlayer <= detectRange)
-                        newState = State.Alert;
-                    else if (Time.time - lastStateChangeTime > patrolChangeInterval)
-                        SetRandomPatrolTarget();
-                    break;
-
-                case State.Alert:
-                    if (player == null || distanceToPlayer > loseTargetRange)
-                        newState = State.Patrol;
-                    else if (distanceToPlayer <= flashAttackRange && Time.time - lastFlashTime > flashCooldown * 1.5f && UnityEngine.Random.value < 0.3f)
-                        newState = State.FlashAttack;
-                    else if (distanceToPlayer <= detectRange * 0.7f)
-                        newState = State.Chasing;
-                    break;
-
-                case State.Chasing:
-                    if (player == null || distanceToPlayer > loseTargetRange)
-                        newState = State.Patrol;
-                    else if (distanceToPlayer <= flashAttackRange && Time.time - lastFlashTime > flashCooldown * 1.5f && UnityEngine.Random.value < 0.3f)
-                        newState = State.FlashAttack;
-                    break;
-
-                case State.FlashAttack:
-                    if (player == null || distanceToPlayer > loseTargetRange)
-                        newState = State.Patrol;
-                    else
-                        newState = State.Alert;
-                    break;
+                if (currentTarget != bestTarget)
+                {
+                    currentTarget = bestTarget;
+                    lastKnownTargetPosition = bestTarget.position;
+                }
+                lastKnownTargetPosition = bestTarget.position;
             }
-
-            if (newState != currentState)
+            else if (currentTarget != null)
             {
-                ChangeState(newState);
+                float distance = Vector3.Distance(transform.position, currentTarget.position);
+                if (distance > loseTargetRange)
+                {
+                    currentTarget = null;
+                }
             }
         }
 
-        private void ChangeState(State newState)
+        private bool CanSeeTarget(Transform target)
         {
-            previousState = currentState;
-            currentState = newState;
-            lastStateChangeTime = Time.time;
+            Vector3 origin = transform.position;
+            float dist = Vector3.Distance(origin, target.position);
+            Vector3 direction = (target.position - origin).normalized;
+            if (!Physics.Raycast(origin, direction, out RaycastHit hit, dist, groundLayer))
+                return true;
 
-            if (isDoingFlashAttack)
-            {
-                return;
-            }
+            if (hit.transform.root == target.root)
+                return true;
 
-            HandleStateChange();
+            return false;
         }
 
-        protected override void HandleStateChange()
+        public void Update()
         {
-            switch (currentState)
-            {
-                case State.Patrol:
-                    if (!mindControl)
-                        SetRandomPatrolTarget();
-                    break;
+            if (rb == null) return;
+            float deltaTime = Time.deltaTime;
+            MoveToTarget(deltaTime, targetPosition);
+            AddNoiseToVelocity(deltaTime);
+            MaintainHeight(deltaTime);
+            AnimationUpdate();
 
-                case State.FlashAttack:
-                    StartNamedCoroutine("FlashAttack", PerformFlashAttack());
-                    break;
+            if (currentTarget != null)
+            {
+                targetPosition = currentTarget.position;
+            }
+            // if lastTimeSixSeven is more than 4 seconds ago, set alerted to false
+            isAlerted = currentTarget != null && (Time.time - lastTimeSixSeven < 4f) && !tryingToPhoto;
+        }
+
+        private void MaintainHeight(float deltaTime)
+        {
+            if (rb == null) return;
+
+            RaycastHit hit;
+            if (Physics.Raycast(rb.position, Vector3.down, out hit, 2.2f, groundLayer))
+            {
+                float force = Mathf.Lerp(0, 200f, 1f - (hit.distance / 2.2f));
+                rb.AddForce(Vector3.up * force, ForceMode.Acceleration);
             }
         }
 
-        private void HandleState(float distanceToPlayer)
+        public void MoveToTarget(float deltaTime, Vector3 targetPosition)
         {
-            switch (currentState)
+            if (rb == null) return;
+
+            Vector3 currentPosition = rb.position;
+            Vector3 toTarget = (targetPosition - currentPosition);
+            float distance = toTarget.magnitude;
+            Vector3 targetDir = toTarget.normalized;
+
+            Vector3 currentVelocity = rb.velocity;
+            Vector3 currentDir = currentVelocity.normalized;
+
+            float dot = Vector3.Dot(targetDir, currentDir);
+
+            float accel = (dot > 0.25f) ? 250f : 128f;
+            float zAccel = 400f;
+            float decay = 0.15f;
+
+            accel *= SourceToUnity;
+            zAccel *= SourceToUnity;
+
+            float slowDownDistance = 5.5f;
+            if (distance < slowDownDistance)
             {
-                case State.Idle:
-                    SetAnimation("Idle");
-                    if (mindControl)
+                accel *= distance / slowDownDistance;
+                zAccel *= distance / slowDownDistance;
+
+                // if distance is less than 1.4f, stop moving and just look at the target
+                if (distance < 1.4f)
+                {
+                    // back away if distance is 0.8
+                    if (distance < 0.7f)
                     {
-                        // Movement handled by HandleMindControlMovement
+                        accel = -100f * SourceToUnity;
+                        zAccel = -200f * SourceToUnity;
                     }
                     else
                     {
-                        HoverInPlace();
+                        accel = 0f;
+                        zAccel = 0f;
                     }
-                    break;
-
-                case State.Patrol:
-                    SetAnimation("Patrol");
-                    if (mindControl)
-                    {
-                        // Movement handled by HandleMindControlMovement
-                    }
-                    else if (isEscapingAfterFlash)
-                        EscapeFromTarget();
-                    else
-                        Patrol();
-                    break;
-
-                case State.Alert:
-                    SetAnimation("Alert");
-                    if (mindControl)
-                    {
-                        // Movement handled by HandleMindControlMovement
-                    }
-                    else
-                    {
-                        HoverNearPlayer();
-                    }
-                    break;
-
-                case State.Chasing:
-                    SetAnimation("Chase");
-                    if (mindControl)
-                    {
-                        // Movement handled by HandleMindControlMovement
-                    }
-                    else
-                    {
-                        ChasePlayer();
-                    }
-                    break;
-
-                case State.FlashAttack:
-                    SetAnimation("FlashAttack");
-                    if (!mindControl)
-                    {
-                        HoverNearPlayer();
-                    }
-                    break;
-
-                case State.Dead:
-                    SetAnimation("Dead");
-                    break;
-            }
-        }
-
-        public override void HandleForceChangeState(string newState)
-        {
-            // find the state enum value
-            if (Enum.TryParse<State>(newState, out State parsedState))
-            {
-                ChangeState(parsedState);
-            }
-        }
-
-        private void EscapeFromTarget()
-        {
-            if (player == null)
-            {
-                isEscapingAfterFlash = false;
-                return;
-            }
-
-            if (Time.time - escapeStartTime < escapeDuration)
-            {
-                Vector3 awayDir = (transform.position - player.position).normalized;
-                Vector3 bestDir = FindBestEscapeDirection(awayDir);
-
-                SmoothMoveTowards(bestDir, patrolSpeed * 1.2f);
-                ManualLookAt(transform.position + bestDir * 2f, turnSpeed);
-
-                if (IsDirectionBlocked(bestDir))
-                {
-                    bestDir = FindBestEscapeDirection(Vector3.up);
-                    SmoothMoveTowards(bestDir, patrolSpeed);
                 }
             }
-            else
+
+            MoveInDirection(deltaTime, targetDir, accel, zAccel, decay);
+            LookAt(targetDir, turnSpeed, Type == ScannerType.CityScanner ? 2 : 1);
+
+            Vector3 right = Vector3.Cross(Vector3.up, targetDir).normalized;
+            float bankAmount = Vector3.Dot(right, currentDir);// Calculate the torque needed to keep the scanner upright
+
+            Vector3 currentUp = rb.transform.up;
+            Vector3 torqueToUpright = Vector3.Cross(currentUp, Vector3.up) * 25f;
+            rb.AddTorque(torqueToUpright, ForceMode.Acceleration);
+
+            float targetBankAngle = bankAmount * maxBankAngle;
+            currentBankAngle = Mathf.Lerp(currentBankAngle, targetBankAngle, bankSmoothing * deltaTime);
+        }
+
+        private void MoveInDirection(float deltaTime, Vector3 direction, float accel, float zAccel, float decay)
+        {
+            if (rb == null) return;
+
+            Vector3 desiredVelocity = direction * accel;
+            desiredVelocity.y = direction.y * zAccel;
+
+            float maxSpeed = 15f; // Adjusted for smoother motion
+            if (desiredVelocity.magnitude > maxSpeed)
+                desiredVelocity = desiredVelocity.normalized * maxSpeed;
+
+            rb.velocity = Vector3.Lerp(rb.velocity, desiredVelocity, decay);
+        }
+
+        public void LookAt(Vector3 targetDir, float speed, int type)
+        {
+            Vector3 finalTarget = targetDir;
+            // add currentBankAngle
+            Quaternion bankRotation = Quaternion.AngleAxis(currentBankAngle, Vector3.forward);
+            float addY = 90;
+            finalTarget = bankRotation * finalTarget;
+            Quaternion bodyTargetRotation = Quaternion.LookRotation(finalTarget, Vector3.up);
+            switch (type)
             {
-                isEscapingAfterFlash = false;
-                SetRandomPatrolTarget();
-                lastStateChangeTime = Time.time;
+                case 0: // neck (lookAtRotation)
+                    if (lookAtRotation != null)
+                    {
+                        Quaternion bankRotation2 = Quaternion.identity;
+                        bankRotation2 *= Quaternion.Euler(0f, addY, -30f);
+                        Quaternion neckTargetRotation = Quaternion.LookRotation(bankRotation2 * targetDir, Vector3.up);
+                        Vector3 currentEuler = lookAtRotation.rotation.eulerAngles;
+                        Vector3 targetEuler = neckTargetRotation.eulerAngles;
+                        float t = Mathf.Clamp01(speed * 4f * Time.deltaTime);
+                        float newY = Mathf.LerpAngle(currentEuler.y, targetEuler.y, t);
+                        float newZ = Mathf.LerpAngle(currentEuler.z, targetEuler.z, t);
+
+                        lookAtRotation.rotation = Quaternion.Euler(0, newY, newZ);
+                    }
+                    break;
+                case 1: // body
+                    float maxDegreesDelta = 120f * Time.deltaTime;
+                    Quaternion newRotation = Quaternion.RotateTowards(rb.rotation, bodyTargetRotation, maxDegreesDelta);
+                    rb.MoveRotation(newRotation);
+                    break;
+                case 2: // body + neck
+                    float maxDegreesDelta2 = 120f * Time.deltaTime;
+                    Quaternion newRotation2 = Quaternion.RotateTowards(rb.rotation, bodyTargetRotation, maxDegreesDelta2);
+                    rb.MoveRotation(newRotation2);
+                    if (lookAtRotation != null)
+                    {
+                        Quaternion bankRotation2 = Quaternion.identity;
+                        bankRotation2 *= Quaternion.Euler(0f, addY, -30f);
+                        Quaternion neckTargetRotation = Quaternion.LookRotation(bankRotation2 * targetDir, Vector3.up);
+                        Vector3 currentEuler = lookAtRotation.rotation.eulerAngles;
+                        Vector3 targetEuler = neckTargetRotation.eulerAngles;
+                        float t = Mathf.Clamp01(speed * 4f * Time.deltaTime);
+                        float newY = Mathf.LerpAngle(currentEuler.y, targetEuler.y, t);
+                        float newZ = Mathf.LerpAngle(currentEuler.z, targetEuler.z, t);
+                        lookAtRotation.rotation = Quaternion.Euler(0, newY, newZ);
+                    }
+                    break;
             }
-        }
-
-        private Vector3 FindBestEscapeDirection(Vector3 desiredDir)
-        {
-            Vector3[] testDirs = new Vector3[]
-            {
-        desiredDir,
-        Vector3.up,
-        Vector3.down,
-        transform.right,
-        -transform.right,
-        transform.forward,
-        -transform.forward
-            };
-
-            foreach (var dir in testDirs)
-            {
-                if (!IsDirectionBlocked(dir))
-                    return dir.normalized;
-            }
-            return Vector3.up;
-        }
-
-        private bool IsDirectionBlocked(Vector3 dir)
-        {
-            float rayLen = 2.5f;
-            return Physics.Raycast(transform.position, dir.normalized, rayLen, groundLayer);
-        }
-
-        private void SetRandomPatrolTarget()
-        {
-            PatrolDirection[] directions = (PatrolDirection[])Enum.GetValues(typeof(PatrolDirection));
-            PatrolDirection dir;
-            do
-            {
-                dir = directions[UnityEngine.Random.Range(0, directions.Length)];
-            } while (dir == lastPatrolDirection);
-
-            lastPatrolDirection = dir;
-
-            swingStartDir = patrolDirectionVector.normalized;
-            swingEndDir = GetDirectionVector(dir).normalized;
-            swingStartTime = Time.time;
-            isSwingingTurn = true;
-        }
-
-        private void Patrol()
-        {
-            Vector3 moveDir;
-
-            if (isSwingingTurn)
-            {
-                float t = Mathf.Clamp01((Time.time - swingStartTime) / swingDuration);
-                patrolDirectionVector = Vector3.Slerp(swingStartDir, swingEndDir, t);
-
-                if (t >= 1f)
-                    isSwingingTurn = false;
-            }
-
-            moveDir = patrolDirectionVector;
-
-            if (IsDirectionBlocked(moveDir))
-            {
-                moveDir = FindBestEscapeDirection(moveDir);
-                SetRandomPatrolTarget();
-                lastStateChangeTime = Time.time;
-            }
-
-            SmoothMoveTowards(moveDir, patrolSpeed);
-
-            if (Time.time - lastStateChangeTime > patrolChangeInterval)
-            {
-                SetRandomPatrolTarget();
-                lastStateChangeTime = Time.time;
-            }
-
-            ManualLookAt(transform.position + moveDir * 2f, turnSpeed * 0.5f);
-        }
-
-        private void HoverInPlace()
-        {
-            rb.velocity = Vector3.Lerp(rb.velocity, Vector3.zero, Time.deltaTime * 5f);
-        }
-
-        private Vector3 hoverOffset;
-        private float hoverUpdateTimer;
-
-        private void HoverNearPlayer()
-        {
-            if (player == null) return;
-            MoveNearPlayer(false);
-        }
-
-        private Vector3 chaseOffset;
-        private float chaseUpdateTimer;
-
-        private void ChasePlayer()
-        {
-            if (player == null) return;
-            MoveNearPlayer(true);
-        }
-
-        private void SmoothMoveTowards(Vector3 direction, float speed)
-        {
-            if (obstacleFront)
-            {
-                if (!obstacleLeft && !obstacleUpLeft)
-                {
-                    direction = -transform.right * 0.7f + -transform.forward * 0.5f;
-                }
-                else if (!obstacleRight && !obstacleUpRight)
-                {
-                    direction = transform.right * 0.7f + -transform.forward * 0.5f;
-                }
-                else
-                {
-                    direction = -transform.forward * 1.0f;
-                }
-            }
-            if (obstacleUp)
-            {
-                direction += Vector3.down * 0.5f;
-            }
-            if (obstacleDown)
-            {
-                direction += Vector3.up * 0.5f;
-            }
-            if (obstacleBack)
-            {
-                direction += transform.forward * 0.5f;
-            }
-
-            Vector3 desiredVelocity = direction.normalized * speed;
-            desiredVelocity = new Vector3(desiredVelocity.x, Mathf.Clamp(desiredVelocity.y, -2f, 2f), desiredVelocity.z);
-            rb.velocity = Vector3.Lerp(rb.velocity, desiredVelocity, Time.deltaTime * 4f);
-        }
-
-        private bool CanSeePlayer()
-        {
-            if (player == null) return false;
-            float distance = Vector3.Distance(transform.position, player.position);
-            Vector3 directionToPlayer = (player.position - transform.position).normalized;
-            float angle = Vector3.Angle(transform.forward, directionToPlayer);
-            if (Physics.Raycast(transform.position, directionToPlayer, distance, groundLayer))
-                return false;
-            return distance <= detectRange && angle < 120f;
-        }
-
-        public bool isDoingFlashAttack = false;
-
-        private IEnumerator PerformFlashAttack()
-        {
-            lastFlashTime = Time.time;
-            isDoingFlashAttack = true;
-            Camera cam = this.gameObject.GetComponentInChildren<Camera>();
-            yield return new WaitForSeconds(2f);
-            cam.enabled = true;
-
-            // make a empty render texture to avoid screen being overwritten
-            cam.targetTexture = new RenderTexture(256, 256, 16);
-
-            bool isGP = mindControl ? false : player.transform.root == GorillaTagger.Instance.transform.root;
-            bool canSeeName = isGP && Vector3.Dot(transform.forward, -GorillaTagger.Instance.bodyCollider.transform.forward) > 0.5f;
-
-            string visibleName = canSeeName
-                ? TextVisibilityUtil.GetVisibleText(cam, GorillaTagger.Instance.offlineVRRig.playerText1)
-                : string.Empty;
-
-            Task photoTask = Plugin.TakePhotoAsync(
-                cam,
-                BepInEx.Paths.BepInExRootPath + "/Photos/CityScannerPhoto_" + DateTime.Now.ToString("yyyyMMdd_HHmmss") + ".png",
-                true,
-                visibleName
-            );
-
-            yield return new WaitUntil(() => photoTask.IsCompleted);
-            cam.enabled = false;
-            StartCoroutine(FlashAllCameras(0.8f));
-            flashEffect.Play();
-            PlaySound(flashSounds);
-
-            isDoingFlashAttack = false;
-
-            if (player != null && !mindControl)
-            {
-                isEscapingAfterFlash = true;
-                escapeStartTime = Time.time;
-                escapeDirection = (transform.position - player.position).normalized;
-                currentState = State.Patrol;
-                lastStateChangeTime = Time.time;
-            }
-            else
-            {
-                currentState = State.Patrol;
-            }
-
-            yield return new WaitForSeconds(0.8f);
-        }
-
-        private IEnumerator FlashAllCameras(float duration)
-        {
-            var cameras = Camera.allCameras;
-            var overlays = new GameObject[cameras.Length];
-
-            for (int i = 0; i < cameras.Length; i++)
-            {
-                var cam = cameras[i];
-
-                var overlay = GameObject.CreatePrimitive(PrimitiveType.Quad);
-                overlay.name = "FlashOverlay";
-                overlay.transform.SetParent(cam.transform);
-                overlay.transform.localPosition = new Vector3(0, 0, 0.5f);
-                overlay.transform.localRotation = Quaternion.identity;
-                overlay.transform.localScale = new Vector3(3f, 3f, 1f);
-
-                Destroy(overlay.GetComponent<Collider>());
-
-                var mat = new Material(Shader.Find("GUI/Text Shader"));
-                mat.color = new Color(1f, 1f, 1f, 1f);
-                overlay.GetComponent<MeshRenderer>().material = mat;
-
-                overlays[i] = overlay;
-
-                StartCoroutine(FadeOutOverlay(mat, duration));
-            }
-
-            yield return new WaitForSeconds(duration);
-
-            for (int i = 0; i < overlays.Length; i++)
-            {
-                if (overlays[i] != null)
-                    Destroy(overlays[i]);
-            }
-        }
-
-        private IEnumerator FadeOutOverlay(Material mat, float duration)
-        {
-            float startTime = Time.time;
-            while (Time.time - startTime < duration)
-            {
-                float t = (Time.time - startTime) / duration;
-                float alpha = Mathf.Lerp(1f, 0f, t);
-                mat.color = new Color(1f, 1f, 1f, alpha);
-                yield return null;
-            }
-        }
-
-        private void SetAnimation(string animName)
-        {
-            if (animator != null)
-            {
-                animator.CrossFade("Patrol", 0.2f);
-            }
-        }
-
-        private void PlaySound(AudioClip[] sounds)
-        {
-            if (audioSource != null && sounds != null && sounds.Length > 0)
-            {
-                AudioClip clip = sounds[UnityEngine.Random.Range(0, sounds.Length)];
-                audioSource.PlayOneShot(clip);
-            }
-        }
-
-        private void PlayRandomSounds()
-        {
-            if (Time.time - lastSoundTime > soundInterval && UnityEngine.Random.Range(0f, 1f) < 0.15f)
-            {
-                PlaySound(idleSounds);
-                lastSoundTime = Time.time;
-            }
-        }
-
-        protected override void OnDie()
-        {
-            currentState = State.Dead;
-
-            if (mindControlCamera != null)
-            {
-                DestroyMindControlCamera();
-            }
-
-            SetAnimation("Dead");
-            PlaySound(deathSounds);
-
-            Destroy(this.gameObject, 5f);
-
-            /*if (bodyCollider != null) bodyCollider.enabled = true;
-            if (rb != null)
-            {
-                rb.isKinematic = false;
-                rb.velocity = Vector3.zero;
-                rb.freezeRotation = false;
-                rb.AddForce(rb.velocity * 1.2f, ForceMode.Impulse);
-            }*/
-            // this.transform.Find("Falling").GetComponent<ParticleSystem>().Play();
-        }
-
-        public void OnCollisionEnter()
-        {
-            if (currentState != State.Dead)
-                return;
-
-            // this.transform.Find("HittingGround").SetParent(null);
-            // this.transform.Find("HittingGround").GetComponent<ParticleSystem>().Play();
-
-            Destroy(this.gameObject, 0.00001f);
-        }
-
-        public override string GetCurrentState()
-        {
-            return currentState.ToString();
-        }
-
-        private void MoveNearPlayer(bool isChasing)
-        {
-            if (player == null) return;
-
-            bool isGP = player.transform.root == GorillaTagger.Instance.transform.root;
-            Vector3 baseOffset = !isGP ? player.forward : GorillaTagger.Instance.bodyCollider.transform.forward * 1.2f;
-            Vector3 targetPos = player.position + baseOffset;
-            float lerpSpeed = isChasing ? 3.0f : 1.5f;
-            float lookSpeed = isChasing ? turnSpeed * 0.8f : turnSpeed * 0.5f;
-
-            Vector3 newPos = Vector3.Lerp(transform.position, targetPos, Time.deltaTime * lerpSpeed);
-            transform.position = newPos;
-
-            ManualLookAt(player.position, lookSpeed);
-        }
-
-        private Vector3 patrolDirectionVector = Vector3.forward;
-
-        private Vector3 GetDirectionVector(PatrolDirection dir)
-        {
-            switch (dir)
-            {
-                case PatrolDirection.Up: return Vector3.up;
-                case PatrolDirection.Down: return Vector3.down;
-                case PatrolDirection.Left: return -transform.right;
-                case PatrolDirection.Right: return transform.right;
-                case PatrolDirection.Forward: return transform.forward;
-                case PatrolDirection.Backward: return -transform.forward;
-                case PatrolDirection.UpForward: return (Vector3.up + transform.forward).normalized;
-                case PatrolDirection.UpBackward: return (Vector3.up - transform.forward).normalized;
-                case PatrolDirection.DownForward: return (Vector3.down + transform.forward).normalized;
-                case PatrolDirection.DownBackward: return (Vector3.down - transform.forward).normalized;
-                case PatrolDirection.LeftUp: return (-transform.right + Vector3.up).normalized;
-                case PatrolDirection.RightUp: return (transform.right + Vector3.up).normalized;
-                case PatrolDirection.LeftDown: return (-transform.right + Vector3.down).normalized;
-                case PatrolDirection.RightDown: return (transform.right + Vector3.down).normalized;
-                default: return Vector3.forward;
-            }
-        }
-
-        public void OnCollisionEnter(Collision collision)
-        {
-            if (isDead)
-                return;
-
-            // if it is stuck, we can try to escape
-            if (collision == null) return;
-            if (collision.gameObject.layer == groundLayer)
-            {
-                if (currentState == State.Patrol || currentState == State.Chasing)
-                {
-                    Vector3 escapeDirection = (transform.position - collision.transform.position).normalized;
-                    SmoothMoveTowards(escapeDirection, patrolSpeed * 1.5f);
-                    ManualLookAt(transform.position + escapeDirection * 2f, turnSpeed);
-                    SetRandomPatrolTarget();
-                    lastStateChangeTime = Time.time;
-                }
-            }
-        }
-
-        private void ManualLookAt(Vector3 targetPosition, float turnSpeed = 5f)
-        {
-            Vector3 direction = (targetPosition - transform.position).normalized;
-            if (direction.sqrMagnitude < 0.001f) return;
-
-            Quaternion targetRotation = Quaternion.LookRotation(direction, Vector3.up);
-            transform.rotation = Quaternion.Slerp(transform.rotation, targetRotation, Time.deltaTime * turnSpeed);
         }
     }
 }

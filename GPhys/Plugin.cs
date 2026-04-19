@@ -262,7 +262,6 @@ namespace GPhys
             };
 
         public GameObject RocketProjectilePrefab { get; private set; } = null;
-
         public GameObject BarnaclePrefab { get; private set; } = null;
         public AudioClip[] BarnacleidleSounds;
         public AudioClip[] BarnaclealertSounds;
@@ -339,11 +338,14 @@ namespace GPhys
         public AudioClip[] ScientistfollowSounds;
         public AudioClip[] ScientiststaySounds;
 
-        public GameObject CityScannerPrefab { get; private set; } = null;
-        public AudioClip[] CityScanneridleSounds;
-        public AudioClip[] CityScanneralertSounds;
-        public AudioClip[] CityScannerflashSounds;
-        public AudioClip[] CityScannerdeathSounds;
+        public GameObject ClassicCityScannerPrefab { get; private set; } = null;
+        public AudioClip[] ClassicCityScanneridleSounds;
+        public AudioClip[] ClassicCityScanneralertSounds;
+        public AudioClip[] ClassicCityScannerflashSounds;
+        public AudioClip[] ClassicCityScannerdeathSounds;
+
+        public GameObject CityScannerPrefab;
+        public GameObject ShieldScannerPrefab;
 
         public GameObject ManHackPrefab { get; private set; } = null;
         public AudioClip[] ManHackidleSounds;
@@ -846,11 +848,21 @@ namespace GPhys
         public AudioClip[] cbhit;
         public AudioClip[] cbkill;
 
+        public GameObject HopperMinePrefab;
+
         public GameObject RotorWash;
 
         public GameObject ChopperBomb;
         public Texture2D BombOff;
         public Texture2D BombOn;
+
+        public GameObject FloorTurretPrefab;
+        public AudioClip FloorTurretdeploySound;
+        public AudioClip FloorTurretretractSound;
+        public AudioClip FloorTurretalertSound;
+        public AudioClip FloorTurretactiveSound; // before starts shooting
+        public AudioClip FloorTurretpingSound;
+        public AudioClip[] FloorTurretshootSounds;
 
         public GameObject gunshipBellyBoom;
 
@@ -901,7 +913,7 @@ namespace GPhys
 
         #endregion Ragdoll Counterparts
 
-        #endregion Assets & Prefabs
+#endregion Assets & Prefabs
 
         #region Campaign Assets & Prefabs
 
@@ -954,7 +966,7 @@ namespace GPhys
 
         #endregion Addons
 
-        #endregion Fields
+#endregion Fields
         #region Config Values
 
         public static ConfigEntry<bool> HavePropKey { get; private set; }                    // If disabled, it will not have the Photon Custom Prop for GPhys.
@@ -1001,7 +1013,7 @@ namespace GPhys
 
         public bool WasSteamVRInited = false;
 
-        #endregion Config Values
+#endregion Config Values
         #region DLL Import
 
         [DllImport("user32.dll")]
@@ -1214,6 +1226,7 @@ namespace GPhys
             FlameManager.RegisterFlameType("Default", AssetBundle.LoadAsset<GameObject>("FirePrefab_P"));
             FlameManager.RegisterNPCFirePrefab(AssetBundle.LoadAsset<GameObject>("NPCFireEntity_P"));
             FlameManager.RegisterPlayerFirePrefab(AssetBundle.LoadAsset<GameObject>("NPCFireEntity_P"));
+            RicManager.Instance.ItsAliveee(); // yeah, this is to initialize the ricochet manager and load its assets
         }
 
         private void SetupPipeSystem()
@@ -1582,6 +1595,25 @@ namespace GPhys
             }
         }
 
+        private async Task SetupSoundsManager()
+        {
+            LoadingScreen.UpdateLoadingText("Setting up sounds manager...");
+
+            string filePath = Path.Combine(Application.streamingAssetsPath, "gphys_game_sounds.txt");
+            string url = "https://quantumleapstudios.org/gt_bundles/gphys_game_sounds.txt";
+
+            if (File.Exists(filePath))
+            {
+                File.Delete(filePath);
+            }
+
+            HttpClient client = new HttpClient();
+            byte[] data = await client.GetByteArrayAsync(url);
+            await File.WriteAllBytesAsync(filePath, data);
+
+            SoundsManager.Instance.LoadSoundscripts(filePath);
+        }
+
         private async Task SetupAchievements()
         {
             LoadingScreen.UpdateLoadingText("Setting up achievements...");
@@ -1624,6 +1656,8 @@ namespace GPhys
 
             SentencesSystem.CreateInstance();
             SentencesSystem.Instance.LoadSentences(pathSentences);
+
+            await SetupSoundsManager();
         }
 
         private async Task InitializeNetworking()
@@ -1990,6 +2024,7 @@ namespace GPhys
             energyBallPrefab = LoadAsset<GameObject>("EnergyBall_P");
             ScientistPrefab = LoadAsset<GameObject>("Scientist_P");
             CityScannerPrefab = LoadAsset<GameObject>("CityScanner_P");
+            ShieldScannerPrefab = LoadAsset<GameObject>("ShieldScanner_P");
             ManHackPrefab = LoadAsset<GameObject>("ManHack_P");
             AntlionPrefab = LoadAsset<GameObject>("Antlion_P");
             // 7 skins
@@ -2095,6 +2130,8 @@ namespace GPhys
             SMGPrefab = LoadAsset<GameObject>("SMG_P");
             CombineBallPrefab = LoadAsset<GameObject>("Comball_P");
             AR2Prefab = LoadAsset<GameObject>("AR2_P");
+            HopperMinePrefab = LoadAsset<GameObject>("CombineMine_P");
+            FloorTurretPrefab = LoadAsset<GameObject>("FloorTurret_P");
 
             #region Ragdoll Counterparts (not spawnable)
 
@@ -2220,7 +2257,8 @@ namespace GPhys
             allPrefabs.Add(CreateGPhysObject(StriderPrefab, (pos, rot) => SpawnStrider(pos + new Vector3(0, 64, 0), rot), new GPhysObject.Data { NickName = "Strider", ObjectType = "Entities" }, (pos, rot) => SpawnStrider(pos + new Vector3(0, 64, 0), rot).gameObject));
             allPrefabs.Add(CreateGPhysObject(GonarchPrefab, (pos, rot) => SpawnGonarch(pos + new Vector3(0, 0, 3), rot), new GPhysObject.Data { NickName = "Gonarch", ObjectType = "Entities" }, (pos, rot) => SpawnGonarch(pos + new Vector3(0, 0, 3), rot).gameObject));
             allPrefabs.Add(CreateGPhysObject(NihilanthPrefab, (pos, rot) => SpawnNihilanth(pos + new Vector3(0, 34, 0), rot), new GPhysObject.Data { NickName = "Nihilanth", ObjectType = "Entities" }, (pos, rot) => SpawnNihilanth(pos + new Vector3(0, 34, 0), rot).gameObject));
-            allPrefabs.Add(CreateGPhysObject(CityScannerPrefab, (pos, rot) => SpawnCityScanner(pos + new Vector3(0, 2, 0), rot), new GPhysObject.Data { NickName = "City Scanner", ObjectType = "Entities" }, (pos, rot) => SpawnCityScanner(pos + new Vector3(0, 2, 0), rot).gameObject));
+            allPrefabs.Add(CreateGPhysObject(CityScannerPrefab, (pos, rot) => SpawnCityScanner(pos + new Vector3(0, 2, 0), rot, CityScanner.ScannerType.CityScanner), new GPhysObject.Data { NickName = "City Scanner", ObjectType = "Entities" }, (pos, rot) => SpawnCityScanner(pos + new Vector3(0, 2, 0), rot, CityScanner.ScannerType.CityScanner).gameObject));
+            allPrefabs.Add(CreateGPhysObject(ShieldScannerPrefab, (pos, rot) => SpawnCityScanner(pos + new Vector3(0, 2, 0), rot, CityScanner.ScannerType.ShieldScanner), new GPhysObject.Data { NickName = "Shield Scanner", ObjectType = "Entities" }, (pos, rot) => SpawnCityScanner(pos + new Vector3(0, 2, 0), rot, CityScanner.ScannerType.ShieldScanner).gameObject));
             allPrefabs.Add(CreateGPhysObject(ManHackPrefab, (pos, rot) => SpawnManHack(pos + new Vector3(0, 2, 0), rot), new GPhysObject.Data { NickName = "ManHack", ObjectType = "Entities" }, (pos, rot) => SpawnManHack(pos + new Vector3(0, 2, 0), rot).gameObject));
             allPrefabs.Add(CreateGPhysObject(AntlionPrefab, (pos, rot) => SpawnAntlion(pos + new Vector3(0, 2, 0), rot), new GPhysObject.Data { NickName = "Antlion", ObjectType = "Entities" }, (pos, rot) => SpawnAntlion(pos + new Vector3(0, 2, 0), rot).gameObject));
             allPrefabs.Add(CreateGPhysObject(AntlionGuardPrefab, (pos, rot) => SpawnAntlionGuard(pos + new Vector3(0, 2, 0), rot), new GPhysObject.Data { NickName = "Antlion Guard", ObjectType = "Entities" }, (pos, rot) => SpawnAntlionGuard(pos + new Vector3(0, 2, 0), rot).gameObject));
@@ -2262,7 +2300,9 @@ namespace GPhys
             // SpawnMetrocop
             allPrefabs.Add(CreateGPhysObject(MetrocopPrefab, (pos, rot) => SpawnMetrocop(pos + new Vector3(0, 2, 0), rot), new GPhysObject.Data { NickName = "Metrocop", ObjectType = "Entities" }, (pos, rot) => SpawnMetrocop(pos + new Vector3(0, 2, 0), rot).gameObject));
             allPrefabs.Add(CreateGPhysObject(Ka12Prefab, (pos, rot) => SpawnKa_12(pos + new Vector3(0, 12, 0), rot), new GPhysObject.Data { NickName = "Ka-27", ObjectType = "Entities" }, (pos, rot) => SpawnKa_12(pos + new Vector3(0, 12, 0), rot).gameObject));
-            
+            allPrefabs.Add(CreateGPhysObject(HopperMinePrefab, (pos, rot) => SpawnHopperMine(pos, rot), new GPhysObject.Data { NickName = "Hopper Mine", ObjectType = "Entities" }, (pos, rot) => SpawnHopperMine(pos, rot).gameObject));
+            allPrefabs.Add(CreateGPhysObject(FloorTurretPrefab, (pos, rot) => SpawnFloorTurret(pos, rot), new GPhysObject.Data { NickName = "Combine Turret", ObjectType = "Entities" }, (pos, rot) => SpawnFloorTurret(pos, rot).gameObject));
+
             // Vehicles
             allPrefabs.Add(CreateGPhysObject(AirboatPrefab, (pos, rot) => SpawnAirboat(pos, rot), new GPhysObject.Data { NickName = "Airboat", ObjectType = "Vehicles" }, (pos, rot) => SpawnAirboat(pos, rot)));
             allPrefabs.Add(CreateGPhysObject(ScoutCarPrefab, (pos, rot) => SpawnScoutCar(pos, rot), new GPhysObject.Data { NickName = "ScoutCar", ObjectType = "Vehicles" }, (pos, rot) => SpawnScoutCar(pos, rot)));
@@ -2534,6 +2574,24 @@ namespace GPhys
             {
                 LoadAsset<AudioClip>("energy_disintegrate4"),
                 LoadAsset<AudioClip>("energy_disintegrate5"),
+            };
+
+            /*         public AudioClip FloorTurretdeploySound;
+        public AudioClip FloorTurretretractSound;
+        public AudioClip FloorTurretalertSound;
+        public AudioClip FloorTurretactiveSound; // before starts shooting
+        public AudioClip[] FloorTurretshootSounds;
+            */
+            FloorTurretdeploySound = LoadAsset<AudioClip>("turr_deploy");
+            FloorTurretretractSound = LoadAsset<AudioClip>("turr_retract");
+            FloorTurretalertSound = LoadAsset<AudioClip>("turr_alert");
+            FloorTurretactiveSound = LoadAsset<AudioClip>("turr_active");
+            FloorTurretpingSound = LoadAsset<AudioClip>("turr_ping");
+            FloorTurretshootSounds = new AudioClip[]
+            {
+                LoadAsset<AudioClip>("turr_shoot1"),
+                LoadAsset<AudioClip>("turr_shoot2"),
+                LoadAsset<AudioClip>("turr_shoot3"),
             };
 
             /*         public AudioClip ar2ShotSound;
@@ -3517,18 +3575,18 @@ namespace GPhys
             RollerMinepingSound = LoadAsset<AudioClip>("rm_rmine_chirp_quest1");
             RollerMineheldSound = RollerMinehurtSounds[0];
 
-            CityScanneralertSounds = new AudioClip[]
+            ClassicCityScanneralertSounds = new AudioClip[]
             {
                     LoadAsset<AudioClip>("scanner_siren1"),
                     LoadAsset<AudioClip>("scanner_siren2"),
                     LoadAsset<AudioClip>("scanner_alert1"),
                     LoadAsset<AudioClip>("cbot_servoscared"),
             };
-            CityScannerflashSounds = new AudioClip[]
+            ClassicCityScannerflashSounds = new AudioClip[]
             {
                     LoadAsset<AudioClip>("scanner_photo1"),
             };
-            CityScanneridleSounds = new AudioClip[]
+            ClassicCityScanneridleSounds = new AudioClip[]
             {
                     LoadAsset<AudioClip>("scanner_blip1"),
                     LoadAsset<AudioClip>("combat_scan1"),
@@ -3538,7 +3596,7 @@ namespace GPhys
                     LoadAsset<AudioClip>("scanner_talk1"),
                     LoadAsset<AudioClip>("scanner_talk2"),
             };
-            CityScannerdeathSounds = new AudioClip[]
+            ClassicCityScannerdeathSounds = new AudioClip[]
             {
                     LoadAsset<AudioClip>("cbot_discharge1"),
                     LoadAsset<AudioClip>("cbot_energyexplosion1"),
@@ -4794,6 +4852,7 @@ namespace GPhys
             LoadAsset<AudioClip>("bulletltor12"),
             LoadAsset<AudioClip>("bulletltor13"),
             LoadAsset<AudioClip>("bulletltor14"),});
+            manager.RegisterTink(new AudioClip[] { LoadAsset<AudioClip>("ric1"), LoadAsset<AudioClip>("ric2"), LoadAsset<AudioClip>("ric3"), LoadAsset<AudioClip>("ric4"), LoadAsset<AudioClip>("ric5"), });
 
             manager.RegisterSurface(SurfaceType.Body, new SurfaceSoundData
             {
@@ -6598,7 +6657,19 @@ namespace GPhys
             return bomb;
         }
 
-        public static GNPC[] EmulateFindGNPC() => SpawnedGNPCs_GNPCType.ToArray();
+        public static GNPC[] EmulateFindGNPC() 
+        {         
+            // remove null
+            for (int i = 0; SpawnedGNPCs_GNPCType.Count > i; i++)
+            {
+                if (SpawnedGNPCs_GNPCType[i] == null)
+                {
+                    SpawnedGNPCs_GNPCType.RemoveAt(i);
+                    i--;
+                }
+            }
+            return SpawnedGNPCs_GNPCType.ToArray(); 
+        }
 
         public GameObject SpawnScoutCar(Vector3 position, Quaternion rotation)
         {
@@ -8323,6 +8394,57 @@ namespace GPhys
             return hunterChopperAI;
         }
 
+        public GNPC SpawnHopperMine(Vector3 position, Quaternion rotation)
+        {
+            if (HopperMinePrefab == null)
+            {
+                Debug.LogError("Hopper Mine prefab is null. Cannot spawn Hopper Mine.");
+                return null;
+            }
+            GameObject hopperMine = Instantiate(HopperMinePrefab, position, rotation);
+            if (hopperMine == null)
+            {
+                Debug.LogError("Failed to instantiate Hopper Mine.");
+                return null;
+            }
+            CombineMine hopperMineAI = hopperMine.AddComponent<CombineMine>();
+            createdObjects.Add(hopperMine);
+            return hopperMineAI;
+        }
+
+        public GNPC SpawnFloorTurret(Vector3 positon, Quaternion rotation)
+        {
+            if (FloorTurretPrefab == null)
+            {
+                Debug.LogError("Floor Turret prefab is null. Cannot spawn Floor Turret.");
+                return null;
+            }
+            GameObject FloorTurret = Instantiate(FloorTurretPrefab, positon, rotation);
+            if (FloorTurret == null)
+            {
+                Debug.LogError("Failed to instantiate Floor Turret.");
+                return null;
+            }
+            FloorTurret floorTurret = FloorTurret.AddComponent<FloorTurret>();
+            /*         public AudioClip FloorTurretdeploySound;
+public AudioClip FloorTurretretractSound;
+public AudioClip FloorTurretalertSound;
+public AudioClip FloorTurretactiveSound; // before starts shooting
+public AudioClip[] FloorTurretshootSounds;
+*/
+            floorTurret.deploySound = FloorTurretdeploySound;
+            floorTurret.retractSound = FloorTurretretractSound;
+            floorTurret.alertSound = FloorTurretalertSound;
+            floorTurret.activeSound = FloorTurretactiveSound;
+            floorTurret.pingSound = FloorTurretpingSound;
+            floorTurret.shootSounds =
+                FloorTurretshootSounds != null
+                    ? (AudioClip[])FloorTurretshootSounds.Clone()
+                    : new AudioClip[0];
+            createdObjects.Add(FloorTurret);
+            return floorTurret;
+        }
+
         public GNPC SpawnKa_12(Vector3 position, Quaternion rotation)
         {
             if (Ka12Prefab == null)
@@ -9600,7 +9722,31 @@ namespace GPhys
             return ai;
         }
 
-        public GNPC SpawnCityScanner(Vector3 position, Quaternion rotation)
+        public GNPC SpawnCityScanner(Vector3 position, Quaternion rotation, CityScanner.ScannerType type)
+        {
+            GameObject prefab = type switch
+            {
+                CityScanner.ScannerType.CityScanner => CityScannerPrefab,
+                CityScanner.ScannerType.ShieldScanner => ShieldScannerPrefab,
+                _ => throw new NotImplementedException($"City Scanner type {type} not implemented"),
+            };
+            if (prefab == null)
+            {
+                Debug.LogError("CityScanner prefab is null. Cannot spawn City Scanner.");
+                return null;
+            }
+            GameObject cityScanner = Instantiate(prefab, position, rotation);
+            if (cityScanner == null)
+            {
+                Debug.LogError("Failed to instantiate City Scanner.");
+                return null;
+            }
+            CityScanner ai = cityScanner.AddComponent<CityScanner>();
+            ai.Type = type;
+            createdObjects.Add(cityScanner);
+            return ai;
+        }
+        public GNPC SpawnClassicCityScanner(Vector3 position, Quaternion rotation)
         {
             if (CityScannerPrefab == null)
             {
@@ -9613,22 +9759,22 @@ namespace GPhys
                 Debug.LogError("Failed to instantiate City Scanner.");
                 return null;
             }
-            CityScanner ai = cityScanner.AddComponent<CityScanner>();
+            ClassicCityScanner ai = cityScanner.AddComponent<ClassicCityScanner>();
             ai.alertSounds =
-                CityScanneralertSounds != null
-                    ? (AudioClip[])CityScanneralertSounds.Clone()
+                ClassicCityScanneralertSounds != null
+                    ? (AudioClip[])ClassicCityScanneralertSounds.Clone()
                     : new AudioClip[0];
             ai.deathSounds =
-                CityScannerdeathSounds != null
-                    ? (AudioClip[])CityScannerdeathSounds.Clone()
+                ClassicCityScannerdeathSounds != null
+                    ? (AudioClip[])ClassicCityScannerdeathSounds.Clone()
                     : new AudioClip[0];
             ai.idleSounds =
-                CityScanneridleSounds != null
-                    ? (AudioClip[])CityScanneridleSounds.Clone()
+                ClassicCityScanneridleSounds != null
+                    ? (AudioClip[])ClassicCityScanneridleSounds.Clone()
                     : new AudioClip[0];
             ai.flashSounds =
-                CityScannerflashSounds != null
-                    ? (AudioClip[])CityScannerflashSounds.Clone()
+                ClassicCityScannerflashSounds != null
+                    ? (AudioClip[])ClassicCityScannerflashSounds.Clone()
                     : new AudioClip[0];
 
             createdObjects.Add(cityScanner);
@@ -12035,28 +12181,11 @@ namespace GPhys
                 {
                     try
                     {
-                        npc.TakeDamage(float.MaxValue);
+                        npc.ForceKill();
                     }
                     catch (Exception e)
                     {
                         Debug.LogError($"Failed to kill GNPC {npc.name}: {e.Message}");
-                    }
-                }
-            }
-
-            var barnacles = FindObjectsOfType<Barnacle>();
-            for (int i = 0, len = barnacles.Length; i < len; i++)
-            {
-                var barnacle = barnacles[i];
-                if (barnacle != null && barnacle.gameObject != null)
-                {
-                    try
-                    {
-                        barnacle.TakeDamage(float.MaxValue);
-                    }
-                    catch (Exception e)
-                    {
-                        Debug.LogError($"Failed to kill Barnacle {barnacle.name}: {e.Message}");
                     }
                 }
             }
@@ -12768,7 +12897,6 @@ namespace GPhys
         }
 
         #endregion AudioMixer Stuff
-
         public static class SafeExec
         {
             public static void Run(Action action, string error)

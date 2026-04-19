@@ -21,15 +21,16 @@ using UnityEngine;
 namespace GPhys.Types
 {
     // basically, left channel is the "near", and right channel is the "far".
+    [RequireComponent(typeof(AudioSource))]
     public class NearFarSourceManager : MonoBehaviour
     {
         public AudioSource source;
-
         public float nearDistance = 1.0f;
         public float farDistance = 20.0f;
         public bool autoSetupSource = true;
 
-        private float[] mixBuffer;
+        private float leftGain = 1.0f;
+        private float rightGain = 0.0f;
 
         private void OnEnable()
         {
@@ -37,7 +38,6 @@ namespace GPhys.Types
                 source = GetComponent<AudioSource>();
 
             source.spatialBlend = 0.0f;
-            source.panStereo = 0.0f;
 
             if (autoSetupSource)
             {
@@ -49,36 +49,33 @@ namespace GPhys.Types
         private void Update()
         {
             Transform listenerTransform = GetListenerTransform();
-            if (listenerTransform == null || source == null)
-                return;
+            if (listenerTransform == null) return;
 
             float dist = Vector3.Distance(transform.position, listenerTransform.position);
-            float t = Mathf.InverseLerp(nearDistance, farDistance, dist);
+            float t = Mathf.Clamp01(Mathf.InverseLerp(nearDistance, farDistance, dist));
 
-            float leftGain = 1.0f - t;
-            float rightGain = t;
+            leftGain = 1.0f - t;
+            rightGain = t;
+        }
 
-            ApplyChannelGains(leftGain, rightGain);
+        private void OnAudioFilterRead(float[] data, int channels)
+        {
+            for (int i = 0; i < data.Length; i += channels)
+            {
+                data[i] *= leftGain;
+
+                if (channels > 1)
+                {
+                    data[i + 1] *= rightGain;
+                }
+            }
         }
 
         private Transform GetListenerTransform()
         {
             AudioListener listener = FindObjectOfType<AudioListener>();
-            if (listener != null)
-                return listener.transform;
+            if (listener != null) return listener.transform;
             return Camera.main != null ? Camera.main.transform : null;
-        }
-
-        private void ApplyChannelGains(float leftGain, float rightGain)
-        {
-            float pan = rightGain - leftGain;
-            source.panStereo = pan;
-        }
-
-        private void OnDisable()
-        {
-            if (source != null)
-                source.panStereo = 0.0f;
         }
     }
 }

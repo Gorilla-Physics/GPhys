@@ -17,6 +17,7 @@ using GorillaLocomotion;
 using GPhys.Abstracts;
 using GPhys.Types.Audial;
 using GPhys.Types.Objects;
+using GPhys.Types.Objects.FlyingNPCs;
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -39,7 +40,8 @@ namespace GPhys.Types
         HunterFlechette,
         Airboat,
         AR2,
-        Chopper
+        Chopper,
+        Turret,
     }
 
     public enum ShotType
@@ -97,8 +99,8 @@ namespace GPhys.Types
                     shotType = ShotType.Hitscan,
                     damage = 15f,
                     range = 20f,
-                    fireRate = 1.7f,
-                    usesTracer = true,
+                    fireRate = 0.1f,
+                    usesTracer = false,
                     tracerColor = Color.yellow,
                     tracerWidth = 0.02f,
                     tracerDuration = 0.1f
@@ -247,6 +249,21 @@ namespace GPhys.Types
                                                 new BulletConfig
                 {
                     bulletType = BulletType.AR2,
+                    shotType = ShotType.Projectile,
+                    damage = 25f,
+                    range = 900f,
+                    fireRate = 0.1f,
+                    pelletsPerShot = 1,
+                    projectilePrefab = Plugin.Instance.GunshipMachineProjectile,
+                    impactEffectPrefab = Plugin.Instance.GunshipMachineProjectile_Hit,
+                    usesTracer = true,
+                    tracerColor = Color.blue,
+                    tracerWidth = 0.05f,
+                    tracerDuration = 0.07f
+                },
+                                                                                                new BulletConfig
+                {
+                    bulletType = BulletType.Turret,
                     shotType = ShotType.Projectile,
                     damage = 25f,
                     range = 900f,
@@ -507,12 +524,21 @@ namespace GPhys.Types
                 point = position,
                 normal = normal
             };
-            DecalSystem.CreateBulletHole(hit);
 
             if (config != null && config.impactEffectPrefab != null)
             {
-                GameObject impactEffect = Instantiate(config.impactEffectPrefab, position, Quaternion.LookRotation(normal));
+                // local offset, x is 270, everything else zero
+                Quaternion offset = Quaternion.Euler(-270f, 0f, 0f);
+                GameObject impactEffect = Instantiate(
+                    config.impactEffectPrefab,
+                    position,
+                    Quaternion.LookRotation(normal) * offset
+                );
                 Destroy(impactEffect, 12f);
+            }
+            else
+            {
+                DecalSystem.CreateBulletHole(hit);
             }
         }
 
@@ -653,16 +679,20 @@ namespace GPhys.Types
 
         public void Update()
         {
-            // check for Rockets, and if we are atleast 6 units away from it then handle a collison and set its isAuger boolean to true
-            Rocket.activeRockets.ForEach(rocket =>
+            // only shoot off rockets if the shooter is a gunship
+            if (shooterTransform.gameObject.GetComponent<GunShip>() != null)
             {
-                if (rocket == null || rocket.transform == null || rocket.isAuger) return;
-                if (Vector3.Distance(transform.position, rocket.transform.position) <= 1.5f)
+                // check for Rockets, and if we are atleast 6 units away from it then handle a collison and set its isAuger boolean to true
+                Rocket.activeRockets.ForEach(rocket =>
                 {
-                    HandleCollision(rocket.transform, rocket.transform.position);
-                    rocket.ShotDown();
-                }
-            });
+                    if (rocket == null || rocket.transform == null || rocket.isAuger) return;
+                    if (Vector3.Distance(transform.position, rocket.transform.position) <= 1.5f)
+                    {
+                        HandleCollision(rocket.transform, rocket.transform.position, Vector3.zero);
+                        rocket.ShotDown();
+                    }
+                });
+            }
 
             if(shooterTransform.root == GorillaTagger.Instance.transform.root)
             {
@@ -806,15 +836,17 @@ namespace GPhys.Types
 
         private void OnTriggerEnter(Collider other)
         {
-            HandleCollision(other.transform, other.ClosestPoint(transform.position));
+            Vector3 hitPoint = other.ClosestPoint(transform.position);
+            Vector3 normal = (hitPoint - transform.position).normalized;
+            HandleCollision(other.transform, hitPoint, normal);
         }
 
         private void OnCollisionEnter(Collision collision)
         {
-            HandleCollision(collision.transform, collision.contacts[0].point);
+            HandleCollision(collision.transform, collision.contacts[0].point, collision.contacts[0].normal);
         }
 
-        private void HandleCollision(Transform hitTransform, Vector3 hitPoint)
+        private void HandleCollision(Transform hitTransform, Vector3 hitPoint, Vector3 hitNormal)
         {
             if (hasExploded) return;
 
@@ -876,6 +908,7 @@ namespace GPhys.Types
                 ComponentExtensions.PlayClipAtPoint(sound, hitPoint);
             }
 
+            bool didDamageSomeone = false;
             for (int i = 0; i < Plugin.SpawnedGNPCs_GNPCType.Count; i++) {
                 GNPC npc = Plugin.SpawnedGNPCs_GNPCType[i];
                 if (npc != null)
@@ -889,17 +922,40 @@ namespace GPhys.Types
                         continue;
                     }
                     if (Vector3.Distance(npc.transform.position, hitPoint) > 5f) continue;
-                    npc.TakeDamage(damage);
+                    if (!IsVirtualImplemented(npc.GetType(), "TakeDamage",
+                        typeof(float),
+                        typeof(GTHealth.DamageType),
+                        typeof(Vector3),
+                        typeof(Vector3)))
+                    {
+                        npc.TakeDamage(damage);
+                    }
+                    else
+                    {
+                        npc.TakeDamage(damage, GTHealth.DamageType.Bullet, hitPoint, hitNormal);
+                    }
+                        didDamageSomeone = true;
                 }
             }
             if(Vector3.Distance(hitPoint, GorillaTagger.Instance.transform.position) <= 2f && shooterTransform != GorillaTagger.Instance.transform)
             {
                 GTHealth.Instance.Damage(damage, GTHealth.DamageType.Bullet);
             }
-
-            ShootLibrary.Instance.CreateBulletHole(hitPoint, (hitPoint - transform.position).normalized, config);
-
-            Destroy(gameObject, 0.1f);
+            // ric effect and stuff
+            if(!didDamageSomeone)
+            {
+                Quaternion ricRotation = Quaternion.LookRotation(hitNormal);
+                if (surfaceType == SurfaceType.Metal)
+                {
+                    SpawnRic(hitPoint, ricRotation);
+                }
+                else
+                {
+                    Vector3 normal = -transform.forward;
+                    ShootLibrary.Instance.CreateBulletHole(hitPoint, normal, config);
+                }
+            }
+            Destroy(gameObject, 0.01f);
         }
 
         private void HandleExplosion(Vector3 explosionPoint, float damage)

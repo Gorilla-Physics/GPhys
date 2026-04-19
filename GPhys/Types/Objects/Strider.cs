@@ -13,6 +13,8 @@
 // THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND.
 // See the GPhys License for details.
 
+using Bhaptics.Tact;
+using GorillaLocomotion;
 using GPhys.Abstracts;
 using System;
 using System.Collections;
@@ -49,9 +51,9 @@ namespace GPhys.Types.Objects
 
         public const float StandingStriderHeight = 20f;
         public const float CrouchingStriderHeight = StandingStriderHeight; // the same since the animation handles this, if AI sees this, make sure to pretend this is just the crouch 
-        public const float DefaultSpeed = 3.5f;
-        public const float CrouchingSpeed = 12f;
-        public const float RunningSpeed = 5.5f;
+        public const float DefaultSpeed = 2.7f;
+        public const float CrouchingSpeed = 9.26f;
+        public const float RunningSpeed = 3.75f;
 
         public bool canMove = true;
         public bool isCrouching = false;
@@ -129,9 +131,42 @@ namespace GPhys.Types.Objects
         // Hunt state variables
         private bool isAttacking = false;
         private float lastAttackTime;
-        private readonly float attackCooldown = 2f; 
-        private readonly float huntStopDistance = 30f; 
-        private readonly float huntStopDistanceSqr = 20f * 20f;
+        private readonly float attackCooldown = 2f;
+        private readonly float huntStopDistance = 5f;
+        private readonly float huntStopDistanceSqr = 2.2360679775f;
+
+        public class AnimationFootHitTimes
+        {
+            public float[] leftFootHitTimes; 
+            public float[] rightFootHitTimes;
+            public float[] hindFootHitTimes;
+            public float[] leftFootReleaseTimes;
+            public float[] rightFootReleaseTimes;
+            public float[] hindFootReleaseTimes;
+        }
+
+        public AnimationFootHitTimes currentAnimationFootHitTimes;
+        public float currentAnimationPosition; // 0 to the length of the current animation.
+        public float lastLeftFootHitTime;
+        public float lastRightFootHitTime;
+        public float lastHindFootHitTime;
+        public float lastLeftFootReleaseTime;
+        public float lastRightFootReleaseTime;
+        public float lastHindReleaseTime;
+
+        public Dictionary<string, AnimationFootHitTimes> keyValuePairs = new Dictionary<string, AnimationFootHitTimes>()
+        {
+            { "DefaultMovement", new AnimationFootHitTimes() 
+                {
+                    leftFootHitTimes = new float[] { 3.18f },
+                    rightFootHitTimes = new float[] { 2.10f },
+                    hindFootHitTimes = new float[] { 1.05f },
+                    leftFootReleaseTimes = new float[] { 2.14f },
+                    rightFootReleaseTimes = new float[] { 1.06f },
+                    hindFootReleaseTimes = new float[] { 0.06f },
+                }
+            },
+        };
 
         private Vector3 mindControlMovementInput = Vector3.zero;
         private float mindControlSpeed = DefaultSpeed;
@@ -144,12 +179,19 @@ namespace GPhys.Types.Objects
         private bool mindControlCrouchDebounce = false;
         private bool mindControlRunToggle = false;
         private bool mindControlRunDebounce = false;
+        public bool StartCarried;
+
+        public bool didForceNotice = false;
+        public Transform forcedNoticeTarget;
+        public Vector3 forcedNoticePosition;
 
         protected override void Start()
         {
-            maxHealth = 2500f;
+            maxHealth = 450f;
             isCombine = true;
             isMachineryOrPowerful = true;
+
+            this.GetComponent<CapsuleCollider>().enabled = true; // im too lazy to build the bundle lol
 
             // Initialize cached distances
             detectionRangeSqr = detectionRange * detectionRange;
@@ -188,12 +230,17 @@ namespace GPhys.Types.Objects
             bigCannonMuzzleFlash = transform.FindBone("cannonparticle").GetComponent<ParticleSystem>();
 
             agent = GetComponent<NavMeshAgent>();
-            agent.baseOffset = 20f;
+            // agent.baseOffset = 20f;
             agent.angularSpeed = 0f; // we will handle rotation ourselves to have more control over it, especially for the minigun aiming
+
+            // make sure we're on a navmesh
+            Vector3 closestPoint = NavMesh.SamplePosition(transform.position, out NavMeshHit hit, int.MaxValue, NavMesh.AllAreas) ? hit.position : transform.position;
+            agent.Warp(closestPoint);
 
             animator = GetComponentInChildren<Animator>();
             striderAudioSource = GetComponent<AudioSource>();
             nearFarSourceManager = striderAudioSource.AddComponent<NearFarSourceManager>();
+            nearFarSourceManager.farDistance = 80f;
             this.RagdollCounterpart = Plugin.Instance.StriderCounterpart;
             this.CustomRagdollManag += (gameobject) =>
             {
@@ -273,6 +320,11 @@ namespace GPhys.Types.Objects
             else if (canMove && agent.destination != savedNavAgentTarget)
             {
                 agent.SetDestination(savedNavAgentTarget);
+            }
+
+            if (didForceNotice && forcedNoticeTarget != null && currentState != State.Hunt)
+            {
+                ChangeState(State.Hunt);
             }
 
             if (currentState != State.Idle)
@@ -428,7 +480,7 @@ namespace GPhys.Types.Objects
         }
         private void StartMindControlMinigunAttack(Vector3 targetPos)
         {
-            StartCoroutine(MindControlMinigunShoot(3, targetPos)); // Shorter burst for mind control
+            StartCoroutine(MindControlMinigunShoot(12, targetPos)); // Shorter burst for mind control
         }
 
         private IEnumerator MindControlMinigunShoot(int rounds, Vector3 targetPos)
@@ -552,12 +604,17 @@ namespace GPhys.Types.Objects
 
         public void DamageAnimation()
         {
-            if (!isCrouching && canMove)
-            {
-                animator.CrossFade("Damaged", 0.2f);
-                canMove = false;
-                this.DelayedAction(2.19f, () => { canMove = true; animator.CrossFade("DefaultMovement", 0.2f); });
-            }
+            if (hindFootIK.stopConstraintMovement || leftFootIK.stopConstraintMovement || rightFootIK.stopConstraintMovement)
+                return;
+            animator.Play("OuchSoft", 1);
+            hindFootIK.stopConstraintMovement = true;
+            leftFootIK.stopConstraintMovement = true;
+            rightFootIK.stopConstraintMovement = true;
+            this.DelayedAction(1.12f, () => {
+                hindFootIK.stopConstraintMovement = false;
+                leftFootIK.stopConstraintMovement = false;
+                rightFootIK.stopConstraintMovement = false;
+            });
         }
 
         public void LookAt(Vector3 position, int type, float turnSpeed = 0f)
@@ -643,9 +700,9 @@ namespace GPhys.Types.Objects
             }
         }
 
-        public void StartMiniGunAttack(int rounds, Vector3 targetPos)
+        public void StartMiniGunAttack(int rounds)
         {
-            StartCoroutine(MiniGunShoot(rounds, targetPos));
+            StartCoroutine(MiniGunShoot(rounds));
         }
 
         public float CalculateLengthOfAttack(int rounds)
@@ -653,47 +710,47 @@ namespace GPhys.Types.Objects
             return rounds * 0.25f; // since we wait 0.25 seconds between each shot, the length of the attack is just rounds * 0.25
         }
 
-        public IEnumerator MiniGunShoot(int rounds, Vector3 targetPos)
+        public IEnumerator MiniGunShoot(int rounds)
         {
             if (rounds > maxRounds)
             {
                 rounds = maxRounds;
             }
-            float accuracy = 0f; // 1 is most accurate, 0 is super off. this is like the weight of the random offset vs the actual target pos, so at 0, the random offset is fully applied, and at 1, the random offset is not applied at all. this should increase with each shot, so the first shot is the least accurate, and the last shot is the most accurate.
-            // dont use accuracy for randomOffset.
+            float accuracy = 0f;
+            int totalRounds = rounds;
             Vector3 randomOffset = new Vector3(Random.Range(-5f, 5f), Random.Range(-5f, 5), Random.Range(-5f, 5f));
-            while (rounds > 0)
+            try
             {
-                if (!CanSeeDotProduct(targetPos, 0.5f))
+                while (rounds > 0)
                 {
-                    // break
-                    //break;
-                    // actually just wait til we can see the target again, but if we cant see the target for 5 seconds, break out of the loop to prevent infinite loop
-                    float timer = 0f;
-                    while (!CanSeeDotProduct(targetPos, 0.5f))
+                    Vector3 targetPos = lastKnownTargetPosition;
+                    if (!CanSeeDotProduct(targetPos, 0.5f))
                     {
-                        timer += Time.deltaTime;
-                        if (timer >= 5f)
+                        float timer = 0f;
+                        while (!CanSeeDotProduct(targetPos, 0.5f))
                         {
-                            yield break;
+                            timer += Time.deltaTime;
+                            if (timer >= 5f)
+                            {
+                                yield break;
+                            }
+                            yield return null;
                         }
-                        yield return null;
                     }
+
+                    accuracy = (rounds <= 3) ? 1f : 1f - ((float)(rounds - 3) / (totalRounds - 3));
+                    Vector3 inaccurateTargetPos = Vector3.Lerp(targetPos + randomOffset, targetPos, accuracy);
+                    MinigunAttack(inaccurateTargetPos);
+                    rounds--;
+                    yield return new WaitForSeconds(0.25f);
                 }
-
-                Vector3 direction = (targetPos - minigunMuzzleFlash.transform.position).normalized;
-                //Vector3 inaccurateTargetPos = targetPos * accuracy + (targetPos + randomOffset) * (1 - accuracy);
-                // lerp them instead
-                Vector3 inaccurateTargetPos = Vector3.Lerp(targetPos + randomOffset, targetPos, accuracy);
-                MinigunAttack(inaccurateTargetPos);
-                accuracy += 1f / maxRounds; // increase accuracy with each shot, last few shots should be very accurate
-                rounds--;
-                yield return new WaitForSeconds(0.25f);
             }
-
-            // Mark attack as finished
-            isAttacking = false;
+            finally
+            {
+                isAttacking = false;
+            }
         }
+
 
         public bool CanSeeDotProduct(Vector3 targetPos, float requiredDot)
         {
@@ -721,7 +778,7 @@ namespace GPhys.Types.Objects
 
         public void OnGUI()
         {
-           // guiWindowRect = GUI.Window(123456, guiWindowRect, DrawStriderWindow, "Strider Debug Controls");
+            // guiWindowRect = GUI.Window(123456, guiWindowRect, DrawStriderWindow, "Strider Debug Controls");
         }
 
         private void DrawStriderWindow(int windowID)
@@ -750,7 +807,7 @@ namespace GPhys.Types.Objects
             }
             if (GUILayout.Button("Start MiniGun Attack"))
             {
-                StartMiniGunAttack(12, GlobalGorillaTransform.position);
+                StartMiniGunAttack(12);
                 LookAt(GlobalGorillaTransform.position, 2);
             }
             GUILayout.EndHorizontal();
@@ -896,7 +953,7 @@ namespace GPhys.Types.Objects
                     {
                         Crouch();
                     }
-                        break;
+                    break;
                 case State.Hunt:
                     followPathType = FollowPathType.LookAtTarget;
                     if (!NPCShouldCrouch)
@@ -907,7 +964,7 @@ namespace GPhys.Types.Objects
                     {
                         Crouch();
                     }
-                        isAttacking = false;
+                    isAttacking = false;
                     lastAttackTime = Time.time;
                     break;
             }
@@ -952,10 +1009,51 @@ namespace GPhys.Types.Objects
         public float lastCrouchCheckTime = 0f;
         public float lastSawTargetTime = 0f;
 
+        private bool IsTargetValid(Transform target)
+        {
+            if (target == null) return false;
+            if (target.transform.root == GTPlayer.Instance.transform.root) return true;
+            if (target == GlobalGorillaTransform) return true;
+            var npc = target.GetComponent<GNPC>();
+            if (npc == null) return false;
+            if (npc != null && npc.IsDead) return false;
+            return true;
+        }
+
+        public float lastCanSeeCheckForNoticedTarget = 0f;
+
         private void HandleHunt()
         {
-            if (currentTarget == null)
+            if (didForceNotice)
             {
+                if (forcedNoticeTarget != null)
+                {
+                    bool canSee = false;
+                    if (Time.time - lastCanSeeCheckForNoticedTarget > 0.2f)
+                    {
+                        canSee = CanSee(forcedNoticeTarget) != SeeResult.DidNotSee;
+                        lastCanSeeCheckForNoticedTarget = Time.time;
+                    }
+                    if (canSee)
+                    {
+                        currentTarget = forcedNoticeTarget;
+                        didForceNotice = false;
+                        forcedNoticeTarget = null;
+                        agent.SetDestination(transform.position);
+                        savedNavAgentTarget = transform.position;
+                        ChangeState(State.Hunt);
+                    }
+                    else
+                    {
+                        GoToDestination(forcedNoticeTarget.position, true, false, false, FollowPathType.LookAtTarget);
+                        return;
+                    }
+                }
+            }
+
+            if (!IsTargetValid(currentTarget))
+            {
+                currentTarget = null;
                 ChangeState(State.Patrol);
                 return;
             }
@@ -1017,7 +1115,7 @@ namespace GPhys.Types.Objects
                 isAttacking = true;
                 lastAttackTime = Time.time;
 
-                StartMiniGunAttack(12, currentTarget.position);
+                StartMiniGunAttack(12);
 
                 float attackDuration = CalculateLengthOfAttack(12);
                 this.DelayedAction(attackDuration, () =>
@@ -1050,7 +1148,7 @@ namespace GPhys.Types.Objects
             //finalResult = SeeResult.DidNotSee;
 
             Vector3 crouchOrigin = origin;
-            crouchOrigin.y = target.position.y; 
+            crouchOrigin.y = target.position.y;
             Vector3 crouchDir = (target.position - crouchOrigin).normalized;
 
             if (!Physics.Raycast(crouchOrigin, crouchDir, out RaycastHit crouchHit, dist, groundLayer))
@@ -1066,6 +1164,10 @@ namespace GPhys.Types.Objects
         }
         public virtual void HandleCurrentState()
         {
+            if (didForceNotice && forcedNoticeTarget != null && currentState != State.Hunt)
+            {
+                ChangeState(State.Hunt);
+            }
             if (mindControl && currentState != State.MindControlled)
             {
                 ChangeState(State.MindControlled);
@@ -1175,6 +1277,62 @@ namespace GPhys.Types.Objects
             lastGlobalTargetScanTime = Time.time;
         }
 
+        public void ForceNotice(Transform target)
+        {
+            if (target == null) return;
+            didForceNotice = true;
+            currentTarget = target;
+            forcedNoticeTarget = target;
+            lastKnownTargetPosition = target.position;
+            ChangeState(State.Hunt);
+        }
+
+        public override int GetTargetScore(Collider target)
+        {
+            // check if we can actually, well, see the target
+            if (target == null)
+                return 0;
+
+            // if we dont have a target or if the target is different than our target, we check this.
+            if (currentTarget == null || target.transform != currentTarget)
+            {
+                SeeResult result = CanSee(target.transform);
+                if (result == SeeResult.DidNotSee || result == SeeResult.SawAtCrouchPrediction)
+                    return 0;
+            }
+
+            if (target == GorillaTagger.Instance.headCollider || target == GorillaTagger.Instance.bodyCollider)
+                return 1000;
+
+            if (target.gameObject.TryGetComponent<Headcrab>(out _))
+                return 300;
+            if (target.gameObject.TryGetComponent<Houndeye>(out _))
+                return 400;
+            if (target.gameObject.TryGetComponent<BullSquid>(out _))
+                return 500;
+            if (target.gameObject.TryGetComponent<Barnacle>(out _))
+                return 200;
+
+            if (target.gameObject.TryGetComponent<GNPC>(out GNPC npc))
+            {
+                if (npc.NpcClass == this.NpcClass)
+                {
+                    return 0;
+                }
+                if (npc.isNPCTypeThis(npc.NpcClass))
+                {
+                    return 0;
+                }
+                return 250;
+            }
+
+            var rb = target.attachedRigidbody;
+            if (rb != null && !rb.isKinematic && rb.gameObject.activeInHierarchy)
+                return 100;
+
+            return 0;
+        }
+
         private void UpdateTargetDetection()
         {
             if (mindControl) return;
@@ -1259,11 +1417,66 @@ namespace GPhys.Types.Objects
 
         public override void TakeDamage(float damage)
         {
-            base.TakeDamage(damage);
-            PlayClips(striderPain);
-            if (damage > maxHealth * 0.4f)
+            Debug.Log("Strider wouldve taken damage: " + damage);
+        }
+
+        public override bool CanTakeDamageOfType(GTHealth.DamageType type)
+        {
+            bool canWe = false;
+            switch (type)
             {
-                DamageAnimation();
+                case GTHealth.DamageType.Blast:
+                    canWe = true;
+                    break;
+            }
+            return canWe;
+        }
+
+        public override void TakeDamage(float damage, GTHealth.DamageType type)
+        {
+            if (CanTakeDamageOfType(type))
+            {
+                base.TakeDamage(damage, type);
+                PlayClips(striderPain);
+                if (damage > 40f)
+                {
+                    DamageAnimation();
+                }
+            }
+            else
+            {
+                Debug.Log("Strider ignored damage of type: " + type);
+            }
+        }
+
+        public override void TakeDamage(float damage, GTHealth.DamageType type, Vector3 hitPoint, Vector3 normalHit)
+        {
+            if (CanTakeDamageOfType(type))
+            {
+                base.TakeDamage(damage, type, hitPoint, normalHit);
+                PlayClips(striderPain);
+                if (damage > 40f)
+                {
+                    DamageAnimation();
+                }
+                Quaternion ricRotation = Quaternion.LookRotation(normalHit); // make the ricochet face away from the hit surface
+                // spawn ric
+                SpawnRic(hitPoint, ricRotation);
+            }
+            else
+            {
+                Debug.Log("Strider ignored damage of type: " + type);
+            }
+        }
+
+        public static void ForceAllStridersToNoticeTarget(Transform target)
+        {
+            // Tell all the striders this person is here!
+            var striders = Plugin.SpawnedGNPCs_GNPCType.Where(npc => npc is Strider).Cast<Strider>();
+            for(int i = 0; i < striders.Count(); i++)
+            {
+                Strider strider = striders.ElementAt(i);
+                strider.ForceNotice(target);
             }
         }
     }

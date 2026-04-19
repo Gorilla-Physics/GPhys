@@ -118,7 +118,7 @@ namespace GPhys.Types
                             {
                                 if (npc.GetType() == typeof(ClassicApache))
                                     continue;
-                                npc.TakeDamage(120);
+                                npc.TakeDamage(120, GTHealth.DamageType.Blast);
                             }
                             else
                             {

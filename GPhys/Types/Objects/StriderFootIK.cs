@@ -48,6 +48,9 @@ namespace GPhys.Types.Objects
         public bool overrideFoot = false;
         public Vector3 overrideFootPosition;
 
+        public bool stopConstraintMovement;
+        public bool useLRFFoot = false; // left right forward backward, instead of just up and down
+
         public struct StriderHitData
         {
             public Vector3 point;
@@ -95,6 +98,15 @@ namespace GPhys.Types.Objects
                 return;
             }
 
+            if (stopConstraintMovement && footConstraint.weight > 0.5f)
+            {
+                footConstraint.weight = 0f;
+            }
+            else if (!stopConstraintMovement && footConstraint.weight < 0.5f)
+            {
+                footConstraint.weight = 1f;
+            }
+
             if (Time.time - lastHitTime > dataTimeout)
                 _hasData = false;
 
@@ -134,10 +146,26 @@ namespace GPhys.Types.Objects
                 }
             }
 
-            if (_hasData)
+            if (_hasData && !useLRFFoot)
                 SetFootHeight(currentData.distance);
+            else if (_hasData && useLRFFoot)
+            {
+                Vector3 localPoint = transform.InverseTransformPoint(currentData.point);
+                SetFootHorizontalOffset(localPoint.x);
+                SetFootForwardOffset(localPoint.z);
+                SetFootHeight(localPoint.y);
+            }
 
-            ApplySlerping();
+                ApplySlerping();
+        }
+
+        public void HandleFootHit()
+        {
+            Debug.Log("we hit the floor :3");
+        }
+        public void HandleFootRelease()
+        {
+            Debug.Log("we left the floor :3");
         }
 
         private void ApplySlerping()
@@ -202,7 +230,7 @@ namespace GPhys.Types.Objects
         public class C_STRIDER_FOOTSTEPMANAGER : MonoBehaviour
         {
             public StriderFootIK footIK;
-            public float stepCooldown = 0.3f;
+            public float stepCooldown = 0.85f;
             public float lastStepTime;
             public Transform corrisBone;
             public SphereCollider footCollider;
@@ -215,7 +243,17 @@ namespace GPhys.Types.Objects
 
             public void Update()
             {
-                footCollider.center = corrisBone.InverseTransformPoint(footIK.footTarget.position);
+                //  footCollider.center = corrisBone.InverseTransformPoint(footIK.footTarget.position);
+                // actualy, lets do a spherecast to see if the foot is colliding with anything, and if it is, we play the footstep sound. this should be more reliable than relying on OnCollisionEnter, which can be finnicky with fast movements and small colliders
+                RaycastHit hit;
+                if (Physics.SphereCast(footIK.footTarget.position, footCollider.radius, Vector3.down, out hit, 0.2f, footIK.groundMask, QueryTriggerInteraction.Collide))
+                {
+                    if (Time.time - lastStepTime >= stepCooldown)
+                    {
+                        footIK.PlayFootstep();
+                        lastStepTime = Time.time;
+                    }
+                }
             }
 
             public void OnCollisionEnter(Collision collision)

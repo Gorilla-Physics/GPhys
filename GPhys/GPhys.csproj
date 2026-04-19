@@ -2,8 +2,10 @@
 
   <PropertyGroup>
 	  <TargetFramework>netstandard2.1</TargetFramework>
+	  <LangVersion>10.0</LangVersion>
 	  <LangVersion>latest</LangVersion>
 	  <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+	  <Configurations>Debug;Release;Lambda;Beta;Alpha</Configurations>
   </PropertyGroup>
 
 	<ItemGroup>
@@ -14,10 +16,28 @@
 	<PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|AnyCPU'">
     <WarningLevel>0</WarningLevel>
   </PropertyGroup>
+	<PropertyGroup Condition="'$(Configuration)' == ''">
+		<Configuration>Lambda</Configuration>
+		<WarningLevel>0</WarningLevel>
+	</PropertyGroup>
 
-  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|AnyCPU'">
-    <WarningLevel>0</WarningLevel>
-  </PropertyGroup>
+	<PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|AnyCPU'">
+		<WarningLevel>1</WarningLevel>
+
+	</PropertyGroup>
+
+	<PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Lambda|AnyCPU'">
+	  <DefineConstants>$(DefineConstants);Lambda</DefineConstants>
+	  <WarningLevel>0</WarningLevel>
+	</PropertyGroup>
+
+	<PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Beta|AnyCPU'">
+	  <WarningLevel>0</WarningLevel>
+	</PropertyGroup>
+
+	<PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Alpha|AnyCPU'">
+	  <WarningLevel>0</WarningLevel>
+	</PropertyGroup>
 	<ItemGroup>
     <Reference Include="0Harmony">
       <HintPath>$(BepInExAssemblyPath)\0Harmony.dll</HintPath>

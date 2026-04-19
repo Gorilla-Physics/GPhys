@@ -80,6 +80,7 @@ namespace GPhys.Types
         private Dictionary<SurfaceType, SurfaceSoundData> surfaceSounds;
         private Dictionary<string, SurfaceSoundData> subSurfaceSounds;
         private AudioClip[] whooshSounds;
+        private AudioClip[] tinkSounds;
 
         public SurfaceType GTagSurfaceTypeToGPhysSurfaceType(int index)
         {
@@ -214,6 +215,11 @@ namespace GPhys.Types
             if (whooshSounds == null || whooshSounds.Length == 0) return null;
             return whooshSounds[UnityEngine.Random.Range(0, whooshSounds.Length)];
         }
+        public AudioClip GetRandomTink()
+        {
+            if (tinkSounds == null || tinkSounds.Length == 0) return null;
+            return tinkSounds[UnityEngine.Random.Range(0, tinkSounds.Length)];
+        }
 
         public void RegisterSurface(SurfaceType surface, SurfaceSoundData data)
         {
@@ -248,6 +254,10 @@ namespace GPhys.Types
         public void RegisterWhoosh(AudioClip[] clips)
         {
             whooshSounds = clips;
+        }
+        public void RegisterTink(AudioClip[] clips)
+        {
+            tinkSounds = clips;
         }
     }
 }
