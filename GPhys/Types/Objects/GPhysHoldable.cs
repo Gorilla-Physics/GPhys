@@ -103,6 +103,11 @@ namespace GPhys.Types.Objects
             else
                 EquipmentInteractor.instance.rightHandHeldEquipment = this;
         }
+        private Vector3 GetLateralOffset(bool isLeft)
+        {
+            var hand = isLeft ? HEVSuit.Instance.leftHEVHand : HEVSuit.Instance.rightHEVHand;
+            return hand.handTransform.right * (isLeft ? 0.1f : -0.1f);
+        }
 
         public void Update()
         {
@@ -147,10 +152,12 @@ namespace GPhys.Types.Objects
                 bool leftGrip = ControllerInputPoller.instance.leftControllerGripFloat > 0.6f;
                 bool rightGrip = ControllerInputPoller.instance.rightControllerGripFloat > 0.6f;
 
-                DidSwap = DidSwap && (!SwappedLeft ? !leftGrip : !rightGrip) ? false : DidSwap;
+                var Distance = this.Distance * GTPlayer.Instance.scale;
+                if (DidSwap && (!SwappedLeft ? !leftGrip : !rightGrip))
+                    DidSwap = false;
 
-                bool pickLeft = PickUp && leftGrip && Vector3.Distance(GTPlayer.Instance.LeftHand.controllerTransform.position, transform.position) < Distance * GTPlayer.Instance.scale && !InHand && EquipmentInteractor.instance.leftHandHeldEquipment == null && !DidSwap;
-                bool swapLeft = InHand && leftGrip && rightGrip && !DidSwap && Vector3.Distance(GTPlayer.Instance.RightHand.controllerTransform.position, transform.position) < Distance * GTPlayer.Instance.scale && !SwappedLeft && EquipmentInteractor.instance.leftHandHeldEquipment == null;
+                bool pickLeft = PickUp && leftGrip && Vector3.Distance(GTPlayer.Instance.LeftHand.controllerTransform.position, transform.position) < Distance && !InHand && EquipmentInteractor.instance.leftHandHeldEquipment == null && !DidSwap;
+                bool swapLeft = InHand && leftGrip && rightGrip && !DidSwap && (Vector3.Distance(GTPlayer.Instance.LeftHand.controllerTransform.position, transform.position) < Distance) && !SwappedLeft && EquipmentInteractor.instance.leftHandHeldEquipment == null;
                 if (pickLeft || swapLeft)
                 {
                     DidSwap = swapLeft;
@@ -171,8 +178,8 @@ namespace GPhys.Types.Objects
                     return;
                 }
 
-                bool pickRight = PickUp && rightGrip && Vector3.Distance(GTPlayer.Instance.RightHand.controllerTransform.position, transform.position) < Distance * GTPlayer.Instance.scale && !InHand && EquipmentInteractor.instance.rightHandHeldEquipment == null && !DidSwap;
-                bool swapRight = InHand && leftGrip && rightGrip && !DidSwap && Vector3.Distance(GTPlayer.Instance.RightHand.controllerTransform.position, transform.position) < Distance * GTPlayer.Instance.scale && SwappedLeft && EquipmentInteractor.instance.rightHandHeldEquipment == null;
+                bool pickRight = PickUp && rightGrip && Vector3.Distance(GTPlayer.Instance.RightHand.controllerTransform.position, transform.position) < Distance && !InHand && EquipmentInteractor.instance.rightHandHeldEquipment == null && !DidSwap;
+                bool swapRight = InHand && leftGrip && rightGrip && !DidSwap && (Vector3.Distance(GTPlayer.Instance.RightHand.controllerTransform.position, transform.position) < Distance) && SwappedLeft && EquipmentInteractor.instance.rightHandHeldEquipment == null;
                 if (pickRight || swapRight)
                 {
                     DidSwap = swapRight;
@@ -198,17 +205,16 @@ namespace GPhys.Types.Objects
 
         public override void OnHover(InteractionPoint pointHovered, GameObject hoveringHand)
         {
-            throw new NotImplementedException();
         }
 
         public override void OnGrab(InteractionPoint pointGrabbed, GameObject grabbingHand)
         {
-            throw new NotImplementedException();
+
         }
 
         public override void DropItemCleanup()
         {
-            throw new NotImplementedException();
+
         }
     }
 }

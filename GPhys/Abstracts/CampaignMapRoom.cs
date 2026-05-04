@@ -121,9 +121,7 @@ namespace GPhys.Abstracts
         /// </summary>
         public async void LoadRoom()
         {
-            LoadingScreen.StartLoadingScreen();
-            LoadingScreen.UpdateLoadingText($"Loading");
-            LoadingScreen.UpdateLoadingProgress(0, 0);
+            VRGUI.Instance.SetLoading(true);
 
             if (!_loadedScene.HasValue || !_loadedScene.Value.isLoaded)
             {
@@ -204,7 +202,6 @@ namespace GPhys.Abstracts
                 };
                 while (!loadOp.isDone)
                 {
-                    LoadingScreen.UpdateLoadingProgress((int)(loadOp.progress * 10), 100);
                     await Task.Yield();
                 }
                 _loadedScene = SceneManager.GetSceneByName(RoomSceneName);
@@ -219,7 +216,7 @@ namespace GPhys.Abstracts
 
             await Task.Delay(500);
 
-            LoadingScreen.StopLoadingScreen();
+            VRGUI.Instance.SetLoading(false);
 
             OnRoomLoad();
 

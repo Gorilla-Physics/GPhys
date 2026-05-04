@@ -21,7 +21,11 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Linq;
 using UnityEngine;
+using UnityEngine.AI;
+using static GPhys.Types.Objects.Strider;
+using Debug = UnityEngine.Debug;
 using Random = UnityEngine.Random;
 
 namespace GPhys.Types.Objects
@@ -30,608 +34,1201 @@ namespace GPhys.Types.Objects
     {
         public override string NpcClass => "Combine";
 
+        public Animator animator;
+        public NavMeshAgent agent;
+        public AudioSource audioSource;
+        public Transform eyeBottom;
+        public Transform eyeTop;
+
+        public Transform flechetteBottom;
+        public Transform flechetteTop;
+
+        public ParticleSystem flechetteMuzzleBottom;
+        public ParticleSystem flechetteMuzzleTop;
+
+        public HunterFootIK leftFootIK;
+        public HunterFootIK rightFootIK;
+        public HunterFootIK hindFootIK;
+
+        public enum MoveType
+        {
+            Default,
+            Prowl,
+            Canter,
+            DontChange
+        }
+
+        public MoveType moveType;
+
+        // the main goal is just so if theres a player we set it to LookAtTarget, else we just look at the Destination
+        public enum FollowPathType
+        {
+            Default,
+            LookAtTarget,
+            LookAtDestination,
+            HandledElsewhere
+        }
+
+        public FollowPathType followPathType = FollowPathType.Default;
+
+        public Transform currentTarget;
+        public Vector3 targetLookat;
+
+        public float turnSpeed = 3.2f;
+
+        public float WalkSpeed = 1.5f;
+        public float CanterSpeed = 2.5f;
+        public float ProwlSpeed = 1.5f;
+
+        public Vector3 centreOfBoundries;
+
+        public float chargeSpeed = 2.5f;
+        public float chargeTurnSpeed = 0.1f; // slow turning because we're charging
+        public bool isCharging = false;
+
+        public bool canMove = true;
+        public bool isPlanted = false;
+        public bool isShooting = false;
+        public float plantedShootLength = 0.7f;
+
+        public float shootDelay = 0.16f;
+        public int lastShootEye = 0; // 0 = top, 1 = bottom, we alternate between them for each shot
+        public float lastShootTime = 0f;
+
+        private float hunterCurrentYaw;
+        private float hunterTargetYaw;
+        private float hunterTurnVelocity;
+        public AnimationCurve turnSpeedCurve = AnimationCurve.EaseInOut(0, 0, 1, 1);
+
+        private bool isFlanking = false;
+        private Vector3 flankTargetPosition;
+        private float flankStartTime = 0f;
+        private float flankDuration = 2.5f;
+        private float lastAttemptedFlankTime = -100f;
+        private static readonly float FlankCooldown = 6f;
+
         private enum State
         {
             Idle,
             Patrol,
-            Alert,
             Hunt,
-            Chase,
-            RangeAttack,
-            MeleeAttack,
-            ChargeAttack,
-            Investigating,
-            Dodge,
-            Planting,
-            Unplanting,
-            Flinch,
             Dead
         }
 
-        private enum Activity
-        {
-            Idle,
-            Walk,
-            Run,
-            Charge,
-            Strafe,
-            RangeAttack,
-            MeleeAttack,
-            Flinch,
-            Dodge,
-            Plant,
-            Unplant
-        }
-
-        private State currentState = State.Patrol;
-        private State previousState;
-        private Activity currentActivity = Activity.Idle;
-
-        private const float SOURCE_TO_UNITY = 0.01905f;
-
-        private const float HUNTER_GROUND_SPEED = 500f * SOURCE_TO_UNITY;
-        private const float HUNTER_CHARGE_SPEED = 800f * SOURCE_TO_UNITY;
-        private const float HUNTER_ACCELERATION = 600f * SOURCE_TO_UNITY;
-        private const float HUNTER_DECELERATION = 800f * SOURCE_TO_UNITY;
-        private const float HUNTER_MAX_YAW_SPEED = 245f;
-
-        private const float HUNTER_FLECHETTE_MAX_RANGE = 36576f * SOURCE_TO_UNITY;
-        private const float HUNTER_FLECHETTE_MIN_RANGE = 314f * SOURCE_TO_UNITY;
-        private const float HUNTER_CHARGE_MIN_RANGE = 157f * SOURCE_TO_UNITY;
-        private const float HUNTER_CHARGE_MAX_RANGE = 785f * SOURCE_TO_UNITY;
-        private const float HUNTER_MELEE_RANGE = 128f * SOURCE_TO_UNITY;
-
-        private const float HUNTER_DETECT_RANGE = 1524f * SOURCE_TO_UNITY;
-        private const float HUNTER_LOSE_RANGE = 2362f * SOURCE_TO_UNITY;
-
-        private const float HUNTER_FLECHETTE_DAMAGE = 45f;
-        private const float HUNTER_CHARGE_DAMAGE = 60f;
-        private const float HUNTER_MELEE_DAMAGE = 25f;
-
-        private int volleyCount = 0;
-        private int volleyMax = 3;
-        private float volleyDelay = 0.1f;
-        private float nextVolleyTime = 0f;
-
-        private bool isPlanted = false;
-        private float plantTime = 0.5f;
-        private float unplantTime = 0.3f;
-
-        private bool enableSquadShootDelay = true;
-        private bool enableUnplantedShooting = true;
-
-        private float eyeLockDuration = 0f;
-        private float eyeLockEndTime = 0f;
-
-        private float dodgeCooldown = 5f;
-        private float lastDodgeTime = -100f;
-
-        private float flinchCooldown = 2f;
-        private float lastFlinchTime = -100f;
-        private bool heavyDamageDetected = false;
-
-        public float walkSpeed = HUNTER_GROUND_SPEED * 0.5f;
-        public float runSpeed = HUNTER_GROUND_SPEED;
-        public float chargeSpeed = HUNTER_CHARGE_SPEED;
-        public float turnSpeed = HUNTER_MAX_YAW_SPEED;
-        public float acceleration = HUNTER_ACCELERATION;
-        public float deceleration = HUNTER_DECELERATION;
-
-        public float detectionRange = HUNTER_DETECT_RANGE;
-        public float loseTargetRange = HUNTER_LOSE_RANGE;
-
-        public float flechetteRange = HUNTER_FLECHETTE_MAX_RANGE;
-        public float flechetteMinRange = HUNTER_FLECHETTE_MIN_RANGE;
-        public float chargeRange = HUNTER_CHARGE_MAX_RANGE;
-        public float chargeMinRange = HUNTER_CHARGE_MIN_RANGE;
-        public float meleeRange = HUNTER_MELEE_RANGE;
-
-        public float flechetteDamage = HUNTER_FLECHETTE_DAMAGE;
-        public float chargeDamage = HUNTER_CHARGE_DAMAGE;
-        public float meleeDamage = HUNTER_MELEE_DAMAGE;
-
-        public float flechetteCooldown = 3.5f;
-        public float chargeCooldown = 8f;
-        public float meleeCooldown = 1.5f;
-
-        public float avoidanceRange = 314f * SOURCE_TO_UNITY;
-        public float avoidanceForce = 524f * SOURCE_TO_UNITY;
-        public LayerMask obstacleLayer;
-
-        public Animator animator;
-        public AudioSource audioSource;
-        public Rigidbody rb;
-        public Collider bodyCollider;
-        public Transform flechetteOrigin;
-        public Transform leftEye;
-        public Transform rightEye;
-        public ParticleSystem chargeEffect;
-        public ParticleSystem muzzleFlash;
-        public ParticleSystem bloodEffect;
-
-        public AudioClip[] idleSounds;
-        public AudioClip[] alertSounds;
-        public AudioClip[] attackSounds;
-        public AudioClip[] chargeSounds;
-        public AudioClip[] painSounds;
-        public AudioClip[] deathSounds;
-        public AudioClip[] footstepSounds;
-        public AudioClip flechetteFireSound;
-
-        public string idleAnim = "vj_hunter_z_Hunter_Reference_skeleton_idle1";
-        public string walkAnim = "vj_hunter_z_Hunter_Reference_skeleton_a_walkN";
-        public string runAnim = "vj_hunter_z_Hunter_Reference_skeleton_a_canterN";
-        public string chargeStartAnim = "vj_hunter_z_Hunter_Reference_skeleton_charge_start";
-        public string chargeLoopAnim = "vj_hunter_z_Hunter_Reference_skeleton_charge_loop";
-        public string chargeCrashAnim = "vj_hunter_z_Hunter_Reference_skeleton_charge_crash";
-        public string rangeAttackAnim = "vj_hunter_z_Hunter_Reference_skeleton_rangeattack2";
-        public string meleeAttackAnim = "vj_hunter_z_Hunter_Reference_skeleton_meleeattack1";
-        public string flinchAnim = "vj_hunter_z_Hunter_Reference_skeleton_flinch_01";
-        public string dodgeAnim = "vj_hunter_z_Hunter_Reference_skeleton_dodge_l";
-
-        private Transform currentTarget;
-        private Vector3 lastKnownTargetPosition;
-        private Vector3 patrolDestination;
-        private Vector3 investigatePosition;
-        private bool canSeeTarget = false;
-
-        private Vector3 m_vCurrentVelocity;
-        private Vector3 m_vCurrentBanking;
-        private Vector3 m_vNoiseMod;
-        private float m_fHeadYaw;
-        private Vector3 m_vLastPatrolDir;
-
-        private Vector3 goalDirection = Vector3.zero;
-        private Vector3 currentVelocity = Vector3.zero;
-        private float currentSpeed = 0f;
-        private float goalSpeed = 0f;
-        private float currentYaw = 0f;
-        private float goalYaw = 0f;
-
-        private bool isAttacking = false;
-        private bool isCharging = false;
-        private bool isMeleeing = false;
-        private bool isDodging = false;
-        private bool isFlinching = false;
-        private bool shootingDisabled = false;
-
-        private float lastFlechetteTime = -100f;
-        private float lastChargeTime = -100f;
-        private float lastMeleeTime = -100f;
-        private float lastFootstepTime = -100f;
-        private float lastSoundTime = -100f;
-        private float lastStateChangeTime = 0f;
-        private float investigateTimer = 0f;
-        private float stuckTimer = 0f;
-
-        private Vector3 lastPosition;
-        private string currentAnimationState = "";
-        private bool isMoving = false;
-
-        private float detectRangeSqr;
-        private float loseTargetRangeSqr;
-        private float flechetteRangeSqr;
-        private float flechetteMinRangeSqr;
-        private float chargeRangeSqr;
-        private float chargeMinRangeSqr;
-        private float meleeRangeSqr;
+        private State currentState = State.Idle;
 
         public static List<Transform> sharedPotentialTargets = new List<Transform>(32);
         private static float lastGlobalTargetScanTime = -100f;
-        private static readonly float globalTargetScanInterval = 0.4f;
+        private static readonly float globalTargetScanInterval = 0.3f;
         private static readonly List<GNPC> cachedNPCs = new List<GNPC>(64);
         private static float lastNPCCacheTime = -100f;
-        private static readonly float npcCacheInterval = 0.6f;
+        private static readonly float npcCacheInterval = 0.5f;
 
+        public float detectionRange = 35f;
+        public float loseTargetRange = 45f;
+        private float detectionRangeSqr;
+        private float loseTargetRangeSqr;
         private float individualTargetCheckTime;
         private readonly float individualTargetCheckInterval = 0.5f;
 
+        private Vector3 lastKnownTargetPosition;
+
+        private Vector3 mindControlMovementInput = Vector3.zero;
+        private float mindControlSpeed = 4f;
+        private bool mindControlShooting = false;
+        private bool mindControlMeleeAttacking = false;
+        private bool mindControlMeleeDebounce = false;
+        private Transform fallbackTarget;
+
+        public AudioClip[] Alert;
+        public AudioClip[] Angry;
+        public AudioClip[] PreCharge;
+        public AudioClip[] Idle;
+        public AudioClip[] Gloat; // doing something cruel
+        public AudioClip[] FoundEnemy;
+        public AudioClip[] FoundEnemyAck;
+        public AudioClip[] Scan; // play when hunters have been alerted, but can't see player
+        public AudioClip[] FlankAnnounce;
+        public AudioClip[] MeleeAnnounce;
+        public AudioClip[] MeleeHit;
+        public AudioClip[] TackleAnnounce;
+        public AudioClip[] TackleHit;
+        public AudioClip[] ChargeHitEnemy;
+        public AudioClip[] ChargeHitWorld;
+        public AudioClip[] Pain;
+        public AudioClip[] Death;
+        public AudioClip[] DefendStrider;
+        public AudioClip[] HitByVehicle;
+        public AudioClip FireMinigun;
+
+        public NearFarSourceManager nearFarSourceManager;
+
         protected override void Start()
         {
-            maxHealth = 210f;
+            maxHealth = 2720f; // hunter is TANKY. and a ton of the weapons in the mod do a lot mroe damage than they should
+            isCombine = true;
+            isMachineryOrPowerful = true;
             base.Start();
 
-            InitializeComponents();
-            InitializeCachedValues();
-            InitializeMovement();
-            StartPatrol();
-
-            if (obstacleLayer == 0)
-                obstacleLayer = groundLayer;
-
-            if (Plugin.Instance.HunterCounterpart != null)
-                RagdollCounterpart = Plugin.Instance.HunterCounterpart;
-
-            individualTargetCheckTime = Time.time + Random.Range(0f, individualTargetCheckInterval);
-
-            m_vCurrentVelocity = Vector3.zero;
-            m_vCurrentBanking = Vector3.zero;
-            m_vNoiseMod = Vector3.zero;
-            m_fHeadYaw = transform.eulerAngles.y;
-            m_vLastPatrolDir = transform.forward;
-        }
-
-        private void InitializeComponents()
-        {
-            rb = GetComponent<Rigidbody>();
-            if (rb == null)
-                rb = gameObject.AddComponent<Rigidbody>();
-
-            audioSource = GetComponent<AudioSource>();
-            if (audioSource == null)
-                audioSource = gameObject.AddComponent<AudioSource>();
+            Alert = new[]
+{
+        PrecacheAsset<AudioClip>("hunter_alert1"),
+        PrecacheAsset<AudioClip>("hunter_alert2"),
+        PrecacheAsset<AudioClip>("hunter_alert3"),
+    };
+            Angry = new[]
+            {
+        PrecacheAsset<AudioClip>("hunter_angry2"),
+        PrecacheAsset<AudioClip>("hunter_angry3"),
+    };
+            PreCharge = new[]
+            {
+        PrecacheAsset<AudioClip>("hunter_charge3"),
+        PrecacheAsset<AudioClip>("hunter_charge4"),
+    };
+            Idle = new[]
+            {
+        PrecacheAsset<AudioClip>("hunter_idle1"),
+        PrecacheAsset<AudioClip>("hunter_idle2"),
+        PrecacheAsset<AudioClip>("hunter_idle3"),
+    };
+            Gloat = new[]
+            {
+        PrecacheAsset<AudioClip>("hunter_laugh1"),
+        PrecacheAsset<AudioClip>("hunter_laugh2"),
+        PrecacheAsset<AudioClip>("hunter_laugh4"),
+        PrecacheAsset<AudioClip>("hunter_laugh5"),
+    };
+            FoundEnemy = new[]
+            {
+        PrecacheAsset<AudioClip>("hunter_foundenemy1"),
+        PrecacheAsset<AudioClip>("hunter_foundenemy2"),
+    };
+            FoundEnemyAck = new[]
+            {
+        PrecacheAsset<AudioClip>("hunter_foundenemy_ack1"),
+        PrecacheAsset<AudioClip>("hunter_foundenemy_ack2"),
+        PrecacheAsset<AudioClip>("hunter_foundenemy_ack3"),
+    };
+            Scan = new[]
+            {
+        PrecacheAsset<AudioClip>("hunter_scan1"),
+        PrecacheAsset<AudioClip>("hunter_scan3"),
+        PrecacheAsset<AudioClip>("hunter_scan4"),
+    };
+            FlankAnnounce = new[]
+            {
+        PrecacheAsset<AudioClip>("hunter_flank_announce1"),
+        PrecacheAsset<AudioClip>("hunter_flank_announce2"),
+    };
+            MeleeAnnounce = new[]
+            {
+        PrecacheAsset<AudioClip>("hunter_prestrike1"),
+    };
+            MeleeHit = new[]
+            {
+        PrecacheAsset<AudioClip>("ministrider_skewer1"),
+    };
+            TackleAnnounce = new[]
+            {
+        PrecacheAsset<AudioClip>("hunter_charge3"),
+        PrecacheAsset<AudioClip>("hunter_charge4"),
+    };
+            TackleHit = new[]
+            {
+        PrecacheAsset<AudioClip>("body_medium_impact_hard1"),
+        PrecacheAsset<AudioClip>("body_medium_impact_hard2"),
+        PrecacheAsset<AudioClip>("body_medium_impact_hard3"),
+        PrecacheAsset<AudioClip>("body_medium_impact_hard4"),
+        PrecacheAsset<AudioClip>("body_medium_impact_hard5"),
+        PrecacheAsset<AudioClip>("body_medium_impact_hard6"),
+    };
+            ChargeHitEnemy = new[]
+            {
+        PrecacheAsset<AudioClip>("body_medium_impact_hard1"),
+        PrecacheAsset<AudioClip>("body_medium_impact_hard2"),
+        PrecacheAsset<AudioClip>("body_medium_impact_hard3"),
+        PrecacheAsset<AudioClip>("body_medium_impact_hard4"),
+        PrecacheAsset<AudioClip>("body_medium_impact_hard5"),
+        PrecacheAsset<AudioClip>("body_medium_impact_hard6"),
+    };
+            ChargeHitWorld = new[]
+            {
+        PrecacheAsset<AudioClip>("body_medium_impact_hard1"),
+        PrecacheAsset<AudioClip>("body_medium_impact_hard2"),
+        PrecacheAsset<AudioClip>("body_medium_impact_hard3"),
+        PrecacheAsset<AudioClip>("body_medium_impact_hard4"),
+        PrecacheAsset<AudioClip>("body_medium_impact_hard5"),
+        PrecacheAsset<AudioClip>("body_medium_impact_hard6"),
+    };
+            Pain = new[]
+            {
+        PrecacheAsset<AudioClip>("hunter_pain2"),
+        PrecacheAsset<AudioClip>("hunter_pain4"),
+    };
+            Death = new[]
+            {
+        PrecacheAsset<AudioClip>("hunter_die2"),
+        PrecacheAsset<AudioClip>("hunter_die3"),
+    };
+            DefendStrider = new[]
+            {
+        PrecacheAsset<AudioClip>("hunter_defendstrider1"),
+        PrecacheAsset<AudioClip>("hunter_defendstrider2"),
+        PrecacheAsset<AudioClip>("hunter_defendstrider3"),
+    };
+            HitByVehicle = new[]
+            {
+        PrecacheAsset<AudioClip>("body_medium_break2"),
+        PrecacheAsset<AudioClip>("body_medium_break3"),
+    };
+            FireMinigun = PrecacheAsset<AudioClip>("ministrider_fire1");
 
             animator = GetComponentInChildren<Animator>();
-            bodyCollider = GetComponent<Collider>();
+            agent = GetComponent<NavMeshAgent>();
+            audioSource = GetComponent<AudioSource>();
+            nearFarSourceManager = gameObject.AddComponent<NearFarSourceManager>();
+            nearFarSourceManager.farDistance = 35f;
 
-            if (flechetteOrigin == null)
-                flechetteOrigin = FindBoneTransform("FlechetteOrigin") ?? transform;
-            if (leftEye == null)
-                leftEye = FindBoneTransform("LeftEye") ?? transform;
-            if (rightEye == null)
-                rightEye = FindBoneTransform("RightEye") ?? transform;
+            agent.speed = 3.5f;
+            agent.acceleration = 8f;
+            agent.angularSpeed = 0f;
+            agent.stoppingDistance = 1.5f;
+            agent.updateRotation = false;
 
-            if (rb != null)
+            eyeTop = transform.FindBone("eye1targ");
+            eyeBottom = transform.FindBone("eye2targ");
+
+            flechetteBottom = transform.FindBone("BottomFlechette");
+            flechetteTop = transform.FindBone("TopFlechette");
+
+            flechetteMuzzleBottom = flechetteBottom.GetComponentInChildren<ParticleSystem>();
+            flechetteMuzzleTop = flechetteTop.GetComponentInChildren<ParticleSystem>();
+
+            leftFootIK = transform.FindBone("LTarget").gameObject.AddComponent<HunterFootIK>();
+            rightFootIK = transform.FindBone("RTarget").gameObject.AddComponent<HunterFootIK>();
+            hindFootIK = transform.FindBone("HTarget").gameObject.AddComponent<HunterFootIK>();
+            // dont instantly charge
+            lastChargeTime = Time.time + UnityEngine.Random.Range(0f, 3f);
+
+            if (leftFootIK == null || rightFootIK == null || hindFootIK == null)
             {
-                rb.mass = 600f;
-                rb.drag = 0.3f;
-                rb.angularDrag = 0f;
-                rb.interpolation = RigidbodyInterpolation.Interpolate;
-                rb.constraints = RigidbodyConstraints.FreezeRotationX | RigidbodyConstraints.FreezeRotationZ;
+                Debug.LogError("Strider foot IK setup failed! One or more foot targets not found.");
+            }
+            leftFootIK.Setup(leftFootIK.footConstraint, groundLayer, this, transform.FindBone("MiniStrider.l_foot_bone"), new Vector3(0, 0.015f, 0));
+            rightFootIK.Setup(rightFootIK.footConstraint, groundLayer, this, transform.FindBone("MiniStrider.r_toe"), new Vector3(0, 0.015f, 0));
+            hindFootIK.Setup(hindFootIK.footConstraint, groundLayer, this, transform.FindBone("MiniStrider.bck_foot_bone"), new Vector3(0, 0.0288f, 0));
+
+            // snap to a navmesh point (closest)
+            if (NavMesh.SamplePosition(transform.position, out NavMeshHit hit, int.MaxValue, NavMesh.AllAreas))
+            {
+                transform.position = hit.position;
+                // get the agent on it so it doesnt whine about "the agent is not on a navmesh" and then just do nothing
+                agent.Warp(hit.position);
             }
 
-            if (audioSource != null)
-            {
-                audioSource.spatialBlend = 1f;
-                audioSource.minDistance = 6f;
-                audioSource.maxDistance = 50f;
-                audioSource.rolloffMode = AudioRolloffMode.Linear;
-            }
-        }
-
-        private void InitializeCachedValues()
-        {
-            detectRangeSqr = detectionRange * detectionRange;
+            detectionRangeSqr = detectionRange * detectionRange;
             loseTargetRangeSqr = loseTargetRange * loseTargetRange;
-            flechetteRangeSqr = flechetteRange * flechetteRange;
-            flechetteMinRangeSqr = flechetteMinRange * flechetteMinRange;
-            chargeRangeSqr = chargeRange * chargeRange;
-            chargeMinRangeSqr = chargeMinRange * chargeMinRange;
-            meleeRangeSqr = meleeRange * meleeRange;
+            individualTargetCheckTime = Time.time + UnityEngine.Random.Range(0f, individualTargetCheckInterval);
+            StartThinking();
+
+            cameraDistance = 12f;
+            cameraHeight = 3f;
+
+            fallbackTarget = new GameObject("HunterFallbackTarget").transform;
+            fallbackTarget.position = new Vector3(9999f, -999f, 9999f);
+
+            this.RagdollCounterpart = Plugin.Instance.HunterCounterpart;
+            this.CustomRagdollManag += (gameobject) =>
+            {
+                GameObject obj = (GameObject)gameobject;
+                Rigidbody baseRB = transform.FindBone("MiniStrider.body_joint", obj.transform)?.GetComponent<Rigidbody>();
+                baseRB.AddForce(agent.velocity, ForceMode.VelocityChange);
+
+                obj.GetComponentsInChildren<SkinnedMeshRenderer>().ForEach((renderer) =>
+                {
+                    renderer.updateWhenOffscreen = true;
+                });
+                this.gameObject.GetComponentsInChildren<SkinnedMeshRenderer>().ForEach((renderer) =>
+                {
+                    renderer.enabled = false;
+                });
+
+                Destroy(obj.GetComponent<CapsuleCollider>());
+                Destroy(obj.GetComponent<Rigidbody>());
+                Destroy(obj.GetComponent<NavMeshAgent>());
+            };
         }
 
-        private void InitializeMovement()
+        private void HandleMindControlInput()
         {
-            currentVelocity = Vector3.zero;
-            currentSpeed = 0f;
-            goalSpeed = 0f;
-            currentYaw = transform.eulerAngles.y;
-            goalYaw = currentYaw;
-            lastPosition = transform.position;
-            lastStateChangeTime = Time.time;
+            if (!mindControl) return;
+            if (isDead) return;
+
+            var keyboard = UnityEngine.InputSystem.Keyboard.current;
+            if (keyboard == null) return;
+
+            Vector3 movementInput = Vector3.zero;
+            if (keyboard.wKey.isPressed) movementInput.z += 1f;
+            if (keyboard.sKey.isPressed) movementInput.z -= 1f;
+            if (keyboard.aKey.isPressed) movementInput.x -= 1f;
+            if (keyboard.dKey.isPressed) movementInput.x += 1f;
+
+            mindControlMovementInput = movementInput.normalized;
+
+            bool isShiftHeld = keyboard.leftShiftKey.isPressed || keyboard.rightShiftKey.isPressed;
+            mindControlSpeed = isShiftHeld ? CanterSpeed : WalkSpeed;
+
+            var mouse = UnityEngine.InputSystem.Mouse.current;
+            if (mouse != null)
+            {
+                mindControlShooting = mouse.leftButton.isPressed;
+                mindControlMeleeAttacking = mouse.rightButton.isPressed;
+
+                if (mindControlMeleeAttacking && !mindControlMeleeDebounce)
+                {
+                    mindControlMeleeDebounce = true;
+                    MeleeTarget(false);
+                }
+                else if (!mindControlMeleeAttacking)
+                {
+                    mindControlMeleeDebounce = false;
+                }
+            }
         }
 
-        private void StartPatrol()
+        private void HandleMindControlMovement()
         {
-            SetRandomPatrolDestination();
-            ChangeState(State.Patrol);
-        }
+            if (!mindControl) return;
+            if (isDead) return;
 
-        protected override void Think()
+            if (mindControlMovementInput.magnitude > 0.1f && mindControlCamera != null)
+            {
+                Vector3 cameraForward = mindControlCamera.transform.forward;
+                Vector3 cameraRight = mindControlCamera.transform.right;
+                cameraForward.y = 0;
+                cameraForward.Normalize();
+                cameraRight.y = 0;
+                cameraRight.Normalize();
+
+                Vector3 worldMovement = (cameraForward * mindControlMovementInput.z +
+                                        cameraRight * mindControlMovementInput.x);
+
+                Vector3 movement = worldMovement * mindControlSpeed * Time.deltaTime;
+                transform.position += movement;
+
+                if (worldMovement.sqrMagnitude > 0.01f)
+                {
+                    Quaternion targetRotation = Quaternion.LookRotation(worldMovement, Vector3.up);
+                    transform.rotation = Quaternion.Slerp(transform.rotation, targetRotation, turnSpeed * Time.deltaTime);
+                }
+            }
+        }
+        public override void HandleMindControlCameraInput()
         {
-            if (isDead)
+            if (!mindControl || mindControlCamera == null)
                 return;
 
-            UpdateGlobalTargetCache();
-            UpdateTargetDetection();
-            UpdateState();
-            HandleCurrentState();
-            UpdateEyes();
-            UpdateAudio();
-            CheckIfStuck();
-        }
+            var mouse = UnityEngine.InputSystem.Mouse.current;
+            if (mouse == null)
+                return;
 
-		public override void FixedUpdate()
-		{
-			if (isDead)
-				return;
+            Vector2 mouseDelta = mouse.delta.ReadValue();
 
-			base.FixedUpdate();
+            cameraYaw += mouseDelta.x * mouseSensitivity * Time.deltaTime * 10f;
+            cameraPitch -= mouseDelta.y * mouseSensitivity * Time.deltaTime * 10f;
 
-			SimulateMovement(Time.fixedDeltaTime);
-			UpdateYaw(Time.fixedDeltaTime);
-		}
-		private void SimulateMovement(float deltaTime)
-		{
-			if (rb == null || isDodging || isFlinching)
-				return;
+            cameraPitch = Mathf.Clamp(cameraPitch, minPitch, maxPitch);
 
-			deltaTime = Mathf.Max(deltaTime, 0.0001f);
+            CalculateTargetCameraPosition();
 
-			CalculateMovementGoals();
-
-			Vector3 desiredVelocity = goalDirection * goalSpeed;
-			Vector3 velocityChange = desiredVelocity - rb.velocity;
-			velocityChange.y = 0;
-
-			float maxAccel = acceleration * deltaTime;
-			if (velocityChange.magnitude > maxAccel)
-				velocityChange = velocityChange.normalized * maxAccel;
-
-			rb.AddForce(velocityChange, ForceMode.VelocityChange);
-
-			Vector3 horizontalVelocity = rb.velocity;
-			horizontalVelocity.y = 0;
-			horizontalVelocity *= 0.997f; // General drag
-			rb.velocity = new Vector3(horizontalVelocity.x, rb.velocity.y, horizontalVelocity.z);
-
-			if (horizontalVelocity.sqrMagnitude > 0.01f)
-			{
-				float targetYaw = Mathf.Atan2(horizontalVelocity.x, horizontalVelocity.z) * Mathf.Rad2Deg;
-				goalYaw = targetYaw;
-			}
-			else if (currentTarget != null && (currentState == State.RangeAttack || currentState == State.Alert))
-			{
-				Vector3 toTarget = currentTarget.position - transform.position;
-				goalYaw = Mathf.Atan2(toTarget.x, toTarget.z) * Mathf.Rad2Deg;
-			}
-		}
-
-		private Vector3 ClampMotorForces(Vector3 linear)
-        {
-            if (linear.sqrMagnitude > acceleration * acceleration)
+            float scroll = mouse.scroll.ReadValue().y;
+            if (scroll != 0f)
             {
-                return linear.normalized * acceleration;
-            }
-            return linear;
-        }
-
-        private void ClampMotorForces(ref Vector3 linear, Vector3 angular)
-        {
-            if (linear.sqrMagnitude > acceleration * acceleration)
-            {
-                linear = linear.normalized * acceleration;
+                cameraDistance = Mathf.Clamp(cameraDistance - scroll * 0.5f, 4f, 18f);
             }
         }
 
-        private void ApplyGeneralDrag()
-        {
-            m_vCurrentVelocity *= 0.997f;
-        }
 
-        private Vector3 VelocityToAvoidObstacles(float deltaTime)
-        {
-            trace_t tr;
-            Vector3 vTravelDir = m_vCurrentVelocity * deltaTime;
-            Vector3 endPos = transform.position + vTravelDir;
+        public float lastBoundCheck = 0f;
+        public float boundCheckInterval = 0.012f;
+        public Vector3 currentFlechetteTarget;
+        public float flechetteMoveSpeed = 0.5f; // when shooting we typically rotate slower because our focus is, well, shooting.
 
-            if (Physics.Raycast(transform.position, vTravelDir.normalized, out RaycastHit hit, vTravelDir.magnitude, obstacleLayer))
+        public void Update()
+        {
+            if (currentTarget != null)
             {
-                Vector3 vBounce = hit.normal * 0.5f * m_vCurrentVelocity.magnitude;
-                return vBounce;
+                targetLookat = currentTarget.position + new Vector3(0, currentTarget.GetComponent<GNPC>() != null ? 0f : -1.15f, 0);
             }
 
-            float flMinGroundDist = 0f;
-            if (Physics.Raycast(transform.position, Vector3.down, out hit, flMinGroundDist + 1f, obstacleLayer))
+            if (!canMove)
             {
-                if (hit.distance < 0.5f)
+                agent.SetDestination(transform.position);
+            }
+
+            if (followPathType == FollowPathType.LookAtTarget && currentTarget != null)
+            {
+                Vector3 toTarget = targetLookat - transform.position;
+                toTarget.y = 0;
+                if (toTarget.sqrMagnitude > 0.01f)
                 {
-                    return Vector3.up * 50f / Mathf.Max(hit.distance, 0.1f);
+                    hunterTargetYaw = Mathf.Atan2(toTarget.x, toTarget.z) * Mathf.Rad2Deg;
+                    float currentYaw = transform.eulerAngles.y;
+                    float delta = Mathf.DeltaAngle(currentYaw, hunterTargetYaw);
+
+                    float t = Mathf.Clamp01(Mathf.Abs(delta) / 180f);
+                    float curveValue = turnSpeedCurve.Evaluate(t);
+
+                    float maxStep = turnSpeed * curveValue * Time.deltaTime * 100f;
+                    float step = Mathf.Clamp(delta, -maxStep, maxStep);
+
+                    transform.rotation = Quaternion.Euler(0, currentYaw + step, 0);
                 }
             }
 
-            return Vector3.zero;
-        }
-
-		private void UpdateYaw(float deltaTime)
-		{
-			float yawDiff = Mathf.DeltaAngle(m_fHeadYaw, goalYaw);
-			float maxYawSpeed = GetMaxYawSpeed();
-			float newYaw = Mathf.MoveTowardsAngle(m_fHeadYaw, goalYaw, maxYawSpeed * deltaTime);
-			m_fHeadYaw = newYaw;
-
-			if (rb != null)
-			{
-				Quaternion targetRot = Quaternion.Euler(0, m_fHeadYaw, 0);
-				rb.MoveRotation(targetRot);
-			}
-			else
-			{
-				transform.rotation = Quaternion.Euler(0, m_fHeadYaw, 0);
-			}
-
-            LookAt(transform.position + Quaternion.Euler(0, m_fHeadYaw, 0) * Vector3.forward, 900);
-		}
-		private float GetMaxYawSpeed()
-        {
-            switch (currentState)
+            if (Time.time - lastBoundCheck >= boundCheckInterval)
             {
-                case State.RangeAttack:
-                    return isPlanted ? 0f : turnSpeed * 0.5f;
-                case State.Alert:
-                    return turnSpeed * 0.5f;
-                case State.ChargeAttack:
-                    return isCharging ? 5f : turnSpeed;
-                default:
-                    return turnSpeed;
+                centreOfBoundries = skinnedMeshRenderers[0].bounds.center;
+                lastBoundCheck = Time.time;
             }
-        }
 
-        private void CalculateMovementGoals()
-        {
-            Vector3 goalDir = Vector3.zero;
-            float targetSpeed = 0f;
-
-            switch (currentState)
+            switch (followPathType)
             {
-                case State.Idle:
-                    targetSpeed = 0f;
-                    break;
-
-                case State.Patrol:
-                    goalDir = (patrolDestination - transform.position).normalized;
-                    targetSpeed = walkSpeed;
-                    break;
-
-                case State.Alert:
-                    targetSpeed = 0f;
+                case FollowPathType.LookAtTarget:
                     if (currentTarget != null)
-                    {
-                        Vector3 dirToTarget = (currentTarget.position - transform.position).normalized;
-                        goalYaw = Mathf.Atan2(dirToTarget.x, dirToTarget.z) * Mathf.Rad2Deg;
-                    }
+                        LookAt(targetLookat, 1);
                     break;
 
-				case State.Hunt:
-				case State.Chase:
-					goalDir = CalculateCombatMovementDirection();
-					targetSpeed = GetCombatSpeed();
-					if (currentTarget != null)
-					{
-						Vector3 dirToTarget = (currentTarget.position - transform.position).normalized;
-						goalYaw = Mathf.Atan2(dirToTarget.x, dirToTarget.z) * Mathf.Rad2Deg;
-					}
-					break;
-
-				case State.RangeAttack:
-                    if (isPlanted)
-                    {
-                        targetSpeed = 0f;
-                        if (currentTarget != null)
-                        {
-                            Vector3 dirToTarget = (currentTarget.position - transform.position).normalized;
-                            goalYaw = Mathf.Atan2(dirToTarget.x, dirToTarget.z) * Mathf.Rad2Deg;
-                        }
-                    }
-                    else
-                    {
-                        goalDir = CalculateStrafingDirection();
-                        targetSpeed = walkSpeed * 0.5f;
-                    }
+                case FollowPathType.LookAtDestination:
+                    LookAt(agent.destination, 1);
                     break;
 
-                case State.ChargeAttack:
-                    if (isCharging && currentTarget != null)
-                    {
-                        goalDir = (currentTarget.position - transform.position).normalized;
-                        targetSpeed = chargeSpeed;
-                    }
-                    else
-                    {
-                        targetSpeed = 0f;
-                    }
-                    break;
-
-                case State.MeleeAttack:
-                    targetSpeed = 0f;
-                    break;
-
-                case State.Investigating:
-                    goalDir = (investigatePosition - transform.position).normalized;
-                    targetSpeed = walkSpeed;
-                    break;
-
-                case State.Planting:
-                case State.Unplanting:
-                    targetSpeed = 0f;
+                case FollowPathType.HandledElsewhere:
                     break;
             }
-
-			if (goalDir.sqrMagnitude > 0.0001f)
-			{
-				goalDir.y = 0;
-				goalDirection = goalDir.normalized;
-			}
-			else
-			{
-				goalDirection = Vector3.zero;
-			}
-
-			goalSpeed = targetSpeed;
-        }
-
-        private Vector3 CalculateCombatMovementDirection()
-        {
-            if (currentTarget == null)
-                return Vector3.zero;
-
-            Vector3 toTarget = currentTarget.position - transform.position;
-            toTarget.y = 0;
-            float distance = toTarget.magnitude;
-
-            if (distance > flechetteRange * 0.7f)
+            if (isShooting)
             {
-                return toTarget.normalized;
-            }
-            else if (distance < flechetteMinRange * 1.2f)
-            {
-                return -toTarget.normalized;
-            }
-            else
-            {
-                Vector3 strafe = Vector3.Cross(toTarget.normalized, Vector3.up);
-                return strafe * (Random.value > 0.5f ? 1f : -1f);
-            }
-        }
-
-        private Vector3 CalculateStrafingDirection()
-        {
-            if (currentTarget == null)
-                return Vector3.zero;
-
-            Vector3 toTarget = currentTarget.position - transform.position;
-            toTarget.y = 0;
-
-            Vector3 strafe = Vector3.Cross(toTarget.normalized, Vector3.up);
-            return strafe * (Random.value > 0.5f ? 1f : -1f);
-        }
-
-        private float GetCombatSpeed()
-        {
-            if (currentTarget == null)
-                return walkSpeed;
-
-            float distance = Vector3.Distance(transform.position, currentTarget.position);
-
-            if (distance > flechetteRange * 0.7f)
-                return runSpeed;
-            else if (distance < flechetteMinRange * 1.2f)
-                return walkSpeed;
-            else
-                return runSpeed * 0.7f;
-        }
-
-        private void CheckIfStuck()
-        {
-            float distanceMoved = Vector3.Distance(transform.position, lastPosition);
-
-            if (distanceMoved < 0.1f && goalSpeed > 1f)
-            {
-                stuckTimer += Time.deltaTime;
-                if (stuckTimer > 2f)
+                // alternate between and shoot allat stuff
+                if (Time.time - lastShootTime >= shootDelay)
                 {
-                    Vector3 randomDirection = Random.insideUnitSphere;
-                    randomDirection.y = 0;
-                    randomDirection.Normalize();
+                    lastShootTime = Time.time;
+                    lastShootEye = 1 - lastShootEye; // alternate between 0 and 1
+                    Transform eye = lastShootEye == 0 ? eyeTop : eyeBottom;
+                    Vector3 directionVector = (currentFlechetteTarget - eye.position).normalized;
+                    Quaternion direction = Quaternion.LookRotation(directionVector);
+                    // just a random offset so it never actually hits the target but hits around it
+                    Quaternion offset = Quaternion.Euler(Random.Range(-0.5f, 0.5f), Random.Range(-0.5f, 0.5f), 0);
+                    Quaternion finalDirection = direction * offset;
+                    ShootFlechette(lastShootEye == 0, finalDirection);
+                    LookAt(currentFlechetteTarget, 2, turnSpeed * 2f);
+                }
 
-                    m_vCurrentVelocity = randomDirection * runSpeed + Vector3.up * 2f;
-                    stuckTimer = 0f;
+                // move currentFlechetteTarget closer to the targetLookat but slower
+                Vector3 toLookat = targetLookat - currentFlechetteTarget;
+                if (toLookat.sqrMagnitude > 0.01f)
+                {
+                    currentFlechetteTarget += toLookat.normalized * flechetteMoveSpeed * Time.deltaTime;
                 }
             }
             else
             {
-                stuckTimer = 0f;
+                currentFlechetteTarget = targetLookat;
             }
-
-            lastPosition = transform.position;
+            AnimationUpdate();
         }
 
-        #region Target Detection
+        public void AnimationUpdate()
+        {
+            Vector3 localVelocity = transform.InverseTransformDirection(agent.velocity);
+            float moveX = localVelocity.x / agent.speed;
+            float moveZ = localVelocity.z / agent.speed;
+            animator.SetFloat("MoveX", moveX, 0.1f, Time.deltaTime);
+            animator.SetFloat("MoveZ", moveZ, 0.1f, Time.deltaTime);
+
+            if (currentTarget != null && CanSee(currentTarget))
+            {
+                // lookat with eyers
+                LookAt(targetLookat, 0);
+            }
+        }
+
+        public void Plant()
+        {
+            if (isPlanted) return;
+            canMove = false;
+            agent.SetDestination(transform.position);
+            animator.CrossFade("Plant", 0.2f);
+            animator.SetBool("Minigun", true);
+            animator.Play("RangeAttackStart", 2);
+            followPathType = FollowPathType.LookAtTarget;
+            lastPlantShootTime = Time.time;
+
+            this.DelayedAction(1f, () =>
+            {
+                isPlanted = true;
+                isShooting = true;
+                followPathType = FollowPathType.LookAtTarget;
+                this.DelayedAction(plantedShootLength, () =>
+                {
+                    animator.CrossFade("UnPlant", 0.2f);
+                    isShooting = false;
+                    this.DelayedAction(1.05f, () =>
+                    {
+                        canMove = true;
+                        isPlanted = false;
+                        followPathType = FollowPathType.LookAtTarget;
+                        ResetAnimationsMovement();
+                        animator.SetBool("Minigun", false); 
+                    });
+                });
+            });
+        }
+
+        public void ResetAnimationsMovement()
+        {
+            switch (moveType)
+            {
+                case MoveType.Default:
+                    SetDefaultWalk();
+                    break;
+
+                case MoveType.Prowl:
+                    SetProwl();
+                    break;
+
+                case MoveType.Canter:
+                    SetCanter();
+                    break;
+
+                default:
+                    break;
+            }
+        }
+
+        public int lastMeleeAnim = 0;
+        private bool isMelee = false;
+
+        public void MeleeTarget(bool stingers)
+        {
+            if (isMelee) return;
+            isMelee = true;
+            canMove = false;
+            agent.SetDestination(transform.position);
+            string randomAnimName = lastMeleeAnim == 0 ? "MeleeRight" : "MeleeLeft";
+            string animName = stingers ? "MeleeStings" : randomAnimName;
+            lastMeleeAnim = 1 - lastMeleeAnim; // alternate between 0 and 1
+            animator.CrossFade(animName, 0.1f);
+            PlayClips(MeleeAnnounce);
+
+            if (!stingers)
+            {
+                if (lastMeleeAnim == 1)
+                {
+                    rightFootIK.stopHandMovement = true;
+                }
+                else if (lastMeleeAnim == 0)
+                {
+                    leftFootIK.stopHandMovement = true;
+                }
+            }
+
+            // when we actually hit
+            this.DelayedAction(0.56f, () =>
+            {
+                HunterFootIK StoppedIK = lastMeleeAnim == 1 ? rightFootIK : leftFootIK;
+                if (currentTarget.position.isCloseTo(transform.position, 1.4f))
+                {
+                    DamageTarget(stingers ? 400f : Random.Range(45, 85));
+                    PlayClips(MeleeHit);
+                    PlayClips(TackleHit);
+                    // add force, if they have a navmeshagent add velocity to them, same with rb, if we're the globalgorillatransform then use a special thing
+                    if (currentTarget.root == GlobalGorillaTransform.root)
+                    {
+                        Vector3 forceDirection = (currentTarget.position - transform.position).normalized;
+                        GTHealth.Instance.Knockback(transform.position, 3f, Vector3.Distance(transform.position, GlobalGorillaTransform.position));
+                        BloodSystem.SplashBlood(StoppedIK.footTarget.position, 2.5f);
+                    }
+                }
+            });
+
+            this.DelayedAction(stingers ? 2f : 1.10f, () =>
+            {
+                isMelee = false;
+                canMove = true;
+                if (!stingers)
+                {
+                    if (lastMeleeAnim == 1)
+                    {
+                        rightFootIK.stopHandMovement = false;
+                    }
+                    else if (lastMeleeAnim == 0)
+                    {
+                        leftFootIK.stopHandMovement = false;
+                    }
+                }
+                ResetAnimationsMovement();
+            });
+        }
+
+        public void DamageTarget(float damage)
+        {
+            if (currentTarget != null)
+            {
+                if (currentTarget.TryGetComponent(out GNPC targetNpc))
+                {
+                    targetNpc.TakeDamage(damage);
+                }
+                else if (currentTarget.root == GlobalGorillaTransform.root)
+                {
+                    GTHealth.Instance.Damage(damage, GTHealth.DamageType.Slash);
+                }
+            }
+        }
+
+        /*bool CNPC_Hunter::ShouldCharge( const Vector &startPos, const Vector &endPos, bool useTime, bool bCheckForCancel )
+{
+	// Must have a target
+	if ( !GetEnemy() )
+		return false;
+
+	// Don't check the distance once we start charging
+	if ( !bCheckForCancel && !hunter_charge_test.GetBool() )
+	{
+		float distance = ( startPos.AsVector2D() - endPos.AsVector2D() ).LengthSqr();
+
+		// Must be within our tolerance range
+		if ( ( distance < Square(HUNTER_CHARGE_MIN) ) || ( distance > Square(HUNTER_CHARGE_MAX) ) )
+			return false;
+	}
+
+	// FIXME: We'd like to exclude small physics objects from this check!
+
+	// We only need to hit the endpos with the edge of our bounding box
+	Vector vecDir = endPos - startPos;
+	VectorNormalize( vecDir );
+	float flWidth = WorldAlignSize().x * 0.5;
+	Vector vecTargetPos = endPos - (vecDir * flWidth);
+
+	// See if we can directly move there
+	AIMoveTrace_t moveTrace;
+	GetMoveProbe()->MoveLimit( NAV_GROUND, startPos, vecTargetPos, MASK_NPCSOLID_BRUSHONLY, GetEnemy(), &moveTrace );
+	
+	// Draw the probe
+	if ( g_debug_hunter_charge.GetInt() == 1 )
+	{
+		Vector	enemyDir	= (vecTargetPos - startPos);
+		float	enemyDist	= VectorNormalize( enemyDir );
+
+		NDebugOverlay::BoxDirection( startPos, GetHullMins(), GetHullMaxs() + Vector(enemyDist,0,0), enemyDir, 0, 255, 0, 8, 1.0f );
+	}
+
+	// If we're not blocked, charge
+	if ( IsMoveBlocked( moveTrace ) )
+	{
+		// Don't allow it if it's too close to us
+		if ( UTIL_DistApprox( WorldSpaceCenter(), moveTrace.vEndPosition ) < HUNTER_CHARGE_MIN )
+			return false;
+
+		// Allow some special cases to not block us
+		if ( moveTrace.pObstruction != NULL )
+		{
+			// If we've hit the world, see if it's a cliff
+			if ( moveTrace.pObstruction == GetContainingEntity( INDEXENT(0) ) )
+			{	
+				// Can't be too far above/below the target
+				if ( fabs( moveTrace.vEndPosition.z - vecTargetPos.z ) > StepHeight() )
+					return false;
+
+				// Allow it if we got pretty close
+				if ( UTIL_DistApprox( moveTrace.vEndPosition, vecTargetPos ) < 64 )
+					return true;
+			}
+
+			// Hit things that will take damage
+			if ( moveTrace.pObstruction->m_takedamage != DAMAGE_NO )
+				return true;
+
+			// Hit things that will move
+			if ( moveTrace.pObstruction->GetMoveType() == MOVETYPE_VPHYSICS )
+				return true;
+		}
+
+		return false;
+	}
+
+	float zDelta = endPos.z - moveTrace.vEndPosition.z;
+	if ( fabsf(zDelta) > GetHullHeight() * 0.7)
+	{
+		return false;
+	}
+
+	return true;
+}
+
+        */
+
+        public bool ShouldCharge(Vector3 startPos, Vector3 endPos, bool useTime, bool checkForCancel)
+        {
+            if (currentTarget == null) return false;
+            if(!canMove) return false;
+            if (useTime && Time.time - lastChargeTime < 6f) return false; // cooldown between charges
+            if (useTime && Time.time - lastAttemptedFlankTime < FlankCooldown) return false; // cooldown between flank attempts
+            if (isFlanking) return false; // if we're already flanking, dont charge, we want to finish the flank first
+            if(isPlanted) return false; // if we're planted, dont charge, we want to finish the plant first
+            if (checkForCancel && isCharging)
+            {
+                float distanceSqr = (startPos - endPos).sqrMagnitude;
+                if (distanceSqr < 2.25f || distanceSqr > 400f) // 1.5^2 and 20^2
+                    return false;
+            }
+            Vector3 dir = (endPos - startPos).normalized;
+            float width = 0.75f; // half of our width
+            Vector3 targetPos = endPos - dir * width;
+            // raycast to see if we can move directly there
+            if (Physics.Raycast(startPos, (targetPos - startPos).normalized, out RaycastHit hit, Vector3.Distance(startPos, targetPos), groundLayer))
+            {
+                // If we hit something, check if it's close enough to the target position to still allow charging
+                if ((hit.point - targetPos).sqrMagnitude < 4f) // within 2 units
+                    return true;
+                // Otherwise, if we hit something that can take damage or is physics, allow charging
+                if (hit.transform.TryGetComponent(out GNPC npc))
+                    return true;
+                if (hit.transform.GetComponent<Rigidbody>() != null)
+                    return true;
+                return false;
+            }
+            return true; // no obstruction, can charge
+        }
+
+        public void ChargeAtTarget()
+        {
+            if (currentTarget == null) return;
+            canMove = true;
+            isCharging = true;
+            LookAt(targetLookat, 1);
+            animator.CrossFade("ChargeStart", 0.2f);
+            PlayClips(PreCharge);
+
+            this.DelayedAction(2.01f, () =>
+            {
+                StartCoroutine(HandleCharge());
+            });
+        }
+
+        public IEnumerator HandleCharge()
+        {
+            float chargeDuration = 8f;
+            float chargeSpeed = 8f;
+            float chargeRange = 20f;
+            float startTime = Time.time;
+            bool hitSomething = false;
+            bool hitTarget = false;
+            bool exceededRange = false;
+
+            Vector3 startPos = transform.position;
+            Vector3 dir = (currentTarget.position - transform.position).normalized;
+            dir.y = 0;
+
+            animator.CrossFade("Charging", 0.2f);
+            followPathType = FollowPathType.HandledElsewhere;
+            while (Time.time - startTime < chargeDuration && !hitSomething)
+            {
+                if (currentTarget == null)
+                    break;
+                followPathType = FollowPathType.HandledElsewhere;
+                // Move forward
+                //transform.position += dir * chargeSpeed * Time.deltaTime;
+                // lets use our agent's velocity stuff
+                agent.Move(dir * chargeSpeed * Time.deltaTime);
+
+                // Smoothly rotate toward the target
+                // can use the built in turning, turning will be 1.5x slower
+                Vector3 toTarget = targetLookat - transform.position;
+                toTarget.y = 0;
+                if (toTarget.sqrMagnitude > 0.01f)
+                {
+                    hunterTargetYaw = Mathf.Atan2(toTarget.x, toTarget.z) * Mathf.Rad2Deg;
+                    float currentYaw = transform.eulerAngles.y;
+                    float delta = Mathf.DeltaAngle(currentYaw, hunterTargetYaw);
+
+                    float t = Mathf.Clamp01(Mathf.Abs(delta) / 180f);
+                    float curveValue = turnSpeedCurve.Evaluate(t);
+
+                    float maxStep = (turnSpeed * 0.5f) * curveValue * Time.deltaTime * 100f;
+                    float step = Mathf.Clamp(delta, -maxStep, maxStep);
+
+                    transform.rotation = Quaternion.Euler(0, currentYaw + step, 0);
+                }
+
+                // Check for direct collision with target
+                if (Vector3.Distance(transform.position, currentTarget.position) < 1.2f)
+                {
+                    DamageTarget(75f);
+                    if(currentTarget.root == GlobalGorillaTransform.root)
+                    {
+                        GTHealth.Instance.Knockback(transform.position, 5f, Vector3.Distance(transform.position, GlobalGorillaTransform.position));
+                    }
+                    hitSomething = true;
+                    hitTarget = true;
+                    break;
+                }
+
+                // If passed the target, slide
+                if (Vector3.Dot(dir, toTarget) < 0)
+                {
+                    exceededRange = true;
+                    break;
+                }
+
+                // Raycast ahead for obstacles
+                Vector3 rayOrigin = transform.position + new Vector3(0, 1.5f, 0);
+                float rayDistance = 1.5f;
+                if (Physics.Raycast(rayOrigin, dir, out RaycastHit hit, rayDistance, groundLayer))
+                {
+                    if (hit.transform != currentTarget && hit.transform.root != currentTarget.root)
+                    {
+                        if (hit.transform.TryGetComponent(out GNPC npc))
+                        {
+                            npc.TakeDamage(75f);
+                        }
+                        hitSomething = true;
+                        break;
+                    }
+                }
+
+                // TraceHull(Vector3 start, Vector3 end, Vector3 halfExtents, out RaycastHit hitInfo, LayerMask layerMask)
+               /* if (TraceHull(startPos, transform.position, new Vector3(0.75f, 0.75f, 0.75f), out RaycastHit hullHit, groundLayer))
+                {
+                    if (hullHit.transform != currentTarget && hullHit.transform.root != currentTarget.root)
+                    {
+                        if (hullHit.transform.TryGetComponent(out GNPC npc))
+                        {
+                            npc.TakeDamage(75f);
+                        }
+                        hitSomething = true;
+                        break;
+                    }
+                }*/
+
+                yield return null;
+            }
+
+            float timeToWaitTilReset = 0f;
+            if (hitTarget)
+            {
+                PlayClips(ChargeHitEnemy);
+            }
+            else if (hitSomething)
+            {
+                PlayClips(ChargeHitWorld);
+                animator.CrossFade("ChargeCrash", 0.1f);
+                agent.velocity = Vector3.zero;
+                transform.position = transform.position;
+                timeToWaitTilReset = 3.07f;
+            }
+            else if (exceededRange)
+            {
+                animator.CrossFade("ChargeMissSlide", 0.1f);
+                Vector3 slideDir = dir;
+                float slideTime = 1.05f;
+                float slideSpeed = chargeSpeed * 0.5f;
+                float slideStart = Time.time;
+                timeToWaitTilReset = slideTime;
+                while (Time.time - slideStart < slideTime)
+                {
+                    transform.position += slideDir * slideSpeed * Time.deltaTime;
+                    yield return null;
+                }
+                isCharging = false;
+                followPathType = FollowPathType.LookAtTarget;
+                ResetAnimationsMovement();
+            }
+
+            if(!exceededRange)
+            {
+                this.DelayedAction(timeToWaitTilReset, () =>
+                {
+                    if (hitSomething)
+                    {
+                        transform.FindBone("MiniStrider.body_joint").transform.position = Vector3.zero;
+                    }
+                    isCharging = false;
+                    followPathType = FollowPathType.LookAtTarget;
+                    ResetAnimationsMovement();
+                });
+            }
+        }
+
+        public void OnGUI()
+        {
+            return;
+            if (GUILayout.Button("Set Target To GlobalGorillaTransform"))
+            {
+                currentTarget = GlobalGorillaTransform;
+            }
+            if (GUILayout.Button("Go To Player"))
+            {
+                if (currentTarget != null)
+                    SetDestination(currentTarget.position, MoveType.Default, FollowPathType.LookAtTarget);
+            }
+            if (GUILayout.Button("Go To Player Canter"))
+            {
+                if (currentTarget != null)
+                    SetDestination(currentTarget.position, MoveType.Canter, FollowPathType.LookAtTarget);
+            }
+            if (GUILayout.Button("Go To Player Prowl"))
+            {
+                if (currentTarget != null)
+                    SetDestination(currentTarget.position, MoveType.Prowl, FollowPathType.LookAtTarget);
+            }
+            if (GUILayout.Button("Plant And Shoot At Player"))
+            {
+                if (currentTarget != null)
+                {
+                    targetLookat = currentTarget.position + new Vector3(0, -1.15f, 0);
+                    Plant();
+                }
+            }
+            if (GUILayout.Button("Shoot At Player"))
+            {
+                if (currentTarget != null)
+                {
+                    Quaternion direction = Quaternion.LookRotation((targetLookat - transform.position).normalized);
+                    ShootBothFlechettes(direction);
+                }
+            }
+            if (GUILayout.Button("Melee Player"))
+            {
+                if (currentTarget != null)
+                {
+                    MeleeTarget(false);
+                }
+            }
+            if (GUILayout.Button("Melee Stinger Player"))
+            {
+                if (currentTarget != null)
+                {
+                    MeleeTarget(true);
+                }
+            }
+            if (GUILayout.Button("Charge At Player"))
+            {
+                if (currentTarget != null)
+                {
+                    ChargeAtTarget();
+                }
+            }
+            if (GUILayout.Button("Clear Target"))
+            {
+                currentTarget = null;
+            }
+            WalkSpeed = GUILayout.HorizontalSlider(WalkSpeed, 0f, 10f);
+            ProwlSpeed = GUILayout.HorizontalSlider(ProwlSpeed, 0f, 10f);
+            CanterSpeed = GUILayout.HorizontalSlider(CanterSpeed, 0f, 10f);
+            isShooting = GUILayout.Toggle(isShooting, "Is Shooting");
+            GUILayout.Label($"Walk Speed: {WalkSpeed}");
+            GUILayout.Label($"Prowl Speed: {ProwlSpeed}");
+            GUILayout.Label($"Canter Speed: {CanterSpeed}");
+            GUILayout.Label($"Current Target: {(currentTarget != null ? currentTarget.name : "None")}");
+        }
+
+        public void PlayClips(params AudioClip[] clips)
+        {
+            if (clips == null || clips.Length == 0) return;
+            AudioClip clip = clips[Random.Range(0, clips.Length)];
+            if (clip == null) return;
+            if (audioSource == null) return;
+            audioSource.PlayOneShot(clip);
+        }
+
+        public void PlayClip(AudioClip clip)
+        {
+            if (clip == null) return;
+            if (audioSource == null) return;
+            audioSource.PlayOneShot(clip);
+        }
+
+        public void SetDestination(Vector3 destination, MoveType moveType = MoveType.Default, FollowPathType followPathType = FollowPathType.LookAtTarget)
+        {
+            if (!canMove)
+                return;
+
+            // use a navmesh thingy so we get the closest point instead of just setting it and having them get stuck on walls and stuff
+            if (NavMesh.SamplePosition(destination, out NavMeshHit hit, int.MaxValue, NavMesh.AllAreas))
+            {
+                agent.SetDestination(hit.position);
+            }
+            else
+            {
+                agent.SetDestination(destination);
+            }
+
+            if (this.moveType == moveType && this.followPathType == followPathType)
+            {
+                return;
+            }
+            if (moveType != this.moveType)
+            {
+                this.moveType = moveType;
+            }
+            if (followPathType != this.followPathType)
+            {
+                this.followPathType = followPathType;
+            }
+            if (moveType != this.moveType)
+            {
+                switch (moveType)
+                {
+                    case MoveType.Default:
+                        SetDefaultWalk();
+                        break;
+
+                    case MoveType.Prowl:
+                        SetProwl();
+                        break;
+
+                    case MoveType.Canter:
+                        SetCanter();
+                        break;
+
+                    default:
+                        break;
+                }
+            }
+        }
+
+        public void SetDefaultWalk()
+        { animator.CrossFade("Locomotion", 0.2f); agent.speed = WalkSpeed; }
+
+        public void SetProwl()
+        { animator.CrossFade("Prowl", 0.2f); agent.speed = ProwlSpeed; }
+
+        public void SetCanter()
+        { animator.CrossFade("Canter", 0.2f); agent.speed = CanterSpeed; }
+
+        public void ShootBothFlechettes(Quaternion direction)
+        {
+            ShootFlechette(true, direction);
+            this.DelayedAction(shootDelay, () => ShootFlechette(false, direction));
+        }
+
+        public void ShootFlechette(bool top, Quaternion direction)
+        {
+            ParticleSystem muzzle = top ? flechetteMuzzleTop : flechetteMuzzleBottom;
+            Transform flechette = top ? flechetteTop : flechetteBottom;
+            Vector3 basePos = flechette.position;
+
+            Vector3 directionVector = direction * Vector3.forward;
+            ShootLibrary.Instance.FireShot(BulletType.HunterFlechette, basePos, basePos + directionVector * 100f, this.transform, (v, h, s) => { }, 1f, new() { this.transform });
+            muzzle.Play();
+
+            PlayClip(FireMinigun);
+        }
+
+        public bool CanConeSee(Transform target)
+        {
+            if (target == null) return false;
+            Vector3 toTarget = (target.position - centreOfBoundries).normalized;
+            float forwardDot = Vector3.Dot(transform.forward, toTarget);
+            float angleToTarget = Mathf.Acos(forwardDot) * Mathf.Rad2Deg;
+            return angleToTarget <= 30f; // 60 degree cone (30 degrees on either side)
+        }
+
+        public bool CanSee(Transform target)
+        {
+            if (target == null) return false;
+
+            Vector3 targetPos = target.position;
+            Vector3[] origins = new Vector3[]
+            {
+        centreOfBoundries,
+        flechetteTop != null ? flechetteTop.position : centreOfBoundries,
+        flechetteBottom != null ? flechetteBottom.position : centreOfBoundries
+            };
+
+            Vector3 toTarget = (targetPos - centreOfBoundries).normalized;
+            float dist = Vector3.Distance(centreOfBoundries, targetPos);
+
+            Quaternion up30 = Quaternion.AngleAxis(-30f, Vector3.right);
+            Quaternion down30 = Quaternion.AngleAxis(30f, Vector3.right);
+            Quaternion left30 = Quaternion.AngleAxis(-30f, Vector3.up);
+            Quaternion right30 = Quaternion.AngleAxis(30f, Vector3.up);
+
+            Vector3[] directions = new Vector3[]
+            {
+        toTarget,
+        up30 * toTarget,
+        down30 * toTarget,
+        left30 * toTarget,
+        right30 * toTarget
+            };
+
+            bool didHit = false;
+
+            foreach (var dir in directions)
+            {
+                if (Physics.Raycast(centreOfBoundries, dir, out RaycastHit hit, dist, groundLayer))
+                {
+                    if (hit.transform.root == target.root)
+                        didHit = true;
+                }
+                else
+                {
+                    didHit = true;
+                    break;
+                }
+            }
+
+            for (int i = 1; i < origins.Length; i++)
+            {
+                Vector3 origin = origins[i];
+                Vector3 dir = (targetPos - origin).normalized;
+                float rayDist = Vector3.Distance(origin, targetPos);
+
+                if (Physics.Raycast(origin, dir, out RaycastHit hit, rayDist, groundLayer))
+                {
+                    if (hit.transform.root == target.root)
+                        didHit = true;
+                }
+                else
+                {
+                    didHit = true;
+                    break;
+                }
+            }
+
+            return didHit;
+        }
+
+        public float eyeLookAtSmoothing = 5f;
+
+        public void LookAt(Vector3 position, int type, float turnSpeed = 0f)
+        {
+            float finalTurn = turnSpeed > 0f ? turnSpeed : this.turnSpeed;
+            switch (type)
+            {
+                case 0: // eyes
+                    // forsome reason it likes to have an offset 90 to the left of the transform, so lets add an offset
+                    Quaternion offset = Quaternion.Euler(0, 90f, 0);
+                    eyeTop.rotation = Quaternion.Slerp(eyeTop.rotation, Quaternion.LookRotation(position - eyeTop.position) * offset, Time.deltaTime * eyeLookAtSmoothing);
+                    eyeBottom.rotation = Quaternion.Slerp(eyeBottom.rotation, Quaternion.LookRotation(position - eyeBottom.position) * offset, Time.deltaTime * eyeLookAtSmoothing);
+                    break;
+
+                case 1: // body
+                    base.LookAt(position, finalTurn);
+                    break;
+
+                case 2: // both
+                    LookAt(position, 0, finalTurn);
+                    LookAt(position, 1, finalTurn);
+                    break;
+            }
+        }
 
         private static void UpdateGlobalTargetCache()
         {
-            if (Time.time - lastGlobalTargetScanTime < globalTargetScanInterval)
-                return;
+            if (Time.time - lastGlobalTargetScanTime < globalTargetScanInterval) return;
 
             sharedPotentialTargets.Clear();
 
@@ -649,10 +1246,8 @@ namespace GPhys.Types.Objects
             for (int i = 0; i < cachedNPCs.Count; i++)
             {
                 var npc = cachedNPCs[i];
-                if (npc == null || npc.IsDead || npc is Hunter)
-                    continue;
-
-                if (!npc.isNPCTypeThis("Combine"))
+                if (npc == null || npc.IsDead) continue;
+                if (npc.NpcClass != "Combine")
                     sharedPotentialTargets.Add(npc.transform);
             }
 
@@ -661,8 +1256,7 @@ namespace GPhys.Types.Objects
 
         private void UpdateTargetDetection()
         {
-            if (Time.time < individualTargetCheckTime)
-                return;
+            if (Time.time < individualTargetCheckTime) return;
             individualTargetCheckTime = Time.time + individualTargetCheckInterval;
 
             Transform bestTarget = null;
@@ -671,14 +1265,13 @@ namespace GPhys.Types.Objects
             for (int i = 0; i < sharedPotentialTargets.Count; i++)
             {
                 var target = sharedPotentialTargets[i];
-                if (target == null)
-                    continue;
+                if (target == null) continue;
 
                 float distSqr = (transform.position - target.position).sqrMagnitude;
-                if (distSqr > detectRangeSqr)
-                    continue;
+                if (distSqr > detectionRangeSqr) continue;
+                if (!CanSee(target)) continue;
 
-                if (CanSeeTarget(target) && distSqr < closestDistanceSqr)
+                if (distSqr < closestDistanceSqr)
                 {
                     closestDistanceSqr = distSqr;
                     bestTarget = target;
@@ -691,700 +1284,93 @@ namespace GPhys.Types.Objects
                 {
                     currentTarget = bestTarget;
                     lastKnownTargetPosition = bestTarget.position;
-
-                    if (currentState == State.Idle || currentState == State.Patrol || currentState == State.Investigating)
-                    {
-                        ChangeState(State.Alert);
-                    }
+                    currentState = State.Hunt;
                 }
-                else
-                {
-                    lastKnownTargetPosition = bestTarget.position;
-                }
-                canSeeTarget = true;
+                lastKnownTargetPosition = bestTarget.position;
             }
             else if (currentTarget != null)
             {
                 float distSqr = (transform.position - currentTarget.position).sqrMagnitude;
                 if (distSqr > loseTargetRangeSqr)
                 {
-                    canSeeTarget = false;
-                    investigatePosition = lastKnownTargetPosition;
                     currentTarget = null;
-                    if (currentState != State.Investigating)
-                        ChangeState(State.Investigating);
-                }
-                else
-                {
-                    canSeeTarget = CanSeeTarget(currentTarget);
-                    if (canSeeTarget)
-                        lastKnownTargetPosition = currentTarget.position;
                 }
             }
-            else
+        }
+
+        public float lastIdleSound = 0f;
+        public float randomIdleInterval = 5f;
+
+        protected override void Think()
+        {
+            if (isDead) return;
+
+            if(everSawTarget && currentTarget == null)
             {
-                canSeeTarget = false;
+                everSawTarget = false;
             }
-        }
 
-        private bool CanSeeTarget(Transform target)
-        {
-            if (target == null)
-                return false;
+            UpdateGlobalTargetCache();
+            UpdateTargetDetection();
 
-            Vector3 dirToTarget = (target.position - transform.position).normalized;
-            float distance = Vector3.Distance(transform.position, target.position);
+            if(currentState != State.Hunt && currentState != State.Dead)
+            {
+                if (Time.time - lastIdleSound > randomIdleInterval)
+                {
+                    PlayClips(Idle);
+                    randomIdleInterval = UnityEngine.Random.Range(4f, 7f);
+                    lastIdleSound = Time.time;
+                }
+            }
 
-            return !Physics.Raycast(transform.position + Vector3.up * 0.5f, dirToTarget, distance - 0.5f, obstacleLayer);
-        }
-
-        #endregion
-
-        #region State Management
-
-        private void UpdateState()
-        {
-            State newState = currentState;
-            float timeSinceStateChange = Time.time - lastStateChangeTime;
-
-            if (isDodging || isFlinching)
-                return;
+            switch(moveType)
+            {
+                case MoveType.Default:
+                    agent.speed = WalkSpeed;
+                    break;
+                case MoveType.Prowl:
+                    agent.speed = ProwlSpeed;
+                    break;
+                case MoveType.Canter:
+                    agent.speed = CanterSpeed;
+                    break;
+                default:
+                    break;
+            }
 
             switch (currentState)
             {
                 case State.Idle:
-                    if (currentTarget != null)
-                        newState = State.Alert;
-                    else if (timeSinceStateChange > 5f)
-                        newState = State.Patrol;
-                    break;
-
-                case State.Patrol:
-                    if (currentTarget != null)
-                        newState = State.Alert;
-					else if (Vector3.Distance(transform.position, patrolDestination) < 1.2f)
-						SetRandomPatrolDestination();
-					break;
-
-                case State.Alert:
-                    if (currentTarget == null)
-                        newState = State.Investigating;
-                    else if (timeSinceStateChange > 1.5f)
-                        newState = State.Hunt;
-                    break;
-
-                case State.Hunt:
-                case State.Chase:
-                    if (currentTarget == null)
+                    if (agent != null)
                     {
-                        newState = State.Investigating;
-                    }
-                    else
-                    {
-                        float distSqr = (transform.position - currentTarget.position).sqrMagnitude;
-
-                        if (distSqr <= meleeRangeSqr && CanMeleeAttack())
-                        {
-                            newState = State.MeleeAttack;
-                        }
-                        else if (CanChargeAttack() && distSqr <= chargeRangeSqr && distSqr >= chargeMinRangeSqr)
-                        {
-                            bool canFlechette = CanFlechetteAttack() && distSqr <= flechetteRangeSqr && distSqr >= flechetteMinRangeSqr;
-                            if (canFlechette)
+                        // if we're 2 units away from our destination, get a new one, otherwise we might get stuck on walls and stuff
+                        if (agent.remainingDistance < 2f)
+                            // get random navmesh position
+                            if (NavMesh.SamplePosition(transform.position + UnityEngine.Random.insideUnitSphere * 10f, out NavMeshHit hit, 10f, NavMesh.AllAreas))
                             {
-                                if (Random.value < 0.5f)
-                                    newState = State.ChargeAttack;
-                                else
-                                    newState = State.RangeAttack;
+                                SetDestination(hit.position, MoveType.Default, FollowPathType.LookAtDestination);
                             }
-                            else
+                    }
+                    break;
+
+                case State.Patrol:
+                    if (agent != null)
+                    {
+                        // if we're 2 units away from our destination, get a new one, otherwise we might get stuck on walls and stuff
+                        if (agent.remainingDistance < 2f)
+                            // get random navmesh position
+                            if (NavMesh.SamplePosition(transform.position + UnityEngine.Random.insideUnitSphere * 10f, out NavMeshHit hit, 10f, NavMesh.AllAreas))
                             {
-                                newState = State.ChargeAttack;
+                                SetDestination(hit.position, MoveType.Prowl, FollowPathType.LookAtDestination);
                             }
-                        }
-                        else if (CanFlechetteAttack() && distSqr <= flechetteRangeSqr && distSqr >= flechetteMinRangeSqr)
-                        {
-                            newState = State.RangeAttack;
-                        }
                     }
                     break;
-
-                case State.RangeAttack:
-                case State.ChargeAttack:
-                case State.MeleeAttack:
-                    if (!isAttacking && !isCharging && !isMeleeing)
-                        newState = currentTarget != null ? State.Chase : State.Investigating;
-                    break;
-
-                case State.Investigating:
-                    investigateTimer -= Time.deltaTime;
-                    if (currentTarget != null)
-                        newState = State.Alert;
-                    else if (investigateTimer <= 0f || Vector3.Distance(transform.position, investigatePosition) < 2f)
-                        newState = State.Patrol;
-                    break;
-
-                case State.Planting:
-                    if (timeSinceStateChange >= plantTime)
-                    {
-                        isPlanted = true;
-                        newState = previousState;
-                    }
-                    break;
-
-                case State.Unplanting:
-                    if (timeSinceStateChange >= unplantTime)
-                    {
-                        isPlanted = false;
-                        newState = previousState;
-                    }
-                    break;
-            }
-
-            if (newState != currentState)
-                ChangeState(newState);
-        }
-
-        private void ChangeState(State newState)
-        {
-            StopNamedCoroutine("AttackSequence");
-            StopNamedCoroutine("ChargeAttack");
-            StopNamedCoroutine("MeleeAttack");
-            StopNamedCoroutine("DodgeSequence");
-            StopNamedCoroutine("FlinchSequence");
-
-            previousState = currentState;
-            currentState = newState;
-            lastStateChangeTime = Time.time;
-
-            HandleStateChange();
-        }
-
-        protected override void HandleStateChange()
-        {
-            isAttacking = false;
-            isCharging = false;
-            isMeleeing = false;
-
-            switch (currentState)
-            {
-                case State.Idle:
-                    goalSpeed = 0f;
-					animator.Play(LocomotionHash, 0, 0f);
-					break;
-
-                case State.Patrol:
-                    SetRandomPatrolDestination();
-					animator.Play(LocomotionHash, 0, 0f);
-					break;
-
-                case State.Alert:
-                    goalSpeed = 0f;
-					animator.Play(LocomotionHash, 0, 0f);
-					break;
 
                 case State.Hunt:
-                case State.Chase:
-					animator.Play(LocomotionHash, 0, 0f);
-					break;
-
-                case State.RangeAttack:
-                    if (!isPlanted && !enableUnplantedShooting)
-                        ChangeState(State.Planting);
-                    else
-                        StartNamedCoroutine("AttackSequence", PerformFlechetteAttack());
-                    break;
-
-                case State.MeleeAttack:
-                    StartNamedCoroutine("MeleeAttack", PerformMeleeAttack());
-                    break;
-
-                case State.ChargeAttack:
-                    StartNamedCoroutine("ChargeAttack", PerformChargeAttack());
-                    break;
-
-                case State.Investigating:
-                    investigateTimer = 8f;
-					animator.Play(LocomotionHash, 0, 0f);
-					break;
-
-                case State.Dodge:
-                    StartNamedCoroutine("DodgeSequence", PerformDodge());
-                    break;
-
-                case State.Flinch:
-                    StartNamedCoroutine("FlinchSequence", PerformFlinch());
+                    HandleHunt();
                     break;
             }
         }
-
-        #endregion
-
-        #region State Handlers
-
-        private void HandleCurrentState()
-        {
-            switch (currentState)
-            {
-                case State.Patrol:
-                case State.Hunt:
-                case State.Chase:
-                case State.Investigating:
-                    UpdateAnimation();
-                    break;
-
-                case State.Idle:
-                    PlayAnim(idleAnim);
-                    break;
-
-                case State.Alert:
-                    PlayAnim(idleAnim);
-                    if (currentTarget != null) TurnHeadToTarget();
-                    break;
-
-				case State.RangeAttack:
-					PlayAnim(rangeAttackAnim);
-					if (currentTarget != null)
-						LookAt(currentTarget.position, turnSpeed * 2f);
-					break;
-
-				case State.MeleeAttack:
-                    PlayAnim(meleeAttackAnim);
-                    break;
-
-                case State.ChargeAttack:
-                    if (isCharging)
-                        PlayAnim(chargeLoopAnim);
-                    else
-                        PlayAnim(chargeStartAnim);
-                    break;
-
-                case State.Dodge:
-                    PlayAnim(dodgeAnim);
-                    break;
-
-                case State.Flinch:
-                    PlayAnim(flinchAnim);
-                    break;
-            }
-        }
-
-        private void TurnHeadToTarget()
-        {
-            if (currentTarget != null)
-            {
-                Vector3 moveTarget = currentTarget.position;
-                float desYaw = Mathf.Atan2(moveTarget.x - transform.position.x, moveTarget.z - transform.position.z) * Mathf.Rad2Deg;
-                goalYaw = desYaw;
-            }
-        }
-
-        static readonly int LocomotionHash = Animator.StringToHash("Locomotion");
-        private void UpdateAnimation()
-        {
-            if (animator == null) return;
-
-            Vector3 localVel = transform.InverseTransformDirection(rb.linearVelocity);
-            float speed = rb.linearVelocity.magnitude;
-
-            animator.SetFloat("MoveX", localVel.x);
-            animator.SetFloat("MoveZ", localVel.z);
-            animator.SetFloat("Speed", speed / runSpeed);
-
-            /*if (speed > 0.2f
-                && currentAnimationState != "vj_hunter_z_Hunter_Reference_skeleton_charge_crash"
-                && !string.IsNullOrEmpty(currentAnimationState)
-                && animator.GetCurrentAnimatorStateInfo(0).fullPathHash != LocomotionHash)
-            {
-                animator.Play(LocomotionHash, 0, 0f);
-            }*/
-        }
-
-        #endregion
-
-        #region Combat
-
-        private bool CanFlechetteAttack()
-        {
-            if (shootingDisabled || !canSeeTarget)
-                return false;
-
-            if (Time.time - lastFlechetteTime < flechetteCooldown)
-                return false;
-
-            if (enableSquadShootDelay)
-            {
-                int attackersInRange = CountRangedAttackers();
-                if (attackersInRange > 2)
-                    return Random.value < 0.3f;
-            }
-
-            return true;
-        }
-
-        private bool CanChargeAttack()
-        {
-            return Time.time - lastChargeTime >= chargeCooldown && canSeeTarget && isGrounded;
-        }
-
-        private bool CanMeleeAttack()
-        {
-            return Time.time - lastMeleeTime >= meleeCooldown && canSeeTarget && isGrounded;
-        }
-
-        private int CountRangedAttackers()
-        {
-            int count = 0;
-            Collider[] nearby = Physics.OverlapSphere(transform.position, detectionRange);
-
-            foreach (var col in nearby)
-            {
-                if (col.TryGetComponent<Hunter>(out var hunter))
-                {
-                    if (hunter != this && (hunter.currentState == State.RangeAttack || hunter.isAttacking))
-                        count++;
-                }
-            }
-
-            return count;
-        }
-
-        private IEnumerator PerformFlechetteAttack()
-        {
-            isAttacking = true;
-            lastFlechetteTime = Time.time;
-
-            LockBothEyes(2f);
-
-            yield return new WaitForSeconds(0.3f);
-
-            BeginVolley(4, Time.time);
-
-            while (volleyCount < volleyMax && currentTarget != null)
-            {
-                if (Time.time >= nextVolleyTime)
-                {
-                    FireFlechette();
-                    volleyCount++;
-                    nextVolleyTime = Time.time + volleyDelay;
-                }
-                yield return null;
-            }
-
-            volleyCount = 0;
-            yield return new WaitForSeconds(0.5f);
-
-            isAttacking = false;
-
-            if (isPlanted)
-                ChangeState(State.Unplanting);
-        }
-
-        private void BeginVolley(int count, float startTime)
-        {
-            volleyMax = count;
-            volleyCount = 0;
-            nextVolleyTime = startTime;
-        }
-
-        private void FireFlechette()
-        {
-            if (currentTarget == null)
-                return;
-
-            Vector3 shootPos = flechetteOrigin.position;
-            Vector3 targetPos = currentTarget.position + Random.insideUnitSphere * 0.5f;
-            Vector3 shootDir = (targetPos - shootPos).normalized;
-
-            PlayAnim(rangeAttackAnim);
-            currentAnimationState = Random.Range(0, 300).ToString();
-
-            bool seekTarget = ShouldSeekTarget(currentTarget);
-
-            if (muzzleFlash != null)
-                muzzleFlash.Play();
-
-            ShootLibrary.Instance.FireShot(
-                BulletType.ChainGun,
-                shootPos,
-                targetPos,
-                transform,
-                (hitTransform, damage, hitPoint) =>
-                {
-                    if (hitTransform.root == GorillaTagger.Instance.transform.root)
-                    {
-                        GTHealth.Instance.Damage(flechetteDamage, GTHealth.DamageType.Bullet);
-                    }
-                    else if (hitTransform.TryGetComponent<GNPC>(out var npc))
-                    {
-                        npc.TakeDamage(flechetteDamage);
-                    }
-                },
-                1f,
-                new List<Transform> { transform }
-            );
-
-            if (flechetteFireSound != null)
-                AudioSource.PlayClipAtPoint(flechetteFireSound, shootPos, 0.8f);
-        }
-
-        private bool ShouldSeekTarget(Transform target)
-        {
-            if (target == null)
-                return false;
-
-            float distSqr = (transform.position - target.position).sqrMagnitude;
-            return distSqr > flechetteMinRangeSqr * 4f;
-        }
-
-        private IEnumerator PerformChargeAttack()
-        {
-            isAttacking = true;
-            isCharging = false;
-            lastChargeTime = Time.time;
-
-            LookAt(currentTarget.position, turnSpeed * 2f);
-
-			PlayAnim(chargeStartAnim);
-
-            yield return new WaitForSeconds(0.2f);
-
-            isCharging = true;
-            if (chargeEffect != null)
-                chargeEffect.Play();
-
-            float chargeTime = 3f;
-            float chargeStartTime = Time.time;
-
-            Vector3 InitialDir = ForwardBasedOffOfVelocity();
-
-			while (Time.time - chargeStartTime < chargeTime && currentTarget != null && !isDead)
-            {
-				if ((transform.position - currentTarget.position).sqrMagnitude < meleeRangeSqr)
-				{
-					DealChargeDamage(currentTarget);
-                    break;
-				}
-				if (isGrounded)
-				{
-					Vector3 desiredVelocity = InitialDir * chargeSpeed;
-					Vector3 velocityChange = desiredVelocity - rb.velocity;
-					velocityChange.y = 0;
-					rb.AddForce(velocityChange, ForceMode.VelocityChange);
-				}
-                // check if its hitting anything
-                if (Physics.Raycast(transform.position + Vector3.up * 0.5f, transform.forward, out RaycastHit hit, 1f, obstacleLayer))
-                {
-                    if (hit.transform != null && hit.transform != transform)
-                    {
-                        DealChargeDamage(hit.transform);
-                        break;
-                    }
-                }
-                // look at velocity forward
-                LookAt(transform.position + ForwardBasedOffOfVelocity() * 5, turnSpeed * 2f);
-				yield return null;
-            }
-
-            isCharging = false;
-            PlayAnim(chargeCrashAnim);
-
-            if (chargeEffect != null)
-                chargeEffect.Stop();
-
-            yield return new WaitForSeconds(1.5f);
-            isAttacking = false;
-        }
-
-        public Vector3 ForwardBasedOffOfVelocity()
-        {
-            Vector3 velocity = Vector3.zero;
-			if (rb != null)
-				velocity = rb.velocity;
-			velocity.y = 0;
-			if (velocity.sqrMagnitude > 0.1f)
-				return velocity.normalized;
-			else
-				return transform.forward;
-		}
-
-        private IEnumerator PerformMeleeAttack()
-        {
-            isMeleeing = true;
-            isAttacking = true;
-            lastMeleeTime = Time.time;
-
-            PlayAnim(meleeAttackAnim);
-
-            yield return new WaitForSeconds(0.5f);
-
-            if (currentTarget != null && Vector3.Distance(transform.position, currentTarget.position) <= meleeRange)
-            {
-                DealMeleeDamage(currentTarget);
-            }
-
-            yield return new WaitForSeconds(0.5f);
-
-            isMeleeing = false;
-            isAttacking = false;
-        }
-
-        private void DealMeleeDamage(Transform target)
-        {
-            if (target.root == GorillaTagger.Instance.transform.root)
-            {
-                GTHealth.Instance.Damage(meleeDamage, GTHealth.DamageType.Slash);
-
-                Vector3 knockback = (target.position - transform.position).normalized;
-                knockback.y = 0.3f;
-                GTHealth.Instance.DoLaunch(knockback * 5f);
-            }
-            else if (target.TryGetComponent<GNPC>(out var npc))
-            {
-                npc.TakeDamage(meleeDamage);
-            }
-        }
-
-        private void OnCollisionEnter(Collision collision)
-        {
-            if (isCharging && currentTarget != null && collision.transform.root == currentTarget.root)
-            {
-                DealChargeDamage(collision.transform);
-            }
-        }
-
-        private void DealChargeDamage(Transform target)
-        {
-            if (target.root == GorillaTagger.Instance.transform.root)
-            {
-                GTHealth.Instance.Damage(chargeDamage, GTHealth.DamageType.Vehicle);
-
-                Vector3 knockback = (target.position - transform.position).normalized;
-                knockback.y = 0.5f;
-                GTHealth.Instance.DoLaunch(knockback * 15f);
-            }
-            else if (target.TryGetComponent<GNPC>(out var npc))
-            {
-                npc.TakeDamage(chargeDamage);
-            }
-
-            isCharging = false;
-            StopNamedCoroutine("ChargeAttack");
-            isAttacking = false;
-        }
-
-        private IEnumerator PerformDodge()
-        {
-            isDodging = true;
-            lastDodgeTime = Time.time;
-
-            Vector3 dodgeDirection = Random.value > 0.5f ? transform.right : -transform.right;
-            m_vCurrentVelocity = dodgeDirection * runSpeed * 1.5f;
-
-            PlayAnim(dodgeAnim);
-
-            yield return new WaitForSeconds(0.6f);
-
-            isDodging = false;
-            ChangeState(previousState);
-        }
-
-        private IEnumerator PerformFlinch()
-        {
-            isFlinching = true;
-            lastFlinchTime = Time.time;
-
-            PlayAnim(flinchAnim);
-            goalSpeed = 0f;
-
-            yield return new WaitForSeconds(0.4f);
-
-            isFlinching = false;
-            ChangeState(previousState);
-        }
-
-        #endregion
-
-        #region Eye Tracking
-
-        private void UpdateEyes()
-        {
-            if (Time.time < eyeLockEndTime)
-                return;
-
-            if (currentTarget != null && leftEye != null && rightEye != null)
-            {
-                Vector3 targetPos = currentTarget.position;
-                leftEye.LookAt(targetPos);
-                rightEye.LookAt(targetPos);
-            }
-        }
-
-        private void LockBothEyes(float duration)
-        {
-            eyeLockEndTime = Time.time + duration;
-        }
-
-		#endregion
-
-		#region Utility
-
-		private void SetRandomPatrolDestination()
-		{
-			float minPatrolRadius = 10f;
-			float maxPatrolRadius = 25f;
-			Vector2 randomOffset = Random.insideUnitCircle.normalized * Random.Range(minPatrolRadius, maxPatrolRadius);
-			patrolDestination = transform.position + new Vector3(randomOffset.x, 0, randomOffset.y);
-		}
-
-		private void PlayAnim(string animName)
-        {
-            if (animator != null && !string.IsNullOrEmpty(animName) && currentAnimationState != animName)
-            {
-                animator.CrossFade(animName, 0.2f);
-                currentAnimationState = animName;
-            }
-        }
-
-        private void UpdateAudio()
-        {
-            if (isMoving && Time.time - lastFootstepTime > 0.5f)
-            {
-                if (footstepSounds != null && footstepSounds.Length > 0)
-                {
-                    var clip = footstepSounds[Random.Range(0, footstepSounds.Length)];
-                    AudioSource.PlayClipAtPoint(clip, transform.position, 0.3f);
-                    lastFootstepTime = Time.time;
-                }
-            }
-
-            if (currentState == State.Idle && Time.time - lastSoundTime > Random.Range(8f, 15f))
-            {
-            }
-        }
-
-        private Transform FindBoneTransform(string boneName)
-        {
-            var stack = new Stack<Transform>();
-            stack.Push(transform);
-
-            while (stack.Count > 0)
-            {
-                var current = stack.Pop();
-                if (current.name.ToLower().Contains(boneName.ToLower()))
-                    return current;
-
-                for (int i = 0; i < current.childCount; i++)
-                {
-                    stack.Push(current.GetChild(i));
-                }
-            }
-            return null;
-        }
-
-        #endregion
-
-        #region GNPC Implementation
 
         public override string GetCurrentState()
         {
@@ -1393,106 +1379,287 @@ namespace GPhys.Types.Objects
 
         public override void HandleForceChangeState(string newState)
         {
-            if (Enum.TryParse(newState, out State parsedState))
+            if (Enum.TryParse<State>(newState, out State parsedState))
             {
-                ChangeState(parsedState);
+                currentState = parsedState;
             }
         }
 
-        protected override void OnTakeDamage(float damage)
+        protected override void HandleStateChange()
         {
-            if (bloodEffect != null)
+            switch (currentState)
             {
-                bloodEffect.Play();
+                case State.Idle:
+                    agent.SetDestination(transform.position);
+                    break;
+            }
+        }
+
+        public bool everSawTarget = false;
+        public float lastSawTarget = 0f;
+        public float timeToStartScanning = 25;
+        public float lastScanSound = 0f;
+        public float randomScanInterval = 5f;
+        public float lastCheckedForStrider = 0f;
+        public bool isDefendingStrider = false;
+        public SomethingThatsAgainstStriders currentStriderThreat = null;
+        private float lastPlantShootTime = -100f;
+        private float plantShootCooldown = 6.7f; // 67 mangoes boii
+        public int maxPlantShots = 4;
+        public int currentPlantShots = 0;
+        public float burstCooldown = 1.5f;
+        private float lastBurstTime = 0f;
+        private int shotsInBurst = 0;
+        public int maxShotsPerBurst = 3;
+
+        public float lastChargeTime = -100f;
+        public float chargeCooldown = 10f;
+
+        public void HandleHunt()
+        {
+            if (currentTarget == null) return;
+
+            // priority is currentStriderThreat if we can see it
+            if (currentStriderThreat != null)
+            {
+                if (CanSee(currentStriderThreat.transform))
+                {
+                    // lets shoot it, no warning.
+                    targetLookat = currentStriderThreat.transform.position;
+                    // no planting, we gotta act FAST
+                    if (!isShooting)
+                    {
+                        ShootBothFlechettes(Quaternion.LookRotation((targetLookat - transform.position).normalized));
+                    }
+                }
+                else
+                {
+                    currentStriderThreat = null;
+                    isDefendingStrider = false;
+                }
+                return;
             }
 
-            if (damage >= 30f)
+            if (!everSawTarget && !CanSee(currentTarget))
             {
-                heavyDamageDetected = true;
+                if (Time.time - lastScanSound > randomScanInterval)
+                {
+                    PlayClips(Scan);
+                    randomScanInterval = UnityEngine.Random.Range(4f, 7f);
+                    lastScanSound = Time.time;
+                }
+                // patrol
+                if (agent != null)
+                {
+                    // if we're 2 units away from our destination, get a new one, otherwise we might get stuck on walls and stuff
+                    if (agent.remainingDistance < 2f)
+                        // get random navmesh position
+                        if (NavMesh.SamplePosition(transform.position + UnityEngine.Random.insideUnitSphere * 10f, out NavMeshHit hit, 10f, NavMesh.AllAreas))
+                        {
+                            SetDestination(hit.position, MoveType.Prowl, FollowPathType.LookAtDestination);
+                        }
+                }
             }
 
-            if (heavyDamageDetected && Time.time - lastFlinchTime >= flinchCooldown && Random.value < 0.4f)
+            if (!everSawTarget && CanSee(currentTarget))
             {
-                ChangeState(State.Flinch);
-                heavyDamageDetected = false;
+                everSawTarget = true;
+                lastSawTarget = Time.time;
+            }
+            else
+            {
+                if (everSawTarget && Time.time - lastSawTarget > timeToStartScanning)
+                {
+                    everSawTarget = false; // reset so we can play the scan clip again if we lose and then find the target again
+                }
             }
 
-            if (Time.time - lastDodgeTime >= dodgeCooldown && Random.value < 0.25f)
+            float distance = Vector3.Distance(transform.position, currentTarget.position);
+
+            // if they have a SomethingThatsAgainstStriders component near them (any gameobject with it in a 4 unit radius) lets try to defend our striders
+            if(Time.time - lastCheckedForStrider > 3f)
             {
-                ChangeState(State.Dodge);
+                lastCheckedForStrider = Time.time;
+                Collider[] colliders = Physics.OverlapSphere(transform.position, 8f, groundLayer);
+                foreach (var col in colliders)
+                {
+                    if (col.GetComponent<SomethingThatsAgainstStriders>() != null && col.GetComponent<SomethingThatsAgainstStriders>().inUse)
+                    {
+                        PlayClips(DefendStrider);
+                        isDefendingStrider = true;
+                        currentStriderThreat = col.GetComponent<SomethingThatsAgainstStriders>();
+                        break;
+                    }
+                }
             }
 
-            if (currentState == State.Idle || currentState == State.Patrol)
+            if (isPlanted)
+                return;
+
+            if (isMelee)
+                return;
+
+           // if (isCharging)
+               // return;
+
+          ///  if (CanChargeEnemy(distance))
+           /// {
+           ///     ChargeAtTarget();
+            ///    currentPlantShots = maxPlantShots; // set plant shots to max so they dont start planting immediately after charging
+            //    return;
+            ///}
+
+            bool canMelee = distance < 1.6f && canMove && !isMelee;
+            if (canMelee)
             {
-                ChangeState(State.Alert);
+                MeleeTarget(currentTarget.GetComponent<GNPC>() != null);
+                return;
             }
+
+            if(ShouldCharge(centreOfBoundries, currentTarget.position, false, false) && Time.time - lastChargeTime > chargeCooldown && CanSee(currentTarget))
+            {
+                ChargeAtTarget();
+                lastChargeTime = Time.time;
+                chargeCooldown = UnityEngine.Random.Range(8f, 60f);
+                return;
+            }
+
+            if (distance < loseTargetRange && distance > 1.6f && CanSee(currentTarget) && !isCharging)
+            {
+                // Only allow plant shooting if under the max allowed shots
+                if (currentPlantShots < maxPlantShots)
+                {
+                    if (!isPlanted && !isShooting)
+                    {
+                        Plant();
+                        currentPlantShots++;
+                        if (currentPlantShots == 1)
+                        {
+                            maxPlantShots = Random.Range(2, 7); 
+                        }
+                    }
+                    return;
+                }
+                else
+                {
+                    if (canMove)
+                    {
+                        if (ShouldFlank())
+                        {
+                            if (!isFlanking)
+                            {
+                                TryStartFlank();
+                                return;
+                            }
+                            else
+                            {
+                                if (Time.time - flankStartTime < flankDuration && (transform.position - flankTargetPosition).sqrMagnitude > 0.4f)
+                                {
+                                    SetDestination(flankTargetPosition, MoveType.Canter, FollowPathType.LookAtTarget);
+                                    if ((transform.position - flankTargetPosition).magnitude < 1.2f)
+                                    {
+                                        isFlanking = false;
+                                        lastAttemptedFlankTime = Time.time;
+                                    }
+                                    return;
+                                }
+                                else
+                                {
+                                    isFlanking = false;
+                                    lastAttemptedFlankTime = Time.time;
+                                }
+                            }
+                        }
+
+                        SetDestination(currentTarget.position, MoveType.Canter, FollowPathType.LookAtTarget);
+                    }
+
+                    // Reset plant shots after a cooldown
+                    if (Time.time - lastPlantShootTime > plantShootCooldown)
+                    {
+                        currentPlantShots = 0;
+                    }
+                    return;
+                }
+            }
+        }
+
+
+        private bool ShouldFlank()
+        {
+            if (Time.time - lastAttemptedFlankTime < FlankCooldown)
+                return false;
+
+            int hunterCount = 0;
+            var allNPCs = cachedNPCs.Where(npc => npc is Hunter && !npc.IsDead).ToList();
+            foreach (var npc in allNPCs)
+            {
+                if ((npc.transform.position - transform.position).sqrMagnitude < 40f * 40f)
+                    hunterCount++;
+            }
+            return hunterCount > 1 && CanSee(currentTarget) && !isFlanking;
+        }
+
+        public override Color GetBloodColor()
+        {
+            return Color.white; // we look like sperm
+        }
+
+        private void TryStartFlank()
+        {
+            Vector3 enemyPos = currentTarget.position;
+            Vector3 toHunter = (transform.position - enemyPos).normalized;
+            Vector3 sideDir = Vector3.Cross(Vector3.up, toHunter); // perpendicular to line from enemy to hunter
+
+            float side = (Random.value > 0.5f) ? 1f : -1f;
+
+            float desiredRange = Mathf.Clamp(Vector3.Distance(transform.position, enemyPos), 7f, 12f);
+            Vector3 flankDir = Quaternion.AngleAxis(side * Random.Range(60f, 90f), Vector3.up) * toHunter;
+
+            Vector3 candidate = enemyPos + flankDir.normalized * desiredRange;
+            NavMeshHit navHit;
+            if (NavMesh.SamplePosition(candidate, out navHit, 3.5f, NavMesh.AllAreas))
+                flankTargetPosition = navHit.position;
+            else
+                flankTargetPosition = candidate;
+
+            isFlanking = true;
+            flankStartTime = Time.time;
+            lastAttemptedFlankTime = Time.time;
+
+            SetDestination(flankTargetPosition, MoveType.Canter, FollowPathType.LookAtTarget);
+
+            PlayClips(FlankAnnounce);
+        }
+
+        private bool ShouldDodge()
+        {
+            return false;
+        }
+
+        private IEnumerator PerformDodge()
+        {
+            yield return null;
+        }
+
+        private bool CanChargeEnemy(float distance)
+        {
+            return !isCharging && distance > 5f && distance < 20f;
         }
 
         protected override void OnDie()
         {
-            currentState = State.Dead;
+            PlayClips(Death);
+        }
 
-            isAttacking = false;
-            isCharging = false;
-            isMeleeing = false;
-
-            if (bodyCollider != null)
-                bodyCollider.enabled = false;
-
-            if (rb != null)
+        protected override void OnTakeDamage(float damage)
+        {
+            if (damage > 30)
             {
-                rb.velocity = Vector3.zero;
-                rb.isKinematic = true;
+                PlayClips(Pain);
             }
-
-            StopAllCoroutines();
-            Destroy(gameObject, 5f);
+            animator.SetTrigger("Flinch");
+            base.OnTakeDamage(damage);
         }
-
-        #endregion
-
-        #region Input Handlers
-
-        public void InputDodge()
-        {
-            if (!isDodging && Time.time - lastDodgeTime >= dodgeCooldown)
-                ChangeState(State.Dodge);
-        }
-
-        public void InputDisableShooting()
-        {
-            shootingDisabled = true;
-        }
-
-        public void InputEnableShooting()
-        {
-            shootingDisabled = false;
-        }
-
-        public void InputEnableSquadShootDelay()
-        {
-            enableSquadShootDelay = true;
-        }
-
-        public void InputDisableSquadShootDelay()
-        {
-            enableSquadShootDelay = false;
-        }
-
-        public void InputEnableUnplantedShooting()
-        {
-            enableUnplantedShooting = true;
-        }
-
-        public void InputDisableUnplantedShooting()
-        {
-            enableUnplantedShooting = false;
-        }
-
-        #endregion
-    }
-
-    public class trace_t
-    {
     }
 }

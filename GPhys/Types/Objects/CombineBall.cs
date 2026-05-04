@@ -141,7 +141,7 @@ namespace GPhys.Types.Objects
                 GNPC npc = collision.collider.transform.root.gameObject.GetComponent<GNPC>();
                 if (npc != null && !npc.IsDead)
                 {
-                    if(npc.maxHealth > 250)
+                    if(npc.maxHealth > 250 && npc.maxHealth != 2720f) // exact hunter health
                     {
                         // don't kill, just explode
                         Explode();
@@ -157,20 +157,8 @@ namespace GPhys.Types.Objects
 
                     Vector3 ballVelocity = rb.velocity;
 
-                    npc.CustomRagdollManag += (ragdollObj) =>
-                    {
-                        GameObject ragdoll = (GameObject)ragdollObj;
-
-                        Rigidbody[] rbs = ragdoll.GetComponentsInChildren<Rigidbody>();
-                        for (int i = 0; i < rbs.Length; i++)
-                        {
-                            Rigidbody bone = rbs[i];
-                            bone.useGravity = false;
-                            bone.velocity = ballVelocity * 0.5f + Vector3.up * 5f;
-                        }
-
-                        FizzleManager.Instance.FizzleObject(ragdoll, 1.5f);
-                    };
+                    npc.fizzleWhenDead = true;
+                    npc.fizzleVelocity = ballVelocity;
 
                     npc.TakeDamage(9999f);
                 }

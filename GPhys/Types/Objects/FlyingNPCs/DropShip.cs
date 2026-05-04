@@ -293,6 +293,9 @@ namespace GPhys.Types.Objects.FlyingNPCs
         private Vector3 currentDriftDirection;
         private float bobStartTime;
 
+        public bool canBeSpawnedWithStrider = false;
+        public bool isCarriedStrider = false;
+
 
         protected override void Start()
         {
@@ -343,6 +346,17 @@ namespace GPhys.Types.Objects.FlyingNPCs
             if (containerAttachment == null)
                 containerAttachment = FindBone("D_ship.cargo_attachment") ?? transform;
 
+            if(canBeSpawnedWithStrider && Random.Range(0, 5) == Random.Range(0, 5))
+            {
+                Strider stri = Plugin.Instance.SpawnStrider(Vector3.zero, Quaternion.identity) as Strider;
+                stri.StartCarried = true;
+                Strider.DropShipStriderContainer container = stri.gameObject.AddComponent<Strider.DropShipStriderContainer>();
+                stri.transform.SetParent(transform, true); // FixedUpdate in strider sets local pos and local rot
+                isCarriedStrider = true;
+                // finally, carry it.
+
+                GrabContainer(container);
+            }
             if (startWithContainer)
             {
                 GrabContainer();
@@ -588,7 +602,8 @@ namespace GPhys.Types.Objects.FlyingNPCs
             if (bestNode == null)
                 bestNode = PathFinder.GetRandomGroundNode();
 
-            return bestNode != null ? bestNode.Position + Vector3.up * DROP_HOVER_HEIGHT : transform.position;
+            float additive = isCarriedStrider ? 13.5f : 0f;
+            return bestNode != null ? bestNode.Position + Vector3.up * (DROP_HOVER_HEIGHT + additive) : transform.position;
         }
 
         private void HandleContainerShooting()
@@ -646,6 +661,16 @@ namespace GPhys.Types.Objects.FlyingNPCs
                 var collidersBone = activeDropShipContainer.transform.FindBone("Colliders");
                 Container cont = activeDropShipContainer;
 
+                if(activeDropShipContainer.GetType() == typeof(Strider.DropShipStriderContainer))
+                {
+                    activeDropShipContainer.OnDrop();
+                    Destroy(activeDropShipContainer, 0.01f);
+                    activeDropShipContainer = null;
+                    activeContainer = null;
+                    isCarriedStrider = false;
+                    return;
+                }
+
                 containerTransform.SetParent(null, true);
 
                 if (containerRigidbody != null)
@@ -692,6 +717,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
         private float smoothedVelZ;
         private float smoothedVelXVelocity;
         private float smoothedVelZVelocity;
+        public bool wasHover = false;
 
         public void AnimationUpdate()
         {
@@ -713,7 +739,11 @@ namespace GPhys.Types.Objects.FlyingNPCs
                 isNearGroundPosition = hit.distance < 10f;
             }
 
-            bool shouldHover = isNearTarget && isBarelyMoving && isNearGroundPosition && currentState == State.DroppingContainer;
+            bool shouldHover = isNearTarget && isBarelyMoving && isNearGroundPosition && currentState == State.DroppingContainer && activeContainer != null;
+            if(!wasHover && shouldHover)
+            {
+                wasHover = true;
+            }
 
             if (shouldHover)
             {
@@ -737,6 +767,13 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
                 animator.SetFloat(hoverParam, 0f);
             }
+
+            if(wasHover && !shouldHover)
+            {
+                animator.CrossFade("Movement Blend Tree", 0.2f);
+            }
+
+           // Debug.Log($"Anim Update - Local Vel: {localVelocity}, Smoothed: ({smoothedVelX:F2}, {smoothedVelZ:F2}), CurrentMove: ({currentMoveX:F2}, {currentMoveZ:F2}), ShouldHover: {shouldHover}");
 
             animator.SetFloat(moveXParam, currentMoveX);
             animator.SetFloat(moveZParam, currentMoveZ);
@@ -2163,6 +2200,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
         private void FinishDeployment()
         {
             isDeploying = false;
+            animator.CrossFade("Movement Blend Tree", 0.2f);
 
             if (activeContainer != null)
             {

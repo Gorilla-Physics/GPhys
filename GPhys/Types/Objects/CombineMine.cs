@@ -309,6 +309,15 @@ namespace GPhys.Types.Objects
         public void SetArmHeightsTarget(float target)
         {
             ArmHeightsTarget = target;
+
+            if(target > 0.5f)
+            {
+                this.EmitSound("rm_rmine_blades_in1");
+            }
+            else if (target < -0.5f)
+            {
+                this.EmitSound("rm_rmine_blades_out1");
+            }
         }
 
         protected override void OnDie()
@@ -320,6 +329,7 @@ namespace GPhys.Types.Objects
         public float guiStrength = 5f;
         public void OnGUI()
         {
+            return;
             // flip button
             if(GUILayout.Button("Flip"))
             {
@@ -328,6 +338,66 @@ namespace GPhys.Types.Objects
             guiStrength = GUILayout.HorizontalSlider(guiStrength, 0f, 20f);
             GUILayout.Label($"Flip Strength: {guiStrength}");
         }
+        private IEnumerator SelfRightCor()
+        {
+            if (isFlipping) yield break;
+            isFlipping = true;
+            ChangeState(State.Flipping);
+
+            SetArmHeightsTarget(1f);
+            if (joint != null) Destroy(joint);
+            if (tempRb != null) Destroy(tempRb.gameObject);
+
+            yield return new WaitForSeconds(0.3f);
+
+            const float MINE_MAX_JUMP_HEIGHT = 30f;
+            const float MINE_MIN_JUMP_HEIGHT = 5f;
+
+            float height = MINE_MAX_JUMP_HEIGHT;
+            if (Physics.Raycast(transform.position, Vector3.up, out RaycastHit headHit, MINE_MAX_JUMP_HEIGHT))
+            {
+                height = Mathf.Clamp(headHit.point.y - transform.position.y - MINE_RADIUS, MINE_MIN_JUMP_HEIGHT, MINE_MAX_JUMP_HEIGHT);
+            }
+
+            this.EmitSound("rm_rmine_blip3");
+
+            float gravity = Mathf.Abs(Physics.gravity.y);
+            float timeToApex = Mathf.Sqrt(2f * height / gravity);
+            float totalAirTime = timeToApex * 2f;
+
+            float jumpVelocity = gravity * timeToApex;
+            // Always jump up, regardless of current orientation
+            rb.AddForce(Vector3.up * (jumpVelocity * rb.mass), ForceMode.Impulse);
+
+            // Spin around a horizontal axis to help flip upright
+            Vector3 spinAxis = Vector3.Cross(transform.up, Vector3.up);
+            if (spinAxis.sqrMagnitude < 0.01f)
+                spinAxis = transform.right; // fallback if already nearly upright/upside down
+
+            float requiredOmega = (3f * Mathf.PI) / totalAirTime;
+            rb.angularVelocity = spinAxis.normalized * requiredOmega;
+
+            float elapsed = 0f;
+            float checkTimeout = 8f;
+            while (elapsed < checkTimeout)
+            {
+                elapsed += Time.deltaTime;
+                bool settled = rb.velocity.magnitude < 0.1f &&
+                               rb.angularVelocity.magnitude < 0.1f &&
+                               IsOnGround();
+
+                if (settled)
+                {
+                    isFlipping = false;
+                    ChangeState(State.Idle);
+                    yield break;
+                }
+                yield return null;
+            }
+            isFlipping = false;
+            ChangeState(State.Idle);
+        }
+        public override bool DeflectProjectiles() => true;
 
         public IEnumerator FlipCor(Vector3 direction, float force)
         {
@@ -345,6 +415,8 @@ namespace GPhys.Types.Objects
             {
                 height = Mathf.Clamp(headHit.point.y - transform.position.y - MINE_RADIUS, MINE_MIN_JUMP_HEIGHT, MINE_MAX_JUMP_HEIGHT);
             }
+
+            this.EmitSound("rm_rmine_blip3");
 
             float gravity = Mathf.Abs(Physics.gravity.y);
             float timeToApex = Mathf.Sqrt(2f * height / gravity);
@@ -369,6 +441,8 @@ namespace GPhys.Types.Objects
 
             if (joint != null) { Destroy(joint); joint = null; }
             if (tempRb != null) { Destroy(tempRb.gameObject); tempRb = null; }
+
+            this.EmitSound("rm_rmine_blip3");
 
             float verticalVelocityAfter = rb.linearVelocity.y + Vector3.Dot(force, Vector3.up) / rb.mass;
             float gravity = Mathf.Abs(Physics.gravity.y);
@@ -595,6 +669,8 @@ namespace GPhys.Types.Objects
 
             joint.breakForce = JOINT_BREAK_FORCE;
             joint.breakTorque = float.PositiveInfinity;
+
+            this.EmitSound("rm_combine_mine_deploy1");
         }
 
         public float UprightTime = 0f;
@@ -607,9 +683,17 @@ namespace GPhys.Types.Objects
                     {
                         //TryPlanting();
                     }
+                    if (Vector3.Dot(transform.up, Vector3.up) < 0.1f && !isFlipping)
+                    {
+                        StartCoroutine(SelfRightCor());
+                    }
                     break;
 
                 case State.Planted:
+                    if (Vector3.Dot(transform.up, Vector3.up) < 0.1f && !isFlipping)
+                    {
+                        StartCoroutine(SelfRightCor());
+                    }
                     if (joint != null)
                     {
                         if (rb.angularVelocity.magnitude > 1f)
@@ -622,6 +706,7 @@ namespace GPhys.Types.Objects
                                 Destroy(tempRb.gameObject);
                                 joint = null;
                                 tempRb = null;
+                                this.EmitSound("rm_combine_mine_deactivate1");
                             }
                         }
                         else

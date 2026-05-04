@@ -1,5 +1,6 @@
 ﻿using GorillaLocomotion;
 using GorillaTag;
+using GPhys.Types.Campaign;
 using GPhys.Types.Priority_Queue;
 using System;
 using System.Collections;
@@ -13,6 +14,7 @@ using UnityEngine;
 using UnityEngine.AI;
 using UnityEngine.InputSystem;
 using UnityEngine.Networking;
+using UnityEngine.SceneManagement;
 using Color = UnityEngine.Color;
 
 namespace GPhys.Types
@@ -151,8 +153,8 @@ namespace GPhys.Types
 
             surface.overrideTileSize = true;
             surface.overrideVoxelSize = true;
-            surface.tileSize = 124;
-            surface.voxelSize = 0.2f;
+            surface.tileSize = 64;   
+            surface.voxelSize = 0.1f; 
             surface.layerMask = LayerMask.GetMask("Gorilla Object", "Default", "NoMirror");
             surface.agentTypeID = 0;
 
@@ -164,7 +166,7 @@ namespace GPhys.Types
 
             surface.BuildNavMesh();
 
-            NavMeshData navMeshData = surface.navMeshData;
+            UnityEngine.AI.NavMeshData navMeshData = surface.navMeshData;
             NavMeshTriangulation triangulation = NavMesh.CalculateTriangulation();
             MeshVerts = triangulation.vertices;
             MeshIndecies = triangulation.indices;
@@ -403,6 +405,8 @@ namespace GPhys.Types
 
         public static IEnumerator AutoLoadOrBake(bool makeVisualiser = false)
         {
+            VRGUI.Instance.SetLoading(true);
+            yield return new WaitForSeconds(0.09f); 
             string path = DefaultSavePath;
             if (File.Exists(path))
             {
@@ -414,6 +418,12 @@ namespace GPhys.Types
             {
                 Debug.Log("[PathFinder] No saved nodes found – baking navmesh.");
                 BakeNavmesh(makeVisualiser, autoSave: true);
+            }
+            VRGUI.Instance.SetLoading(false);
+
+            if (!CampaignManager.Instance.isInCampaignMode && ZoneManagement.instance.activeZones[0] == GTZone.customMaps)
+            {
+                Plugin.Instance.ParseObjectsBasedFromScene(Plugin.Instance.LastLoadedScene);
             }
         }
 

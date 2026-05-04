@@ -255,6 +255,7 @@ namespace GPhys.Types.Objects
 
         public void OnGUI()
         {
+            return;
             if (GUILayout.Button("Shoot"))
             {
                 Shoot(targetDirection);

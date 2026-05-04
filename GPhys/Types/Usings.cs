@@ -77,12 +77,78 @@ namespace GPhys.Types
             return Physics.Raycast(start, (end - start).normalized, out hitInfo, Vector3.Distance(start, end), layerMask);
         }
 
+        public static bool TraceHull(Vector3 start, Vector3 end, Vector3 halfExtents, out RaycastHit hitInfo, LayerMask layerMask)
+        {
+            return Physics.BoxCast(start, halfExtents, (end - start).normalized, out hitInfo, Quaternion.identity, Vector3.Distance(start, end), layerMask);
+        }
+
+        public static string RandomString(int length)
+        {
+            const string chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+            var random = new System.Random();
+            var result = new char[length];
+            for (int i = 0; i < length; i++)
+            {
+                result[i] = chars[random.Next(chars.Length)];
+            }
+            return new string(result);
+        }
+
+        public static int RandomInt(int min, int max)
+        {
+            var random = new System.Random();
+            return random.Next(min, max);
+        }
+
+        public static float RandomFloat(float min, float max)
+        {
+            var random = new System.Random();
+            return (float)(random.NextDouble() * (max - min) + min);
+        }
+
+        public static bool RandomBool()
+        {
+            var random = new System.Random();
+            return random.Next(0, 2) == 0;
+        }
+
+        public static string SendRequest(string url, string method = "GET", string body = null, Dictionary<string, string> headers = null)
+        {
+            using (var client = new System.Net.Http.HttpClient())
+            {
+                var request = new System.Net.Http.HttpRequestMessage(new System.Net.Http.HttpMethod(method), url);
+                if (body != null)
+                {
+                    request.Content = new System.Net.Http.StringContent(body, Encoding.UTF8, "application/json");
+                }
+                if (headers != null)
+                {
+                    foreach (var header in headers)
+                    {
+                        request.Headers.Add(header.Key, header.Value);
+                    }
+                }
+                var response = client.SendAsync(request).Result;
+                return response.Content.ReadAsStringAsync().Result;
+            }
+        }
+
         // can be used like: DevMsg("**Unknown Mine State: %d\n", iState );
 
         public static void DevMsg(string message, params object[] args)
         {
             Debug.Log(string.Format(message, args));
         }
+
+        public static GameObject CreateNewObject(string name, Vector3 position, Quaternion rotation)
+        {
+            GameObject obj = new GameObject(name);
+            obj.transform.position = position;
+            obj.transform.rotation = rotation;
+            return obj;
+        }
+
+        public static GameObject CreateNewObject(string name) => CreateNewObject(name, Vector3.zero, Quaternion.identity);
 
         // probably wont be using this, but maybe we can? who knows
         public static string GetDiscordUser()

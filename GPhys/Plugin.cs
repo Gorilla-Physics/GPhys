@@ -63,6 +63,7 @@ using TMPro;
 using UnityEngine;
 using UnityEngine.Audio;
 using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.HID;
 using UnityEngine.Networking;
 using UnityEngine.Pool;
 using UnityEngine.Rendering;
@@ -117,6 +118,7 @@ namespace GPhys
         public AudioClip boomSFX;
         public List<GameObject> PhysicPrefabs { get; private set; } = new List<GameObject>();
         public GameObject PhysGunPrefab { get; private set; }
+        public GameObject GravGunPrefab;
         public GameObject ToolGunPrefab { get; private set; }
         public GameObject BombPrefab { get; private set; }
         public GameObject HeadcrabPrefab = null;
@@ -716,6 +718,9 @@ namespace GPhys
 
         public GameObject GunshipMachineProjectile;
         public GameObject GunshipMachineProjectile_Hit;
+        public GameObject DefaultProjectile;
+        public GameObject DefaultProjectile_Hit;
+        public GameObject GunshipMachineProjectile_FleshHit;
         public GameObject ChainGunProjectile;
         public GameObject ChainGunProjectile_Hit;
         public GameObject ChopperProjectile;
@@ -903,12 +908,12 @@ namespace GPhys
         public GameObject VortigauntCounterpart;
         public GameObject HumanGruntCounterpart;
         public GameObject StriderCounterpart;
+        public GameObject HunterCounterpart;
         public GameObject PitdroneCounterpart;
         public GameObject ShockRoachCounterpart;
         public GameObject VortigoreCounterpart;
         public GameObject BabyVortigoreCounterpart;
         public GameObject ShockTrooperCounterpart;
-        public GameObject HunterCounterpart;
         public GameObject GunShipCounterpart;
 
         #endregion Ragdoll Counterparts
@@ -1424,6 +1429,21 @@ namespace GPhys
                 ExplosionRadius = 12f,
                 ExplosionForce = 8000f,
             });
+
+
+            ExplosionLibrary.Instance.RegisterExplosionType("Flechette", new ExplosionLibrary.ExplosionData()
+            {
+                BoomSFX = new AudioClip[] {
+                    LoadAsset<AudioClip>("flechette_explode1"),
+                    LoadAsset<AudioClip>("flechette_explode2"),
+                    LoadAsset<AudioClip>("flechette_explode3"),
+                },
+                ParticlePrefab = LoadAsset<GameObject>("Flechsplosion"),
+                DamagePlayer = true,
+                DamageAmount = 90f,
+                IsLethal = false,
+                earRing = false,
+            });
         }
 
         private void SetupVRGUI()
@@ -1560,6 +1580,7 @@ namespace GPhys
         private void SetupWaterAndScenes()
         {
             UpdateWaterVols();
+
             SceneManager.sceneLoaded += OnSceneLoaded;
             Console.Title = $"GPhys - {PluginInfo.Version}";
         }
@@ -1853,9 +1874,20 @@ namespace GPhys
 
             SafeExec.Run(() => SetupConfiguration(), "Failed to setup configuration");
             SafeExec.Run(() => LoadAudioSettings(), "Failed to load audio settings");
+            SafeExec.Run(() => SetupGLua(), "Failed to setup GLua");
 
             LoadingScreen.StopLoadingScreen();
             SetupWindow();
+        }
+
+        public void SetupGLua()
+        {
+         //   GLua.Instance.Init();
+        }
+
+        public void TestGLua()
+        {
+            Debug.Log("we worked!");
         }
 
         private void SetupConfigurationParser()
@@ -1976,6 +2008,7 @@ namespace GPhys
             PhysicPrefabs.Add(LoadAsset<GameObject>("Barrel_P"));
             PhysicPrefabs.Add(LoadAsset<GameObject>("TungstenCube"));
             PhysGunPrefab = LoadAsset<GameObject>("PhysGun_P");
+            GravGunPrefab = LoadAsset<GameObject>("GravGun_P");
             BombPrefab = LoadAsset<GameObject>("Bomb_P");
             ChopperBomb = LoadAsset<GameObject>("HelicopterBomb_P");
             CommentaryNodePrefab = LoadAsset<GameObject>("CommentaryNode_P");
@@ -2111,8 +2144,12 @@ namespace GPhys
             ApacheRocketPrefab = LoadAsset<GameObject>("ApacheMissile_P");
             ClassicApache.RocketPrefab = ApacheRocketPrefab;
             OspreyPrefab = LoadAsset<GameObject>("Osprey_P");
+            DefaultProjectile = LoadAsset<GameObject>("DefaultProjectile");
+            DefaultProjectile_Hit = LoadAsset<GameObject>("DefaultProjectile_Impact");
             GunshipMachineProjectile = LoadAsset<GameObject>("GunshipMachine");
             GunshipMachineProjectile_Hit = LoadAsset<GameObject>("GunshipMachine_Impact");
+            GunshipMachineProjectile_FleshHit = LoadAsset<GameObject>("GunshipMachine_FleshImpact");
+            HunterFlechetteProjectile = LoadAsset<GameObject>("FlechetteProjectile");
             ChainGunProjectile = LoadAsset<GameObject>("ChopperMachine");
             ChainGunProjectile_Hit = LoadAsset<GameObject>("ChainGunProjectile_Impact");
             ChopperProjectile = LoadAsset<GameObject>("ChopperMachine");
@@ -2150,6 +2187,7 @@ namespace GPhys
             VortigauntCounterpart = LoadAsset<GameObject>("VortigauntRagdoll_P");
             HumanGruntCounterpart = LoadAsset<GameObject>("HumanGruntRagdoll_P");
             StriderCounterpart = LoadAsset<GameObject>("StriderRagdoll_P");
+            HunterCounterpart = LoadAsset<GameObject>("HunterRagdoll_P");
             PitdroneCounterpart = LoadAsset<GameObject>("PitdroneRagdoll_P");
             ShockRoachCounterpart = LoadAsset<GameObject>("ShockRoachRagdoll_P");
             VortigoreCounterpart = LoadAsset<GameObject>("VortigoreRagdoll_P");
@@ -2211,7 +2249,8 @@ namespace GPhys
             allPrefabs.Add(CreateGPhysObject(BluePortalPrefab, (pos, rot) => SpawnPortal(pos, rot), new GPhysObject.Data { NickName = "Portal", ObjectType = "Phys Objects" }, (pos, rot) => SpawnPortal(pos, rot), (pos) => SpawnPortal(pos, Quaternion.identity)));
 
             // Weapons
-            allPrefabs.Add(CreateGPhysObject(PhysGunPrefab, (pos, rot) => SpawnPhysGun(pos, rot), new GPhysObject.Data { NickName = "PhysGun", ObjectType = "Weapons" }, (pos, rot) => SpawnPhysGun(pos, rot)));
+            allPrefabs.Add(CreateGPhysObject(PhysGunPrefab, (pos, rot) => SpawnPhysGun(pos, rot), new GPhysObject.Data { NickName = "PhysGun", ObjectType = "Weapons" }, (pos, rot) => SpawnGravGun(pos, rot)));
+            allPrefabs.Add(CreateGPhysObject(GravGunPrefab, (pos, rot) => SpawnGravGun(pos, rot), new GPhysObject.Data { NickName = "GravGun", ObjectType = "Weapons" }, (pos, rot) => SpawnGravGun(pos, rot)));
             allPrefabs.Add(CreateGPhysObject(ToolGunPrefab, (pos, rot) => SpawnToolGun(pos, rot), new GPhysObject.Data { NickName = "ToolGun", ObjectType = "Weapons" }, (pos, rot) => SpawnToolGun(pos, rot)));
             allPrefabs.Add(CreateGPhysObject(BombPrefab, (pos, rot) => SpawnBomb(pos, rot), new GPhysObject.Data { NickName = "Bomb", ObjectType = "Weapons" }, (pos, rot) => SpawnBomb(pos, rot)));
             allPrefabs.Add(CreateGPhysObject(ChopperBomb, (pos, rot) => SpawnHelicopterBomb(pos, rot), new GPhysObject.Data { NickName = "Chopper Bomb", ObjectType = "Weapons" }, (pos, rot) => SpawnHelicopterBomb(pos, rot)));
@@ -2254,7 +2293,7 @@ namespace GPhys
             allPrefabs.Add(CreateGPhysObject(SCP173Prefab, (pos, rot) => SpawnSCP173(pos + new Vector3(0, 0, 3), rot), new GPhysObject.Data { NickName = "SCP173", ObjectType = "Entities" }, (pos, rot) => SpawnSCP173(pos + new Vector3(0, 0, 3), rot)));
             allPrefabs.Add(CreateGPhysObject(SCP096Prefab, (pos, rot) => SpawnSCP096(pos + new Vector3(0, 0, 3), rot), new GPhysObject.Data { NickName = "SCP096", ObjectType = "Entities" }, (pos, rot) => SpawnSCP096(pos + new Vector3(0, 0, 3), rot)));
             allPrefabs.Add(CreateGPhysObject(GunShipPrefab, (pos, rot) => SpawnGunship(pos + new Vector3(0, 12, 0), rot), new GPhysObject.Data { NickName = "GunShip", ObjectType = "Entities" }, (pos, rot) => SpawnGunship(pos + new Vector3(0, 12, 0), rot).gameObject));
-            allPrefabs.Add(CreateGPhysObject(StriderPrefab, (pos, rot) => SpawnStrider(pos + new Vector3(0, 64, 0), rot), new GPhysObject.Data { NickName = "Strider", ObjectType = "Entities" }, (pos, rot) => SpawnStrider(pos + new Vector3(0, 64, 0), rot).gameObject));
+            allPrefabs.Add(CreateGPhysObject(StriderPrefab, (pos, rot) => SpawnStrider(pos + new Vector3(0, 7, 0), rot), new GPhysObject.Data { NickName = "Strider", ObjectType = "Entities" }, (pos, rot) => SpawnStrider(pos + new Vector3(0, 7, 0), rot).gameObject));
             allPrefabs.Add(CreateGPhysObject(GonarchPrefab, (pos, rot) => SpawnGonarch(pos + new Vector3(0, 0, 3), rot), new GPhysObject.Data { NickName = "Gonarch", ObjectType = "Entities" }, (pos, rot) => SpawnGonarch(pos + new Vector3(0, 0, 3), rot).gameObject));
             allPrefabs.Add(CreateGPhysObject(NihilanthPrefab, (pos, rot) => SpawnNihilanth(pos + new Vector3(0, 34, 0), rot), new GPhysObject.Data { NickName = "Nihilanth", ObjectType = "Entities" }, (pos, rot) => SpawnNihilanth(pos + new Vector3(0, 34, 0), rot).gameObject));
             allPrefabs.Add(CreateGPhysObject(CityScannerPrefab, (pos, rot) => SpawnCityScanner(pos + new Vector3(0, 2, 0), rot, CityScanner.ScannerType.CityScanner), new GPhysObject.Data { NickName = "City Scanner", ObjectType = "Entities" }, (pos, rot) => SpawnCityScanner(pos + new Vector3(0, 2, 0), rot, CityScanner.ScannerType.CityScanner).gameObject));
@@ -2295,7 +2334,7 @@ namespace GPhys
             allPrefabs.Add(CreateGPhysObject(ApachePrefab, (pos, rot) => SpawnApache(pos + new Vector3(0, 12, 0), rot), new GPhysObject.Data { NickName = "Apache", ObjectType = "Entities" }, (pos, rot) => SpawnApache(pos + new Vector3(0, 12, 0), rot).gameObject));
             //allPrefabs.Add(CreateGPhysObject(OspreyPrefab, (pos, rot) => SpawnOsprey(pos + new Vector3(0, 12, 0), rot), new GPhysObject.Data { NickName = "Osprey", ObjectType = "Entities" }, (pos, rot) => SpawnOsprey(pos + new Vector3(0, 12, 0), rot).gameObject));
             allPrefabs.Add(CreateGPhysObject(AttackChopperPrefab, (pos, rot) => SpawnHunterChopper(pos + new Vector3(0, 12, 0), rot), new GPhysObject.Data { NickName = "Hunter Chopper", ObjectType = "Entities" }, (pos, rot) => SpawnHunterChopper(pos + new Vector3(0, 12, 0), rot).gameObject));
-            //allPrefabs.Add(CreateGPhysObject(HunterPrefab, (pos, rot) => SpawnHunter(pos + new Vector3(0, 5, 0), rot), new GPhysObject.Data { NickName = "Hunter", ObjectType = "Entities" }, (pos, rot) => SpawnHunter(pos + new Vector3(0, 5, 0), rot).gameObject));
+            allPrefabs.Add(CreateGPhysObject(HunterPrefab, (pos, rot) => SpawnHunter(pos + new Vector3(0, 5, 0), rot), new GPhysObject.Data { NickName = "Hunter", ObjectType = "Entities" }, (pos, rot) => SpawnHunter(pos + new Vector3(0, 5, 0), rot).gameObject));
             allPrefabs.Add(CreateGPhysObject(DropshipPrefab, (pos, rot) => SpawnDropship(pos + new Vector3(0, 12, 0), rot), new GPhysObject.Data { NickName = "Dropship", ObjectType = "Entities" }, (pos, rot) => SpawnDropship(pos + new Vector3(0, 12, 0), rot).gameObject));
             // SpawnMetrocop
             allPrefabs.Add(CreateGPhysObject(MetrocopPrefab, (pos, rot) => SpawnMetrocop(pos + new Vector3(0, 2, 0), rot), new GPhysObject.Data { NickName = "Metrocop", ObjectType = "Entities" }, (pos, rot) => SpawnMetrocop(pos + new Vector3(0, 2, 0), rot).gameObject));
@@ -5990,6 +6029,25 @@ namespace GPhys
             cann.Init();
             createdObjects.Add(obj);
             return obj;
+        }
+        public GameObject SpawnGravGun(Vector3 position, Quaternion rotation)
+        {
+            GameObject physGun = Instantiate(GravGunPrefab, position, rotation);
+            if (physGun == null)
+            {
+                Debug.LogError("Failed to instantiate Phys Gun.");
+                return null;
+            }
+            physGun.AddComponent<GravGun>();
+            physGun.AddComponent<GPhysHoldable>();
+            physGun.GetComponent<GravGun>().sfxSource = physGun.GetComponent<AudioSource>();
+            physGun.layer = 18;
+            IgnoreObject(physGun.GetComponents<Collider>()[0]);
+            IgnoreObject(physGun.GetComponents<Collider>()[1]);
+            Debug.Log("Spawned Grav Gun");
+
+            createdObjects.Add(physGun);
+            return physGun;
         }
 
         public GameObject SpawnPhysGun(Vector3 position, Quaternion rotation)
@@ -12594,9 +12652,14 @@ public AudioClip[] FloorTurretshootSounds;
 
         public Dictionary<Collider, Vector3> lastHitPositions = new Dictionary<Collider, Vector3>();
 
+        public Scene LastLoadedScene;
+
         public void OnSceneLoaded(Scene scene, LoadSceneMode mode)
         {
+            VRGUI.Instance.SetLoading(true);
             UpdateWaterVols();
+
+            LastLoadedScene = scene;
 
             PathFinder.Instance.myCocksName = scene.name;
             PathFinder.BakeOrLoadNavmesh(false);
@@ -12644,6 +12707,95 @@ public AudioClip[] FloorTurretshootSounds;
                     {
                         lastHitPositions[col] = col.transform.position;
                     };
+                }
+            }
+        }
+
+        public void ParseObjectsBasedFromScene(Scene scene)
+        {
+            List<GameObject> roomObjects = scene.GetRootGameObjects() != null ? new List<GameObject>(scene.GetRootGameObjects()) : new List<GameObject>();
+            foreach (GameObject rootObj in scene.GetRootGameObjects())
+            {
+                foreach (Transform child in rootObj.GetComponentsInChildren<Transform>(false))
+                {
+                    if (!child.name.Contains("|")) continue;
+
+                    string[] parts = child.name.Split('|');
+                    if (string.IsNullOrEmpty(parts[0])) continue;
+
+                    Debug.Log($"Parsing parts: {string.Join("|", parts)}");
+
+                    string typeStr = parts[0];
+                    switch (typeStr)
+                    {
+                        case "Teleporter":
+                            var teleporter = UnityEngine.Object.Instantiate(Plugin.Instance.TeleporterPrefab, child, true).AddComponent<Teleporter>();
+                            AudioSource audioSource = teleporter.AddComponent<AudioSource>();
+                            audioSource.clip = Plugin.Instance.TeleportSound;
+
+                            BoxCollider collider = teleporter.AddComponent<BoxCollider>();
+                            collider.isTrigger = true;
+                            collider.size = new Vector3(2f, 2f, 2f);
+                            if (parts.Length > 3)
+                            {
+                                teleporter.position = !string.IsNullOrEmpty(parts[2])
+                                    ? Types.Util.VectorUtil.FromString(parts[2])
+                                    : Vector3.zero;
+                            }
+                            UnityEngine.Object.DontDestroyOnLoad(teleporter.gameObject);
+                            break;
+
+                        case "Manta":
+                            bool isPassive = parts.Length > 3 && parts[3] == "Passive";
+                            bool isCircle = parts.Length > 4 && parts[4] == "Circle";
+                            float circleRadius = parts.Length > 5 && float.TryParse(parts[5], out float radius) ? radius : 15f;
+                            float circleSpeed = parts.Length > 6 && float.TryParse(parts[6], out float speed) ? speed : 1f;
+                            float circleHeight = parts.Length > 7 && float.TryParse(parts[7], out float height) ? height : 0f;
+                            Debug.Log($"Spawning Manta - Passive: {isPassive}, Circle: {isCircle}, Radius: {circleRadius}, Speed: {circleSpeed}, Height: {circleHeight}");
+                            Plugin.Instance.SpawnManta(
+                                child.position,
+                                child.rotation,
+                                isPassive,
+                                isCircle ? child : null,
+                                circleRadius,
+                                circleHeight,
+                                circleSpeed
+                            );
+                            break;
+
+                        case "Boid":
+                            int count = parts.Length > 2 && int.TryParse(parts[2], out int c) ? c : 10;
+                            Plugin.Instance.SpawnBoids(child.position, child.rotation, count);
+                            break;
+
+                        case "Spore":
+                            // parse size
+                            // from parts[2], default to 1 if not present or invalid
+                            // XenSpore.SporeSize is the enum
+                            if (Enum.TryParse(parts.Length > 2 ? parts[2] : "Large", out XenSpore.SporeSize size))
+                            {
+                                Plugin.Instance.SpawnXenSpore(child.position, child.rotation, size);
+                            }
+                            // you can use this by naming an object "Spore|Type|Size"
+                            break;
+
+                        case "RocketLauncher":
+                            RocketType rocketType = RocketType.Normal;
+                            if (parts.Length > 1 && Enum.TryParse(parts[1], out RocketType parsedType))
+                            {
+                                rocketType = parsedType;
+                            }
+                            if (parts.Length > 1 && parts[1] == "Cum")
+                            {
+                                rocketType = RocketType.Mortar;
+                            }
+                            Plugin.Instance.SpawnRocketLauncher(child.position, child.rotation, rocketType);
+                            break;
+
+                        default:
+                            Plugin.Instance.SpawnObjectWithName(typeStr, child.position, child.rotation);
+                            break;
+                    }
                 }
             }
         }

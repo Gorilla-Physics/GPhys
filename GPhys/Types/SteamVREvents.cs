@@ -49,7 +49,26 @@ namespace GPhys.Types
             SteamVR_Events.DeviceConnected.Remove(HandleDeviceConnected);
             SteamVR_Events.InputFocus.Remove(HandleInputFocus);
         }
+        public static float GetHMDBattery()
+        {
+            if (OpenVR.System == null)
+                return -1f;
 
+            uint hmd = OpenVR.k_unTrackedDeviceIndex_Hmd;
+
+            ETrackedPropertyError error = ETrackedPropertyError.TrackedProp_Success;
+
+            float battery = OpenVR.System.GetFloatTrackedDeviceProperty(
+                hmd,
+                ETrackedDeviceProperty.Prop_DeviceBatteryPercentage_Float,
+                ref error
+            );
+
+            if (error != ETrackedPropertyError.TrackedProp_Success)
+                return -1f;
+
+            return battery; 
+        }
         private void HandleInitialized(bool ok)
         {
             OnInitialized?.Invoke();

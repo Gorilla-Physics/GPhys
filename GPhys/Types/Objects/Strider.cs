@@ -16,6 +16,7 @@
 using Bhaptics.Tact;
 using GorillaLocomotion;
 using GPhys.Abstracts;
+using GPhys.Types.Objects.FlyingNPCs;
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -25,11 +26,21 @@ using UnityEngine.AI;
 using UnityEngine.Animations.Rigging;
 using static GPhys.Types.Objects.Scientist;
 using Random = UnityEngine.Random;
+using Vector3 = UnityEngine.Vector3;
 
 namespace GPhys.Types.Objects
 {
     public class Strider : GNPC
     {
+        public class DropShipStriderContainer : DropShip.Container
+        {
+            public Strider strider;
+            public override void OnDrop()
+            {
+                strider.DroppedByShip();
+                base.OnDrop();
+            }
+        }
         public override string NpcClass => "Combine";
         public StriderFootIK leftFootIK;
         public StriderFootIK rightFootIK;
@@ -92,6 +103,7 @@ namespace GPhys.Types.Objects
             //BigGunAttack, // only used when the target is near more than 4 npcs
             StompAttack, // this one wont be used
             Dead,
+            CarriedByDropship,
             MindControlled
         }
         private State currentState = State.Idle;
@@ -180,10 +192,13 @@ namespace GPhys.Types.Objects
         private bool mindControlRunToggle = false;
         private bool mindControlRunDebounce = false;
         public bool StartCarried;
+        public DropShip ourDropship;
 
         public bool didForceNotice = false;
         public Transform forcedNoticeTarget;
         public Vector3 forcedNoticePosition;
+
+        public Transform skeweredNPCRagdoll;
 
         protected override void Start()
         {
@@ -262,8 +277,18 @@ namespace GPhys.Types.Objects
                 Destroy(obj.GetComponent<NavMeshAgent>());
             };
 
-            // Start in Patrol state
-            ChangeState(State.Patrol);
+            if (StartCarried)
+            {
+                agent.enabled = false;
+                carriedByDropShip = true;
+                animator.Play("Carried");
+                ChangeState(State.CarriedByDropship);
+            }
+            else
+            {
+                // Start in Patrol state
+                ChangeState(State.Patrol);
+            }
             base.Start();
         }
         public override void FixedUpdate()
@@ -271,6 +296,12 @@ namespace GPhys.Types.Objects
             if (isDead) return;
 
             base.FixedUpdate();
+
+            if(carriedByDropShip)
+            {
+                transform.localPosition = new Vector3(0, -5.27f / 0.02557858f, 0);
+                transform.localRotation = Quaternion.identity;
+            }
 
             if (mindControl && mindControlCamera != null)
             {
@@ -493,6 +524,8 @@ namespace GPhys.Types.Objects
             }
         }
 
+        public override bool DeflectProjectiles() => true;
+
         private void HandleMindControlMovement()
         {
             if (!mindControl) return;
@@ -667,20 +700,169 @@ namespace GPhys.Types.Objects
             ExplosionLibrary.Instance.Explode("GunshipBelly_Explode", hit.point);
         }
 
+        Vector3 CalculateStompHitPosition(GNPC pEnemy)
+        {
+            Vector3 skewerPosition, footPosition;
+            skewerPosition = transform.FindBone("Combine_Strider.Leg_Left_Bone1").position + new Vector3(4.572f, 0.09525f, -0.09525f);
+            footPosition = transform.FindBone("Combine_Strider.Foot_Left").position;
+            Vector3 vecStabPos = (pEnemy.WorldSpaceCenter() + pEnemy.EyePosition()) * 0.5f;
+
+            return vecStabPos - skewerPosition + footPosition;
+        }
+        Vector3 CalculateStompHitPosition()
+        {
+            Vector3 skewerPosition, footPosition;
+            skewerPosition = transform.FindBone("Combine_Strider.Leg_Left_Bone1").position + new Vector3(4.572f, 0.09525f, -0.09525f);
+            footPosition = transform.FindBone("Combine_Strider.Foot_Left").position;
+            Vector3 vecStabPos = GlobalGorillaTransform.position * 0.5f;
+
+            return vecStabPos - skewerPosition + footPosition;
+        }
+
         public void StompAttack(Transform target)
         {
             if (isCrouching)
                 return;
 
             LookAt(target.position, 2);
-            animator.CrossFade("strider_melee", 0.3f);
+            animator.CrossFade("strider_melee", 0.2f);
             canMove = false;
             isCrouching = false;
-            this.DelayedAction(1.07f, () => { leftFootIK.overrideFoot = true; leftFootIK.overrideFootPosition = target.position; });
-            this.DelayedAction(1.16f, () => HandleStompFoot());
-            this.DelayedAction(3.10f, () => { canMove = true; leftFootIK.overrideFoot = false; leftFootIK.SetFootOffset(Vector3.zero); });
+            GNPC pEnemy = target.GetComponent<GNPC>();
+            leftFootIK.stopConstraintMovement = true;
+            this.DelayedAction(1.16f, () => {
+                leftFootIK.overrideFoot = true;
+                leftFootIK.overrideFootPosition = target.position;
+                StompHit(target.position);
+            });
+            this.DelayedAction(3.10f, () => { canMove = true; leftFootIK.overrideFoot = false; leftFootIK.SetFootOffset(Vector3.zero); leftFootIK.stopConstraintMovement = false; });
         }
 
+        public void ThrowAway()
+        {
+            if (isCrouching)
+                return;
+            animator.SetTrigger("Flick");
+        }
+
+        /*void CNPC_Strider::StompHit( int followerBoneIndex )
+{
+	CStudioHdr *pStudioHdr = GetModelPtr();
+	physfollower_t *bone = m_BoneFollowerManager.GetBoneFollower( followerBoneIndex );
+	if ( !bone )
+		return;
+
+	const char *pBoneNames[] = {"left skewer", "right skewer" };
+	int nameIndex = followerBoneIndex == STRIDER_LEFT_LEG_FOLLOWER_INDEX ? 0 : 1;
+	Vector localHit = GetAttachmentPositionInSpaceOfBone( pStudioHdr, pBoneNames[nameIndex], bone->boneIndex );
+	IPhysicsObject *pLegPhys = bone->hFollower->VPhysicsGetObject();
+
+	// now transform into the worldspace of the current position of the leg's physics
+	matrix3x4_t legToWorld;
+	pLegPhys->GetPositionMatrix( &legToWorld );
+	Vector hitPosition;
+	VectorTransform( localHit, legToWorld, hitPosition );
+
+	//NDebugOverlay::Box( hitPosition, Vector(-16,-16,-16), Vector(16,16,16), 0, 255, 0, 255, 1.0 );
+	CBaseEntity *pEnemy = GetEnemy();
+	CAI_BaseNPC *pNPC = pEnemy ? pEnemy->MyNPCPointer() : NULL;
+	bool bIsValidTarget = pNPC && pNPC->GetModelPtr();
+	if ( HasSpawnFlags( SF_CAN_STOMP_PLAYER ) )
+	{
+		bIsValidTarget = bIsValidTarget || ( pEnemy && pEnemy->IsPlayer() );
+	}
+
+	if ( !bIsValidTarget )
+		return;
+
+	Vector delta;
+	VectorSubtract( pEnemy->GetAbsOrigin(), hitPosition, delta );
+	if ( delta.LengthSqr() > (STRIDER_STOMP_RANGE * STRIDER_STOMP_RANGE) )
+		return;
+
+	// DVS E3 HACK: Assume we stab our victim midway between their eyes and their center.
+	Vector vecStabPos = ( pEnemy->WorldSpaceCenter() + pEnemy->EyePosition() ) * 0.5f;
+	hitPosition = pEnemy->GetAbsOrigin();
+
+	Vector footPosition;
+	GetAttachment( "left foot", footPosition );
+
+	CPASAttenuationFilter filter( this, "NPC_Strider.Skewer" );
+	EmitSound( filter, 0, "NPC_Strider.Skewer", &hitPosition );
+
+	CTakeDamageInfo damageInfo( this, this, 500, DMG_CRUSH );
+	Vector forward;
+	pEnemy->GetVectors( &forward, NULL, NULL );
+	damageInfo.SetDamagePosition( hitPosition );
+	damageInfo.SetDamageForce( -50 * 300 * forward );
+	pEnemy->TakeDamage( damageInfo );
+
+	if ( !pNPC || pNPC->IsAlive() )
+		return;
+
+	Vector vecBloodDelta = footPosition - vecStabPos;
+	vecBloodDelta.z = 0; // effect looks better 
+	VectorNormalize( vecBloodDelta );
+	UTIL_BloodSpray( vecStabPos + vecBloodDelta * 4, vecBloodDelta, BLOOD_COLOR_RED, 8, FX_BLOODSPRAY_ALL );
+	UTIL_BloodSpray( vecStabPos + vecBloodDelta * 4, vecBloodDelta, BLOOD_COLOR_RED, 11, FX_BLOODSPRAY_DROPS );
+	CBaseEntity *pRagdoll = CreateServerRagdollAttached( pNPC, vec3_origin, -1, COLLISION_GROUP_DEBRIS, pLegPhys, this, bone->boneIndex, vecStabPos, -1, localHit );
+	if ( pRagdoll )
+	{
+		// the strider might drag this through the world
+		pRagdoll->AddSolidFlags( FSOLID_NOT_SOLID );
+
+		m_hRagdoll = pRagdoll;
+		m_ragdollTime = gpGlobals->curtime + 10;
+		UTIL_Remove( pNPC );
+	}
+}*/
+        public void StompHit(Vector3 hitPosition)
+        {
+            PlayClips(striderSkewerSound);
+
+            float stompRange = 0.5f; 
+            bool didHit = false;
+
+            if (GlobalGorillaTransform != null && GTHealth.Instance.currentHealth > 0)
+            {
+                float dist = Vector3.Distance(GlobalGorillaTransform.position, hitPosition);
+                if (dist <= stompRange)
+                {
+                    // damage player
+                    GTHealth.Instance.Damage(500f, GTHealth.DamageType.Crush);
+                    didHit = true;
+                }
+            }
+
+            foreach (GNPC npc in Plugin.SpawnedGNPCs_GNPCType)
+            {
+                if (npc == this || npc.IsDead)
+                    continue;
+
+                float dist = Vector3.Distance(npc.transform.position, hitPosition);
+                if (dist <= stompRange)
+                {
+                    // Calculate blood spray direction
+                    Vector3 vecStabPos = (npc.WorldSpaceCenter() + npc.EyePosition()) * 0.5f;
+                    Vector3 footPosition = leftFootIK.footTarget.position;
+                    Vector3 vecBloodDelta = footPosition - vecStabPos;
+                    vecBloodDelta.y = 0;
+                    vecBloodDelta.Normalize();
+
+                   // BloodSystem.SplashBlood(vecStabPos + vecBloodDelta * 4, 2f);
+                    skeweredNPCRagdoll = npc.SkewerNPC(leftFootIK.footTarget);
+
+                    didHit = true;
+                }
+            }
+
+            if (!didHit)
+            {
+                PlayClips(striderFootstepSound); 
+            }
+        }
+
+        [ExtremelyDeprecated]
         public void HandleStompFoot()
         {
             // first, check if the GlobalGorillaTransform is near the left foot by 0.22 units
@@ -779,6 +961,7 @@ namespace GPhys.Types.Objects
         public void OnGUI()
         {
             // guiWindowRect = GUI.Window(123456, guiWindowRect, DrawStriderWindow, "Strider Debug Controls");
+            //if (GUILayout.Button("Stomp Attack")) StompAttack(currentTarget);
         }
 
         private void DrawStriderWindow(int windowID)
@@ -1058,6 +1241,17 @@ namespace GPhys.Types.Objects
                 return;
             }
 
+            // if our currentTarget's dot product to us (vector3.down) is where its below us somewhat (huge product) and the distance is less than 10.35407, we stomp attack them, since that means they are close enough and below us, which is where the stomp attack would hit
+            Vector3 toTarget = (currentTarget.position - (transform.position + new Vector3(0, -11.475f, 0))).normalized;
+            float verticalDot = Vector3.Dot(toTarget, Vector3.down);
+            float stompRange = 42.88088f;
+            Bounds meshBounds = GetComponentInChildren<SkinnedMeshRenderer>().bounds;
+            if (verticalDot > -0.7f && currentTarget != GlobalGorillaTransform && (currentTarget.position - transform.position).sqrMagnitude < stompRange * stompRange && meshBounds.Contains(currentTarget.position))
+            {
+                StompAttack(currentTarget);
+                return;
+            }
+
             float distanceToTarget = Vector3.Distance(transform.position, currentTarget.position);
 
             LookAt(currentTarget.position, 2);
@@ -1123,6 +1317,18 @@ namespace GPhys.Types.Objects
                     lastAttackTime = Time.time;
                 });
             }
+        }
+        public bool carriedByDropShip = false;
+        private void DroppedByShip()
+        {
+            animator.Play("Deploy");
+            this.DelayedAction(6.05f, () =>
+            {
+                ChangeState(State.Patrol);
+                animator.CrossFade("DefaultMovement", 0.2f);
+                carriedByDropShip = false;
+                ourDropship = null;
+            });
         }
 
         public enum SeeResult

@@ -26,6 +26,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.AI;
 using Random = UnityEngine.Random;
 
 namespace GPhys.Abstracts
@@ -336,6 +337,49 @@ namespace GPhys.Abstracts
             mindControlCamera.transform.LookAt(transform.position + Vector3.up * cameraHeight);
         }
 
+        public virtual Vector3 WorldSpaceCenter()
+        {
+            if (TryGetComponent<Collider>(out Collider col))
+            {
+                return col.bounds.center;
+            }
+            if(TryGetComponent<NavMeshAgent>(out NavMeshAgent agent))
+            {
+                return agent.nextPosition;
+            }
+            return transform.position;
+        }
+
+        public virtual void OnBleedEffect(Vector3 hit, float size = 1f) // mainly just when projectiles hit
+        {
+            BloodSystem.SplashBlood(hit, size * GetBleedEffectSize(), GetBloodColor() == Color.clear ? null : new float[] { GetBloodColor().r, GetBloodColor().g, GetBloodColor().b }, GetBloodAlpha());
+        }
+
+        public virtual Color GetBloodColor()
+        {
+            return Color.clear;
+        }
+
+        public virtual float GetBleedEffectSize()
+        {
+            return 1f;
+        }
+
+        public virtual float GetBloodAlpha()
+        {
+            return -999f;
+        }
+
+        public virtual bool DeflectProjectiles()
+        {
+            return false;
+        }
+
+        public virtual Vector3 EyePosition()
+        {
+            return WorldSpaceCenter() + Vector3.up * 2f;
+        }
+
         public virtual void HandleMindControlCameraInput()
         {
             if (!mindControl || mindControlCamera == null)
@@ -359,6 +403,12 @@ namespace GPhys.Abstracts
             {
                 cameraDistance = Mathf.Clamp(cameraDistance - scroll * 2f, 5f, 50f);
             }
+        }
+
+        public void MakeNotKillable()
+        {
+            maxHealth = float.MaxValue;
+            currentHealth = float.MaxValue;
         }
 
         public bool isNPCTypeThis(string npcType)
@@ -649,6 +699,9 @@ namespace GPhys.Abstracts
 
         #region Health System
 
+        public bool fizzleWhenDead = false;
+        public Vector3 fizzleVelocity;
+
         /// <summary>
         /// Applies damage to the NPC. Triggers death if health falls below zero.
         /// </summary>
@@ -787,12 +840,12 @@ namespace GPhys.Abstracts
             Plugin.SpawnedGNPCs.Remove(gameObject.name);
 
             if(!diedToSkewer)
-                CreateRagdoll();
+                CreateRagdoll(Vector3.zero, null, fizzleWhenDead);
 
             OnDie();
         }
 
-        public GameObject CreateRagdoll()
+        public GameObject CreateRagdoll(Vector3 velocity, Transform parent = null, bool didFizzle = false)
         {
             if (RagdollCounterpart != null)
             {
@@ -805,7 +858,7 @@ namespace GPhys.Abstracts
                     }
                 }
 
-                GameObject ragdoll = Instantiate(RagdollCounterpart, transform.position, transform.rotation);
+                GameObject ragdoll = Instantiate(RagdollCounterpart, parent != null ? parent.position : transform.position, transform.rotation);
                 ragdoll.AddComponent<Ragdoll>();
 
                 // find all of the bones and set their position/rotation to match the current npc
@@ -814,7 +867,7 @@ namespace GPhys.Abstracts
                     Transform correspondingBone = transform.Find(bone.name);
                     if (correspondingBone != null)
                     {
-                        if(correspondingBone.gameObject.name == "classicstrider")
+                        if(correspondingBone.gameObject.name == "classicstrider" || correspondingBone.gameObject.name == "Hunter")
                         {
                             continue;
                         }
@@ -837,8 +890,8 @@ namespace GPhys.Abstracts
                     // calculate the velocity based on the current velocity of the npc based off of the mass and center of mass
                     if (TryGetComponent<Rigidbody>(out Rigidbody npcRb))
                     {
-                        Vector3 velocity = npcRb.GetPointVelocity(rig.worldCenterOfMass);
-                        rig.velocity = velocity;
+                        Vector3 velocity2 = npcRb.GetPointVelocity(rig.worldCenterOfMass);
+                        rig.velocity = velocity2 + velocity;
                     }
                 }
 
@@ -846,7 +899,7 @@ namespace GPhys.Abstracts
                 CustomRagdollManag.Invoke(ragdoll);
 
                 // apply skin to ragdoll if we have one
-                if (currentSkin != null)
+                if (currentSkin != null && !fizzleWhenDead)
                 {
                     try
                     {
@@ -857,6 +910,39 @@ namespace GPhys.Abstracts
                         Debug.LogWarning("Failed to apply skin to ragdoll.");
                     }
                 }
+
+                if(fizzleWhenDead)
+                {
+                    Rigidbody[] rbs = ragdoll.GetComponentsInChildren<Rigidbody>();
+                    for (int i = 0; i < rbs.Length; i++)
+                    {
+                        Rigidbody bone = rbs[i];
+                        bone.useGravity = false;
+                        bone.velocity = fizzleVelocity * 0.5f + Vector3.up * 5f;
+                    }
+
+                    FizzleManager.Instance.FizzleObject(ragdoll, 1.5f);
+                }
+
+                // if parent is not null, lets set every bone to that parents but calculate a position and rotation that keeps the ragdoll in the same place (excluding the, yk, global position?)
+                if (parent != null)
+                {
+                    Rigidbody parentRb = parent.GetComponent<Rigidbody>();
+                    bool createdTempRb = false;
+                    if (parentRb == null)
+                    {
+                        parentRb = parent.gameObject.AddComponent<Rigidbody>();
+                        parentRb.isKinematic = true;
+                        createdTempRb = true;
+                    }
+
+                    FixedJoint joint = TryFindTorsoOrPelvisFromRagdoll_RB(ragdoll.transform).gameObject.AddComponent<FixedJoint>();
+                    joint.connectedBody = parentRb;
+                    joint.breakForce = int.MaxValue;
+                    joint.breakTorque = int.MaxValue;
+                    joint.enableCollision = false;
+                }
+
                 return ragdoll;
             }
             return null;
@@ -913,30 +999,54 @@ namespace GPhys.Abstracts
             return bestCandidate;
         }
 
-        public void SkewerNPC(Transform skewerFoot)
+        public Rigidbody TryFindTorsoOrPelvisFromRagdoll_RB(Transform root)
         {
-            GameObject ragdoll = CreateRagdoll();
+            // just find the rigidbody that atleast one character joint is connected to
+
+            Rigidbody[] rbs = root.GetComponentsInChildren<Rigidbody>();
+            Rigidbody bestCandidate = null;
+            for (int i = 0; i < rbs.Length; i++)
+            {
+                Rigidbody rb = rbs[i];
+                if (rb.transform == root) continue;
+                CharacterJoint[] allJoints = root.GetComponentsInChildren<CharacterJoint>();
+                for (int j = 0; j < allJoints.Length; j++)
+                {
+                    if (allJoints[j].connectedBody == rb)
+                    {
+                        bestCandidate = rb;
+                        break;
+                    }
+                }
+                if (bestCandidate != null)
+                    break;
+            }
+            return bestCandidate;
+        }
+
+        public Transform SkewerNPC(Transform skewerFoot)
+        {
+            GameObject ragdoll = RagdollCounterpart;
             if (ragdoll == null)
             {
                 Gib(); // simple gib mate
-                return;
+                return null;
             }
             diedToSkewer = true;
-            Transform torso = TryFindTorsoOrPelvisFromRagdoll(ragdoll.transform);
-            if (torso != null)
-            {
-                FixedJoint joint = torso.gameObject.AddComponent<FixedJoint>();
-                joint.connectedBody = skewerFoot.GetComponent<Rigidbody>();
-                joint.breakForce = 10000f; 
-                joint.breakTorque = 10000f;
-                this.DelayedAction(1.13f, () => // strider lifts foot, joint breaks, looks sick as fuck
-                {
-                    if (joint != null)
-                        Destroy(joint);
-                });
-            }
-            this.DelayedAction(0.001f, () => TakeDamage(99999)); // forces death
+            Destroy(this.gameObject, 0.001f);
+            return CreateRagdoll(Vector3.zero, skewerFoot).transform;
         }
+
+        public void ReleaseSkewer(Vector3 velocity)
+        {
+            FixedJoint[] fixedJoints = GetComponentsInChildren<FixedJoint>();
+            for(int i = 0; i < fixedJoints.Length; i++)
+            {
+                fixedJoints[i].connectedBody.AddForce(velocity, ForceMode.VelocityChange);
+                Destroy(fixedJoints[i], 0.001f);
+            }
+        }
+
         /// <summary>
         /// Called when the NPC dies. Must be implemented by derived classes.
         /// </summary>

@@ -223,6 +223,7 @@ namespace GPhys.Types.Objects
 
             if (!gunShipShoots)
             {
+                Vector3 finalPos = shootPoint.position + shootPoint.forward * maxRange;
                 if (
                     Physics.Raycast(
                         shootPoint.position,
@@ -232,8 +233,9 @@ namespace GPhys.Types.Objects
                     )
                 )
                 {
-                    ProcessHit(hit);
+                    finalPos = hit.point;
                 }
+                ShootLibrary.Instance.FireShot(BulletType.Pistol, shootPoint.position, finalPos, GorillaTagger.Instance.transform, null, 1, new List<Transform>() { this.transform });
             }
             else
             {

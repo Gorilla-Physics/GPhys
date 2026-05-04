@@ -221,7 +221,7 @@ namespace GPhys.Types
             return -1;
         }
 
-        public static void PlayImpactSound(this RaycastHit hit, ImpactSoundManager.ImpactType impactType)
+        public static void PlayImpactSound(this RaycastHit hit, ImpactSoundManager.ImpactType impactType, float volume = 1f)
         {
             var surfaceType = ImpactSoundManager.Instance.GTagSurfaceTypeToGPhysSurfaceType(
                 hit.GetSurfaceOverrideIndex()
@@ -229,7 +229,17 @@ namespace GPhys.Types
             var sound = ImpactSoundManager.Instance.GetRandomSound(surfaceType, impactType);
             if (sound != null)
             {
-                PlayClipAtPoint(sound, hit.point);
+                PlayClipAtPoint(sound, hit.point, volume);
+            }
+        }
+
+        public static void PlayBodySound(Vector3 pos, ImpactSoundManager.ImpactType impactType, float volume = 1f)
+        {
+            var surfaceType = ImpactSoundManager.SurfaceType.Body;
+            var sound = ImpactSoundManager.Instance.GetRandomSound(surfaceType, impactType);
+            if (sound != null)
+            {
+                PlayClipAtPoint(sound, pos, volume);
             }
         }
 
@@ -347,6 +357,60 @@ namespace GPhys.Types
                     PlayClipAtPoint(clip, mb.transform.position, volume);
                 }
             }
+        }
+
+        public static void EmitSounds(this MonoBehaviour mb, string[] clipNames = null, float volume = 1f)
+        {
+            if (clipNames == null || clipNames.Length == 0)
+                return;
+
+            var validNames = new List<string>();
+            foreach (var name in clipNames)
+            {
+                if (!string.IsNullOrEmpty(name))
+                    validNames.Add(name);
+            }
+
+            if (validNames.Count == 0)
+                return;
+
+            string chosenName = validNames[UnityEngine.Random.Range(0, validNames.Count)];
+            AudioClip clip = PrecacheAsset<AudioClip>(chosenName);
+            if (clip != null)
+            {
+                if (mb.GetComponent<AudioSource>() is AudioSource source)
+                {
+                    GlobalEffects.AudioEffects.Instance.HandleNewAudioSourcePlayOneShot(source, clip, volume);
+                    source.PlayOneShot(clip, volume);
+                }
+                else
+                {
+                    PlayClipAtPoint(clip, mb.transform.position, volume);
+                }
+            }
+        }
+
+        public static float EmitSound_L(this MonoBehaviour mb, string clipName = null, float volume = 1f)
+        {
+            AudioClip clip = null;
+            if (!string.IsNullOrEmpty(clipName))
+            {
+                clip = PrecacheAsset<AudioClip>(clipName);
+            }
+            if (clip != null)
+            {
+                if (mb.GetComponent<AudioSource>() is AudioSource source)
+                {
+                    GlobalEffects.AudioEffects.Instance.HandleNewAudioSourcePlayOneShot(source, clip, volume);
+                    source.PlayOneShot(clip, volume);
+                }
+                else
+                {
+                    PlayClipAtPoint(clip, mb.transform.position, volume);
+                }
+                return clip.length;
+            }
+            return 0f;
         }
 
         public static AudioPeak[] GetAudioPeaks(this AudioSource source, float threshold = 0.6f, int sampleSize = 1024)
@@ -639,5 +703,44 @@ namespace GPhys.Types
             return Vector3.Distance(vector, other) <= threshold;
         }
         #endregion
+
+        #region RigidBody
+        public static void Teleport(this Rigidbody rb, Vector3 position, Quaternion rotation, bool maintainVelocity = false, bool ignoreCollisions = false)
+        {
+            if (ignoreCollisions)
+            {
+                Collider[] colliders = rb.GetComponentsInChildren<Collider>();
+                foreach (var col in colliders)
+                {
+                    col.enabled = false;
+                }
+            }
+            rb.isKinematic = true;
+            rb.position = position;
+            rb.rotation = rotation;
+            GorillaTagger.Instance.StartCoroutine(WaitForSeconds(0.01f, () =>
+            {
+                rb.isKinematic = false;
+                if (!maintainVelocity)
+                {
+                    rb.velocity = Vector3.zero;
+                    rb.angularVelocity = Vector3.zero;
+                }
+                if (ignoreCollisions)
+                {
+                    Collider[] colliders = rb.GetComponentsInChildren<Collider>();
+                    foreach (var col in colliders)
+                    {
+                        col.enabled = true;
+                    }
+                }
+            }));
+        }
+        #endregion
+
+        public static IEnumerator WaitForSeconds(float seconds, Action after)
+        {
+            yield return new WaitForSeconds(seconds);
+        }
     }
 }

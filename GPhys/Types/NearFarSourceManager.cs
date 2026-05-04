@@ -31,51 +31,5 @@ namespace GPhys.Types
 
         private float leftGain = 1.0f;
         private float rightGain = 0.0f;
-
-        private void OnEnable()
-        {
-            if (source == null)
-                source = GetComponent<AudioSource>();
-
-            source.spatialBlend = 0.0f;
-
-            if (autoSetupSource)
-            {
-                nearDistance = source.minDistance;
-                farDistance = source.maxDistance;
-            }
-        }
-
-        private void Update()
-        {
-            Transform listenerTransform = GetListenerTransform();
-            if (listenerTransform == null) return;
-
-            float dist = Vector3.Distance(transform.position, listenerTransform.position);
-            float t = Mathf.Clamp01(Mathf.InverseLerp(nearDistance, farDistance, dist));
-
-            leftGain = 1.0f - t;
-            rightGain = t;
-        }
-
-        private void OnAudioFilterRead(float[] data, int channels)
-        {
-            for (int i = 0; i < data.Length; i += channels)
-            {
-                data[i] *= leftGain;
-
-                if (channels > 1)
-                {
-                    data[i + 1] *= rightGain;
-                }
-            }
-        }
-
-        private Transform GetListenerTransform()
-        {
-            AudioListener listener = FindObjectOfType<AudioListener>();
-            if (listener != null) return listener.transform;
-            return Camera.main != null ? Camera.main.transform : null;
-        }
     }
 }

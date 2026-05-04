@@ -355,7 +355,7 @@ namespace GPhys.Types.Objects
             var vehicle = target.GetComponentInParent<Rigidbody>();
             return vehicle != null && vehicle.mass > 500f;
         }
-
+        public override bool DeflectProjectiles() => true;
         private void UpdateState()
         {
             if (isDead)

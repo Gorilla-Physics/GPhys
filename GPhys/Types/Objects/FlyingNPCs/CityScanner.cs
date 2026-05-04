@@ -16,6 +16,7 @@ using GPhys.Abstracts;
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
 using UnityEngine;
@@ -38,6 +39,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
             Idle,
             Patrol,
             Hunt,
+            CarryingMine,
             Dead
         }
         private State currentState = State.Idle;
@@ -97,6 +99,16 @@ namespace GPhys.Types.Objects.FlyingNPCs
         private bool hasPatrolTarget = false;
         public Vector3 patrolPos;
 
+        public AudioClip flyLoop;
+        public AudioClip flyLoopHasTarget;
+        public AudioSource loopSource;
+        public int flyLoopType = 0; // 0 = no target, 1 = has target
+
+        public Transform carryMine;
+        private CombineMine carriedMine;
+        private bool isDivingWithMine = false;
+        private Vector3 diveTargetPosition;
+
         protected override void Start()
         {
             isCombine = true;
@@ -112,13 +124,86 @@ namespace GPhys.Types.Objects.FlyingNPCs
             lastStateChangeTime = Time.time;
             individualTargetCheckTime = Time.time + UnityEngine.Random.Range(0f, individualTargetCheckInterval);
 
+            flyLoop = PrecacheAsset<AudioClip>("cbot_fly_loop");
+            flyLoopHasTarget = PrecacheAsset<AudioClip>("scanner_scan_loop1");
+            loopSource = gameObject.transform.GetChild(0).AddComponent<AudioSource>();
+            loopSource.spatialBlend = 1f;
+            loopSource.maxDistance = 30f;
+            SetFlyLoopType(0);
+
             rb = GetComponent<Rigidbody>();
             rb.linearDamping = 1.5f;
             rb.mass = 12;
             animator = GetComponentInChildren<Animator>();
             ScannerCamera = GetComponentInChildren<Camera>();
             effect = transform.FindBone("vfx_MuzzleFlash_02").GetComponent<ParticleSystem>();
+
+            if (Type == ScannerType.ShieldScanner)
+            {
+                carryMine = transform.FindBone("HoldMine");
+                if (carryMine == null)
+                {
+                    Debug.LogError("carryMine is null in SpawnAndAttachMine!");
+                    return;
+                }
+                if (Random.Range(0, 5) < 3) // 60% chance to spawn with a mine
+                {
+                    SpawnAndAttachMine();
+                    animator.SetBool("IsOpen", true);
+                    animator.Play("OpenHover");
+                }
+            }
         }
+
+        public void SetFlyLoopType(int type)
+        {
+            if (flyLoopType == type) return;
+            flyLoopType = type;
+            switch (flyLoopType)
+            {
+                case 0:
+                    loopSource.clip = flyLoop;
+                    break;
+                case 1:
+                    loopSource.clip = flyLoopHasTarget;
+                    break;
+            }
+            loopSource.loop = true;
+            loopSource.Play();
+        }
+        public void SpawnAndAttachMine()
+        {
+            if (carriedMine != null) return;
+            if (carryMine == null)
+            {
+                Debug.LogError("carryMine is null in SpawnAndAttachMine!");
+                return;
+            }
+            if (Plugin.Instance == null)
+            {
+                Debug.LogError("Plugin.Instance is null in SpawnAndAttachMine!");
+                return;
+            }
+            var mineObj = Plugin.Instance.SpawnHopperMine(carryMine.position, carryMine.rotation);
+            if (mineObj == null)
+            {
+                Debug.LogError("SpawnHopperMine returned null in SpawnAndAttachMine!");
+                return;
+            }
+            CombineMine mine = mineObj as CombineMine;
+            if (mine == null)
+            {
+                Debug.LogError("SpawnHopperMine did not return a CombineMine in SpawnAndAttachMine!");
+                return;
+            }
+            mine.transform.SetParent(carryMine, true);
+            mine.transform.localPosition = Vector3.zero;
+            mine.transform.localRotation = Quaternion.identity;
+            mine.currentState = CombineMine.State.Carried;
+            mine.GetComponent<Rigidbody>().isKinematic = true;
+            carriedMine = mine;
+        }
+
         private void AddNoiseToVelocity(float deltaTime)
         {
             if (rb == null) return;
@@ -188,12 +273,23 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
         private void SnapPhoto(Transform target)
         {
+            // dont photo if we have a mine
+            if (carriedMine != null && carriedMine.currentState == CombineMine.State.Carried)
+            {
+                Debug.Log("Cannot take photo while carrying a mine!");
+                return;
+            }
+
             Debug.Log("Snap! CityScanner took a photo at " + Time.time);
             if (Type == ScannerType.ShieldScanner)
             {
+                this.EmitSound("scanner_photo1");
                 // do shield scanner stuff
                 Strider.ForceAllStridersToNoticeTarget(target);
-                GlobalEffects.ScreenEffects.Instance.FlashScreen(7f, Color.white);
+                if (currentTarget.root == GlobalGorillaTransform.root)
+                {
+                    GlobalEffects.ScreenEffects.Instance.FlashScreen(7f, Color.white);
+                }
                 effect.Play();
             }
             else
@@ -204,17 +300,45 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
         public IEnumerator SnapPhotoIE(Transform target)
         {
-            ScannerCamera.enabled = true;
+            if (ScannerCamera == null)
+            {
+                Debug.LogError("ScannerCamera is null in SnapPhotoIE!");
+                yield break;
+            }
+            if (effect == null)
+            {
+                Debug.LogError("effect is null in SnapPhotoIE!");
+                yield break;
+            }
+            if (currentTarget == null)
+            {
+                Debug.LogWarning("currentTarget is null in SnapPhotoIE!");
+            }
+            if (GorillaTagger.Instance == null)
+            {
+                Debug.LogWarning("GorillaTagger.Instance is null in SnapPhotoIE!");
+            }
 
+            ScannerCamera.enabled = true;
             ScannerCamera.targetTexture = new RenderTexture(256, 256, 16);
             ScannerCamera.transform.LookAt(target);
 
-            bool isGP = mindControl ? false : currentTarget.transform.root == GorillaTagger.Instance.transform.root;
-            bool canSeeName = isGP && Vector3.Dot(transform.forward, -GorillaTagger.Instance.bodyCollider.transform.forward) > 0.5f;
+            bool isGP = false;
+            if (currentTarget != null && GorillaTagger.Instance != null)
+            {
+                isGP = mindControl ? false : currentTarget.transform.root == GorillaTagger.Instance.transform.root;
+            }
+            bool canSeeName = false;
+            if (isGP && GorillaTagger.Instance != null && GorillaTagger.Instance.bodyCollider != null)
+            {
+                canSeeName = Vector3.Dot(transform.forward, -GorillaTagger.Instance.bodyCollider.transform.forward) > 0.5f;
+            }
 
-            string visibleName = canSeeName
-                ? TextVisibilityUtil.GetVisibleText(ScannerCamera, GorillaTagger.Instance.offlineVRRig.playerText1)
-                : string.Empty;
+            string visibleName = string.Empty;
+            if (canSeeName && GorillaTagger.Instance != null && GorillaTagger.Instance.offlineVRRig != null)
+            {
+                visibleName = TextVisibilityUtil.GetVisibleText(ScannerCamera, GorillaTagger.Instance.offlineVRRig.playerText1);
+            }
 
             Task photoTask = Plugin.TakePhotoAsync(
                 ScannerCamera,
@@ -225,9 +349,15 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
             yield return new WaitUntil(() => photoTask.IsCompleted);
             ScannerCamera.enabled = false;
-            GlobalEffects.ScreenEffects.Instance.FlashScreen(2f, Color.white);
+            if (currentTarget.root == GlobalGorillaTransform.root)
+            {
+                if (GlobalEffects.ScreenEffects.Instance != null)
+                    GlobalEffects.ScreenEffects.Instance.FlashScreen(2f, Color.white);
+            }
             effect.Play();
+            this.EmitSound("scanner_photo1");
         }
+
 
         public IEnumerator PhotoIE(Transform target)
         {
@@ -312,6 +442,9 @@ namespace GPhys.Types.Objects.FlyingNPCs
         protected override void OnDie()
         {
             Debug.Log("[CityScanner] Died");
+            rb.useGravity = true;
+            this.FindBone("Falling").GetComponent<ParticleSystem>().Play();
+            this.EmitSound("scanner_siren2");
             ChangeState(State.Dead);
         }
 
@@ -405,10 +538,20 @@ namespace GPhys.Types.Objects.FlyingNPCs
         public float lostTargetTime = -100f;
         public bool didLoseTarget = false;
         public Transform lastKnownTarget;
+        public float lastScanSound;
 
         public void HuntUpdate(float deltaTime)
         {
             if (currentTarget == null) return;
+
+            // randomly play scan sounds
+            if (Time.time - lastScanSound > 4f)
+            {
+                string[] audioClips = new string[] { "scanner_scan1", "scanner_scan2", "scanner_scan3", "scanner_scan4", "scanner_scan5", "scanner_scan_loop" };
+                string clipToPlay = audioClips[Random.Range(0, audioClips.Length)];
+                this.EmitSound(clipToPlay);
+                lastScanSound = Time.time;
+            }
 
             if (Time.time - lastPictureTime > 5f && transform.position.isCloseTo(currentTarget.position, 2f))
             {
@@ -516,11 +659,47 @@ namespace GPhys.Types.Objects.FlyingNPCs
         public void Update()
         {
             if (rb == null) return;
+            if (isDead) return;
             float deltaTime = Time.deltaTime;
             MoveToTarget(deltaTime, targetPosition);
             AddNoiseToVelocity(deltaTime);
             MaintainHeight(deltaTime);
             AnimationUpdate();
+
+            if(flyLoopType == 0 && currentTarget != null)
+            {
+                SetFlyLoopType(1);
+            }
+            else if (flyLoopType == 1 && currentTarget == null)
+            {
+                SetFlyLoopType(0);
+            }
+
+            if (Type == ScannerType.ShieldScanner && carriedMine != null && carriedMine.currentState == CombineMine.State.Carried)
+            {
+                if (currentTarget != null && !isDivingWithMine)
+                {
+                    Vector3 diveDir = (currentTarget.position - transform.position).normalized;
+                    float diveDistance = 10f;
+                    Vector3 diveEnd = transform.position + diveDir * diveDistance;
+                    if (!Physics.Raycast(transform.position, diveDir, out RaycastHit hit, diveDistance, groundLayer))
+                    {
+                        isDivingWithMine = true;
+                        diveTargetPosition = diveEnd;
+                    }
+                }
+                else if (isDivingWithMine)
+                {
+                    MoveToTarget(deltaTime, diveTargetPosition);
+
+                    if (Vector3.Distance(transform.position, diveTargetPosition) < 1.5f)
+                    {
+                        DropMine();
+                        isDivingWithMine = false;
+                        targetPosition = transform.position + Vector3.up * 12f;
+                    }
+                }
+            }
 
             if (currentTarget != null)
             {
@@ -528,6 +707,25 @@ namespace GPhys.Types.Objects.FlyingNPCs
             }
             // if lastTimeSixSeven is more than 4 seconds ago, set alerted to false
             isAlerted = currentTarget != null && (Time.time - lastTimeSixSeven < 4f) && !tryingToPhoto;
+        }
+        private void DropMine()
+        {
+            if (carriedMine == null) return;
+            carriedMine.transform.SetParent(null);
+            carriedMine.currentState = CombineMine.State.Idle;
+
+            Rigidbody mineRb = carriedMine.GetComponent<Rigidbody>();
+            if (mineRb != null)
+            {
+                mineRb.isKinematic = false;
+                Vector3 linearVel = rb.transform.forward * 4f + Vector3.down * 6f;
+                mineRb.velocity = linearVel;
+            }
+
+            animator.SetBool("IsOpen", false);
+            animator.CrossFade("CloseUp", 0.2f);
+
+            carriedMine = null;
         }
 
         private void MaintainHeight(float deltaTime)

@@ -86,6 +86,8 @@ namespace GPhys.Types
         public TextMeshProUGUI healthMeter;
         public TextMeshProUGUI shieldMeter;
 
+        public Canvas LoadingCanvas;
+
         public bool isVRGuiEnabled = true;
         public bool wasHealthJustChanged = false;
         public bool wasShieldJustChanged = false;
@@ -442,7 +444,11 @@ namespace GPhys.Types
                 }
                 achievementsCanvas.gameObject.SetActive(false);
             }
-
+            LoadingCanvas = findBone("LoadingScreen").GetComponent<Canvas>();
+            if (LoadingCanvas != null)
+            {
+                LoadingCanvas.gameObject.SetActive(false);
+            }
             InitializeIntroElements();
 
             /// Current gameobject names:
@@ -481,10 +487,30 @@ namespace GPhys.Types
             {
                 vrGuiCanvas.renderMode = RenderMode.ScreenSpaceOverlay;
                 chapterTextCanvas.renderMode = RenderMode.ScreenSpaceOverlay;
+                LoadingCanvas.renderMode = RenderMode.ScreenSpaceOverlay;
                 captionsCanvas.renderMode = RenderMode.ScreenSpaceOverlay;
                 achievementsCanvas.renderMode = RenderMode.ScreenSpaceOverlay;
                 introCanvasGroup.gameObject.GetComponent<Canvas>().renderMode = RenderMode.ScreenSpaceOverlay;
                 NotificationsCanvas.renderMode = RenderMode.ScreenSpaceOverlay;
+
+                RectTransform loadRect = LoadingCanvas.transform as RectTransform;
+                // just centre of the screen.
+                if (loadRect != null)
+                {
+                    loadRect.anchorMin = new Vector2(0.5f, 0.5f);
+                    loadRect.anchorMax = new Vector2(0.5f, 0.5f);
+                    loadRect.pivot = new Vector2(0.5f, 0.5f);
+                    loadRect.anchoredPosition = Vector2.zero;
+
+                    float referenceWidth = 1920f;
+                    float referenceHeight = 1080f;
+                    float scaleX = Screen.width / referenceWidth;
+                    float scaleY = Screen.height / referenceHeight;
+                    float scale = Mathf.Min(scaleX, scaleY) * 2.1f;
+
+                    loadRect.localScale = new Vector3(scale, scale, 1f);
+                }
+
                 // make some PC adjustments, for example : the health bar should be in the bottom left corner of the screen
                 // normally the rect pos is -239.6871, -181.5249, but we should calculate it based on screen size and get the bottom left corner
                 // so it doesn’t just look like I lazily put it directly in the corner
@@ -986,6 +1012,14 @@ namespace GPhys.Types
                 }
             }
             return null;
+        }
+
+        public void SetLoading(bool isLoading)
+        {
+            if (LoadingCanvas != null)
+            {
+                LoadingCanvas.gameObject.SetActive(isLoading);
+            }
         }
 
         public void UpdateHealth(int health) => UpdateHealth((float)health);

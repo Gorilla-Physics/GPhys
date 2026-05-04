@@ -72,7 +72,7 @@ namespace GPhys.Types
         {
             PositionCamera();
 
-            if(hideViewWhenNoLinkedPortal)
+            if (hideViewWhenNoLinkedPortal)
             {
                 if (tuffrender.enabled == !(linkedPortal != null))
                 {

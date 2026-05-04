@@ -688,6 +688,8 @@ namespace GPhys.Types.Objects
             UpdateTailAimConstraints();
         }
 
+        public override bool DeflectProjectiles() => true;
+
         public int currentPage = 0;
 
         public virtual void OnGUI()

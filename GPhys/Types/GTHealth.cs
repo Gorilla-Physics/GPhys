@@ -121,6 +121,19 @@ namespace GPhys.Types
             }
         }
 
+        public void Knockback(Vector3 basePos, float strength, float radius = -999, bool useY = true) // if radius is -999, then we dont care about the radius and the force is always the same
+        {
+            Vector3 playerPos = GorillaTagger.Instance.transform.position;
+            Vector3 direction = playerPos - basePos;
+            if (!useY)
+                direction.y = 0f;
+            float distance = direction.magnitude;
+            if (radius > 0f && distance > radius)
+                return;
+            Vector3 force = direction.normalized * strength;
+            DoLaunch(force);
+        }
+
         public float GetHealthPercentage(float min, float max)
         {
             if (max == min)

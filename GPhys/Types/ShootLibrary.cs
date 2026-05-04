@@ -18,6 +18,7 @@ using GPhys.Abstracts;
 using GPhys.Types.Audial;
 using GPhys.Types.Objects;
 using GPhys.Types.Objects.FlyingNPCs;
+using GPhys.Types.Objects.RaceX.StandFamily;
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -60,6 +61,7 @@ namespace GPhys.Types
         public float fireRate;
         public GameObject projectilePrefab;     
         public GameObject impactEffectPrefab;
+        public GameObject fleshImpactPrefab;
         public ParticleSystem muzzleEffect;       
         public AudioClip[] fireSounds;           
         public bool usesTracer = true; // tracers can be used for debug, SHOULD NEVER BE USED FOR PRODUCTION!!! IT LOOKS BAD
@@ -93,17 +95,19 @@ namespace GPhys.Types
         {
             bulletConfigs = new BulletConfig[]
             {
-                new BulletConfig
+                                                new BulletConfig
                 {
                     bulletType = BulletType.Pistol,
-                    shotType = ShotType.Hitscan,
-                    damage = 15f,
-                    range = 20f,
-                    fireRate = 0.1f,
-                    usesTracer = false,
-                    tracerColor = Color.yellow,
-                    tracerWidth = 0.02f,
-                    tracerDuration = 0.1f
+                    shotType = ShotType.Projectile,
+                    damage = 25f,
+                    range = 900f,
+                    fireRate = 0.001f,
+                    pelletsPerShot = 1,
+                    projectilePrefab = Plugin.Instance.DefaultProjectile,
+                    usesTracer = true,
+                    tracerColor = Color.blue,
+                    tracerWidth = 0.05f,
+                    tracerDuration = 0.07f
                 },
                 new BulletConfig
                 {
@@ -177,6 +181,7 @@ namespace GPhys.Types
                     pelletsPerShot = 1,
                     projectilePrefab = Plugin.Instance.GunshipMachineProjectile,
                     impactEffectPrefab = Plugin.Instance.GunshipMachineProjectile_Hit,
+                    fleshImpactPrefab = Plugin.Instance.GunshipMachineProjectile_FleshHit,
                     usesTracer = true,
                     tracerColor = Color.blue,
                     tracerWidth = 0.05f,
@@ -193,6 +198,7 @@ namespace GPhys.Types
                     spread = 15,
                     projectilePrefab = Plugin.Instance.GunshipMachineProjectile,
                     impactEffectPrefab = Plugin.Instance.GunshipMachineProjectile_Hit,
+                    fleshImpactPrefab = Plugin.Instance.GunshipMachineProjectile_FleshHit,
                     usesTracer = true,
                     tracerColor = Color.blue,
                     tracerWidth = 0.05f,
@@ -218,16 +224,12 @@ namespace GPhys.Types
 {
     bulletType = BulletType.HunterFlechette,
     shotType = ShotType.Projectile,
-    damage = 45f,
-    range = 100f,
-    fireRate = 0.2f,
+    damage = 5f,
+    range = 1200f,
+    fireRate = 0.6f,
     projectilePrefab = Plugin.Instance.HunterFlechetteProjectile,
-    impactEffectPrefab = Plugin.Instance.HunterFlechetteProjectile_Hit,
-    usesTracer = true,
-    tracerColor = Color.cyan,
-    tracerWidth = 0.06f,
-    tracerDuration = 0.12f,
-    spread = 1f,
+    usesTracer = false,
+    spread = 2f,
     pelletsPerShot = 1
 },
                                 new BulletConfig
@@ -241,6 +243,7 @@ namespace GPhys.Types
                     spread = 0,
                     projectilePrefab = Plugin.Instance.GunshipMachineProjectile,
                     impactEffectPrefab = Plugin.Instance.GunshipMachineProjectile_Hit,
+                    fleshImpactPrefab = Plugin.Instance.GunshipMachineProjectile_FleshHit,
                     usesTracer = true,
                     tracerColor = Color.blue,
                     tracerWidth = 0.05f,
@@ -256,6 +259,7 @@ namespace GPhys.Types
                     pelletsPerShot = 1,
                     projectilePrefab = Plugin.Instance.GunshipMachineProjectile,
                     impactEffectPrefab = Plugin.Instance.GunshipMachineProjectile_Hit,
+                    fleshImpactPrefab = Plugin.Instance.GunshipMachineProjectile_FleshHit,
                     usesTracer = true,
                     tracerColor = Color.blue,
                     tracerWidth = 0.05f,
@@ -271,6 +275,7 @@ namespace GPhys.Types
                     pelletsPerShot = 1,
                     projectilePrefab = Plugin.Instance.GunshipMachineProjectile,
                     impactEffectPrefab = Plugin.Instance.GunshipMachineProjectile_Hit,
+                    fleshImpactPrefab = Plugin.Instance.GunshipMachineProjectile_FleshHit,
                     usesTracer = true,
                     tracerColor = Color.blue,
                     tracerWidth = 0.05f,
@@ -460,14 +465,15 @@ namespace GPhys.Types
             return true;
         }
 
-        private float GetProjectileSpeed(BulletType bulletType)
+        public float GetProjectileSpeed(BulletType bulletType)
         {
             switch (bulletType)
             {
+                case BulletType.Pistol: return 195f;
                 case BulletType.Rocket: return 25f;
                 case BulletType.ChainGun: return 60f;
                 case BulletType.StriderCannon: return 180f;
-                case BulletType.HunterFlechette: return 85f; 
+                case BulletType.HunterFlechette: return 25f; 
                 case BulletType.AR2: return 135f;
                 case BulletType.Chopper: return 120f;
                 default: return 35f;
@@ -517,13 +523,24 @@ namespace GPhys.Types
             }
         }
 
-        public void CreateBulletHole(Vector3 position, Vector3 normal, BulletConfig config = null)
+        public void CreateBulletHole(Vector3 position, Vector3 normal, BulletConfig config = null, bool didHitTarget = false)
         {
             RaycastHit hit = new RaycastHit
             {
                 point = position,
                 normal = normal
             };
+
+            if (didHitTarget && config != null && config.fleshImpactPrefab != null)
+            {
+                Quaternion offset = Quaternion.Euler(-270f, 0f, 0f);
+                GameObject fleshImpact = Instantiate(
+                    config.fleshImpactPrefab,
+                    position,
+                    Quaternion.LookRotation(normal) * offset
+                );
+                Destroy(fleshImpact, 12f);
+            }
 
             if (config != null && config.impactEffectPrefab != null)
             {
@@ -676,9 +693,23 @@ namespace GPhys.Types
         public List<Transform> ignoredTransforms = new List<Transform>();
         public static List<ShootLibraryProjectile> ActiveProjectiles = new List<ShootLibraryProjectile>();  
         public bool playedWooshSound = false;
+        private Collider thisCollider;
+        private float triggerTimer = 0f;
+        private const float triggerTimeout = 1.5f;
+        private bool isNearNPC = false;
+        public bool weAlreadyKnowWereGonnaHitTheNPC = false;
 
         public void Update()
         {
+            if(shooterTransform == null)
+            {
+                if (GTPlayer.Instance.headCollider.transform.position.isCloseTo(transform.position, 2.6f))
+                {
+                    HandleWoosh();
+                }
+                return; // how the fuck
+            }
+
             // only shoot off rockets if the shooter is a gunship
             if (shooterTransform.gameObject.GetComponent<GunShip>() != null)
             {
@@ -693,7 +724,42 @@ namespace GPhys.Types
                     }
                 });
             }
+            bool foundNPC = false;
+            for(int i = 0; i < Plugin.SpawnedGNPCs_GNPCType.Count; i++)
+            {
+                GNPC npc = Plugin.SpawnedGNPCs_GNPCType[i];
+                if (npc == null) continue;
+                if (Vector3.Distance(transform.position, npc.transform.position) < 2.0f) 
+                {
+                    foundNPC = true;
+                    break;
+                }
+            }
 
+            if (!weAlreadyKnowWereGonnaHitTheNPC)
+            {
+                if (foundNPC)
+                {
+                    if (!thisCollider.isTrigger)
+                    {
+                        thisCollider.isTrigger = true;
+                        triggerTimer = 0f;
+                    }
+                    else
+                    {
+                        triggerTimer = 0f;
+                    }
+                }
+                else if (thisCollider.isTrigger)
+                {
+                    triggerTimer += Time.deltaTime;
+                    if (triggerTimer > triggerTimeout)
+                    {
+                        thisCollider.isTrigger = false;
+                        triggerTimer = 0f;
+                    }
+                }
+            }
             if(shooterTransform.root == GorillaTagger.Instance.transform.root)
             {
                 return;
@@ -703,35 +769,40 @@ namespace GPhys.Types
             {
                 if(GTPlayer.Instance.headCollider.transform.position.isCloseTo(transform.position, 2.6f))
                 {
-                    // dot product
-                    float closenessToLeft = Vector3.Dot((transform.position - GTPlayer.Instance.headCollider.transform.position).normalized, -GTPlayer.Instance.headCollider.transform.right);
-                    float closenessToRight = Vector3.Dot((transform.position - GTPlayer.Instance.headCollider.transform.position).normalized, GTPlayer.Instance.headCollider.transform.right);
-                    float pan = Mathf.Clamp(closenessToRight - closenessToLeft, -1f, 1f);
-
-                    // if too close to centre, dont play
-                    if (Mathf.Abs(pan) < 0.3f)
-                    {
-                        return;
-                    }
-                    AudioClip clip = ImpactSoundManager.Instance.GetRandomWhoosh();
-                    // temp clip that gets added to this
-                    AudioSource temp = new GameObject("TempAudio").AddComponent<AudioSource>();
-                    temp.gameObject.transform.position = transform.position;
-                    temp.clip = clip;
-                    temp.spatialBlend = 1f;
-                    temp.maxDistance = 0.7f;
-                    // effect to make the position more obvious
-                    temp.panStereo = pan;
-                    temp.gameObject.AddComponent<AudioEffectPanControl>().PanAmount = pan;
-                    // volume to distance
-                    temp.volume = Mathf.Clamp01(1f - Vector3.Distance(GTPlayer.Instance.headCollider.transform.position, transform.position) / 2.6f);
-
-                    temp.Play();
-                    Destroy(temp.gameObject, clip.length + 0.2f);
-                    playedWooshSound = true;
-                    Debug.Log($"Played whoosh sound for projectile at {transform.position}");
+                    HandleWoosh();
                 }
             }
+        }
+
+        public void HandleWoosh()
+        {
+            // dot product
+            float closenessToLeft = Vector3.Dot((transform.position - GTPlayer.Instance.headCollider.transform.position).normalized, -GTPlayer.Instance.headCollider.transform.right);
+            float closenessToRight = Vector3.Dot((transform.position - GTPlayer.Instance.headCollider.transform.position).normalized, GTPlayer.Instance.headCollider.transform.right);
+            float pan = Mathf.Clamp(closenessToRight - closenessToLeft, -1f, 1f);
+
+            // if too close to centre, dont play
+            if (Mathf.Abs(pan) < 0.3f)
+            {
+                return;
+            }
+            AudioClip clip = ImpactSoundManager.Instance.GetRandomWhoosh();
+            // temp clip that gets added to this
+            AudioSource temp = new GameObject("TempAudio").AddComponent<AudioSource>();
+            temp.gameObject.transform.position = transform.position;
+            temp.clip = clip;
+            temp.spatialBlend = 1f;
+            temp.maxDistance = 0.7f;
+            // effect to make the position more obvious
+            temp.panStereo = pan;
+            temp.gameObject.AddComponent<AudioEffectPanControl>().PanAmount = pan;
+            // volume to distance
+            temp.volume = Mathf.Clamp01(1f - Vector3.Distance(GTPlayer.Instance.headCollider.transform.position, transform.position) / 2.6f);
+
+            temp.Play();
+            Destroy(temp.gameObject, clip.length + 0.2f);
+            playedWooshSound = true;
+            Debug.Log($"Played whoosh sound for projectile at {transform.position}");
         }
 
         public void Initialize(BulletConfig config, Transform shooter,
@@ -744,7 +815,7 @@ namespace GPhys.Types
             this.ignoredTransforms = ignoredTransforms ?? new List<Transform>();
             ActiveProjectiles.Add(this);
 
-            Collider thisCollider = GetComponent<Collider>();
+            thisCollider = GetComponent<Collider>();
             if (thisCollider == null)
             {
                 Debug.LogError("ShootLibraryProjectile: No Collider found on projectile GameObject.");
@@ -831,7 +902,37 @@ namespace GPhys.Types
                 GetComponent<Rigidbody>().collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
             }
 
-            Destroy(gameObject, lifetime);
+            if (config.bulletType != BulletType.HunterFlechette)
+            {
+                Destroy(gameObject, lifetime);
+            }
+        }
+
+        public void HunterFlechetteBehaviourHit()
+        {
+            // if we dont hit any targets
+            this.GetComponent<Rigidbody>().isKinematic = true;
+            string clipNameBase = "flechette_impact_stick";
+            int clips = 5;
+            string chosenClip = $"{clipNameBase}{UnityEngine.Random.Range(1, clips + 1)}"; // would be stuff like "flechette_impact_stick3"
+            this.EmitSound(chosenClip, 1f);
+
+            this.GetComponentInChildren<Animator>().Play("flichetteimpact");
+
+            this.DelayedAction(3f, () => {
+
+                // me wanna go boom
+                string clipNameBase = "hunter_flechette_preexplode";
+                int clips = 3;
+                string chosenClip = $"{clipNameBase}{UnityEngine.Random.Range(1, clips + 1)}"; // would be stuff like "hunter_flechette_preexplode2"
+                float l = this.EmitSound_L(chosenClip, 1f);
+                this.DelayedAction(l, () =>
+                {
+                    if (this == null) return;
+                    ExplosionLibrary.Instance.Explode("Flechette", this.transform);
+                    Destroy(gameObject, 0.001f);
+                });
+            });
         }
 
         private void OnTriggerEnter(Collider other)
@@ -909,6 +1010,39 @@ namespace GPhys.Types
             }
 
             bool didDamageSomeone = false;
+
+            /* 
+            if (hitObject.TryGetComponent<Geneworm.GenewormEye>(out Geneworm.GenewormEye eye))
+            {
+                eye.TakeDamage(damage);
+                Debug.Log($"Hit Geneworm Eye for {damage} damage");
+                CreateBulletHole(hit, true);
+                return;
+            }
+            if (hitObject.TryGetComponent<Geneworm.GenewormOrb>(out Geneworm.GenewormOrb orbit))
+            {
+                orbit.TakeDamage(damage);
+                Debug.Log($"Hit Geneworm Orbit for {damage} damage");
+                CreateBulletHole(hit, true);
+                return;
+            }
+            if (hitObject.TryGetComponent<Geneworm>(out Geneworm geneworm))
+            {
+                return;
+            }
+            */
+
+            if(hitTransform.TryGetComponent<Geneworm.GenewormEye>(out Geneworm.GenewormEye eye))
+            {
+                eye.TakeDamage(damage);
+                didDamageSomeone = true;
+            }
+            if(hitTransform.TryGetComponent<Geneworm.GenewormOrb>(out Geneworm.GenewormOrb orbit))
+            {
+                orbit.TakeDamage(damage);
+                didDamageSomeone = true;
+            }
+
             for (int i = 0; i < Plugin.SpawnedGNPCs_GNPCType.Count; i++) {
                 GNPC npc = Plugin.SpawnedGNPCs_GNPCType[i];
                 if (npc != null)
@@ -921,41 +1055,82 @@ namespace GPhys.Types
                     {
                         continue;
                     }
-                    if (Vector3.Distance(npc.transform.position, hitPoint) > 5f) continue;
-                    if (!IsVirtualImplemented(npc.GetType(), "TakeDamage",
-                        typeof(float),
-                        typeof(GTHealth.DamageType),
-                        typeof(Vector3),
-                        typeof(Vector3)))
+                    if(npc.TryGetComponent<Geneworm>(out Geneworm geneworm))
                     {
-                        npc.TakeDamage(damage);
+                        continue;
+                    }
+                    if (Vector3.Distance(npc.transform.position, hitPoint) > 2.5f) continue;
+
+                    if (!npc.fizzleWhenDead && config.bulletType == BulletType.HunterFlechette)
+                    {
+                        npc.fizzleWhenDead = true;
+                        npc.fizzleVelocity = -GetComponent<Rigidbody>().velocity * 0.5f;
+                    }
+                    if (!npc.DeflectProjectiles() || config.bulletType == BulletType.Airboat) // if we dont deflect or we're an airboat projectile
+                    {
+                        if (!IsVirtualImplemented(npc.GetType(), "TakeDamage",
+    typeof(float),
+    typeof(GTHealth.DamageType),
+    typeof(Vector3),
+    typeof(Vector3)))
+                        {
+                            npc.TakeDamage(damage);
+                        }
+                        else
+                        {
+                            npc.TakeDamage(damage, GTHealth.DamageType.Bullet, hitPoint, hitNormal);
+                        }
+                    }
+                    if (!npc.DeflectProjectiles())
+                    {
+                        npc.OnBleedEffect(hitPoint, 1f);
                     }
                     else
                     {
-                        npc.TakeDamage(damage, GTHealth.DamageType.Bullet, hitPoint, hitNormal);
+                        SpawnRic(hitPoint, Quaternion.LookRotation(-hitNormal));
                     }
-                        didDamageSomeone = true;
+
+                    didDamageSomeone = true;
                 }
             }
             if(Vector3.Distance(hitPoint, GorillaTagger.Instance.transform.position) <= 2f && shooterTransform != GorillaTagger.Instance.transform)
             {
                 GTHealth.Instance.Damage(damage, GTHealth.DamageType.Bullet);
+                BloodSystem.SplashBlood(hitPoint);
+                didDamageSomeone = true;
             }
             // ric effect and stuff
             if(!didDamageSomeone)
             {
-                Quaternion ricRotation = Quaternion.LookRotation(hitNormal);
+                Quaternion ricRotation = Quaternion.LookRotation(-hitNormal);
                 if (surfaceType == SurfaceType.Metal)
                 {
                     SpawnRic(hitPoint, ricRotation);
                 }
                 else
                 {
-                    Vector3 normal = -transform.forward;
-                    ShootLibrary.Instance.CreateBulletHole(hitPoint, normal, config);
+                    Vector3 normal = hitNormal;
+                    ShootLibrary.Instance.CreateBulletHole(hitPoint, normal, config, didDamageSomeone);
                 }
             }
-            Destroy(gameObject, 0.01f);
+            if (config.bulletType != BulletType.HunterFlechette) 
+            {
+                Destroy(gameObject, 0.01f);
+            }
+            else // // we ignore if its a flechette and we hit someone
+            {
+                if(didDamageSomeone)
+                {
+                    Destroy(gameObject, 0.01f);
+                    string clipNameBase = "flechette_flesh_impact";
+                    int clips = 4;
+                    string chosenClip = $"{clipNameBase}{UnityEngine.Random.Range(1, clips + 1)}"; // would be stuff like "flechette_flesh_impact3"
+                    this.EmitSound(chosenClip, 1f);
+                    return;
+                }
+                SpawnRic(hitPoint, Quaternion.LookRotation(-hitNormal));
+                HunterFlechetteBehaviourHit();
+            }
         }
 
         private void HandleExplosion(Vector3 explosionPoint, float damage)

@@ -32,6 +32,7 @@ namespace GPhys.Types
             public List<Collider> IgnoreColliders = new List<Collider>();
             public Action OnExplode;
             public AudioRolloffMode RolloffMode = AudioRolloffMode.Logarithmic;
+            public bool earRing = true;
 
             public void Modify(Action<ExplosionData> modifier)
             {
@@ -131,7 +132,9 @@ namespace GPhys.Types
                     else
                     {
                         if (hit.TryGetComponent(out GNPC npc))
+                        {
                             npc.TakeDamage(data.DamageAmount);
+                        }
                     }
 
                     if (hit.TryGetComponent(out ExplosiveObject eo) && !eo.hasExploded)
@@ -216,7 +219,10 @@ namespace GPhys.Types
                 if (Vector3.Distance(GTPlayer.Instance.transform.position, pos) < data.ExplosionRadius)
                 {
                     VibrationManager.ExplosionVibration(pos, data.ExplosionForce);
-                    GlobalEffects.AudioEffects.Instance.PlayEffect(GlobalEffects.AudioEffects.EffectType.EarRing);
+                    if (data.earRing)
+                    {
+                        GlobalEffects.AudioEffects.Instance.PlayEffect(GlobalEffects.AudioEffects.EffectType.EarRing);
+                    }
                 }
             }
 

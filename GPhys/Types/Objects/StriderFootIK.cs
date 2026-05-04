@@ -91,6 +91,11 @@ namespace GPhys.Types.Objects
 
         public void Update()
         {
+            if(baseStrider.carriedByDropShip)
+            {
+                return; // we dont solve foot IK
+            }
+
             if (overrideFoot)
             {
                 SetGlobalFootPosition(overrideFootPosition);
@@ -128,7 +133,10 @@ namespace GPhys.Types.Objects
                 foreach (var hit in hits)
                 {
                     if (footCollider != null && hit.collider == footCollider)
-                        continue; 
+                        continue;
+
+                    if (hit.collider.transform.root.GetComponent<Ragdoll>())
+                        continue;
 
                     if (hit.distance < closestDist)
                     {
@@ -248,6 +256,8 @@ namespace GPhys.Types.Objects
                 RaycastHit hit;
                 if (Physics.SphereCast(footIK.footTarget.position, footCollider.radius, Vector3.down, out hit, 0.2f, footIK.groundMask, QueryTriggerInteraction.Collide))
                 {
+                    if(hit.collider.transform.root.GetComponent<Ragdoll>())
+                        return;
                     if (Time.time - lastStepTime >= stepCooldown)
                     {
                         footIK.PlayFootstep();
@@ -260,6 +270,9 @@ namespace GPhys.Types.Objects
             {
                 Console.WriteLine("Foot collided with: " + collision.gameObject.name);
                 if (Time.time - lastStepTime < stepCooldown)
+                    return;
+
+                if (collision.transform.root.GetComponent<Ragdoll>())
                     return;
 
                 footIK.PlayFootstep();
