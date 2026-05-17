@@ -91,16 +91,47 @@ namespace GPhys.Types
             Explode(data, transform.position);
         }
 
+        public bool CanExplosionAffectTarget(Vector3 position, Vector3 target, Transform[] targets)
+        {
+            // traceline
+            Vector3 direction = target - position;
+            if(!TraceLine(position, target, out RaycastHit hit, LayerMask.GetMask("Gorilla Object", "Default", "NoMirror")))
+            {
+                // we chill brah
+                return true;
+            }
+            // we hit something, check if it's the player or not
+            if (hit.transform.root == GorillaTagger.Instance.transform.root)
+            {
+                // we hit the player, we good
+                return true;
+            }
+            for (int i = 0; i < targets.Length; i++)
+            {
+                if (hit.transform == targets[i])
+                {
+                    // we hit one of the targets, we good
+                    return true;
+                }
+                if(hit.transform.root == targets[i].root)
+                {
+                    // we hit the root of one of the targets, we good
+                    return true;
+                }
+            }
+            return false;
+        }
+
         private void ExplodeInternal(ExplosionData data, Vector3 pos)
         {
-
             var chain = new List<ExplosiveObject>();
             if (data.doWeDamageAtAllOrAreWeVisible)
             {
                 Collider[] hits = Physics.OverlapSphere(pos, data.ExplosionRadius * 0.6f);
 
-                foreach (var hit in hits)
+                for(int i = 0; i < hits.Length; i++)
                 {
+                    Collider hit = hits[i];
                     Rigidbody otherRb = hit.attachedRigidbody;
                     if (otherRb != null && (data.IgnoreColliders == null || !data.IgnoreColliders.Contains(hit)))
                     {
@@ -111,34 +142,38 @@ namespace GPhys.Types
                             otherRb.AddExplosionForce(data.ExplosionForce, pos, data.ExplosionRadius);
                     }
 
-                    if (data.IsLethal)
+                    // if we can see
+                    if (CanExplosionAffectTarget(pos, hit.transform.position, new Transform[] { hit.transform }))
                     {
-                        if (hit.TryGetComponent(out GNPC npc))
+                        if (data.IsLethal)
                         {
-                            if (npc.maxHealth > 120 || npc.IsCombine || npc.isMachineryOrPowerful)
+                            if (hit.TryGetComponent(out GNPC npc))
                             {
-                                if (npc.GetType() == typeof(ClassicApache))
-                                    continue;
-                                npc.TakeDamage(120, GTHealth.DamageType.Blast);
-                            }
-                            else
-                            {
-                                if (npc.GetType() == typeof(Scientist))
-                                    AchievementsManager.Instance.AddProgress("ach_troublemaker", 1);
-                                npc.Gib();
+                                if (npc.maxHealth > 120 || npc.IsCombine || npc.isMachineryOrPowerful)
+                                {
+                                    if (npc.GetType() == typeof(ClassicApache))
+                                        continue;
+                                    npc.TakeDamage(120, GTHealth.DamageType.Blast);
+                                }
+                                else
+                                {
+                                    if (npc.GetType() == typeof(Scientist))
+                                        AchievementsManager.Instance.AddProgress("ach_troublemaker", 1);
+                                    npc.Gib();
+                                }
                             }
                         }
-                    }
-                    else
-                    {
-                        if (hit.TryGetComponent(out GNPC npc))
+                        else
                         {
-                            npc.TakeDamage(data.DamageAmount);
+                            if (hit.TryGetComponent(out GNPC npc))
+                            {
+                                npc.TakeDamage(data.DamageAmount);
+                            }
                         }
-                    }
 
-                    if (hit.TryGetComponent(out ExplosiveObject eo) && !eo.hasExploded)
-                        chain.Add(eo);
+                        if (hit.TryGetComponent(out ExplosiveObject eo) && !eo.hasExploded)
+                            chain.Add(eo);
+                    }
                 }
             }
 
@@ -154,7 +189,7 @@ namespace GPhys.Types
                 }
             }
 
-            if(GTPlayer.Instance.headCollider.transform.position.isCloseTo(pos, data.ExplosionRadius))
+            if(GTPlayer.Instance.headCollider.transform.position.isCloseTo(pos, data.ExplosionRadius) && CanExplosionAffectTarget(pos, GTPlayer.Instance.headCollider.transform.position, new Transform[] { GTPlayer.Instance.headCollider.transform }))
             {
                 float distance = Vector3.Distance(GTPlayer.Instance.headCollider.transform.position, pos);
                 float damageMultiplier = 1f - (distance / data.ExplosionRadius);
@@ -165,7 +200,7 @@ namespace GPhys.Types
                 }
             }
 
-            if (data.doWeDamageAtAllOrAreWeVisible)
+            if (data.doWeDamageAtAllOrAreWeVisible && CanExplosionAffectTarget(pos, GTPlayer.Instance.headCollider.transform.position, new Transform[] { GTPlayer.Instance.headCollider.transform }))
             {
                 if (Vector3.Distance(GTPlayer.Instance.transform.position, pos) < data.ExplosionRadius)
                 {
@@ -216,7 +251,7 @@ namespace GPhys.Types
             VRGUI.Instance.ShowCaptionsText("Explosion", Color.white, data.BoomSFX != null ? data.BoomSFX[0].length + 0.02f : 1f);
             if (data.doWeDamageAtAllOrAreWeVisible)
             {
-                if (Vector3.Distance(GTPlayer.Instance.transform.position, pos) < data.ExplosionRadius)
+                if (Vector3.Distance(GTPlayer.Instance.transform.position, pos) < data.ExplosionRadius && CanExplosionAffectTarget(pos, GTPlayer.Instance.headCollider.transform.position, new Transform[] { GTPlayer.Instance.headCollider.transform }))
                 {
                     VibrationManager.ExplosionVibration(pos, data.ExplosionForce);
                     if (data.earRing)

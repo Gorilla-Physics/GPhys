@@ -20,10 +20,12 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
+using Unity.Mathematics;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.XR;
 using CommonUsages = UnityEngine.XR.CommonUsages;
+using Random = UnityEngine.Random;
 
 namespace GPhys.Types
 {
@@ -220,6 +222,26 @@ namespace GPhys.Types
         public bool overrideMousePosition = false;
         public Vector2 mouseOverridePosition = Vector2.zero;
 
+        public enum DeathSoundType
+        {
+            GPhys,
+            ClassicHEV,
+            Combine,
+        }
+
+        public DeathSoundType deathSoundType = DeathSoundType.GPhys;
+
+        public AudioSource GeigerSource;
+        public AudioClip[] GeigerClipsLow;
+        public AudioClip[] GeigerClipsHigh;
+
+        public const float GEIGERDELAY = 0.25f;
+        public float m_flgeigerRange = 1000f;
+        public float m_flgeigerDelay;
+        public int m_igeigerRangePrev;
+        private float m_flLastSoundTestTime = 0f;
+        public int m_iGeigerRange;
+
         public void PlaySound(string name, float pitch = 1f, bool showCaption = false)
         {
             if (soundEffects.TryGetValue(name, out AudioClip clip))
@@ -265,9 +287,167 @@ namespace GPhys.Types
             soundPlayer.PlayOneShot(clip);
         }
 
+        /* void CBasePlayer::UpdateGeigerCounter( void )
+{
+	byte range;
+
+	// delay per update ie: don't flood net with these msgs
+	if (gpGlobals->curtime < m_flgeigerDelay)
+		return;
+
+	m_flgeigerDelay = gpGlobals->curtime + GEIGERDELAY;
+		
+	// send range to radition source to client
+	range = (byte) clamp(Floor2Int(m_flgeigerRange / 4), 0, 255);
+
+	// This is to make sure you aren't driven crazy by geiger while in the airboat
+	if ( IsInAVehicle() )
+	{
+		range = clamp( (int)range * 4, 0, 255 );
+	}
+
+	if (range != m_igeigerRangePrev)
+	{
+		m_igeigerRangePrev = range;
+
+		CSingleUserRecipientFilter user( this );
+		user.MakeReliable();
+		UserMessageBegin( user, "Geiger" );
+			WRITE_BYTE( range );
+		MessageEnd();
+	}
+
+	// reset counter and semaphore
+	if (!random->RandomInt(0,3))
+	{
+		m_flgeigerRange = 1000;
+	}
+}
+
+        */
+        public void UpdateGeigerCounter()
+        {
+            int range;
+
+            // delay per update ie: don't flood net with these msgs
+            if (Time.time < m_flgeigerDelay)
+                return;
+
+            m_flgeigerDelay = Time.time + GEIGERDELAY;
+
+            // send range to radition source to client
+            range = Math.Clamp(MathLib.Floor2Int(m_flgeigerRange), 0, 255);
+
+            // This is to make sure you aren't driven crazy by geiger while in the airboat
+            if (GPhysGorTag.isInVehicle)
+            {
+                range = Math.Clamp((int)range * 4, 0, 255);
+            }
+
+            if (range != m_igeigerRangePrev)
+            {
+                m_igeigerRangePrev = range;
+                m_iGeigerRange = range;
+            }
+
+            // reset counter and semaphore
+            if (RandomInt(0, 3) == 0)
+            {
+                m_flgeigerRange = 1000;
+            }
+        }
+
+        private void PaintGeigerAudio()
+        {
+            int pct = 0;
+            float flvol = 0f;
+            bool highsound = false;
+
+            if (Time.time - m_flLastSoundTestTime < 0.06f)
+            {
+                return;
+            }
+            m_flLastSoundTestTime = Time.time;
+
+            if (m_iGeigerRange > 25)
+            {
+                pct = 0; // No sound if farther than 25 units
+            }
+            else if (m_iGeigerRange > 20)
+            {
+                pct = 10;
+                flvol = 0.2f;
+            }
+            else if (m_iGeigerRange > 15)
+            {
+                pct = 30;
+                flvol = 0.3f;
+                highsound = true;
+            }
+            else if (m_iGeigerRange > 10)
+            {
+                pct = 60;
+                flvol = 0.4f;
+                highsound = true;
+            }
+            else if (m_iGeigerRange > 5)
+            {
+                pct = 90;
+                flvol = 0.5f;
+                highsound = true;
+            }
+            else
+            {
+                pct = 120;
+                flvol = 0.6f;
+                highsound = true;
+            }
+
+            int randomVolFactor = Random.Range(0, 128);
+            flvol = (flvol * randomVolFactor / 255f) + 0.25f;
+
+            if (Random.Range(0, 128) < pct)
+            {
+                AudioClip clipToPlay = null;
+
+                if (highsound)
+                {
+                    if (GeigerClipsHigh != null && GeigerClipsHigh.Length > 0)
+                    {
+                        clipToPlay = GeigerClipsHigh[Random.Range(0, GeigerClipsHigh.Length)];
+                    }
+                }
+                else
+                {
+                    if (GeigerClipsLow != null && GeigerClipsLow.Length > 0)
+                    {
+                        clipToPlay = GeigerClipsLow[Random.Range(0, GeigerClipsLow.Length)];
+                    }
+                }
+
+                if (clipToPlay != null && GeigerSource != null)
+                {
+                    GeigerSource.PlayOneShot(clipToPlay, flvol);
+                }
+            }
+        }
+        public void NotifyNearbyRadiationSource(float flRange)
+        {
+            // if player's current geiger counter range is larger
+            // than range to this trigger hurt, reset player's
+            // geiger counter range 
+
+            if (m_flgeigerRange >= flRange)
+                m_flgeigerRange = flRange;
+        }
+
         public void Start()
         {
-            predefinedSequences.Add("logon", new HEVSuitSequence().AddStep("hev_logon").AddStep("_comma").AddStep("powerarmor_on").AddStep("_comma")
+            if (Plugin.HEVDeathSound != null)
+            {
+                deathSoundType = Plugin.HEVDeathSound.Value;
+            }
+            predefinedSequences.Add("logon", new HEVSuitSequence().AddStep("bell").AddStep("_period").AddStep("hev_logon").AddStep("_comma").AddStep("powerarmor_on").AddStep("_comma")
                 .AddStep("atmospherics_on").AddStep("_comma").AddStep("vitalsigns_on").AddStep("_comma")
                 .AddStep("automedic_on").AddStep("_comma").AddStep("weaponselect_on").AddStep("_comma").
                 AddStep("munitionview_on").AddStep("_comma").AddStep("communications_on").AddStep("_comma").AddStep("safe_day"));
@@ -351,6 +531,26 @@ namespace GPhys.Types
                 else
                     extensions.RemoveAt(i--);
             }
+
+            // update geigers from radioactivezone's activeZones (static), and for every one that isnt null run DistanceToNearestPoint(p) and use that point
+            float nearestRange = float.MaxValue;
+            for(int i = 0; i < RadioactiveZone.activeZones.Count; i++)
+            {
+                var zone = RadioactiveZone.activeZones[i];
+                if (zone != null)
+                {
+                    float range = zone.DistanceToNearestPoint(GTPlayer.Instance.headCollider.transform.position);
+                    if (range < nearestRange)
+                    {
+                        nearestRange = range;
+                    }
+                }
+            }
+            NotifyNearbyRadiationSource(nearestRange);
+
+            // play sounds
+            UpdateGeigerCounter();
+            PaintGeigerAudio();
 
             // hand stuff
             leftHEVHand.lastPosition = leftHEVHand.handTransform.position;
@@ -522,7 +722,7 @@ namespace GPhys.Types
                 }
             }*/
 
-            HandleMovement(moveForward, moveBackward, moveLeft, moveRight, moveUp, moveDown, increaseSpeed, lookLeft, lookRight);
+        HandleMovement(moveForward, moveBackward, moveLeft, moveRight, moveUp, moveDown, increaseSpeed, lookLeft, lookRight);
             HandleMouseLook(mouse);
 
             // smoothed zoom with every camera in the scene
@@ -1052,18 +1252,33 @@ namespace GPhys.Types
 
         public IEnumerator PlayFlatline()
         {
+            if (deathSoundType == DeathSoundType.Combine)
+            {
+                // stop all sequences and sounds
+                StopAllCoroutines();
+                scheduledSequences.Clear();
+                sequencePlaying = false;
+                if (soundPlayer != null)
+                {
+                    soundPlayer.Stop();
+                }
+
+                PlaySound(PrecacheAsset<AudioClip>($"die{RandomInt(1, 4)}"));
+                yield break;
+            }
+
             float shortBeep = 0.182f;
             float longBeep = 0.5f;
 
             var sequence = new HEVSuitSequence()
-                .AddStep("impr_beep", shortBeep)
-                .AddStep("impr_beep", shortBeep)
-                .AddStep("impr_beep", longBeep)
-                .AddStep("impr_beep", shortBeep)
-                .AddStep("impr_beep", longBeep)
-                .AddStep("impr_beep", longBeep)
-                .AddStep("impr_beep", longBeep)
-                .AddStep("impr_flatline", 1f);
+                .AddStep(deathSoundType == DeathSoundType.GPhys ? "impr_beep" : "beep", shortBeep)
+                .AddStep(deathSoundType == DeathSoundType.GPhys ? "impr_beep" : "beep", shortBeep)
+                .AddStep(deathSoundType == DeathSoundType.GPhys ? "impr_beep" : "beep", longBeep)
+                .AddStep(deathSoundType == DeathSoundType.GPhys ? "impr_beep" : "beep", shortBeep)
+                .AddStep(deathSoundType == DeathSoundType.GPhys ? "impr_beep" : "beep", longBeep)
+                .AddStep(deathSoundType == DeathSoundType.GPhys ? "impr_beep" : "beep", longBeep)
+                .AddStep(deathSoundType == DeathSoundType.GPhys ? "impr_beep" : "beep", longBeep)
+                .AddStep(deathSoundType == DeathSoundType.GPhys ? "impr_flatline" : "flatline", 1f);
 
             PlaySequenceScheduled(sequence, true);
             yield break;

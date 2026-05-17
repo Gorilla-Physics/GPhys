@@ -28,6 +28,15 @@ namespace GPhys.Types.Objects.FlyingNPCs
     {
         public override string NpcClass => "Combine";
 
+        public class DropshipOverrideDropPoint : MonoBehaviour
+        {
+            public DropShip dropshipThatSawUs;
+            public bool openContainer = false;
+
+            // basically, we can use this as a tool, the dropship will have a function that lets us set the dropship target to our point
+            // we will also ignore targets, this can be used as a way to "ride dropships"
+        }
+
         private enum State
         {
             Idle,
@@ -154,7 +163,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
         private State currentState = State.Patrol;
 
-        private const float DROPSHIP_MAX_SPEED = 40f;
+        private const float DROPSHIP_MAX_SPEED = 80f;
         private const float DROPSHIP_ACCEL_RATE = 25f;
         private const float DROPSHIP_GRAVITY = 0f;
         private const float DROPSHIP_FORCE = 35f;
@@ -243,11 +252,15 @@ namespace GPhys.Types.Objects.FlyingNPCs
         private float lastShootTime = 0f;
         private float shootInterval = 0.11f;
 
-        private const float DROP_HOVER_HEIGHT = 4.3176f;
+        private const float DROP_HOVER_HEIGHT = 1f;
         private const float ENEMY_NEAR_DIST = 40f;
         private const float PLAYER_NEAR_DIST = 40f;
         private const float CLEAN_SPOT_RADIUS = 8f;
         private const float FLATNESS_THRESHOLD = 0.95f;
+
+        private const float CONTAINER_PICKUP_Y_OFFSET = -0.6750818f;
+        private const float PICKUP_VERTICAL_THRESHOLD = 0.15f; 
+        private const float PICKUP_HORIZONTAL_THRESHOLD = 2.0f; 
 
         private Container cachedNearestContainer = null;
 
@@ -296,6 +309,23 @@ namespace GPhys.Types.Objects.FlyingNPCs
         public bool canBeSpawnedWithStrider = false;
         public bool isCarriedStrider = false;
 
+        private float containerPickupLerpSpeed = 6f;
+        private bool isContainerBeingPulled = false;
+
+
+        public bool isFriendly = false;
+
+        #region Oral Dropship Settings
+        public bool OralDropship = false;
+        private const string Oral_DeployIdle = "oral_deploy_idle";
+        private const string Oral_FlyingIdle = "oral_flying_idle";
+        private const string Oral_LiftOff = "oral_liftoff";
+        private const string Oral_AboutToLand = "oral_about_to_land";
+        public string currentOralAnim = "";
+        private float oralLandedTimer = 0f;
+        private bool oralHasDeployed = false;
+        private Coroutine oralDeployCoroutine = null;
+        #endregion
 
         protected override void Start()
         {
@@ -321,6 +351,14 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
         private void InitializeComponents()
         {
+            if(OralDropship)
+            {
+                oralDeployTransform = transform.FindBone("Deploy") ?? this.transform;
+                cruiseSpeed *= 1.6f; // we're faster 
+                maxSpeed *= 1.6f;
+                turnSpeed *= 1.3f;
+            }
+
             rb = GetComponent<Rigidbody>();
             if (rb == null)
                 rb = gameObject.AddComponent<Rigidbody>();
@@ -365,35 +403,61 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
         public void GrabContainer(Container container = null)
         {
-            if (containerPrefab != null && activeDropShipContainer == null)
+            if (activeDropShipContainer == null)
             {
                 GameObject containerObj = null;
-                if (container == null)
-                {
-                    containerObj = Instantiate(containerPrefab, containerAttachment.position, containerAttachment.rotation);
-                }
-                else
-                {
-                    containerObj = container.gameObject;
-                }
-                Destroy(containerObj.GetComponent<Rigidbody>());
-                containerObj.transform.SetParent(containerAttachment, true);
-                containerObj.transform.localPosition = Vector3.zero;
-                containerObj.transform.localRotation = Quaternion.identity;
 
-                if (containerObj.GetComponent<Container>() == null)
-                    activeDropShipContainer = containerObj.AddComponent<DropShipContainer>();
-                else
-                    activeDropShipContainer = containerObj.GetComponent<Container>();
-                if (activeDropShipContainer.GetType() == typeof(DropShipContainer))
+                if (OralDropship)
                 {
-                    DropShipContainer cont = activeDropShipContainer as DropShipContainer;
-                    cont.spawnPoint = activeDropShipContainer.transform.FindBone("DS_Container.Base");
-                    cont.shooterAttachment = activeDropShipContainer.transform.FindBone("GunRot");
-                    cont.animator = containerObj.GetComponentInChildren<Animator>();
-                    activeDropShipContainer.FindBone("Colliders").gameObject.SetActive(false);
+                    // Create an empty GameObject for the oral dropship container
+                    containerObj = new GameObject("OralDropshipContainer");
+                    containerObj.transform.SetParent(containerAttachment, true);
+                    containerObj.transform.localPosition = Vector3.zero;
+                    containerObj.transform.localRotation = Quaternion.identity;
+                    activeDropShipContainer = containerObj.AddComponent<OralDropshipContainer>();
                 }
-                activeDropShipContainer.OnPickup();
+                else if (containerPrefab != null)
+                {
+                    if (container == null)
+                    {
+                        containerObj = Instantiate(containerPrefab, containerAttachment.position, containerAttachment.rotation);
+                    }
+                    else
+                    {
+                        containerObj = container.gameObject;
+                    }
+
+                    Destroy(containerObj.GetComponent<Rigidbody>());
+                    containerObj.transform.SetParent(containerAttachment, true);
+                    containerObj.transform.localPosition = Vector3.zero;
+                    containerObj.transform.localRotation = Quaternion.identity;
+
+                    if (containerObj.GetComponent<Container>() == null)
+                    {
+                        if (!isFriendly)
+                        {
+                            activeDropShipContainer = containerObj.AddComponent<DropShipContainer>();
+                        }
+                        else
+                        {
+                            activeDropShipContainer = containerObj.AddComponent<RideableContainer>();
+                        }
+                    }
+                    else
+                    {
+                        activeDropShipContainer = containerObj.GetComponent<Container>();
+                    }
+
+                    if (activeDropShipContainer.GetType() == typeof(DropShipContainer) || activeDropShipContainer.GetType() == typeof(RideableContainer))
+                    {
+                        DropShipContainer cont = activeDropShipContainer as DropShipContainer;
+                        cont.spawnPoint = activeDropShipContainer.transform.FindBone("DS_Container.Base");
+                        cont.shooterAttachment = activeDropShipContainer.transform.FindBone("GunRot");
+                        cont.animator = containerObj.GetComponentInChildren<Animator>();
+                        activeDropShipContainer.FindBone("Colliders").gameObject.SetActive(false);
+                    }
+                    activeDropShipContainer.OnPickup();
+                }
 
                 activeContainer = containerObj;
             }
@@ -545,6 +609,11 @@ namespace GPhys.Types.Objects.FlyingNPCs
                 HandleFlightMovement();
             }
 
+            if (currentState == State.PickingUpContainer)
+            {
+                SmoothPullContainerToAttachment();
+            }
+
             UpdateFlightPhysics();
             UpdateStabilization();
             UpdateAudio();
@@ -552,6 +621,57 @@ namespace GPhys.Types.Objects.FlyingNPCs
             AnimationUpdate();
 
             HandleContainerShooting();
+
+            if (OralDropship)
+            {
+                if (currentState == State.DroppingContainer)
+                {
+
+                    if (!oralHasDeployed)
+                    {
+                        // if we're close enough to the deploy point
+                        bool ShouldDeploy = transform.position.isCloseTo(cachedDropSpot, 4f);
+                        float vel = ShouldDeploy ? rb != null ? rb.velocity.magnitude : 0f : 0f;
+                        if (ShouldDeploy)
+                        {
+                            if (vel < 2f)
+                            {
+                                oralLandedTimer += Time.deltaTime;
+                                if (oralLandedTimer >= 2f)
+                                {
+                                    oralHasDeployed = true;
+                                    if (oralDeployCoroutine == null && oralDeployTransform != null)
+                                    {
+                                        oralDeployCoroutine = StartCoroutine(Oral_DeployHeadcrabs(oralDeployTransform));
+                                    }
+                                }
+                            }
+                            else
+                            {
+                                oralLandedTimer = 0f;
+                            }
+                        }
+                        else
+                        {
+                            oralLandedTimer = 0f;
+                        }
+                    }
+                    else
+                    {
+                        float vel = rb != null ? rb.velocity.magnitude : 0f;
+                        if (vel > 4f)
+                        {
+                            oralHasDeployed = false;
+                            oralLandedTimer = 0f;
+                            if (oralDeployCoroutine != null)
+                            {
+                                StopCoroutine(oralDeployCoroutine);
+                                oralDeployCoroutine = null;
+                            }
+                        }
+                    }
+                }
+            }
         }
 
         private Vector3 FindOptimalDropOrPickupSpot(bool forPickup)
@@ -602,8 +722,8 @@ namespace GPhys.Types.Objects.FlyingNPCs
             if (bestNode == null)
                 bestNode = PathFinder.GetRandomGroundNode();
 
-            float additive = isCarriedStrider ? 13.5f : 0f;
-            return bestNode != null ? bestNode.Position + Vector3.up * (DROP_HOVER_HEIGHT + additive) : transform.position;
+            float additive = !OralDropship ? isCarriedStrider ? 13.5f : 0f : 0.5f;
+            return bestNode != null ? bestNode.Position + Vector3.up * (additive) : transform.position;
         }
 
         private void HandleContainerShooting()
@@ -628,7 +748,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
                     ShootLibrary.Instance.FireAtTarget(
                         BulletType.AR2,
                         activeDropShipContainer.FindBone("ShootEnd"),
-                        target
+                        target, 5f
                     );
                     activeDropShipContainer.FindBone("vfx_Muzzle_LaserBlue").GetComponent<ParticleSystem>().Play();
                     activeDropShipContainer.FindBone("vfx_Muzzle_LaserBlue").GetComponent<AudioSource>().PlayOneShot(activeDropShipContainer.FindBone("vfx_Muzzle_LaserBlue").GetComponent<AudioSource>().clip);
@@ -640,6 +760,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
         {
             if (activeDropShipContainer != null) return;
             if (cachedNearestContainer == null) return;
+            if (OralDropship) return;
 
             float dist = Vector3.Distance(transform.position, cachedNearestContainer.transform.position);
             if (dist < 3f)
@@ -649,45 +770,70 @@ namespace GPhys.Types.Objects.FlyingNPCs
             }
         }
 
+        private bool isWaitingToDrop = false;
+
         private void TryDropContainer()
         {
-            if (activeDropShipContainer == null) return;
+            if (activeDropShipContainer == null || isWaitingToDrop) return;
+            if (OralDropship) return;
 
             float distToDrop = Vector3.Distance(transform.position, m_vecTargetPosition);
             if (distToDrop < 6f)
             {
-                var containerTransform = activeDropShipContainer.transform;
-                var containerRigidbody = activeDropShipContainer.AddComponent<Rigidbody>();
-                var collidersBone = activeDropShipContainer.transform.FindBone("Colliders");
-                Container cont = activeDropShipContainer;
-
-                if(activeDropShipContainer.GetType() == typeof(Strider.DropShipStriderContainer))
+                if (activeDropShipContainer.usePreDropDelay)
                 {
-                    activeDropShipContainer.OnDrop();
-                    Destroy(activeDropShipContainer, 0.01f);
-                    activeDropShipContainer = null;
-                    activeContainer = null;
-                    isCarriedStrider = false;
-                    return;
+                    isWaitingToDrop = true;
+                    rb.constraints = RigidbodyConstraints.FreezeRotation;
+                    activeDropShipContainer.OnAboutToDrop(
+                        activeDropShipContainer.preDropDelay,
+                        () => {
+                            isWaitingToDrop = false;
+                            rb.constraints = RigidbodyConstraints.None;
+                            ActuallyDropContainer();
+                        }
+                    );
                 }
-
-                containerTransform.SetParent(null, true);
-
-                if (containerRigidbody != null)
+                else
                 {
-                    containerRigidbody.isKinematic = false;
-                    containerRigidbody.mass = 12f;
-                    containerRigidbody.angularDamping = 1.5f;
-                    containerRigidbody.velocity = Vector3.zero;
+                    ActuallyDropContainer();
                 }
+            }
+        }
 
-                if (collidersBone != null && collidersBone.gameObject != null)
-                    collidersBone.gameObject.SetActive(true);
+        private void ActuallyDropContainer()
+        {
+            if (OralDropship) return; // the container is apart of us
+            var containerTransform = activeDropShipContainer.transform;
+            var containerRigidbody = activeDropShipContainer.AddComponent<Rigidbody>();
+            var collidersBone = activeDropShipContainer.transform.FindBone("Colliders");
+            Container cont = activeDropShipContainer;
 
+            if (activeDropShipContainer.GetType() == typeof(Strider.DropShipStriderContainer))
+            {
                 activeDropShipContainer.OnDrop();
+                Destroy(activeDropShipContainer, 0.01f);
                 activeDropShipContainer = null;
                 activeContainer = null;
+                isCarriedStrider = false;
+                return;
             }
+
+            containerTransform.SetParent(null, true);
+
+            if (containerRigidbody != null)
+            {
+                containerRigidbody.isKinematic = false;
+                containerRigidbody.mass = 12f;
+                containerRigidbody.angularDamping = 1.5f;
+                containerRigidbody.velocity = Vector3.zero;
+            }
+
+            if (collidersBone != null && collidersBone.gameObject != null)
+                collidersBone.gameObject.SetActive(true);
+
+            activeDropShipContainer.OnDrop();
+            activeDropShipContainer = null;
+            activeContainer = null;
         }
 
         private Transform FindTargetWithinDistance(float maxDistance)
@@ -718,13 +864,76 @@ namespace GPhys.Types.Objects.FlyingNPCs
         private float smoothedVelXVelocity;
         private float smoothedVelZVelocity;
         public bool wasHover = false;
+        private void Oral_OpenDoorAnim()
+        {
+        }
+        private void Oral_CloseDoorAnim()
+        {
+
+        }
+        private void PlayOralAnim(string anim)
+        {
+            if (currentOralAnim != anim && animator != null)
+            {
+                currentOralAnim = anim;
+                animator.CrossFade(anim, 0.2f);
+            }
+        }
 
         public void AnimationUpdate()
         {
             const string moveXParam = "MoveX";
             const string moveZParam = "MoveZ";
             const string hoverParam = "isHover";
+            if (OralDropship)
+            {
+                bool isDescending = rb != null && rb.velocity.y < -2f;
+                bool isAscending = rb != null && rb.velocity.y > 2f;
 
+                switch (currentState)
+                {
+                    case State.DroppingContainer:
+                        if (transform.position.isCloseTo(cachedDropSpot, 12))
+                        {
+                            if (isDescending || (Physics.Raycast(transform.position, Vector3.down, out RaycastHit hit4, 10f, groundLayer) && hit4.distance < 12f))
+                                PlayOralAnim(Oral_AboutToLand);
+                            else if (rb.linearVelocity.magnitude < 2f)
+                            {
+                                PlayOralAnim(Oral_DeployIdle);
+                            }
+                        }
+                        else
+                        {
+                            PlayOralAnim(Oral_FlyingIdle);
+                        }
+                            break;
+                    case State.Approaching:
+                        if (isDescending || (Physics.Raycast(transform.position, Vector3.down, out RaycastHit hit3, 10f, groundLayer) && hit3.distance < 12f))
+                            PlayOralAnim(Oral_AboutToLand);
+                        else
+                            PlayOralAnim(Oral_FlyingIdle);
+                        break;
+
+                    case State.Deploying:
+                    case State.SpawningUnits:
+                        PlayOralAnim(Oral_DeployIdle);
+                        break;
+
+                    case State.PickingUpContainer:
+                    case State.Patrol:
+                        PlayOralAnim(Oral_FlyingIdle);
+                        break;
+                    case State.Retreating:
+                        if (isAscending || (Physics.Raycast(transform.position, Vector3.down, out RaycastHit hit2, 10f, groundLayer) && hit2.distance > 12f))
+                            PlayOralAnim(Oral_LiftOff);
+                        break;
+
+                    default:
+                        PlayOralAnim(Oral_FlyingIdle);
+                        break;
+                }
+                return;
+            }
             if (animator == null) { Debug.LogWarning("Animator not assigned!"); return; }
             if (rb == null) { Debug.LogWarning("Rigidbody not assigned!"); return; }
 
@@ -829,6 +1038,79 @@ namespace GPhys.Types.Objects.FlyingNPCs
             ComputeAngularVelocity(accel, m_vecDesiredFaceDir);
             Flight();
         }
+        private void PrepareContainerForPickup(Container container)
+        {
+            foreach (var col in container.GetComponentsInChildren<Collider>())
+                col.enabled = false;
+
+            var rb = container.GetComponent<Rigidbody>();
+            if (rb != null)
+                rb.isKinematic = true;
+        }
+
+        private void SmoothPullContainerToAttachment()
+        {
+            if (!isContainerBeingPulled || cachedNearestContainer == null)
+                return;
+
+            Transform contTransform = cachedNearestContainer.transform;
+            contTransform.position = Vector3.Lerp(
+                contTransform.position,
+                containerAttachment.position,
+                Time.deltaTime * containerPickupLerpSpeed
+            );
+            contTransform.rotation = Quaternion.Slerp(
+                contTransform.rotation,
+                containerAttachment.rotation,
+                Time.deltaTime * containerPickupLerpSpeed
+            );
+        }
+        private void SetOralDropshipFarthestAirNode()
+        {
+            // Find all air nodes above current Y
+            var airNodes = PathFinder.Nodes
+                .Where(n => n.Type == PathFinder.PathNode.NodeType.Air && n.Position.y > transform.position.y - 10f)
+                .ToList();
+
+            if (airNodes.Count == 0)
+            {
+                SetRetreatTarget();
+                return;
+            }
+
+            Vector3 forward = transform.forward;
+            Vector3 currentPos = transform.position;
+            PathFinder.PathNode farthestNode = null;
+            float maxDist = 0f;
+
+            foreach (var node in airNodes)
+            {
+                Vector3 toNode = node.Position - currentPos;
+                float dot = Vector3.Dot(forward.normalized, toNode.normalized);
+                if (dot > 0.7f) 
+                {
+                    float dist = toNode.magnitude;
+                    if (dist > maxDist)
+                    {
+                        maxDist = dist;
+                        farthestNode = node;
+                    }
+                }
+            }
+
+            if (farthestNode != null)
+            {
+                patrolTarget = farthestNode.Position;
+            }
+            else
+            {
+                SetRetreatTarget();
+            }
+        }
+
+        private bool oralRetreatAscending = false;
+private float oralRetreatAscendStartTime = 0f;
+private const float ORAL_RETREAT_ASCEND_DURATION = 3f;
 
         private void HandleFlightMovement()
         {
@@ -839,9 +1121,33 @@ namespace GPhys.Types.Objects.FlyingNPCs
             switch (currentState)
             {
                 case State.PickingUpContainer:
-                    targetPos = cachedPickupSpot;
-                    m_vecTargetPosition = targetPos;
-                    MoveAboveThenDescend(targetPos, true);
+                    if (cachedNearestContainer != null)
+                    {
+                        Vector3 toContainer = (cachedNearestContainer.transform.position - transform.position).normalized;
+                        m_vecDesiredFaceDir = toContainer;
+
+                        Vector3 offset = containerAttachment.position - transform.position;
+                        Vector3 desiredPickupPos = cachedNearestContainer.transform.position - offset;
+                        desiredPickupPos.y = cachedNearestContainer.transform.position.y + DROP_HOVER_HEIGHT;
+
+                        m_vecTargetPosition = desiredPickupPos;
+
+                        float dist = Vector3.Distance(transform.position, cachedNearestContainer.transform.position);
+                        if (dist < 11f)
+                        {
+                            PrepareContainerForPickup(cachedNearestContainer);
+                            isContainerBeingPulled = true;
+                        }
+                        else
+                        {
+                            isContainerBeingPulled = false;
+                        }
+                    }
+                    else
+                    {
+                        m_vecTargetPosition = cachedPickupSpot;
+                    }
+                    MoveAboveThenDescend(m_vecTargetPosition, true);
                     break;
 
                 case State.DroppingContainer:
@@ -863,8 +1169,20 @@ namespace GPhys.Types.Objects.FlyingNPCs
                     break;
 
                 case State.Retreating:
-                    targetPos = patrolTarget;
-                    m_vecTargetPosition = targetPos;
+                    if (OralDropship && oralRetreatAscending)
+                    {
+                        m_vecTargetPosition = transform.position + Vector3.up * 15f;
+                        if (Time.time - oralRetreatAscendStartTime >= ORAL_RETREAT_ASCEND_DURATION)
+                        {
+                            oralRetreatAscending = false;
+                            SetOralDropshipFarthestAirNode();
+                        }
+                    }
+                    else
+                    {
+                        targetPos = patrolTarget;
+                        m_vecTargetPosition = targetPos;
+                    }
                     break;
 
                 default:
@@ -874,8 +1192,8 @@ namespace GPhys.Types.Objects.FlyingNPCs
             }
 
             Vector3 vecTargetPosition = ComputeActualTargetPosition(maxSpeed, 1.2f, true);
-            Vector3 desiredFaceDir = (currentState != State.Patrol && currentState != State.Idle) && currentTarget != null ?
-                ComputeActualTargetPosition(currentTarget.position, maxSpeed, 1.2f, true) : vecTargetPosition;
+            Vector3 desiredFaceDir = (!OralDropship && currentState != State.Retreating && oralRetreatAscending) ? (!OralDropship && currentState != State.Retreating && !oralRetreatAscending) ? currentState != State.DroppingContainer ? (currentState != State.Patrol && currentState != State.Idle) && currentTarget != null ?
+                ComputeActualTargetPosition(currentTarget.position, maxSpeed, 1.2f, true) : vecTargetPosition : transform.forward : ComputeActualTargetPosition(patrolTarget, maxSpeed, 1.2f, true) : transform.forward;
 
             Vector3 accel;
             UpdateFacingDirection(desiredFaceDir, currentTarget != null);
@@ -2001,6 +2319,11 @@ namespace GPhys.Types.Objects.FlyingNPCs
         private void UpdateTargetDetection()
         {
             if (Time.time < individualTargetCheckTime) return;
+            if (currentState == State.PickingUpContainer)
+            {
+                currentTarget = null;
+                return;
+            }
             if ((currentState != State.Patrol || currentState != State.Idle) && didJustDeploy)
             {
                 currentTarget = null;
@@ -2070,7 +2393,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
                     break;
 
                 case State.Deploying:
-                    if (Time.time - deploymentStartTime > 5f && !isDeploying)
+                    if (Time.time - deploymentStartTime > 10f && !isDeploying)
                     {
                         StartUnitSpawning();
                         didJustDeploy = true;
@@ -2131,7 +2454,16 @@ namespace GPhys.Types.Objects.FlyingNPCs
                     }
                     break;
                 case State.Retreating:
-                    SetRetreatTarget();
+                    if (OralDropship)
+                    {
+                        oralRetreatAscending = true;
+                        oralRetreatAscendStartTime = Time.time;
+                        m_vecTargetPosition = transform.position + Vector3.up * 15f; 
+                    }
+                    else
+                    {
+                        SetRetreatTarget();
+                    }
                     break;
             }
         }
@@ -2163,11 +2495,27 @@ namespace GPhys.Types.Objects.FlyingNPCs
             }
         }
 
+        private Transform oralDeployTransform; 
+
         private void StartDeployment()
         {
             deploymentPosition = GetOptimalDeploymentPosition();
             deploymentStartTime = Time.time;
             isDeploying = true;
+
+            if (OralDropship)
+            {
+                Oral_OpenDoorAnim();
+                if (oralDeployTransform != null)
+                {
+                    Debug.Log("[OralDropship] Starting headcrab deploy coroutine.");
+                    StartCoroutine(Oral_DeployHeadcrabs(oralDeployTransform));
+                }
+                else
+                {
+                    Debug.LogWarning("[OralDropship] No deploy transform found!");
+                }
+            }
 
             if (deploymentSounds != null && deploymentSounds.Length > 0)
             {
@@ -2196,11 +2544,32 @@ namespace GPhys.Types.Objects.FlyingNPCs
             if (activeContainer == null) return;
 
         }
+        private IEnumerator Oral_DeployHeadcrabs(Transform deployTransform)
+        {
+            int count = 20;
+            float interval = 10f / count;
+            Vector3 basePos = deployTransform.position;
+
+            for (int i = 0; i < count; i++)
+            {
+                Plugin.Instance.SpawnHeadcrab(basePos, deployTransform.rotation);
+                yield return new WaitForSeconds(interval);
+            }
+            oralDeployCoroutine = null;
+
+            if (OralDropship)
+            {
+                ChangeState(State.Retreating);
+            }
+        }
 
         private void FinishDeployment()
         {
             isDeploying = false;
             animator.CrossFade("Movement Blend Tree", 0.2f);
+
+            if (OralDropship)
+                Oral_CloseDoorAnim();
 
             if (activeContainer != null)
             {
@@ -2355,7 +2724,10 @@ namespace GPhys.Types.Objects.FlyingNPCs
             private Rigidbody originalBody;
             private GameObject bodyHolder;
 
-            public void Start()
+            public float preDropDelay = 10f; 
+            public bool usePreDropDelay = true; 
+
+            public virtual void Start()
             {
                 for (int i = 0; i < this.gameObject.GetComponentInChildren<Collider>().transform.childCount; i++)
                 {
@@ -2376,8 +2748,24 @@ namespace GPhys.Types.Objects.FlyingNPCs
                     }
                 }
                 originalBody = GetComponent<Rigidbody>();
+                Start_Drop();
             }
 
+            public virtual void Start_Drop() // drop as in dropship, not container dropping
+            {
+
+            }
+
+            public virtual void OnAboutToDrop(float delay, Action onComplete)
+            {
+                StartCoroutine(AboutToDropCoroutine(delay, onComplete));
+            }
+
+            private IEnumerator AboutToDropCoroutine(float delay, Action onComplete)
+            {
+                yield return new WaitForSeconds(delay);
+                onComplete?.Invoke();
+            }
             public virtual void OnPickup()
             {
                 disableMeWhenGrabbed.ToList().ForEach(c => c.enabled = false);
@@ -2434,33 +2822,48 @@ namespace GPhys.Types.Objects.FlyingNPCs
         public class DefaultContainer : Container
         {
         }
-
-        public class DropShipContainer : Container
+        public class OralDropshipContainer : Container
         {
+            public override void Start() { }
+            public override void Start_Drop() { }
+            public override void OnPickup() { }
+            public override void OnAboutToDrop(float delay, Action onComplete)
+            {
+                onComplete?.Invoke();
+            }
+            public override void OnDrop() { }
+        }
+
+        public class RideableContainer : Container
+        {
+            public Seat seat;
             public Transform spawnPoint;
             public Transform shooterAttachment;
             public Animator animator;
 
+            public override void Start_Drop()
+            {
+                base.Start_Drop();
+                preDropDelay = 5f;
+                seat = gameObject.AddComponent<Seat>();
+                seat.seatTransform = spawnPoint;
+            }
+
             public void Open()
             {
                 if (animator != null)
+                {
+                    animator.Play("container_open");
                     animator.SetBool("isOpen", true);
+                }
             }
 
             public void Close()
             {
                 if (animator != null)
-                    animator.SetBool("isOpen", false);
-            }
-
-            private IEnumerator SpawnNPCs()
-            {
-                int interval = 2;
-                int iterations = Random.Range(3, 6);
-                for (int i = 0; i < iterations; i++)
                 {
-                    SpawnUnit();
-                    yield return new WaitForSeconds(2f);
+                    animator.Play("container_close");
+                    animator.SetBool("isOpen", false);
                 }
             }
 
@@ -2471,19 +2874,90 @@ namespace GPhys.Types.Objects.FlyingNPCs
                 Close();
             }
 
+            public override void OnAboutToDrop(float delay, Action onComplete)
+            {
+                base.OnAboutToDrop(delay, onComplete);
+                Open();
+            }
+
             public override void OnDrop()
             {
                 base.OnDrop();
                 Debug.Log("Container dropped!");
+                Close();
+                GetComponent<Rigidbody>().constraints = RigidbodyConstraints.FreezeRotation;
+            }
+        }
+
+        public class DropShipContainer : Container
+        {
+            public Transform spawnPoint;
+            public Transform shooterAttachment;
+            public Animator animator;
+
+            public override void Start_Drop()
+            {
+                base.Start_Drop();
+                preDropDelay = 3f;
+            }
+
+            public void Open()
+            {
+                if (animator != null)
+                {
+                    animator.Play("container_open");
+                    animator.SetBool("isOpen", true);
+                }
+            }
+
+            public void Close()
+            {
+                if (animator != null)
+                {
+                    animator.Play("container_close");
+                    animator.SetBool("isOpen", false);
+                }
+            }
+
+            private IEnumerator SpawnNPCs()
+            {
+                int intervalFromPreDropDelay = preDropDelay > 0 ? Mathf.RoundToInt(preDropDelay / 3f) : 1; 
+                int spawns = 0;
+                while (spawns < 3)
+                {
+                    SpawnUnit();
+                    spawns++;
+                    yield return new WaitForSeconds(intervalFromPreDropDelay);
+                }
+            }
+
+            public override void OnPickup()
+            {
+                base.OnPickup();
+                Debug.Log("Container picked up!");
+                Close();
+            }
+
+            public override void OnAboutToDrop(float delay, Action onComplete)
+            {
+                base.OnAboutToDrop(delay, onComplete);
                 Open();
                 StartCoroutine(SpawnNPCs());
+            }
+
+            public override void OnDrop()
+            {
+                base.OnDrop();
+                Debug.Log("Container dropped!");
+                Close();
+                GetComponent<Rigidbody>().constraints = RigidbodyConstraints.FreezeRotation;
             }
 
             public void SpawnUnit()
             {
                 if (spawnPoint == null) return;
                 Debug.Log("Spawning unit at " + spawnPoint.position);
-                Plugin.Instance.SpawnHeadcrab(spawnPoint.position, spawnPoint.rotation);
+                Plugin.Instance.SpawnCombineBall(spawnPoint.position, spawnPoint.rotation, transform.forward);
             }
         }
     }

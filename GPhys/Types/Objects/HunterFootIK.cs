@@ -63,6 +63,10 @@ namespace GPhys.Types.Objects
 
         private bool _hasData;
 
+        public bool FreezeUnlessBaseHuntersHeadsForwardDotIsTooFarFromWhenWeStartedFreezing = false;
+        public float FreezeDotThreshold = 0.5f;
+        public Vector3 initialRotation;
+
         public void Setup(MultiPositionConstraint footConstraint, LayerMask groundMask, Hunter Hunter, Transform imHornyAsFuckAndXenonHarassingMeIsTheOnlyWayToKeepItLikeThat, Vector3 offset, float rayDistance = 300f, float dataTimeout = 0.1f)
         {
             this.footConstraint = footConstraint;
@@ -96,6 +100,17 @@ namespace GPhys.Types.Objects
 
         public void Update()
         {
+            if (this.baseHunter != null && FreezeUnlessBaseHuntersHeadsForwardDotIsTooFarFromWhenWeStartedFreezing)
+            {
+                ApplySlerping();
+                float hunterDotToInit = Vector3.Dot(baseHunter.transform.forward, initialRotation);
+                if (hunterDotToInit >= FreezeDotThreshold)
+                {
+                    return; // dont continue the update
+                }
+                initialRotation = baseHunter.transform.forward;
+            }
+
             if (stopHandMovement)
                 return;
 

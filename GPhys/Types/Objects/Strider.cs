@@ -83,6 +83,8 @@ namespace GPhys.Types.Objects
 
         public Vector3 savedNavAgentTarget;
 
+        public Vector3 centreOfBounds;
+
         // the main goal is just so if theres a player we set it to LookAtTarget, else we just look at the Destination
         public enum FollowPathType
         {
@@ -310,9 +312,23 @@ namespace GPhys.Types.Objects
             }
         }
 
+        public Vector3 crouchStartPos;
+        public float lastBoundCheck = 0f;
+        public float boundCheckInterval = 0.012f;
+
         public void Update()
         {
             UpdateAnimation();
+
+            if (Time.time - lastBoundCheck >= boundCheckInterval)
+            {
+                CapsuleCollider collider = GetComponent<CapsuleCollider>();
+                collider.center = new Vector3(collider.center.x, isCrouching ? -12.53f : -0.55f, collider.center.z);
+                //centreOfBounds = skinnedMeshRenderers[0].bounds.center;
+                centreOfBounds = collider.bounds.center; // we want the head, not the body.
+                lastBoundCheck = Time.time;
+            }
+
             if (mindControl)
             {
                 if (mindControlCamera == null)
@@ -344,6 +360,16 @@ namespace GPhys.Types.Objects
                     DestroyMindControlCamera();
                 }
             }
+
+            if(!canMove && isCrouching)
+            {
+                agent.velocity = Vector3.zero;
+                agent.nextPosition = crouchStartPos;
+                transform.position = crouchStartPos;
+                agent.Warp(crouchStartPos);
+                agent.SetDestination(crouchStartPos);
+            }
+
             if (!canMove && agent.destination != transform.position)
             {
                 agent.SetDestination(transform.position);
@@ -601,6 +627,7 @@ namespace GPhys.Types.Objects
             agent.baseOffset = CrouchingStriderHeight;
             animator.CrossFade("Crouch", 0.2f);
             canMove = false;
+            crouchStartPos = transform.position;
             isCrouching = true;
             agent.speed = CrouchingSpeed;
             this.DelayedAction(6.11f, () => canMove = true);
@@ -1283,9 +1310,21 @@ namespace GPhys.Types.Objects
                 {
                     if (isCrouching)
                     {
-                        Stand();
-                        NPCShouldCrouch = false;
-                        isCrouching = false;
+                        bool canStand = true;
+                        // do a raycast up from the centre, if we hit anything that isnt above 5 units, we're probably under something and should stay crouched, otherwise we can safely stand
+                        if (Physics.Raycast(centreOfBounds, Vector3.up, out RaycastHit hit, 5f, groundLayer))
+                        {
+                            if (hit.point.y - centreOfBounds.y < 5f)
+                            {
+                                canStand = false;
+                            }
+                        }
+                        if (canStand)
+                        {
+                            Stand();
+                            NPCShouldCrouch = false;
+                            isCrouching = false;
+                        }
                     }
                 }
 

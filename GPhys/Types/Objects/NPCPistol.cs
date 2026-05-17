@@ -1,6 +1,7 @@
 ﻿using System;
 using UnityEngine;
 using GPhys.Abstracts;
+using System.Collections.Generic;
 
 namespace GPhys.Types.Objects
 {
@@ -37,11 +38,19 @@ namespace GPhys.Types.Objects
             {
                 if (muzzleFlash != null)
                     muzzleFlash.Play();
-                Ray ray = new Ray(shootPoint.position, shootPoint.forward);
-                if (Physics.Raycast(ray, out RaycastHit hit, maxRange))
+                Vector3 finalPos = shootPoint.position + shootPoint.forward * maxRange;
+                if (
+                    Physics.Raycast(
+                        shootPoint.position,
+                        shootPoint.forward,
+                        out RaycastHit hit,
+                        maxRange
+                    )
+                )
                 {
-                    ProcessHit(hit);
+                    finalPos = hit.point;
                 }
+                ShootLibrary.Instance.FireShot(BulletType.Pistol, shootPoint.position, finalPos, GorillaTagger.Instance.transform, null, 1, new List<Transform>() { this.transform });
             }
 
             if (currentAmmo <= 0)

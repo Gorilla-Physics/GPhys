@@ -453,6 +453,17 @@ namespace GPhys.Types
                 projComponent = projectile.AddComponent<ShootLibraryProjectile>();
             }
 
+            // do a cast in the direction we're shooting to see if we hit an NPC right away, if we do then set the projComponent's weAlreadyKnowWereGonnaHitTheNPC boolean to true so that it can skip the npc detection code in its update loop and just be guaranteed to hit the npc
+            projComponent.weAlreadyKnowWereGonnaHitTheNPC = false;
+            RaycastHit hit;
+            if (Physics.Raycast(origin, direction, out hit, 8f))
+            {
+                if (hit.transform.GetComponent<GNPC>() != null ||
+                    hit.transform.root == GorillaTagger.Instance.transform.root)
+                {
+                    projComponent.weAlreadyKnowWereGonnaHitTheNPC = true;
+                }
+            }
             projComponent.Initialize(config, shooterTransform, onHit, damageMultiplier, ignoredTransforms);
 
             Rigidbody rb = projectile.GetComponent<Rigidbody>();
@@ -1043,6 +1054,18 @@ namespace GPhys.Types
                 didDamageSomeone = true;
             }
 
+            if (hitTransform.TryGetComponent(out ExplosiveObject boom))
+            {
+                if (boom.catchOnFire)
+                {
+                    boom.CatchOnFire();
+                }
+                else
+                {
+                    boom.Explode();
+                }
+            }
+
             for (int i = 0; i < Plugin.SpawnedGNPCs_GNPCType.Count; i++) {
                 GNPC npc = Plugin.SpawnedGNPCs_GNPCType[i];
                 if (npc != null)
@@ -1093,7 +1116,7 @@ namespace GPhys.Types
                     didDamageSomeone = true;
                 }
             }
-            if(Vector3.Distance(hitPoint, GorillaTagger.Instance.transform.position) <= 2f && shooterTransform != GorillaTagger.Instance.transform)
+            if(Vector3.Distance(hitPoint, GorillaTagger.Instance.transform.position) <= 0.6f && shooterTransform != GorillaTagger.Instance.transform)
             {
                 GTHealth.Instance.Damage(damage, GTHealth.DamageType.Bullet);
                 BloodSystem.SplashBlood(hitPoint);
@@ -1125,7 +1148,7 @@ namespace GPhys.Types
                     string clipNameBase = "flechette_flesh_impact";
                     int clips = 4;
                     string chosenClip = $"{clipNameBase}{UnityEngine.Random.Range(1, clips + 1)}"; // would be stuff like "flechette_flesh_impact3"
-                    this.EmitSound(chosenClip, 1f);
+                    EmitSound(transform.position, chosenClip, 1f);
                     return;
                 }
                 SpawnRic(hitPoint, Quaternion.LookRotation(-hitNormal));

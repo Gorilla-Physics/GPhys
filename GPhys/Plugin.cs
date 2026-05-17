@@ -72,6 +72,7 @@ using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 using UnityEngine.XR;
 using Valve.VR;
+using static GPhys.Types.HEVSuit;
 using static GPhys.Types.ImpactSoundManager;
 using Color = UnityEngine.Color;
 using Debug = UnityEngine.Debug;
@@ -832,6 +833,7 @@ namespace GPhys
         public AudioClip HunterflechetteFireSound;
 
         public GameObject DropshipPrefab;
+        public GameObject OralDropshipPrefab;
         public GameObject DropshipContainerPrefab;
 
         public GameObject MetrocopPrefab;
@@ -868,6 +870,8 @@ namespace GPhys
         public AudioClip FloorTurretactiveSound; // before starts shooting
         public AudioClip FloorTurretpingSound;
         public AudioClip[] FloorTurretshootSounds;
+
+        public GameObject Door01Prefab;
 
         public GameObject gunshipBellyBoom;
 
@@ -918,7 +922,7 @@ namespace GPhys
 
         #endregion Ragdoll Counterparts
 
-#endregion Assets & Prefabs
+        #endregion Assets & Prefabs
 
         #region Campaign Assets & Prefabs
 
@@ -971,7 +975,7 @@ namespace GPhys
 
         #endregion Addons
 
-#endregion Fields
+        #endregion Fields
         #region Config Values
 
         public static ConfigEntry<bool> HavePropKey { get; private set; }                    // If disabled, it will not have the Photon Custom Prop for GPhys.
@@ -985,6 +989,8 @@ namespace GPhys
         public static ConfigEntry<bool> ToolgunVoiceCommands { get; private set; }           // if true, you can use voice commands with the toolgun
         public static ConfigEntry<bool> VehicleHeadRotation { get; private set; }            // if false, the player will not rotate with vehicles
         public static ConfigEntry<bool> AngryAntlions { get; private set; }              // if true, antlions will spawn when touching the sand.
+
+        public static ConfigEntry<HEVSuit.DeathSoundType> HEVDeathSound { get; private set; }    // what sound the HEV suit makes when you die
 
         public static Hashtable GPhysProperties { get; private set; } = new Hashtable
 {
@@ -1018,7 +1024,7 @@ namespace GPhys
 
         public bool WasSteamVRInited = false;
 
-#endregion Config Values
+        #endregion Config Values
         #region DLL Import
 
         [DllImport("user32.dll")]
@@ -1193,8 +1199,6 @@ namespace GPhys
 
         private void SetupGlobalReferences()
         {
-            GNPC.GlobalGorillaTransform = Camera.main.transform;
-
             ShaderVariantCollection svc = AssetBundle.LoadAsset<ShaderVariantCollection>("GPhys_SVC");
             svc.WarmUp();
 
@@ -1205,7 +1209,7 @@ namespace GPhys
             Combinelogo = AssetBundle.LoadAsset<Texture2D>("Combine_main_symbol");
             mainMixer = AssetBundle.LoadAsset<AudioMixer>("MainMixer");
 
-           // OnGUITexture = new RenderTexture(1024, 1024, 24);
+            // OnGUITexture = new RenderTexture(1024, 1024, 24);
 
             WaterMaterial = AssetBundle.LoadAsset<Material>("goon 1");
         }
@@ -1357,8 +1361,9 @@ namespace GPhys
             EZBHaptic.Instance.Init();
             FizzleManager.Instance.fizzleMaterial = LoadAsset<Material>("dissolvemurderdiething");
 
-            ExplosionLibrary.Instance.RegisterExplosionType("Default", new ExplosionLibrary.ExplosionData() { 
-                BoomSFX = new AudioClip[] { 
+            ExplosionLibrary.Instance.RegisterExplosionType("Default", new ExplosionLibrary.ExplosionData()
+            {
+                BoomSFX = new AudioClip[] {
                     LoadAsset<AudioClip>("explode3normal"),
                     LoadAsset<AudioClip>("explode4normal"),
                     LoadAsset<AudioClip>("explode5normal"),
@@ -1443,6 +1448,7 @@ namespace GPhys
                 DamageAmount = 90f,
                 IsLethal = false,
                 earRing = false,
+                ExplosionForce = 0, // we dont add any force
             });
         }
 
@@ -1501,7 +1507,7 @@ namespace GPhys
 
         private void SetupConfiguration()
         {
-         //   GameObject.Find("Miscellaneous Scripts/PrivateUIRoom_HandRays/")?.SetActive(false);
+            //   GameObject.Find("Miscellaneous Scripts/PrivateUIRoom_HandRays/")?.SetActive(false);
 
             HealthDisplayType = Config.Bind(
                 "VR GUI",
@@ -1539,6 +1545,16 @@ namespace GPhys
                 false,
                 "If true, antlions will spawn when touching the sand."
             );
+            HEVDeathSound = Config.Bind(
+                "HEV Suit",
+                "DeathSound",
+                HEVSuit.DeathSoundType.GPhys,
+                "What sound the HEV suit makes when you die"
+            );
+            if (Plugin.HEVDeathSound != null)
+            {
+                HEVSuit.Instance.deathSoundType = Plugin.HEVDeathSound.Value;
+            }
         }
 
         private void SetupCaptions()
@@ -1549,7 +1565,7 @@ namespace GPhys
 
 
             PathFinder.BakeOrLoadNavmesh(false);
-            PathFinder.Instance.doIExist(); 
+            PathFinder.Instance.doIExist();
         }
 
         private void SetupPlatformDetection()
@@ -1882,7 +1898,7 @@ namespace GPhys
 
         public void SetupGLua()
         {
-         //   GLua.Instance.Init();
+            //   GLua.Instance.Init();
         }
 
         public void TestGLua()
@@ -2162,6 +2178,7 @@ namespace GPhys
             BluePortalPrefab = LoadAsset<GameObject>("Portal_P");
             OrangePortalPrefab = LoadAsset<GameObject>("Orange_Portal_P");
             DropshipPrefab = LoadAsset<GameObject>("Dropship_P");
+            OralDropshipPrefab = LoadAsset<GameObject>("OralShip_P");
             DropshipContainerPrefab = LoadAsset<GameObject>("Cargo_P");
             MetrocopPrefab = LoadAsset<GameObject>("Metrocop_P");
             SMGPrefab = LoadAsset<GameObject>("SMG_P");
@@ -2169,6 +2186,7 @@ namespace GPhys
             AR2Prefab = LoadAsset<GameObject>("AR2_P");
             HopperMinePrefab = LoadAsset<GameObject>("CombineMine_P");
             FloorTurretPrefab = LoadAsset<GameObject>("FloorTurret_P");
+            Door01Prefab = LoadAsset<GameObject>("Door_P");
 
             #region Ragdoll Counterparts (not spawnable)
 
@@ -2247,6 +2265,7 @@ namespace GPhys
             ));
 
             allPrefabs.Add(CreateGPhysObject(BluePortalPrefab, (pos, rot) => SpawnPortal(pos, rot), new GPhysObject.Data { NickName = "Portal", ObjectType = "Phys Objects" }, (pos, rot) => SpawnPortal(pos, rot), (pos) => SpawnPortal(pos, Quaternion.identity)));
+            allPrefabs.Add(CreateGPhysObject(Door01Prefab, (pos, rot) => SpawnDoor(pos, rot), new GPhysObject.Data { NickName = "Door01", ObjectType = "Phys Objects" }, (pos, rot) => SpawnDoor(pos, rot).gameObject));
 
             // Weapons
             allPrefabs.Add(CreateGPhysObject(PhysGunPrefab, (pos, rot) => SpawnPhysGun(pos, rot), new GPhysObject.Data { NickName = "PhysGun", ObjectType = "Weapons" }, (pos, rot) => SpawnGravGun(pos, rot)));
@@ -2336,6 +2355,7 @@ namespace GPhys
             allPrefabs.Add(CreateGPhysObject(AttackChopperPrefab, (pos, rot) => SpawnHunterChopper(pos + new Vector3(0, 12, 0), rot), new GPhysObject.Data { NickName = "Hunter Chopper", ObjectType = "Entities" }, (pos, rot) => SpawnHunterChopper(pos + new Vector3(0, 12, 0), rot).gameObject));
             allPrefabs.Add(CreateGPhysObject(HunterPrefab, (pos, rot) => SpawnHunter(pos + new Vector3(0, 5, 0), rot), new GPhysObject.Data { NickName = "Hunter", ObjectType = "Entities" }, (pos, rot) => SpawnHunter(pos + new Vector3(0, 5, 0), rot).gameObject));
             allPrefabs.Add(CreateGPhysObject(DropshipPrefab, (pos, rot) => SpawnDropship(pos + new Vector3(0, 12, 0), rot), new GPhysObject.Data { NickName = "Dropship", ObjectType = "Entities" }, (pos, rot) => SpawnDropship(pos + new Vector3(0, 12, 0), rot).gameObject));
+            allPrefabs.Add(CreateGPhysObject(OralDropshipPrefab, (pos, rot) => SpawnOralship(pos + new Vector3(0, 12, 0), rot), new GPhysObject.Data { NickName = "Oral Dropship", ObjectType = "Entities" }, (pos, rot) => SpawnOralship(pos + new Vector3(0, 12, 0), rot).gameObject));
             // SpawnMetrocop
             allPrefabs.Add(CreateGPhysObject(MetrocopPrefab, (pos, rot) => SpawnMetrocop(pos + new Vector3(0, 2, 0), rot), new GPhysObject.Data { NickName = "Metrocop", ObjectType = "Entities" }, (pos, rot) => SpawnMetrocop(pos + new Vector3(0, 2, 0), rot).gameObject));
             allPrefabs.Add(CreateGPhysObject(Ka12Prefab, (pos, rot) => SpawnKa_12(pos + new Vector3(0, 12, 0), rot), new GPhysObject.Data { NickName = "Ka-27", ObjectType = "Entities" }, (pos, rot) => SpawnKa_12(pos + new Vector3(0, 12, 0), rot).gameObject));
@@ -2398,9 +2418,9 @@ namespace GPhys
                 "Hollywoodedge,_Bullet_Hits_Glass_Med_FS026204"
             );
             AirBoatshootLoop = LoadAsset<AudioClip>("airboat_gun_loop2");
-            AirBoatlastShoot = new AudioClip[] { 
-                LoadAsset<AudioClip>("airboat_gun_lastshot1"), 
-                LoadAsset<AudioClip>("airboat_gun_lastshot2") 
+            AirBoatlastShoot = new AudioClip[] {
+                LoadAsset<AudioClip>("airboat_gun_lastshot1"),
+                LoadAsset<AudioClip>("airboat_gun_lastshot2")
             };
             TeleportSound = LoadAsset<AudioClip>("beamstart14");
             PhysGunSFX[0] = LoadAsset<AudioClip>("hold_loop");
@@ -4694,6 +4714,18 @@ namespace GPhys
 
             hevSuit.soundPlayer = hevSuit.gameObject.AddComponent<AudioSource>();
             hevSuit.soundPlayer.outputAudioMixerGroup = mainMixer.FindMatchingGroups("HEV")[0];
+            hevSuit.GeigerSource = hevSuit.gameObject.AddComponent<AudioSource>();
+            hevSuit.GeigerSource.outputAudioMixerGroup = mainMixer.FindMatchingGroups("HEV")[0];
+            hevSuit.GeigerClipsLow = new AudioClip[]
+            {
+                    LoadAsset<AudioClip>("geiger1"),
+                    LoadAsset<AudioClip>("geiger2"),
+            };
+            hevSuit.GeigerClipsHigh = new AudioClip[]
+            {
+                    LoadAsset<AudioClip>("geiger3"),
+                    LoadAsset<AudioClip>("geiger4"),
+            };
 
             string[] allHEVAssetNames = AssetBundle.GetAllAssetNames();
             int assetHEVCount = allHEVAssetNames.Length;
@@ -4880,7 +4912,7 @@ namespace GPhys
                 return clip;
             }
 
-            manager.RegisterWhoosh(new AudioClip[] { LoadAsset<AudioClip>("bulletltor03"), 
+            manager.RegisterWhoosh(new AudioClip[] { LoadAsset<AudioClip>("bulletltor03"),
                 LoadAsset<AudioClip>("bulletltor04"),
             LoadAsset<AudioClip>("bulletltor05"),
             LoadAsset<AudioClip>("bulletltor06"),
@@ -5863,7 +5895,7 @@ namespace GPhys
 
             // either hold both triggers to connect OR on PC press the minus key and equals key at the same time
             // hold for 3s
-            if((Gamepad.current != null && Gamepad.current.leftTrigger.isPressed && Gamepad.current.rightTrigger.isPressed) || (Keyboard.current != null && Keyboard.current.minusKey.isPressed && Keyboard.current.equalsKey.isPressed))
+            if ((Gamepad.current != null && Gamepad.current.leftTrigger.isPressed && Gamepad.current.rightTrigger.isPressed) || (Keyboard.current != null && Keyboard.current.minusKey.isPressed && Keyboard.current.equalsKey.isPressed))
             {
                 connectHEVTime += Time.deltaTime;
                 if (connectHEVTime >= 3f)
@@ -6209,7 +6241,7 @@ namespace GPhys
         public AudioClip GCFromIndec(int index)
         {
             AudioClip commentary = null;
-            switch(index)
+            switch (index)
             {
                 case 0:
                     commentary = AttackChopperCommentary;
@@ -6249,7 +6281,7 @@ namespace GPhys
 
         public CommentaryNode SpawnCommentaryNode(Vector3 position, AudioClip commentary)
         {
-            if(CommentaryNodePrefab == null)
+            if (CommentaryNodePrefab == null)
             {
                 Debug.LogError("Commentary Node prefab is null. Cannot spawn Commentary Node.");
                 return null;
@@ -6314,7 +6346,7 @@ namespace GPhys
 
         public CombineBall SpawnCombineBall(Vector3 positon, Quaternion rotation, Vector3 velocity)
         {
-            if(CombineBallPrefab == null)
+            if (CombineBallPrefab == null)
             {
                 Debug.LogError("Combine Ball prefab is null. Cannot spawn Combine Ball.");
                 return null;
@@ -6350,7 +6382,7 @@ namespace GPhys
 
         public NPCPistol SpawnNPCPistol(Transform parent, GNPC owner)
         {
-            if(NPCPistolPrefab == null)
+            if (NPCPistolPrefab == null)
             {
                 Debug.LogError("NPC Pistol prefab is null. Cannot spawn NPC Pistol.");
                 return null;
@@ -6715,8 +6747,8 @@ namespace GPhys
             return bomb;
         }
 
-        public static GNPC[] EmulateFindGNPC() 
-        {         
+        public static GNPC[] EmulateFindGNPC()
+        {
             // remove null
             for (int i = 0; SpawnedGNPCs_GNPCType.Count > i; i++)
             {
@@ -6726,7 +6758,7 @@ namespace GPhys
                     i--;
                 }
             }
-            return SpawnedGNPCs_GNPCType.ToArray(); 
+            return SpawnedGNPCs_GNPCType.ToArray();
         }
 
         public GameObject SpawnScoutCar(Vector3 position, Quaternion rotation)
@@ -7008,6 +7040,24 @@ namespace GPhys
 
             createdObjects.Add(plane);
             return plane;
+        }
+
+        public Door SpawnDoor(Vector3 position, Quaternion rotation, Texture2D mainText = null, Texture2D normalText = null)
+        {
+            if (Door01Prefab == null)
+            {
+                Debug.LogError("Door prefab is null. Cannot spawn Door.");
+                return null;
+            }
+            GameObject doorObj = Instantiate(Door01Prefab, position, rotation);
+            if (doorObj == null)
+            {
+                Debug.LogError("Failed to instantiate Door.");
+                return null;
+            }
+            var door = doorObj.AddComponent<Door>();
+            createdObjects.Add(doorObj);
+            return door;
         }
 
         public GameObject SpawnPortal(Vector3 position, Quaternion rotation, bool autoLinkToAnotherIfExisting = true)
@@ -8383,6 +8433,24 @@ namespace GPhys
                 return null;
             }
             DropShip dropshipAI = dropship.AddComponent<DropShip>();
+            createdObjects.Add(dropship);
+            return dropshipAI;
+        }
+        public GNPC SpawnOralship(Vector3 position, Quaternion rotation)
+        {
+            if (OralDropshipPrefab == null)
+            {
+                Debug.LogError("Dropship prefab is null. Cannot spawn Dropship.");
+                return null;
+            }
+            GameObject dropship = Instantiate(OralDropshipPrefab, position, rotation);
+            if (dropship == null)
+            {
+                Debug.LogError("Failed to instantiate Dropship.");
+                return null;
+            }
+            DropShip dropshipAI = dropship.AddComponent<DropShip>();
+            dropshipAI.OralDropship = true;
             createdObjects.Add(dropship);
             return dropshipAI;
         }
@@ -13049,7 +13117,7 @@ public AudioClip[] FloorTurretshootSounds;
         }
 
         #endregion AudioMixer Stuff
-        public static class SafeExec
+        public static class SafeExec // whats even the point of this?
         {
             public static void Run(Action action, string error)
             {

@@ -306,7 +306,6 @@ namespace GPhys.Types.Objects.FlyingNPCs
             if (rb == null)
                 rb = gameObject.AddComponent<Rigidbody>();
 
-            rb.linearDamping = 1f;
             rb.angularDamping = 0.2f;
             rb.mass = 100;
 
@@ -382,6 +381,9 @@ namespace GPhys.Types.Objects.FlyingNPCs
             );
 
             isInitialized = true;
+
+            rb.linearDamping = 0;
+            maxSpeed = 900;
         }
 
         public void LateUpdate()
@@ -963,17 +965,6 @@ namespace GPhys.Types.Objects.FlyingNPCs
                 return;
             }
             UpdateSequences();
-
-            if (currentTarget != null || (mindControl && (Keyboard.current.leftShiftKey.isPressed || Keyboard.current.rightShiftKey.isPressed)) || overrideHasSpeed)
-            {
-                rb.linearDamping = 0;
-                maxSpeed = 900;
-            }
-            else
-            {
-                rb.linearDamping = 1f;
-                maxSpeed = GUNSHIP_MAX_SPEED;
-            }
 
             if (mindControl)
             {

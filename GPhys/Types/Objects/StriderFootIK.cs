@@ -138,6 +138,13 @@ namespace GPhys.Types.Objects
                     if (hit.collider.transform.root.GetComponent<Ragdoll>())
                         continue;
 
+                    // if the hit is above the hunter's centre of boundries or if it hits any other foot ik, just ignore
+                    if (hit.point.y > baseStrider.centreOfBounds.y)
+                        continue;
+
+                    if (hit.collider.GetComponentInParent<StriderFootIK>() != null && hit.collider.GetComponentInParent<StriderFootIK>() != this)
+                        continue;
+
                     if (hit.distance < closestDist)
                     {
                         closestDist = hit.distance;

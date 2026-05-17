@@ -146,7 +146,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
                     Debug.LogError("carryMine is null in SpawnAndAttachMine!");
                     return;
                 }
-                if (Random.Range(0, 5) < 3) // 60% chance to spawn with a mine
+                if (Random.Range(0, 5) < 1) // 20% chance to spawn with a mine
                 {
                     SpawnAndAttachMine();
                     animator.SetBool("IsOpen", true);

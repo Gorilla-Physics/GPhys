@@ -44,6 +44,45 @@ namespace GPhys.Types
             {
                 precachedAssets[name] = loadedAsset;
             }
+            // if its a path, then lets try lowercasing the stuff
+            else if (name.Contains("/"))
+            {
+                string lowerName = name.ToLower();
+                if (precachedAssets.TryGetValue(lowerName, out var cachedAsset2) && cachedAsset2 is T asset2)
+                {
+                    return asset2;
+                }
+                loadedAsset = Plugin.Instance.LoadAsset<T>(lowerName);
+                if (loadedAsset != null)
+                {
+                    precachedAssets[lowerName] = loadedAsset;
+                }
+            }
+            // if that still doesn't work, just find the one after / and just hope and pray
+            else if (loadedAsset == null && name.Contains("/"))
+            {
+                string lastPart = name.Substring(name.LastIndexOf('/') + 1);
+                if (precachedAssets.TryGetValue(lastPart, out var cachedAsset3) && cachedAsset3 is T asset3)
+                {
+                    return asset3;
+                }
+                loadedAsset = Plugin.Instance.LoadAsset<T>(lastPart);
+                if (loadedAsset != null)
+                {
+                    precachedAssets[lastPart] = loadedAsset;
+                }
+            }
+            // if that didnt work, give up.
+            // oh wait, if it doesnt start with "GPhys/" then lets try that
+            else if (loadedAsset == null && !name.StartsWith("GPhys/"))
+            {
+                string gphysName = "GPhys/" + name;
+                if (precachedAssets.TryGetValue(gphysName, out var cachedAsset4) && cachedAsset4 is T asset4)
+                {
+                    return asset4;
+                }
+            }
+            // if that doesnt work, give up.
 
             return loadedAsset as T;
         }
@@ -80,6 +119,19 @@ namespace GPhys.Types
         public static bool TraceHull(Vector3 start, Vector3 end, Vector3 halfExtents, out RaycastHit hitInfo, LayerMask layerMask)
         {
             return Physics.BoxCast(start, halfExtents, (end - start).normalized, out hitInfo, Quaternion.identity, Vector3.Distance(start, end), layerMask);
+        }
+
+        public static void EmitSound(Vector3 position, string clipName = null, float volume = 1f)
+        {
+            AudioClip clip = null;
+            if (!string.IsNullOrEmpty(clipName))
+            {
+                clip = PrecacheAsset<AudioClip>(clipName);
+            }
+            if (clip != null)
+            {
+                ComponentExtensions.PlayClipAtPoint(clip, position, volume);
+            }
         }
 
         public static string RandomString(int length)

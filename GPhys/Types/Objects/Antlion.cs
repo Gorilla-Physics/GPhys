@@ -304,10 +304,10 @@ namespace GPhys.Types.Objects
             UpdatePackCoordination();
             UpdateCombatState();
             UpdateState();
+            UpdateWingblur();
             WalkAnim();
             HandleCurrentState();
         }
-
 
 
         public void WalkAnim()
@@ -455,6 +455,37 @@ namespace GPhys.Types.Objects
             }
 
             return Vector3.up;
+        }
+
+        public bool isWingblurOn = false;
+        public bool shouldWingblurBeOn
+        {
+            get
+            {
+                if (playerTransform == null) return false;
+                float distSqr = (transform.position - playerTransform.position).sqrMagnitude;
+                return distSqr <= chargeRangeSqr && (currentState == State.Charge || currentState == State.Leap);
+            }
+        }
+
+        public void UpdateWingblur()
+        {
+            if (isWingblurOn && !shouldWingblurBeOn)
+            {
+                isWingblurOn = false;
+                // disable wing blur effect
+                var wings = FindBone("wings_reference");
+                if (wings != null)
+                    wings.gameObject.SetActive(false);
+            }
+            else if (!isWingblurOn && shouldWingblurBeOn)
+            {
+                isWingblurOn = true;
+                // enable wing blur effect
+                var wings = FindBone("wings_reference");
+                if (wings != null)
+                    wings.gameObject.SetActive(true);
+            }
         }
 
         private void UpdateTargetDetection()

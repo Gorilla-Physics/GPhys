@@ -141,7 +141,7 @@ namespace GPhys.Types.Objects
                 GNPC npc = collision.collider.transform.root.gameObject.GetComponent<GNPC>();
                 if (npc != null && !npc.IsDead)
                 {
-                    if(npc.maxHealth > 250 && npc.maxHealth != 2720f) // exact hunter health
+                    if(npc.maxHealth > 250 && npc.maxHealth != 1720f) // exact hunter health
                     {
                         // don't kill, just explode
                         Explode();
@@ -196,6 +196,13 @@ namespace GPhys.Types.Objects
             {
                 Vector3 reflected = Vector3.Reflect(rb.velocity.normalized, collision.contacts[0].normal);
                 rb.velocity = reflected * speed;
+            }
+
+            // create impact
+            if(Plugin.Instance.GunshipMachineProjectile_FleshHit != null)
+            {
+                GameObject obj = Instantiate(Plugin.Instance.GunshipMachineProjectile_FleshHit, collision.contacts[0].point, Quaternion.LookRotation(collision.contacts[0].normal));
+                Destroy(obj, 5f);
             }
         }
 

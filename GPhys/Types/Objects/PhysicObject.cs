@@ -15,6 +15,7 @@
 
 using GorillaLocomotion;
 using UnityEngine;
+using UnityEngine.AI;
 
 namespace GPhys.Types.Objects
 {
@@ -31,6 +32,7 @@ namespace GPhys.Types.Objects
                 this.gameObject.layer = 18;
             }
             this.gameObject.AddComponent<PortalObject>();
+            this.gameObject.AddComponent<NavMeshObstacle>();
         }
 
         public void OnCollisionEnter(Collision collision)

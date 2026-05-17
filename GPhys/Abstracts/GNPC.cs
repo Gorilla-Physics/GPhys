@@ -175,6 +175,9 @@ namespace GPhys.Abstracts
         protected List<INPCSkin> availableSkins = new List<INPCSkin>();
 
         private bool diedToSkewer = false;
+        private List<Hint> activeHints = new List<Hint>();
+
+        public static bool NoTarget = false;
 
         public bool canThink
         {
@@ -563,6 +566,29 @@ namespace GPhys.Abstracts
             if (Time.time >= nextThinkTime)
             {
                 ProcessScheduledTasks();
+            }
+        }
+
+        private void UpdateHints()
+        {
+            // find hints in the world
+            for (int i = 0; i < Hint.activeHints.Count; i++)
+            {
+                Hint hint = Hint.activeHints[i];
+                if (hint == null)
+                {
+                    Hint.activeHints.RemoveAt(i);
+                    i--;
+                    continue;
+                }
+                if (!activeHints.Contains(hint) && Vector3.Distance(transform.position, hint.transform.position) < hint.noticeRange)
+                {
+                    activeHints.Add(hint);
+                }
+                else if (activeHints.Contains(hint) && Vector3.Distance(transform.position, hint.transform.position) >= hint.noticeRange)
+                {
+                    activeHints.Remove(hint);
+                }
             }
         }
 
@@ -1101,6 +1127,23 @@ namespace GPhys.Abstracts
         /// </summary>
         protected abstract void HandleStateChange();
 
+        public virtual void HandleHint(Hint hint)
+        {
+
+        }
+
+        public virtual bool CanHintUseUse(Hint hint)
+        {
+            for (int i = 0; i < hint.hintTypeTargets.Length; i++)
+            {
+                if (hint.hintTypeTargets[i].IsAssignableFrom(this.GetType()))
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
         /// <summary>
         /// Gets the current state of the NPC as a string.
         /// </summary>
@@ -1158,8 +1201,22 @@ namespace GPhys.Abstracts
         public bool IsCombine => isCombine;
 
         public GameObject Ragdoll => RagdollCounterpart;
-
-        public static Transform GlobalGorillaTransform;
+        
+        public static Transform GlobalGorillaTransform {
+            get
+            {
+                if (!NoTarget)
+                {
+                    if (Camera.main != null)
+                        return Camera.main.transform;
+                    return null;
+                }
+                else
+                {
+                    return null;
+                }
+            }
+        }
 
         #endregion Properties
     }

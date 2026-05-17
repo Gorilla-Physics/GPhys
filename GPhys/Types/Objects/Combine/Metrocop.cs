@@ -58,7 +58,7 @@ namespace GPhys.Types.Objects
         public float attackRange = 20f;
         public float meleeRange = 1.6f;
 
-        public float shootCooldown = 0.1f; // Much faster shooting
+        public float shootCooldown = 0.06f; // Much faster shooting
         public float meleeDamage = 18f;
         public int maxWarnings = 3;
 
@@ -107,6 +107,12 @@ namespace GPhys.Types.Objects
 
         private static readonly List<Transform> boneSearchList = new List<Transform>(32);
 
+        private float lastSentenceTime = -100f;
+        private string lastSentencePlayed = "";
+        private float sentenceCooldown = 1.2f; // Minimum time between any two sentences
+
+        private Dictionary<string, float> sentenceLastPlayed = new Dictionary<string, float>();
+
         protected override void Start()
         {
             isCombine = true;
@@ -134,7 +140,7 @@ namespace GPhys.Types.Objects
             navAgent.height = 1.14f;
             navAgent.radius = 0.21f;
             navAgent.speed = walkSpeed;
-            navAgent.angularSpeed = turnSpeed;
+            navAgent.angularSpeed = 0f;
             navAgent.acceleration = 32f;
             navAgent.stoppingDistance = 0.4f;
             navAgent.obstacleAvoidanceType = ObstacleAvoidanceType.HighQualityObstacleAvoidance;
@@ -201,20 +207,38 @@ namespace GPhys.Types.Objects
 
             if (currentState == State.Idle || currentState == State.Patrol)
             {
-                if (Time.time - lastIdleSoundTime > Random.Range(8f, 18f))
+                if (Time.time - lastIdleSoundTime > Random.Range(10f, 22f)) 
                 {
-                    PlaySentence("METROPOLICE_IDLE", 8);
+                    PlaySentence("METROPOLICE_IDLE", 8, 8f); 
                     lastIdleSoundTime = Time.time;
                 }
             }
+
+            if(currentTarget != null)
+            {
+                base.LookAt(currentTarget.position, turnSpeed);
+                navAgent.angularSpeed = 0f; 
+            }
+            else
+            {
+                navAgent.angularSpeed = turnSpeed;
+            }
         }
 
+        public string lastWeaponString = "";
         private void UpdateAnimatorBools()
         {
             if (baseAnimator == null) return;
 
             bool isRunning = currentState == State.Chasing || currentState == State.Combat;
             baseAnimator.SetParam("running", isRunning);
+            string letursisterknow = weaponDrawn ? isRunning ? "RunPistol" : "WalkPistol" : "Default";
+            if (lastWeaponString != letursisterknow)
+            {
+                lastWeaponString = letursisterknow;
+                baseAnimator.animator.CrossFade(letursisterknow, 0.2f, 2);
+            }
+
 
             baseAnimator.SetParam("holdingWeapon", weaponDrawn);
 
@@ -428,12 +452,12 @@ namespace GPhys.Types.Objects
 
             if (previousState == State.Idle || previousState == State.Patrol)
             {
-                PlaySentence("METROPOLICE_GO_ALERT", 4);
+                PlaySentence("METROPOLICE_GO_ALERT", 4, 4f);
                 if (currentTarget != null &&
                     currentTarget.root == GorillaTagger.Instance.transform.root)
                 {
                     warningCount++;
-                    PlaySentence("METROPOLICE_MOVE_ALONG_A", 3);
+                    PlaySentence("METROPOLICE_MOVE_ALONG_A", 3, 6f);
                 }
             }
         }
@@ -453,7 +477,7 @@ namespace GPhys.Types.Objects
 
                 if (Random.value < 0.005f)
                 {
-                    PlaySentence("METROPOLICE_MONST_PLAYER", 7); 
+                    PlaySentence("METROPOLICE_MONST_PLAYER", 7, 10f); 
                 }
             }
         }
@@ -474,8 +498,7 @@ namespace GPhys.Types.Objects
             else if (dist <= attackRange)
             {
                 StopNavAgent();
-                if (animator != null) animator.SetTrigger(animShoot); 
-                TryShoot();
+                TryShoot(); 
 
                 FaceTarget(currentTarget.position);
             }
@@ -514,7 +537,6 @@ namespace GPhys.Types.Objects
         {
             if (!weaponDrawn || pistol == null || currentTarget == null) return;
 
-            // Use a timer for fire rate (0.3-0.4s)
             float fireRate = 0.35f;
             if (Time.time - lastShootTime < fireRate) return;
 
@@ -523,7 +545,7 @@ namespace GPhys.Types.Objects
                 Vector3 aimPoint = currentTarget.position + Vector3.up * 0.9f;
                 pistol.shootPoint.LookAt(aimPoint);
             }
-
+            if (animator != null) animator.Play("Shoot", 1);
             pistol.Shoot();
             lastShootTime = Time.time;
         }
@@ -590,11 +612,28 @@ namespace GPhys.Types.Objects
             baseAnimator.PlayAnim(animName);
         }
 
-        private void PlaySentence(string baseName, int variantCount)
+        private void PlaySentence(string baseName, int variantCount, float minInterval = 1.2f)
         {
             if (audioSource == null) return;
+
+            if (!sentenceLastPlayed.TryGetValue(baseName, out float lastTime))
+                lastTime = -100f;
+
+            if (Time.time - lastTime < minInterval)
+                return;
+
+            if (Time.time - lastSentenceTime < sentenceCooldown)
+                return;
+
+            if (audioSource.isPlaying)
+                return;
+
             int idx = Random.Range(0, variantCount);
             SentencesSystem.Instance.PlaySentence($"{baseName}{idx}", audioSource);
+
+            lastSentenceTime = Time.time;
+            lastSentencePlayed = baseName;
+            sentenceLastPlayed[baseName] = Time.time;
         }
 
         private Transform FindBone(string boneName, Transform root = null)
@@ -655,7 +694,7 @@ namespace GPhys.Types.Objects
             StopNamedCoroutine("MeleeAttack");
 
             //   PlayAnimation(animDeath);
-            PlaySentence("METROPOLICE_DIE", 9);
+            PlaySentence("METROPOLICE_DIE", 9, 2f);
 
             if (pistol != null) pistol.gameObject.SetActive(false);
             if (bodyCollider != null) bodyCollider.enabled = false;
@@ -665,7 +704,7 @@ namespace GPhys.Types.Objects
 
         protected override void OnTakeDamage(float damage)
         {
-            PlaySentence("METROPOLICE_PAIN", 3);
+            PlaySentence("METROPOLICE_PAIN", 3, 1.5f);
             ScentManager.CreateScent(
                 ScentManager.ScentType.Position,
                 ScentManager.Scents.HumanBlood,

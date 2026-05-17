@@ -98,13 +98,13 @@ namespace GPhys.Types
                 deathCameraRb.mass = 1f;
                 deathCameraRb.useGravity = true;
                 deathCameraRb.collisionDetectionMode = CollisionDetectionMode.Continuous;
-                deathCameraRb.AddForce(vel * 2, ForceMode.Impulse);
+                deathCameraRb.AddForce(vel, ForceMode.Impulse);
 
                 var boxCollider = deathCameraObj.AddComponent<BoxCollider>();
                 boxCollider.includeLayers = -1;
                 boxCollider.size = new Vector3(0.5f, 0.5f, 0.5f);
 
-                deathCameraObj.AddComponent<UprightAligner>();
+             //   deathCameraObj.AddComponent<UprightAligner>();
 
                 GameObject vrCameraObj = new GameObject("DeathCameraVR");
                 vrCameraObj.transform.SetParent(deathCameraObj.transform);
@@ -190,6 +190,11 @@ namespace GPhys.Types
         public Camera oldCamera;
 
         private void LateUpdate()
+        {
+            transform.localRotation = oldCamera.transform.rotation;
+        }
+
+        private void FixedUpdate()
         {
             transform.localRotation = oldCamera.transform.rotation;
         }

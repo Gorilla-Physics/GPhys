@@ -2,6 +2,7 @@
 using GPhys.Abstracts;
 using Valve.VR;
 using System.Collections;
+using UnityEngine.InputSystem;
 
 namespace GPhys.Types.Objects
 {
@@ -43,6 +44,10 @@ namespace GPhys.Types.Objects
         private float dryfireSoundDebounce = 0.2f;
         private float dryfireSoundTimer = 0f;
         private bool lastClawsOpenState = false;
+
+        private float holdDistance = 2.5f; 
+        private float holdLerpSpeed = 15f; 
+        private float maxGrabMass = 250f; 
 
         public void Start()
         {
@@ -135,9 +140,9 @@ namespace GPhys.Types.Objects
             {
                 rb.isKinematic = true;
 
-                bool primaryDown = inLeftHand
+                bool primaryDown = !Keyboard.current.iKey.isPressed ? inLeftHand
                     ? ControllerInputPoller.instance.leftControllerPrimaryButton
-                    : ControllerInputPoller.instance.rightControllerPrimaryButton;
+                    : ControllerInputPoller.instance.rightControllerPrimaryButton : true;
 
                 float triggerValue = ControllerInputPoller.TriggerFloat(inLeftHand ? UnityEngine.XR.XRNode.LeftHand : UnityEngine.XR.XRNode.RightHand);
 
@@ -243,6 +248,9 @@ namespace GPhys.Types.Objects
             }
         }
 
+        private float originalMass = 0f;
+        public Quaternion originalRotation;
+
         private void TryGrab()
         {
             Ray ray = new Ray(grabPoint.position, grabPoint.forward);
@@ -251,15 +259,22 @@ namespace GPhys.Types.Objects
                 Rigidbody rb = hit.collider.attachedRigidbody;
                 if (rb != null && !rb.isKinematic)
                 {
+                    if (rb.mass > maxGrabMass)
+                        return;
+
                     if (!ModdingLockedMeasures.isInModdedLobby && rb.transform.root == GorillaTagger.Instance.transform.root)
                         return;
 
                     float dist = Vector3.Distance(grabPoint.position, hit.point);
-
                     if (dist <= 6f)
                     {
+                        originalRotation = rb.rotation;
                         grabbedRigidbody = rb;
+                        originalMass = rb.mass;
                         grabbedRigidbody.useGravity = false;
+                        grabbedRigidbody.drag = 10f;
+                        grabbedRigidbody.angularDrag = 10f;
+                        grabbedRigidbody.mass = 1f; 
                         isGrabbing = true;
                         loopsfxSource.Play();
                     }
@@ -267,12 +282,24 @@ namespace GPhys.Types.Objects
             }
         }
 
+        private Vector3 grabVelocity = Vector3.zero;
+
         private void MoveObject()
         {
-            Vector3 targetPos = grabPoint.position + grabPoint.forward;
-            Vector3 direction = targetPos - grabbedRigidbody.position;
-            grabbedRigidbody.velocity = direction * moveSpeed;
-            grabbedRigidbody.transform.rotation = this.transform.rotation;
+            if (grabbedRigidbody == null) return;
+
+            Vector3 targetPos = grabPoint.position + grabPoint.forward * holdDistance;
+
+            float smoothTime = 1f / holdLerpSpeed; 
+            Vector3 newPos = Vector3.SmoothDamp(grabbedRigidbody.position, targetPos, ref grabVelocity, smoothTime, moveSpeed);
+
+            grabbedRigidbody.MovePosition(newPos);
+
+            Quaternion targetRot = grabPoint.rotation;
+            grabbedRigidbody.MoveRotation(Quaternion.Slerp(grabbedRigidbody.rotation, targetRot, Time.deltaTime * holdLerpSpeed));
+
+            grabbedRigidbody.velocity *= 0.5f;
+            grabbedRigidbody.angularVelocity *= 0.5f;
         }
 
         private void Release()
@@ -280,6 +307,9 @@ namespace GPhys.Types.Objects
             if (grabbedRigidbody != null)
             {
                 grabbedRigidbody.useGravity = true;
+                grabbedRigidbody.drag = 0f;
+                grabbedRigidbody.angularDrag = 0.05f;
+                grabbedRigidbody.mass = originalMass > 0f ? originalMass : 1f;
                 grabbedRigidbody = null;
                 loopsfxSource.Stop();
                 this.EmitSound("physcannon_drop");

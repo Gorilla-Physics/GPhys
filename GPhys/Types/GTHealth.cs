@@ -229,29 +229,35 @@ namespace GPhys.Types
                     lastHEVVoiceTime = Time.time;
                 }
 
-                // Auto-medic activation
-                if (!autoMedEnabled && currentHealth <= 75f)
+                this.DelayedAction(0.1f, () =>
                 {
-                    autoMedEnabled = true;
-                    HEVSuit.Instance.PlaySequenceScheduled(
-                        new HEVSuit.HEVSuitSequence()
-                            .AddStep("impr_boop", 0.5f, 1.3f)
-                            .AddStep("impr_boop", 0.5f, 1.3f)
-                            .AddStep("impr_boop", 0.5f, 1.3f)
-                            .AddStep("_period", 0.2f)
-                            .AddStep("automedic_on", 0.5f),
-                        false
-                    );
-                }
 
-                // Morphine shot trigger
-                if (autoMedEnabled && !morphineActive && Time.time - lastMorphineTime >= morphineCooldown)
-                {
-                    if (currentHealth <= 30f)
+                    if (!autoMedEnabled && currentHealth <= 75f)
                     {
-                        StartMorphineShot();
+                        autoMedEnabled = true;
+                        HEVSuit.Instance.PlaySequenceScheduled(
+                            new HEVSuit.HEVSuitSequence()
+                                .AddStep("impr_boop", 0.5f, 1.3f)
+                                .AddStep("impr_boop", 0.5f, 1.3f)
+                                .AddStep("impr_boop", 0.5f, 1.3f)
+                                .AddStep("_period", 0.2f)
+                                .AddStep("automedic_on", 0.5f),
+                            false
+                        );
                     }
-                }
+
+                    this.DelayedAction(0.1f, () =>
+                    {
+                        // Morphine shot trigger
+                        if (autoMedEnabled && !morphineActive && Time.time - lastMorphineTime >= morphineCooldown)
+                        {
+                            if (currentHealth <= 30f)
+                            {
+                                StartMorphineShot();
+                            }
+                        }
+                    });
+                }); // so we dont throw a pissy fit and play in the wrong order
             }
             else
             {

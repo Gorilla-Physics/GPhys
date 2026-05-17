@@ -4,11 +4,13 @@ using HarmonyLib;
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Drawing;
 using System.IO;
 using System.Linq;
 using System.Text;
 using UnityEngine;
 using UnityEngine.XR;
+using Color = UnityEngine.Color;
 using Random = UnityEngine.Random;
 
 namespace GPhys.Types
@@ -353,6 +355,28 @@ namespace GPhys.Types
 
         public class ScreenEffects : Singleton<ScreenEffects>
         {
+            public class ScreenOverlay
+            {
+                public Texture2D[] frames;
+                public float frameRate = 15f;
+                public Material overlayMaterial;
+                public GameObject[] overlayObjects;
+
+                public ScreenOverlay(Texture2D[] frames, float frameRate = 15f)
+                {
+                    this.frames = frames;
+                    this.frameRate = frameRate;
+                }
+            }
+
+            // base overlay examples
+            public enum BaseOverlayType
+            {
+                Teleport,
+            }
+
+            public Dictionary<BaseOverlayType, ScreenOverlay> baseOverlays;
+
             public bool isFollowingObject = false;
             public GameObject objectToFollow = null;
             public Quaternion rotationLast;
@@ -363,6 +387,16 @@ namespace GPhys.Types
             private Vector3 vel = Vector3.zero;
             private float rotVel = 0f;
             public bool foreverFollowing = false;
+
+            public ScreenOverlay currentGifOverlay = null;
+
+            public void Start()
+            {
+              //  baseOverlays = new Dictionary<BaseOverlayType, ScreenOverlay>() {
+              //  { 
+              //          BaseOverlayType.Teleport, new ScreenOverlay(new Texture2D[] { PrecacheAsset<Texture2D>("") }) }
+           //     };
+            }
 
             public void FollowObject(GameObject obj, bool smooth = false)
             {
@@ -495,6 +529,64 @@ namespace GPhys.Types
                         break;
 
                     yield return null;
+                }
+            }
+
+            public void SetOverlay(ScreenOverlay overlayG)
+            {
+                if (currentGifOverlay != null)
+                    ClearOverlay();
+                currentGifOverlay = overlayG;
+                if (currentGifOverlay != null && currentGifOverlay.frames.Length > 0)
+                {
+                    Material mat = new Material(Shader.Find("Custom/WorldSpaceCanvas_ThroughWalls"));
+                    mat.SetTexture("_MainTex", currentGifOverlay.frames[0]);
+                    currentGifOverlay.overlayMaterial = mat;
+                    var cameras = Camera.allCameras;
+
+                    for (int i = 0; i < cameras.Length; i++)
+                    {
+                        var cam = cameras[i];
+
+                        var overlay = GameObject.CreatePrimitive(PrimitiveType.Quad);
+                        overlay.name = "FlashOverlay";
+                        overlay.transform.SetParent(cam.transform, false);
+                        overlay.transform.localPosition = new Vector3(0, 0, 0.5f);
+                        overlay.transform.localScale = new Vector3(3f, 3f, 1f);
+
+                        Destroy(overlay.GetComponent<Collider>());
+
+                        overlay.GetComponent<MeshRenderer>().material = mat;
+                        if (currentGifOverlay.overlayObjects == null || currentGifOverlay.overlayObjects.Length <= i)
+                        {
+                            Array.Resize(ref currentGifOverlay.overlayObjects, i + 1);
+                        }
+                    }
+                }
+            }
+
+            public void ClearOverlay()
+            {
+                if (currentGifOverlay != null && currentGifOverlay.overlayMaterial != null)
+                {
+                    for (int i = 0; i < currentGifOverlay.overlayObjects.Length; i++)
+                    {
+                        if (currentGifOverlay.overlayObjects[i] != null)
+                            Destroy(currentGifOverlay.overlayObjects[i]);
+                    }
+                    Destroy(currentGifOverlay.overlayMaterial);
+                    currentGifOverlay.overlayMaterial = null;
+                }
+                currentGifOverlay = null;
+            }
+
+            public void Update()
+            {
+                if (currentGifOverlay != null && currentGifOverlay.frames.Length > 0)
+                {
+                    int frameIndex = Mathf.FloorToInt(Time.time * currentGifOverlay.frameRate) % currentGifOverlay.frames.Length;
+                    if (currentGifOverlay.overlayMaterial != null)
+                        currentGifOverlay.overlayMaterial.SetTexture("_MainTex", currentGifOverlay.frames[frameIndex]);
                 }
             }
 
