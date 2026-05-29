@@ -3066,6 +3066,29 @@ namespace GPhys
                 LoadAsset<AudioClip>("Triumph"), // 137
                 LoadAsset<AudioClip>("Gravity Grenade Conflict"), // 138
                 LoadAsset<AudioClip>("Gravity Perforation Detail"), // 139
+                LoadAsset<AudioClip>("Abandoned In Place"), // 140
+                LoadAsset<AudioClip>("Combine Advisory"), // 141
+                LoadAsset<AudioClip>("Dark Interval"), // 142
+                LoadAsset<AudioClip>("Darkness at Noon"), // 143
+                LoadAsset<AudioClip>("Decay Mode"), // 144
+                LoadAsset<AudioClip>("Disrupted Original"), // 145
+                LoadAsset<AudioClip>("Eine Kleiner Elevatormuzik"), // 146
+                LoadAsset<AudioClip>("Eon Trap"), // 147
+                LoadAsset<AudioClip>("Extinction Event Horizon"), // 148
+                LoadAsset<AudioClip>("Guard Down"), // 149
+                LoadAsset<AudioClip>("Hunting Party"), // 150
+                LoadAsset<AudioClip>("Infraradiant"), // 151
+                LoadAsset<AudioClip>("Inhuman Frequency"), // 152
+                LoadAsset<AudioClip>("Landmass"),// 153
+                LoadAsset<AudioClip>("Last Legs"), // 154
+                LoadAsset<AudioClip>("Melition"),
+                LoadAsset<AudioClip>("Nectarium"),
+                LoadAsset<AudioClip>("No One Rides For Free"), // 155
+                LoadAsset<AudioClip>("Penultimatum"),// 156
+                LoadAsset<AudioClip>("Sector Sweep"), // 157
+                LoadAsset<AudioClip>("Self Destruction"),// 158
+                LoadAsset<AudioClip>("Shuulathoi"),// 159
+                LoadAsset<AudioClip>("What Kind Of Hospital Is This"),// 160
             };
 
             SuspenceClips = new AudioClip[]

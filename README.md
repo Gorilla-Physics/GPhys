@@ -1,30 +1,13 @@
-﻿# ![GPhys](https://quantumleapstudios.org/gphys_assets/GPhysBanner.png)
+﻿# ![GPhys](https://quantumleapstudios.org/gphys_assets/GPhysBannerSource.png)
 # The experience Gorilla Tag was meant to be
 
----
 
-## 🌟 Features
-
-### 🤖 GNPC System
-- Over 50 NPCs sourced from Half-Life, Half-Life 2, and expansions
-- Deterministic state-machine AI with faction-based behavior
-- Dynamic alignment system (Combine, Xen, Race-X, Allies)
-
-### 🔧 Physics, Tools & Weapons
-- Physics Gun with full rigidbody and ragdoll manipulation
-- Tool Gun for spawning and configuring world entities
-- Weapon system including Tau Cannon and Rocket Launcher
-- Vehicle support: land, sea, and air
-
-### 🏗️ Campaign System
-- Multi-chapter story-driven campaign
-- Scripted encounters and boss fights
-- Event-based progression system
+GPhys is a mod for Gorilla Tag that alters the experience into something actually unique and special. Combining elements from Half-Life 1, Alyx, Black Mesa, Portal, and various other VALVe works, this sandbox, campaign, and utility mod brings an incredible array of content to life. With over 100 objects, including NPCs, vehicles, and more, GPhys enhances the gameplay in exciting ways. Having been in development for over 15 months, the mod continues to improve, promising to elevate your Gorilla Tag experience even further!
 
 ---
 
 <details>
-<summary>📋 System Requirements</summary>
+<summary> System Requirements</summary>
 
 ### Minimum
 - Windows 10 64-bit (1903 or later)
@@ -32,7 +15,7 @@
 - 8 GB RAM
 - NVIDIA GTX 1060 6GB / AMD RX 580 8GB
 - DirectX 11
-- Broadband Internet connection
+- Broadband Internet connection (see Network Requirements below)
 - 2 GB storage required
 - VR-ready PC headset
 
@@ -43,18 +26,29 @@
 - NVIDIA RTX 3070 / AMD RX 6700 XT+
 - DirectX 12
 - SSD recommended (4 GB space)
-- High-end VR w/ hand tracking support
+- High-end VR
+
+### Network Requirements
+GPhys streams and caches assets on first launch. A stable broadband connection is required. **If you cannot download a 2 GB file in under 120 minutes, you may experience issues** (stuttering, failed asset loads, or timeouts). A faster connection is strongly recommended.
 
 </details>
 
 <details>
-<summary>🖥️ Compatibility</summary>
+<summary> Compatibility</summary>
 
 ### Operating Systems
-- ✅ Windows 10+ Fully Supported
-- ✅ Windows 11 Fully Supported
-- ⚠️ macOS Unofficial
-- ⚠️ Linux Not officially supported
+- Windows 10+ **Fully Supported** *(preferred)*
+- Windows 11 **Fully Supported** *(preferred)*
+- macOS Unofficial / Limited
+- Linux Not officially supported
+
+> **Windows is the preferred and best-supported platform.** While macOS builds may work, they receive no official support. Linux is unsupported. For the best experience, use Windows 10 or 11.
+
+### Supported Languages
+- English
+- Cymraeg (Welsh)
+- Español (Spanish)
+- Français (French)
 
 ### Runtime
 - Target Framework: .NET Standard 2.1
@@ -63,18 +57,21 @@
 </details>
 
 <details>
-<summary>🥽 VR Support</summary>
+<summary> VR Support</summary>
 
-### Fully Supported Devices
-- ✅ Meta Quest 2 (Link/Air Link)
-- ✅ Meta Quest 3 / 3S (Link/Air Link)
-- ✅ Meta Quest Pro (Link/Air Link)
+> ⚠️ **GPhys supports SteamVR only.** The Meta PC App (Oculus PC App / Meta Quest Link via Meta's native runtime) is **not supported**. You must use **SteamVR** as your OpenXR runtime, including for Meta headsets connected via Link or Air Link.
+
+### Fully Supported Devices *(via SteamVR)*
+- ✅ Meta Quest 2 (Link/Air Link — **SteamVR required**)
+- ✅ Meta Quest 3 / 3S (Link/Air Link — **SteamVR required**)
+- ✅ Meta Quest Pro (Link/Air Link — **SteamVR required**)
 - ✅ Valve Index
 - ✅ HTC Vive
 - ✅ HTC Vive Pro / Pro 2
 - ✅ Windows Mixed Reality Headsets
 - ✅ Pico 4 (SteamVR)
-- ✅ Oculus Rift / Rift S
+- ✅ Oculus Rift / Rift S (SteamVR)
+- ✅ PSVR 2
 
 ### Partial / Limited
 - ⚠️ PSVR (3rd-party drivers only)
@@ -86,7 +83,7 @@
 </details>
 
 <details>
-<summary>🚀 Installation</summary>
+<summary> Installation</summary>
 
 1. Install prerequisites
    - Gorilla Tag (Steam)
@@ -94,45 +91,22 @@
 
 2. Download GPhys
    - Latest release from GitHub Releases
-   - Or install via in-game addon system
 
 3. Install
    - Place `GPhys.dll` into `BepInEx/plugins/`
    - Launch Gorilla Tag
-   - Press **R** in-game to open GPhys menu
 
-</details>
 
-<details>
-<summary>🎯 Quick Start</summary>
-
-1. Press **R** to open menu
-2. Go to **Spawnables**
-3. Spawn Physics Gun or Tool Gun
-4. Try spawning NPCs (Headcrabs, Houndeyes, etc.)
-5. Start Xen campaign via **GameModes**
-
-</details>
-
-<details>
-<summary>📖 Documentation</summary>
-
-- [Creating Custom Chapters](https://github.com/Gorilla-Physics/GPhys/blob/master/GPhys/DevInfo/creatingAChapter.md)
-- [Plugin Template](https://github.com/Gorilla-Physics/GPhysAddon-Template/blob/master/MyCustomPlugin.cs)
-
-</details>
-
-<details>
-<summary>⚠️ Notes</summary>
+<summary> Notes</summary>
 
 - May conflict with other physics-heavy mods
 - Large NPC numbers can impact performance
-- Assets download & cache automatically
+- Assets download & cache automatically on first launch — ensure a fast internet connection
 
 </details>
 
 <details>
-<summary>🙏 Credits</summary>
+<summary> Credits</summary>
 
 - Half-Life assets © Valve Corporation
 - Black Mesa © Crowbar Collective
@@ -143,10 +117,10 @@
 
 ---
 
-## 🤝 Community
+##  Community
 
 - [Discord server](https://discord.gg/nMUBFC5SQ8)
 - [GitHub issue tracker](https://github.com/Gorilla-Physics/GPhys/issues)
-- [Official Wiki](https://quantumleapstudios.org/gphyswiki/)
+- [Official Wiki](https://developer.quantumleapstudios.org/Main_Page)
 
 ---
