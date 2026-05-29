@@ -1,26 +1,375 @@
-﻿// GPhys - Gorilla Physics
-// The experience Gorilla Tag was meant to be
-//
-// Copyright (C) 2024-2026  Rhosyn Celyn
-// Lambda Reclamation / GPhys Team
-// https://github.com/Gorilla-Physics
-//
-// This file is part of GPhys and is licensed under the GPhys License.
-//
-// You must provide full credit to "Rhosyn Celyn" and the "Lambda Reclamation / GPhys Team"
-// wherever this code or assets are used, distributed, or modified.
-//
-// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND.
-// See the GPhys License for details.
-
-using System;
+﻿using System;
 using System.Collections.Generic;
-using System.Text;
+using System.Globalization;
+using System.Linq;
+using System.Text.RegularExpressions;
+using TMPro;
+using UnityEngine;
 
 namespace GPhys.Types
 {
-    // NOT iiDk console, this is like an actual console where you can run commands, similar to hl2.
     public class GConsole : Singleton<GConsole>
     {
+        public class Command
+        {
+            public string Name { get; }
+            public Action<object[]> Action { get; }
+
+            public Command(string name, Action<object[]> action)
+            {
+                Name = name;
+                Action = action;
+            }
+        }
+
+        public sealed class ConVar
+        {
+            private static readonly Dictionary<string, ConVar> Registry = new Dictionary<string, ConVar>(StringComparer.OrdinalIgnoreCase);
+
+            public string Name { get; }
+            public string DefaultValue { get; }
+            public string Value { get; private set; }
+            public string Description { get; }
+
+            public ConVar(string name, string defaultValue, string description = "")
+            {
+                if (string.IsNullOrWhiteSpace(name))
+                    throw new ArgumentException("ConVar name cannot be null or empty.", nameof(name));
+
+                Name = name;
+                DefaultValue = defaultValue ?? string.Empty;
+                Value = DefaultValue;
+                Description = description ?? string.Empty;
+
+                Registry[name] = this;
+            }
+
+            public int GetInt()
+            {
+                return int.TryParse(Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var result)
+                    ? result
+                    : 0;
+            }
+
+            public float GetFloat()
+            {
+                return float.TryParse(Value, NumberStyles.Float, CultureInfo.InvariantCulture, out var result)
+                    ? result
+                    : 0f;
+            }
+
+            public bool GetBool()
+            {
+                if (string.Equals(Value, "1", StringComparison.OrdinalIgnoreCase))
+                    return true;
+
+                if (string.Equals(Value, "0", StringComparison.OrdinalIgnoreCase))
+                    return false;
+
+                return bool.TryParse(Value, out var result) && result;
+            }
+
+            public string GetString()
+            {
+                return Value;
+            }
+
+            public void SetInt(int newValue)
+            {
+                Value = newValue.ToString(CultureInfo.InvariantCulture);
+            }
+
+            public void SetFloat(float newValue)
+            {
+                Value = newValue.ToString(CultureInfo.InvariantCulture);
+            }
+
+            public void SetString(string newValue)
+            {
+                Value = newValue ?? string.Empty;
+            }
+
+            public void SetValue(string newValue)
+            {
+                SetString(newValue);
+            }
+
+            public void Reset()
+            {
+                Value = DefaultValue;
+            }
+
+            public static ConVar Find(string name)
+            {
+                if (string.IsNullOrWhiteSpace(name))
+                    return null;
+
+                Registry.TryGetValue(name, out var conVar);
+                return conVar;
+            }
+
+            public static bool Exists(string name)
+            {
+                return !string.IsNullOrWhiteSpace(name) && Registry.ContainsKey(name);
+            }
+
+            public static IEnumerable<ConVar> GetAll()
+            {
+                return Registry.Values;
+            }
+        }
+
+        public enum LogLevel
+        {
+            Info,
+            Warning,
+            Error
+        }
+
+        public Dictionary<string, Command> commands = new Dictionary<string, Command>(StringComparer.OrdinalIgnoreCase);
+
+        public TextMeshProUGUI consoleOutput
+        {
+            get
+            {
+                if (VRGUI.Instance != null && VRGUI.Instance.ConsoleText != null)
+                    return VRGUI.Instance.ConsoleText;
+
+                return null;
+            }
+        }
+
+        private void Awake()
+        {
+            RegisterBuiltInCommands();
+        }
+
+        private void RegisterBuiltInCommands()
+        {
+            RegisterCommand("help", args =>
+            {
+                var allCommands = commands.Keys.OrderBy(x => x).ToList();
+                var allConVars = ConVar.GetAll().Select(x => x.Name).OrderBy(x => x).ToList();
+
+                Log("Commands:");
+                foreach (var command in allCommands)
+                    Log($"  {command}");
+
+                Log("ConVars:");
+                foreach (var conVar in allConVars)
+                    Log($"  {conVar}");
+            });
+
+            RegisterCommand("find", args =>
+            {
+                if (args.Length == 0)
+                {
+                    Log("Usage: find <text>", LogLevel.Warning);
+                    return;
+                }
+
+                string search = args[0]?.ToString() ?? string.Empty;
+                if (string.IsNullOrWhiteSpace(search))
+                {
+                    Log("Usage: find <text>", LogLevel.Warning);
+                    return;
+                }
+
+                var matchingCommands = commands.Keys
+                    .Where(x => x.IndexOf(search, StringComparison.OrdinalIgnoreCase) >= 0)
+                    .OrderBy(x => x)
+                    .ToList();
+
+                var matchingConVars = ConVar.GetAll()
+                    .Where(x => x.Name.IndexOf(search, StringComparison.OrdinalIgnoreCase) >= 0)
+                    .OrderBy(x => x.Name)
+                    .ToList();
+
+                if (matchingCommands.Count == 0 && matchingConVars.Count == 0)
+                {
+                    Log($"No commands or convars found matching '{search}'.", LogLevel.Warning);
+                    return;
+                }
+
+                foreach (var command in matchingCommands)
+                    Log($"cmd  {command}");
+
+                foreach (var conVar in matchingConVars)
+                    Log($"cvar {conVar.Name} = \"{conVar.Value}\"");
+            });
+
+            RegisterCommand("cvarlist", args =>
+            {
+                foreach (var conVar in ConVar.GetAll().OrderBy(x => x.Name))
+                    Log($"{conVar.Name} = \"{conVar.Value}\" (default \"{conVar.DefaultValue}\")");
+            });
+        }
+
+        public List<string> GetAutofillTextAndValues(string value)
+        {
+            var results = new List<string>();
+            if (string.IsNullOrWhiteSpace(value))
+                return results;
+
+            foreach (var cmd in commands.Keys)
+            {
+                if (cmd.StartsWith(value, StringComparison.OrdinalIgnoreCase))
+                    results.Add(cmd);
+            }
+
+            foreach (var conVar in ConVar.GetAll())
+            {
+                if (conVar.Name.StartsWith(value, StringComparison.OrdinalIgnoreCase))
+                    results.Add(conVar.Name + " " + conVar.Value ?? conVar.DefaultValue ?? string.Empty);
+            }
+
+            return results
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .OrderBy(x => x)
+                .ToList();
+        }
+
+        private static object ParseArg(string arg)
+        {
+            if (int.TryParse(arg, NumberStyles.Integer, CultureInfo.InvariantCulture, out int i))
+                return i;
+
+            if (float.TryParse(arg, NumberStyles.Float, CultureInfo.InvariantCulture, out float f))
+                return f;
+
+            if (bool.TryParse(arg, out bool b))
+                return b;
+
+            return arg;
+        }
+
+        private static (string commandName, object[] args) ParseInput(string input)
+        {
+            var matches = Regex.Matches(input, @"[""].+?[""]|[^ ]+");
+            var parts = new List<string>();
+
+            foreach (Match match in matches)
+            {
+                string val = match.Value;
+                if (val.StartsWith("\"") && val.EndsWith("\""))
+                    val = val.Substring(1, val.Length - 2);
+
+                parts.Add(val);
+            }
+
+            if (parts.Count == 0)
+                return (string.Empty, Array.Empty<object>());
+
+            string commandName = parts[0];
+            var args = new object[parts.Count - 1];
+
+            for (int i = 1; i < parts.Count; i++)
+                args[i - 1] = ParseArg(parts[i]);
+
+            return (commandName, args);
+        }
+
+        public void OnCommandEntered(string value)
+        {
+            Log(value, LogLevel.Info, wasCommand: true);
+
+            var (commandName, args) = ParseInput(value);
+            if (string.IsNullOrEmpty(commandName))
+            {
+                Log("No command entered.", LogLevel.Warning);
+                return;
+            }
+
+            if (commands.TryGetValue(commandName, out Command command))
+            {
+                try
+                {
+                    command.Action.Invoke(args);
+                }
+                catch (Exception ex)
+                {
+                    Log($"Error executing command {commandName}: {ex.Message}", LogLevel.Error);
+                }
+
+                return;
+            }
+
+            var conVar = ConVar.Find(commandName);
+            if (conVar != null)
+            {
+                if (args.Length == 0)
+                {
+                    Log($"{conVar.Name} = \"{conVar.Value}\" (default \"{conVar.DefaultValue}\")");
+                    if (!string.IsNullOrWhiteSpace(conVar.Description))
+                        Log($"  {conVar.Description}");
+                }
+                else
+                {
+                    string newValue = string.Join(" ", args.Select(x => x?.ToString() ?? string.Empty));
+                    conVar.SetValue(newValue);
+                    Log($"{conVar.Name} set to \"{conVar.Value}\"");
+                }
+
+                return;
+            }
+
+            Log($"Unknown command: {commandName}", LogLevel.Warning);
+        }
+
+        public void RegisterCommand(string name, Action<object[]> action)
+        {
+            if (string.IsNullOrWhiteSpace(name))
+            {
+                Log("Command name cannot be null or empty.", LogLevel.Error);
+                return;
+            }
+
+            if (action == null)
+            {
+                Log($"Command {name} has a null action.", LogLevel.Error);
+                return;
+            }
+
+            if (commands.ContainsKey(name))
+            {
+                Log($"Command {name} is already registered.", LogLevel.Warning);
+                return;
+            }
+
+            commands[name] = new Command(name, action);
+        }
+
+        public void UnregisterCommand(string name)
+        {
+            if (!commands.ContainsKey(name))
+            {
+                Log($"Command {name} is not registered.", LogLevel.Warning);
+                return;
+            }
+
+            commands.Remove(name);
+        }
+
+        public void Log(string message, LogLevel level = LogLevel.Info, bool wasCommand = false)
+        {
+            Debug.Log($"[GConsole] {message}");
+
+            if (consoleOutput == null)
+            {
+                Debug.LogWarning("Console output TextMeshProUGUI is not set.");
+                return;
+            }
+
+            string colorTag = level switch
+            {
+                LogLevel.Info => "<color=white>",
+                LogLevel.Warning => "<color=yellow>",
+                LogLevel.Error => "<color=red>",
+                _ => "<color=white>"
+            };
+
+            string prefix = wasCommand ? "] " : "";
+            consoleOutput.text += $"{prefix}{colorTag}{message}</color>\n";
+        }
     }
 }

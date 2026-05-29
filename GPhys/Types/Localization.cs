@@ -18,6 +18,7 @@ using System;
 using System.Collections.Generic;
 using System.Net.Http;
 using System.Text;
+using UnityEngine;
 
 namespace GPhys.Types
 {
@@ -28,6 +29,7 @@ namespace GPhys.Types
             English,
             Spanish,
             Welsh,
+            French,
             Russian,
             Hungarian
         }
@@ -35,31 +37,48 @@ namespace GPhys.Types
 
         public void Init()
         {
-            // Automatically detect system language and set CurrentLanguage accordingly
-            var systemLanguage = System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName;
-            switch (systemLanguage)
+            if (!PlayerPrefs.HasKey("GPhys_SelectedLanguage"))
             {
-                case "en":
-                    CurrentLanguage = Language.English;
-                    break;
-                case "en-GB":
-                    CurrentLanguage = Language.English;
-                    break;
-                case "es":
-                    CurrentLanguage = Language.Spanish;
-                    break;
-                case "cy":
-                    CurrentLanguage = Language.Welsh;
-                    break;
-                case "ru":
-                    CurrentLanguage = Language.Russian;
-                    break;
-                case "hu":
-                    CurrentLanguage = Language.Hungarian;
-                    break;
-                default:
-                    CurrentLanguage = Language.English; // Fallback 
-                    break;
+                var systemLanguage = System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName;
+                switch (systemLanguage)
+                {
+                    case "en":
+                        CurrentLanguage = Language.English;
+                        break;
+                    case "en-GB":
+                        CurrentLanguage = Language.English;
+                        break;
+                    case "es":
+                        CurrentLanguage = Language.Spanish;
+                        break;
+                    case "cy":
+                        CurrentLanguage = Language.Welsh;
+                        break;
+                    case "fr":
+                        CurrentLanguage = Language.French;
+                        break;
+                    case "ru":
+                        CurrentLanguage = Language.Russian;
+                        break;
+                    case "hu":
+                        CurrentLanguage = Language.Hungarian;
+                        break;
+                    default:
+                        CurrentLanguage = Language.English; // Fallback 
+                        break;
+                }
+            }
+            else
+            {
+                var savedLang = PlayerPrefs.GetString("GPhys_SelectedLanguage");
+                if (Enum.TryParse(savedLang, out Language lang))
+                {
+                    CurrentLanguage = lang;
+                }
+                else
+                {
+                    CurrentLanguage = Language.English; 
+                }
             }
         }
         public void SetLanguage(Language language)
@@ -81,6 +100,9 @@ namespace GPhys.Types
                     break;
                 case Language.Welsh:
                     final = "welsh";
+                    break;
+                case Language.French:
+                    final = "french";
                     break;
                 case Language.Russian:
                     final = "russian";
@@ -104,6 +126,9 @@ namespace GPhys.Types
                     break;
                 case Language.Welsh:
                     final = "welsh";
+                    break;
+                case Language.French:
+                    final = "french";
                     break;
                 case Language.Russian:
                     final = "russian";

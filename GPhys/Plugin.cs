@@ -850,6 +850,8 @@ namespace GPhys
         public AudioClip ar2ReloadLast;
         public AudioClip ar2Charge;
 
+        public GameObject StriderBusterPrefab;
+
         public GameObject CombineBallPrefab;
         public AudioClip[] cbslip;
         public AudioClip[] cbhit;
@@ -1484,6 +1486,47 @@ namespace GPhys
             SetupConfiguration();
 
             vortiGauntShockMat = AssetBundle.LoadAsset<Material>("Chrome_1.bmp 1");
+
+            this.DelayedAction(5f, () => SetupConsoleCommands());
+        }
+
+        public void SetupConsoleCommands()
+        {
+            Action<string, Action<object[]>> registerCommand = (name, action) =>
+            {
+                GConsole.Instance.RegisterCommand(name, action);
+            };
+
+            registerCommand("test", args =>
+            {
+                CLog("Test command executed with arguments: " + string.Join(", ", args));
+            });
+            registerCommand("ent_create", args =>
+            {
+                if (args.Length < 1)
+                {
+                    CLog("Usage: ent_create <prefabName>");
+                    return;
+                }
+                string prefabName = args[0].ToString();
+                bool spawnPlain = args.Length >= 2 && bool.TryParse(args[1].ToString(), out bool result) && result;
+                if (!spawnPlain)
+                {
+                    SpawnObjectWithName(prefabName, GorillaTagger.Instance.transform.position + GorillaTagger.Instance.transform.forward * 2, Quaternion.identity);
+                }
+                else
+                {
+                    GameObject prefab = PrecacheAsset<GameObject>(prefabName);
+                    if (prefab != null)
+                    {
+                        Instantiate(prefab, GorillaTagger.Instance.transform.position + GorillaTagger.Instance.transform.forward * 2, Quaternion.identity);
+                    }
+                    else
+                    {
+                        CLog($"Prefab '{prefabName}' not found in asset bundle.");
+                    }
+                }
+            });
         }
 
         private void Psvr_OnConnected()
@@ -1496,8 +1539,7 @@ namespace GPhys
 
         public void OnGazeDataReceived(CommandDataServerGazeDataResult gazeData)
         {
-            Debug.Log($"Left Eye Valid: {gazeData.leftEye.isGazeDirValid}");
-            Debug.Log($"Right Eye Valid: {gazeData.rightEye.isGazeDirValid}");
+
         }
 
         public void OnDestroy()
@@ -1983,6 +2025,7 @@ namespace GPhys
 
             return null;
         }
+
         public List<T> LoadAllAssetsFromFolder<T>(string folderPath) where T : UnityEngine.Object
         {
             if (string.IsNullOrWhiteSpace(folderPath))
@@ -2184,6 +2227,7 @@ namespace GPhys
             SMGPrefab = LoadAsset<GameObject>("SMG_P");
             CombineBallPrefab = LoadAsset<GameObject>("Comball_P");
             AR2Prefab = LoadAsset<GameObject>("AR2_P");
+            StriderBusterPrefab = LoadAsset<GameObject>("StriderBuster_P");
             HopperMinePrefab = LoadAsset<GameObject>("CombineMine_P");
             FloorTurretPrefab = LoadAsset<GameObject>("FloorTurret_P");
             Door01Prefab = LoadAsset<GameObject>("Door_P");
@@ -2297,6 +2341,12 @@ namespace GPhys
                 new GPhysObject.Data { NickName = "AR2", ObjectType = "Weapons" },
                 (pos, rot) => SpawnAR2(pos, rot)
             ));
+            allPrefabs.Add(CreateGPhysObject(
+                StriderBusterPrefab,
+                (pos, rot) => SpawnStriderBuster(pos, rot),
+                new GPhysObject.Data { NickName = "Strider Buster", ObjectType = "Weapons" },
+                (pos, rot) => SpawnStriderBuster(pos, rot).gameObject
+            ));
             // Entities
             allPrefabs.Add(CreateGPhysObject(HeadcrabPrefab, (pos, rot) => SpawnHeadcrab(pos, rot), new GPhysObject.Data { NickName = "Fast Headcrab", ObjectType = "Entities" }, (pos, rot) => SpawnHeadcrab(pos, rot).gameObject));
             allPrefabs.Add(CreateGPhysObject(HeadcrabSlowPrefab, (pos, rot) => SpawnHeadcrab(pos, rot, HeadcrabType.Normal), new GPhysObject.Data { NickName = "Headcrab", ObjectType = "Entities" }, (pos, rot) => SpawnHeadcrab(pos, rot, HeadcrabType.Normal).gameObject));
@@ -2313,6 +2363,7 @@ namespace GPhys
             allPrefabs.Add(CreateGPhysObject(SCP096Prefab, (pos, rot) => SpawnSCP096(pos + new Vector3(0, 0, 3), rot), new GPhysObject.Data { NickName = "SCP096", ObjectType = "Entities" }, (pos, rot) => SpawnSCP096(pos + new Vector3(0, 0, 3), rot)));
             allPrefabs.Add(CreateGPhysObject(GunShipPrefab, (pos, rot) => SpawnGunship(pos + new Vector3(0, 12, 0), rot), new GPhysObject.Data { NickName = "GunShip", ObjectType = "Entities" }, (pos, rot) => SpawnGunship(pos + new Vector3(0, 12, 0), rot).gameObject));
             allPrefabs.Add(CreateGPhysObject(StriderPrefab, (pos, rot) => SpawnStrider(pos + new Vector3(0, 7, 0), rot), new GPhysObject.Data { NickName = "Strider", ObjectType = "Entities" }, (pos, rot) => SpawnStrider(pos + new Vector3(0, 7, 0), rot).gameObject));
+            allPrefabs.Add(CreateGPhysObject(StriderPrefab, (pos, rot) => SpawnStrider(pos + new Vector3(0, 7, 0), rot, true), new GPhysObject.Data { NickName = "Strider (Agressive)", ObjectType = "Entities" }, (pos, rot) => SpawnStrider(pos + new Vector3(0, 7, 0), rot, true).gameObject));
             allPrefabs.Add(CreateGPhysObject(GonarchPrefab, (pos, rot) => SpawnGonarch(pos + new Vector3(0, 0, 3), rot), new GPhysObject.Data { NickName = "Gonarch", ObjectType = "Entities" }, (pos, rot) => SpawnGonarch(pos + new Vector3(0, 0, 3), rot).gameObject));
             allPrefabs.Add(CreateGPhysObject(NihilanthPrefab, (pos, rot) => SpawnNihilanth(pos + new Vector3(0, 34, 0), rot), new GPhysObject.Data { NickName = "Nihilanth", ObjectType = "Entities" }, (pos, rot) => SpawnNihilanth(pos + new Vector3(0, 34, 0), rot).gameObject));
             allPrefabs.Add(CreateGPhysObject(CityScannerPrefab, (pos, rot) => SpawnCityScanner(pos + new Vector3(0, 2, 0), rot, CityScanner.ScannerType.CityScanner), new GPhysObject.Data { NickName = "City Scanner", ObjectType = "Entities" }, (pos, rot) => SpawnCityScanner(pos + new Vector3(0, 2, 0), rot, CityScanner.ScannerType.CityScanner).gameObject));
@@ -6403,6 +6454,24 @@ namespace GPhys
             pistol.emptyClickSounds = (AudioClip[])PistolreloadSounds.Clone();
             return pistol;
         }
+
+        public SomethingThatsAgainstStriders SpawnStriderBuster(Vector3 position, Quaternion rotation)
+        {
+            if (StriderBusterPrefab == null)
+            {
+                Debug.LogError("Strider Buster prefab is null. Cannot spawn Strider Buster.");
+                return null;
+            }
+            GameObject obj = Instantiate(StriderBusterPrefab, position, rotation);
+            if (obj == null)
+            {
+                Debug.LogError("Failed to instantiate Strider Buster.");
+                return null;
+            }
+            StriderBuster striderBuster = obj.AddComponent<StriderBuster>();
+            createdObjects.Add(obj);
+            return (SomethingThatsAgainstStriders)striderBuster;
+        }
         public GameObject SpawnAR2(Vector3 position, Quaternion rotation)
         {
             GameObject ar2 = Instantiate(AR2Prefab, position, rotation);
@@ -8863,9 +8932,8 @@ public AudioClip[] FloorTurretshootSounds;
             return striderAI;
         }
 
-        public GNPC SpawnStrider(Vector3 position, Quaternion rotation)
+        public GNPC SpawnStrider(Vector3 position, Quaternion rotation, bool isAgressive = false)
         {
-
             if (StriderPrefab == null)
             {
                 Debug.LogError("Strider prefab is null. Cannot spawn Strider.");
@@ -8878,6 +8946,7 @@ public AudioClip[] FloorTurretshootSounds;
                 return null;
             }
             Strider striderAI = strider.AddComponent<Strider>();
+            striderAI.isAgressive = isAgressive;
             striderAI.striderFootstepSound = striderFootstepSound;
             striderAI.striderSkewerSound = striderSkewerSound;
             striderAI.striderMinigun = striderMinigun;
@@ -8886,15 +8955,6 @@ public AudioClip[] FloorTurretshootSounds;
             striderAI.striderAlert = striderAlert;
             striderAI.striderPain = striderPain;
             striderAI.striderDeath = striderDeath;
-            /*striderAI.idleSounds = StrideridleSounds;
-            striderAI.alertSounds = StrideralertSounds;
-            striderAI.painSounds = StriderpainSounds;
-            striderAI.deathSounds = StriderdeathSounds;
-            striderAI.footstepSounds = StriderfootstepSounds;
-            striderAI.gunSounds = StridergunSounds;
-            striderAI.cannonChargeSounds = StridercannonChargeSounds;
-            striderAI.cannonFireSounds = StridercannonFireSounds;
-            striderAI.animator = strider.GetComponentInChildren<Animator>();*/
 
             createdObjects.Add(strider);
 
@@ -9805,7 +9865,7 @@ public AudioClip[] FloorTurretshootSounds;
             return ai;
         }
 
-        public GNPC SpawnAntlionGuard(Vector3 position, Quaternion rotation)
+        public GNPC SpawnClassicAntlionGuard(Vector3 position, Quaternion rotation)
         {
             if (AntlionGuardPrefab == null)
             {
@@ -9818,7 +9878,7 @@ public AudioClip[] FloorTurretshootSounds;
                 Debug.LogError("Failed to instantiate Antlion Guard.");
                 return null;
             }
-            AntlionGuard ai = antlionGuard.AddComponent<AntlionGuard>();
+            ClassicAntlionGuard ai = antlionGuard.AddComponent<ClassicAntlionGuard>();
             ai.idleSounds =
                 AntlionGuardidleSounds != null
                     ? (AudioClip[])AntlionGuardidleSounds.Clone()
@@ -9844,6 +9904,24 @@ public AudioClip[] FloorTurretshootSounds;
                     ? (AudioClip[])AntlionGuarddeathSounds.Clone()
                     : new AudioClip[0];
 
+            createdObjects.Add(antlionGuard);
+            return ai;
+        }
+
+        public GNPC SpawnAntlionGuard(Vector3 position, Quaternion rotation)
+        {
+            if (AntlionGuardPrefab == null)
+            {
+                Debug.LogError("Antlion Guard prefab is null. Cannot spawn Antlion Guard.");
+                return null;
+            }
+            GameObject antlionGuard = Instantiate(AntlionGuardPrefab, position, rotation);
+            if (antlionGuard == null)
+            {
+                Debug.LogError("Failed to instantiate Antlion Guard.");
+                return null;
+            }
+            AntlionGuard ai = antlionGuard.AddComponent<AntlionGuard>();
             createdObjects.Add(antlionGuard);
             return ai;
         }
@@ -12293,7 +12371,7 @@ public AudioClip[] FloorTurretshootSounds;
             { "Give HEV LJM", () => HEVSuit.Instance.AddExtension(new HEVLongJumpModule()) },
             { "Give HEV GM", () => HEVSuit.Instance.AddExtension(new HEVGrenadeModule()) },
             { "Kill All GNPCs", () => KillAllNPCs() },
-            { "Toggle GodMode", () => GTHealth.Instance.godMode = !GTHealth.Instance.godMode },
+            { "Toggle GodMode", () => GTHealth.godMode.SetValue(GTHealth.godMode.Value == "1" ? "0" : "1") },
             { "Cleanup", () => Plugin.Instance.Cleanup() },
         };
 

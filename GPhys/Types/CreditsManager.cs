@@ -216,7 +216,7 @@ namespace GPhys.Types
             sphereRenderer.material.color = targetColor;
         }
 
-        private class CreditsScreenFollower : MonoBehaviour
+        public class CreditsScreenFollower : MonoBehaviour
         {
             private Transform target;
 

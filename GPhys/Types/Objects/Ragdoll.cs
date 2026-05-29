@@ -21,6 +21,7 @@ namespace GPhys.Types.Objects
 {
     public class Ragdoll : MonoBehaviour
     {
+        public bool isStrider;
         public void Start()
         {
             // get all bones with rigidbodies and add the RagdollBone component to them
@@ -29,6 +30,7 @@ namespace GPhys.Types.Objects
             {
                 RagdollBone bone = rbs[i].gameObject.AddComponent<RagdollBone>();
                 bone.rb = rbs[i];
+                bone.isStrider = isStrider;
             }
         }
 
@@ -42,6 +44,7 @@ namespace GPhys.Types.Objects
         public class RagdollBone : MonoBehaviour
         {
             public Rigidbody rb;
+            public bool isStrider;
 
             public void OnCollisionEnter(Collision collision)
             {
@@ -60,7 +63,14 @@ namespace GPhys.Types.Objects
                 {
                     hit.PlayImpactSound(impactType, 0.4f);
                 }
-                ComponentExtensions.PlayBodySound(this.transform.position, impactType, 0.8f);
+                if (!isStrider)
+                {
+                    ComponentExtensions.PlayBodySound(this.transform.position, impactType, 0.8f);
+                }
+                else
+                {
+                    ComponentExtensions.PlayStriderBodySound(this.transform.position, impactType, 0.8f);
+                }
             }
         }
     }

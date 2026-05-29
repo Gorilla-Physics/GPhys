@@ -58,6 +58,7 @@ namespace GPhys.Types.Objects
         public struct HunterHitData
         {
             public Vector3 point;
+            public Vector3 offset;
             public float distance;
         }
 
@@ -66,6 +67,7 @@ namespace GPhys.Types.Objects
         public bool FreezeUnlessBaseHuntersHeadsForwardDotIsTooFarFromWhenWeStartedFreezing = false;
         public float FreezeDotThreshold = 0.5f;
         public Vector3 initialRotation;
+        public Vector3 initalFootPositionGlobal;
 
         public void Setup(MultiPositionConstraint footConstraint, LayerMask groundMask, Hunter Hunter, Transform imHornyAsFuckAndXenonHarassingMeIsTheOnlyWayToKeepItLikeThat, Vector3 offset, float rayDistance = 300f, float dataTimeout = 0.1f)
         {
@@ -97,6 +99,7 @@ namespace GPhys.Types.Objects
             footstepSource.GetComponent<SphereCollider>().includeLayers = ~0; // all layers
             footstepSource.GetComponent<Rigidbody>().includeLayers = ~0; // all layers
         }
+
 
         public void Update()
         {
@@ -174,13 +177,18 @@ namespace GPhys.Types.Objects
                 {
                     currentData.point = bestHit.Value.point;
                     currentData.distance = this.transform.InverseTransformPoint(bestHit.Value.point).y;
+                    currentData.offset = bestHit.Value.point - rayTarget.position;
                     lastHitTime = Time.time;
                     _hasData = true;
                 }
             }
 
             if (_hasData && !useLRFFoot)
+            {
                 SetFootHeight(currentData.distance + offsetDefault.y);
+                SetFootHorizontalOffset(offsetDefault.x);
+                SetFootForwardOffset(offsetDefault.z);
+            }
             else if (_hasData && useLRFFoot)
             {
                 Vector3 localPoint = transform.InverseTransformPoint(currentData.point);

@@ -16,11 +16,14 @@
 using GPhys.Types.Achievements;
 using System.Collections;
 using System.Collections.Generic;
+using System.Linq;
 using TMPro;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.UI;
+using UnityEngine.UIElements;
 using UnityEngine.XR;
+using Button = UnityEngine.UI.Button;
 
 namespace GPhys.Types
 {
@@ -145,6 +148,14 @@ namespace GPhys.Types
 
         public Canvas NotificationsCanvas;
         public Transform NotificationParent;
+
+        public Canvas ConsoleCanvas;
+        public RectTransform ConsoleHoldPoint;
+        public TextMeshProUGUI ConsoleText;
+        public TMP_InputField ConsoleInput; // fuck you TMP i had to decompile unity just to find out what the name of the assembly was 
+        public Button ConsoleEnterButton; // alternative to pressing enter because some people wanna be cool
+        public bool isConsoleVisible = false;
+        public TextMeshProUGUI AutoFillConsole;
 
         private void Awake()
         {
@@ -451,6 +462,27 @@ namespace GPhys.Types
             }
             InitializeIntroElements();
 
+            ConsoleCanvas = findBone("Console")?.GetComponent<Canvas>();
+            ConsoleHoldPoint = findBone("Jew") as RectTransform;
+            /*
+             *         public Canvas ConsoleCanvas;
+        public RectTransform ConsoleHoldPoint;
+        public TextMeshProUGUI ConsoleText;
+        public TMP_InputField ConsoleInput; // fuck you TMP i had to decompile unity just to find out what the name of the assembly was 
+        public Button ConsoleEnterButton; // alternative to pressing enter because some people wanna be cool
+        public bool isConsoleVisible = false;
+        public TextMeshProUGUI AutoFillConsole;*/
+            ConsoleText = findBone("ConsoleText").GetComponent<TextMeshProUGUI>();
+            ConsoleInput = findBone("InputField (TMP)").GetComponent<TMP_InputField>();
+            ConsoleEnterButton = findBone("Submit").GetComponent<Button>();
+            AutoFillConsole = findBone("TheThing").GetChild(0).GetComponent<TextMeshProUGUI>();
+            ConsoleEnterButton.onClick.AddListener(() => GConsole.Instance.OnCommandEntered(ConsoleInput.text));
+            ConsoleInput.onSubmit.AddListener((s) => OnConsoleSubmit(s));
+            ConsoleText.text = "";
+            ConsoleInput.text = "";
+            AutoFillConsole.text = "";
+            AutoFillConsole.transform.parent.gameObject.SetActive(false);
+
             /// Current gameobject names:
             /// HeatDamage
             /// DrownDamage
@@ -492,6 +524,23 @@ namespace GPhys.Types
                 achievementsCanvas.renderMode = RenderMode.ScreenSpaceOverlay;
                 introCanvasGroup.gameObject.GetComponent<Canvas>().renderMode = RenderMode.ScreenSpaceOverlay;
                 NotificationsCanvas.renderMode = RenderMode.ScreenSpaceOverlay;
+                ConsoleCanvas.renderMode = RenderMode.ScreenSpaceOverlay;
+
+                RectTransform consoleRect = ConsoleCanvas.transform as RectTransform;
+                if (consoleRect != null)
+                {
+                    consoleRect.anchorMin = new Vector2(0.5f, 0.5f);
+                    consoleRect.anchorMax = new Vector2(0.5f, 0.5f);
+                    consoleRect.pivot = new Vector2(0.5f, 0.5f);
+                    consoleRect.anchoredPosition = Vector2.zero;
+                    float referenceWidth = 1920f;
+                    float referenceHeight = 1080f;
+                    float scaleX = Screen.width / referenceWidth;
+                    float scaleY = Screen.height / referenceHeight;
+                    float scale = Mathf.Min(scaleX, scaleY) * 2.1f;
+                    consoleRect.localScale = new Vector3(scale, scale, 1f);
+                    ConsoleCanvas.gameObject.GetComponent<CanvasScaler>().scaleFactor = 3f;
+                }
 
                 RectTransform loadRect = LoadingCanvas.transform as RectTransform;
                 // just centre of the screen.
@@ -752,6 +801,7 @@ namespace GPhys.Types
                 captionsCanvasGroup.alpha = 0f;
                 captionsCanvas.gameObject.SetActive(false);
             }
+            ConsoleHoldPoint.gameObject.SetActive(false);
             captionsText.text = "";
             StartCoroutine(FadeCaptionsText(0f, 0.1f));
         }
@@ -769,12 +819,105 @@ namespace GPhys.Types
             vrGuiObject.transform.rotation = CameraTarget.rotation;
         }
 
+        private bool isDraggingConsole;
+        private Vector2 dragOffset;
+        private string lastAutofillInput = "";
+        private List<string> lastAutofillSuggestions = new List<string>();
+        private int autofillIndex = 0;
         public void Update()
         {
             // Update healthType from Plugin config if it changes at runtime
             if (Plugin.HealthDisplayType != null)
             {
                 healthType = Plugin.HealthDisplayType.Value;
+            }
+
+            if (Keyboard.current.backquoteKey.wasPressedThisFrame)
+            {
+                isConsoleVisible = !isConsoleVisible;
+                ConsoleCanvas.gameObject.SetActive(isConsoleVisible);
+                ConsoleHoldPoint.gameObject.SetActive(isConsoleVisible);
+            }
+            if (isConsoleVisible)
+            {
+                if (Mouse.current == null)
+                    return;
+
+                Vector2 mousePos = Mouse.current.position.ReadValue();
+                RectTransform parentRect = ConsoleHoldPoint.parent as RectTransform;
+
+                if (Mouse.current.leftButton.wasPressedThisFrame)
+                {
+                    if (RectTransformUtility.RectangleContainsScreenPoint(ConsoleHoldPoint, mousePos, null))
+                    {
+                        isDraggingConsole = true;
+                        RectTransformUtility.ScreenPointToLocalPointInRectangle(
+                            parentRect,       
+                            mousePos,
+                            null,
+                            out Vector2 pointerLocalPoint
+                        );
+                        dragOffset = ConsoleHoldPoint.anchoredPosition - pointerLocalPoint;
+                    }
+                }
+
+                if (Mouse.current.leftButton.isPressed && isDraggingConsole)
+                {
+                    if (RectTransformUtility.ScreenPointToLocalPointInRectangle(
+                        parentRect,             
+                        mousePos,
+                        null,
+                        out Vector2 pointerLocalPoint
+                    ))
+                    {
+                        ConsoleHoldPoint.anchoredPosition = pointerLocalPoint + dragOffset;
+                    }
+                }
+
+                if (Mouse.current.leftButton.wasReleasedThisFrame)
+                {
+                    isDraggingConsole = false;
+                }
+
+                // autofill
+                if (ConsoleInput.isFocused)
+                {
+                    string currentText = ConsoleInput.text;
+                    string[] parts = currentText.Split(' ');
+                    string commandPart = parts[0];
+
+                    if (lastAutofillInput != commandPart)
+                    {
+                        lastAutofillInput = commandPart;
+                        lastAutofillSuggestions = GConsole.Instance.GetAutofillTextAndValues(commandPart)
+                            .OrderBy(s => !s.StartsWith(commandPart))
+                            .ThenBy(s => LevenshteinDistance(s, commandPart))
+                            .ToList();
+                        autofillIndex = 0;
+                    }
+
+                    if (Keyboard.current.tabKey.wasPressedThisFrame && lastAutofillSuggestions.Count > 0)
+                    {
+                        string suggestion = lastAutofillSuggestions[autofillIndex];
+                        autofillIndex = (autofillIndex + 1) % lastAutofillSuggestions.Count;
+                        ConsoleInput.text = suggestion + (parts.Length > 1 ? " " + string.Join(" ", parts.Skip(1)) : "");
+
+                        ConsoleInput.caretPosition = ConsoleInput.text.Length;
+                        AutoFillConsole.text = "";
+                    }
+                    else if (lastAutofillSuggestions.Count > 0)
+                    {
+                        AutoFillConsole.text = lastAutofillSuggestions[autofillIndex];
+                        if (!AutoFillConsole.transform.parent.gameObject.activeSelf)
+                            AutoFillConsole.transform.parent.gameObject.SetActive(true);
+                    }
+                    else
+                    {
+                        AutoFillConsole.text = "";
+                        if (AutoFillConsole.transform.parent.gameObject.activeSelf)
+                            AutoFillConsole.transform.parent.gameObject.SetActive(false);
+                    }
+                }
             }
 
             // Determine isVRGuiEnabled based on healthType
@@ -914,7 +1057,15 @@ namespace GPhys.Types
                 }
             }
         }
-
+        private void OnConsoleSubmit(string text)
+        {
+            if (!isDraggingConsole && !string.IsNullOrWhiteSpace(text))
+            {
+                GConsole.Instance.OnCommandEntered(text);
+                ConsoleInput.text = "";
+                ConsoleInput.ActivateInputField(); 
+            }
+        }
         public void ShowAchievement(string title, string desc, Texture2D texture, float duration = 3f)
         {
             if (achievementRoot == null) return;

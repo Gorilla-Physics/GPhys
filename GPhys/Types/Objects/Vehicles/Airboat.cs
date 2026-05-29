@@ -13,6 +13,158 @@ namespace GPhys.Types.Objects.Vehicles
 {
     public class Airboat : GVehicle, PhysNetwork.IGPhysObservable
     {
+        public class AirboatPlatoon : MonoBehaviour
+        {
+            /*
+             * 03/07/2025  00:23           141,434 pontoon_fast_water_loop1.wav (unused)
+03/07/2025  00:23           175,262 pontoon_fast_water_loop2.wav (when moving on water)
+03/07/2025  00:23            66,604 pontoon_impact_hard1.wav
+03/07/2025  00:23           129,660 pontoon_impact_hard2.wav
+03/07/2025  00:23            94,404 pontoon_scrape_rough1.wav
+03/07/2025  00:23            81,054 pontoon_scrape_rough2.wav
+03/07/2025  00:23            84,236 pontoon_scrape_rough3.wav
+03/07/2025  00:23            68,336 pontoon_scrape_smooth1.wav
+03/07/2025  00:23            59,132 pontoon_scrape_smooth2.wav
+03/07/2025  00:23           123,148 pontoon_scrape_smooth3.wav
+03/07/2025  00:23           106,776 pontoon_splash1.wav
+03/07/2025  00:23           144,946 pontoon_splash2.wav
+03/07/2025  00:23           524,500 pontoon_stopped_water_loop1.wav
+            */
+
+            public Airboat thisBoat;
+
+            public AudioClip[] Splash;
+            public AudioClip[] ImpactHard;
+            public AudioClip[] ScrapeRough;
+            public AudioClip[] ScrapeSmooth;
+            public AudioClip FastWaterLoop;
+            public AudioClip StoppedWaterLoop;
+            public AudioSource MainSource;
+            public AudioSource LoopSource;
+
+            public void Start()
+            {
+                MainSource = GetComponent<AudioSource>();
+                LoopSource = transform.GetChild(0).GetComponent<AudioSource>();
+
+                Splash = new AudioClip[]
+                {
+                    PrecacheAsset<AudioClip>("pontoon_splash1"),
+                    PrecacheAsset<AudioClip>("pontoon_splash2")
+                };
+                ImpactHard = new AudioClip[]
+                {
+                    PrecacheAsset<AudioClip>("pontoon_impact_hard1"),
+                    PrecacheAsset<AudioClip>("pontoon_impact_hard2")
+                };
+                ScrapeRough = new AudioClip[]
+                {
+                    PrecacheAsset<AudioClip>("pontoon_scrape_rough1"),
+                    PrecacheAsset<AudioClip>("pontoon_scrape_rough2"),
+                    PrecacheAsset<AudioClip>("pontoon_scrape_rough3")
+                };
+                ScrapeSmooth = new AudioClip[]
+                {
+                    PrecacheAsset<AudioClip>("pontoon_scrape_smooth1"),
+                    PrecacheAsset<AudioClip>("pontoon_scrape_smooth2"),
+                    PrecacheAsset<AudioClip>("pontoon_scrape_smooth3")
+                };
+                FastWaterLoop = PrecacheAsset<AudioClip>("pontoon_fast_water_loop2");
+                StoppedWaterLoop = PrecacheAsset<AudioClip>("pontoon_stopped_water_loop1");
+            }
+
+            public void OnSplashWater()
+            {
+                if (MainSource != null && Splash.Length > 0)
+                {
+                    AudioClip clip = Splash[UnityEngine.Random.Range(0, Splash.Length)];
+                    MainSource.PlayOneShot(clip);
+                }
+            }
+
+            public void OnImpactHard()
+            {
+                if (MainSource != null && ImpactHard.Length > 0)
+                {
+                    AudioClip clip = ImpactHard[UnityEngine.Random.Range(0, ImpactHard.Length)];
+                    MainSource.PlayOneShot(clip);
+                }
+            }
+
+            public void OnCollisionEnter(Collision collision)
+            {
+                if (thisBoat == null || thisBoat.rb == null) return;
+                float impactVelocity = collision.relativeVelocity.magnitude;
+                if (impactVelocity > 5f)
+                {
+                    if (collision.gameObject.GetComponent<GPhysWaterVolume>() != null)
+                        OnSplashWater();
+                    else
+                        OnImpactHard();
+                }
+                else if (impactVelocity > 1f)
+                {
+                    if (collision.gameObject.GetComponent<GPhysWaterVolume>() != null)
+                    {
+                        OnSplashWater();
+                    }
+                    else
+                    {
+                        var surfaceType = ImpactSoundManager.Instance.GTagSurfaceTypeToGPhysSurfaceType(
+                            collision.GetSurfaceOverrideIndex()
+                        );
+                        if (surfaceType != ImpactSoundManager.SurfaceType.Metal)
+                        {
+                            if (MainSource != null && ScrapeSmooth.Length > 0)
+                            {
+                                AudioClip clip = ScrapeSmooth[UnityEngine.Random.Range(0, ScrapeSmooth.Length)];
+                                MainSource.PlayOneShot(clip);
+                            }
+                        }
+                        else
+                        {
+                            if (MainSource != null && ScrapeRough.Length > 0)
+                            {
+                                AudioClip clip = ScrapeRough[UnityEngine.Random.Range(0, ScrapeRough.Length)];
+                                MainSource.PlayOneShot(clip);
+                            }
+                        }
+                    }
+                }
+            }
+
+            public void Update()
+            {
+                if (thisBoat == null || thisBoat.rb == null || LoopSource == null) return;
+                if (thisBoat.isOnWater)
+                {
+                    if (thisBoat.rb.velocity.magnitude > 1f)
+                    {
+                        if (LoopSource.clip != FastWaterLoop)
+                        {
+                            LoopSource.clip = FastWaterLoop;
+                            LoopSource.loop = true;
+                            LoopSource.Play();
+                        }
+                    }
+                    else
+                    {
+                        if (LoopSource.clip != StoppedWaterLoop)
+                        {
+                            LoopSource.clip = StoppedWaterLoop;
+                            LoopSource.loop = true;
+                            LoopSource.Play();
+                        }
+                    }
+                }
+                else
+                {
+                    if (LoopSource.isPlaying)
+                        LoopSource.Stop();
+                }
+            }
+        }
+
         public Rigidbody rb;
         public float enginePower = 3450f;
         public float turnPower = 900f;
@@ -38,12 +190,54 @@ namespace GPhys.Types.Objects.Vehicles
 
         public ParticleSystem muzzleFlash;
 
+        public Animator animator;
+
         public float shootCooldown = 0.08f;
 
         public bool isShooting = false;
         public Vector3 baseControllerPos;
         public Vector3 aimDirection;
         public bool isInsideOfMe = false;
+
+        public bool canPlayEngineAudio = true;
+        public bool hasPlayedStartAudio = false;
+        public AudioSource fanAudio;
+
+        public AudioClip FanIdle;
+        public AudioClip FanMoving;
+        public AudioClip EngineIdle;
+        public AudioClip EngineMoving;
+
+        public AirboatPlatoon leftPlatoon;
+        public AirboatPlatoon rightPlatoon;
+
+        private const float ENGINE_MIN_VOLUME = 0.22f;
+        private const float ENGINE_MAX_VOLUME = 0.62f;
+        private const float FAN_MIN_VOLUME = 0.0f;
+        private const float FAN_MAX_VOLUME = 0.82f;
+        private const float ENGINE_MIN_PITCH = 0.95f;
+        private const float ENGINE_MAX_PITCH = 1.22f;
+        private const float FAN_MIN_PITCH = 0.95f;
+        private const float FAN_MAX_PITCH = 1.18f;
+        private const float CROSSFADE_TIME = 0.45f; 
+
+        private float engineVolumeTarget = ENGINE_MIN_VOLUME;
+        private float fanVolumeTarget = FAN_MIN_VOLUME;
+        private float engineVolumeCurrent = ENGINE_MIN_VOLUME;
+        private float fanVolumeCurrent = FAN_MIN_VOLUME;
+
+        private float enginePitchTarget = ENGINE_MIN_PITCH;
+        private float fanPitchTarget = FAN_MIN_PITCH;
+        private float enginePitchCurrent = ENGINE_MIN_PITCH;
+        private float fanPitchCurrent = FAN_MIN_PITCH;
+
+        private float crossfadeVelocityEngine = 0f;
+        private float crossfadeVelocityFan = 0f;
+        private float crossfadeVelocityEnginePitch = 0f;
+        private float crossfadeVelocityFanPitch = 0f;
+
+        private const float MPH_TO_MPS = 0.44704f;
+        private const float MAX_SPEED = 34f * MPH_TO_MPS;
 
         protected override void Start()
         {
@@ -56,8 +250,61 @@ namespace GPhys.Types.Objects.Vehicles
             rb.mass = 15f;
             rb.centerOfMass = Vector3.zero;
 
-            if (engineAudio == null)
-                engineAudio = GetComponent<AudioSource>();
+            Transform engineAudioTransform = transform.FindBone("EngineAudio");
+            if (engineAudioTransform != null)
+                engineAudio = engineAudioTransform.GetComponent<AudioSource>();
+            else
+                Debug.LogError("EngineAudio bone not found on Airboat prefab.");
+
+            Transform fanAudioTransform = transform.FindBone("Fan");
+            if (fanAudioTransform != null)
+                fanAudio = fanAudioTransform.GetComponent<AudioSource>();
+            else
+                Debug.LogError("Fan bone not found on Airboat prefab.");
+
+            useBuiltInAudio = false;
+
+            FanIdle = PrecacheAsset<AudioClip>("fan_blade_idle_loop1");
+            FanMoving = PrecacheAsset<AudioClip>("fan_blade_fullthrottle_loop1");
+            EngineIdle = PrecacheAsset<AudioClip>("fan_motor_idle_loop1");
+            EngineMoving = PrecacheAsset<AudioClip>("fan_motor_fullthrottle_loop1");
+
+            leftPlatoon = transform.FindBone("Left")?.gameObject.AddComponent<AirboatPlatoon>();
+            rightPlatoon = transform.FindBone("Right")?.gameObject.AddComponent<AirboatPlatoon>();
+
+            if(leftPlatoon != null) leftPlatoon.thisBoat = this;
+            if (rightPlatoon != null) rightPlatoon.thisBoat = this;
+
+            onPlayerEnter += () =>
+            {
+                if (engineAudio != null)
+                {
+                    AudioClip clip = PrecacheAsset<AudioClip>("fan_motor_start1");
+                    if (clip != null)
+                    {
+                        engineAudio.PlayOneShot(clip);
+                        this.DelayedAction(clip.length, () =>
+                        {
+                            if (canPlayEngineAudio)
+                            {
+                                engineAudio.clip = EngineIdle;
+                                engineAudio.loop = true;
+                                engineAudio.Play();
+                                hasPlayedStartAudio = true;
+                            }
+                        });
+                    }
+                }
+            };
+            onPlayerLeave += () =>
+            {
+                if (engineAudio != null)
+                {
+                    AudioClip clip = PrecacheAsset<AudioClip>("fan_motor_shut_off1");
+                    if (clip != null)
+                        engineAudio.PlayOneShot(clip);
+                }
+            };
 
             seatTransform = transform.GetChild(2);
 
@@ -69,11 +316,29 @@ namespace GPhys.Types.Objects.Vehicles
             ShootPoint = transform.FindBone("ShootPoint");
             weaponAudio = transform.FindBone("Airboat.Pontoon_R")?.GetComponent<AudioSource>();
             muzzleFlash = transform.FindBone("vfx_MuzzleFlash_01")?.GetComponent<ParticleSystem>();
+
+            if (engineAudio != null)
+            {
+                engineAudio.volume = ENGINE_MIN_VOLUME;
+                engineAudio.pitch = ENGINE_MIN_PITCH;
+            }
+            if (fanAudio != null)
+            {
+                fanAudio.volume = FAN_MIN_VOLUME;
+                fanAudio.pitch = FAN_MIN_PITCH;
+            }
+
+            animator = GetComponentInChildren<Animator>();
         }
 
         private void Update()
         {
             DetectWater();
+            if (animator != null)
+            {
+                animator.SetFloat("Velocity", rb.linearVelocity.magnitude);
+                animator.SetFloat("RightVelocity", turnInput);
+            }
         }
 
         protected override void FixedUpdate()
@@ -139,15 +404,18 @@ namespace GPhys.Types.Objects.Vehicles
 
             if(WeaponAim == null || Crosshair == null) return;
 
-            if (GetComponent<NetworkedObject>().isMine)
+            if (GetComponent<NetworkedObject>() != null)
             {
-                if (!isInsideOfMe && isPlayerControlling)
+                if (GetComponent<NetworkedObject>().isMine)
                 {
-                    isInsideOfMe = true;
-                }
-                else if (isInsideOfMe && !isPlayerControlling)
-                {
-                    isInsideOfMe = false;
+                    if (!isInsideOfMe && isPlayerControlling)
+                    {
+                        isInsideOfMe = true;
+                    }
+                    else if (isInsideOfMe && !isPlayerControlling)
+                    {
+                        isInsideOfMe = false;
+                    }
                 }
             }
 
@@ -338,13 +606,62 @@ namespace GPhys.Types.Objects.Vehicles
 
         protected override void UpdateVehicleAudio()
         {
+            float speed = rb != null ? rb.velocity.magnitude : 0f;
+            float speedFrac = Mathf.Clamp01(speed / MAX_SPEED);
+
+            engineVolumeTarget = Mathf.Lerp(ENGINE_MIN_VOLUME, ENGINE_MAX_VOLUME, speedFrac);
+            fanVolumeTarget = Mathf.Lerp(FAN_MIN_VOLUME, FAN_MAX_VOLUME, speedFrac);
+
+            enginePitchTarget = Mathf.Lerp(ENGINE_MIN_PITCH, ENGINE_MAX_PITCH, speedFrac);
+            fanPitchTarget = Mathf.Lerp(FAN_MIN_PITCH, FAN_MAX_PITCH, speedFrac);
+
             if (engineAudio != null)
             {
-                engineAudio.pitch = Mathf.Lerp(0.5f, 1.5f, currentSpeed / 20f);
-                if (isPlayerControlling && !engineAudio.isPlaying)
-                    engineAudio.Play();
-                else if (!isPlayerControlling && engineAudio.isPlaying)
-                    engineAudio.Stop();
+                engineVolumeCurrent = Mathf.SmoothDamp(engineVolumeCurrent, engineVolumeTarget, ref crossfadeVelocityEngine, CROSSFADE_TIME);
+                engineAudio.volume = engineVolumeCurrent;
+                enginePitchCurrent = Mathf.SmoothDamp(enginePitchCurrent, enginePitchTarget, ref crossfadeVelocityEnginePitch, CROSSFADE_TIME);
+                engineAudio.pitch = enginePitchCurrent;
+            }
+            if (fanAudio != null)
+            {
+                fanVolumeCurrent = Mathf.SmoothDamp(fanVolumeCurrent, fanVolumeTarget, ref crossfadeVelocityFan, CROSSFADE_TIME);
+                fanAudio.volume = fanVolumeCurrent;
+                fanPitchCurrent = Mathf.SmoothDamp(fanPitchCurrent, fanPitchTarget, ref crossfadeVelocityFanPitch, CROSSFADE_TIME);
+                fanAudio.pitch = fanPitchCurrent;
+            }
+
+            if (engineAudio != null)
+            {
+                if (speedFrac > 0.05f)
+                {
+                    if (fanAudio != null && fanAudio.clip != FanMoving)
+                    {
+                        fanAudio.clip = FanMoving;
+                        fanAudio.loop = true;
+                        fanAudio.Play();
+                    }
+                    if (engineAudio.clip != EngineMoving)
+                    {
+                        engineAudio.clip = EngineMoving;
+                        engineAudio.loop = true;
+                        engineAudio.Play();
+                    }
+                }
+                else
+                {
+                    if (fanAudio != null && fanAudio.clip != FanIdle)
+                    {
+                        fanAudio.clip = FanIdle;
+                        fanAudio.loop = true;
+                        fanAudio.Play();
+                    }
+                    if (engineAudio.clip != EngineIdle)
+                    {
+                        engineAudio.clip = EngineIdle;
+                        engineAudio.loop = true;
+                        engineAudio.Play();
+                    }
+                }
             }
         }
         private void DetectWater()

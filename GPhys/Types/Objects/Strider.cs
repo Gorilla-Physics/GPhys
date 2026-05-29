@@ -145,7 +145,7 @@ namespace GPhys.Types.Objects
         // Hunt state variables
         private bool isAttacking = false;
         private float lastAttackTime;
-        private readonly float attackCooldown = 2f;
+        private float attackCooldown = 2f;
         private readonly float huntStopDistance = 5f;
         private readonly float huntStopDistanceSqr = 2.2360679775f;
 
@@ -202,11 +202,15 @@ namespace GPhys.Types.Objects
 
         public Transform skeweredNPCRagdoll;
 
+        public bool isAgressive = false;
+
         protected override void Start()
         {
-            maxHealth = 450f;
+            maxHealth = !isAgressive ? 450f : 900f;
             isCombine = true;
             isMachineryOrPowerful = true;
+
+            attackCooldown = !isAgressive ? attackCooldown : attackCooldown / 2f;
 
             this.GetComponent<CapsuleCollider>().enabled = true; // im too lazy to build the bundle lol
 
@@ -546,7 +550,7 @@ namespace GPhys.Types.Objects
             {
                 MinigunAttack(targetPos);
                 rounds--;
-                yield return new WaitForSeconds(0.15f);
+                yield return new WaitForSeconds(!isAgressive ? 0.15f : 0.05f);
             }
         }
 
@@ -916,7 +920,7 @@ namespace GPhys.Types.Objects
 
         public float CalculateLengthOfAttack(int rounds)
         {
-            return rounds * 0.25f; // since we wait 0.25 seconds between each shot, the length of the attack is just rounds * 0.25
+            return rounds * (!isAgressive ? 0.25f : 0.15f); // since we wait 0.25 seconds between each shot, the length of the attack is just rounds * 0.25
         }
 
         public IEnumerator MiniGunShoot(int rounds)
@@ -951,7 +955,7 @@ namespace GPhys.Types.Objects
                     Vector3 inaccurateTargetPos = Vector3.Lerp(targetPos + randomOffset, targetPos, accuracy);
                     MinigunAttack(inaccurateTargetPos);
                     rounds--;
-                    yield return new WaitForSeconds(0.25f);
+                    yield return new WaitForSeconds(!isAgressive ? 0.25f : 0.15f);
                 }
             }
             finally
@@ -1357,6 +1361,41 @@ namespace GPhys.Types.Objects
                 });
             }
         }
+
+        public StriderBuster attachedBuster;
+
+        public override void Gib()
+        {
+            transform.FindBone("gibbies").gameObject.AddComponent<Ragdoll>().isStrider = true;
+            transform.FindBone("gibbies").gameObject.SetActive(true);
+            Plugin.Instance.createdObjects.Add(transform.FindBone("gibbies").gameObject);
+            Rigidbody[] rbs = transform.FindBone("gibbies").GetComponentsInChildren<Rigidbody>();
+            for(int i = 0; i < rbs.Length; i++)
+            {
+                rbs[i].isKinematic = false;
+                rbs[i].AddExplosionForce(attachedBuster == null ? 500f : 6500f, transform.FindBone("Combine_Strider.Body_Bone").position, 10f);
+            }
+            Collider[] cols = transform.FindBone("gibbies").GetComponentsInChildren<Collider>();
+            for (int i = 0; i < cols.Length; i++)
+            {
+                Physics.IgnoreCollision(cols[i], GetComponent<Collider>());
+                if(attachedBuster != null)
+                {
+                    Physics.IgnoreCollision(cols[i], attachedBuster.GetComponentInChildren<Collider>());
+                }
+            }
+            transform.FindBone("Strider_Reference").gameObject.SetActive(false);
+            transform.FindBone("gibbies").SetParent(null);
+            GetComponent<Collider>().enabled = false;
+            isDead = true;
+            currentState = State.Dead;
+            currentHealth = 0;
+
+            Destroy(GetComponent<CapsuleCollider>());
+            Destroy(GetComponent<NavMeshAgent>());
+            Destroy(this.gameObject, 0.001f);
+        }
+
         public bool carriedByDropShip = false;
         private void DroppedByShip()
         {

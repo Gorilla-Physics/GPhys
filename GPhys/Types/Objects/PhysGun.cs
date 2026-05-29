@@ -215,6 +215,10 @@ namespace GPhys.Types.Objects
                         grabbedRigidbody.transform.root.gameObject.GetComponent<CombineMine>().launchedByPhysGun = false;
                         grabbedRigidbody.transform.root.gameObject.GetComponent<CombineMine>().TryPickupPhysgun();
                     }
+                    if (grabbedRigidbody.transform.root.gameObject.GetComponent<StriderBuster>() != null)
+                    {
+                        grabbedRigidbody.transform.root.gameObject.GetComponent<StriderBuster>().GrabbedByPlayer();
+                    }
                 }
             }
         }
@@ -238,6 +242,11 @@ namespace GPhys.Types.Objects
                 if(grabbedRigidbody.transform.root.gameObject.GetComponent<CombineMine>())
                 {
                     grabbedRigidbody.transform.root.gameObject.GetComponent<CombineMine>().launchedByPhysGun = true;
+                }
+
+                if (grabbedRigidbody.transform.root.gameObject.GetComponent<StriderBuster>() != null)
+                {
+                    grabbedRigidbody.transform.root.gameObject.GetComponent<StriderBuster>().launchedByPlayer = true;
                 }
 
                 Release();
@@ -272,11 +281,17 @@ namespace GPhys.Types.Objects
                 grabbedRigidbody.transform.root.gameObject.GetComponent<CombineMine>().TryDropPhysgun();
             }
 
+            if (grabbedRigidbody.transform.root.gameObject.GetComponent<StriderBuster>() != null)
+            {
+                grabbedRigidbody.transform.root.gameObject.GetComponent<StriderBuster>().ReleasedByPlayer();
+            }
+
             if (grabbedRigidbody != null)
             {
                 grabbedRigidbody.useGravity = true;
                 grabbedRigidbody = null;
             }
+
             isGrabbing = false;
         }
 

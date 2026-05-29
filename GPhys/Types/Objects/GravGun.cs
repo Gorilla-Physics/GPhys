@@ -277,6 +277,11 @@ namespace GPhys.Types.Objects
                         grabbedRigidbody.mass = 1f; 
                         isGrabbing = true;
                         loopsfxSource.Play();
+
+                        if (grabbedRigidbody.transform.root.gameObject.GetComponent<StriderBuster>() != null)
+                        {
+                            grabbedRigidbody.transform.root.gameObject.GetComponent<StriderBuster>().GrabbedByPlayer();
+                        }
                     }
                 }
             }
@@ -313,6 +318,11 @@ namespace GPhys.Types.Objects
                 grabbedRigidbody = null;
                 loopsfxSource.Stop();
                 this.EmitSound("physcannon_drop");
+
+                if (grabbedRigidbody.transform.root.gameObject.GetComponent<StriderBuster>() != null)
+                {
+                    grabbedRigidbody.transform.root.gameObject.GetComponent<StriderBuster>().ReleasedByPlayer();
+                }
             }
             isGrabbing = false;
         }
@@ -336,6 +346,11 @@ namespace GPhys.Types.Objects
                 if (grabbedRigidbody.transform.root.gameObject.GetComponent<CombineMine>())
                 {
                     grabbedRigidbody.transform.root.gameObject.GetComponent<CombineMine>().launchedByPhysGun = true;
+                }
+
+                if(grabbedRigidbody.transform.root.gameObject.GetComponent<StriderBuster>() != null)
+                {
+                    grabbedRigidbody.transform.root.gameObject.GetComponent<StriderBuster>().launchedByPlayer = true;
                 }
 
                 if (launchParticles != null)

@@ -18,6 +18,7 @@ using GPhys;
 using GPhys.Types;
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
 using System.Threading.Tasks;
@@ -25,6 +26,7 @@ using TMPro;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.UI;
+using static GPhys.Types.CreditsManager;
 
 public static class LoadingScreen
 {
@@ -41,6 +43,134 @@ public static class LoadingScreen
 
     public static GameObject telemetryConsentScreen;
     public static Canvas telemetryConsentCanvas;
+
+    public static GameObject LanguageSelectScreen;
+    public static Canvas LanguageSelectCanvas;
+    public static GameObject RotatingSelectScreen;
+    public static AudioClip LanguageSelectSound;
+    public static AudioClip RotateSound;
+    public static Localization.Language selectedLanguage = Localization.Language.English;
+    public static List<(Localization.Language language, string displayName)> availableLanguages = new List<(Localization.Language, string)>()
+    {
+        (Localization.Language.English, "English"),
+        (Localization.Language.Spanish, "Spanish"),
+        (Localization.Language.French, "French"),
+        (Localization.Language.Welsh, "Welsh")
+    };
+    public static TextMeshProUGUI languageSelectText;
+
+    public static async Task StartLanguageSelectScreen()
+    {
+        Console.WriteLine("[LoadingScreen] Starting language select screen...");
+        LanguageSelectScreen = GameObject.Instantiate(PrecacheAsset<GameObject>("LanguageSelectScreen"));
+        LanguageSelectScreen.transform.localPosition = Vector3.zero;
+        LanguageSelectScreen.transform.localRotation = Quaternion.identity;
+        LanguageSelectScreen.transform.position = GorillaTagger.Instance.bodyCollider.gameObject.transform.position;
+        LanguageSelectScreen.transform.rotation = GorillaTagger.Instance.bodyCollider.gameObject.transform.rotation;
+
+        LanguageSelectScreen.AddComponent<CreditsScreenFollower>().Init(GorillaTagger.Instance.bodyCollider.gameObject.transform);
+
+        LanguageSelectCanvas = LanguageSelectScreen.transform.FindBone("Canvas")?.GetComponent<Canvas>();
+        RotatingSelectScreen = LanguageSelectScreen.transform.FindBone("Languages")?.gameObject;
+        languageSelectText = LanguageSelectScreen.transform.FindBone("LSS")?.GetComponent<TextMeshProUGUI>();
+
+        Camera.main.cullingMask = 1 << LayerMask.NameToLayer("MetaReportScreen");
+
+        LanguageSelectScreen.layer = LayerMask.NameToLayer("MetaReportScreen");
+        LanguageSelectScreen.transform.GetComponentsInChildren<Transform>().ForEach(t => t.gameObject.layer = LayerMask.NameToLayer("MetaReportScreen"));
+        LanguageSelectScreen.transform.GetComponentsInChildren<RectTransform>().ForEach(t => t.gameObject.layer = LayerMask.NameToLayer("MetaReportScreen"));
+
+        UpdateLanguageSelectText();
+
+        coroutineHost = GorillaTagger.Instance;
+        coroutineHost.StartCoroutine(LanguageSelectRoutine());
+
+        if(GameObject.Find("Miscellaneous Scripts/PrivateUIRoom_HandRays/UIRoot/") != null)
+        {
+            GameObject.Find("Miscellaneous Scripts/PrivateUIRoom_HandRays/UIRoot/").SetActive(false);
+        }
+    }
+    private static IEnumerator LanguageSelectRoutine()
+    {
+        int langIndex = availableLanguages.FindIndex(l => l.language == selectedLanguage);
+        float targetY = 0f;
+        float currentY = 0f;
+        float rotationSpeed = 360f; 
+        bool wasJoyLeftPressed = false;
+        bool wasJoyRightPressed = false;
+        UpdateLanguageSelectText();
+
+        while (true)
+        {
+            float JoystickLeft = ControllerInputPoller.instance.leftControllerPrimary2DAxis.x;
+            float JoystickRight = ControllerInputPoller.instance.rightControllerPrimary2DAxis.x;
+            bool joyLeftPressed = JoystickLeft < -0.5f && !wasJoyLeftPressed;
+            bool joyRightPressed = JoystickRight > 0.5f && !wasJoyRightPressed;
+
+            if (Keyboard.current.leftArrowKey.wasPressedThisFrame || joyLeftPressed)
+            {
+                langIndex = (langIndex - 1 + availableLanguages.Count) % availableLanguages.Count;
+                selectedLanguage = availableLanguages[langIndex].language;
+                targetY -= 90f;
+                UpdateLanguageSelectText();
+                if (RotateSound != null) loadingAudioSource.PlayOneShot(RotateSound);
+                if (joyLeftPressed) wasJoyLeftPressed = true;
+            }
+            else if (Keyboard.current.rightArrowKey.wasPressedThisFrame || joyRightPressed)
+            {
+                langIndex = (langIndex + 1) % availableLanguages.Count;
+                selectedLanguage = availableLanguages[langIndex].language;
+                targetY += 90f;
+                UpdateLanguageSelectText();
+                if (RotateSound != null) loadingAudioSource.PlayOneShot(RotateSound);
+                if (joyRightPressed) wasJoyRightPressed = true;
+            }
+
+            if (RotatingSelectScreen != null)
+            {
+                currentY = Mathf.MoveTowardsAngle(currentY, targetY, rotationSpeed * Time.deltaTime);
+                RotatingSelectScreen.transform.localRotation = Quaternion.Euler(0, currentY, 0);
+            }
+
+            if (Keyboard.current.enterKey.wasPressedThisFrame || ControllerInputPoller.instance.rightControllerSecondaryButton)
+            {
+                PlayerPrefs.SetString("GPhys_SelectedLanguage", selectedLanguage.ToString());
+                PlayerPrefs.Save();
+                Localization.Instance.SetLanguage(selectedLanguage);
+                break;
+            }
+
+            yield return null;
+        }
+
+        if (LanguageSelectScreen != null)
+            GameObject.Destroy(LanguageSelectScreen);
+
+        var task = StartEulaScreen();
+        while (!task.IsCompleted) yield return null;
+    }
+    private static void UpdateLanguageSelectText()
+    {
+        if (languageSelectText == null) return;
+        switch (selectedLanguage)
+        {
+            case Localization.Language.English:
+                languageSelectText.text = "Select Your Language";
+                break;
+            case Localization.Language.Spanish:
+                languageSelectText.text = "Seleccione su idioma\n<color=red>No se aplicará en todas partes.</color>";
+                break;
+            case Localization.Language.French:
+                languageSelectText.text = "Sélectionnez votre langue\n<color=red>Cela ne sera pas appliqué partout.</color>";
+                break;
+            case Localization.Language.Welsh:
+                languageSelectText.text = "Dewiswch eich iaith\n<color=red>Ni fydd yn cael ei gymhwyso ym mhobman.</color>";
+                break;
+            default:
+                languageSelectText.text = "Select Your Language";
+                break;
+        }
+    }
 
     public static async Task StartLoadingScreen()
     {
@@ -73,6 +203,16 @@ public static class LoadingScreen
 
     public static async Task StartEulaScreen()
     {
+        if (PlayerPrefs.HasKey("GPhys_EulaAccepted_Updated"))
+        {
+            if (PlayerPrefs.GetInt("GPhys_EulaAccepted_Updated", 0) == 1)
+            {
+                Console.WriteLine("[LoadingScreen] EULA already accepted, skipping EULA screen.");
+                StopEulaScreen();
+                return;
+            }
+        }
+
         Console.WriteLine("[LoadingScreen] Starting EULA screen...");
         AssetBundle bundle = await LoadOrGetCachedAssetBundleAsync("GPhys.LocalRes.gpls", Assembly.GetExecutingAssembly());
         eulaScreen = GameObject.Instantiate(bundle.LoadAsset<GameObject>("eulaAcceptScreen"), GorillaTagger.Instance.bodyCollider.gameObject.transform);
@@ -84,7 +224,6 @@ public static class LoadingScreen
         eulaAudioSource.loop = true;
         eulaAudioSource.Play();
 
-        originalLayerMask = Camera.main.cullingMask;
         Camera.main.cullingMask = 1 << LayerMask.NameToLayer("MetaReportScreen");
 
         eulaScreen.layer = LayerMask.NameToLayer("MetaReportScreen");
@@ -146,6 +285,11 @@ public static class LoadingScreen
         TextMeshProUGUI noConsentText = telemetryConsentScreen.transform.FindBone("Panel (1)").FindBone("Text (TMP) (1)")?.GetComponent<TextMeshProUGUI>();
         string originalConsentText = consentText != null ? consentText.text : "";
         string originalNoConsentText = noConsentText != null ? noConsentText.text : "";
+
+        eulaScreen.layer = LayerMask.NameToLayer("MetaReportScreen");
+        eulaScreen.transform.GetComponentsInChildren<Transform>().ForEach(t => t.gameObject.layer = LayerMask.NameToLayer("MetaReportScreen"));
+        eulaScreen.transform.GetComponentsInChildren<RectTransform>().ForEach(t => t.gameObject.layer = LayerMask.NameToLayer("MetaReportScreen"));
+
 
         while (!consentGiven)
         {
@@ -235,6 +379,8 @@ public static class LoadingScreen
         {
             Debug.LogWarning($"[{PluginInfo.Name}] EULA screen is already null.");
         }
+
+        Camera.main.cullingMask = originalLayerMask;
 
         if (firstLoad)
         {
@@ -345,7 +491,7 @@ public static class LoadingScreen
         {
             if (coroutineHost != null)
             {
-                if (!PlayerPrefs.HasKey("GPhys_EulaAccepted_Updated") || PlayerPrefs.GetInt("GPhys_EulaAccepted_Updated", 0) == 0)
+                if (!PlayerPrefs.HasKey("GPhys_EulaAccepted_Updated") || PlayerPrefs.GetInt("GPhys_EulaAccepted_Updated", 0) == 0 || !PlayerPrefs.HasKey("GPhys_SelectedLanguage"))
                 {
                     coroutineHost.StartCoroutine(waitForCleanupThenEula());
                     return;
@@ -362,6 +508,10 @@ public static class LoadingScreen
         {
             Debug.LogWarning($"[{PluginInfo.Name}] Loading screen is already null.");
         }
+        if (GameObject.Find("Miscellaneous Scripts/PrivateUIRoom_HandRays/UIRoot/") != null)
+        {
+            GameObject.Find("Miscellaneous Scripts/PrivateUIRoom_HandRays/UIRoot/").SetActive(false);
+        }
     }
 
     public static IEnumerator waitForCleanupThenEula()
@@ -369,7 +519,7 @@ public static class LoadingScreen
         CleanupLoadingScreen();
         yield return new WaitForEndOfFrame();
 
-        var task = StartEulaScreen();
+        var task = StartLanguageSelectScreen();
         yield return new WaitUntil(() => task.IsCompleted);
 
         if (task.IsFaulted)

@@ -1054,6 +1054,39 @@ namespace GPhys.Types
                 didDamageSomeone = true;
             }
 
+            if (config.bulletType == BulletType.HunterFlechette)
+            {
+                if (hitTransform.TryGetComponent<SomethingThatsAgainstStriders>(out SomethingThatsAgainstStriders hater))
+                {
+                    hater.OnHitByHunter();
+                }
+            }
+            else
+            {
+                if (hitTransform.TryGetComponent<StriderBuster>(out StriderBuster buster))
+                {
+                    buster.OnDamaged(67, GTHealth.DamageType.Normal);
+                }
+            }
+
+            StriderBuster[] busters = StriderBuster.AllStriderBusters.ToArray();
+            for(int i = 0; i < busters.Length; i++)
+            {
+                StriderBuster buster = busters[i];
+                if (buster == null) continue;
+                if (buster.transform.IsChildOf(hitTransform) || hitTransform.IsChildOf(buster.transform) || buster.transform.position.isCloseTo(hitPoint, 2f))
+                {
+                    if (config.bulletType == BulletType.HunterFlechette)
+                    {
+                        buster.OnHitByHunter();
+                    }
+                    else
+                    {
+                        buster.OnDamaged(67, GTHealth.DamageType.Normal);
+                    }
+                }
+            }
+
             if (hitTransform.TryGetComponent(out ExplosiveObject boom))
             {
                 if (boom.catchOnFire)

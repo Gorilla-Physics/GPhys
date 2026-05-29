@@ -64,9 +64,10 @@ namespace GPhys.Abstracts
         public Transform seatTransform;
         public Transform leavePoint;
         public AudioSource engineAudio;
+        public bool useBuiltInAudio = true;
 
-        public UnityEvent onPlayerEnter;
-        public UnityEvent onPlayerLeave;
+        public Action onPlayerEnter;
+        public Action onPlayerLeave;
 
         public float enterDistance = 3.5f;
         public float exitOffset = 2f;
@@ -728,7 +729,10 @@ namespace GPhys.Abstracts
             OnVehicleEntered();
             onPlayerEnter?.Invoke();
 
-            if (engineAudio != null) engineAudio.Play();
+            if (useBuiltInAudio)
+            {
+                if (engineAudio != null) engineAudio.Play();
+            }
         }
 
         public virtual void OnPlayerExit()
@@ -739,7 +743,10 @@ namespace GPhys.Abstracts
             OnVehicleExited();
             onPlayerLeave?.Invoke();
 
-            if (engineAudio != null) engineAudio.Stop();
+            if (useBuiltInAudio)
+            {
+                if (engineAudio != null) engineAudio.Stop();
+            }
 
             if (GTPlayer.Instance != null)
                 GTPlayer.Instance.turnParent.transform.rotation = rotationLast;

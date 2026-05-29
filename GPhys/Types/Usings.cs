@@ -25,6 +25,9 @@ using UnityEngine;
 using GPhys;
 using System.IO;
 using System.Text.RegularExpressions;
+using System.Numerics;
+using Vector3 = UnityEngine.Vector3;
+using Quaternion = UnityEngine.Quaternion;
 
 namespace GPhys.Types
 {
@@ -111,6 +114,29 @@ namespace GPhys.Types
                    method.GetBaseDefinition().DeclaringType != type;
         }
 
+        public static void CLog(string message, GConsole.LogLevel level = GConsole.LogLevel.Info) => GConsole.Instance.Log(message, level);
+
+        public static int LevenshteinDistance(string s, string t)
+        {
+            int n = s.Length;
+            int m = t.Length;
+            int[,] d = new int[n + 1, m + 1];
+            if (n == 0) return m;
+            if (m == 0) return n;
+            for (int i = 0; i <= n; d[i, 0] = i++) ;
+            for (int j = 0; j <= m; d[0, j] = j++) ;
+            for (int i = 1; i <= n; i++)
+            {
+                for (int j = 1; j <= m; j++)
+                {
+                    int cost = (t[j - 1] == s[i - 1]) ? 0 : 1;
+                    d[i, j] = Math.Min(
+                        Math.Min(d[i - 1, j] + 1, d[i, j - 1] + 1),
+                        d[i - 1, j - 1] + cost);
+                }
+            }
+            return d[n, m];
+        }
         public static bool TraceLine(Vector3 start, Vector3 end, out RaycastHit hitInfo, LayerMask layerMask)
         {
             return Physics.Raycast(start, (end - start).normalized, out hitInfo, Vector3.Distance(start, end), layerMask);
@@ -119,6 +145,84 @@ namespace GPhys.Types
         public static bool TraceHull(Vector3 start, Vector3 end, Vector3 halfExtents, out RaycastHit hitInfo, LayerMask layerMask)
         {
             return Physics.BoxCast(start, halfExtents, (end - start).normalized, out hitInfo, Quaternion.identity, Vector3.Distance(start, end), layerMask);
+        }
+
+        // example usage: 	TraceHull_SkipPhysics( GetAbsOrigin(), testPos, testHullMins, GetHullMaxs(), MASK_SOLID_BRUSHONLY, this, COLLISION_GROUP_NONE, &tr, VPhysicsGetObject()->GetMass() * 0.5f );
+        public static bool TraceHull_SkipPhysics(Vector3 start, Vector3 end, Vector3 halfExtents, out RaycastHit hitInfo, LayerMask layerMask, GameObject skipObject, int collisionGroup = 0, float mass = 0f)
+        {
+            if (Physics.BoxCast(start, halfExtents, (end - start).normalized, out hitInfo, Quaternion.identity, Vector3.Distance(start, end), layerMask))
+            {
+                if (hitInfo.collider.gameObject == skipObject)
+                {
+                    if (Physics.BoxCast(start, halfExtents, (end - start).normalized, out hitInfo, Quaternion.identity, Vector3.Distance(start, end), layerMask | (1 << skipObject.layer)))
+                    {
+                        return true;
+                    }
+                    else
+                    {
+                        hitInfo = new RaycastHit();
+                        return false;
+                    }
+                }
+                return true;
+            }
+            return false;
+        }
+
+        // VectorAngles( const Vector &forward, Vector &angles );
+        public static Vector3 VectorAngles(Vector3 forward)
+        {
+            float yaw = Mathf.Atan2(forward.x, forward.z) * Mathf.Rad2Deg;
+            float pitch = Mathf.Asin(-forward.y) * Mathf.Rad2Deg;
+            return new Vector3(pitch, yaw, 0);
+        }
+        // AngleVectors(angles, &forward );
+        public static Vector3 AngleVectors(Vector3 angles)
+        {
+            float pitch = angles.x * Mathf.Deg2Rad;
+            float yaw = angles.y * Mathf.Deg2Rad;
+            float cp = Mathf.Cos(pitch);
+            float sp = Mathf.Sin(pitch);
+            float cy = Mathf.Cos(yaw);
+            float sy = Mathf.Sin(yaw);
+            return new Vector3(cp * sy, -sp, cp * cy);
+        }
+        // GetVectors( &forward, &right, NULL );
+        public static void GetVectors(Vector3 angles, out Vector3 forward, out Vector3 right)
+        {
+            float pitch = angles.x * Mathf.Deg2Rad;
+            float yaw = angles.y * Mathf.Deg2Rad;
+            float cp = Mathf.Cos(pitch);
+            float sp = Mathf.Sin(pitch);
+            float cy = Mathf.Cos(yaw);
+            float sy = Mathf.Sin(yaw);
+            forward = new Vector3(cp * sy, -sp, cp * cy);
+            right = new Vector3(cy, 0, -sy);
+        }
+        // 	Vector vecDir = endPos - startPos;
+        // VectorNormalize(vecDir);
+        public static void VectorNormalize(ref Vector3 vec)
+        {
+            vec = vec.normalized;
+        }
+
+        // temp varible functions
+        public static Dictionary<string, object> tempVariables = new Dictionary<string, object>();
+        public static void SetTempVariable(string key, object value)
+        {
+            tempVariables[key] = value;
+        }
+        public static T GetTempVariable<T>(string key)
+        {
+            if (tempVariables.TryGetValue(key, out var value) && value is T typedValue)
+            {
+                return typedValue;
+            }
+            return default;
+        }
+        public static void ClearTempVariable(string key)
+        {
+            tempVariables.Remove(key);
         }
 
         public static void EmitSound(Vector3 position, string clipName = null, float volume = 1f)

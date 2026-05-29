@@ -20,6 +20,7 @@ using Photon.Voice;
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -240,6 +241,22 @@ namespace GPhys.Types
             if (sound != null)
             {
                 PlayClipAtPoint(sound, pos, volume);
+            }
+        }
+
+        public static void PlayStriderBodySound(Vector3 pos, ImpactSoundManager.ImpactType impactType, float volume = 1f)
+        {
+            var surfaceType = ImpactSoundManager.SurfaceType.Body;
+            AudioClip[] sounds = new AudioClip[] { PrecacheAsset<AudioClip>("flesh_strider_impact_bullet1"), PrecacheAsset<AudioClip>("flesh_strider_impact_bullet2"), PrecacheAsset<AudioClip>("flesh_strider_impact_bullet3"), };
+            if (sounds.Length > 0)
+            {
+                PlayClipsAtPoint(sounds, pos, volume);
+            }
+            // also play a metal hit
+            var metalSound = ImpactSoundManager.Instance.GetRandomSound(ImpactSoundManager.SurfaceType.Metal, impactType);
+            if (metalSound != null)
+            {
+                PlayClipAtPoint(metalSound, pos, volume * 0.5f);
             }
         }
 

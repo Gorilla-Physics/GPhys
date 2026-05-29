@@ -14,6 +14,7 @@
 // See the GPhys License for details.
 
 using GorillaLocomotion;
+using GPhys.Abstracts;
 using UnityEngine;
 using UnityEngine.AI;
 
@@ -31,8 +32,8 @@ namespace GPhys.Types.Objects
                 Plugin.Instance.IgnoreAllPlayerColliders(GTPlayer.Instance.gameObject, this.gameObject.GetComponent<Collider>());
                 this.gameObject.layer = 18;
             }
-            this.gameObject.AddComponent<PortalObject>();
             this.gameObject.AddComponent<NavMeshObstacle>();
+            this.gameObject.AddComponent<PortalObject>();
         }
 
         public void OnCollisionEnter(Collision collision)
@@ -45,6 +46,12 @@ namespace GPhys.Types.Objects
             if (Physics.Raycast(contactPoint + directionToCenter * 0.01f, -directionToCenter, out hit, 0.02f))
             {
                 hit.PlayImpactSound(impactType);
+            }
+
+            // if or its root has GNPC, call its OnHitByObject(float mass, Vector3 basePos)
+            if (collision.gameObject.GetComponent<GNPC>() != null)
+            {
+                collision.gameObject.GetComponent<GNPC>().OnHitByObject(rb.mass, contactPoint);
             }
         }
     }

@@ -36,6 +36,7 @@ namespace GPhys.Abstracts
     /// </summary>
     public abstract class GNPC : MonoBehaviour
     {
+
         public enum NPCTypeSafety
         {
             Friendly,
@@ -177,7 +178,7 @@ namespace GPhys.Abstracts
         private bool diedToSkewer = false;
         private List<Hint> activeHints = new List<Hint>();
 
-        public static bool NoTarget = false;
+        public static GConsole.ConVar noTarget = new GConsole.ConVar("notarget", "Prevents NPCs from targeting the local player");
 
         public bool canThink
         {
@@ -353,6 +354,19 @@ namespace GPhys.Abstracts
             return transform.position;
         }
 
+        public virtual void OnHitByObject(float mass, Vector3 basePos)
+        {
+            if(maxHealth > 70)
+            {
+                float damage = mass * 5f; // simple damage formula based on mass
+                TakeDamage(damage);
+            }
+            else if (mass > 10f)
+            {
+                Gib();
+            }
+        }
+
         public virtual void OnBleedEffect(Vector3 hit, float size = 1f) // mainly just when projectiles hit
         {
             BloodSystem.SplashBlood(hit, size * GetBleedEffectSize(), GetBloodColor() == Color.clear ? null : new float[] { GetBloodColor().r, GetBloodColor().g, GetBloodColor().b }, GetBloodAlpha());
@@ -376,6 +390,99 @@ namespace GPhys.Abstracts
         public virtual bool DeflectProjectiles()
         {
             return false;
+        }
+
+        public virtual Vector3 GetAbsOrigin()
+        {
+            // lets check if we have a rigidbody or a navmeshagent
+            if (TryGetComponent<Rigidbody>(out Rigidbody rb))
+            {
+                return rb.worldCenterOfMass;
+            }
+            if (TryGetComponent<NavMeshAgent>(out NavMeshAgent agent))
+            {
+                return agent.nextPosition;
+            }
+            if (TryGetComponent<Collider>(out Collider col))
+            {
+                return col.bounds.center;
+            }
+            return transform.position;
+        }
+
+        public virtual float StepHeight()
+        {
+            if (TryGetComponent<Rigidbody>(out Rigidbody rb))
+            {
+                return rb.centerOfMass.y + 0.1f;
+            }
+            if (TryGetComponent<NavMeshAgent>(out NavMeshAgent agent))
+            {
+                return agent.baseOffset + 0.1f; 
+            }
+            if (TryGetComponent<Collider>(out Collider col))
+            {
+                return col.bounds.extents.y + 0.1f;
+            }
+            return 1f; // default step height
+        }
+
+        public virtual Vector3 GetHullMins()
+        {
+            if (TryGetComponent<Rigidbody>(out Rigidbody rb))
+            {
+                return rb.worldCenterOfMass - transform.position - new Vector3(0.5f, 0f, 0.5f);
+            }
+            if (TryGetComponent<NavMeshAgent>(out NavMeshAgent agent))
+            {
+                return new Vector3(-agent.radius, 0f, -agent.radius);
+            }
+            if (TryGetComponent<Collider>(out Collider col))
+            {
+                return col.bounds.min - transform.position;
+            }
+            return new Vector3(-0.5f, 0f, -0.5f); // default hull mins
+        }
+
+        public virtual Vector3 WorldAlignSize()
+        {
+            if (TryGetComponent<Rigidbody>(out Rigidbody rb))
+            {
+                return Vector3.Scale(rb.GetComponent<Collider>().bounds.size, transform.lossyScale);
+            }
+            if (TryGetComponent<NavMeshAgent>(out NavMeshAgent agent))
+            {
+                return new Vector3(agent.radius * 2f, agent.height, agent.radius * 2f);
+            }
+            if (TryGetComponent<Collider>(out Collider col))
+            {
+                return Vector3.Scale(col.bounds.size, transform.lossyScale);
+            }
+            return Vector3.one; // default size
+        }
+
+        // GetHullMaxs is an API function used in Valve's Source Engine games to retrieve the maximum bounds coordinate vector of an entity's or Non-Player Character's (NPC) collision hull.
+        public virtual Vector3 GetHullMaxs()
+        {
+            if (TryGetComponent<Rigidbody>(out Rigidbody rb))
+            {
+                return rb.worldCenterOfMass - transform.position + new Vector3(0.5f, 0f, 0.5f);
+            }
+            if (TryGetComponent<NavMeshAgent>(out NavMeshAgent agent))
+            {
+                return new Vector3(agent.radius, agent.height, agent.radius);
+            }
+            if (TryGetComponent<Collider>(out Collider col))
+            {
+                return col.bounds.max - transform.position;
+            }
+            return new Vector3(0.5f, 1f, 0.5f); // default hull maxs
+        }
+
+        public virtual Vector2 BodyDirection2D()
+        {
+            Vector3 forward = transform.forward;
+            return new Vector2(forward.x, forward.z).normalized;
         }
 
         public virtual Vector3 EyePosition()
@@ -458,8 +565,24 @@ namespace GPhys.Abstracts
 
         public virtual void Gib()
         {
-            BloodSystem.SplashBlood(transform.position, 1f);
-            GibSystem.SpawnGibExplosion("GorillaGib", transform.position, Random.Range(3, 4), 15, 10);
+            if (RagdollCounterpart == null)
+            {
+                BloodSystem.SplashBlood(transform.position, 1f);
+                GibSystem.SpawnGibExplosion("GorillaGib", transform.position, Random.Range(3, 4), 15, 10);
+            }
+            else
+            {
+                Vector3 velocity = Vector3.zero;
+                if (TryGetComponent<Rigidbody>(out Rigidbody rb))
+                {
+                    velocity = rb.velocity;
+                }
+                if (TryGetComponent<NavMeshAgent>(out NavMeshAgent agent))
+                {
+                    velocity = agent.velocity;
+                }
+                CreateRagdoll(velocity);
+            }
             GameObject.Destroy(gameObject, 0.001f);
         }
 
@@ -885,7 +1008,8 @@ namespace GPhys.Abstracts
                 }
 
                 GameObject ragdoll = Instantiate(RagdollCounterpart, parent != null ? parent.position : transform.position, transform.rotation);
-                ragdoll.AddComponent<Ragdoll>();
+                Ragdoll doll = ragdoll.AddComponent<Ragdoll>();
+                doll.isStrider = GetType().Name.ToLower().Contains("strider");
 
                 // find all of the bones and set their position/rotation to match the current npc
                 foreach (Transform bone in ragdoll.GetComponentsInChildren<Transform>())
@@ -1205,7 +1329,7 @@ namespace GPhys.Abstracts
         public static Transform GlobalGorillaTransform {
             get
             {
-                if (!NoTarget)
+                if (noTarget.GetInt() == 0)
                 {
                     if (Camera.main != null)
                         return Camera.main.transform;

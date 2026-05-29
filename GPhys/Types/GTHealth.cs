@@ -65,7 +65,8 @@ namespace GPhys.Types
             Poison,
             Freeze,
             Vehicle,
-            EnergyBeam
+            EnergyBeam,
+            SelfInflicted // only with handheld weapons, you know what ones.
         }
 
         public float maxHealth = 100f;
@@ -92,7 +93,7 @@ namespace GPhys.Types
         public static float LastPlayerSpawnTime = -100f;
         public static float PlayerSpawnProtectionDuration = 2f;
 
-        public bool godMode = false;
+        public static GConsole.ConVar godMode = new GConsole.ConVar("god", "0", "Enables invincibility");
 
         private bool autoMedEnabled = false;
         private float lastMorphineTime = -999f;
@@ -143,6 +144,25 @@ namespace GPhys.Types
             return Mathf.Lerp(min, max, Mathf.Clamp01(normalized));
         }
 
+        public void Suicide()
+        {
+            Damage(maxHealth * 2f, DamageType.SelfInflicted);
+        }
+
+        public void StartBleedout()
+        {
+            StartCoroutine(Bleedout());
+        }
+
+        private IEnumerator Bleedout()
+        {
+            while (!DeathMGR.alreadyDed)
+            {
+                Damage(1, DamageType.SelfInflicted);
+                yield return new WaitForSeconds(0.05f);
+            }
+        }
+
         public void SetHealth(float amount)
         {
             if (amount < 0f || amount > maxHealth)
@@ -158,7 +178,7 @@ namespace GPhys.Types
 
         public void Damage(float amount, DamageType type = DamageType.Normal)
         {
-            if (godMode)
+            if (godMode.GetBool())
                 return;
 
             Debug.Log($"GTHealth: Current health before damage: {currentHealth}");
