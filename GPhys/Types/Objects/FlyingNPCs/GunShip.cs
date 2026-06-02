@@ -392,10 +392,10 @@ namespace GPhys.Types.Objects.FlyingNPCs
             rb.linearDamping = 0f;
             maxSpeed = 900;
 
-            NearFarSourceManager whineNS = findBone("Whine").AddComponent<NearFarSourceManager>();
+            /*NearFarSourceManager whineNS = findBone("Whine").AddComponent<NearFarSourceManager>();
             whineNS.autoSetupSource = true;
             whineNS.nearDistance = 0f;
-            whineNS.farDistance = 40f;
+            whineNS.farDistance = 40f;*/
 
             Transform smokeOwner = findBone("Steam");
             if (smokeOwner != null)
