@@ -20,16 +20,11 @@ using GPhys.Abstracts;
 
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.XR;
 using static GPhys.Types.Objects.Gonarch;
 
 namespace GPhys.Types.Objects
 {
-    public enum RocketDirType
-    {
-        Head,
-        Hand
-    }
-
     public enum RocketType
     {
         Normal,
@@ -58,6 +53,46 @@ namespace GPhys.Types.Objects
 
         private const float searchRadius = 15f;
 
+        #region Normal Only stuff
+        public GameObject laserObject;
+        public LineRenderer laser;
+        public Transform laserDot;
+        #endregion
+
+        public void Start()
+        {
+            laser = transform.FindBone("Laser").GetComponent<LineRenderer>();
+            laserObject = laser.gameObject;
+            laserDot = transform.FindBone("Dot");
+            laserDot.GetChild(0).localPosition = Vector3.zero;
+            laserObject.SetActive(false);
+        }
+
+        public void FixedUpdate() => UpdateLaser();
+        public void LateUpdate() => UpdateLaser();
+
+        public void UpdateLaser()
+        {
+            var devHoldable = gameObject.GetComponent<GPhysHoldable>();
+            bool inLeftHand = devHoldable.InLeftHand;
+            if (laserObject.activeSelf)
+            {
+                laser.SetPosition(0, laser.transform.position);
+                // raycast from the laser to find where it hits on LayerMask.GetMask("Gorilla Object", "Default", "NoMirror")
+                RaycastHit hit;
+                if (Physics.Raycast(laser.transform.position, XRSettings.isDeviceActive ? inLeftHand ? GTPlayer.Instance.LeftHand.controllerTransform.forward : GTPlayer.Instance.RightHand.controllerTransform.forward : GTPlayer.Instance.headCollider.transform.forward, out hit, int.MaxValue, LayerMask.GetMask("Gorilla Object", "Default", "NoMirror")))
+                {
+                    laser.SetPosition(1, hit.point);
+                    laserDot.position = laser.GetPosition(1);
+                }
+                else
+                {
+                    laser.SetPosition(1, laser.transform.position + transform.forward * 100f);
+                    laserDot.position = laser.transform.position + transform.forward * 100f;
+                }
+            }
+        }
+
         public void Update()
         {
             if (launchCooldownActive)
@@ -69,7 +104,18 @@ namespace GPhys.Types.Objects
                 }
             }
 
+            if(GetComponent<GPhysHoldable>().InHand && !laserObject.activeSelf && rocketType == RocketType.Normal)
+            {
+                laserObject.SetActive(true);
+            }
+            else if ((!GetComponent<GPhysHoldable>().InHand || rocketType != RocketType.Normal) && laserObject.activeSelf)
+            {
+                laserObject.SetActive(false);
+            }
+
             ownerID = GetComponent<GPhysHoldable>()?.ownerUserId ?? "";
+
+            UpdateLaser();
 
             var devHoldable = gameObject.GetComponent<GPhysHoldable>();
             bool inHand = devHoldable.InHand;
@@ -90,7 +136,7 @@ namespace GPhys.Types.Objects
                 rb.isKinematic = false;
             }
 
-            Transform cam = isMine ? Camera.main != null ? Camera.main.transform : null : Plugin.Instance.FindPlayerVRRigByID(ownerID).head.rigTarget;
+            Transform cam = isMine ? Camera.main != null ? Camera.main.transform : null : Plugin.Instance.FindPlayerVRRigByID(ownerID).rightHand.rigTarget;
             if (cam != null)
             {
                 for (int i = activeRocketScripts.Count - 1; i >= 0; i--)
@@ -138,8 +184,8 @@ namespace GPhys.Types.Objects
                         continue;
                     }
 
-                    Transform head = GTPlayer.Instance.headCollider.transform;
-                    rocketScript.SetTarget(head.position + head.forward * 1000f);
+                    Transform head = XRSettings.isDeviceActive ? inLeftHand ? GTPlayer.Instance.LeftHand.controllerTransform : GTPlayer.Instance.RightHand.controllerTransform : GTPlayer.Instance.headCollider.transform;
+                    rocketScript.SetTarget(laserDot.position);
                 }
             }
         }

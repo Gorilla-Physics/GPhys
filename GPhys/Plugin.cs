@@ -986,7 +986,7 @@ namespace GPhys
         //public static ConfigEntry<bool> CityScannerTakePhoto { get; private set; }         // If enabled, when the city scanner takes a photo, it will actually save it to the player's CityScanner folder in the bepinex folder.
         public static ConfigEntry<string> CityScannerWebhook { get; private set; }           // If set, the city scanner will send a webhook to the specified URL when it takes a photo. (discord normally)
 
-        public static ConfigEntry<RocketDirType> RocketLauncherDirType { get; private set; } // If the rocket launcher should follow the rotation of the head or the hand
+       // public static ConfigEntry<RocketDirType> RocketLauncherDirType { get; private set; } // If the rocket launcher should follow the rotation of the head or the hand
         public static ConfigEntry<bool> ShouldUseCaptions { get; private set; }              // pretty obvious, innit
         public static ConfigEntry<bool> ToolgunVoiceCommands { get; private set; }           // if true, you can use voice commands with the toolgun
         public static ConfigEntry<bool> VehicleHeadRotation { get; private set; }            // if false, the player will not rotate with vehicles
@@ -1409,6 +1409,7 @@ namespace GPhys
             ExplosionLibrary.Instance.RegisterExplosionType("VisualGunship", new ExplosionLibrary.ExplosionData()
             {
                 BoomSFX = new AudioClip[] {
+                   // LoadAsset<AudioClip>("gunship_explode2"),
                     LoadAsset<AudioClip>("explode3normal"),
                     LoadAsset<AudioClip>("explode4normal"),
                     LoadAsset<AudioClip>("explode5normal"),
@@ -1417,8 +1418,22 @@ namespace GPhys
                 DamagePlayer = false,
                 DamageAmount = 0f,
                 doWeDamageAtAllOrAreWeVisible = false,
-                EffectScale = 2.5f,
-                AudioDistanceMultiplier = 1.2f,
+                EffectScale = 1f,
+                AudioDistanceMultiplier = 88f,
+                AudioVolume = 1f,
+                RolloffMode = AudioRolloffMode.Linear,
+            });
+            ExplosionLibrary.Instance.RegisterExplosionType("VisualGunshipDeath", new ExplosionLibrary.ExplosionData()
+            {
+                BoomSFX = new AudioClip[] {
+                    LoadAsset<AudioClip>("gunship_explode2"),
+                },
+                ParticlePrefab = LoadAsset<GameObject>("ExplosionEffect"),
+                DamagePlayer = false,
+                DamageAmount = 0f,
+                doWeDamageAtAllOrAreWeVisible = false,
+                EffectScale = 1.4f,
+                AudioDistanceMultiplier = 88f,
                 AudioVolume = 8f,
                 RolloffMode = AudioRolloffMode.Linear,
             });
@@ -1527,6 +1542,16 @@ namespace GPhys
                     }
                 }
             });
+            registerCommand("map", args =>
+            {
+                if (args.Length < 1)
+                {
+                    CLog("Usage: map <sceneName>");
+                    return;
+                }
+                string sceneName = args[0].ToString();
+                CampaignManager.EnterCampaignMode(sceneName);
+            });
         }
 
         private void Psvr_OnConnected()
@@ -1563,12 +1588,12 @@ namespace GPhys
                 "",
                 "If set, the city scanner will send a webhook (discord) to this URL when it takes a photo instead of the GPhys server. (set to x if you don't want to send to gphys serv)"
             );
-            RocketLauncherDirType = Config.Bind(
+            /*RocketLauncherDirType = Config.Bind(
                 "Misc",
                 "RocketLauncherDirType",
                 RocketDirType.Head,
                 "What direction should the rocket follow?"
-            );
+            );*/
             ShouldUseCaptions = Config.Bind(
                 "VR GUI",
                 "UseCaptions",
@@ -2066,6 +2091,7 @@ namespace GPhys
             PhysicPrefabs.Add(LoadAsset<GameObject>("Template"));
             PhysicPrefabs.Add(LoadAsset<GameObject>("Barrel_P"));
             PhysicPrefabs.Add(LoadAsset<GameObject>("TungstenCube"));
+            PhysicPrefabs.Add(LoadAsset<GameObject>("DisplacementCube_P"));
             PhysGunPrefab = LoadAsset<GameObject>("PhysGun_P");
             GravGunPrefab = LoadAsset<GameObject>("GravGun_P");
             BombPrefab = LoadAsset<GameObject>("Bomb_P");
@@ -3524,9 +3550,7 @@ namespace GPhys
 
             GSalertSounds = new AudioClip[]
             {
-                    LoadAsset<AudioClip>("see_enemy"),
-                    LoadAsset<AudioClip>("gunship_pain"),
-                    LoadAsset<AudioClip>("ping_patrol"),
+                LoadAsset<AudioClip>("see_enemy"),
             };
 
             gunship_belly_chargeUp = LoadAsset<AudioClip>("gs_charging");
@@ -6104,6 +6128,11 @@ namespace GPhys
                     .transform.GetChild(0)
                     .gameObject.GetComponent<ParticleSystem>();
             }
+            if (prefab == PhysicPrefabs[3])
+            {
+                VisualDisplacement placement = physicObject.AddComponent<VisualDisplacement>();
+                physicObject.layer = 4;
+            }
 
             Collider col = physicObject.GetComponent<Collider>();
             Debug.Log($"Spawned physic object: {physicObject.name} at {position}");
@@ -6260,14 +6289,14 @@ namespace GPhys
             }
             rocketLauncher.AddComponent<RocketLauncher>();
             rocketLauncher.GetComponent<RocketLauncher>().launchPoint =
-                rocketLauncher.transform.GetChild(1);
+                rocketLauncher.transform.FindBone("LaunchPoint");
             rocketLauncher.GetComponent<RocketLauncher>().rocketType = rocketType;
             rocketLauncher.GetComponent<RocketLauncher>().rocketPrefab = RocketProjectilePrefab;
             rocketLauncher.AddComponent<GPhysHoldable>();
             rocketLauncher.GetComponent<RocketLauncher>().sfxSource =
                 rocketLauncher.GetComponent<AudioSource>();
             rocketLauncher.GetComponent<RocketLauncher>().launchParticles = rocketLauncher
-                .transform.GetChild(1)
+                .transform.FindBone("LaunchPoint")
                 .GetChild(0)
                 .GetComponent<ParticleSystem>();
             switch (rocketType)
@@ -11283,7 +11312,6 @@ public AudioClip[] FloorTurretshootSounds;
         private Dictionary<string, Type> enumMappings = new Dictionary<string, Type>()
 {
     { "HealthDisplayType", typeof(HealthType) },
-    { "RocketLauncherDirType", typeof(RocketDirType) }
 };
 
         public void DrawSettingsContent()
@@ -12039,6 +12067,7 @@ public AudioClip[] FloorTurretshootSounds;
             { "Template", "Template" },
             { "Barrel_P", "Barrel" },
             { "TungstenCube", "Tungsten Cube" },
+            { "DisplacementCube_P", "Displacement Cube" }
         };
 
         public GameObject TPC;

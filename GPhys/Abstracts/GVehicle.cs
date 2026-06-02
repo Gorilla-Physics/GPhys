@@ -525,7 +525,7 @@ namespace GPhys.Abstracts
                     continue;
                 }
 
-                VisualDebug.Instance.DrawLine(this.GetInstanceID() + index + "_path", this.transform.position, target);
+               // VisualDebug.Instance.DrawLine(this.GetInstanceID() + index + "_path", this.transform.position, target);
 
                 Vector3 desiredDir = toTarget.normalized;
 

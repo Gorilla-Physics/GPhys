@@ -301,8 +301,8 @@ namespace GPhys.Types.Objects
             animator = GetComponentInChildren<Animator>();
             agent = GetComponent<NavMeshAgent>();
             audioSource = GetComponent<AudioSource>();
-            nearFarSourceManager = gameObject.AddComponent<NearFarSourceManager>();
-            nearFarSourceManager.farDistance = 35f;
+            //nearFarSourceManager = gameObject.AddComponent<NearFarSourceManager>();
+          //  nearFarSourceManager.farDistance = 35f;
 
             agent.speed = 3.5f;
             agent.acceleration = 8f;
@@ -610,6 +610,19 @@ namespace GPhys.Types.Objects
             followPathType = FollowPathType.LookAtTarget;
             lastPlantShootTime = Time.time;
 
+            this.DelayedAction(1.05f, () =>
+            {
+                hindFootIK.FreezeUnlessBaseHuntersHeadsForwardDotIsTooFarFromWhenWeStartedFreezing = true;
+                hindFootIK.initialRotation = transform.forward;
+                hindFootIK.initalFootPositionGlobal = hindFootIK.footTarget.position;
+                leftFootIK.FreezeUnlessBaseHuntersHeadsForwardDotIsTooFarFromWhenWeStartedFreezing = true;
+                leftFootIK.initialRotation = transform.forward;
+                leftFootIK.initalFootPositionGlobal = leftFootIK.footTarget.position;
+                rightFootIK.FreezeUnlessBaseHuntersHeadsForwardDotIsTooFarFromWhenWeStartedFreezing = true;
+                rightFootIK.initalFootPositionGlobal = rightFootIK.footTarget.position;
+                rightFootIK.initialRotation = transform.forward;
+            });
+
             this.DelayedAction(1f, () =>
             {
                 if (CanSee(currentTarget) && CanConeSee(currentTarget))
@@ -644,6 +657,10 @@ namespace GPhys.Types.Objects
             unPlanting = true;
             this.DelayedAction(1.05f, () =>
             {
+                hindFootIK.FreezeUnlessBaseHuntersHeadsForwardDotIsTooFarFromWhenWeStartedFreezing = false;
+                leftFootIK.FreezeUnlessBaseHuntersHeadsForwardDotIsTooFarFromWhenWeStartedFreezing = false;
+                rightFootIK.FreezeUnlessBaseHuntersHeadsForwardDotIsTooFarFromWhenWeStartedFreezing = false;
+
                 canMove = true;
                 isPlanted = false;
                 unPlanting = false;
@@ -1171,14 +1188,7 @@ namespace GPhys.Types.Objects
             {
                 return;
             }
-            if (moveType != this.moveType)
-            {
-                this.moveType = moveType;
-            }
-            if (followPathType != this.followPathType)
-            {
-                this.followPathType = followPathType;
-            }
+
             if (moveType != this.moveType)
             {
                 switch (moveType)
@@ -1198,6 +1208,15 @@ namespace GPhys.Types.Objects
                     default:
                         break;
                 }
+            }
+
+            if (moveType != this.moveType)
+            {
+                this.moveType = moveType;
+            }
+            if (followPathType != this.followPathType)
+            {
+                this.followPathType = followPathType;
             }
         }
 
@@ -1334,19 +1353,25 @@ namespace GPhys.Types.Objects
         {
             isWarning = true;
             currentTarget = target;
-            hindFootIK.FreezeUnlessBaseHuntersHeadsForwardDotIsTooFarFromWhenWeStartedFreezing = true;
-            hindFootIK.initialRotation = transform.forward;
-            leftFootIK.FreezeUnlessBaseHuntersHeadsForwardDotIsTooFarFromWhenWeStartedFreezing = true;
-            leftFootIK.initialRotation = transform.forward;
-            rightFootIK.FreezeUnlessBaseHuntersHeadsForwardDotIsTooFarFromWhenWeStartedFreezing = true;
-            rightFootIK.initialRotation = transform.forward;
             lastKnownTargetPosition = target.position;
             currentState = State.Hunt;
             that = transform.position;
             animator.CrossFade("Angry", 0.1f);
             PlayClips(FoundEnemyAck);
+            yield return new WaitForSeconds(0.07f);
+            hindFootIK.FreezeUnlessBaseHuntersHeadsForwardDotIsTooFarFromWhenWeStartedFreezing = true;
+            hindFootIK.initialRotation = transform.forward;
+            hindFootIK.initalFootPositionGlobal = hindFootIK.footTarget.position;
+            leftFootIK.FreezeUnlessBaseHuntersHeadsForwardDotIsTooFarFromWhenWeStartedFreezing = true;
+            leftFootIK.initialRotation = transform.forward;
+            leftFootIK.initalFootPositionGlobal = leftFootIK.footTarget.position;
+            rightFootIK.FreezeUnlessBaseHuntersHeadsForwardDotIsTooFarFromWhenWeStartedFreezing = true;
+            rightFootIK.initalFootPositionGlobal = rightFootIK.footTarget.position;
+            rightFootIK.initialRotation = transform.forward;
 
-            yield return new WaitForSeconds(2.08f);
+            yield return new WaitForSeconds(2.08f - 0.07f);
+
+            SetCanter();          
 
             hindFootIK.FreezeUnlessBaseHuntersHeadsForwardDotIsTooFarFromWhenWeStartedFreezing = false;
             leftFootIK.FreezeUnlessBaseHuntersHeadsForwardDotIsTooFarFromWhenWeStartedFreezing = false;

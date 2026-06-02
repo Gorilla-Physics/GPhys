@@ -93,7 +93,7 @@ namespace GPhys.Types.Objects
             }
 
             footstepSource = footTarget.GetComponent<AudioSource>();
-            footstepSource.AddComponent<NearFarSourceManager>();
+           // footstepSource.AddComponent<NearFarSourceManager>();
             footstepSource.AddComponent<C_Hunter_FOOTSTEPMANAGER>().footIK = this;
             footstepSource.GetComponent<C_Hunter_FOOTSTEPMANAGER>().corrisBone = imHornyAsFuckAndXenonHarassingMeIsTheOnlyWayToKeepItLikeThat; // son what the fuck was i smoking
             footstepSource.GetComponent<SphereCollider>().includeLayers = ~0; // all layers
@@ -103,8 +103,9 @@ namespace GPhys.Types.Objects
 
         public void Update()
         {
-            if (this.baseHunter != null && FreezeUnlessBaseHuntersHeadsForwardDotIsTooFarFromWhenWeStartedFreezing)
+           /* if (this.baseHunter != null && FreezeUnlessBaseHuntersHeadsForwardDotIsTooFarFromWhenWeStartedFreezing)
             {
+                SetGlobalFootPosition(initalFootPositionGlobal);
                 ApplySlerping();
                 float hunterDotToInit = Vector3.Dot(baseHunter.transform.forward, initialRotation);
                 if (hunterDotToInit >= FreezeDotThreshold)
@@ -112,7 +113,7 @@ namespace GPhys.Types.Objects
                     return; // dont continue the update
                 }
                 initialRotation = baseHunter.transform.forward;
-            }
+            }*/
 
             if (stopHandMovement)
                 return;

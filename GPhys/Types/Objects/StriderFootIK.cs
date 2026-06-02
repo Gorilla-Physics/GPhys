@@ -82,7 +82,7 @@ namespace GPhys.Types.Objects
             }
 
             footstepSource = footTarget.GetComponent<AudioSource>();
-            footstepSource.AddComponent<NearFarSourceManager>();
+           // footstepSource.AddComponent<NearFarSourceManager>();
             footstepSource.AddComponent<C_STRIDER_FOOTSTEPMANAGER>().footIK = this;
             footstepSource.GetComponent<C_STRIDER_FOOTSTEPMANAGER>().corrisBone = imHornyAsFuckAndXenonHarassingMeIsTheOnlyWayToKeepItLikeThat; // son what the fuck was i smoking
             footstepSource.GetComponent<SphereCollider>().includeLayers = ~0; // all layers

@@ -71,7 +71,7 @@ namespace GPhys.Types.Objects
         public bool isRunning = false;
 
         public AudioSource striderAudioSource;
-        public NearFarSourceManager nearFarSourceManager;
+       // public NearFarSourceManager nearFarSourceManager;
         public AudioClip[] striderFootstepSound;
         public AudioClip[] striderSkewerSound;
         public AudioClip[] striderMinigun;
@@ -260,8 +260,8 @@ namespace GPhys.Types.Objects
 
             animator = GetComponentInChildren<Animator>();
             striderAudioSource = GetComponent<AudioSource>();
-            nearFarSourceManager = striderAudioSource.AddComponent<NearFarSourceManager>();
-            nearFarSourceManager.farDistance = 80f;
+            //nearFarSourceManager = striderAudioSource.AddComponent<NearFarSourceManager>();
+           // nearFarSourceManager.farDistance = 80f;
             this.RagdollCounterpart = Plugin.Instance.StriderCounterpart;
             this.CustomRagdollManag += (gameobject) =>
             {

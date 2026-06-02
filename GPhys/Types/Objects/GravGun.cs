@@ -45,7 +45,7 @@ namespace GPhys.Types.Objects
         private float dryfireSoundTimer = 0f;
         private bool lastClawsOpenState = false;
 
-        private float holdDistance = 2.5f; 
+        private float holdDistance = 0.6f; 
         private float holdLerpSpeed = 15f; 
         private float maxGrabMass = 250f; 
 

@@ -100,6 +100,9 @@ namespace GPhys.Types.Objects
             // hunter jumps
             HINT_HUNTER_JUMPFROM = 2100,
             HINT_HUNTER_JUMPTO = 2101,
+
+            // gunship death stuff
+            HINT_GUNSHIP_DEATH = 2200,
             #endregion
         };
         public Hint_e hintType;

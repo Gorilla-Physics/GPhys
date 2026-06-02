@@ -192,6 +192,17 @@ namespace GPhys.Types.Campaign
             CurrentRoom?.UpdateRoom();
         }
 
+        public static void EnterCampaignMode(string name)
+        {
+            Type chapterType = Type.GetType(name);
+            if (chapterType == null)
+            {
+                Debug.LogError($"[CampaignManager] Could not find chapter type with name {name}.");
+                return;
+            }
+            EnterCampaignMode(chapterType);
+        }
+
         /// <summary>
         /// Enters the campaign mode, loads the first room.
         /// </summary>

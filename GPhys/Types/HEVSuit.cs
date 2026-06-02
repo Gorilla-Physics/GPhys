@@ -137,7 +137,6 @@ namespace GPhys.Types
                 return IsGrounded && !wasGroundedLastFrame;
             }
         }
-
         public enum SuitIntroStage
         {
             None,
@@ -172,32 +171,28 @@ namespace GPhys.Types
         public bool isPCOrConsoleMode = false;
         public bool wasPCConsoleBefore = false;
 
-        public enum BobbingPattern
-        {
-            Classic,
-            Lemniscate,
-            Cycloid,
-            Natural,
-            GoldSrc
-        }
-
-        public BobbingPattern currentPattern = BobbingPattern.GoldSrc;
         private float _lastJumpPressTime = -1f;
         private float _lastJumpTime = -1f;
-        private float _jumpBufferTime = 0.2f;
-        private float _jumpCooldown = 0.25f;
+        private float _jumpBufferTime = 0.15f;
+        private float _jumpCooldown = 0.1f;
+        private bool _oldJumpButton = false;
+
+        private float _jumpSpeed = 6.8f;
+        private float _groundAccelerate = 10f;
+        private float _airAccelerate = 12f;
+        private float _airSpeedCap = 1.8f;
+        private float _friction = 6f;
+        private float _stopSpeed = 1.5f;
+        private float _gravity = 20f;
+
+        private float _maxSpeed = 7.0f;
+        private float _crouchSpeedMult = 0.5f;
         private float _bHopForce = 6f;
-        private float _bHopMaxSpeed = 8f;
-        private float _strafeAcceleration = 12f;
-        private float _maxAirStrafeSpeed = 6f;
-        private float _airStrafeAcceleration = 8f;
-        private float _groundAcceleration = 18f;
-        private float _airAcceleration = 6f;
-        private bool _bHopEnabled = false;
-        private bool _strafingEnabled = true;
+        private float _bHopEnabled_accel = 30f;
+        private float _bHopMaxSpeed = 10f;
+
         private bool _isCrouching = false;
         private bool _canMove = true;
-        private bool _ignoreFreeze = false;
         private bool _isMoving = false;
         private bool _debug = false;
         private float _speed = 3.0f;
@@ -208,6 +203,15 @@ namespace GPhys.Types
         private Vector3 currentVelocity = Vector3.zero;
         private bool isEmoting = false;
         private GroundDetector groundDetector;
+
+        private float _strafeAcceleration = 12f;
+        private float _maxAirStrafeSpeed = 6f;
+        private float _airStrafeAcceleration = 8f;
+        private float _groundAcceleration = 18f;
+        private float _airAcceleration = 6f;
+        private bool _bHopEnabled = true;
+        private bool _strafingEnabled = true;
+        private bool _ignoreFreeze = false;
         private int _TransparentFX = 1;
         private int _IgnoreRaycast = 2;
         private int _Zone = 3;
@@ -241,6 +245,28 @@ namespace GPhys.Types
         public int m_igeigerRangePrev;
         private float m_flLastSoundTestTime = 0f;
         public int m_iGeigerRange;
+
+        public AudioClip[] ConcreteSounds;
+        public AudioClip[] DirtSounds;
+        public AudioClip[] GrassSounds;
+        public AudioClip[] GravelSounds;
+        public AudioClip[] MetalSounds;
+        public AudioClip[] MetalGrateSounds;
+        public AudioClip[] MudSounds;
+        public AudioClip[] SandSounds;
+        public AudioClip[] SloshSounds;
+        public AudioClip[] TileSounds;
+        public AudioClip[] WoodSounds;
+        public AudioClip[] WoodPanelSounds;
+        public AudioClip[] HardBootGenericSounds;
+        public AudioClip[] SoftShoeGenericSounds;
+        public AudioClip[] ChainlinkSounds;
+        public AudioClip[] DuctSounds;
+        public AudioClip[] LadderSounds;
+        public AudioClip[] WadeSounds;
+
+        private float lastFootstepTime = 0f;
+        private float footstepDelay = 0.4f; 
 
         public void PlaySound(string name, float pitch = 1f, bool showCaption = false)
         {
@@ -460,6 +486,84 @@ namespace GPhys.Types
             // setup stuff
             groundDetector = GorillaTagger.Instance.AddComponent<GroundDetector>();
             groundDetector.groundLayers = LayerMask.GetMask("Gorilla Object", "Default", "NoMirror");
+
+            ConcreteSounds = new AudioClip[] {
+        PrecacheAsset<AudioClip>("concrete1"), PrecacheAsset<AudioClip>("concrete2"),
+        PrecacheAsset<AudioClip>("concrete3"), PrecacheAsset<AudioClip>("concrete4")
+    };
+            DirtSounds = new AudioClip[] {
+        PrecacheAsset<AudioClip>("dirt1"), PrecacheAsset<AudioClip>("dirt2"),
+        PrecacheAsset<AudioClip>("dirt3"), PrecacheAsset<AudioClip>("dirt4")
+    };
+            GrassSounds = new AudioClip[] {
+        PrecacheAsset<AudioClip>("grass1"), PrecacheAsset<AudioClip>("grass2"),
+        PrecacheAsset<AudioClip>("grass3"), PrecacheAsset<AudioClip>("grass4")
+    };
+            GravelSounds = new AudioClip[] {
+        PrecacheAsset<AudioClip>("gravel1"), PrecacheAsset<AudioClip>("gravel2"),
+        PrecacheAsset<AudioClip>("gravel3"), PrecacheAsset<AudioClip>("gravel4")
+    };
+            MetalSounds = new AudioClip[] {
+        PrecacheAsset<AudioClip>("metal1"), PrecacheAsset<AudioClip>("metal2"),
+        PrecacheAsset<AudioClip>("metal3"), PrecacheAsset<AudioClip>("metal4")
+    };
+            MetalGrateSounds = new AudioClip[] {
+        PrecacheAsset<AudioClip>("metalgrate1"), PrecacheAsset<AudioClip>("metalgrate2"),
+        PrecacheAsset<AudioClip>("metalgrate3"), PrecacheAsset<AudioClip>("metalgrate4")
+    };
+            MudSounds = new AudioClip[] {
+        PrecacheAsset<AudioClip>("mud1"), PrecacheAsset<AudioClip>("mud2"),
+        PrecacheAsset<AudioClip>("mud3"), PrecacheAsset<AudioClip>("mud4")
+    };
+            SandSounds = new AudioClip[] {
+        PrecacheAsset<AudioClip>("sand1"), PrecacheAsset<AudioClip>("sand2"),
+        PrecacheAsset<AudioClip>("sand3"), PrecacheAsset<AudioClip>("sand4")
+    };
+            SloshSounds = new AudioClip[] {
+        PrecacheAsset<AudioClip>("slosh1"), PrecacheAsset<AudioClip>("slosh2"),
+        PrecacheAsset<AudioClip>("slosh3"), PrecacheAsset<AudioClip>("slosh4")
+    };
+            TileSounds = new AudioClip[] {
+        PrecacheAsset<AudioClip>("tile1"), PrecacheAsset<AudioClip>("tile2"),
+        PrecacheAsset<AudioClip>("tile3"), PrecacheAsset<AudioClip>("tile4")
+    };
+            WoodSounds = new AudioClip[] {
+        PrecacheAsset<AudioClip>("wood1"), PrecacheAsset<AudioClip>("wood2"),
+        PrecacheAsset<AudioClip>("wood3"), PrecacheAsset<AudioClip>("wood4")
+    };
+            WoodPanelSounds = new AudioClip[] {
+        PrecacheAsset<AudioClip>("woodpanel1"), PrecacheAsset<AudioClip>("woodpanel2"),
+        PrecacheAsset<AudioClip>("woodpanel3"), PrecacheAsset<AudioClip>("woodpanel4")
+    };
+            HardBootGenericSounds = new AudioClip[] {
+        PrecacheAsset<AudioClip>("hardboot_generic1"), PrecacheAsset<AudioClip>("hardboot_generic2"),
+        PrecacheAsset<AudioClip>("hardboot_generic3"), PrecacheAsset<AudioClip>("hardboot_generic4"),
+        PrecacheAsset<AudioClip>("hardboot_generic5"), PrecacheAsset<AudioClip>("hardboot_generic6"),
+        PrecacheAsset<AudioClip>("hardboot_generic7"), PrecacheAsset<AudioClip>("hardboot_generic8"),
+        PrecacheAsset<AudioClip>("hardboot_generic9")
+    };
+            SoftShoeGenericSounds = new AudioClip[] {
+        PrecacheAsset<AudioClip>("softshoe_generic1"), PrecacheAsset<AudioClip>("softshoe_generic2"),
+        PrecacheAsset<AudioClip>("softshoe_generic4"), PrecacheAsset<AudioClip>("softshoe_generic5"),
+        PrecacheAsset<AudioClip>("softshoe_generic6"), PrecacheAsset<AudioClip>("softshoe_generic7"),
+        PrecacheAsset<AudioClip>("softshoe_generic8")
+    };
+            ChainlinkSounds = new AudioClip[] {
+        PrecacheAsset<AudioClip>("chainlink1"), PrecacheAsset<AudioClip>("chainlink2"),
+        PrecacheAsset<AudioClip>("chainlink3"), PrecacheAsset<AudioClip>("chainlink4")
+    };
+            DuctSounds = new AudioClip[] {
+        PrecacheAsset<AudioClip>("duct1"), PrecacheAsset<AudioClip>("duct2"),
+        PrecacheAsset<AudioClip>("duct3"), PrecacheAsset<AudioClip>("duct4")
+    };
+            LadderSounds = new AudioClip[] {
+        PrecacheAsset<AudioClip>("ladder1"), PrecacheAsset<AudioClip>("ladder2"),
+        PrecacheAsset<AudioClip>("ladder3"), PrecacheAsset<AudioClip>("ladder4")
+    };
+            WadeSounds = new AudioClip[] {
+        PrecacheAsset<AudioClip>("wade1"), PrecacheAsset<AudioClip>("wade2"),
+        PrecacheAsset<AudioClip>("wade3"), PrecacheAsset<AudioClip>("wade4")
+    };
         }
 
         public void Heal(float health, float currentHealth)
@@ -748,147 +852,52 @@ namespace GPhys.Types
                 }
             }
         }
-        private void UpdateHeadBobbingRotation()
-        {
-            var cameraTransform = GorillaTagger.Instance.mainCamera.transform;
-
-            bool isWalking = Keyboard.current.wKey.isPressed || Keyboard.current.sKey.isPressed ||
-                             Keyboard.current.aKey.isPressed || Keyboard.current.dKey.isPressed;
-
-            if (isWalking)
-            {
-                _isMoving = true;
-                _bobRotationTime += Time.deltaTime * _speed;
-
-                Quaternion bobRotation = GetBobbingRotation(currentPattern);
-                cameraTransform.localRotation = _baseHeadRotation * bobRotation;
-            }
-            else
-            {
-                _isMoving = false;
-                _bobRotationTime = 0;
-                if (currentVelocity.magnitude < 2)
-                {
-                    cameraTransform.localRotation = _baseHeadRotation;
-                }
-                else
-                {
-                    Quaternion bobRotation = GetBobbingRotation(currentPattern);
-                    cameraTransform.localRotation = _baseHeadRotation * bobRotation;
-                }
-            }
-        }
-
-        private Quaternion GetBobbingRotation(BobbingPattern pattern)
-        {
-            float t = _bobRotationTime * _speed;
-            float xoffset = 0f, yoffset = 0f, zoffset = 0f;
-
-            switch (pattern)
-            {
-                case BobbingPattern.Classic:
-                    xoffset = Mathf.Sin(t) * 2.0f;
-                    yoffset = Mathf.Cos(t * 2.0f) * 2.0f;
-                    break;
-
-                case BobbingPattern.Lemniscate:
-                    float denom = 1 + Mathf.Pow(Mathf.Sin(t), 2);
-                    xoffset = (2.0f * Mathf.Cos(t)) / denom;
-                    yoffset = (2.0f * Mathf.Sin(t) * Mathf.Cos(t)) / denom;
-                    break;
-
-                case BobbingPattern.Natural:
-                    xoffset = Mathf.Sin(t) * 0.8f;
-                    yoffset = Mathf.Sin(t * 2.0f) * 1.2f;
-                    zoffset = Mathf.Cos(t * 2.0f) * 0.4f;
-                    break;
-
-                case BobbingPattern.Cycloid:
-                    float radius = 1.0f;
-                    xoffset = (radius * (t - Mathf.Sin(t))) % (2 * Mathf.PI) - Mathf.PI;
-                    yoffset = radius * (1 - Mathf.Cos(t)) - radius;
-                    xoffset *= 0.3f;
-                    yoffset *= 0.3f;
-                    break;
-
-                case BobbingPattern.GoldSrc:
-                    {
-                        // Use horizontal speed for bobbing frequency/amplitude
-                        Vector3 localVelocity = GorillaTagger.Instance.mainCamera.transform.InverseTransformDirection(currentVelocity);
-                        float localSpeed = new Vector3(localVelocity.x, 0, localVelocity.z).magnitude;
-
-                        // Bobbing parameters
-                        float bobSpeed = Mathf.Clamp(localSpeed * 0.18f, 0.0f, 1.0f); 
-                        float bobAmount = Mathf.Lerp(0.0f, 1.5f, bobSpeed); 
-
-                        // Smooth the bob time
-                        _bobRotationTime = Mathf.Lerp(_bobRotationTime, _bobRotationTime + Time.deltaTime * (6.0f + bobSpeed * 8.0f), 0.5f);
-
-                        float bobSin = Mathf.Sin(_bobRotationTime) * bobAmount;
-                        float bobCos = Mathf.Cos(_bobRotationTime * 2.0f) * bobAmount * 0.5f;
-
-                        yoffset = bobSin;
-                        xoffset = bobCos;
-
-                        break;
-                    }
-            }
-
-            return Quaternion.Euler(yoffset, 0f, xoffset);
-        }
 
         private void HandleMovement(bool moveForward, bool moveBackward, bool moveLeft, bool moveRight, bool moveUp, bool moveDown, bool increaseSpeed, bool strafeLeft, bool strafeRight)
         {
             var gorillaTagger = GorillaTagger.Instance;
-            Transform cameraTransform = gorillaTagger.mainCamera.transform;
             bool isGrounded = groundDetector != null ? groundDetector.IsGrounded : true;
 
+            HandleFootsteps();
+
             if (!_isCrouching)
-            {
                 _speed = increaseSpeed ? 4.5f : 3.0f;
-            }
             else
-            {
                 _speed = increaseSpeed ? 2.2f : 1.5f;
-            }
 
             if (_canMove)
             {
-                Vector3 desiredVelocity = Vector3.zero;
-                float friction = isGrounded ? 8.0f : 0.5f;
-                float jumpForce = _bHopEnabled ? _bHopForce : 4f;
-
                 Vector3 forward = gorillaTagger.bodyCollider.transform.forward;
                 Vector3 right = gorillaTagger.bodyCollider.transform.right;
+                forward.y = 0f; forward.Normalize();
+                right.y = 0f; right.Normalize();
 
-                if (moveForward)
-                    desiredVelocity += forward;
-                if (moveBackward)
-                    desiredVelocity -= forward;
+                Vector3 wishDir = Vector3.zero;
+
+                if (moveForward) wishDir += forward;
+                if (moveBackward) wishDir -= forward;
 
                 if (_strafingEnabled)
                 {
-                    if (moveLeft)
-                        desiredVelocity -= right;
-                    if (moveRight)
-                        desiredVelocity += right;
+                    if (moveLeft || strafeLeft) wishDir -= right;
+                    if (moveRight || strafeRight) wishDir += right;
                 }
                 else
                 {
-                    if (moveLeft)
-                        GTPlayer.Instance.Turn(-2f);
-                    if (moveRight)
-                        GTPlayer.Instance.Turn(2f);
+                    if (moveLeft) GTPlayer.Instance.Turn(-2f);
+                    if (moveRight) GTPlayer.Instance.Turn(2f);
+                    if (strafeLeft) wishDir -= right;
+                    if (strafeRight) wishDir += right;
                 }
 
-                if (strafeLeft)
-                    desiredVelocity -= right;
-                if (strafeRight)
-                    desiredVelocity += right;
+                float wishSpeed = 0f;
+                if (wishDir.sqrMagnitude > 0.0001f)
+                {
+                    wishDir.Normalize();
+                    wishSpeed = _speed;
+                }
 
-                if (desiredVelocity.magnitude > 0.1f)
-                    desiredVelocity.Normalize();
-
+                // jump
                 bool shouldJump = false;
                 if (Time.time - _lastJumpPressTime < _jumpBufferTime)
                 {
@@ -900,6 +909,7 @@ namespace GPhys.Types
                     }
                 }
 
+                float jumpForce = 4f;
                 if (moveUp && isGrounded)
                 {
                     gorillaTagger.rigidbody.velocity = new Vector3(gorillaTagger.rigidbody.velocity.x, 0, gorillaTagger.rigidbody.velocity.z);
@@ -907,119 +917,134 @@ namespace GPhys.Types
                     if (_debug) Debug.Log("Jump executed!");
                 }
 
-                float accelerationTime = isGrounded ? 0.07f : 0.2f;
-                float currentAcceleration = isGrounded ? _groundAcceleration : _airAcceleration;
-
-                if (_bHopEnabled && !isGrounded)
+                if (isGrounded)
                 {
-                    if (desiredVelocity.magnitude > 0.1f)
+                    ApplyFriction(ref currentVelocity, _friction, _stopSpeed, Time.deltaTime);
+                    Accelerate(ref currentVelocity, wishDir, wishSpeed, _groundAccelerate, Time.deltaTime);
+
+                    // if we arent really moving (velocity is very low), why not just stop completely to prevent sliding?
+                    if (currentVelocity.magnitude < 0.1f)
                     {
-                        Vector3 horizontalVelocity = new Vector3(currentVelocity.x, 0, currentVelocity.z);
-                        float currentSpeed = horizontalVelocity.magnitude;
-
-                        Vector3 accelerationDir = desiredVelocity.normalized;
-                        Vector3 strafeAcceleration = accelerationDir * _strafeAcceleration * Time.deltaTime;
-
-                        float projVel = Vector3.Dot(horizontalVelocity, accelerationDir);
-                        float accelVel = _strafeAcceleration * Time.deltaTime;
-
-                        if (projVel + accelVel < _bHopMaxSpeed)
-                        {
-                            currentVelocity += strafeAcceleration;
-
-                            horizontalVelocity = new Vector3(currentVelocity.x, 0, currentVelocity.z);
-                            if (horizontalVelocity.magnitude > _bHopMaxSpeed)
-                            {
-                                horizontalVelocity = horizontalVelocity.normalized * _bHopMaxSpeed;
-                                currentVelocity.x = horizontalVelocity.x;
-                                currentVelocity.z = horizontalVelocity.z;
-                            }
-                        }
-                    }
-
-                    float airDrag = 0.03f;
-                    if (currentVelocity.magnitude > 0.1f)
-                    {
-                        currentVelocity *= (1.0f - (airDrag * Time.deltaTime));
-                    }
-
-                    if (desiredVelocity.magnitude > 0.1f)
-                    {
-                        Vector3 horizontalVelocity = new Vector3(currentVelocity.x, 0, currentVelocity.z);
-
-                        Vector3 airStrafeDir = new Vector3(desiredVelocity.x, 0, desiredVelocity.z).normalized;
-
-                        float projVel = Vector3.Dot(horizontalVelocity, airStrafeDir);
-
-                        if (projVel < _maxAirStrafeSpeed)
-                        {
-                            currentVelocity += airStrafeDir * _airStrafeAcceleration * Time.deltaTime;
-
-                            horizontalVelocity = new Vector3(currentVelocity.x, 0, currentVelocity.z);
-                            if (horizontalVelocity.magnitude > _maxAirStrafeSpeed)
-                            {
-                                horizontalVelocity = horizontalVelocity.normalized * _maxAirStrafeSpeed;
-                                currentVelocity.x = horizontalVelocity.x;
-                                currentVelocity.z = horizontalVelocity.z;
-                            }
-                        }
+                        currentVelocity = Vector3.zero;
                     }
                 }
                 else
                 {
-                    if (desiredVelocity.magnitude > 0.1f)
-                    {
-                        Vector3 targetVelocity = desiredVelocity * _speed;
-
-                        Vector3 velocityChange = Vector3.Lerp(
-                            new Vector3(currentVelocity.x, 0, currentVelocity.z),
-                            new Vector3(targetVelocity.x, 0, targetVelocity.z),
-                            Time.deltaTime / accelerationTime
-                        );
-
-                        currentVelocity.x = velocityChange.x;
-                        currentVelocity.z = velocityChange.z;
-                    }
-                    else if (isGrounded)
-                    {
-                        currentVelocity.x = Mathf.Lerp(currentVelocity.x, 0, friction * Time.deltaTime);
-                        currentVelocity.z = Mathf.Lerp(currentVelocity.z, 0, friction * Time.deltaTime);
-                    }
+                    AirAccelerate(ref currentVelocity, wishDir, wishSpeed, _airAccelerate, _airSpeedCap, Time.deltaTime);
                 }
 
                 gorillaTagger.rigidbody.transform.position += currentVelocity * Time.deltaTime;
 
-                if (desiredVelocity.magnitude > 0)
-                {
-                    float bobMagnitude = isGrounded ? 0.15f : 0.05f;
-                    float bobFrequency = _speed * 3.5f;
+                _isMoving = wishSpeed > 0f;
 
-                    float bodyBob = 1.9691f + Mathf.Sin(Time.time * bobFrequency) * bobMagnitude;
-                    float breathingEffect = Mathf.Sin(Time.time * 1.5f) * 0.025f;
-                    SetBodyColliderScale(new Vector3(0, bodyBob + breathingEffect, 0));
-                }
+                SetBodyColliderScale(new Vector3(0, 1.9691f, 0));
             }
+
+            _isCrouching = moveDown;
 
             if (moveDown)
             {
                 SetBodyColliderScale(new Vector3(0, 1.1f, 0));
             }
 
-            if (!_isMoving && !moveDown)
-            {
-                float idleBreathing = Mathf.Sin(Time.time * 1.5f) * 0.05f;
-                float minorSway = Mathf.Sin(Time.time * 0.7f) * 0.02f;
-                SetBodyColliderScale(new Vector3(0, 1.9691f + idleBreathing + minorSway, 0));
-            }
-
-            _isCrouching = moveDown;
-
             if (_debug && groundDetector != null && Keyboard.current.hKey.isPressed)
             {
                 Debug.Log($"Is Grounded: {groundDetector.IsGrounded}, Ground Distance: {groundDetector.GroundDistance:F2}, Velocity: {currentVelocity:F2}");
             }
         }
+        private void HandleFootsteps()
+        {
+            if (groundDetector == null || !groundDetector.IsGrounded)
+                return;
 
+            float speed = currentVelocity.magnitude;
+            bool isMoving = speed > 0.2f;
+            bool isCrouching = _isCrouching;
+
+            if (isCrouching && isMoving)
+                footstepDelay = 0.45f;
+            else if (speed > 4.0f) 
+                footstepDelay = 0.3f;
+            else if (isMoving)
+                footstepDelay = 0.4f;
+            else
+                return;
+
+            if (Time.time - lastFootstepTime < footstepDelay)
+                return;
+
+            Vector3 origin = GTPlayer.Instance.transform.position + Vector3.up * 0.1f;
+            if (Physics.Raycast(origin, Vector3.down, out RaycastHit hit, 1.5f, groundDetector.groundLayers))
+            {
+                var surfaceType = ImpactSoundManager.Instance.GTagSurfaceTypeToGPhysSurfaceType(hit.GetSurfaceOverrideIndex());
+                AudioClip[] sounds = GetFootstepSoundsForSurface(surfaceType, hit.GetSurfaceOverrideIndex());
+
+                if (sounds != null && sounds.Length > 0)
+                {
+                    var clip = sounds[UnityEngine.Random.Range(0, sounds.Length)];
+                    soundPlayer.PlayOneShot(clip, 0.7f);
+                    lastFootstepTime = Time.time;
+                }
+            }
+        }
+
+        private AudioClip[] GetFootstepSoundsForSurface(ImpactSoundManager.SurfaceType surfaceType, int surfaceIndex)
+        {
+            switch(surfaceIndex)
+            {
+                case 7: return GrassSounds;
+            }
+            switch (surfaceType)
+            {
+                case ImpactSoundManager.SurfaceType.Concrete: return ConcreteSounds;
+                case ImpactSoundManager.SurfaceType.Wood: return WoodSounds;
+                case ImpactSoundManager.SurfaceType.Metal: return MetalSounds;
+                case ImpactSoundManager.SurfaceType.Glass: return TileSounds;
+                case ImpactSoundManager.SurfaceType.Plastic: return DuctSounds;
+                case ImpactSoundManager.SurfaceType.Rubber: return SoftShoeGenericSounds;
+                case ImpactSoundManager.SurfaceType.Flesh: return SoftShoeGenericSounds;
+                case ImpactSoundManager.SurfaceType.Cardboard: return DirtSounds;
+                default: return ConcreteSounds;
+            }
+        }
+        private static void ApplyFriction(ref Vector3 velocity, float friction, float stopSpeed, float dt)
+        {
+            float speed = new Vector3(velocity.x, 0f, velocity.z).magnitude;
+            if (speed < 0.1f)
+                return;
+
+            float control = speed < stopSpeed ? stopSpeed : speed;
+            float drop = control * friction * dt;
+            float newSpeed = Mathf.Max(0f, speed - drop) / speed;
+
+            velocity.x *= newSpeed;
+            velocity.z *= newSpeed;
+        }
+
+        private static void Accelerate(ref Vector3 velocity, Vector3 wishDir, float wishSpeed, float accel, float dt)
+        {
+            float currentSpeed = Vector3.Dot(new Vector3(velocity.x, 0f, velocity.z), wishDir);
+            float addSpeed = wishSpeed - currentSpeed;
+            if (addSpeed <= 0f)
+                return;
+
+            float accelSpeed = Mathf.Min(accel * dt * wishSpeed, addSpeed);
+            velocity.x += accelSpeed * wishDir.x;
+            velocity.z += accelSpeed * wishDir.z;
+        }
+
+        private static void AirAccelerate(ref Vector3 velocity, Vector3 wishDir, float wishSpeed, float accel, float airCap, float dt)
+        {
+            float cappedWishSpeed = Mathf.Min(wishSpeed, airCap);
+            float currentSpeed = Vector3.Dot(new Vector3(velocity.x, 0f, velocity.z), wishDir);
+            float addSpeed = cappedWishSpeed - currentSpeed;
+            if (addSpeed <= 0f)
+                return;
+
+            float accelSpeed = Mathf.Min(accel * wishSpeed * dt, addSpeed);
+            velocity.x += accelSpeed * wishDir.x;
+            velocity.z += accelSpeed * wishDir.z;
+        }
         public int NoInvisLayerMask()
         {
             int transparentFXMask = 1 << _TransparentFX;
@@ -1100,7 +1125,6 @@ namespace GPhys.Types
             if (!isEmoting)
             {
                 Vector3 headConstraintEuler = GorillaTagger.Instance.offlineVRRig.headConstraint.rotation.eulerAngles;
-                Quaternion bobRotation = GetBobbingRotation(currentPattern);
                 headConstraintEuler.y = cameraTransform.rotation.eulerAngles.y;
                 headConstraintEuler.z = cameraTransform.rotation.eulerAngles.z;
                 GorillaTagger.Instance.offlineVRRig.headConstraint.rotation = Quaternion.Euler(headConstraintEuler);

@@ -919,10 +919,16 @@ namespace GPhys.Types
             }
         }
 
-        public void HunterFlechetteBehaviourHit()
+        public void HunterFlechetteBehaviourHit(Transform whatWeHit)
         {
             // if we dont hit any targets
             this.GetComponent<Rigidbody>().isKinematic = true;
+
+            if (whatWeHit != null)
+            {
+                transform.SetParent(whatWeHit, true);
+            }
+
             string clipNameBase = "flechette_impact_stick";
             int clips = 5;
             string chosenClip = $"{clipNameBase}{UnityEngine.Random.Range(1, clips + 1)}"; // would be stuff like "flechette_impact_stick3"
@@ -963,6 +969,11 @@ namespace GPhys.Types
             if (hasExploded) return;
 
             Debug.Log($"Projectile of type {config.bulletType} hit {hitTransform.name} at {hitPoint}");
+
+            if(didAlreadyHitFlechette)
+            {
+                return;
+            }
 
             if (ignoredTransforms.Contains(hitTransform))
             {
@@ -1149,7 +1160,7 @@ namespace GPhys.Types
                     didDamageSomeone = true;
                 }
             }
-            if(Vector3.Distance(hitPoint, GorillaTagger.Instance.transform.position) <= 0.6f && shooterTransform != GorillaTagger.Instance.transform)
+            if(Vector3.Distance(hitPoint, GorillaTagger.Instance.transform.position) <= 2.5f && shooterTransform != GorillaTagger.Instance.transform)
             {
                 GTHealth.Instance.Damage(damage, GTHealth.DamageType.Bullet);
                 BloodSystem.SplashBlood(hitPoint);
@@ -1185,9 +1196,12 @@ namespace GPhys.Types
                     return;
                 }
                 SpawnRic(hitPoint, Quaternion.LookRotation(-hitNormal));
-                HunterFlechetteBehaviourHit();
+                HunterFlechetteBehaviourHit(hitTransform);
+                didAlreadyHitFlechette = true;
             }
         }
+
+        public bool didAlreadyHitFlechette = false;
 
         private void HandleExplosion(Vector3 explosionPoint, float damage)
         {
