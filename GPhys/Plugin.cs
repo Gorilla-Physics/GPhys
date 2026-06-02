@@ -1420,7 +1420,7 @@ namespace GPhys
                 doWeDamageAtAllOrAreWeVisible = false,
                 EffectScale = 1f,
                 AudioDistanceMultiplier = 88f,
-                AudioVolume = 1f,
+                AudioVolume = 0.8f,
                 RolloffMode = AudioRolloffMode.Linear,
             });
             ExplosionLibrary.Instance.RegisterExplosionType("VisualGunshipDeath", new ExplosionLibrary.ExplosionData()
