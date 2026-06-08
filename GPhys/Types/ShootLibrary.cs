@@ -1128,6 +1128,11 @@ namespace GPhys.Types
                     }
                     if (Vector3.Distance(npc.transform.position, hitPoint) > 2.5f) continue;
 
+                    if (npc.GetComponent<Rigidbody>() != null)
+                    {
+                        npc.GetComponent<Rigidbody>().linearVelocity = Vector3.zero; // stop them from flying away when hit by a rocket or something, it looks weird and makes it hard to hit them with multiple shots
+                    }
+
                     if (!npc.fizzleWhenDead && config.bulletType == BulletType.HunterFlechette)
                     {
                         npc.fizzleWhenDead = true;

@@ -147,6 +147,14 @@ namespace GPhys.Types
             VitalSign, // show the health status
         }
 
+        public enum ColliderMode : UInt32
+        {
+            Default = 0,
+            CollideAll = 1,
+            CollideNone = 2,
+        }
+        public ColliderMode mode = ColliderMode.Default;
+
         public AudioSource soundPlayer;
         public Dictionary<string, AudioClip> soundEffects = new Dictionary<string, AudioClip>();
         public Dictionary<AudioClip, string> captionTokens = new Dictionary<AudioClip, string>();
@@ -266,7 +274,16 @@ namespace GPhys.Types
         public AudioClip[] WadeSounds;
 
         private float lastFootstepTime = 0f;
-        private float footstepDelay = 0.4f; 
+        private float footstepDelay = 0.4f;
+
+        public List<Collider> allBodyColliders;
+        public Dictionary<Collider, LayerMask[]> colliderLayers; // 2 layers
+        public LayerMask enabledGTPLayers;
+
+        private Vector3 noclipVelocity = Vector3.zero;
+        private Vector3 noclipVelocitySmoothDamp = Vector3.zero; 
+
+        public GConsole.ConVar noclip = new GConsole.ConVar("noclip", "0", "You dont clip");
 
         public void PlaySound(string name, float pitch = 1f, bool showCaption = false)
         {
@@ -739,10 +756,70 @@ namespace GPhys.Types
                     LockMouseToCenter();
                     GlobalEffects.ScreenEffects.Instance.HidePlayerAndCosmetics();
                     wasPCConsoleBefore = true;
+                    Transform physicsCollidersRoot = GTPlayer.Instance.transform;
+                    allBodyColliders = new List<Collider>();
+                    allBodyColliders.AddRange(physicsCollidersRoot.gameObject.GetComponents<Collider>());
+                    allBodyColliders.AddRange(physicsCollidersRoot.gameObject.GetComponentsInChildren<Collider>());
+                    colliderLayers = new Dictionary<Collider, LayerMask[]>();
+                    for (int i = 0; i < allBodyColliders.Count; i++)
+                    {
+                        Collider col = allBodyColliders[i];
+                        colliderLayers.Add(col, new LayerMask[] { col.includeLayers, col.excludeLayers });
+                    }
+                    enabledGTPLayers = GTPlayer.Instance.locomotionEnabledLayers;
                 }
+
+                if (Keyboard.current.shiftKey.wasPressedThisFrame)
+                {
+                    soundPlayer.PlayOneShot(PrecacheAsset<AudioClip>("suit_sprint"));
+                }
+
+                if (Keyboard.current.eKey.wasPressedThisFrame)
+                {
+                    TryInteract();
+                }
+
                 HandleInput();
             }
         }
+
+        public void SetCollisionType(ColliderMode type)
+        {
+            mode = type;
+            switch(type)
+            {
+                case ColliderMode.Default:
+                    for (int i = 0; i < allBodyColliders.Count; i++)
+                    {
+                        Collider col = allBodyColliders[i];
+                        col.includeLayers = colliderLayers[col][0];
+                        col.excludeLayers = colliderLayers[col][1];
+                        GTPlayer.Instance.locomotionEnabledLayers = enabledGTPLayers;
+                    }
+                    break;
+                case ColliderMode.CollideAll:
+                    for (int i = 0; i < allBodyColliders.Count; i++)
+                    {
+                        Collider col = allBodyColliders[i];
+                        col.includeLayers = ~0; // all layers
+                        col.excludeLayers = 0; // no layers
+                        GTPlayer.Instance.locomotionEnabledLayers = ~0;
+                    }
+                    break;
+                case ColliderMode.CollideNone:
+                    for (int i = 0; i < allBodyColliders.Count; i++)
+                    {
+                        Collider col = allBodyColliders[i];
+                        col.includeLayers = 0;
+                        col.excludeLayers = ~0;
+                        GTPlayer.Instance.locomotionEnabledLayers = 0;
+                    }
+                    break;
+            }
+        }
+
+        public bool WasNoclipLast = false;
+
         public List<Camera> GetAllCamerasInScene()
         {
             return Camera.allCameras.ToList();
@@ -778,6 +855,7 @@ namespace GPhys.Types
             bool lookLeft = keyboard.leftArrowKey.isPressed;
             bool lookRight = keyboard.rightArrowKey.isPressed;
             bool zoomIn = keyboard.bKey.isPressed;
+            bool noclip = this.noclip.GetInt() == 1;
 
             // Controller input (Gamepad)
             if (gamepad != null)
@@ -802,31 +880,49 @@ namespace GPhys.Types
                 _lastJumpPressTime = Time.time;
             }
 
-            /*if (resetVelocity)
+            if(noclip && !WasNoclipLast)
             {
-                int numRays = 36;
-                float angleStep = 360f / numRays;
-                float rayDistance = 0.7f;
+                gorillaTagger.rigidbody.useGravity = false;
+                gorillaTagger.rigidbody.detectCollisions = false;
+                gorillaTagger.rigidbody.constraints = RigidbodyConstraints.FreezeAll;
+                GTPlayer.Instance.locomotionEnabledLayers = 0;
+                WasNoclipLast = true;
+            }
+            else if(!noclip && WasNoclipLast)
+            {
+                gorillaTagger.rigidbody.useGravity = true;
+                gorillaTagger.rigidbody.detectCollisions = true;
+                gorillaTagger.rigidbody.constraints = RigidbodyConstraints.FreezeRotation;
+                GTPlayer.Instance.locomotionEnabledLayers = enabledGTPLayers;
+                ExitNoclipCleanup();
+                WasNoclipLast = false;
+            }
 
-                for (int i = 0; i < numRays; i++)
+                /*if (resetVelocity)
                 {
-                    float angle = i * angleStep;
-                    Vector3 direction = Quaternion.Euler(0, angle, 0) * Vector3.forward;
+                    int numRays = 36;
+                    float angleStep = 360f / numRays;
+                    float rayDistance = 0.7f;
 
-                    Ray ray = new Ray(GorillaLocomotion.GTPlayer.Instance.transform.position, direction);
-
-                    if (Physics.Raycast(ray, out RaycastHit hit, rayDistance, terrainLayer) ||
-                        Physics.Raycast(ray, out RaycastHit hit2, rayDistance, terrainLayer2) ||
-                        Physics.Raycast(ray, out RaycastHit hit3, rayDistance, terrainLayer3))
+                    for (int i = 0; i < numRays; i++)
                     {
-                        gorillaTagger.rigidbody.velocity = Vector3.zero;
-                        currentVelocity = Vector3.zero;
-                        break;
-                    }
-                }
-            }*/
+                        float angle = i * angleStep;
+                        Vector3 direction = Quaternion.Euler(0, angle, 0) * Vector3.forward;
 
-        HandleMovement(moveForward, moveBackward, moveLeft, moveRight, moveUp, moveDown, increaseSpeed, lookLeft, lookRight);
+                        Ray ray = new Ray(GorillaLocomotion.GTPlayer.Instance.transform.position, direction);
+
+                        if (Physics.Raycast(ray, out RaycastHit hit, rayDistance, terrainLayer) ||
+                            Physics.Raycast(ray, out RaycastHit hit2, rayDistance, terrainLayer2) ||
+                            Physics.Raycast(ray, out RaycastHit hit3, rayDistance, terrainLayer3))
+                        {
+                            gorillaTagger.rigidbody.velocity = Vector3.zero;
+                            currentVelocity = Vector3.zero;
+                            break;
+                        }
+                    }
+                }*/
+
+                HandleMovement(moveForward, moveBackward, moveLeft, moveRight, moveUp, moveDown, increaseSpeed, lookLeft, lookRight, noclip);
             HandleMouseLook(mouse);
 
             // smoothed zoom with every camera in the scene
@@ -853,7 +949,36 @@ namespace GPhys.Types
             }
         }
 
-        private void HandleMovement(bool moveForward, bool moveBackward, bool moveLeft, bool moveRight, bool moveUp, bool moveDown, bool increaseSpeed, bool strafeLeft, bool strafeRight)
+        public void TryInteract()
+        {
+            bool didInteract = false;
+
+            Ray ray = new Ray(Camera.main.transform.position, Camera.main.transform.forward);
+            RaycastHit hit;
+            if (Physics.Raycast(ray, out hit, 3f))
+            {
+                var door = hit.collider.GetComponent<Door>();
+                if (door != null)
+                {
+                    door.Toggle();
+                    didInteract = true;
+                    return;
+                }
+            }
+            if (!didInteract)
+            {
+                soundPlayer.PlayOneShot(PrecacheAsset<AudioClip>("suit_denydevice"));
+            }
+        }
+
+        private void ExitNoclipCleanup()
+        {
+            var gorillaTagger = GorillaTagger.Instance;
+            gorillaTagger.rigidbody.position = gorillaTagger.rigidbody.transform.position;
+            gorillaTagger.rigidbody.velocity = Vector3.zero;
+        }
+
+        private void HandleMovement(bool moveForward, bool moveBackward, bool moveLeft, bool moveRight, bool moveUp, bool moveDown, bool increaseSpeed, bool strafeLeft, bool strafeRight, bool noclip)
         {
             var gorillaTagger = GorillaTagger.Instance;
             bool isGrounded = groundDetector != null ? groundDetector.IsGrounded : true;
@@ -864,6 +989,62 @@ namespace GPhys.Types
                 _speed = increaseSpeed ? 4.5f : 3.0f;
             else
                 _speed = increaseSpeed ? 2.2f : 1.5f;
+
+            if (noclip)
+            {
+                float targetSpeed = (increaseSpeed ? 8.0f : 4.0f) * 2f;
+                float accelerationTime = 0.08f; 
+
+                Transform cam = gorillaTagger.mainCamera.transform;
+                Vector3 forward = cam.forward;
+                Vector3 right = cam.right;
+                Vector3 up = Vector3.up;
+
+                forward.y = 0f; forward.Normalize();
+                right.y = 0f; right.Normalize();
+
+                Vector3 wishDir = Vector3.zero;
+                if (moveForward) wishDir += forward;
+                if (moveBackward) wishDir -= forward;
+                if (moveLeft || strafeLeft) wishDir -= right;
+                if (moveRight || strafeRight) wishDir += right;
+                if (moveUp) wishDir += up;
+                if (moveDown) wishDir -= up;
+
+                wishDir.Normalize();
+
+                Vector3 targetVelocity = wishDir * targetSpeed;
+
+                noclipVelocity = Vector3.SmoothDamp(
+                    noclipVelocity,
+                    targetVelocity,
+                    ref noclipVelocitySmoothDamp,
+                    accelerationTime
+                );
+
+                gorillaTagger.rigidbody.transform.position += noclipVelocity * Time.deltaTime;
+                gorillaTagger.rigidbody.linearVelocity = Vector3.zero;
+
+                var mainCamera = gorillaTagger.mainCamera;
+                if (mainCamera != null && mainCamera.transform.localPosition != Vector3.zero)
+                {
+                    gorillaTagger.transform.position -= mainCamera.transform.localPosition;
+                }
+
+                currentVelocity = noclipVelocity; 
+
+                _isMoving = wishDir.sqrMagnitude > 0.0001f;
+
+                SetBodyColliderScale(new Vector3(0, 1.9691f, 0));
+
+                _isCrouching = moveDown;
+                if (moveDown)
+                {
+                    SetBodyColliderScale(new Vector3(0, 1.1f, 0));
+                }
+
+                return;
+            }
 
             if (_canMove)
             {
@@ -952,6 +1133,20 @@ namespace GPhys.Types
                 Debug.Log($"Is Grounded: {groundDetector.IsGrounded}, Ground Distance: {groundDetector.GroundDistance:F2}, Velocity: {currentVelocity:F2}");
             }
         }
+
+        public void LateUpdate() => NoGravity();
+        public void FixedUpdate() => NoGravity();
+
+        public void NoGravity()
+        {
+            if (noclip.GetInt() == 1)
+            {
+                GorillaTagger.Instance.rigidbody.linearVelocity = Vector3.zero;
+            }
+        }
+
+        public AudioClip lastClip;
+
         private void HandleFootsteps()
         {
             if (groundDetector == null || !groundDetector.IsGrounded)
@@ -981,8 +1176,11 @@ namespace GPhys.Types
 
                 if (sounds != null && sounds.Length > 0)
                 {
-                    var clip = sounds[UnityEngine.Random.Range(0, sounds.Length)];
+                    // make a new list of sounds that exludes the last one
+                    AudioClip[] filteredSounds = Array.FindAll(sounds, clip => clip != lastClip);
+                    var clip = filteredSounds[UnityEngine.Random.Range(0, sounds.Length)];
                     soundPlayer.PlayOneShot(clip, 0.7f);
+                    lastClip = clip;
                     lastFootstepTime = Time.time;
                 }
             }
@@ -1097,7 +1295,7 @@ namespace GPhys.Types
                     headRotation.x -= 360f;
                 }
 
-                headRotation.x = Mathf.Clamp(headRotation.x, -60f, 60f);
+                headRotation.x = Mathf.Clamp(headRotation.x, -90f, 90f);
                 if (!isEmoting)
                 {
                     GorillaTagger.Instance.offlineVRRig.headConstraint.eulerAngles = headRotation;

@@ -5,11 +5,14 @@ using System.Linq;
 using System.Text.RegularExpressions;
 using TMPro;
 using UnityEngine;
+using UnityEngine.InputSystem;
 
 namespace GPhys.Types
 {
     public class GConsole : Singleton<GConsole>
     {
+        public static ConVar gphys_debug = new ConVar("gphys_debug", "0", "Enable debug visuals for GPhys. Set to 1 to enable.");
+
         public class Command
         {
             public string Name { get; }
@@ -127,6 +130,7 @@ namespace GPhys.Types
         }
 
         public Dictionary<string, Command> commands = new Dictionary<string, Command>(StringComparer.OrdinalIgnoreCase);
+        public Dictionary<string, UnityEngine.InputSystem.Key> bindings = new Dictionary<string, UnityEngine.InputSystem.Key>(); // command and keyboard key
 
         public TextMeshProUGUI consoleOutput
         {
@@ -158,6 +162,24 @@ namespace GPhys.Types
                 Log("ConVars:");
                 foreach (var conVar in allConVars)
                     Log($"  {conVar}");
+            });
+
+            RegisterCommand("bind", args =>
+            {
+                if (args.Length < 2)
+                {
+                    Log("Usage: bind <command> <key>", LogLevel.Warning);
+                    return;
+                }
+                string commandName = args[1]?.ToString() ?? string.Empty;
+                string keyName = args[0]?.ToString() ?? string.Empty;
+                if (!Enum.TryParse<UnityEngine.InputSystem.Key>(keyName, true, out var key))
+                {
+                    Log($"Invalid key name: '{keyName}'.", LogLevel.Warning);
+                    return;
+                }
+                bindings[commandName] = key;
+                Log($"Bound command '{commandName}' to key '{key}'.");
             });
 
             RegisterCommand("find", args =>
@@ -348,6 +370,20 @@ namespace GPhys.Types
             }
 
             commands.Remove(name);
+        }
+
+        public void LateUpdate()
+        {
+            if (VRGUI.Instance != null && VRGUI.Instance.ConsoleInput != null && VRGUI.Instance.ConsoleInput.isFocused)
+                return;
+            for(int i = bindings.Count - 1; i >= 0; i--)
+            {
+                var binding = bindings.ElementAt(i);
+                if (Keyboard.current[binding.Value].wasPressedThisFrame)
+                {
+                    OnCommandEntered(binding.Key);
+                }
+            }
         }
 
         public void Log(string message, LogLevel level = LogLevel.Info, bool wasCommand = false)

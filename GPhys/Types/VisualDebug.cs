@@ -14,211 +14,164 @@
 // See the GPhys License for details.
 
 using System.Collections.Generic;
-using System.Diagnostics;
 using UnityEngine;
 
 namespace GPhys.Types
 {
     public class VisualDebug : Singleton<VisualDebug>
     {
-        private Dictionary<string, MeshDebug> meshDebugs = new Dictionary<string, MeshDebug>();
-        private Dictionary<string, LineDebug> lineDebugs = new Dictionary<string, LineDebug>();
-        private Dictionary<string, TextDebug> textDebugs = new Dictionary<string, TextDebug>();
-
-        private class TextDebug
+        private struct LineCmd
         {
-            public GameObject textObj;
-            public int lastFrameUsed;
+            public Vector3 start, end;
+            public Color color;
         }
 
-        private class LineDebug
+        private struct SphereCmd
         {
-            public GameObject lineObj;
-            public int lastFrameUsed;
+            public Vector3 position;
+            public float radius;
+            public Color color;
         }
 
-        private class MeshDebug
+        private struct CubeCmd
         {
-            public GameObject sphereObj;
-            public int lastFrameUsed;
+            public Vector3 position;
+            public float size;
+            public Color color;
         }
+
+        private struct TextCmd
+        {
+            public string text;
+            public Vector3 position;
+            public Color color;
+        }
+
+        private readonly List<LineCmd> _lines = new();
+        private readonly List<SphereCmd> _spheres = new();
+        private readonly List<CubeCmd> _cubes = new();
+        private readonly List<TextCmd> _texts = new();
+
+        private readonly List<(GameObject go, LineRenderer lr, Material mat)> _linePool = new();
+        private readonly List<(GameObject go, Renderer rend, Material mat)> _spherePool = new();
+        private readonly List<(GameObject go, Renderer rend, Material mat)> _cubePool = new();
+        private readonly List<(GameObject go, TextMesh tm)> _textPool = new();
+
+        private static readonly string _shader = "GUI/Text Shader";
+
+        public void DrawLine(Vector3 start, Vector3 end, Color? color = null)
+            => _lines.Add(new LineCmd { start = start, end = end, color = color ?? Color.white });
+
+        public void DrawSphere(Vector3 position, float radius = 0.5f, Color? color = null)
+            => _spheres.Add(new SphereCmd { position = position, radius = radius, color = color ?? Color.white });
+
+        public void DrawCube(Vector3 position, float size = 0.5f, Color? color = null)
+            => _cubes.Add(new CubeCmd { position = position, size = size, color = color ?? Color.white });
+
+        public void DrawText(string text, Vector3 position, Color? color = null)
+            => _texts.Add(new TextCmd { text = text, position = position, color = color ?? Color.white });
 
         private void LateUpdate()
         {
-            int currentFrame = Time.frameCount;
-            List<string> keysToRemove = new List<string>();
+            FlushLines();
+            FlushMeshes(_spheres, _spherePool, PrimitiveType.Sphere,
+                (cmd) => (cmd.position, Vector3.one * cmd.radius * 2f, cmd.color));
+            FlushMeshes(_cubes, _cubePool, PrimitiveType.Cube,
+                (cmd) => (cmd.position, Vector3.one * cmd.size * 2f, cmd.color));
+            FlushTexts();
 
-            foreach (var kvp in meshDebugs)
-            {
-                if (kvp.Value.lastFrameUsed < currentFrame)
-                {
-                    Destroy(kvp.Value.sphereObj);
-                    keysToRemove.Add(kvp.Key);
-                }
-            }
-            foreach (var key in keysToRemove)
-                meshDebugs.Remove(key);
-
-            keysToRemove.Clear();
-
-            foreach (var kvp in lineDebugs)
-            {
-                if (kvp.Value.lastFrameUsed < currentFrame)
-                {
-                    Destroy(kvp.Value.lineObj);
-                    keysToRemove.Add(kvp.Key);
-                }
-            }
-            foreach (var key in keysToRemove)
-                lineDebugs.Remove(key);
-
-            keysToRemove.Clear();
-
-            foreach (var kvp in textDebugs)
-            {
-                if (kvp.Value.lastFrameUsed < currentFrame)
-                {
-                    Destroy(kvp.Value.textObj);
-                    keysToRemove.Add(kvp.Key);
-                }
-            }
-            foreach (var key in keysToRemove)
-                textDebugs.Remove(key);
+            _lines.Clear();
+            _spheres.Clear();
+            _cubes.Clear();
+            _texts.Clear();
         }
 
-        public void DrawSphere(Vector3 position, float radius = 0.5f, Color? color = null)
+        private void FlushLines()
         {
-            var stackTrace = new StackTrace(true);
-            var frame = stackTrace.GetFrame(1);
-            var method = frame.GetMethod();
-            string typeName = method.DeclaringType != null ? method.DeclaringType.FullName : "UnknownType";
-            string methodName = method.Name;
-            int lineNumber = frame.GetFileLineNumber();
-            string key = $"{typeName}.{methodName}.{lineNumber}";
-
-            if (meshDebugs.ContainsKey(key))
+            while (_linePool.Count < _lines.Count)
             {
-                var debug = meshDebugs[key];
-                debug.sphereObj.transform.position = position;
-                debug.sphereObj.transform.localScale = Vector3.one * radius * 2f;
-                debug.lastFrameUsed = Time.frameCount;
-                if (color.HasValue)
-                    debug.sphereObj.GetComponent<Renderer>().material.color = color.Value;
+                var go = new GameObject("DebugLine");
+                var lr = go.AddComponent<LineRenderer>();
+                lr.positionCount = 2;
+                lr.startWidth = lr.endWidth = 0.05f;
+                var mat = new Material(Shader.Find(_shader));
+                lr.material = mat;
+                _linePool.Add((go, lr, mat));
             }
-            else
-            {
-                GameObject sphere = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-                sphere.transform.position = position;
-                sphere.transform.localScale = Vector3.one * radius * 2f;
-                var mat = new Material(Shader.Find("GUI/Text Shader"));
-                mat.color = color ?? Color.white;
-                sphere.GetComponent<Renderer>().material = mat;
-                sphere.GetComponent<Collider>().enabled = false;
 
-                meshDebugs.Add(key, new MeshDebug { sphereObj = sphere, lastFrameUsed = Time.frameCount });
+            for (int i = 0; i < _lines.Count; i++)
+            {
+                var (go, lr, mat) = _linePool[i];
+                var cmd = _lines[i];
+                go.SetActive(true);
+                lr.SetPosition(0, cmd.start);
+                lr.SetPosition(1, cmd.end);
+                mat.color = cmd.color;
             }
+
+            for (int i = _lines.Count; i < _linePool.Count; i++)
+                _linePool[i].go.SetActive(false);
         }
 
-        public void DrawCube(Vector3 position, float radius, Color? color = null)
+        private void FlushMeshes<T>(
+            List<T> cmds,
+            List<(GameObject go, Renderer rend, Material mat)> pool,
+            PrimitiveType primitive,
+            System.Func<T, (Vector3 pos, Vector3 scale, Color color)> unpack)
         {
-            var stackTrace = new StackTrace(true);
-            var frame = stackTrace.GetFrame(1);
-            var method = frame.GetMethod();
-            string typeName = method.DeclaringType != null ? method.DeclaringType.FullName : "UnknownType";
-            string methodName = method.Name;
-            int lineNumber = frame.GetFileLineNumber();
-            string key = $"{typeName}.{methodName}.{lineNumber}";
-            if (meshDebugs.ContainsKey(key))
+            while (pool.Count < cmds.Count)
             {
-                var debug = meshDebugs[key];
-                debug.sphereObj.transform.position = position;
-                debug.sphereObj.transform.localScale = Vector3.one * radius * 2f;
-                debug.lastFrameUsed = Time.frameCount;
-                if (color.HasValue)
-                    debug.sphereObj.GetComponent<Renderer>().material.color = color.Value;
+                var go = GameObject.CreatePrimitive(primitive);
+                var rend = go.GetComponent<Renderer>();
+                var mat = new Material(Shader.Find(_shader));
+                rend.material = mat;
+                go.GetComponent<Collider>().enabled = false;
+                pool.Add((go, rend, mat));
             }
-            else
+
+            for (int i = 0; i < cmds.Count; i++)
             {
-                GameObject cube = GameObject.CreatePrimitive(PrimitiveType.Cube);
-                cube.transform.position = position;
-                cube.transform.localScale = Vector3.one * radius * 2f;
-                var mat = new Material(Shader.Find("GUI/Text Shader"));
-                mat.color = color ?? Color.white;
-                cube.GetComponent<Renderer>().material = mat;
-                cube.GetComponent<Collider>().enabled = false;
-                meshDebugs.Add(key, new MeshDebug { sphereObj = cube, lastFrameUsed = Time.frameCount });
+                var (go, rend, mat) = pool[i];
+                var (pos, scale, color) = unpack(cmds[i]);
+                go.SetActive(true);
+                go.transform.position = pos;
+                go.transform.localScale = scale;
+                mat.color = color;
             }
+
+            for (int i = cmds.Count; i < pool.Count; i++)
+                pool[i].go.SetActive(false);
         }
 
-        public void DrawLine(Vector3 start, Vector3 end, Color? color = null)
+        private void FlushTexts()
         {
-            var stackTrace = new StackTrace(true);
-            var frame = stackTrace.GetFrame(1);
-            var method = frame.GetMethod();
-            string typeName = method.DeclaringType != null ? method.DeclaringType.FullName : "UnknownType";
-            string methodName = method.Name;
-            int lineNumber = frame.GetFileLineNumber();
-            string key = $"{typeName}.{methodName}.{lineNumber}";
-
-            if (lineDebugs.ContainsKey(key))
+            while (_textPool.Count < _texts.Count)
             {
-                var debug = lineDebugs[key];
-                var line = debug.lineObj.GetComponent<LineRenderer>();
-                line.SetPosition(0, start);
-                line.SetPosition(1, end);
-                debug.lastFrameUsed = Time.frameCount;
-                if (color.HasValue)
-                    line.material.color = color.Value;
-            }
-            else
-            {
-                GameObject lineObj = new GameObject("DebugLine");
-                var line = lineObj.AddComponent<LineRenderer>();
-                line.positionCount = 2;
-                line.SetPosition(0, start);
-                line.SetPosition(1, end);
-                line.startWidth = 0.05f;
-                line.endWidth = 0.05f;
-                line.material = new Material(Shader.Find("GUI/Text Shader"));
-                line.material.color = color ?? Color.white;
-                lineDebugs.Add(key, new LineDebug { lineObj = lineObj, lastFrameUsed = Time.frameCount });
-            }
-        }
-
-        public void DrawText(string text, Vector3 position, Color? color = null)
-        {
-            var stackTrace = new StackTrace(true);
-            var frame = stackTrace.GetFrame(1);
-            var method = frame.GetMethod();
-            string typeName = method.DeclaringType != null ? method.DeclaringType.FullName : "UnknownType";
-            string methodName = method.Name;
-            int lineNumber = frame.GetFileLineNumber();
-            string key = $"{typeName}.{methodName}.{lineNumber}";
-
-            if (textDebugs.ContainsKey(key))
-            {
-                var debug = textDebugs[key];
-                var tm = debug.textObj.GetComponent<TextMesh>();
-                tm.text = text;
-                debug.textObj.transform.position = position;
-                debug.lastFrameUsed = Time.frameCount;
-                debug.textObj.transform.rotation = Quaternion.LookRotation(debug.textObj.transform.position - Camera.main.transform.position);
-                if (color.HasValue)
-                    tm.color = color.Value;
-            }
-            else
-            {
-                GameObject textObj = new GameObject("DebugText");
-                var tm = textObj.AddComponent<TextMesh>();
-                tm.text = text;
+                var go = new GameObject("DebugText");
+                var tm = go.AddComponent<TextMesh>();
                 tm.fontSize = 32;
                 tm.anchor = TextAnchor.MiddleCenter;
                 tm.alignment = TextAlignment.Center;
-                tm.color = color ?? Color.white;
-                textObj.transform.position = position;
-                textObj.transform.localScale = Vector3.one * 0.2f;
-                textDebugs.Add(key, new TextDebug { textObj = textObj, lastFrameUsed = Time.frameCount });
+                go.transform.localScale = Vector3.one * 0.2f;
+                _textPool.Add((go, tm));
             }
+
+            var cam = Camera.main;
+            for (int i = 0; i < _texts.Count; i++)
+            {
+                var (go, tm) = _textPool[i];
+                var cmd = _texts[i];
+                go.SetActive(true);
+                tm.text = cmd.text;
+                tm.color = cmd.color;
+                go.transform.position = cmd.position;
+                if (cam != null)
+                    go.transform.rotation = Quaternion.LookRotation(
+                        cmd.position - cam.transform.position);
+            }
+
+            for (int i = _texts.Count; i < _textPool.Count; i++)
+                _textPool[i].go.SetActive(false);
         }
     }
 }

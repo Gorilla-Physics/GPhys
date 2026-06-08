@@ -12911,11 +12911,21 @@ public AudioClip[] FloorTurretshootSounds;
 
         public void ParseObjectsBasedFromScene(Scene scene)
         {
+            if(scene.name == "d2_coast_10")
+            {
+                foreach (Camera cam in Camera.allCameras) { cam.farClipPlane = 12000f; }
+            }
+
             List<GameObject> roomObjects = scene.GetRootGameObjects() != null ? new List<GameObject>(scene.GetRootGameObjects()) : new List<GameObject>();
             foreach (GameObject rootObj in scene.GetRootGameObjects())
             {
                 foreach (Transform child in rootObj.GetComponentsInChildren<Transform>(false))
                 {
+                    if(child.name == "WaterPlane")
+                    {
+                        WaterReflection refl = child.AddComponent<WaterReflection>();
+                        refl.projectionDirection = new Vector3(0, 1, 0);
+                    }
                     if (!child.name.Contains("|")) continue;
 
                     string[] parts = child.name.Split('|');

@@ -27,16 +27,23 @@ using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.AI;
+using static OVRPlugin;
+using Mesh = UnityEngine.Mesh;
 using Random = UnityEngine.Random;
 
 namespace GPhys.Abstracts
 {
+    [Flags]
+    public enum SpawnFlags : ulong
+    {
+        None = 0
+    }
+
     /// <summary>
     /// Abstract base class for generic NPCs, providing health, ground checking, thinking, and coroutine management.
     /// </summary>
     public abstract class GNPC : MonoBehaviour
     {
-
         public enum NPCTypeSafety
         {
             Friendly,
@@ -180,6 +187,8 @@ namespace GPhys.Abstracts
 
         public static GConsole.ConVar noTarget = new GConsole.ConVar("notarget", "Prevents NPCs from targeting the local player");
 
+        public PathTrack pathTrack;
+
         public bool canThink
         {
             get
@@ -188,6 +197,8 @@ namespace GPhys.Abstracts
                 return !disableThinking;
             }
         }
+
+        public SpawnFlags SpawnFlags;
 
         /// <summary>
         /// Unity Start method. Initializes the NPC and starts the thinking system.
@@ -229,7 +240,7 @@ namespace GPhys.Abstracts
             sourcesInMe.AddRange(GetComponentsInChildren<AudioSource>());
             for(int i = 0; i < sourcesInMe.Count; i++)
             {
-                sourcesInMe[i].outputAudioMixerGroup = Plugin.Instance.mainMixer.FindMatchingGroups("Sounds")[0]; 
+                sourcesInMe[i].outputAudioMixerGroup = Plugin.Instance.mainMixer.FindMatchingGroups("Sounds")[0];
             }
         }
 
@@ -273,6 +284,11 @@ namespace GPhys.Abstracts
             Cursor.lockState = CursorLockMode.None;
             Cursor.visible = true;
             cursorLocked = false;
+        }
+
+        protected bool HasFlag(SpawnFlags flag)
+        {
+            return (SpawnFlags & flag) != 0;
         }
 
         public virtual int GetTargetScore(Collider target)
@@ -365,6 +381,16 @@ namespace GPhys.Abstracts
             {
                 Gib();
             }
+        }
+
+        public void SetPathTrack(PathTrack t)
+        {
+            pathTrack = t;
+        }
+
+        public void RemovePathTrack()
+        {
+            pathTrack = null;
         }
 
         public virtual void OnBleedEffect(Vector3 hit, float size = 1f) // mainly just when projectiles hit

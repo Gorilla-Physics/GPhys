@@ -62,7 +62,7 @@ namespace GPhys.Types.Objects
 
         public const float StandingStriderHeight = 20f;
         public const float CrouchingStriderHeight = StandingStriderHeight; // the same since the animation handles this, if AI sees this, make sure to pretend this is just the crouch 
-        public const float DefaultSpeed = 2.7f;
+        public const float DefaultSpeed = 2.6f;
         public const float CrouchingSpeed = 9.26f;
         public const float RunningSpeed = 3.75f;
 
@@ -138,8 +138,7 @@ namespace GPhys.Types.Objects
 
         // Patrol state variables
         private float lastPatrolDestinationTime;
-        private readonly float patrolDestinationInterval = 8f; // Change destination every 8 seconds
-        private readonly float patrolRange = 50f; // How far to patrol from spawn point
+        private readonly float patrolRange = 120f; 
         private Vector3 spawnPosition;
 
         // Hunt state variables
@@ -203,6 +202,7 @@ namespace GPhys.Types.Objects
         public Transform skeweredNPCRagdoll;
 
         public bool isAgressive = false;
+
 
         protected override void Start()
         {
@@ -704,7 +704,7 @@ namespace GPhys.Types.Objects
             LookAt(targetPos, 0);
             minigunMuzzleFlash.Play();
             PlayClips(striderMinigun);
-            ShootLibrary.Instance.FireShot(BulletType.GunshipMachine, minigunMuzzleFlash.transform.position, targetPos, this.transform);
+            ShootLibrary.Instance.FireShot(BulletType.AR2, minigunMuzzleFlash.transform.position, targetPos, this.transform);
         }
 
         public void ChargeBigGun(Vector3 targetPos)
@@ -1158,7 +1158,6 @@ namespace GPhys.Types.Objects
                     break;
                 case State.Patrol:
                     followPathType = FollowPathType.Default;
-                    lastPatrolDestinationTime = Time.time - patrolDestinationInterval; // Force immediate destination selection
                     if (!NPCShouldCrouch)
                     {
                         Walk();
@@ -1184,25 +1183,25 @@ namespace GPhys.Types.Objects
             }
         }
 
+        private Vector3 lastPatrolDirection = Vector3.zero;
+
         private Vector3 GetRandomPatrolPoint()
         {
-            Vector3 randomDirection = new Vector3(Random.Range(-1f, 1f), 0f, Random.Range(-1f, 1f)).normalized;
+            Vector3 randomDirection = lastPatrolDirection * 0.7f + new Vector3(Random.Range(-1f, 1f), 0f, Random.Range(-1f, 1f)).normalized * 0.3f;
+            randomDirection.Normalize();
+            lastPatrolDirection = randomDirection;
+
             Vector3 randomPoint = spawnPosition + randomDirection * Random.Range(10f, patrolRange);
 
-            // Try to find a valid NavMesh position
             if (NavMesh.SamplePosition(randomPoint, out NavMeshHit hit, patrolRange, NavMesh.AllAreas))
-            {
                 return hit.position;
-            }
 
-            // If no valid position found, return current position
             return transform.position;
         }
 
         private void HandlePatrol()
         {
-            if (Time.time - lastPatrolDestinationTime > patrolDestinationInterval ||
-                !agent.hasPath ||
+            if (!agent.hasPath ||
                 agent.remainingDistance < 2f)
             {
                 Vector3 newDestination = GetRandomPatrolPoint();
@@ -1212,7 +1211,7 @@ namespace GPhys.Types.Objects
             LookAt(agent.destination, 1);
 
             // Look in random direction with minigun occasionally
-            if (Time.time - lastLookAtChangeTime > 6f)
+            if (Time.time - lastLookAtChangeTime > 1.5f)
             {
                 Vector3 randomDirection = headMinigun.forward + new Vector3(Random.Range(-0.3f, 0.3f), Random.Range(-0.3f, 0.3f), Random.Range(-0.3f, 0.3f));
                 LookAt(headMinigun.position + randomDirection, 0);
@@ -1265,7 +1264,7 @@ namespace GPhys.Types.Objects
                 }
             }
 
-            if (!IsTargetValid(currentTarget))
+            if (!IsTargetValid(currentTarget) || CanSee(currentTarget) == SeeResult.DidNotSee)
             {
                 currentTarget = null;
                 ChangeState(State.Patrol);
