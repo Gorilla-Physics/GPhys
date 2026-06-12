@@ -783,11 +783,11 @@ namespace GPhys.Types.Objects
             {
                 if (currentTarget.TryGetComponent(out GNPC targetNpc))
                 {
-                    targetNpc.TakeDamage(damage);
+                    targetNpc.TakeDamage(damage, "Hunter");
                 }
                 else if (currentTarget.root == GlobalGorillaTransform.root)
                 {
-                    GTHealth.Instance.Damage(damage, GTHealth.DamageType.Slash);
+                    GTHealth.Instance.Damage(damage, GTHealth.DamageType.Slash, "Hunter");
                 }
             }
         }
@@ -1009,7 +1009,7 @@ namespace GPhys.Types.Objects
                     {
                         if (hit.transform.TryGetComponent(out GNPC npc))
                         {
-                            npc.TakeDamage(75f);
+                            npc.TakeDamage(75f, "Hunter");
                         }
                         hitSomething = true;
                         break;

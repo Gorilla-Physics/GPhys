@@ -522,7 +522,7 @@ namespace GPhys.Types.Objects.Insect
                     if (other.transform.root == GlobalGorillaTransform.root)
                     {
                         BloodSystem.SplashBlood(roach.transform.position);
-                        roach.TakeDamage(roach.maxHealth * 10f);
+                        roach.TakeDamage(roach.maxHealth * 10f, LocalNickname());
                     }
                     else if (other.GetComponent<GNPC>() != null)
                     {
@@ -530,7 +530,7 @@ namespace GPhys.Types.Objects.Insect
                         if (npc.IsDangerous)
                         {
                             BloodSystem.SplashBlood(roach.transform.position);
-                            roach.TakeDamage(roach.maxHealth * 10f);
+                            roach.TakeDamage(roach.maxHealth * 10f, npc.GetType().Name);
                         }
                     }
                 }

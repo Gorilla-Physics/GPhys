@@ -1217,6 +1217,7 @@ namespace GPhys.PhysNetwork
 
                             string nameOfThingToDamage = args[1];
                             float damage = float.Parse(args[2]);
+                            string damager = args.Length > 3 ? args[3] : "unknown";
                             foreach (GameObject obj in gpInst.createdObjects)
                             {
                                 if (nameOfThingToDamage != obj.name)
@@ -1228,7 +1229,7 @@ namespace GPhys.PhysNetwork
                                 {
                                     if (thingToDamage.IsDead)
                                         continue;
-                                    thingToDamage.TakeDamage(damage);
+                                    thingToDamage.TakeDamage(damage, damager);
                                     break;
                                 }
                             }

@@ -819,7 +819,7 @@ namespace GPhys.Types.Objects.RaceX.PitFamily
 
             if (currentTarget.root == GorillaTagger.Instance.transform.root)
             {
-                GTHealth.Instance.Damage(meleeDamage, GTHealth.DamageType.Slash);
+                GTHealth.Instance.Damage(meleeDamage, GTHealth.DamageType.Slash, "Pitdrone");
 
                 Vector3 knockback = (currentTarget.position - transform.position).normalized;
                 knockback.y = 0.5f;
@@ -827,7 +827,7 @@ namespace GPhys.Types.Objects.RaceX.PitFamily
             }
             else if (currentTarget.TryGetComponent(out GNPC npc))
             {
-                npc.TakeDamage(meleeDamage);
+                npc.TakeDamage(meleeDamage, "Pitdrone");
             }
 
             BloodSystem.SplashBlood(currentTarget.position);
@@ -979,11 +979,11 @@ namespace GPhys.Types.Objects.RaceX.PitFamily
                 var hitTransform = collision.transform;
                 if (hitTransform.root == GorillaTagger.Instance.transform.root)
                 {
-                    GTHealth.Instance.Damage(damage, GTHealth.DamageType.Bullet);
+                    GTHealth.Instance.Damage(damage, GTHealth.DamageType.Bullet, "Pitdrone");
                 }
                 else if (hitTransform.TryGetComponent(out GNPC npc))
                 {
-                    npc.TakeDamage(damage);
+                    npc.TakeDamage(damage, "Pitdrone");
                 }
                 Destroy(gameObject);
             }

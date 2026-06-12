@@ -817,7 +817,7 @@ namespace GPhys.Types.Objects.FishNPCs
 
             if (currentTarget.root == GorillaTagger.Instance.transform.root)
             {
-                GTHealth.Instance.Damage(damage, GTHealth.DamageType.Bullet);
+                GTHealth.Instance.Damage(damage, GTHealth.DamageType.Bullet, "Leech");
 
                 Vector3 knockback = (currentTarget.position - transform.position).normalized;
                 knockback += Random.insideUnitSphere * 0.2f;
@@ -826,7 +826,7 @@ namespace GPhys.Types.Objects.FishNPCs
             else if (currentTarget.GetComponent<GNPC>() != null)
             {
                 var npc = currentTarget.GetComponent<GNPC>();
-                npc.TakeDamage(damage);
+                npc.TakeDamage(damage, "Leech");
             }
         }
 

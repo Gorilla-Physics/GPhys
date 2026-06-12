@@ -1997,7 +1997,7 @@ namespace GPhys.Types.Objects
 
             if (hitPlayer && playerTransform != null)
             {
-                GTHealth.Instance.Damage(80f); // Heavy damage only if player was hit
+                GTHealth.Instance.Damage(80f, "Gonarch"); // Heavy damage only if player was hit
                 Vector3 knockbackDir = (playerTransform.position - transform.position).normalized;
                 GTHealth.Instance.DoLaunch(knockbackDir * 25f);
                 PlayAnim(attackAnimString);
@@ -2163,7 +2163,7 @@ namespace GPhys.Types.Objects
                 if (dist < attackRange * 1.9f)
                 {
                     float damage = Mathf.Lerp(50f, 20f, dist / 8); // 50 dmg close, 20 far
-                    GTHealth.Instance.Damage(damage);
+                    GTHealth.Instance.Damage(damage, "Gonarch");
 
                     Vector3 launchDir = (playerTransform.position - transform.position).normalized * 2f + Vector3.up * 1.6f;
                     GTHealth.Instance.DoLaunch(launchDir);
@@ -2584,7 +2584,7 @@ namespace GPhys.Types.Objects
                 && Vector3.Distance(transform.position, playerTransform.position) < attackRange + 1f
             )
             {
-                GTHealth.Instance.Damage(damage);
+                GTHealth.Instance.Damage(damage, "Gonarch");
                 PlaySound(attackHitSounds);
 
                 Vector3 knockbackDir = (playerTransform.position - transform.position).normalized;
@@ -3429,7 +3429,7 @@ namespace GPhys.Types.Objects
                     // Damage player (once)
                     if (!playerDamaged && playerRoot != null && root == playerRoot)
                     {
-                        GTHealth.Instance.Damage(damage, GTHealth.DamageType.Acid);
+                        GTHealth.Instance.Damage(damage, GTHealth.DamageType.Acid, "Gonarch");
                         playerDamaged = true;
                         continue;
                     }
@@ -3446,7 +3446,7 @@ namespace GPhys.Types.Objects
                         if (dist < explosionRadius)
                         {
                             float scaledDamage = damage / Mathf.Max(dist, minDist);
-                            gnpc.TakeDamage(scaledDamage);
+                            gnpc.TakeDamage(scaledDamage, "Gonarch");
                         }
                     }
                 }
@@ -3456,7 +3456,7 @@ namespace GPhys.Types.Objects
                 if (playerDist < explosionRadius)
                 {
                     float scaledDamage = damage / Mathf.Max(playerDist, minDist);
-                    GTHealth.Instance.Damage(scaledDamage);
+                    GTHealth.Instance.Damage(scaledDamage, "Gonarch");
                 }
 
                 // Disable visuals
@@ -3536,14 +3536,14 @@ namespace GPhys.Types.Objects
                 // Damage player
                 if (collision.gameObject.transform.root == GorillaTagger.Instance.transform.root)
                 {
-                    GTHealth.Instance.Damage(damage);
+                    GTHealth.Instance.Damage(damage, "Gonarch");
                 }
                 else
                 {
                     // Damage NPCs except Gonarch
                     GNPC gnpc = collision.gameObject.GetComponent<GNPC>();
                     if (gnpc != null && gnpc != Gonarch)
-                        gnpc.TakeDamage(damage);
+                        gnpc.TakeDamage(damage, "Gonarch");
                 }
 
                 Collider[] colliders = Physics.OverlapSphere(transform.position, explosionRadius);
@@ -3556,7 +3556,7 @@ namespace GPhys.Types.Objects
 
                     if (root == GorillaTagger.Instance.transform.root)
                     {
-                        GTHealth.Instance.Damage(damage);
+                        GTHealth.Instance.Damage(damage, "Gonarch");
                         continue;
                     }
                 }
@@ -3579,7 +3579,7 @@ namespace GPhys.Types.Objects
                                 continue;
                         }
 
-                        gnpc.TakeDamage(scaledDamage);
+                        gnpc.TakeDamage(scaledDamage, "Gonarch");
                     }
                 }
 
@@ -3590,7 +3590,7 @@ namespace GPhys.Types.Objects
                 if (distance < explosionRadius)
                 {
                     float scaledDamage = damage / Mathf.Max(distance, 0.01f); // prevent divide by zero
-                    GTHealth.Instance.Damage(scaledDamage);
+                    GTHealth.Instance.Damage(scaledDamage, "Gonarch");
                 }
 
                 DisableThrowable();

@@ -778,11 +778,11 @@ namespace GPhys.Types.Objects
 
             if (currentTarget.root == GorillaTagger.Instance.transform.root)
             {
-                GTHealth.Instance.Damage(attackDamage);
+                GTHealth.Instance.Damage(attackDamage, "Turret");
             }
             else if (currentTarget.TryGetComponent<GNPC>(out var npc))
             {
-                npc.TakeDamage(attackDamage);
+                npc.TakeDamage(attackDamage, "Turret");
             }
         }
 

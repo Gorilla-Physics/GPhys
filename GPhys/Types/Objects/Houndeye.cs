@@ -1087,12 +1087,12 @@ namespace GPhys.Types.Objects
                     if (player.transform.root == GorillaTagger.Instance.transform.root)
                     {
                         EZBHaptic.GPhysHaptics.PlayNPCHaptic("houndeye", "sonic");
-                        GTHealth.Instance.Damage(damage, GTHealth.DamageType.Sonic);
+                        GTHealth.Instance.Damage(damage, GTHealth.DamageType.Sonic, "Houndeye");
                     }
                     else if (player.GetComponent<GNPC>() != null)
                     {
                         var sci = player.GetComponent<GNPC>();
-                        sci.TakeDamage(damage);
+                        sci.TakeDamage(damage, "Houndeye");
                     }
                 }
             }
@@ -1160,7 +1160,7 @@ namespace GPhys.Types.Objects
         {
             if (player.transform.root == GorillaTagger.Instance.transform.root)
             {
-                GTHealth.Instance.Damage(damage, GTHealth.DamageType.Sonic);
+                GTHealth.Instance.Damage(damage, GTHealth.DamageType.Sonic, "Houndeye");
             }
         }
 
@@ -1251,13 +1251,13 @@ namespace GPhys.Types.Objects
             if (player.transform.root == GorillaTagger.Instance.transform.root)
             {
                 Debug.Log($"Houndeye [{name}] dealing {sonicAttackDamage} damage to player.");
-                GTHealth.Instance.Damage(sonicAttackDamage, GTHealth.DamageType.Sonic);
+                GTHealth.Instance.Damage(sonicAttackDamage, GTHealth.DamageType.Sonic, "Houndeye");
             }
             else if (player.GetComponent<GNPC>() != null)
             {
                 var sci = player.GetComponent<GNPC>();
                 Debug.Log($"Houndeye [{name}] dealing {sonicAttackDamage} damage to GNPC [{sci.name}].");
-                sci.TakeDamage(sonicAttackDamage);
+                sci.TakeDamage(sonicAttackDamage, "Houndeye");
             }
         }
 

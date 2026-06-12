@@ -11384,7 +11384,7 @@ public AudioClip[] FloorTurretshootSounds;
                 foreach (var gnpc in SpawnedGNPCs_GNPCType)
                 {
                     if (gnpc != null && !gnpc.IsDead)
-                        gnpc.TakeDamage(25f);
+                        gnpc.TakeDamage(25f, "Server");
                 }
             }, Color.yellow);
             DrawButton("Toggle NPC Thinking", () =>

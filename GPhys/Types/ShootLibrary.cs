@@ -584,6 +584,23 @@ namespace GPhys.Types
             muzzleFlashPool.Enqueue(flash);
         }
 
+        public static string GetShooterName(Transform shooter)
+        {
+            if (shooter == null) return "Unknown";
+            if (shooter.root == GorillaTagger.Instance.transform.root)
+            {
+                return LocalNickname();
+            }
+            else if (shooter.GetComponent<GNPC>() != null)
+            {
+                return shooter.GetComponent<GNPC>().GetType().Name;
+            }
+            else
+            {
+                return shooter.name;
+            }
+        }
+
         public BulletConfig GetBulletConfig(BulletType bulletType)
         {
             configLookup.TryGetValue(bulletType, out BulletConfig config);
@@ -615,11 +632,11 @@ namespace GPhys.Types
                 {
                     if (hitTransform.root == GorillaTagger.Instance.transform.root)
                     {
-                        GTHealth.Instance.Damage(hitDamage, GTHealth.DamageType.Bullet);
+                        GTHealth.Instance.Damage(hitDamage, GTHealth.DamageType.Bullet, GetShooterName(shooter));
                     }
                     else if (hitTransform.TryGetComponent(out GNPC npc))
                     {
-                        npc.TakeDamage(hitDamage);
+                        npc.TakeDamage(hitDamage, GetShooterName(shooter));
                     }
                     onComplete?.Invoke(true);
                 }, damageMultiplier);
@@ -646,11 +663,11 @@ namespace GPhys.Types
                 {
                     if (hitTransform.root == GorillaTagger.Instance.transform.root)
                     {
-                        GTHealth.Instance.Damage(hitDamage, GTHealth.DamageType.Bullet);
+                        GTHealth.Instance.Damage(hitDamage, GTHealth.DamageType.Bullet, GetShooterName(shooter));
                     }
                     else if (hitTransform.TryGetComponent(out GNPC npc))
                     {
-                        npc.TakeDamage(hitDamage);
+                        npc.TakeDamage(hitDamage, GetShooterName(shooter));
                     }
 
                     onComplete?.Invoke(true);
@@ -1146,11 +1163,11 @@ namespace GPhys.Types
     typeof(Vector3),
     typeof(Vector3)))
                         {
-                            npc.TakeDamage(damage);
+                            npc.TakeDamage(damage, ShootLibrary.GetShooterName(shooterTransform));
                         }
                         else
                         {
-                            npc.TakeDamage(damage, GTHealth.DamageType.Bullet, hitPoint, hitNormal);
+                            npc.TakeDamage(damage, GTHealth.DamageType.Bullet, hitPoint, hitNormal, ShootLibrary.GetShooterName(shooterTransform));
                         }
                     }
                     if (!npc.DeflectProjectiles())
@@ -1167,7 +1184,7 @@ namespace GPhys.Types
             }
             if(Vector3.Distance(hitPoint, GorillaTagger.Instance.transform.position) <= 2.5f && shooterTransform != GorillaTagger.Instance.transform)
             {
-                GTHealth.Instance.Damage(damage, GTHealth.DamageType.Bullet);
+                GTHealth.Instance.Damage(damage, GTHealth.DamageType.Bullet, ShootLibrary.GetShooterName(shooterTransform));
                 BloodSystem.SplashBlood(hitPoint);
                 didDamageSomeone = true;
             }

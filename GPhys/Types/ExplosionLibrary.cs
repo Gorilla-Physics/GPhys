@@ -153,7 +153,7 @@ namespace GPhys.Types
                                 {
                                     if (npc.GetType() == typeof(ClassicApache))
                                         continue;
-                                    npc.TakeDamage(120, GTHealth.DamageType.Blast);
+                                    npc.TakeDamage(120, GTHealth.DamageType.Blast, "Exploded");
                                 }
                                 else
                                 {
@@ -167,7 +167,10 @@ namespace GPhys.Types
                         {
                             if (hit.TryGetComponent(out GNPC npc))
                             {
-                                npc.TakeDamage(data.DamageAmount);
+                                if(data.Name.Contains("Flechette") && npc.GetType().Name.Contains(nameof(Hunter)))
+                                    Debug.Log("Flechette explosion hitting hunter npc");
+                                else
+                                    npc.TakeDamage(data.DamageAmount, data.Name.Contains("Flechette") ? "Hunter" : "Exploded");
                             }
                         }
 
@@ -196,7 +199,7 @@ namespace GPhys.Types
                 if (damageMultiplier > 0f)
                 {
                     float finalDamage = data.DamageAmount * damageMultiplier;
-                    GTHealth.Instance.Damage(finalDamage, GTHealth.DamageType.Blast);
+                    GTHealth.Instance.Damage(finalDamage, GTHealth.DamageType.Blast, data.Name.Contains("Flechette") ? "Hunter" : "Exploded");
                 }
             }
 

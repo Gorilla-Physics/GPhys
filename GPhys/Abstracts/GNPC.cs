@@ -189,6 +189,8 @@ namespace GPhys.Abstracts
 
         public PathTrack pathTrack;
 
+        public string lastAttacker = "";
+
         public bool canThink
         {
             get
@@ -372,7 +374,7 @@ namespace GPhys.Abstracts
 
         public virtual void OnHitByObject(float mass, Vector3 basePos)
         {
-            if(maxHealth > 70)
+            if(maxHealth > 50)
             {
                 float damage = mass * 5f; // simple damage formula based on mass
                 TakeDamage(damage);
@@ -888,7 +890,7 @@ namespace GPhys.Abstracts
             if (gameObject.TryGetComponent<NetworkedObject>(out var nobj))
             {
                 Debug.Log("[NETW] " + damage + " damage detected for object " + this.name);
-                AddonMain.SendNetwEvent("harm", this.name, damage.ToString());
+                AddonMain.SendNetwEvent("harm", this.name, damage.ToString(), lastAttacker);
             }
 
             currentHealth -= damage;
@@ -898,6 +900,12 @@ namespace GPhys.Abstracts
             {
                 Die();
             }
+        }
+
+        public virtual void TakeDamage(float damage, string damager)
+        {
+            lastAttacker = damager;
+            TakeDamage(damage);
         }
 
         public virtual void TakeDamage(float damage, GTHealth.DamageType type)
@@ -910,7 +918,7 @@ namespace GPhys.Abstracts
             if (gameObject.TryGetComponent<NetworkedObject>(out var nobj))
             {
                 Debug.Log("[NETW] " + damage + " damage detected for object " + this.name);
-                AddonMain.SendNetwEvent("harm", this.name, damage.ToString());
+                AddonMain.SendNetwEvent("harm", this.name, damage.ToString(), lastAttacker);
             }
 
             currentHealth -= damage;
@@ -920,6 +928,11 @@ namespace GPhys.Abstracts
             {
                 Die();
             }
+        }
+        public virtual void TakeDamage(float damage, GTHealth.DamageType type, string damager)
+        {
+            lastAttacker = damager;
+            TakeDamage(damage, type);
         }
 
         public virtual void TakeDamage(float damage, GTHealth.DamageType type, Vector3 hitPoint, Vector3 normalHit)
@@ -932,7 +945,7 @@ namespace GPhys.Abstracts
             if (gameObject.TryGetComponent<NetworkedObject>(out var nobj))
             {
                 Debug.Log("[NETW] " + damage + " damage detected for object " + this.name);
-                AddonMain.SendNetwEvent("harm", this.name, damage.ToString());
+                AddonMain.SendNetwEvent("harm", this.name, damage.ToString(), lastAttacker);
             }
 
             currentHealth -= damage;
@@ -942,6 +955,12 @@ namespace GPhys.Abstracts
             {
                 Die();
             }
+        }
+
+        public virtual void TakeDamage(float damage, GTHealth.DamageType type, Vector3 hitPoint, Vector3 normalHit, string damager)
+        {
+            lastAttacker = damager;
+            TakeDamage(damage, type, hitPoint, normalHit);
         }
 
         /// <summary>
@@ -993,8 +1012,9 @@ namespace GPhys.Abstracts
             return true;
         }
 
-        public void ForceKill()
+        public void ForceKill(string damager = "")
         {
+            lastAttacker = damager;
             currentHealth = 0;
             Die();
         }

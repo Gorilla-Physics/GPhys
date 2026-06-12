@@ -49,6 +49,8 @@ namespace GPhys.Types.Objects
 
         public Material murderMaterial;
 
+        public string Owner;
+
         void Awake()
         {
             rb = GetComponent<Rigidbody>();
@@ -132,7 +134,7 @@ namespace GPhys.Types.Objects
                 {
                     ComponentExtensions.PlayClipAtPoint(killSound, collision.contacts[0].point);
                 }
-                GTHealth.Instance.Damage(9999, GTHealth.DamageType.EnergyBeam);
+                GTHealth.Instance.Damage(9999, GTHealth.DamageType.EnergyBeam, Owner);
                 return;
             }
 
@@ -160,7 +162,7 @@ namespace GPhys.Types.Objects
                     npc.fizzleWhenDead = true;
                     npc.fizzleVelocity = ballVelocity;
 
-                    npc.TakeDamage(9999f);
+                    npc.TakeDamage(9999f, Owner);
                 }
                 return;
             }

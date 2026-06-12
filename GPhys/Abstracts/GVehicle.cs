@@ -22,6 +22,7 @@ using GPhys.Types.Objects.FlyingNPCs;
 using UnityEngine.AI;
 using System;
 using System.Collections;
+using GPhys.Types.Objects;
 
 namespace GPhys.Abstracts
 {
@@ -733,6 +734,19 @@ namespace GPhys.Abstracts
             {
                 if (engineAudio != null) engineAudio.Play();
             }
+        }
+        public void OnCollisionEnter(Collision collision)
+        {
+            if (collision == null) return;
+
+            var rb = gameObject.GetComponent<Rigidbody>();
+
+            var npc = collision.gameObject.GetComponent<GNPC>();
+            if (npc != null && rb != null && rb.velocity.magnitude > 3f)
+                npc.TakeDamage(npc.GetType() != typeof(Hunter) ? 100f : 100000f, LocalNickname());
+
+            if (rb != null && rb.velocity.magnitude > 3f)
+                EZBHaptic.GPhysHaptics.PlayVehicleHaptic("vehicle", "collision");
         }
 
         public virtual void OnPlayerExit()

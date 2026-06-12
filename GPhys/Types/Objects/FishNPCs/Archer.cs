@@ -839,11 +839,11 @@ namespace GPhys.Types.Objects.FishNPCs
                 {
                     if (currentTarget.TryGetComponent(out GNPC npc))
                     {
-                        npc.TakeDamage(spitDamage);
+                        npc.TakeDamage(spitDamage, "Archer");
                     }
                     else if (currentTarget.root == GorillaTagger.Instance.transform.root)
                     {
-                        GTHealth.Instance.Damage(spitDamage, GTHealth.DamageType.Acid);
+                        GTHealth.Instance.Damage(spitDamage, GTHealth.DamageType.Acid, "Archer");
                     }
                 }
             }
@@ -861,7 +861,7 @@ namespace GPhys.Types.Objects.FishNPCs
 
             if (currentTarget.root == GorillaTagger.Instance.transform.root)
             {
-                GTHealth.Instance.Damage(damage, GTHealth.DamageType.Slash);
+                GTHealth.Instance.Damage(damage, GTHealth.DamageType.Slash, "Archer");
 
                 if (applyKnockback)
                 {

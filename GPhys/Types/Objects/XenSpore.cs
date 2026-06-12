@@ -341,11 +341,11 @@ namespace GPhys.Types.Objects
         {
             if (target.root == GorillaTagger.Instance.transform.root)
             {
-                GTHealth.Instance.Damage(sporeDamage);
+                GTHealth.Instance.Damage(sporeDamage, "Xen Spore");
             }
             else if (target.TryGetComponent<GNPC>(out var npc))
             {
-                npc.TakeDamage(sporeDamage * 0.5f);
+                npc.TakeDamage(sporeDamage * 0.5f, "Xen Spore");
             }
         }
 

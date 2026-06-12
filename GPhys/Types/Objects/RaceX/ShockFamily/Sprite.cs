@@ -522,7 +522,7 @@ namespace GPhys.Types.Objects.RaceX.ShockFamily
 
             if (currentTarget.root == GorillaTagger.Instance.transform.root)
             {
-                GTHealth.Instance.Damage(strikeDamage, GTHealth.DamageType.Slash);
+                GTHealth.Instance.Damage(strikeDamage, GTHealth.DamageType.Slash, "Sprite");
 
                 Vector3 knockback = (currentTarget.position - transform.position).normalized;
                 knockback.y = 0.3f;
@@ -530,7 +530,7 @@ namespace GPhys.Types.Objects.RaceX.ShockFamily
             }
             else if (currentTarget.TryGetComponent(out GNPC npc))
             {
-                npc.TakeDamage(strikeDamage);
+                npc.TakeDamage(strikeDamage, "Sprite");
             }
 
             BloodSystem.SplashBlood(currentTarget.position);

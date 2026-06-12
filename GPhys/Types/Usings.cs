@@ -147,6 +147,11 @@ namespace GPhys.Types
             return Physics.BoxCast(start, halfExtents, (end - start).normalized, out hitInfo, Quaternion.identity, Vector3.Distance(start, end), layerMask);
         }
 
+        public static string LocalNickname()
+        {
+            return NetworkSystem.Instance?.LocalPlayer?.NickName;
+        }
+
         // example usage: 	TraceHull_SkipPhysics( GetAbsOrigin(), testPos, testHullMins, GetHullMaxs(), MASK_SOLID_BRUSHONLY, this, COLLISION_GROUP_NONE, &tr, VPhysicsGetObject()->GetMass() * 0.5f );
         public static bool TraceHull_SkipPhysics(Vector3 start, Vector3 end, Vector3 halfExtents, out RaycastHit hitInfo, LayerMask layerMask, GameObject skipObject, int collisionGroup = 0, float mass = 0f)
         {

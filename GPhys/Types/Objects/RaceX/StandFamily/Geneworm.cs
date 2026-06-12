@@ -668,7 +668,7 @@ namespace GPhys.Types.Objects.RaceX.StandFamily
             {
                 if (currentTarget.root == GorillaTagger.Instance.transform.root)
                 {
-                    GTHealth.Instance.Damage(meleeDamage, GTHealth.DamageType.Slash);
+                    GTHealth.Instance.Damage(meleeDamage, GTHealth.DamageType.Slash, "Geneworm");
 
                     Vector3 knockback = (currentTarget.position - transform.position).normalized;
                     knockback.y = 0.8f;
@@ -676,7 +676,7 @@ namespace GPhys.Types.Objects.RaceX.StandFamily
                 }
                 else if (currentTarget.TryGetComponent(out GNPC npc))
                 {
-                    npc.TakeDamage(meleeDamage);
+                    npc.TakeDamage(meleeDamage, "Geneworm");
                 }
 
                 BloodSystem.SplashBlood(currentTarget.position);
@@ -1044,11 +1044,11 @@ namespace GPhys.Types.Objects.RaceX.StandFamily
                 var hitTransform = collision.transform;
                 if (hitTransform.root == GorillaTagger.Instance.transform.root)
                 {
-                    GTHealth.Instance.Damage(damage, GTHealth.DamageType.Bullet);
+                    GTHealth.Instance.Damage(damage, GTHealth.DamageType.Bullet, "Geneworm");
                 }
                 else if (hitTransform.TryGetComponent(out GNPC npc))
                 {
-                    npc.TakeDamage(damage);
+                    npc.TakeDamage(damage, "Geneworm");
                 }
                 Destroy(gameObject);
             }

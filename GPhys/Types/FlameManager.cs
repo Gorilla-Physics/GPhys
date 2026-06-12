@@ -390,7 +390,7 @@ namespace GPhys.Types
                 var npc = burningEntity.entity.GetComponent<GPhys.Abstracts.GNPC>();
                 if (npc != null && !npc.IsDead)
                 {
-                    npc.TakeDamage(fireDamagePerSecond);
+                    npc.TakeDamage(fireDamagePerSecond, "Fire");
                 }
             }
             else
@@ -401,7 +401,7 @@ namespace GPhys.Types
 
         private static void ApplyPlayerFireDamage(GameObject player)
         {
-            GTHealth.Instance.Damage(fireDamagePerSecond, GTHealth.DamageType.Burn);
+            GTHealth.Instance.Damage(fireDamagePerSecond, GTHealth.DamageType.Burn, "Fire");
             Debug.Log($"Player {player.name} taking fire damage!");
         }
 

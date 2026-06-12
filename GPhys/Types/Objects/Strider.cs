@@ -860,7 +860,7 @@ namespace GPhys.Types.Objects
                 if (dist <= stompRange)
                 {
                     // damage player
-                    GTHealth.Instance.Damage(500f, GTHealth.DamageType.Crush);
+                    GTHealth.Instance.Damage(500f, GTHealth.DamageType.Crush, "Strider");
                     didHit = true;
                 }
             }
@@ -899,7 +899,7 @@ namespace GPhys.Types.Objects
             // first, check if the GlobalGorillaTransform is near the left foot by 0.22 units
             if (GlobalGorillaTransform.position.isCloseTo(leftFootIK.footTarget.position, 0.22f))
             {
-                GTHealth.Instance.Damage(400f, GTHealth.DamageType.Slash);
+                GTHealth.Instance.Damage(400f, GTHealth.DamageType.Slash, "Strider");
             }
 
             // then, check for any npcs, if any, are near the left foot by 0.22 units, damage them as well

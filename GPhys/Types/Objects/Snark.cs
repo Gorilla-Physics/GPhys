@@ -514,7 +514,7 @@ namespace GPhys.Types.Objects
         {
             if (target.root == GorillaTagger.Instance.transform.root)
             {
-                GTHealth.Instance.Damage(biteDamage);
+                GTHealth.Instance.Damage(biteDamage, "Snark");
 
                 Vector3 knockback = (target.position - transform.position).normalized;
                 knockback.y = 0.3f;
@@ -522,7 +522,7 @@ namespace GPhys.Types.Objects
             else if (target.GetComponent<GNPC>() != null)
             {
                 var npc = target.GetComponent<GNPC>();
-                npc.TakeDamage(biteDamage);
+                npc.TakeDamage(biteDamage, "Snark");
             }
 
             PlaySound(new AudioClip[] { deploySound }, CalculatePitch());
@@ -564,7 +564,7 @@ namespace GPhys.Types.Objects
 
                 if (hitCollider.transform.root == GorillaTagger.Instance.transform.root)
                 {
-                    GTHealth.Instance.Damage(explosionDamage * damageMultiplier);
+                    GTHealth.Instance.Damage(explosionDamage * damageMultiplier, "Snark");
 
                     Vector3 explosionForce = (hitCollider.transform.position - transform.position).normalized;
                     explosionForce.y = 1f;
@@ -573,7 +573,7 @@ namespace GPhys.Types.Objects
                 {
                     var npc = hitCollider.GetComponent<GNPC>();
                     if (npc != this)
-                        npc.TakeDamage(explosionDamage * damageMultiplier);
+                        npc.TakeDamage(explosionDamage * damageMultiplier, "Snark");
                 }
             }
 

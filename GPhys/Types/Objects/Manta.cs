@@ -510,7 +510,7 @@ namespace GPhys.Types.Objects
 
             if (currentTarget.root == GorillaTagger.Instance.transform.root)
             {
-                GTHealth.Instance.Damage(attackDamage);
+                GTHealth.Instance.Damage(attackDamage, "Manta");
                 Vector3 knockback = (currentTarget.position - transform.position).normalized;
                 knockback.y = 0.3f;
                 GTHealth.Instance.DoLaunch(knockback * 8f);
@@ -518,7 +518,7 @@ namespace GPhys.Types.Objects
             else if (currentTarget.GetComponent<GNPC>() != null)
             {
                 var npc = currentTarget.GetComponent<GNPC>();
-                npc.TakeDamage(attackDamage);
+                npc.TakeDamage(attackDamage, "Manta");
             }
         }
 

@@ -859,11 +859,11 @@ namespace GPhys.Types.Objects
 
             if (currentTarget.root == GorillaTagger.Instance.transform.root)
             {
-                GTHealth.Instance.Damage(damage, GTHealth.DamageType.Bullet);
+                GTHealth.Instance.Damage(damage, GTHealth.DamageType.Bullet, "Human Grunt");
             }
             else if (currentTarget.TryGetComponent(out GNPC npc))
             {
-                npc.TakeDamage(damage);
+                npc.TakeDamage(damage, "Human Grunt");
 
                 if (npc.IsDead && UnityEngine.Random.value < 0.3f)
                 {

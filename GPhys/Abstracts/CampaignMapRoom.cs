@@ -490,7 +490,7 @@ namespace GPhys.Abstracts
                     bool isOut = GorillaTagger.Instance.headCollider.transform.position.y < -50f;
                     if (isOut)
                     {
-                        GTHealth.Instance.Damage(999);
+                        GTHealth.Instance.Damage(999, "World");
                     }
                     break;
 
@@ -499,7 +499,7 @@ namespace GPhys.Abstracts
                     bool isOut2 = GorillaTagger.Instance.headCollider.transform.position.y < -50f;
                     if (isOut2)
                     {
-                        GTHealth.Instance.Damage(999);
+                        GTHealth.Instance.Damage(999, "World");
                     }
                     // if the player is in the X 110.1 then spawn a HEV Long Jump Module in front of them
                     if (GorillaTagger.Instance.headCollider.transform.position.x > 100f && GorillaTagger.Instance.headCollider.transform.position.x < 120f)
@@ -522,7 +522,7 @@ namespace GPhys.Abstracts
                     bool isOut3 = GorillaTagger.Instance.headCollider.transform.position.y < -50f;
                     if (isOut3)
                     {
-                        GTHealth.Instance.Damage(999);
+                        GTHealth.Instance.Damage(999, "World");
                     }
                     break;
 
@@ -531,7 +531,7 @@ namespace GPhys.Abstracts
                     bool isOut4 = GorillaTagger.Instance.headCollider.transform.position.y < -80f;
                     if (isOut4)
                     {
-                        GTHealth.Instance.Damage(999);
+                        GTHealth.Instance.Damage(999, "World");
                     }
                     break;
             }

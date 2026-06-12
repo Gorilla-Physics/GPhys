@@ -1042,7 +1042,7 @@ namespace GPhys.Types.Objects
 
             if (currentTarget.root == GorillaTagger.Instance.transform.root)
             {
-                GTHealth.Instance.Damage(meleeDamage);
+                GTHealth.Instance.Damage(meleeDamage, "Vortigaunt");
 
                 Vector3 knockback = (currentTarget.position - transform.position).normalized;
                 knockback.y = 0.5f;
@@ -1051,7 +1051,7 @@ namespace GPhys.Types.Objects
             else if (currentTarget.GetComponent<GNPC>() != null)
             {
                 var npc = currentTarget.GetComponent<GNPC>();
-                npc.TakeDamage(meleeDamage);
+                npc.TakeDamage(meleeDamage, "Vortigaunt");
             }
         }
 
@@ -1061,12 +1061,12 @@ namespace GPhys.Types.Objects
 
             if (currentTarget.root == GorillaTagger.Instance.transform.root)
             {
-                GTHealth.Instance.Damage(zapDamage);
+                GTHealth.Instance.Damage(zapDamage, "Vortigaunt");
             }
             else if (currentTarget.GetComponent<GNPC>() != null)
             {
                 var npc = currentTarget.GetComponent<GNPC>();
-                npc.TakeDamage(zapDamage);
+                npc.TakeDamage(zapDamage, "Vortigaunt");
             }
         }
 

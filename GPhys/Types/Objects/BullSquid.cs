@@ -672,12 +672,12 @@ namespace GPhys.Types.Objects
             {
                 if (isTailWhip)
                 {
-                    GTHealth.Instance.Damage(GTHealth.Instance.maxHealth);
+                    GTHealth.Instance.Damage(GTHealth.Instance.maxHealth, "Bullsquid");
                     SpawnGibs(targetDeathPosition, 5);
                 }
                 else
                 {
-                    GTHealth.Instance.Damage(damage, GTHealth.DamageType.Slash);
+                    GTHealth.Instance.Damage(damage, GTHealth.DamageType.Slash, "Bullsquid");
                 }
 
                 Vector3 knockback = (currentTarget.position - transform.position).normalized;
@@ -699,12 +699,12 @@ namespace GPhys.Types.Objects
 
                 if (isTailWhip)
                 {
-                    npc.TakeDamage(npc.maxHealth);
+                    npc.TakeDamage(npc.maxHealth, "Bullsquid");
                     SpawnGibs(targetDeathPosition, 4);
                 }
                 else
                 {
-                    npc.TakeDamage(damage);
+                    npc.TakeDamage(damage, "Bullsquid");
                 }
             }
         }
@@ -1314,11 +1314,11 @@ namespace GPhys.Types.Objects
                 {
                     if (currentTarget.TryGetComponent(out GNPC headcrab))
                     {
-                        headcrab.TakeDamage(spitDamage);
+                        headcrab.TakeDamage(spitDamage, "Bullsquid");
                     }
                     else if (currentTarget.root == GorillaTagger.Instance.transform.root)
                     {
-                        GTHealth.Instance.Damage(spitDamage, GTHealth.DamageType.Acid);
+                        GTHealth.Instance.Damage(spitDamage, GTHealth.DamageType.Acid, "Bullsquid");
                     }
                 }
             }

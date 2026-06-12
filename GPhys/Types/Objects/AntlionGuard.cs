@@ -1456,11 +1456,11 @@ namespace GPhys.Types.Objects
             if (areWeAnNPC)
             {
                 GNPC gnpc = entity.GetComponent<GNPC>();
-                gnpc.TakeDamage(250f);
+                gnpc.TakeDamage(250f, "Antlion Guard");
             }
             else
             {
-                GTHealth.Instance.Damage(70f, GTHealth.DamageType.Slash);
+                GTHealth.Instance.Damage(70f, GTHealth.DamageType.Slash, "Antlion Guard");
                 GTHealth.Instance.DoLaunch(transform.forward * 8f + Vector3.up * 12f);
             }
         }

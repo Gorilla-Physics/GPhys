@@ -1041,11 +1041,11 @@ namespace GPhys.Types.Objects.RaceX.ShockFamily
                 {
                     if (hit.transform.root == GorillaTagger.Instance.transform.root)
                     {
-                        GTHealth.Instance.Damage(rangedAttackDamage, GTHealth.DamageType.Shock);
+                        GTHealth.Instance.Damage(rangedAttackDamage, GTHealth.DamageType.Shock, "Shock Trooper");
                     }
                     else if (hit.transform.TryGetComponent(out GNPC npc))
                     {
-                        npc.TakeDamage(rangedAttackDamage);
+                        npc.TakeDamage(rangedAttackDamage, "Shock Trooper");
                     }
                 }
             }
@@ -1097,7 +1097,7 @@ namespace GPhys.Types.Objects.RaceX.ShockFamily
 
             if (currentTarget.root == GorillaTagger.Instance.transform.root)
             {
-                GTHealth.Instance.Damage(meleeDamage, GTHealth.DamageType.Slash);
+                GTHealth.Instance.Damage(meleeDamage, GTHealth.DamageType.Slash, "Shock Trooper");
 
                 Vector3 knockback = (currentTarget.position - transform.position).normalized;
                 knockback.y = 0.5f;
@@ -1105,7 +1105,7 @@ namespace GPhys.Types.Objects.RaceX.ShockFamily
             }
             else if (currentTarget.TryGetComponent(out GNPC npc))
             {
-                npc.TakeDamage(meleeDamage);
+                npc.TakeDamage(meleeDamage, "Shock Trooper");
             }
 
             BloodSystem.SplashBlood(currentTarget.position);
@@ -1356,13 +1356,13 @@ namespace GPhys.Types.Objects.RaceX.ShockFamily
                     var hitCollider = hitColliders[i];
                     if (hitCollider.transform.root == GorillaTagger.Instance.transform.root)
                     {
-                        GTHealth.Instance.Damage(damage, GTHealth.DamageType.Shock);
+                        GTHealth.Instance.Damage(damage, GTHealth.DamageType.Shock, "Shock Trooper");
                         // add force to player to reset velocity (so it wont fling them)
                         GTHealth.Instance.DoLaunch(Vector3.zero);
                     }
                     else if (hitCollider.TryGetComponent(out GNPC npc) && npc != owner)
                     {
-                        npc.TakeDamage(damage);
+                        npc.TakeDamage(damage, "Shock Trooper");
                     }
                 }
 
@@ -1411,11 +1411,11 @@ namespace GPhys.Types.Objects.RaceX.ShockFamily
                 {
                     if (hitCollider.transform.root == GorillaTagger.Instance.transform.root)
                     {
-                        GTHealth.Instance.Damage(damage, GTHealth.DamageType.Poison);
+                        GTHealth.Instance.Damage(damage, GTHealth.DamageType.Poison, "Shock Trooper");
                     }
                     else if (hitCollider.TryGetComponent(out GNPC npc) && npc != owner)
                     {
-                        npc.TakeDamage(damage);
+                        npc.TakeDamage(damage, "Shock Trooper");
                     }
                 }
 

@@ -624,12 +624,12 @@ namespace GPhys.Types.Objects
             {
                 if (currentTarget.root == GorillaTagger.Instance.transform.root)
                 {
-                    GTHealth.Instance.Damage(attackDamage, GTHealth.DamageType.Shock);
+                    GTHealth.Instance.Damage(attackDamage, GTHealth.DamageType.Shock, "Control Sphere");
                 }
                 else if (currentTarget.GetComponent<GNPC>() != null)
                 {
                     var npc = currentTarget.GetComponent<GNPC>();
-                    npc.TakeDamage(attackDamage);
+                    npc.TakeDamage(attackDamage, "Control Sphere");
                 }
             }
         }

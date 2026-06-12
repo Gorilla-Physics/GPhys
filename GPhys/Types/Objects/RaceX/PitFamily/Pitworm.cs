@@ -485,11 +485,11 @@ namespace GPhys.Types.Objects.RaceX.PitFamily
                     var collider = colliders[i];
                     if (collider.transform.root == GorillaTagger.Instance.transform.root)
                     {
-                        GTHealth.Instance.Damage(beamDamage, GTHealth.DamageType.Shock);
+                        GTHealth.Instance.Damage(beamDamage, GTHealth.DamageType.Shock, "Pitworm");
                     }
                     else if (collider.TryGetComponent<GNPC>(out var npc) && npc != this)
                     {
-                        npc.TakeDamage(beamDamage);
+                        npc.TakeDamage(beamDamage, "Pitworm");
                     }
                 }
 
@@ -551,7 +551,7 @@ namespace GPhys.Types.Objects.RaceX.PitFamily
 
             if (currentTarget.root == GorillaTagger.Instance.transform.root)
             {
-                GTHealth.Instance.Damage(meleeDamage, GTHealth.DamageType.Slash);
+                GTHealth.Instance.Damage(meleeDamage, GTHealth.DamageType.Slash, "Pitworm");
 
                 Vector3 knockback = (currentTarget.position - transform.position).normalized;
                 knockback.y = 0.5f;
@@ -559,7 +559,7 @@ namespace GPhys.Types.Objects.RaceX.PitFamily
             }
             else if (currentTarget.TryGetComponent(out GNPC npc))
             {
-                npc.TakeDamage(meleeDamage);
+                npc.TakeDamage(meleeDamage, "Pitworm");
             }
 
             BloodSystem.SplashBlood(currentTarget.position);

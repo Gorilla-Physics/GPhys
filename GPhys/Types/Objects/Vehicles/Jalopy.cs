@@ -252,20 +252,6 @@ namespace GPhys.Types.Objects.Vehicles
             }
         }
 
-        public void OnCollisionEnter(Collision collision)
-        {
-            if (collision == null) return;
-
-            var rb = gameObject.GetComponent<Rigidbody>();
-
-            var npc = collision.gameObject.GetComponent<GNPC>();
-            if (npc != null && rb != null && rb.velocity.magnitude > 3f)
-                npc.TakeDamage(100f);
-
-            if (rb != null && rb.velocity.magnitude > 3f)
-                EZBHaptic.GPhysHaptics.PlayVehicleHaptic("vehicle", "collision");
-        }
-
         public Transform findBone(string name)
         {
             var stack = new Stack<Transform>();

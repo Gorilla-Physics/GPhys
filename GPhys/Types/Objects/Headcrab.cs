@@ -1638,7 +1638,7 @@ namespace GPhys.Types.Objects
                 else
                 {
                     Debug.Log($"Headcrab [{name}] dealing {attackDamage} damage to player.");
-                    GTHealth.Instance.Damage(attackDamage);
+                    GTHealth.Instance.Damage(attackDamage, "Headcrab");
                 }
             }
             else if (player.GetComponent<Scientist>() != null)
@@ -1652,7 +1652,7 @@ namespace GPhys.Types.Objects
                 else
                 {
                     Debug.Log($"Headcrab [{name}] dealing {attackDamage} damage to Scientist [{sci.name}].");
-                    sci.TakeDamage(attackDamage);
+                    sci.TakeDamage(attackDamage, "Headcrab");
                 }
             }
             else if (player.GetComponent<BarneyCalhoun>() != null)
@@ -1666,7 +1666,7 @@ namespace GPhys.Types.Objects
                 else
                 {
                     Debug.Log($"Headcrab [{name}] dealing {attackDamage} damage to Barney [{barney.name}].");
-                    barney.TakeDamage(attackDamage);
+                    barney.TakeDamage(attackDamage, "Headcrab");
                 }
             }
             else if (player.GetComponent<GNPC>() != null)
@@ -1680,7 +1680,7 @@ namespace GPhys.Types.Objects
                 else
                 {
                     Debug.Log($"Headcrab [{name}] dealing {attackDamage} damage to GNPC [{gnpc.name}].");
-                    gnpc.TakeDamage(attackDamage);
+                    gnpc.TakeDamage(attackDamage, "Headcrab");
                 }
             }
             else

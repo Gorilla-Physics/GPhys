@@ -1893,11 +1893,11 @@ namespace GPhys.Types.Objects
             {
                 if (collider.GetComponent<GNPC>() != null)
                 {
-                    collider.GetComponent<GNPC>().TakeDamage(200f);
+                    collider.GetComponent<GNPC>().TakeDamage(200f, "Exploded");
                 }
                 else if (collider.transform.root == GorillaTagger.Instance.transform.root)
                 {
-                    GTHealth.Instance.Damage(100f);
+                    GTHealth.Instance.Damage(100f, GTHealth.DamageType.Blast, "Exploded");
                 }
             }
 

@@ -668,11 +668,11 @@ namespace GPhys.Types.Objects.RaceX.ShockFamily
 
             if (currentTarget.root == GorillaTagger.Instance.transform.root)
             {
-                GTHealth.Instance.Damage(attackDamage);
+                GTHealth.Instance.Damage(attackDamage, "Shock Roach");
             }
             else if (currentTarget.TryGetComponent(out GNPC npc))
             {
-                npc.TakeDamage(attackDamage);
+                npc.TakeDamage(attackDamage, "Shock Roach");
             }
 
             BloodSystem.SplashBlood(currentTarget.position);

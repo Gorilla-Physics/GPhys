@@ -666,7 +666,7 @@ namespace GPhys.Types.Objects
 
             if (currentTarget.root == GorillaTagger.Instance.transform.root)
             {
-                GTHealth.Instance.Damage(shockDamage);
+                GTHealth.Instance.Damage(shockDamage, "Rollermine");
 
                 Vector3 knockback = (currentTarget.position - transform.position).normalized;
                 knockback.y = 0.5f;
@@ -675,7 +675,7 @@ namespace GPhys.Types.Objects
             else if (currentTarget.GetComponent<GNPC>() != null)
             {
                 var npc = currentTarget.GetComponent<GNPC>();
-                npc.TakeDamage(shockDamage);
+                npc.TakeDamage(shockDamage, "Rollermine");
             }
         }
 
@@ -891,7 +891,7 @@ namespace GPhys.Types.Objects
             {
                 if (collider.transform.root == GorillaTagger.Instance.transform.root)
                 {
-                    GTHealth.Instance.Damage(explosionDamage);
+                    GTHealth.Instance.Damage(explosionDamage, "Rollermine");
                     Vector3 knockback = (
                         collider.transform.position - transform.position
                     ).normalized;
@@ -901,7 +901,7 @@ namespace GPhys.Types.Objects
                 else if (collider.GetComponent<GNPC>() != null)
                 {
                     var npc = collider.GetComponent<GNPC>();
-                    npc.TakeDamage(explosionDamage);
+                    npc.TakeDamage(explosionDamage, "Rollermine");
                 }
             }
 

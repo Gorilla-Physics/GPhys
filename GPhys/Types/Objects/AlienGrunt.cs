@@ -679,7 +679,7 @@ namespace GPhys.Types.Objects
         {
             if (target.root == GorillaTagger.Instance.transform.root)
             {
-                GTHealth.Instance.Damage(damage, GTHealth.DamageType.Slash);
+                GTHealth.Instance.Damage(damage, GTHealth.DamageType.Slash, "Alien Grunt");
                 if (applyKnockback)
                 {
                     Vector3 knockback = (target.position - transform.position).normalized;
@@ -690,7 +690,7 @@ namespace GPhys.Types.Objects
             else if (target.GetComponent<GNPC>() != null)
             {
                 var npc = target.GetComponent<GNPC>();
-                npc.TakeDamage(damage);
+                npc.TakeDamage(damage, "Alien Grunt");
                 if (applyKnockback && npc.GetComponent<Rigidbody>() != null)
                 {
                     Vector3 knockback = (target.position - transform.position).normalized;

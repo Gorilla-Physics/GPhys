@@ -494,7 +494,7 @@ namespace GPhys.Types
                 var gnpc = collider.GetComponent<GNPC>();
                 if (gnpc != null)
                 {
-                    gnpc.TakeDamage(actualDamage);
+                    gnpc.TakeDamage(actualDamage, "Exploded");
                 }
             }
         }

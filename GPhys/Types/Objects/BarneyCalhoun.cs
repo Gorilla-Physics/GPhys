@@ -989,12 +989,12 @@ namespace GPhys.Types.Objects
             if (currentTarget.root == GorillaTagger.Instance.transform.root)
             {
                 LogInfo($"Dealing {pistolDamage} damage to player", "WEAPON");
-                GTHealth.Instance.Damage(pistolDamage, GTHealth.DamageType.Bullet);
+                GTHealth.Instance.Damage(pistolDamage, GTHealth.DamageType.Bullet, "Barney Calhoun");
             }
             else if (currentTarget.TryGetComponent(out GNPC npc))
             {
                 LogInfo($"Dealing {pistolDamage} damage to NPC: {npc.name}", "WEAPON");
-                npc.TakeDamage(pistolDamage);
+                npc.TakeDamage(pistolDamage, "Barney Calhoun");
             }
             else
             {

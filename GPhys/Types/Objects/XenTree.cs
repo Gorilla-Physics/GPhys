@@ -326,11 +326,11 @@ namespace GPhys.Types.Objects
         {
             if (target.root == GorillaTagger.Instance.transform.root)
             {
-                GTHealth.Instance.Damage(attackDamage);
+                GTHealth.Instance.Damage(attackDamage, "Xen Tree");
             }
             else if (target.TryGetComponent<GNPC>(out var npc))
             {
-                npc.TakeDamage(attackDamage);
+                npc.TakeDamage(attackDamage, "Xen Tree");
             }
         }
 

@@ -214,7 +214,7 @@ namespace GPhys.Types.Objects
                 {
                     float damageMultiplier = 1f - (distanceToPlayer / explosionRadius);
                     float finalDamage = explosionDamage * damageMultiplier;
-                    GTHealth.Instance.Damage(finalDamage);
+                    GTHealth.Instance.Damage(finalDamage, "Snark Nest");
                 }
             }
 
@@ -227,7 +227,7 @@ namespace GPhys.Types.Objects
                     float distance = Vector3.Distance(explosionPos, hitCollider.transform.position);
                     float damageMultiplier = 1f - (distance / explosionRadius);
                     float finalDamage = explosionDamage * damageMultiplier;
-                    npc.TakeDamage(finalDamage);
+                    npc.TakeDamage(finalDamage, "Snark Nest");
                 }
             }
         }

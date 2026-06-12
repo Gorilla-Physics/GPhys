@@ -565,12 +565,12 @@ namespace GPhys.Types.Objects
                     bool hitPlayer = currentTarget.root == GorillaTagger.Instance.transform.root;
                     if (hitPlayer)
                     {
-                        GTHealth.Instance.Damage(meleeDamage);
+                        GTHealth.Instance.Damage(meleeDamage, "Metrocop");
                         EZBHaptic.GPhysHaptics.PlayNPCHaptic("metrocop", "baton");
                     }
                     else if (currentTarget.TryGetComponent<GNPC>(out var gnpc))
                     {
-                        gnpc.TakeDamage(meleeDamage);
+                        gnpc.TakeDamage(meleeDamage, "Metrocop");
                     }
                 }
             }

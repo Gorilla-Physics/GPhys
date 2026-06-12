@@ -875,14 +875,14 @@ namespace GPhys.Types.Objects.FlyingNPCs
                     var target = hits[i];
                     if (ReferenceEquals(target.transform.root, GorillaTagger.Instance.transform.root))
                     {
-                        GTHealth.Instance.Damage(damage);
+                        GTHealth.Instance.Damage(damage, "Alien Controller");
                         Destroy(gameObject);
                         return;
                     }
                     GNPC npc = target.GetComponent<GNPC>();
                     if (npc != null && !ReferenceEquals(npc, this.owner))
                     {
-                        npc.TakeDamage(damage);
+                        npc.TakeDamage(damage, "Alien Controller");
                         Destroy(gameObject);
                         return;
                     }
@@ -895,13 +895,13 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
                 if (target.transform.root == GorillaTagger.Instance.transform.root)
                 {
-                    GTHealth.Instance.Damage(damage);
+                    GTHealth.Instance.Damage(damage, "Alien Controller");
                 }
                 else if (target.GetComponent<GNPC>() != null)
                 {
                     var npc = target.GetComponent<GNPC>();
                     if (npc != this.owner)
-                        npc.TakeDamage(damage);
+                        npc.TakeDamage(damage, "Alien Controller");
                     else
                         return;
                 }
@@ -945,14 +945,14 @@ namespace GPhys.Types.Objects.FlyingNPCs
             {
                 if (target.transform.root == GorillaTagger.Instance.transform.root)
                 {
-                    GTHealth.Instance.Damage(damage);
+                    GTHealth.Instance.Damage(damage, "Alien Controller");
                 }
                 else if (target.GetComponent<GNPC>() != null)
                 {
                     var npc = target.GetComponent<GNPC>();
                     if (npc != this.owner)
                     {
-                        npc.TakeDamage(damage);
+                        npc.TakeDamage(damage, "Alien Controller");
                     }
                     else
                     {

@@ -674,7 +674,7 @@ namespace GPhys.Types.Objects
             {
                 if (collider.transform.root == GorillaTagger.Instance.transform.root)
                 {
-                    GTHealth.Instance.Damage(strikeDamage);
+                    GTHealth.Instance.Damage(strikeDamage, "Tentacle");
 
                     Vector3 knockback = (
                         collider.transform.position - strikePoint.position
@@ -684,7 +684,7 @@ namespace GPhys.Types.Objects
                 }
                 else if (collider.TryGetComponent<GNPC>(out var npc) && npc != this)
                 {
-                    npc.TakeDamage(strikeDamage);
+                    npc.TakeDamage(strikeDamage, "Tentacle");
 
                     if (collider.TryGetComponent<Rigidbody>(out var rb))
                     {
@@ -705,11 +705,11 @@ namespace GPhys.Types.Objects
             {
                 if (collider.transform.root == GorillaTagger.Instance.transform.root)
                 {
-                    GTHealth.Instance.Damage(tapDamage);
+                    GTHealth.Instance.Damage(tapDamage, "Tentacle");
                 }
                 else if (collider.TryGetComponent<GNPC>(out var npc) && npc != this)
                 {
-                    npc.TakeDamage(tapDamage);
+                    npc.TakeDamage(tapDamage, "Tentacle");
                 }
             }
         }

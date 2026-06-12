@@ -838,7 +838,7 @@ namespace GPhys.Types.Objects.FishNPCs
 
             if (currentTarget.root == GorillaTagger.Instance.transform.root)
             {
-                GTHealth.Instance.Damage(damage, GTHealth.DamageType.Vehicle);
+                GTHealth.Instance.Damage(damage, GTHealth.DamageType.Vehicle, "Ichthyosaur");
 
                 if (applyKnockback)
                 {
@@ -851,7 +851,7 @@ namespace GPhys.Types.Objects.FishNPCs
             else if (currentTarget.GetComponent<GNPC>() != null)
             {
                 var npc = currentTarget.GetComponent<GNPC>();
-                npc.TakeDamage(damage);
+                npc.TakeDamage(damage, "Ichthyosaur");
             }
         }
 

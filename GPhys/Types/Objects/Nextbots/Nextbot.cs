@@ -161,13 +161,13 @@ namespace GPhys.Types.Objects.Nextbots
             var gnpc = target.GetComponent<GNPC>();
             if (gnpc != null && !gnpc.IsDead && gnpc != this && gnpc.NpcClass != "Nextbot")
             {
-                gnpc.ForceKill();
+                gnpc.ForceKill("Nextbot");
                 return;
             }
 
             if (target == GNPC.GlobalGorillaTransform && GTHealth.Instance != null)
             {
-                GTHealth.Instance.Damage(GTHealth.Instance.maxHealth * 40000f, GTHealth.DamageType.Slash);
+                GTHealth.Instance.Damage(GTHealth.Instance.maxHealth * 40000f, GTHealth.DamageType.Slash, "Nextbot");
             }
         }
 

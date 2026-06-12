@@ -598,14 +598,14 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
             if (target.transform.root == GorillaTagger.Instance.transform.root)
             {
-                GTHealth.Instance.Damage(attackDamage);
+                GTHealth.Instance.Damage(attackDamage, "ManHack");
             }
             else
             {
                 var npc = target.GetComponent<GNPC>();
                 if (npc != null && !npc.IsCombine)
                 {
-                    npc.TakeDamage(attackDamage);
+                    npc.TakeDamage(attackDamage, "ManHack");
                 }
             }
 
@@ -663,11 +663,11 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
             if (npc != null && !npc.IsCombine)
             {
-                npc.TakeDamage(attackDamage);
+                npc.TakeDamage(attackDamage, "ManHack");
             }
             else if (target != null && target.root == GorillaTagger.Instance.transform.root)
             {
-                GTHealth.Instance.Damage(attackDamage);
+                GTHealth.Instance.Damage(attackDamage, "ManHack");
             }
 
             Vector3 bounceDir = (transform.position - hitEntity.transform.position).normalized;

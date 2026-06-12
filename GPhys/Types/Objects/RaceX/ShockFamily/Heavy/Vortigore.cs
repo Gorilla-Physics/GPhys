@@ -739,7 +739,7 @@ namespace GPhys.Types.Objects.RaceX.ShockFamily.Heavy
 
             if (currentTarget.root == GorillaTagger.Instance.transform.root)
             {
-                GTHealth.Instance.Damage(meleeDamage, GTHealth.DamageType.Slash);
+                GTHealth.Instance.Damage(meleeDamage, GTHealth.DamageType.Slash, "Vortigore");
 
                 Vector3 knockback = (currentTarget.position - transform.position).normalized;
                 knockback.y = 0.5f;
@@ -747,7 +747,7 @@ namespace GPhys.Types.Objects.RaceX.ShockFamily.Heavy
             }
             else if (currentTarget.TryGetComponent(out GNPC npc))
             {
-                npc.TakeDamage(meleeDamage);
+                npc.TakeDamage(meleeDamage, "Vortigore");
             }
 
             BloodSystem.SplashBlood(currentTarget.position);
@@ -862,11 +862,11 @@ namespace GPhys.Types.Objects.RaceX.ShockFamily.Heavy
             {
                 if (hitCollider.transform.root == GorillaTagger.Instance.transform.root)
                 {
-                    GTHealth.Instance.Damage(explosionDamage, GTHealth.DamageType.Blast);
+                    GTHealth.Instance.Damage(explosionDamage, GTHealth.DamageType.Blast, "Vortigore");
                 }
                 else if (hitCollider.TryGetComponent(out GNPC npc) && npc != this)
                 {
-                    npc.TakeDamage(explosionDamage);
+                    npc.TakeDamage(explosionDamage, "Vortigore");
                 }
             }
 
@@ -889,11 +889,11 @@ namespace GPhys.Types.Objects.RaceX.ShockFamily.Heavy
                     var hitCollider = hitColliders[i];
                     if (hitCollider.transform.root == GorillaTagger.Instance.transform.root)
                     {
-                        GTHealth.Instance.Damage(damage, GTHealth.DamageType.Shock);
+                        GTHealth.Instance.Damage(damage, GTHealth.DamageType.Shock, "Vortigore");
                     }
                     else if (hitCollider.TryGetComponent(out GNPC npc) && npc != owner)
                     {
-                        npc.TakeDamage(damage);
+                        npc.TakeDamage(damage, "Vortigore");
                     }
                 }
 

@@ -224,7 +224,7 @@ namespace GPhys.Types.Objects
                         {
                             if (npc.maxHealth > 120 || npc.IsCombine || npc.isMachineryOrPowerful)
                             {
-                                npc.TakeDamage(cannon.displacerDamage);
+                                npc.TakeDamage(cannon.displacerDamage, LocalNickname());
                             }
                             else
                             {

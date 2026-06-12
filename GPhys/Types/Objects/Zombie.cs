@@ -596,11 +596,11 @@ namespace GPhys.Types.Objects
 
             if (currentTarget.root == GorillaTagger.Instance.transform.root)
             {
-                GTHealth.Instance.Damage(damage);
+                GTHealth.Instance.Damage(damage, "Zombie");
             }
             else if (currentTarget.TryGetComponent<GNPC>(out var npc))
             {
-                npc.TakeDamage(damage);
+                npc.TakeDamage(damage, "Zombie");
             }
         }
 

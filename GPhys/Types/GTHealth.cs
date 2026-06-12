@@ -103,6 +103,8 @@ namespace GPhys.Types
         private float morphineDuration = 10f;
         private float morphineEndTime = 0f;
 
+        public string lastAttacker = "";
+
         public void DoLaunch(Vector3 launchVelocity)
         {
             if (ModdingLockedMeasures.isInModdedLobby)
@@ -146,7 +148,7 @@ namespace GPhys.Types
 
         public void Suicide()
         {
-            Damage(maxHealth * 2f, DamageType.SelfInflicted);
+            Damage(maxHealth * 2f, DamageType.SelfInflicted, LocalNickname());
         }
 
         public void StartBleedout()
@@ -158,7 +160,7 @@ namespace GPhys.Types
         {
             while (!DeathMGR.alreadyDed)
             {
-                Damage(1, DamageType.SelfInflicted);
+                Damage(1, DamageType.SelfInflicted, LocalNickname());
                 yield return new WaitForSeconds(0.05f);
             }
         }
@@ -176,10 +178,22 @@ namespace GPhys.Types
             Debug.Log($"GTHealth: Health set to {currentHealth}");
         }
 
-        public void Damage(float amount, DamageType type = DamageType.Normal)
+        public void Damage(float amount)
+        {
+            Damage(amount, DamageType.Normal, "");
+        }
+
+        public void Damage(float amount, string damager = "")
+        {
+            Damage(amount, DamageType.Normal, damager);
+        }
+
+        public void Damage(float amount, DamageType type = DamageType.Normal, string damager = "")
         {
             if (godMode.GetBool())
                 return;
+
+            lastAttacker = damager;
 
             Debug.Log($"GTHealth: Current health before damage: {currentHealth}");
 
