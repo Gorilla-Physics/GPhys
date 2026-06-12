@@ -861,11 +861,10 @@ namespace GPhys.Types.Objects
             Quaternion hitRotation = Quaternion.identity;
             chargeStartTime = Time.time;
             agent.ResetPath();
+            bool didResetAnim = false;
             while (!shouldStop)
             {
                 agent.ResetPath();
-                // max is 2.5, use a clamp
-                VoiceFX.pitch = Mathf.Clamp(0.5f + currentVelocity.magnitude * 2f, 0.5f, 2.5f);
                 // use time to reach full speed to, well, reach full speed.
                 if (currentSpeed < ChargeSpeed) // replaced while with if cuz we still want it to move
                 {
@@ -873,6 +872,15 @@ namespace GPhys.Types.Objects
                     agent.speed = currentSpeed;
 
                     Debug.Log($"Current Speed: {currentSpeed}");
+                }
+                else
+                {
+                    // we reached full speed
+                    if(!didResetAnim)
+                    {
+                        animator.CrossFade("ChargeLoop", 0.2f);
+                        didResetAnim = true;
+                    }
                 }
                 Vector3 toTarget = targetLookat - transform.position;
                 #region Checks
@@ -1009,7 +1017,7 @@ namespace GPhys.Types.Objects
                     agent.ResetPath();
                     animator.SetTrigger("ChargeCancel");
                     Vector3 slideDir = transform.forward;
-                    float slideTime = 2.4f;
+                    float slideTime = 2f;
                     float slideSpeed = ChargeSpeed;
                     float slideStart = Time.time;
                     timeToWaitTilReset = slideTime;

@@ -23,6 +23,7 @@ namespace GPhys.Types
 {
     public class Billboard : MonoBehaviour
     {
+        public bool flipLookat = false;
         private void OnEnable()
         {
             RenderPipelineManager.beginCameraRendering += OnBeginCameraRendering;
@@ -35,7 +36,14 @@ namespace GPhys.Types
 
         private void OnBeginCameraRendering(ScriptableRenderContext context, Camera cam)
         {
-            transform.LookAt(cam.transform.position);
+            if (!flipLookat)
+            {
+                transform.LookAt(cam.transform.position);
+            }
+            else
+            {
+                transform.LookAt(transform.position * 2 - cam.transform.position); // look away from the camera
+            }
         }
     }
 }

@@ -78,7 +78,7 @@ namespace GPhys.Types.Objects
 
         public float turnSpeed = 3.2f;
 
-        public float WalkSpeed = 1.5f;
+        public float WalkSpeed = 1f;
         public float CanterSpeed = 2.5f;
         public float ProwlSpeed = 1.5f;
 
@@ -176,6 +176,8 @@ namespace GPhys.Types.Objects
         private bool IsEscorting => EscortTarget != null;
         private const float EscortDistance = 20f;
         private const float EscortReturnDelay = 15f;
+
+        public Transform ChestTransform;
 
         protected override void Start()
         {
@@ -329,9 +331,11 @@ namespace GPhys.Types.Objects
             {
                 Debug.LogError("Strider foot IK setup failed! One or more foot targets not found.");
             }
-            leftFootIK.Setup(leftFootIK.footConstraint, groundLayer, this, transform.FindBone("MiniStrider.l_foot_bone"), new Vector3(0, 0.015f, 0));
-            rightFootIK.Setup(rightFootIK.footConstraint, groundLayer, this, transform.FindBone("MiniStrider.r_toe"), new Vector3(0, 0.015f, 0));
+            leftFootIK.Setup(leftFootIK.footConstraint, groundLayer, this, transform.FindBone("MiniStrider.l_foot_bone"), new Vector3(0, 0.028f, 0));
+            rightFootIK.Setup(rightFootIK.footConstraint, groundLayer, this, transform.FindBone("MiniStrider.r_toe"), new Vector3(0, 0.028f, 0));
             hindFootIK.Setup(hindFootIK.footConstraint, groundLayer, this, transform.FindBone("MiniStrider.bck_foot_bone"), new Vector3(0, 0.0288f, 0));
+
+            ChestTransform = transform.FindBone("ChestTarget").GetChild(0);
 
             // snap to a navmesh point (closest)
             if (NavMesh.SamplePosition(transform.position, out NavMeshHit hit, int.MaxValue, NavMesh.AllAreas))
@@ -518,6 +522,16 @@ namespace GPhys.Types.Objects
                 lastBoundCheck = Time.time;
             }
 
+            if((!isCharging) && currentTarget != null)
+            {
+                LookAt(targetLookat, 3);
+            }
+            else
+            {
+                // slerp ChestTransform rotation to local 0, 0, 0 of chest rotation
+                ChestTransform.localRotation = Quaternion.Slerp(ChestTransform.localRotation, Quaternion.identity, eyeLookAtSmoothing);
+            }
+
             if (!isShooting)
             {
                 switch (followPathType)
@@ -649,7 +663,6 @@ namespace GPhys.Types.Objects
 
         public void UnPlant()
         {
-            if(!isPlanted) return;
             if (unPlanting) return;
 
             animator.CrossFade("UnPlant", 0.2f);
@@ -709,7 +722,8 @@ namespace GPhys.Types.Objects
             string animName = stingers ? "MeleeStings" : randomAnimName;
             lastMeleeAnim = 1 - lastMeleeAnim; // alternate between 0 and 1
             animator.CrossFade(animName, 0.1f);
-            PlayClips(MeleeAnnounce);
+            audioSource.clip = MeleeAnnounce[0];
+            audioSource.Play();
 
             if (!stingers)
             {
@@ -729,6 +743,8 @@ namespace GPhys.Types.Objects
                 HunterFootIK StoppedIK = lastMeleeAnim == 1 ? rightFootIK : leftFootIK;
                 if (currentTarget.position.isCloseTo(transform.position, 1.4f))
                 {
+                    audioSource.clip = null;
+                    audioSource.Stop();
                     DamageTarget(stingers ? 400f : Random.Range(45, 85));
                     PlayClips(MeleeHit);
                     PlayClips(TackleHit);
@@ -1316,6 +1332,19 @@ namespace GPhys.Types.Objects
                 case 2: // both
                     LookAt(position, 0, finalTurn);
                     LookAt(position, 1, finalTurn);
+                    break;
+
+                case 3: // chest
+                    // same smoothing as eyes, but limits up and down to -27 - 27 X (flipped, up is negative), Y and Z dont need to be limited
+                    // calculate toTarget from the body instead of the chest.
+                    Vector3 toTarget = position - transform.position;
+                    float distance = toTarget.magnitude;
+                    Vector3 dir = toTarget.normalized;
+                    float forwardDot = Vector3.Dot(transform.forward, dir);
+                    float angleToTarget = Mathf.Acos(forwardDot) * Mathf.Rad2Deg;
+                    float clampedAngle = Mathf.Clamp(angleToTarget, -27f, 27f);
+                    Quaternion targetRotation = Quaternion.LookRotation(dir) * Quaternion.Euler(clampedAngle, 0, 0);
+                    ChestTransform.rotation = Quaternion.Slerp(ChestTransform.rotation, targetRotation, Time.deltaTime * eyeLookAtSmoothing);
                     break;
             }
         }

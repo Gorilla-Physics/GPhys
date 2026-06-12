@@ -747,6 +747,21 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
         private Vector3 GetDesiredHoverPosition(Transform overrideTarget = null)
         {
+            if (pathTrack != null)
+            {
+                var nextTrack = pathTrack.GetNext();
+                if (nextTrack != null)
+                {
+                    if (nextTrack.transform.position.isCloseTo(transform.position, 22f))
+                    {
+                        SetPathTrack(nextTrack);
+                        pathTrack = nextTrack;
+                    }
+                    huntAirNodeTarget = nextTrack.transform.position;
+                    return nextTrack.transform.position;
+                }
+            }
+
             Transform currentTarget = overrideTarget ?? this.currentTarget;
             if (currentState == State.BellyCannonAttack)
             {
@@ -1153,6 +1168,8 @@ namespace GPhys.Types.Objects.FlyingNPCs
             }
         }
 
+        public bool didSetTrack = false;
+
         private void GunShipHuntMovement()
         {
             if(IsDead)
@@ -1196,6 +1213,11 @@ namespace GPhys.Types.Objects.FlyingNPCs
                     if (currentTarget != null)
                     {
                         m_vecTargetPosition = GetDesiredHoverPosition();
+                        if (Plugin.Instance.gayTrack != null && !didSetTrack)
+                        {
+                            this.DelayedAction(5f, () => SetPathTrack(Plugin.Instance.gayTrack));
+                            didSetTrack = true;
+                        }
                     }
                     else
                     {
@@ -1227,7 +1249,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
             if (currentState != State.Patrol)
             {
-                if (huntAirNodeTarget.HasValue && currentTarget != null)
+                if ((huntAirNodeTarget.HasValue || pathTrack != null) && currentTarget != null)
                 {
                     // Always face the current target
                     UpdateFacingDirection(currentTarget.position, true);

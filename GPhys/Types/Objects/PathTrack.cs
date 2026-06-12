@@ -60,6 +60,35 @@ namespace GPhys.Types.Objects
             }
         }
 
+        public static PathTrack GeneratePathTrackFromPoints(Vector3[] points, string name, TrackOrientationType orientationType)
+        {
+            if (points == null || points.Length == 0) return null;
+            PathTrack firstTrack = null;
+            PathTrack prevTrack = null;
+            for (int i = 0; i < points.Length; i++)
+            {
+                GameObject trackObj = new GameObject($"{name}_Track_{i}");
+                trackObj.transform.localPosition = points[i];
+                trackObj.transform.parent = null;
+                PathTrack track = trackObj.AddComponent<PathTrack>();
+                track.m_eOrientationType = orientationType;
+                if (firstTrack == null)
+                    firstTrack = track;
+                if (prevTrack != null)
+                {
+                    prevTrack.m_pnext = track;
+                    track.m_pprevious = prevTrack;
+                }
+                prevTrack = track;
+            }
+            if (prevTrack != null)
+            {
+                prevTrack.m_pnext = firstTrack;
+                firstTrack.m_pprevious = prevTrack;
+            }
+            return firstTrack;
+        }
+
         public void Link()
         {
             if (m_pnext != null)

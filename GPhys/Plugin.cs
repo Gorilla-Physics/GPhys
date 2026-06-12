@@ -35,6 +35,7 @@ using GPhys.Types.Objects.FishNPCs;
 using GPhys.Types.Objects.FlyingNPCs;
 using GPhys.Types.Objects.Healers;
 using GPhys.Types.Objects.Insect;
+using GPhys.Types.Objects.Nextbots;
 using GPhys.Types.Objects.NPCForks;
 using GPhys.Types.Objects.RaceX.PitFamily;
 using GPhys.Types.Objects.RaceX.ShockFamily;
@@ -58,6 +59,7 @@ using System.Linq;
 using System.Net;
 using System.Net.Http;
 using System.Runtime.InteropServices;
+using System.Threading;
 using System.Threading.Tasks;
 using TMPro;
 using UnityEngine;
@@ -2460,6 +2462,165 @@ namespace GPhys
             allPrefabs.Add(CreateGPhysObject(FriendlyAttackChopperPrefab, (pos, rot) => SpawnLambdaChopper(pos + new Vector3(0, 12, 0), rot), new GPhysObject.Data { NickName = "Lambda Chopper (Friendly)", ObjectType = "Allies" }, (pos, rot) => SpawnLambdaChopper(pos + new Vector3(0, 12, 0), rot).gameObject));
             //allPrefabs.Add(CreateGPhysObject(HeadcrabSlowPrefab, (pos, rot) => SpawnNavigationDebugNPC(pos), new GPhysObject.Data { NickName = "Navigation Debug NPC", ObjectType = "Allies" }, (pos, rot) => SpawnNavigationDebugNPC(pos).gameObject));
 
+            // Nextbots
+            // first is an example, but then the rest can be created by making a folder called "Nextbots", or if it already exists check the folder for these:
+            /* texture.png / texture.jpg / etc
+             * loop.mp3 / loop.wav / etc
+             * kill.mp3 / kill.wav / etc
+             */
+            // example
+            allPrefabs.Add(
+                CreateGPhysObject(
+                    PrecacheAsset<GameObject>("NextBot_P"),
+                    (pos, rot) => SpawnNextbot(
+                        pos + new Vector3(0, 2, 0),
+                        PrecacheAsset<Texture2D>("illuminatitexture"),
+                        LoadAsset<AudioClip>("illuminati"),
+                        LoadAsset<AudioClip>("GET NOSCOPED")
+                    ),
+                    new GPhysObject.Data
+                    {
+                        NickName = "Illuminati Nextbot",
+                        ObjectType = "Nextbots"
+                    },
+                    (pos, rot) => SpawnNextbot(
+                        pos + new Vector3(0, 2, 0),
+                        PrecacheAsset<Texture2D>("illuminatitexture"),
+                        LoadAsset<AudioClip>("illuminati"),
+                        LoadAsset<AudioClip>("GET NOSCOPED")
+                    ).gameObject
+                )
+            );
+
+            {
+                string root = System.IO.Path.Combine(BepInEx.Paths.ConfigPath, "GPhys", "Nextbots");
+                System.IO.Directory.CreateDirectory(root);
+
+                string[] texExt = { ".png", ".jpg", ".jpeg", ".bmp", ".tga", ".gif", ".webp", ".psd", ".tiff", ".exr", ".dds" };
+                string[] sndExt = { ".wav", ".mp3", ".ogg", ".aiff", ".flac", ".aac", ".m4a", ".wma", ".mod", ".it", ".xm", ".s3m" };
+
+                foreach (string botDir in System.IO.Directory.GetDirectories(root))
+                {
+                    string botName = System.IO.Path.GetFileName(botDir);
+                    string texturePath = null;
+                    string loopPath = null;
+                    string killPath = null;
+
+                    string[] files = null;
+                    try { files = System.IO.Directory.GetFiles(botDir); } catch (Exception e) { Debug.LogError($"[Nextbot] Failed to get files in directory '{botDir}': {e}"); continue; }
+                    if (files == null || files.Length == 0)
+                    {
+                        Debug.LogError($"[Nextbot] No files found in directory '{botDir}'.");
+                        continue;
+                    }
+
+                    foreach (string f in files)
+                    {
+                        string ext = System.IO.Path.GetExtension(f).ToLowerInvariant();
+                        string stem = System.IO.Path.GetFileNameWithoutExtension(f).ToLowerInvariant();
+
+                        if (texturePath == null && System.Array.IndexOf(texExt, ext) >= 0)
+                            texturePath = f;
+
+                        if (System.Array.IndexOf(sndExt, ext) >= 0)
+                        {
+                            if (stem == "loop") loopPath = f;
+                            if (stem == "kill") killPath = f;
+                        }
+                    }
+                    if (loopPath == null || killPath == null)
+                    {
+                        foreach (string f in files)
+                        {
+                            string ext = System.IO.Path.GetExtension(f).ToLowerInvariant();
+                            if (System.Array.IndexOf(sndExt, ext) < 0) continue;
+
+                            if (loopPath == null) loopPath = f;
+                            else if (killPath == null && !string.Equals(f, loopPath, System.StringComparison.OrdinalIgnoreCase))
+                                killPath = f;
+                        }
+                    }
+
+                    if (texturePath == null || loopPath == null || killPath == null)
+                    {
+                        Debug.LogError($"[Nextbot] Missing required files for bot '{botName}' in '{botDir}': texture={texturePath}, loop={loopPath}, kill={killPath}");
+                        continue;
+                    }
+
+                    Texture2D tex = null;
+                    for (int attempt = 0; attempt < 3 && tex == null; attempt++)
+                    {
+                        try
+                        {
+                            byte[] texBytes = null;
+                            for (int t = 0; t < 3 && texBytes == null; t++)
+                            {
+                                try { texBytes = System.IO.File.ReadAllBytes(texturePath); } catch { System.Threading.Thread.Sleep(50); }
+                            }
+                            if (texBytes == null)
+                            {
+                                Debug.LogError($"[Nextbot] Failed to read texture bytes for '{texturePath}' (bot '{botName}').");
+                                continue;
+                            }
+                            tex = new Texture2D(2, 2, TextureFormat.RGBA32, false);
+                            tex.name = botName + "_texture";
+                            if (!tex.LoadImage(texBytes))
+                            {
+                                Debug.LogError($"[Nextbot] Texture.LoadImage failed for '{texturePath}' (bot '{botName}').");
+                                tex = null;
+                            }
+                        }
+                        catch (Exception e) { Debug.LogError($"[Nextbot] Exception loading texture '{texturePath}' for bot '{botName}': {e}"); tex = null; System.Threading.Thread.Sleep(100); }
+                    }
+                    if (tex == null)
+                    {
+                        Debug.LogError($"[Nextbot] Could not load texture for bot '{botName}'.");
+                        continue;
+                    }
+                    AudioClip loopClip = LoadAudio(loopPath, botName, "loop");
+                    AudioClip killClip = LoadAudio(killPath, botName, "kill");
+                    if (loopClip == null || killClip == null)
+                    {
+                        Debug.LogError(
+                            $"[Nextbot] Failed to load audio for bot '{botName}'. " +
+                            $"loop='{loopPath}', kill='{killPath}'"
+                        );
+                        continue;
+                    }
+
+                    GameObject prefab = null;
+                    for (int attempt = 0; attempt < 3 && prefab == null; attempt++)
+                    {
+                        try { prefab = PrecacheAsset<GameObject>("NextBot_P"); } catch (Exception e) { Debug.LogError($"[Nextbot] Exception loading prefab for bot '{botName}': {e}"); System.Threading.Thread.Sleep(50); }
+                    }
+                    if (prefab == null)
+                    {
+                        Debug.LogError($"[Nextbot] Could not load NextBot_P prefab for bot '{botName}'.");
+                        continue;
+                    }
+
+                    allPrefabs.Add(
+                        CreateGPhysObject(
+                            prefab,
+                            (pos, rot) =>
+                            {
+                                try { SpawnNextbot(pos + new Vector3(0, 2, 0), tex, loopClip, killClip); }
+                                catch (Exception e) { Debug.LogError($"[Nextbot] Exception spawning nextbot '{botName}': {e}"); }
+                            },
+                            new GPhysObject.Data
+                            {
+                                NickName = botName + " Nextbot",
+                                ObjectType = "Nextbots"
+                            },
+                            (pos, rot) =>
+                            {
+                                try { return SpawnNextbot(pos + new Vector3(0, 2, 0), tex, loopClip, killClip)?.gameObject; }
+                                catch (Exception e) { Debug.LogError($"[Nextbot] Exception spawning nextbot (return) '{botName}': {e}"); return null; }
+                            }
+                        )
+                    );
+                }
+            }
             PooledNPCSpawns.Instance.RegisterGNPC("Antlion", (pos, rot, n) => SpawnAntlion(pos, rot).GetComponent<GNPC>());
             PooledNPCSpawns.Instance.AddSpawn(
                 "AntlionSand",
@@ -2471,7 +2632,108 @@ namespace GPhys
                 }
             );
         }
+        private static AudioType GetAudioTypeFromPath(string path)
+        {
+            string ext = Path.GetExtension(path)?.ToLowerInvariant();
+            switch (ext)
+            {
+                case ".wav": return AudioType.WAV;
+                case ".mp3": return AudioType.MPEG;
+                case ".ogg": return AudioType.OGGVORBIS;
+                case ".aiff": return AudioType.AIFF;
+                case ".mod": return AudioType.MOD;
+                case ".it": return AudioType.IT;
+                case ".xm": return AudioType.XM;
+                case ".s3m": return AudioType.S3M;
+                default: return AudioType.UNKNOWN;
+            }
+        }
+        private static AudioClip LoadAudio(string path, string botName, string tag)
+        {
+            if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
+            {
+                Debug.LogError($"[Nextbot] Missing audio file ({tag}) for bot '{botName}': '{path}'");
+                return null;
+            }
 
+            AudioType audioType = GetAudioTypeFromPath(path);
+
+            for (int attempt = 0; attempt < 3; attempt++)
+            {
+                try
+                {
+                    string uri = ToFileUri(path);
+                    using (UnityWebRequest uwr = UnityWebRequestMultimedia.GetAudioClip(uri, audioType))
+                    {
+                        var dh = (DownloadHandlerAudioClip)uwr.downloadHandler;
+                        dh.streamAudio = false;
+                        dh.compressed = false;
+
+                        var op = uwr.SendWebRequest();
+                        float timeoutSec = 10f;
+                        float elapsed = 0f;
+
+                        while (!op.isDone && elapsed < timeoutSec)
+                        {
+                            Thread.Sleep(20);
+                            elapsed += 0.02f;
+                        }
+
+                        if (!op.isDone)
+                        {
+                            uwr.Abort();
+                            Debug.LogError($"[Nextbot] Timeout loading '{path}' ({tag}) for bot '{botName}'.");
+                            Thread.Sleep(100);
+                            continue;
+                        }
+
+#if UNITY_2020_1_OR_NEWER
+                if (uwr.result != UnityWebRequest.Result.Success)
+#else
+                        if (uwr.isNetworkError || uwr.isHttpError)
+#endif
+                        {
+                            Debug.LogError($"[Nextbot] UnityWebRequest failed '{path}' ({tag}) type={audioType}: {uwr.error}");
+                            Thread.Sleep(100);
+                            continue;
+                        }
+
+                        AudioClip clip = DownloadHandlerAudioClip.GetContent(uwr);
+                        if (clip == null)
+                        {
+                            Debug.LogError($"[Nextbot] GetContent returned null '{path}' ({tag}) type={audioType}");
+                            Thread.Sleep(100);
+                            continue;
+                        }
+
+                        if (clip.samples <= 0 || clip.channels <= 0 || clip.frequency <= 0)
+                        {
+                            Debug.LogError(
+                                $"[Nextbot] Invalid clip data '{path}' ({tag}) " +
+                                $"samples={clip.samples} channels={clip.channels} freq={clip.frequency}"
+                            );
+                            UnityEngine.Object.Destroy(clip);
+                            Thread.Sleep(100);
+                            continue;
+                        }
+
+                        clip.name = $"{botName}_{tag}";
+                        return clip;
+                    }
+                }
+                catch (Exception e)
+                {
+                    Debug.LogError($"[Nextbot] Exception loading '{path}' ({tag}) for bot '{botName}': {e}");
+                    Thread.Sleep(100);
+                }
+            }
+
+            return null;
+        }
+        private static string ToFileUri(string path)
+        {
+            return new Uri(path).AbsoluteUri;
+        }
         public void LoadAudioClips()
         {
             try
@@ -8521,6 +8783,29 @@ namespace GPhys
             createdObjects.Add(hunter);
             return hunterAI;
         }
+        public Nextbot SpawnNextbot(Vector3 position, Texture2D texture, AudioClip loop, AudioClip kill)
+        {
+            GameObject prefab = PrecacheAsset<GameObject>("NextBot_P");
+            if (prefab == null)
+            {
+                CLog("Failed to load Nextbot prefab.", GConsole.LogLevel.Error);
+                return null;
+            }
+            GameObject obj = Instantiate(prefab, position, Quaternion.identity);
+            obj.transform.localScale = new Vector3(3, 3, 3);
+            if (obj == null)
+            {
+                CLog("Failed to spawn Nextbot.", GConsole.LogLevel.Error);
+                return null;
+            }
+            Nextbot nextbot = obj.AddComponent<Nextbot>();
+            nextbot.transform.GetChild(0).GetComponent<MeshRenderer>().material.mainTexture = texture;
+            nextbot.GetComponent<AudioSource>().clip = loop;
+            nextbot.killSound = kill;
+            nextbot.GetComponent<AudioSource>().Play();
+            createdObjects.Add(obj);
+            return nextbot;
+        }
 
         public GNPC SpawnMetrocop(Vector3 position, Quaternion rotation, bool isSimple = false)
         {
@@ -12859,7 +13144,7 @@ public AudioClip[] FloorTurretshootSounds;
 
             LastLoadedScene = scene;
 
-            PathFinder.Instance.myCocksName = scene.name;
+            PathFinder.myCocksName = scene.name;
             PathFinder.BakeOrLoadNavmesh(false);
 
             if (AngryAntlions.Value)
@@ -12909,11 +13194,26 @@ public AudioClip[] FloorTurretshootSounds;
             }
         }
 
+        public PathTrack gayTrack;
+
         public void ParseObjectsBasedFromScene(Scene scene)
         {
-            if(scene.name == "d2_coast_10")
+            gayTrack = null;
+            if (scene.name == "d2coast10")
             {
                 foreach (Camera cam in Camera.allCameras) { cam.farClipPlane = 12000f; }
+               // this.DelayedAction(23f, () => MusicPlayer.PlayMusic(121));
+                this.DelayedAction(25f, () => {
+                    if (GameObject.Find("GunshipSpawnPoint") != null)
+                    {
+                       // GunShip.Omniscient.SetFloat(1);
+                      //  Plugin.Instance.SpawnGunship(GameObject.Find("GunshipSpawnPoint").transform.position + new Vector3(0, 45f, 0), Quaternion.identity);
+                    }
+                    else
+                    {
+                        CLog("GunshipSpawnPoint not found in scene, cannot spawn gunship.", GConsole.LogLevel.Warning);
+                    }
+                });
             }
 
             List<GameObject> roomObjects = scene.GetRootGameObjects() != null ? new List<GameObject>(scene.GetRootGameObjects()) : new List<GameObject>();
@@ -12925,6 +13225,19 @@ public AudioClip[] FloorTurretshootSounds;
                     {
                         WaterReflection refl = child.AddComponent<WaterReflection>();
                         refl.projectionDirection = new Vector3(0, 1, 0);
+                    }
+                    if(child.name == "gayhomosex")
+                    {
+                        // find the children (CurvePoint_0 - CurvePoint_10) and then make an array of positions then generate a path track
+                        Transform[] points = child.GetComponentsInChildren<Transform>(true)
+                            .Where(t => t.name.StartsWith("CurvePoint_"))
+                            .OrderBy(t => t.name)
+                            .ToArray();
+                        if (points.Length > 1)
+                        {
+                            Vector3[] positions = points.Select(t => t.position).ToArray();
+                            gayTrack = PathTrack.GeneratePathTrackFromPoints(positions, "gayhomosex67", TrackOrientationType.FacePath);
+                        }
                     }
                     if (!child.name.Contains("|")) continue;
 

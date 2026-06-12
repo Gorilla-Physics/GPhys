@@ -93,11 +93,11 @@ namespace GPhys.Types
         private const string FileHeader = "GPNF";
         private const int FileVersion = 1;
 
-        public string myCocksName;
+        public static string myCocksName;
 
         public static string DefaultSavePath =>
             Path.Combine(Application.persistentDataPath, "GPhys",
-                $"nodes_{Instance.myCocksName}.gpnf");
+                $"nodes_{myCocksName}.gpnf");
 
         private static GameObject navMeshParent;
         private static NavMeshSurface surface;
@@ -123,6 +123,11 @@ namespace GPhys.Types
 
         public static bool IsSaving { get; private set; }
         public static bool IsLoading { get; private set; }
+
+        public static Dictionary<string, string[]> SceneNavMeshOverrides = new Dictionary<string, string[]>()
+        {
+            { "d2coast10", new string[] { "0.5", "550" } }
+        };
 
         public bool doIExist() => true;
 
@@ -151,10 +156,12 @@ namespace GPhys.Types
             settings.agentHeight = 1.5f;
             settings.ledgeDropHeight = 95;
 
+            Debug.Log(SceneNavMeshOverrides.ContainsKey(myCocksName));
+
             surface.overrideTileSize = true;
             surface.overrideVoxelSize = true;
-            surface.tileSize = 64;   
-            surface.voxelSize = 0.1f; 
+            surface.tileSize = !SceneNavMeshOverrides.ContainsKey(myCocksName) ? 64 : int.Parse(SceneNavMeshOverrides[myCocksName][1]);
+            surface.voxelSize = !SceneNavMeshOverrides.ContainsKey(myCocksName) ? 0.1f : float.Parse(SceneNavMeshOverrides[myCocksName][0]);
             surface.layerMask = LayerMask.GetMask("Gorilla Object", "Default", "NoMirror");
             surface.agentTypeID = 0;
 
