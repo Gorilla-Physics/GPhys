@@ -78,7 +78,7 @@ namespace GPhys.Types.Objects
 
         public float turnSpeed = 3.2f;
 
-        public float WalkSpeed = 1f;
+        public float WalkSpeed = 1.4f;
         public float CanterSpeed = 2.5f;
         public float ProwlSpeed = 1.5f;
 

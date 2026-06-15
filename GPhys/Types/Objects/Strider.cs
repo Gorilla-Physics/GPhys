@@ -62,7 +62,7 @@ namespace GPhys.Types.Objects
 
         public const float StandingStriderHeight = 20f;
         public const float CrouchingStriderHeight = StandingStriderHeight; // the same since the animation handles this, if AI sees this, make sure to pretend this is just the crouch 
-        public const float DefaultSpeed = 2.6f;
+        public const float DefaultSpeed = 2.4f;
         public const float CrouchingSpeed = 9.26f;
         public const float RunningSpeed = 3.75f;
 
@@ -203,6 +203,12 @@ namespace GPhys.Types.Objects
 
         public bool isAgressive = false;
 
+        /* public InputFunc SetCannonTarget = new InputFunc(
+             typeof(Strider), FIELD_STRING, "SetCannonTarget", InputSetCannonTarget
+         );*/
+
+        public VisualDisplacement ChargeDisplacement;
+
 
         protected override void Start()
         {
@@ -238,9 +244,12 @@ namespace GPhys.Types.Objects
             leftFootIK.Setup(leftFootIK.footConstraint, rayTargetLeft, groundLayer, this, transform.FindBone("Combine_Strider.Foot_Left"));
             rightFootIK.Setup(rightFootIK.footConstraint, rayTargetRight, groundLayer, this, transform.FindBone("Combine_Strider.Foot_Right"));
             hindFootIK.Setup(hindFootIK.footConstraint, rayTargetHind, groundLayer, this, transform.FindBone("Combine_Strider.Foot_Hind"));
+            leftFootIK.animatorParameterName = "LF";
+            rightFootIK.animatorParameterName = "RF";
+            hindFootIK.animatorParameterName = "HF";
 
             cameraDistance = 25f;
-            cameraHeight = 5f;
+            cameraHeight = 2f;
 
             fallbackTarget = new GameObject("StriderFallbackTarget").transform;
             fallbackTarget.position = new Vector3(9999f, -999f, 9999f);
@@ -316,12 +325,31 @@ namespace GPhys.Types.Objects
             }
         }
 
+        public void InputSetCannonTarget(string targetName)
+        {
+            Transform target = GameObject.Find(targetName)?.transform;
+            if (target != null)
+            {
+                Vector3 targetPos = target.position;
+                ChargeBigGun(targetPos);
+            }
+            else
+            {
+                Debug.LogWarning($"Strider {name} could not find target '{targetName}' for big gun attack.");
+            }
+        }
+
         public Vector3 crouchStartPos;
         public float lastBoundCheck = 0f;
         public float boundCheckInterval = 0.012f;
 
         public void Update()
         {
+            if(isCharging)
+            {
+               transform.FindBone("cannonaim").LookAt(targetPos);
+            }
+
             UpdateAnimation();
 
             if (Time.time - lastBoundCheck >= boundCheckInterval)
@@ -442,6 +470,8 @@ namespace GPhys.Types.Objects
             cameraPitch = Mathf.Clamp(cameraPitch, minPitch, maxPitch);
 
             CalculateTargetCameraPosition();
+            // look forward to the camera relative to the strider
+            LookAt(mindControlCamera.transform.position + mindControlCamera.transform.forward * 100f, 2, 0f);
 
             float scroll = mouse.scroll.ReadValue().y;
             if (scroll != 0f)
@@ -578,13 +608,9 @@ namespace GPhys.Types.Objects
                 {
                     Vector3 destination = transform.position + worldMovement * 5f;
 
-                    // Use NavMesh to find valid destination
-                    if (NavMesh.SamplePosition(destination, out NavMeshHit hit, 10f, NavMesh.AllAreas))
-                    {
-                        destination = hit.position;
-                    }
-
-                    GoToDestination(destination, false, mindControlRunToggle, mindControlCrouchToggle, FollowPathType.LookAtDestination);
+                    // lets just move in that direction, navmeshagents stick to the navmesh anyway.
+                    agent.SetDestination(destination);
+                    agent.velocity = worldMovement.normalized * mindControlSpeed;
                 }
             }
             else
@@ -707,11 +733,18 @@ namespace GPhys.Types.Objects
             ShootLibrary.Instance.FireShot(BulletType.AR2, minigunMuzzleFlash.transform.position, targetPos, this.transform);
         }
 
+        public bool isCharging = false;
+        public Vector3 targetPos = Vector3.zero;
+
         public void ChargeBigGun(Vector3 targetPos)
         {
-            transform.FindBone("cannonaim").LookAt(targetPos);
+            isCharging = true;
             PlayClip(gunship_belly_chargeUp);
+            StartCoroutine(ChargeBigGunDistortIncrease(gunship_belly_chargeUp.length, 1f, 0f));
             bigCannonMuzzleFlash.Play();
+            ChargeDisplacement = transform.FindBone("FlashDistort").AddComponent<VisualDisplacement>();
+            ChargeDisplacement.overrideNormalStrength = true;
+            this.targetPos = targetPos;
             this.DelayedAction(gunship_belly_chargeUp.length, () => FireBigGun(targetPos));
         }
 
@@ -724,6 +757,29 @@ namespace GPhys.Types.Objects
             {
                 OnBellyCannonHit(hit);
             }
+            isCharging = false;
+        }
+
+        public IEnumerator ChargeBigGunDistortIncrease(float duration, float targetWhenShooting, float targetWhenFinishedShot)
+        {
+            float elapsed = 0f;
+            while (elapsed < duration)
+            {
+                elapsed += Time.deltaTime;
+                if (ChargeDisplacement != null)
+                {
+                    if (elapsed >= duration * 0.5f)
+                    {
+                        ChargeDisplacement.normalStrength = Mathf.Lerp(ChargeDisplacement.normalStrength, targetWhenFinishedShot, Time.deltaTime * 5f);
+                    }
+                    else
+                    {
+                        ChargeDisplacement.normalStrength = Mathf.Lerp(ChargeDisplacement.normalStrength, targetWhenShooting, Time.deltaTime * 5f);
+                    }
+                }
+                yield return null;
+            }
+            Destroy(ChargeDisplacement);
         }
 
         public void OnBellyCannonHit(RaycastHit hit)
@@ -1523,6 +1579,12 @@ namespace GPhys.Types.Objects
         {
             PlayClip(striderDeath);
             ChangeState(State.Dead);
+            // destroy mind control camera 
+            if (mindControlCamera != null)
+            {
+                Destroy(mindControlCamera.gameObject);
+                mindControlCamera = null;
+            }
         }
         #region Target Detection
 
@@ -1634,6 +1696,8 @@ namespace GPhys.Types.Objects
 
                 float distSqr = (transform.position - target.position).sqrMagnitude;
                 if (distSqr > detectionRangeSqr) continue;
+
+                if(CanSee(target) == SeeResult.DidNotSee) continue;
 
                 int score = GetTargetScore(target.GetComponent<Collider>());
                 if (score > bestScore || (score == bestScore && distSqr < closestDistance))

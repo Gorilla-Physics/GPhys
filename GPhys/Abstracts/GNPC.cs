@@ -38,6 +38,21 @@ namespace GPhys.Abstracts
     {
         None = 0
     }
+    public class InputFunc
+    {
+        public Type InputType { get; }
+        public GNPC.FIELDS FieldType { get; }
+        public string Name { get; }
+        public Action<string> Action { get; }
+
+        public InputFunc(Type inputType, GNPC.FIELDS fieldType, string name, Action<string> action)
+        {
+            InputType = inputType;
+            FieldType = fieldType;
+            Name = name;
+            Action = action;
+        }
+    }
 
     /// <summary>
     /// Abstract base class for generic NPCs, providing health, ground checking, thinking, and coroutine management.
@@ -191,6 +206,22 @@ namespace GPhys.Abstracts
 
         public string lastAttacker = "";
 
+        public enum FIELDS : UInt32
+        {
+            // string, float, int, void, etc.
+            FIELD_STRING = 0x00000008,
+            FIELD_FLOAT = 0x00000004,
+            FIELD_INT = 0x00000002,
+            FIELD_VOID = 0x00000001
+        }
+        // now, lets make sure people can use FIELD_STRING
+        public const FIELDS FIELD_STRING = FIELDS.FIELD_STRING;
+        public const FIELDS FIELD_FLOAT = FIELDS.FIELD_FLOAT;
+        public const FIELDS FIELD_INT = FIELDS.FIELD_INT;
+        public const FIELDS FIELD_VOID = FIELDS.FIELD_VOID;
+        // dictionary of FIELD_*, "InputFuncName", Action
+        public static Dictionary<Type, Dictionary<string, InputFunc>> inputFuncRegistry = new();
+
         public bool canThink
         {
             get
@@ -244,7 +275,37 @@ namespace GPhys.Abstracts
             {
                 sourcesInMe[i].outputAudioMixerGroup = Plugin.Instance.mainMixer.FindMatchingGroups("Sounds")[0];
             }
+
+            try
+            {
+                RegisterInputFuncs();
+            }
+            catch
+            {
+                Debug.LogWarning("GNPC Start: Failed to register input functions.");
+            }
         }
+
+        protected void RegisterInputFuncs()
+        {
+            var type = GetType();
+            if (!inputFuncRegistry.ContainsKey(type))
+                inputFuncRegistry[type] = new Dictionary<string, InputFunc>();
+
+            var fields = type.GetFields(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic);
+            foreach (var field in fields)
+            {
+                if (field.FieldType == typeof(InputFunc))
+                {
+                    var inputFunc = field.GetValue(this) as InputFunc;
+                    if (inputFunc != null)
+                    {
+                        inputFuncRegistry[type][inputFunc.Name] = inputFunc;
+                    }
+                }
+            }
+        }
+
 
         public virtual void CreateMindControlCamera()
         {
@@ -394,6 +455,7 @@ namespace GPhys.Abstracts
         {
             pathTrack = null;
         }
+
 
         public virtual void OnBleedEffect(Vector3 hit, float size = 1f) // mainly just when projectiles hit
         {

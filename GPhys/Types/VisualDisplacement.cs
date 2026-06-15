@@ -13,7 +13,7 @@ namespace GPhys.Types
 
         // everything but the UI layer.
         public LayerMask m_LayerMask = ~(1 << 4);
-        public int m_TextureSize = 1024;
+        public int m_TextureSize = 819;
 
         public bool m_DisablePixelLights = true;
         public int m_framesNeededToUpdate = 0;
@@ -31,6 +31,9 @@ namespace GPhys.Types
         // Singleton instance
         private static VisualDisplacement s_MainInstance = null;
         private static List<VisualDisplacement> s_Instances = new List<VisualDisplacement>();
+
+        public float normalStrength = 0f;
+        public bool overrideNormalStrength = false;
 
         #endregion
 
@@ -142,9 +145,32 @@ namespace GPhys.Types
             foreach (var instance in s_Instances)
             {
                 string property = "_ReflectionTex" + eye.ToString();
-                foreach (Material mat in instance.GetComponent<Renderer>().sharedMaterials)
-                    if (mat.HasProperty(property))
-                        mat.SetTexture(property, portalTexture);
+                string normalProperty = "_NormalStrength";
+                if (GetComponent<Renderer>() != null)
+                {
+                    foreach (Material mat in instance.GetComponent<Renderer>().sharedMaterials)
+                    {
+                        if (mat.HasProperty(property))
+                            mat.SetTexture(property, portalTexture);
+                        if (overrideNormalStrength && mat.HasProperty(normalProperty))
+                            mat.SetFloat(normalProperty, normalStrength);
+                    }
+                }
+                else
+                {
+                    if(GetComponent<ParticleSystem>() != null)
+                    {
+                        var ps = GetComponent<ParticleSystem>();
+                        var psr = ps.GetComponent<ParticleSystemRenderer>();
+                        foreach (Material mat in psr.sharedMaterials)
+                        {
+                            if (mat.HasProperty(property))
+                                mat.SetTexture(property, portalTexture);
+                            if (overrideNormalStrength && mat.HasProperty(normalProperty))
+                                mat.SetFloat(normalProperty, normalStrength);
+                        }
+                    }
+                }
             }
 
             int oldPixelLights = QualitySettings.pixelLightCount;
@@ -219,6 +245,7 @@ namespace GPhys.Types
             dest.nearClipPlane = src.nearClipPlane;
             dest.orthographic = src.orthographic;
             dest.fieldOfView = src.fieldOfView;
+            dest.clearFlags = src.clearFlags;
             dest.aspect = src.aspect;
             dest.orthographicSize = src.orthographicSize;
             dest.depth = 2;

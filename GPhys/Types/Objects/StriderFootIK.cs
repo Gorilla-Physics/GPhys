@@ -51,6 +51,11 @@ namespace GPhys.Types.Objects
         public bool stopConstraintMovement;
         public bool useLRFFoot = false; // left right forward backward, instead of just up and down
 
+        public bool UseAnimatorTimes = false;
+        public Vector3 footAtTimeWhenOne = Vector3.zero;
+        public bool wasFootAtTimeWhenOneSet = false;
+        public string animatorParameterName = "LF";
+
         public struct StriderHitData
         {
             public Vector3 point;
@@ -101,6 +106,29 @@ namespace GPhys.Types.Objects
                 SetGlobalFootPosition(overrideFootPosition);
                 ApplySlerping();
                 return;
+            }
+
+            if (UseAnimatorTimes)
+            {
+                float animTime = baseStrider.animator.GetFloat(animatorParameterName);
+
+                if (animTime > 0.5f)
+                {
+                    stopConstraintMovement = true;
+                    if (!wasFootAtTimeWhenOneSet)
+                    {
+                        footAtTimeWhenOne = footTarget.position;
+                        wasFootAtTimeWhenOneSet = true;
+                    }
+                    SetGlobalFootPosition(footAtTimeWhenOne);
+                    ApplySlerping();
+                    return;
+                }
+                else if (animTime == 0f || animTime < 0.5f)
+                {
+                    stopConstraintMovement = false;
+                    wasFootAtTimeWhenOneSet = false;
+                }
             }
 
             if (stopConstraintMovement && footConstraint.weight > 0.5f)
