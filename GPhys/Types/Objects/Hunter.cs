@@ -78,9 +78,9 @@ namespace GPhys.Types.Objects
 
         public float turnSpeed = 3.2f;
 
-        public float WalkSpeed = 1.4f;
-        public float CanterSpeed = 2.5f;
-        public float ProwlSpeed = 1.5f;
+        public float WalkSpeed = 1.6f;
+        public float CanterSpeed = 2.7f;
+        public float ProwlSpeed = 1.7f;
 
         public Vector3 centreOfBoundries;
 
@@ -142,6 +142,8 @@ namespace GPhys.Types.Objects
         private bool mindControlMeleeDebounce = false;
         private Transform fallbackTarget;
 
+        public bool isJumping = false;
+
         public AudioClip[] Alert;
         public AudioClip[] Angry;
         public AudioClip[] PreCharge;
@@ -178,6 +180,23 @@ namespace GPhys.Types.Objects
         private const float EscortReturnDelay = 15f;
 
         public Transform ChestTransform;
+
+        private Coroutine ledgeCheckCoroutine;
+
+        public int volleySize = 8;
+        public float firstFlechetteDelay = 0.5f;
+        public float flechetteDelay = 0.1f;
+        private int flechettesQueued = 0;
+        private int clampedShotsInARow = 0;
+        private float nextFlechetteTime = 0f;
+        private bool missLeft = false;
+        private Vector3 escortOffset = Vector3.zero;
+
+        private bool mindControlPlanting = false;
+        private bool mindControlPlantDebounce = false;
+        private bool mindControlChargeDebounce = false;
+        private bool mindControlJumpDebounce = false;
+        private bool mindControlJumping = false;
 
         protected override void Start()
         {
@@ -363,6 +382,7 @@ namespace GPhys.Types.Objects
             fallbackTarget.position = new Vector3(9999f, -999f, 9999f);
 
             this.RagdollCounterpart = Plugin.Instance.HunterCounterpart;
+            this.deathCreatesRagdoll = false; // we handle the ragdoll ourselves so we can set the velocity and stuff
             this.CustomRagdollManag += (gameobject) =>
             {
                 GameObject obj = (GameObject)gameobject;
@@ -377,47 +397,209 @@ namespace GPhys.Types.Objects
                 {
                     renderer.enabled = false;
                 });
+                Vector3 localVelocity = transform.InverseTransformDirection(agent.velocity);
+                float moveX = localVelocity.x / agent.speed;
+                float moveZ = localVelocity.z / agent.speed;
+                obj.GetComponentInChildren<Animator>().SetFloat("MoveX", moveX);
+                obj.GetComponentInChildren<Animator>().SetFloat("MoveZ", moveZ);
+                // play the clip at the same time as our animator
+                obj.GetComponentInChildren<Animator>().Play(animator.GetCurrentAnimatorStateInfo(0).fullPathHash, 0, animator.GetCurrentAnimatorStateInfo(0).normalizedTime);
+                // set the time to our animator
+                obj.GetComponentInChildren<Animator>().playbackTime = animator.playbackTime;
+                this.DelayedAction(0.01f, () =>
+                {
+                    obj.GetComponentInChildren<Animator>().enabled = false;
+                });
 
                 Destroy(obj.GetComponent<CapsuleCollider>());
                 Destroy(obj.GetComponent<Rigidbody>());
                 Destroy(obj.GetComponent<NavMeshAgent>());
             };
+            ledgeCheckCoroutine = StartCoroutine(LedgeCheckRoutine());
         }
+
+        public IEnumerator DeathAnim()
+        {
+            // stagger in any left or right direction, ragdoll.
+            StaggerDirection staggerDir = Random.value < 0.5f ? StaggerDirection.E : StaggerDirection.W;
+            Stagger(staggerDir);
+            yield return new WaitForSeconds(staggerDistance * 0.7f);
+            Vector3 velocity = staggerDir == StaggerDirection.E ? transform.right * staggerDistance : -transform.right * staggerDistance;
+            CreateRagdoll(velocity);
+        }
+
+        private IEnumerator LedgeCheckRoutine()
+        {
+            while (true)
+            {
+                yield return new WaitForSeconds(0.5f);
+
+                if (!canMove || isJumping || isCharging || isDead || isMelee || isPlanted || isWarning) continue;
+                if (currentTarget == null) continue;
+
+                if (transform.position.y < currentTarget.position.y) continue; 
+
+                if (isShooting) continue;
+
+                // make sure it isnt too close onto a plane for us and has to be a ledge jump
+                // if the path is partial or invalid, we can try to jump over a ledge
+                if (agent.path.status != NavMeshPathStatus.PathPartial || agent.path.status != NavMeshPathStatus.PathInvalid) continue;
+
+                float distance = Random.Range(2f, 5f);
+                Vector3 direction = Quaternion.Euler(0, Random.Range(0, 360), 0) * Vector3.forward;
+
+                TryLedgeJumpCheck(direction, distance);
+            }
+        }
+
+        private void TryLedgeJumpCheck(Vector3 direction, float distance)
+        {
+            Vector3 startPos = transform.position + Vector3.up * 1f;
+            Vector3 forwardEnd = startPos + direction * distance;
+
+            // Check for wall in the way
+            if (Physics.BoxCast(startPos, new Vector3(0.18f, 0.18f, 1f), direction, out RaycastHit hit, Quaternion.identity, distance, groundLayer))
+                return;
+
+            // Find ground below the forward end, allow a large drop
+            if (Physics.Raycast(forwardEnd, Vector3.down, out RaycastHit groundHit, 64f, groundLayer))
+            {
+                float dropDist = startPos.y - groundHit.point.y;
+                if (dropDist < -0.1f) return; 
+
+                if (Physics.CheckBox(groundHit.point + Vector3.up * 0.5f, new Vector3(0.25f, 0.25f, 1f), Quaternion.identity, groundLayer))
+                    return;
+
+                if (dropDist > 1f)
+                    JumpTo(groundHit.point);
+            }
+        }
+
 
         private void HandleMindControlInput()
         {
             if (!mindControl) return;
             if (isDead) return;
+            if(!canMove) return;
 
             var keyboard = UnityEngine.InputSystem.Keyboard.current;
-            if (keyboard == null) return;
+            var mouse = UnityEngine.InputSystem.Mouse.current;
+            if (keyboard == null || mouse == null) return;
 
+            // Movement input
             Vector3 movementInput = Vector3.zero;
             if (keyboard.wKey.isPressed) movementInput.z += 1f;
             if (keyboard.sKey.isPressed) movementInput.z -= 1f;
             if (keyboard.aKey.isPressed) movementInput.x -= 1f;
             if (keyboard.dKey.isPressed) movementInput.x += 1f;
-
             mindControlMovementInput = movementInput.normalized;
 
             bool isShiftHeld = keyboard.leftShiftKey.isPressed || keyboard.rightShiftKey.isPressed;
-            mindControlSpeed = isShiftHeld ? CanterSpeed : WalkSpeed;
+            bool isCrouchHeld = keyboard.leftCtrlKey.isPressed || keyboard.rightCtrlKey.isPressed;
+            mindControlSpeed = isCrouchHeld ? isShiftHeld ? CanterSpeed : WalkSpeed : ProwlSpeed;
 
-            var mouse = UnityEngine.InputSystem.Mouse.current;
-            if (mouse != null)
+            // switch case to check if our movement type is Prowl, Canter, or Default. if it isnt and we're doing that action, set it. and also set the walk canter prowl thingymajig
+            MoveType newMoveType = MoveType.Default;
+            // find movetype
+            if (isCrouchHeld)
             {
-                mindControlShooting = mouse.leftButton.isPressed;
-                mindControlMeleeAttacking = mouse.rightButton.isPressed;
+                newMoveType = MoveType.Prowl;
+            }
+            else if (isShiftHeld)
+            {
+                newMoveType = MoveType.Canter;
+            }
+            else
+            {
+                newMoveType = MoveType.Default;
+            }
 
-                if (mindControlMeleeAttacking && !mindControlMeleeDebounce)
+            // now, compare to our last thing, and check if we can move to change it
+            if (newMoveType != moveType && canMove)
+            {
+                moveType = newMoveType;
+                switch (moveType)
                 {
-                    mindControlMeleeDebounce = true;
-                    MeleeTarget(false);
+                    case MoveType.Default:
+                        SetDefaultWalk();
+                        break;
+                    case MoveType.Prowl:
+                        SetProwl();
+                        break;
+                    case MoveType.Canter:
+                        SetCanter();
+                        break;
                 }
-                else if (!mindControlMeleeAttacking)
+            }
+
+            bool meleePressed = mouse.leftButton.isPressed;
+            if (meleePressed && !mindControlMeleeDebounce)
+            {
+                mindControlMeleeDebounce = true;
+                MeleeTarget(false);
+            }
+            else if (!meleePressed)
+            {
+                mindControlMeleeDebounce = false;
+            }
+
+            bool plantPressed = mouse.rightButton.isPressed;
+            if (plantPressed && !mindControlPlantDebounce)
+            {
+                mindControlPlantDebounce = true;
+                if (!isPlanted && !isShooting)
                 {
-                    mindControlMeleeDebounce = false;
+                    Plant();
                 }
+            }
+            else if (!plantPressed && mindControlPlantDebounce)
+            {
+                mindControlPlantDebounce = false;
+                if (isPlanted || isShooting)
+                {
+                    UnPlant();
+                }
+            }
+
+            // Space: Charge
+            bool spacePressed = keyboard.spaceKey.isPressed;
+            if (spacePressed && !mindControlChargeDebounce)
+            {
+                mindControlChargeDebounce = true;
+                if (!isCharging && currentTarget != null && CanSee(currentTarget))
+                {
+                    ChargeAtTarget();
+                }
+            }
+            else if (!spacePressed)
+            {
+                mindControlChargeDebounce = false;
+            }
+
+            bool middlePressed = mouse.middleButton.isPressed;
+            if (middlePressed && !mindControlJumpDebounce)
+            {
+                mindControlJumpDebounce = true;
+                if (!isJumping && canMove && mindControlCamera != null)
+                {
+                    Vector3 jumpDir = mindControlCamera.transform.forward;
+                    jumpDir.y = 0;
+                    jumpDir.Normalize();
+                    float jumpDist = 8f;
+                    Vector3 jumpTarget = transform.position + jumpDir * jumpDist;
+                    if (NavMesh.SamplePosition(jumpTarget, out NavMeshHit hit, 3f, NavMesh.AllAreas))
+                    {
+                        JumpTo(hit.position);
+                    }
+                    else
+                    {
+                        JumpTo(jumpTarget);
+                    }
+                }
+            }
+            else if (!middlePressed)
+            {
+                mindControlJumpDebounce = false;
             }
         }
 
@@ -425,29 +607,45 @@ namespace GPhys.Types.Objects
         {
             if (!mindControl) return;
             if (isDead) return;
+            switch (moveType)
+            {
+                case MoveType.Default:
+                    agent.speed = WalkSpeed;
+                    break;
+                case MoveType.Prowl:
+                    agent.speed = ProwlSpeed;
+                    break;
+                case MoveType.Canter:
+                    agent.speed = CanterSpeed;
+                    break;
+                default:
+                    break;
+            }
 
             if (mindControlMovementInput.magnitude > 0.1f && mindControlCamera != null)
             {
                 Vector3 cameraForward = mindControlCamera.transform.forward;
                 Vector3 cameraRight = mindControlCamera.transform.right;
                 cameraForward.y = 0;
-                cameraForward.Normalize();
                 cameraRight.y = 0;
+                cameraForward.Normalize();
                 cameraRight.Normalize();
 
                 Vector3 worldMovement = (cameraForward * mindControlMovementInput.z +
-                                        cameraRight * mindControlMovementInput.x);
+                                        cameraRight * mindControlMovementInput.x).normalized;
+                Vector3 movement = worldMovement * agent.speed;
 
-                Vector3 movement = worldMovement * mindControlSpeed * Time.deltaTime;
-                transform.position += movement;
+                agent.velocity = movement;
 
-                if (worldMovement.sqrMagnitude > 0.01f)
-                {
-                    Quaternion targetRotation = Quaternion.LookRotation(worldMovement, Vector3.up);
-                    transform.rotation = Quaternion.Slerp(transform.rotation, targetRotation, turnSpeed * Time.deltaTime);
-                }
+                // make it so so it looks like its looking in the same direction you are (using cameraForward and transform.position)
+                LookAt(transform.position + cameraForward, 2);
+            }
+            else
+            {
+                agent.velocity = Vector3.zero;
             }
         }
+
         public override void HandleMindControlCameraInput()
         {
             if (!mindControl || mindControlCamera == null)
@@ -481,6 +679,13 @@ namespace GPhys.Types.Objects
 
         public void Update()
         {
+            if (mindControl)
+            {
+                HandleMindControlCameraInput();
+                HandleMindControlInput();
+                HandleMindControlMovement();
+            }
+
             if (!isPlanted && isShooting)
             {
                 isShooting = false;
@@ -496,23 +701,26 @@ namespace GPhys.Types.Objects
                 agent.SetDestination(transform.position);
             }
 
-            if (followPathType == FollowPathType.LookAtTarget && currentTarget != null)
+            if (!mindControl)
             {
-                Vector3 toTarget = targetLookat - transform.position;
-                toTarget.y = 0;
-                if (toTarget.sqrMagnitude > 0.01f)
+                if (followPathType == FollowPathType.LookAtTarget && currentTarget != null)
                 {
-                    hunterTargetYaw = Mathf.Atan2(toTarget.x, toTarget.z) * Mathf.Rad2Deg;
-                    float currentYaw = transform.eulerAngles.y;
-                    float delta = Mathf.DeltaAngle(currentYaw, hunterTargetYaw);
+                    Vector3 toTarget = targetLookat - transform.position;
+                    toTarget.y = 0;
+                    if (toTarget.sqrMagnitude > 0.01f)
+                    {
+                        hunterTargetYaw = Mathf.Atan2(toTarget.x, toTarget.z) * Mathf.Rad2Deg;
+                        float currentYaw = transform.eulerAngles.y;
+                        float delta = Mathf.DeltaAngle(currentYaw, hunterTargetYaw);
 
-                    float t = Mathf.Clamp01(Mathf.Abs(delta) / 180f);
-                    float curveValue = turnSpeedCurve.Evaluate(t);
+                        float t = Mathf.Clamp01(Mathf.Abs(delta) / 180f);
+                        float curveValue = turnSpeedCurve.Evaluate(t);
 
-                    float maxStep = turnSpeed * curveValue * Time.deltaTime * 100f;
-                    float step = Mathf.Clamp(delta, -maxStep, maxStep);
+                        float maxStep = turnSpeed * curveValue * Time.deltaTime * 100f;
+                        float step = Mathf.Clamp(delta, -maxStep, maxStep);
 
-                    transform.rotation = Quaternion.Euler(0, currentYaw + step, 0);
+                        transform.rotation = Quaternion.Euler(0, currentYaw + step, 0);
+                    }
                 }
             }
 
@@ -522,7 +730,7 @@ namespace GPhys.Types.Objects
                 lastBoundCheck = Time.time;
             }
 
-            if((!isCharging) && currentTarget != null)
+            if((!isCharging && !isWarning) && currentTarget != null)
             {
                 LookAt(targetLookat, 3);
             }
@@ -532,26 +740,29 @@ namespace GPhys.Types.Objects
                 ChestTransform.localRotation = Quaternion.Slerp(ChestTransform.localRotation, Quaternion.identity, eyeLookAtSmoothing);
             }
 
-            if (!isShooting)
+            if (!mindControl)
             {
-                switch (followPathType)
+                if (!isShooting)
                 {
-                    case FollowPathType.LookAtTarget:
-                        if (currentTarget != null)
-                            LookAt(targetLookat, 1);
-                        break;
+                    switch (followPathType)
+                    {
+                        case FollowPathType.LookAtTarget:
+                            if (currentTarget != null)
+                                LookAt(targetLookat, 1);
+                            break;
 
-                    case FollowPathType.LookAtDestination:
-                        LookAt(agent.destination, 1);
-                        break;
+                        case FollowPathType.LookAtDestination:
+                            LookAt(agent.destination, 1);
+                            break;
 
-                    case FollowPathType.HandledElsewhere:
-                        break;
+                        case FollowPathType.HandledElsewhere:
+                            break;
+                    }
                 }
-            }
-            else
-            {
-                LookAt(currentFlechetteTarget, 1, turnSpeed * 0.8f);
+                else
+                {
+                    LookAt(currentFlechetteTarget, 1, turnSpeed * 0.8f);
+                }
             }
             if (isShooting)
             {
@@ -563,32 +774,14 @@ namespace GPhys.Types.Objects
                         targetLookat = target.position + new Vector3(0, -1.15f, 0);
                 }
 
-                // alternate between and shoot allat stuff
-                if (Time.time - lastShootTime >= shootDelay)
-                {
-                    lastShootTime = Time.time;
-                    lastShootEye = 1 - lastShootEye; // alternate between 0 and 1
-                    Transform eye = lastShootEye == 0 ? eyeTop : eyeBottom;
-                    Vector3 directionVector = (currentFlechetteTarget - eye.position).normalized;
-                    Quaternion direction = Quaternion.LookRotation(directionVector);
-                    // just a random offset so it never actually hits the target but hits around it
-                    Quaternion offset = Quaternion.Euler(Random.Range(-0.5f, 0.5f), Random.Range(-0.5f, 0.5f), 0);
-                    Quaternion finalDirection = direction * offset;
-                    ShootFlechette(lastShootEye == 0, finalDirection);
-                    LookAt(currentFlechetteTarget, 2, turnSpeed * 2f);
-                }
+                RunVolley(target);
 
-                // move currentFlechetteTarget closer to the targetLookat but slower
                 Vector3 toLookat = targetLookat - currentFlechetteTarget;
                 if (toLookat.sqrMagnitude > 0.01f)
-                {
                     currentFlechetteTarget += toLookat.normalized * flechetteMoveSpeed * Time.deltaTime;
-                }
 
-                if ((!CanSee(target) || !CanConeSee(target) && isPlanted))
-                {
+                if ((!CanSee(target) || !CanConeSee(target)) && isPlanted)
                     UnPlant();
-                }
             }
             else
             {
@@ -596,6 +789,169 @@ namespace GPhys.Types.Objects
             }
             AnimationUpdate();
         }
+
+        private void RunVolley(Transform target)
+        {
+            if (target == null) return;
+            if (Time.time < nextFlechetteTime) return;
+
+            bool done = false;
+            if (flechettesQueued > 0)
+            {
+                bool wasClamped = FireVolleyShot(target);
+                clampedShotsInARow = wasClamped ? clampedShotsInARow + 1 : 0;
+                flechettesQueued--;
+
+                if (clampedShotsInARow >= 3 || flechettesQueued == 0)
+                    done = true;
+                else
+                    nextFlechetteTime = Time.time + flechetteDelay;
+            }
+            else
+            {
+                done = true;
+            }
+
+            if (done)
+            {
+                DelayRangedAttackers(1f, 2f); 
+                UnPlant();
+            }
+        }
+
+        private bool FireVolleyShot(Transform target)
+        {
+            int shotNum = volleySize - flechettesQueued;
+            lastShootEye = 1 - lastShootEye;
+            Transform eye = lastShootEye == 0 ? eyeTop : eyeBottom;
+
+            Vector3 vecTarget = targetLookat;
+            float dist = Vector3.Distance(transform.position, target.position);
+            bool isStrider = currentStriderThreat != null;
+
+            if (!isStrider && shotNum < 3 && dist > 200f * 0.75f) 
+            {
+                Vector3 targetForward = target.forward;
+                float dot = Vector3.Dot(targetForward, transform.forward);
+
+                if (dot < -0.8f)
+                {
+                    float pct = 0.7f + 0.1f * shotNum;
+                    vecTarget = transform.position + pct * (target.position - transform.position);
+                }
+                else if (dot > 0.8f)
+                {
+                    Vector3 missDir = target.right * (missLeft ? -1f : 1f);
+                    vecTarget = target.position + (36f * 0.03f) * (3 - shotNum) * missDir; 
+                }
+                else
+                {
+                    vecTarget = target.position + (36f * 0.03f) * (3 - shotNum) * targetForward;
+                }
+            }
+
+            Vector3 dir = (vecTarget - eye.position).normalized;
+            bool clamped = ClampShootDir(ref dir);
+
+            ShootFlechette(lastShootEye == 0, Quaternion.LookRotation(dir));
+            return clamped;
+        }
+
+        private bool ClampShootDir(ref Vector3 dir)
+        {
+            Vector3 fwd2D = new Vector3(transform.forward.x, 0, transform.forward.z);
+            Vector3 dir2D = new Vector3(dir.x, 0, dir.z);
+            float dot = Vector3.Dot(fwd2D.normalized, dir2D.normalized);
+            if (dot >= 0.5f) return false; 
+
+            Vector3 axis = Vector3.Cross(dir, transform.forward).normalized;
+            dir = (Quaternion.AngleAxis(-60f, axis) * transform.forward).normalized;
+            return true;
+        }
+
+        private bool TryGlideToDestination(Vector3 destination)
+        {
+            return JumpTo(destination);
+        }
+
+        public bool JumpTo(Vector3 targetPosition, float maxUp = 2.5f, float maxDown = 14f, float maxDist = 14f)
+        {
+            if (!canMove || isCharging || isPlanted) return false;
+
+            if (targetPosition.y > transform.position.y + 0.2f)
+                return false;
+
+            float dist = Vector3.Distance(transform.position, targetPosition);
+            if (dist > maxDist)
+                return false;
+
+            Vector3 glideMid = CalculateGlide(targetPosition);
+            StartCoroutine(GlideJumpRoutine(targetPosition, glideMid));
+            return true;
+        }
+
+        private Vector3 CalculateGlide(Vector3 targ)
+        {
+            Vector3 start = transform.position;
+            Vector3 end = targ;
+            float distance = Vector3.Distance(start, end);
+            float height = Mathf.Max(3f, distance / 2f); 
+            Vector3 midPoint = (start + end) / 2f + Vector3.up * height;
+            return midPoint;
+        }
+
+        private IEnumerator GlideJumpRoutine(Vector3 target, Vector3 glide)
+        {
+            agent.enabled = false;
+            canMove = false;
+            isJumping = true;
+
+            animator.CrossFade("Jump", 0.1f);
+
+            Vector3 start = transform.position;
+            Vector3 end = target;
+
+            Vector3 horizontal = new Vector3(end.x - start.x, 0, end.z - start.z);
+            float horizontalDistance = horizontal.magnitude;
+            float verticalDistance = end.y - start.y;
+
+            float gravity = 18f;
+            float horizontalSpeed = 6f; 
+
+            float time = Mathf.Sqrt(Mathf.Abs(2 * (start.y - end.y) / gravity));
+            if (time < 0.1f) time = 0.1f; 
+
+            Vector3 velocity = horizontal / time;
+            float verticalVelocity = (end.y - start.y + 0.5f * gravity * time * time) / time;
+
+            float elapsed = 0f;
+            while (elapsed < time)
+            {
+                float dt = Time.deltaTime;
+                elapsed += dt;
+                float t = Mathf.Min(elapsed, time);
+
+                Vector3 pos = start + velocity * t + Vector3.up * (verticalVelocity * t - 0.5f * gravity * t * t);
+                transform.position = pos;
+                LookAt(end, 2, 10f);
+
+                yield return null;
+            }
+
+            transform.position = end;
+
+            animator.CrossFade("JumpLand", 0.1f);
+
+            yield return new WaitForSeconds(0.65f);
+
+            isJumping = false;
+            canMove = true;
+            agent.enabled = true;
+            agent.Warp(target);
+
+            ResetAnimationsMovement();
+        }
+
 
         public void AnimationUpdate()
         {
@@ -605,7 +961,7 @@ namespace GPhys.Types.Objects
             animator.SetFloat("MoveX", moveX, 0.1f, Time.deltaTime);
             animator.SetFloat("MoveZ", moveZ, 0.1f, Time.deltaTime);
 
-            if (currentTarget != null && CanSee(currentTarget) && !isJumping)
+            if (currentTarget != null && CanSee(currentTarget))
             {
                 // lookat with eyers
                 LookAt(targetLookat, 0);
@@ -637,26 +993,45 @@ namespace GPhys.Types.Objects
                 rightFootIK.initialRotation = transform.forward;
             });
 
-            this.DelayedAction(1f, () =>
+            this.DelayedAction(0.55f, () =>
             {
                 if (CanSee(currentTarget) && CanConeSee(currentTarget))
                 {
                     isPlanted = true;
                     isShooting = true;
                     followPathType = FollowPathType.LookAtTarget;
-                    this.DelayedAction(plantedShootLength, () =>
-                    {
-                        if (isPlanted && !unPlanting)
-                        {
-                            UnPlant();
-                        }
-                    });
+
+                    volleySize = 8;
+                    float initialDelay = (currentStriderThreat != null) ? 0f : firstFlechetteDelay;
+                    flechettesQueued = volleySize;
+                    clampedShotsInARow = 0;
+                    nextFlechetteTime = Time.time + initialDelay;
+                    missLeft = Random.value > 0.5f;
                 }
                 else
                 {
                     UnPlant();
                 }
             });
+        }
+
+        public void DelayRangedAttackers(float minDelay, float maxDelay)
+        {
+            foreach (var h in currentPack)
+            {
+                if (h == null || h.currentTarget != currentTarget) continue;
+                float next = Time.time + Random.Range(minDelay, maxDelay);
+                if (next > h.nextFlechetteTime)
+                    h.nextFlechetteTime = next;
+            }
+        }
+
+        public int CountRangedAttackers()
+        {
+            int n = 0;
+            foreach (var h in currentPack)
+                if (h != null && h.isShooting) n++;
+            return n;
         }
 
         public bool unPlanting = false;
@@ -709,6 +1084,8 @@ namespace GPhys.Types.Objects
             }
         }
 
+        public float meleeCooldown = 2f;
+        private float lastMeleeTime = -100f;
         public int lastMeleeAnim = 0;
         private bool isMelee = false;
 
@@ -748,6 +1125,7 @@ namespace GPhys.Types.Objects
                     DamageTarget(stingers ? 400f : Random.Range(45, 85));
                     PlayClips(MeleeHit);
                     PlayClips(TackleHit);
+                    if (Random.value < 0.25f) PlayClips(Gloat);
                     // add force, if they have a navmeshagent add velocity to them, same with rb, if we're the globalgorillatransform then use a special thing
                     if (currentTarget.root == GlobalGorillaTransform.root)
                     {
@@ -775,6 +1153,52 @@ namespace GPhys.Types.Objects
                 }
                 ResetAnimationsMovement();
             });
+        }
+
+        public void Tackle()
+        {
+            if(currentTarget == null) return;
+            // can only tackle npcs
+            if (!currentTarget.TryGetComponent(out GNPC targetNpc)) return;
+            StartCoroutine(TackleCorutinue(targetNpc)); 
+        }
+
+        public float forwardDistance = 0.20f;
+
+        public IEnumerator TackleCorutinue(GNPC npc) // i missed the spelling of coroutine in the name, but i dont care enough to change it
+        {
+            canMove = false;
+            animator.CrossFade("FangTackle", 0.1f);
+            PlayClips(Gloat);
+            // move forward and after 0.18 seconds create a ragdoll for the npc
+            float tackleDuration = 0.20f;
+            float elapsed = 0f;
+            Transform fangParent = transform.FindBone("ragdollParent");
+            GameObject ragdoll;
+            while (elapsed < tackleDuration)
+            {
+                float step = forwardDistance / tackleDuration * Time.deltaTime;
+                transform.position += transform.forward * step;
+                elapsed += Time.deltaTime;
+                yield return null;
+            }
+            PlayClips(TackleHit);
+            ragdoll = npc.CreateRagdoll(Vector3.zero, fangParent, false);
+            this.DelayedAction(0.01f, () => { Destroy(npc.gameObject); });
+            // throw down after 1.19 seconds - 0.20 seconds
+            yield return new WaitForSeconds(0.99f);
+            Rigidbody[] rigidbodies = ragdoll.GetComponentsInChildren<Rigidbody>();
+            ragdoll.transform.SetParent(null);
+            for(int i = 0; i < rigidbodies.Length; i++)
+            {
+                Rigidbody rb = rigidbodies[i];
+                rb.isKinematic = false;
+                rb.AddForce(transform.forward * 2f, ForceMode.VelocityChange);
+            }
+            // 3.250 - 1.19 - 0.20 = 1.86 seconds
+            yield return new WaitForSeconds(1.86f);
+            canMove = true;
+            ResetAnimationsMovement();
         }
 
         public void DamageTarget(float damage)
@@ -878,6 +1302,14 @@ namespace GPhys.Types.Objects
         {
             if (currentTarget == null) return false;
             if(!canMove) return false;
+            if (useTime) 
+            {
+                float distSqr = (startPos - endPos).sqrMagnitude;
+                const float chargeMin = 6f;  
+                const float chargeMax = 24f;  
+                if (distSqr < chargeMin * chargeMin || distSqr > chargeMax * chargeMax)
+                    return false;
+            }
             if (useTime && Time.time - lastChargeTime < 6f) return false; // cooldown between charges
             if (useTime && Time.time - lastAttemptedFlankTime < FlankCooldown) return false; // cooldown between flank attempts
             if (isFlanking) return false; // if we're already flanking, dont charge, we want to finish the flank first
@@ -973,11 +1405,11 @@ namespace GPhys.Types.Objects
                     float targetDir = Mathf.Atan2(toTarget.x, toTarget.z) * Mathf.Rad2Deg;
                     float currentDir = Mathf.Atan2(dir.x, dir.z) * Mathf.Rad2Deg;
                     float delta = Mathf.DeltaAngle(currentDir, targetDir);
-                    float maxStep = turnSpeed * 0.65f * Time.deltaTime * 100f;
+                    float maxStep = turnSpeed * 0.35f * Time.deltaTime * 100f;
                     float step = Mathf.Clamp(delta, -maxStep, maxStep);
                     float newDir = currentDir + step;
                     dir = new Vector3(Mathf.Sin(newDir * Mathf.Deg2Rad), 0, Mathf.Cos(newDir * Mathf.Deg2Rad)).normalized;
-                    LookAt(targetLookat, 1, turnSpeed * 0.65f);
+                    LookAt(targetLookat, 1, turnSpeed * 0.35f);
                 }
 
                 // Check for direct collision with target
@@ -1053,6 +1485,7 @@ namespace GPhys.Types.Objects
                     agent.Warp(theYeah);    
                     yield return null;
                 }
+
             }
             else if (exceededRange)
             {
@@ -1073,6 +1506,12 @@ namespace GPhys.Types.Objects
                 isCharging = false;
                 followPathType = FollowPathType.LookAtTarget;
                 ResetAnimationsMovement();
+                foreach (var h in currentPack)
+                {
+                    if (h == this) continue;
+                    float groupDelay = Time.time + Random.Range(2f, 4f);
+                    if (h.lastChargeTime < groupDelay) h.lastChargeTime = groupDelay;
+                }
             }
 
             if(!exceededRange)
@@ -1086,6 +1525,12 @@ namespace GPhys.Types.Objects
                     isCharging = false;
                     followPathType = FollowPathType.LookAtTarget;
                     ResetAnimationsMovement();
+                    foreach (var h in currentPack)
+                    {
+                        if (h == this) continue;
+                        float groupDelay = Time.time + Random.Range(2f, 4f);
+                        if (h.lastChargeTime < groupDelay) h.lastChargeTime = groupDelay;
+                    }
                 });
             }
         }
@@ -1184,11 +1629,17 @@ namespace GPhys.Types.Objects
 
         public void SetDestination(Vector3 destination, MoveType moveType = MoveType.Default, FollowPathType followPathType = FollowPathType.LookAtTarget)
         {
+            if (EscortTarget != null)
+            {
+                destination = EscortTarget.transform.position + escortOffset;
+                moveType = MoveType.Prowl;
+                followPathType = FollowPathType.LookAtDestination;
+            }
+
             if (!canMove)
                 return;
 
             Vector3 targe = destination;
-            // use a navmesh thingy so we get the closest point instead of just setting it and having them get stuck on walls and stuff
             if (NavMesh.SamplePosition(destination, out NavMeshHit hit, int.MaxValue, NavMesh.AllAreas))
             {
                 agent.SetDestination(hit.position);
@@ -1212,15 +1663,12 @@ namespace GPhys.Types.Objects
                     case MoveType.Default:
                         SetDefaultWalk();
                         break;
-
                     case MoveType.Prowl:
                         SetProwl();
                         break;
-
                     case MoveType.Canter:
                         SetCanter();
                         break;
-
                     default:
                         break;
                 }
@@ -1378,7 +1826,7 @@ namespace GPhys.Types.Objects
         }
 
         public Vector3 that;
-        private IEnumerator PlayWarningAndSetTarget(Transform target)
+        private IEnumerator PlayWarningAndSetTarget(Transform target, bool isFirstContact)
         {
             isWarning = true;
             currentTarget = target;
@@ -1386,7 +1834,7 @@ namespace GPhys.Types.Objects
             currentState = State.Hunt;
             that = transform.position;
             animator.CrossFade("Angry", 0.1f);
-            PlayClips(FoundEnemyAck);
+            PlayClips(isFirstContact ? FoundEnemyAck : FoundEnemy);
             yield return new WaitForSeconds(0.07f);
             hindFootIK.FreezeUnlessBaseHuntersHeadsForwardDotIsTooFarFromWhenWeStartedFreezing = true;
             hindFootIK.initialRotation = transform.forward;
@@ -1411,7 +1859,13 @@ namespace GPhys.Types.Objects
 
         public void LateUpdate()
         {
-            if(isWarning)
+            if (mindControl && mindControlCamera != null)
+            {
+                CalculateTargetCameraPosition();
+                UpdateMindControlCameraPosition();
+            }
+
+            if (isWarning)
             {
                 agent.Warp(that);
                 // look at target
@@ -1458,9 +1912,10 @@ namespace GPhys.Types.Objects
             {
                 if (currentTarget == null)
                 {
+                    bool packAlreadyKnows = currentPack.Any(h => h != this && h.currentTarget == bestTarget);
                     if (warningCoroutine != null)
                         StopCoroutine(warningCoroutine);
-                    warningCoroutine = StartCoroutine(PlayWarningAndSetTarget(bestTarget));
+                    warningCoroutine = StartCoroutine(PlayWarningAndSetTarget(bestTarget, !packAlreadyKnows));
                 }
                 else if (currentTarget != bestTarget)
                 {
@@ -1476,6 +1931,34 @@ namespace GPhys.Types.Objects
                 if (distSqr > loseTargetRangeSqr)
                 {
                     currentTarget = null;
+                }
+            }
+
+
+            if (currentStriderThreat == null)
+            {
+                // check for currentStriderThreat
+                SomethingThatsAgainstStriders[] allThreats = StriderBuster.AllStriderBusters.ToArray();
+                SomethingThatsAgainstStriders closestThreat = null;
+                float closestThreatDistanceSqr = float.MaxValue;
+                for (int i = 0; i < allThreats.Length; i++)
+                {
+                    var threat = allThreats[i];
+                    if (threat == null) continue;
+                    if (!CanSee(threat.transform)) continue;
+                    float distSqr = (transform.position - threat.transform.position).sqrMagnitude;
+                    if (distSqr < closestThreatDistanceSqr)
+                    {
+                        closestThreatDistanceSqr = distSqr;
+                        closestThreat = threat;
+                    }
+                }
+                if (closestThreat != null)
+                {
+                    currentStriderThreat = closestThreat;
+                    isDefendingStrider = true;
+                    // play warning sound
+                    PlayClips(DefendStrider);
                 }
             }
         }
@@ -1507,6 +1990,7 @@ namespace GPhys.Types.Objects
         protected override void Think()
         {
             if (isDead) return;
+            if (mindControl) return;
 
             UpdatePack();
             if (everSawTarget && currentTarget == null)
@@ -1575,8 +2059,6 @@ namespace GPhys.Types.Objects
                     break;
             }
             HunterSquad.DistributeFreeHunters();
-            HandleEscort();
-            CheckBreakEscort();
         }
 
         public override string GetCurrentState()
@@ -1621,9 +2103,15 @@ namespace GPhys.Types.Objects
 
         public float lastChargeTime = -100f;
         public float chargeCooldown = 10f;
+        public float minFlechetteRange = 2.2f;   
+        public float maxFlechetteRange = 26f;    
+        public int maxConcurrentVolleys = 2;     
+        private float nextRangeAttack2Time = 0f; 
+        private const float HUNTER_FACING_DOT = 0.8f;
 
         public void HandleHunt()
         {
+            if (isJumping) return;
             if (currentTarget == null) return;
 
             // priority is currentStriderThreat if we can see it
@@ -1759,19 +2247,23 @@ namespace GPhys.Types.Objects
             ///}
             if (isWarning) return;
 
-            bool canMelee = distance < 1.4f && canMove && !isMelee;
+            bool canMelee = distance < 1.4f && canMove && !isMelee && Time.time - lastMeleeTime > meleeCooldown;
             if (canMelee)
             {
                 MeleeTarget(currentTarget.GetComponent<GNPC>() != null);
                 return;
             }
 
-            if(ShouldCharge(centreOfBoundries, currentTarget.position, false, false) && Time.time - lastChargeTime > chargeCooldown && CanSee(currentTarget))
+            if (ShouldCharge(centreOfBoundries, currentTarget.position, false, false) && Time.time - lastChargeTime > chargeCooldown && CanSee(currentTarget))
             {
-                ChargeAtTarget();
-                lastChargeTime = Time.time;
-                chargeCooldown = UnityEngine.Random.Range(8f, 60f);
-                return;
+                if (Random.Range(1, 101) < 25) 
+                {
+                    ChargeAtTarget();
+                    lastChargeTime = Time.time;
+
+                    chargeCooldown = 10f + Random.Range(0f, 2.5f) + Random.Range(0f, 2.5f);
+                    return;
+                }
             }
 
             if (distance < loseTargetRange && distance < 30f && distance > 1.6f && CanSee(currentTarget) && !isCharging)
@@ -1889,6 +2381,12 @@ namespace GPhys.Types.Objects
             return false;
         }
 
+        public override void Gib()
+        {
+            wasGibbed = true;
+            Die();
+        }
+
         private IEnumerator PerformDodge()
         {
             yield return null;
@@ -1899,9 +2397,15 @@ namespace GPhys.Types.Objects
             return !isCharging && distance > 5f && distance < 20f;
         }
 
+        public bool wasGibbed = false;
+
         protected override void OnDie()
         {
             PlayClips(Death);
+            if(!wasGibbed)
+            {
+                StartCoroutine(DeathAnim());
+            }
         }
         public enum StaggerDirection
         {
@@ -1916,8 +2420,8 @@ namespace GPhys.Types.Objects
 
         public void Stagger(StaggerDirection dir)
         {
-            if (isDead) return;
             Vector3 staggerDir = Vector3.zero;
+            canMove = false;
             string name = dir.ToString();
             switch (dir)
             {
@@ -1950,107 +2454,29 @@ namespace GPhys.Types.Objects
                 float curveT = staggerCurve.Evaluate(t);
                 Vector3 newPos = Vector3.Lerp(start, end, curveT);
                 agent.Warp(newPos);
+                canMove = false;
                 elapsed += Time.deltaTime;
                 yield return null;
             }
+            canMove = true;
             agent.Warp(end);
+            ResetAnimationsMovement();
         }
+
+        private float lastPainSoundTime = -100f;
 
         protected override void OnTakeDamage(float damage)
         {
-            if (damage > 30)
+            if (Time.time - lastPainSoundTime > Random.Range(0.5f, 1.2f))
             {
                 PlayClips(Pain);
+                lastPainSoundTime = Time.time;
             }
-            animator.SetTrigger("Flinch");
+            if (damage < 50f)
+                animator.SetTrigger("Flinch");
+            else
+                Stagger((StaggerDirection)Random.Range(0, 4));
             base.OnTakeDamage(damage);
-        }
-        public AnimationCurve jumpCurve = AnimationCurve.EaseInOut(0, 0, 1, 1);
-        public float jumpDurationMultiplier = 1.4f; 
-        public float jumpHeightMultiplier = 1.5f;
-
-        public void JumpTo(Vector3 targetPosition, float maxUp = 2.5f, float maxDown = 3.0f, float maxDist = 8.0f)
-        {
-            if (!canMove || isCharging || isPlanted) return;
-
-            var moveTrace = agent.JumpMoveLimit(transform.position, targetPosition, groundLayer, null, maxUp, maxDown, maxDist);
-            if (moveTrace.fStatus != 0)
-            {
-                return;
-            }
-
-            StartCoroutine(JumpCurveRoutine(transform.position, targetPosition, moveTrace.vJumpVelocity));
-        }
-        public bool isJumping;
-        private IEnumerator JumpCurveRoutine(Vector3 start, Vector3 end, Vector3 initialVelocity)
-        {
-            float gravity = Mathf.Abs(Physics.gravity.y);
-            float time = 0f;
-            float duration = GetJumpDuration(start, end, initialVelocity, gravity);
-
-            // Make the jump slower and higher
-            duration *= jumpDurationMultiplier;
-            initialVelocity.y *= jumpHeightMultiplier;
-
-            agent.enabled = false;
-            isJumping = true;
-            bool didHalfway = false;
-            animator.CrossFade("Jump", 0.1f);
-
-            while (time < duration)
-            {
-                float t = time / duration;
-                Vector3 horizontal = Vector3.Lerp(start, end, t);
-
-                float curveValue = jumpCurve.Evaluate(t);
-                float vertical = Mathf.Lerp(start.y, end.y, t) + curveValue * initialVelocity.y;
-
-                transform.position = new Vector3(horizontal.x, vertical, horizontal.z);
-                LookAt(end, 2, 10f);
-
-                if (t > 0.5f && !didHalfway)
-                {
-                    animator.CrossFade("JumpLand", 0.1f);
-                    animator.speed = 0f;
-                    didHalfway = true;
-                }
-
-                time += Time.deltaTime;
-                yield return null;
-            }
-
-            animator.speed = 1f;
-            transform.position = end;
-            agent.enabled = true;
-            agent.Warp(end);
-            isJumping = false;
-
-            animator.CrossFade("JumpLand", 0.1f);
-        }
-        private float GetJumpDuration(Vector3 start, Vector3 end, Vector3 velocity, float gravity)
-        {
-            Vector3 horizontal = new Vector3(velocity.x, 0, velocity.z);
-            float distance = new Vector2(end.x - start.x, end.z - start.z).magnitude;
-            float speed = new Vector2(horizontal.x, horizontal.z).magnitude;
-            float tHorz = speed > 0.01f ? distance / speed : 0f;
-
-            float y0 = start.y;
-            float vy = velocity.y;
-            float y1 = end.y;
-            float a = -0.5f * gravity;
-            float b = vy;
-            float c = y0 - y1;
-            float discriminant = b * b - 4 * a * c;
-            float tVert = 0f;
-            if (discriminant >= 0)
-            {
-                float sqrtDisc = Mathf.Sqrt(discriminant);
-                float t1 = (-b + sqrtDisc) / (2 * a);
-                float t2 = (-b - sqrtDisc) / (2 * a);
-                tVert = Mathf.Max(t1, t2, 0f);
-            }
-
-            return Mathf.Max(tHorz, tVert, 0.1f);
         }
 
         public override void HandleHint(Hint hint)
@@ -2145,64 +2571,25 @@ namespace GPhys.Types.Objects
                 EscortTarget = strider;
                 HunterSquad.AddToSquad(this, strider);
                 EscortReturnTime = 0f;
+
+                int idx = SquadIndex();
+                float angle = (idx * 120f) % 360;
+                escortOffset = Quaternion.Euler(0, angle, 0) * Vector3.forward * (EscortDistance * 0.8f);
             }
             else
             {
                 if (EscortTarget != null)
                     HunterSquad.RemoveFromSquad(this);
                 EscortTarget = null;
+                escortOffset = Vector3.zero;
             }
         }
-        private void HandleEscort()
-        {
-            if (!IsEscorting) return;
-            // if we have a current target, ignore the escort for now, we have bigger problems
-            if (currentTarget != null)
-            {
-                currentState = State.Hunt;
-                return;
-            }
 
-            float dist = Vector3.Distance(transform.position, EscortTarget.transform.position);
-            if (dist > EscortDistance * 2)
-            {
-                EscortReturnTime = Time.time + EscortReturnDelay;
-                SetEscortTarget(null);
-                return;
-            }
-
-            Vector3 offset = Quaternion.Euler(0, (SquadIndex() * 120f) % 360, 0) * Vector3.forward * (EscortDistance * 0.8f);
-            Vector3 targetPos = EscortTarget.transform.position + offset;
-            SetDestination(targetPos, MoveType.Prowl, FollowPathType.LookAtDestination); // prowl more scary
-
-            Collider[] threats = Physics.OverlapSphere(EscortTarget.transform.position, 10f); 
-            foreach (var col in threats)
-            {
-                if (col.GetComponent<SomethingThatsAgainstStriders>() != null && col.GetComponent<SomethingThatsAgainstStriders>().inUse)
-                {
-                    currentStriderThreat = col.GetComponent<SomethingThatsAgainstStriders>();
-                    currentState = State.Hunt;
-                    PlayClips(DefendStrider);
-                    return;
-                }
-            }
-        }
 
         private int SquadIndex()
         {
             if (EscortTarget == null || !HunterSquad.Squads.ContainsKey(EscortTarget)) return 0;
             return HunterSquad.Squads[EscortTarget].IndexOf(this);
-        }
-
-        private void CheckBreakEscort()
-        {
-            if (EscortReturnTime > 0 && Time.time >= EscortReturnTime)
-            {
-                if (EscortTarget != null && EscortTarget.agent != null) 
-                {
-                    SetEscortTarget(EscortTarget);
-                }
-            }
         }
 
         public class HunterSquad

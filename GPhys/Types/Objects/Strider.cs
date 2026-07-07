@@ -350,6 +350,23 @@ namespace GPhys.Types.Objects
                transform.FindBone("cannonaim").LookAt(targetPos);
             }
 
+            // path corner update
+            if(pathCorner != null)
+            {
+                if(agent.remainingDistance <= agent.stoppingDistance + 0.5f)
+                {
+                    PathCorner nextCorner = pathCorner.GetNextPathCorner();
+                    if (nextCorner != null)
+                    {
+                        nextCorner.InputPass();
+                        this.DelayedAction(nextCorner.GetDelay(), () => {
+                            SetPathCorner(nextCorner);
+                            lastStateChangeTime = Time.time;
+                        });
+                    }
+                }
+            }
+
             UpdateAnimation();
 
             if (Time.time - lastBoundCheck >= boundCheckInterval)
@@ -817,7 +834,7 @@ namespace GPhys.Types.Objects
             isCrouching = false;
             GNPC pEnemy = target.GetComponent<GNPC>();
             leftFootIK.stopConstraintMovement = true;
-            this.DelayedAction(1.16f, () => {
+            this.DelayedAction(1.15f, () => {
                 leftFootIK.overrideFoot = true;
                 leftFootIK.overrideFootPosition = target.position;
                 StompHit(target.position);
@@ -1132,7 +1149,7 @@ namespace GPhys.Types.Objects
                 return;
             }
 
-            Vector3 final = destination;
+            Vector3 final = pathCorner != null ? pathCorner.transform.position : destination;
             if (estimate)
             {
                 if (NavMesh.SamplePosition(destination, out NavMeshHit hit, 30f, NavMesh.AllAreas))
@@ -1653,7 +1670,7 @@ namespace GPhys.Types.Objects
                 return 300;
             if (target.gameObject.TryGetComponent<Houndeye>(out _))
                 return 400;
-            if (target.gameObject.TryGetComponent<BullSquid>(out _))
+            if (target.gameObject.TryGetComponent<ClassicBullSquid>(out _))
                 return 500;
             if (target.gameObject.TryGetComponent<Barnacle>(out _))
                 return 200;

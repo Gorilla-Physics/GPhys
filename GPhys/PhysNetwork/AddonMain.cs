@@ -38,6 +38,7 @@ using System.Net.Http;
 using System.Reflection;
 using System.Text;
 using UnityEngine;
+using UnityEngine.AI;
 using Sprite = GPhys.Types.Objects.RaceX.ShockFamily.Sprite;
 
 namespace GPhys.PhysNetwork
@@ -1098,6 +1099,11 @@ namespace GPhys.PhysNetwork
                             newObj.AddComponent<NetworkedObject>();
                             if (newObj.TryGetComponent<Rigidbody>(out var body))
                                 body.isKinematic = true;
+                            if(newObj.TryGetComponent<NavMeshAgent>(out var agent))
+                            {
+                                agent.updatePosition = false; // prevent the agent from moving on its own, since we are controlling it via network updates
+                                agent.updateRotation = false; // prevent the agent from rotating on its own, since we are controlling it via network updates
+                            }
 
                             #endregion create command
 

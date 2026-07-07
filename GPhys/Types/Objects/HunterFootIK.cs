@@ -69,7 +69,7 @@ namespace GPhys.Types.Objects
         public Vector3 initialRotation;
         public Vector3 initalFootPositionGlobal;
 
-        public void Setup(MultiPositionConstraint footConstraint, LayerMask groundMask, Hunter Hunter, Transform imHornyAsFuckAndXenonHarassingMeIsTheOnlyWayToKeepItLikeThat, Vector3 offset, float rayDistance = 300f, float dataTimeout = 0.1f)
+        public void Setup(MultiPositionConstraint footConstraint, LayerMask groundMask, Hunter Hunter, Transform sixsevenmangoes, Vector3 offset, float rayDistance = 300f, float dataTimeout = 0.1f)
         {
             this.footConstraint = footConstraint;
             this.groundMask = groundMask;
@@ -95,7 +95,7 @@ namespace GPhys.Types.Objects
             footstepSource = footTarget.GetComponent<AudioSource>();
            // footstepSource.AddComponent<NearFarSourceManager>();
             footstepSource.AddComponent<C_Hunter_FOOTSTEPMANAGER>().footIK = this;
-            footstepSource.GetComponent<C_Hunter_FOOTSTEPMANAGER>().corrisBone = imHornyAsFuckAndXenonHarassingMeIsTheOnlyWayToKeepItLikeThat; // son what the fuck was i smoking
+            footstepSource.GetComponent<C_Hunter_FOOTSTEPMANAGER>().corrisBone = sixsevenmangoes; // son what the fuck was i smoking
             footstepSource.GetComponent<SphereCollider>().includeLayers = ~0; // all layers
             footstepSource.GetComponent<Rigidbody>().includeLayers = ~0; // all layers
         }

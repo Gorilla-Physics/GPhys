@@ -380,8 +380,11 @@
 
 <ItemGroup>
   <Compile Remove="LICENSES\**" />
+  <Compile Remove="Types\Campaign\GMCDemos\NewFolder\**" />
   <EmbeddedResource Remove="LICENSES\**" />
+  <EmbeddedResource Remove="Types\Campaign\GMCDemos\NewFolder\**" />
   <None Remove="LICENSES\**" />
+  <None Remove="Types\Campaign\GMCDemos\NewFolder\**" />
 </ItemGroup>
 
 <ItemGroup>

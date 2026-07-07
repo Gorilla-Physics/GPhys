@@ -71,6 +71,17 @@ namespace GPhys.Types
             list.Add(c);
         }
 
+        public static void DelayedActionFrames(this MonoBehaviour mb, int delayFrames, Action action)
+        {
+            if (!_delayedActions.TryGetValue(mb, out var list))
+            {
+                list = new List<Coroutine>();
+                _delayedActions[mb] = list;
+            }
+            Coroutine c = mb.StartCoroutine(DelayedActionFramesCoroutine(mb, delayFrames, action));
+            list.Add(c);
+        }
+
         public static void StopDelayedActions(this MonoBehaviour mb)
         {
             if (_delayedActions.TryGetValue(mb, out var list))
@@ -87,6 +98,19 @@ namespace GPhys.Types
             yield return new WaitForSeconds(delaySeconds);
             action?.Invoke();
 
+            if (_delayedActions.TryGetValue(mb, out var list))
+            {
+                list.RemoveAll(x => x == null);
+                if (list.Count == 0)
+                    _delayedActions.Remove(mb);
+            }
+        }
+
+        public static IEnumerator DelayedActionFramesCoroutine(MonoBehaviour mb, int delayFrames, Action action)
+        {
+            for (int i = 0; i < delayFrames; i++)
+                yield return new WaitForEndOfFrame();
+            action?.Invoke();
             if (_delayedActions.TryGetValue(mb, out var list))
             {
                 list.RemoveAll(x => x == null);
@@ -407,6 +431,17 @@ namespace GPhys.Types
             }
         }
 
+        public static void EmitSound(this AudioSource source, string clipName, float volume = 1f, float pitch = 1f)
+        {
+            AudioClip clip = PrecacheAsset<AudioClip>(clipName);
+            if (clip != null)
+            {
+                GlobalEffects.AudioEffects.Instance.HandleNewAudioSourcePlayOneShot(source, clip, volume);
+                source.pitch = pitch;
+                source.PlayOneShot(clip, volume);
+            }
+        }
+
         public static float EmitSound_L(this MonoBehaviour mb, string clipName = null, float volume = 1f)
         {
             AudioClip clip = null;
@@ -489,7 +524,7 @@ namespace GPhys.Types
             UnityEngine.Object.Destroy(tempAudio.gameObject, clip.length);
         }
 
-        public static void PlayClipAtPoint(AudioClip clip, Vector3 position, float volume = 1f)
+        public static void PlayClipAtPoint(AudioClip clip, Vector3 position, float volume = 1f, float pitch = 1f)
         {
             AudioSource tempAudio = new GameObject("TempAudio").AddComponent<AudioSource>();
             tempAudio.outputAudioMixerGroup = Plugin.Instance.mainMixer.FindMatchingGroups("Sounds")[0];
@@ -502,6 +537,7 @@ namespace GPhys.Types
             tempAudio.dopplerLevel = 0f;
             tempAudio.minDistance = 1f;
             tempAudio.maxDistance = 50f;
+            tempAudio.pitch = pitch;
             tempAudio.Play();
             UnityEngine.Object.Destroy(tempAudio.gameObject, clip.length);
         }

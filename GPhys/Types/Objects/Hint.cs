@@ -103,6 +103,8 @@ namespace GPhys.Types.Objects
 
             // gunship death stuff
             HINT_GUNSHIP_DEATH = 2200,
+
+            HINT_ANTLION_FLIGHT = 2300,
             #endregion
         };
         public Hint_e hintType;

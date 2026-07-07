@@ -132,15 +132,6 @@ namespace GPhys.Types
                 for(int i = 0; i < hits.Length; i++)
                 {
                     Collider hit = hits[i];
-                    Rigidbody otherRb = hit.attachedRigidbody;
-                    if (otherRb != null && (data.IgnoreColliders == null || !data.IgnoreColliders.Contains(hit)))
-                    {
-                        if (otherRb.transform.root == GorillaTagger.Instance.transform.root)
-                            continue;
-
-                        if (otherRb.transform.root.GetComponent<GNPC>() == null && otherRb.GetComponent<GNPC>() == null)
-                            otherRb.AddExplosionForce(data.ExplosionForce, pos, data.ExplosionRadius);
-                    }
 
                     // if we can see
                     if (CanExplosionAffectTarget(pos, hit.transform.position, new Transform[] { hit.transform }))
@@ -175,8 +166,41 @@ namespace GPhys.Types
                             chain.Add(eo);
                     }
                 }
-            }
+                // another foreach
+                for (int i = 0; i < hits.Length; i++)
+                {
+                    Collider hit = hits[i];
+                    Rigidbody otherRb = hit.attachedRigidbody;
+                    if (otherRb != null && (data.IgnoreColliders == null || !data.IgnoreColliders.Contains(hit)))
+                    {
+                        if (otherRb.transform.root == GorillaTagger.Instance.transform.root)
+                            continue;
 
+                        if (otherRb.transform.root.GetComponent<GNPC>() == null && otherRb.GetComponent<GNPC>() == null)
+                            otherRb.AddExplosionForce(data.ExplosionForce, pos, data.ExplosionRadius);
+                    }
+                }
+                // one more for ragdolls
+                this.DelayedActionFrames(3, () =>
+                {
+                    hits = Physics.OverlapSphere(pos, data.ExplosionRadius * 0.6f);
+                    for (int i = 0; i < hits.Length; i++)
+                    {
+                        Collider hit = hits[i];
+                        Rigidbody otherRb = hit.attachedRigidbody;
+                        if (otherRb != null && (data.IgnoreColliders == null || !data.IgnoreColliders.Contains(hit)))
+                        {
+                            if (otherRb.transform.root == GorillaTagger.Instance.transform.root)
+                                continue;
+                            if(otherRb.transform.root.GetComponent<Ragdoll>() != null)
+                            {
+                                otherRb.AddExplosionForce(data.ExplosionForce * 0.7f, pos, data.ExplosionRadius);
+                            }
+                        }
+                    }
+                });
+            }
+            
             foreach (var eo in chain)
             {
                 if (!eo.catchOnFire)

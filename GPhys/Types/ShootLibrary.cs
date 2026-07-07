@@ -43,12 +43,15 @@ namespace GPhys.Types
         AR2,
         Chopper,
         Turret,
+        Laser,
+        Tau
     }
 
     public enum ShotType
     {
         Hitscan,             
-        Projectile          
+        Projectile,
+        Laser
     }
 
     [System.Serializable]
@@ -70,7 +73,13 @@ namespace GPhys.Types
         public float tracerDuration = 0.1f;
         public bool penetratesTargets = false;
         public float spread = 0f;                  
-        public int pelletsPerShot = 1;            
+        public int pelletsPerShot = 1;
+        public GameObject laserPrefab; 
+        public Color laserColour = Color.red;
+        public float impactEffectInterval = 0.1f;
+        public float impactEffectDuration = 15f;
+        public float laserWidth = 0.1f;
+        public float laserMaxDistance = 100f;
     }
 
     public class ShootLibrary : Singleton<ShootLibrary>
@@ -165,6 +174,21 @@ namespace GPhys.Types
                     fireRate = 0.08f,
                     projectilePrefab = Plugin.Instance.ChainGunProjectile,
                     impactEffectPrefab = Plugin.Instance.ChainGunProjectile_Hit,
+                    usesTracer = false,
+                    tracerColor = Color.cyan,
+                    tracerWidth = 0.04f,
+                    tracerDuration = 0.1f,
+                    spread = 2f
+                },
+                                new BulletConfig
+                {
+                    bulletType = BulletType.Tau,
+                    shotType = ShotType.Projectile,
+                    damage = 20f,
+                    range = 50f,
+                    fireRate = 0.08f,
+                    projectilePrefab = PrecacheAsset<GameObject>("TauMachine"),
+                    impactEffectPrefab = PrecacheAsset<GameObject>("TauMachine_Impact"),
                     usesTracer = false,
                     tracerColor = Color.cyan,
                     tracerWidth = 0.04f,
@@ -280,7 +304,21 @@ namespace GPhys.Types
                     tracerColor = Color.blue,
                     tracerWidth = 0.05f,
                     tracerDuration = 0.07f
-                }
+                },
+                                                                                                new BulletConfig
+                                                                                                {
+                                                                                                    bulletType = BulletType.Laser,
+                                                                                                    shotType = ShotType.Laser,
+                                                                                                    damage = 15f,
+                                                                                                    range = 99900f,
+                                                                                                    fireRate = 0.1f,
+                                                                                                    laserPrefab = PrecacheAsset<GameObject>("DefaultLaser"),
+                                                                                                    impactEffectPrefab = PrecacheAsset<GameObject>("DefaultLaserImpact"),
+                                                                                                    laserColour = Color.white,
+                                                                                                    laserWidth = 0.05f,
+                                                                                                    impactEffectInterval = 0.005f,
+                                                                                                    impactEffectDuration = 15f
+                                                                                                }
 
             };
 
@@ -675,6 +713,35 @@ namespace GPhys.Types
 
             if (!hit) onComplete?.Invoke(false);
             return hit;
+        }
+
+        public LaserController FireLaser(BulletType bulletType, Vector3 shootOrigin, Vector3 targetPosition,
+    Transform shooterTransform, System.Action<Transform, float, Vector3> onHit = null,
+    float damageMultiplier = 1f, List<Transform> ignoreTransforms = null)
+        {
+            if (!configLookup.TryGetValue(bulletType, out BulletConfig config))
+            {
+                Debug.LogError($"No configuration found for bullet type: {bulletType}");
+                return null;
+            }
+
+            if (config.shotType != ShotType.Laser)
+            {
+                Debug.LogError("Tried to fire a laser with a non-laser bullet config.");
+                return null;
+            }
+
+            var laserGO = config.laserPrefab != null
+                ? Instantiate(config.laserPrefab, Vector3.zero, Quaternion.identity)
+                : new GameObject("LaserBeam");
+
+            LaserController controller = laserGO.GetComponent<LaserController>();
+            if (controller == null)
+                controller = laserGO.AddComponent<LaserController>();
+
+            controller.Initialize(config, shootOrigin, targetPosition, shooterTransform, onHit, damageMultiplier, ignoreTransforms);
+
+            return controller;
         }
 
         private Transform FindShootOrigin(Transform shooter)

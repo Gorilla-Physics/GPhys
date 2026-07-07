@@ -61,7 +61,7 @@ namespace GPhys.Types.Objects
 
         public bool isInit = false;
 
-        public void Setup(MultiPositionConstraint footConstraint, Transform rayTarget, LayerMask groundMask, AntlionGuard strider, Transform imHornyAsFuckAndXenonHarassingMeIsTheOnlyWayToKeepItLikeThat, float rayDistance = 300f, float dataTimeout = 0.1f)
+        public void Setup(MultiPositionConstraint footConstraint, Transform rayTarget, LayerMask groundMask, AntlionGuard strider, Transform sixsevenmangoes, float rayDistance = 300f, float dataTimeout = 0.1f)
         {
             this.footConstraint = footConstraint;
             this.rayTarget = rayTarget;
@@ -86,7 +86,7 @@ namespace GPhys.Types.Objects
             footstepSource = footTarget.GetComponent<AudioSource>();
            // footstepSource.AddComponent<NearFarSourceManager>();
             footstepSource.AddComponent<C_AG_FOOTSTEPMANAGER>().footIK = this;
-            footstepSource.GetComponent<C_AG_FOOTSTEPMANAGER>().corrisBone = imHornyAsFuckAndXenonHarassingMeIsTheOnlyWayToKeepItLikeThat; // son what the fuck was i smoking
+            footstepSource.GetComponent<C_AG_FOOTSTEPMANAGER>().corrisBone = sixsevenmangoes; // son what the fuck was i smoking
             footstepSource.GetComponent<SphereCollider>().includeLayers = ~0; // all layers
             footstepSource.GetComponent<Rigidbody>().includeLayers = ~0; // all layers
             isInit = true;

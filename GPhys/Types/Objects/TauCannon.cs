@@ -21,6 +21,7 @@ using GPhys.Types.Objects.RaceX.StandFamily;
 using GPhys.Types.Objects.Vehicles;
 using Photon.Pun;
 using System.Collections;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.XR;
@@ -78,6 +79,8 @@ namespace GPhys.Types.Objects
 
         public bool isVehicleCannon = false;
         public ScoutCar carParent;
+
+        public Vector3 aimDirection;
 
         public void Start()
         {
@@ -169,6 +172,11 @@ namespace GPhys.Types.Objects
                     StopCharging();
                 }
             }
+        }
+
+        public void SetAimDirection(Vector3 dir)
+        {
+            this.aimDirection = dir;
         }
 
         public void LateUpdate()
@@ -366,7 +374,20 @@ namespace GPhys.Types.Objects
                 direction = aimDirection;
             }
 
-            FireBeam(startPos, direction, damage, MAX_BOUNCES);
+            Vector3 finalPos = shootPoint.position + shootPoint.forward * maxRange;
+            if (
+                Physics.Raycast(
+                    startPos,
+                    direction,
+                    out RaycastHit hit,
+                    maxRange
+                )
+            )
+            {
+                finalPos = hit.point;
+            }
+            float multiplier = 20f / Mathf.Max(1f, Vector3.Distance(baseControllerPos, finalPos)); 
+            ShootLibrary.Instance.FireShot(BulletType.Tau, shootPoint.position, finalPos, GorillaTagger.Instance.transform, null, multiplier, new List<Transform>() { this.transform });
         }
 
         public void Overcharge()
@@ -439,7 +460,19 @@ namespace GPhys.Types.Objects
                     Photon.Pun.PhotonNetwork.LocalPlayer.UserId, extraData);
             }
 
-            FireBeam(startPos, direction, damage, MAX_BOUNCES);
+            Vector3 finalPos = shootPoint.position + shootPoint.forward * maxRange;
+            if (
+                Physics.Raycast(
+                    startPos,
+                    direction,
+                    out RaycastHit hit,
+                    maxRange
+                )
+            )
+            {
+                finalPos = hit.point;
+            }
+            ShootLibrary.Instance.FireShot(BulletType.Tau, shootPoint.position, finalPos, GorillaTagger.Instance.transform, null, 1, new List<Transform>() { this.transform });
         }
 
         public void FireBeam(Vector3 startPos, Vector3 direction, float damage, int bouncesLeft)
@@ -615,20 +648,11 @@ namespace GPhys.Types.Objects
 
         public void DrawBeam(Vector3 start, Vector3 end)
         {
-            if (beamRenderer != null)
-            {
-                beamRenderer.enabled = true;
-                beamRenderer.SetPosition(0, start);
-                beamRenderer.SetPosition(1, end);
 
-                Invoke(nameof(DisableBeam), BEAM_LIFETIME);
-            }
         }
 
         public void DisableBeam()
         {
-            if (beamRenderer != null)
-                beamRenderer.enabled = false;
         }
 
         public void CreateImpactEffect(Vector3 position, Vector3 normal)

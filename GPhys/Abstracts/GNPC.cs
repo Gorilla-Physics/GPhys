@@ -54,6 +54,75 @@ namespace GPhys.Abstracts
         }
     }
 
+    public class NPCModelData
+    {
+        public class AttachPoint
+        {
+            public string Name { get; }
+            public string BoneConnected { get; }
+            public Vector3 LocalPosition { get; }
+            public Vector3 LocalRotation { get; }
+            private Transform boneConnectedTransform;
+
+            public AttachPoint(string name, string bone, Vector3 pos, Vector3 rot)
+            {
+                Name = name;
+                BoneConnected = bone;
+                LocalPosition = pos;
+                LocalRotation = rot;
+            }
+
+            public Quaternion GetLocalRotationQuaternion()
+            {
+                return Quaternion.Euler(LocalRotation);
+            }
+
+            public Vector3 GetGlobalPosition(Transform modelTransform)
+            {
+                if (boneConnectedTransform == null && modelTransform != null)
+                {
+                    boneConnectedTransform = modelTransform.FindBone(BoneConnected);
+                    if (boneConnectedTransform == null)
+                    {
+                        Debug.LogWarning($"Bone '{BoneConnected}' not found in model '{modelTransform.name}'.");
+                        return modelTransform.position + LocalPosition;
+                    }
+                }
+                return boneConnectedTransform.position + LocalPosition;
+            }
+        }
+
+        public string ModelName { get; }
+        public AttachPoint[] AttachPoints { get; }
+        public Transform ModelTransform { get; set; }
+
+        public NPCModelData(string name, AttachPoint[] points, Transform modelTransform)
+        {
+            ModelName = name;
+            AttachPoints = points;
+            this.ModelTransform = modelTransform;
+        }
+
+        public AttachPoint GetPoint(string name)
+        {
+            if (AttachPoints == null) return null;
+            for (int i = 0; i < AttachPoints.Length; i++)
+            {
+                if (AttachPoints[i].Name == name)
+                    return AttachPoints[i];
+            }
+            return null;
+        }
+
+        public Vector3 GetPointPosition(string name)
+        {
+            var point = GetPoint(name);
+            if (point != null && ModelTransform != null)
+                return point.GetGlobalPosition(ModelTransform);
+            return Vector3.zero;
+        }
+    }
+
     /// <summary>
     /// Abstract base class for generic NPCs, providing health, ground checking, thinking, and coroutine management.
     /// </summary>
@@ -169,6 +238,7 @@ namespace GPhys.Abstracts
         public bool isMachineryOrPowerful = false;
 
         public GameObject RagdollCounterpart;
+        public bool deathCreatesRagdoll = true;
 
         public Mesh[] BakedMeshCache;
 
@@ -203,6 +273,7 @@ namespace GPhys.Abstracts
         public static GConsole.ConVar noTarget = new GConsole.ConVar("notarget", "Prevents NPCs from targeting the local player");
 
         public PathTrack pathTrack;
+        public PathCorner pathCorner;
 
         public string lastAttacker = "";
 
@@ -221,6 +292,8 @@ namespace GPhys.Abstracts
         public const FIELDS FIELD_VOID = FIELDS.FIELD_VOID;
         // dictionary of FIELD_*, "InputFuncName", Action
         public static Dictionary<Type, Dictionary<string, InputFunc>> inputFuncRegistry = new();
+
+        public NPCModelData NPCModelData = null;
 
         public bool canThink
         {
@@ -284,6 +357,12 @@ namespace GPhys.Abstracts
             {
                 Debug.LogWarning("GNPC Start: Failed to register input functions.");
             }
+        }
+
+        public NPCModelData CreateData(NPCModelData data)
+        {
+            NPCModelData = data;
+            return NPCModelData;
         }
 
         protected void RegisterInputFuncs()
@@ -363,7 +442,7 @@ namespace GPhys.Abstracts
                 return 300;
             if (target.gameObject.TryGetComponent<Houndeye>(out _))
                 return 400;
-            if (target.gameObject.TryGetComponent<BullSquid>(out _))
+            if (target.gameObject.TryGetComponent<ClassicBullSquid>(out _))
                 return 500;
             if (target.gameObject.TryGetComponent<Barnacle>(out _))
                 return 200;
@@ -456,6 +535,15 @@ namespace GPhys.Abstracts
             pathTrack = null;
         }
 
+        public void SetPathCorner(PathCorner c)
+        {
+            pathCorner = c;
+        }
+
+        public void RemovePathCorner()
+        {
+            pathCorner = null;
+        }
 
         public virtual void OnBleedEffect(Vector3 hit, float size = 1f) // mainly just when projectiles hit
         {
@@ -1096,7 +1184,7 @@ namespace GPhys.Abstracts
 
             Plugin.SpawnedGNPCs.Remove(gameObject.name);
 
-            if(!diedToSkewer)
+            if(!diedToSkewer && deathCreatesRagdoll)
                 CreateRagdoll(Vector3.zero, null, fizzleWhenDead);
 
             OnDie();

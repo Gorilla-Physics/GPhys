@@ -25,6 +25,7 @@ namespace GPhys.Types.Objects
     {
         public bool inUse = false;
         public bool didDie = false;
+
         public virtual void OnHitByHunter()
         {
             didDie = true;

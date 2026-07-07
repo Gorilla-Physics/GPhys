@@ -230,7 +230,7 @@ namespace GPhys.Types
             tempVariables.Remove(key);
         }
 
-        public static void EmitSound(Vector3 position, string clipName = null, float volume = 1f)
+        public static void EmitSound(Vector3 position, string clipName = null, float volume = 1f, float pitch = 1f)
         {
             AudioClip clip = null;
             if (!string.IsNullOrEmpty(clipName))
@@ -239,8 +239,26 @@ namespace GPhys.Types
             }
             if (clip != null)
             {
-                ComponentExtensions.PlayClipAtPoint(clip, position, volume);
+                ComponentExtensions.PlayClipAtPoint(clip, position, volume, pitch);
             }
+        }
+        public static int V_strnicmp(string str1, string str2, int n)
+        {
+            for (int i = 0; i < n && i < str1.Length && i < str2.Length; i++)
+            {
+                char c1 = char.ToLowerInvariant(str1[i]);
+                char c2 = char.ToLowerInvariant(str2[i]);
+                if (c1 != c2)
+                {
+                    return c1 > c2 ? 1 : -1;
+                }
+            }
+            return (n > 0 && str2.Length > n) ? -1 : 0;
+        }
+
+        public static int V_stricmp(string str1, string str2)
+        {
+            return string.Compare(str1, str2, StringComparison.OrdinalIgnoreCase);
         }
 
         public static string RandomString(int length)

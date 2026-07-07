@@ -65,6 +65,13 @@ namespace GPhys.Types.Objects
 
         public FollowPathType followPathType = FollowPathType.Default;
 
+        public enum State
+        {
+            Idle,
+            Hunting,
+        }
+        public State state = State.Idle;
+
         public bool canMove = true;
         public bool canRotate = true;
         public bool canRotateHead = true;
@@ -86,6 +93,7 @@ namespace GPhys.Types.Objects
 
         public const int ANTLIONGUARD_CHARGE_MIN = 6;
         public const int ANTLIONGUARD_CHARGE_MAX = 51;
+        private Coroutine layerWeightCoroutine;
 
         /*
          "NPC_AntlionGuard.SniffFound"
@@ -305,6 +313,8 @@ namespace GPhys.Types.Objects
 
         public virtual void Start()
         {
+            maxHealth = 950f;
+
             SniffFound = PrecacheAsset<AudioClip>("alg_sniff_found1");
             Shove = PrecacheAsset<AudioClip>("alg_shove1");
             HitHard = PrecacheAsset<AudioClip>("alg_shove1");
@@ -335,8 +345,8 @@ namespace GPhys.Types.Objects
             };
             Die = new AudioClip[]
             {
-                PrecacheAsset<AudioClip>("alg_die1"),
-                PrecacheAsset<AudioClip>("alg_die2")
+                PrecacheAsset<AudioClip>("alg_antlion_guard_die1"),
+                PrecacheAsset<AudioClip>("alg_antlion_guard_die2")
             };
             Fallover = PrecacheAsset<AudioClip>("alg_fallover");
 
@@ -362,9 +372,11 @@ namespace GPhys.Types.Objects
             {
                 Debug.LogError("Strider NavMeshAgent setup failed! No NavMeshAgent component found.");
             }
-            agent.acceleration = 20f;
+            agent.acceleration = 2000f;
             agent.updateRotation = false; // We will handle rotation manually
             agent.speed = WalkSpeed;
+            agent.stoppingDistance = 0f;
+            agent.autoBraking = false;
             animator = GetComponentInChildren<Animator>();
 
             Transform bleedParticle = transform.FindBone("Bleeding");
@@ -400,6 +412,7 @@ namespace GPhys.Types.Objects
             // setup temp varibles
             SetTempVariable(gameObject.GetInstanceID() + "_fl_chargeTime", 0f);
             SetTempVariable(gameObject.GetInstanceID() + "_i_chargeMisses", 0);
+            base.Start();
         }
 
         public void Update()
@@ -427,11 +440,6 @@ namespace GPhys.Types.Objects
                     skinnedMeshRenderers = GetComponentsInChildren<SkinnedMeshRenderer>();
                     if (skinnedMeshRenderers != null && skinnedMeshRenderers.Length > 0)
                         centreOfBounds = skinnedMeshRenderers[0].bounds.center;
-                }
-                if (skinnedMeshRenderers != null && skinnedMeshRenderers.Length > 0)
-                {
-                    this.GetComponent<BoxCollider>().center = centreOfBounds;
-                    this.GetComponent<BoxCollider>().bounds.Encapsulate(skinnedMeshRenderers[0].bounds);
                 }
 
                 lastBoundCheck = Time.time;
@@ -503,10 +511,14 @@ namespace GPhys.Types.Objects
             if (!isCharging)
             {
                 Vector3 localVelocity = transform.InverseTransformDirection(agent.velocity);
-                float moveX = localVelocity.x / agent.speed * 4f;
-                float moveZ = localVelocity.z / agent.speed * 4f;
-                animator.SetFloat("MoveX", moveX, 0.02f, Time.deltaTime);
-                animator.SetFloat("MoveZ", moveZ, 0.02f, Time.deltaTime);
+                float moveX = localVelocity.x / agent.speed;
+                float moveZ = localVelocity.z / agent.speed;
+
+                if (float.IsNaN(moveX) || float.IsInfinity(moveX)) moveX = 0f;
+                if (float.IsNaN(moveZ) || float.IsInfinity(moveZ)) moveZ = 0f;
+
+                animator.SetFloat("MoveX", moveX, 0.07f, Time.deltaTime);
+                animator.SetFloat("MoveZ", moveZ, 0.07f, Time.deltaTime);
             }
             if (currentTarget != null)
             {
@@ -547,8 +559,14 @@ namespace GPhys.Types.Objects
             source.Play();
         }
 
+        public void Gib()
+        {
+            ForceKill();
+        }
+
         public void OnGUI()
         {
+            return;
             if (GUILayout.Button("Set Target To GlobalGorillaTransform"))
             {
                 currentTarget = GlobalGorillaTransform;
@@ -568,16 +586,25 @@ namespace GPhys.Types.Objects
                 if (currentTarget != null)
                     StartCharging();
             }
+            if (GUILayout.Button("Melee Player"))
+            {
+                if (currentTarget != null)
+                    Melee();
+            }
         }
 
         public void SetWalk()
         {
+            if (!canMove || isCharging)
+                return;
             animator.CrossFade("Walk", 0.2f);
             agent.speed = WalkSpeed;
             moveType = MoveType.Walk;
         }
         public void SetRun()
         {
+            if (!canMove || isCharging)
+                return;
             animator.CrossFade("Run", 0.2f);
             moveType = MoveType.Run;
         }
@@ -636,7 +663,7 @@ namespace GPhys.Types.Objects
 
         public void SetDestination(Vector3 destination, MoveType moveType = MoveType.Walk, FollowPathType followPathType = FollowPathType.LookAtTarget)
         {
-            if (!canMove)
+            if (!canMove || isCharging)
                 return;
 
             Vector3 targe = destination;
@@ -684,6 +711,7 @@ namespace GPhys.Types.Objects
 
         public void ResetAnimations()
         {
+            if (isCharging) return;
             switch (moveType)
             {
                 case MoveType.Walk:
@@ -703,8 +731,8 @@ namespace GPhys.Types.Objects
         {
             isCharging = true;
             agent.speed = 0f;
-            PlaySounds(Anger, true);
-            animator.CrossFade("ChargeStart", 0.1f);
+            VoiceFX.PlayOneShot(Anger[RandomInt(0, Anger.Length)]);
+            animator.Play("ChargeStart");
             StartCoroutine(ChargeHandler());
         }
         /*
@@ -844,7 +872,7 @@ namespace GPhys.Types.Objects
 
         public IEnumerator ChargeHandler()
         {
-            float timeToReachFullSpeed = 1.30f;
+            float timeToReachFullSpeed = 1.25f;
             float currentSpeed = agent.speed;
             bool shouldStop = false;
             bool hitSomething = false;
@@ -864,6 +892,7 @@ namespace GPhys.Types.Objects
             bool didResetAnim = false;
             while (!shouldStop)
             {
+                isCharging = true;
                 agent.ResetPath();
                 // use time to reach full speed to, well, reach full speed.
                 if (currentSpeed < ChargeSpeed) // replaced while with if cuz we still want it to move
@@ -878,7 +907,7 @@ namespace GPhys.Types.Objects
                     // we reached full speed
                     if(!didResetAnim)
                     {
-                        animator.CrossFade("ChargeLoop", 0.2f);
+                       // animator.CrossFade("ChargeLoop", 0.07f);
                         didResetAnim = true;
                     }
                 }
@@ -943,6 +972,11 @@ namespace GPhys.Types.Objects
                         {
                             ChargeDamage(npc.transform);
                         }
+                        if (hit.transform.TryGetComponent(out Rigidbody rb))
+                        {
+                            rb.AddForce(transform.forward * 500f, ForceMode.Impulse);
+                            hitTarget = true;
+                        }
                         else
                         {
                             hitSomething = true;
@@ -995,6 +1029,9 @@ namespace GPhys.Types.Objects
                     LookInDirection(Quaternion.ToEulerAngles(hitRotation), 1, turnSpeed * 33f);
                     yield return null;
                 }
+                agent.isStopped = false;
+                isCharging = false;
+                ResetAnimations();
             }
             if (exceededRange || hitTarget)
             {
@@ -1002,13 +1039,19 @@ namespace GPhys.Types.Objects
                 {
                     animator.Play("ChargeHit", 2);
                     animator.SetTrigger("ChargeCancel");
-                    this.DelayedAction(2f, () => ResetAnimations());
+                    this.DelayedAction(2f, () => {
+                        agent.isStopped = false;
+                        isCharging = false;
+                        ResetAnimations();
+                    });
                     timeToWaitTilReset = 2f;
                     float hitTime = Time.time;
                     float hitDuration = 2f;
+                    Vector3 forward = transform.forward;
                     while (Time.time - hitTime < hitDuration)
                     {
                         agent.Warp(transform.position);
+                        LookInDirection(forward * 5, 1, 999f);
                         yield return null;
                     }
                 }
@@ -1022,7 +1065,12 @@ namespace GPhys.Types.Objects
                     float slideStart = Time.time;
                     timeToWaitTilReset = slideTime;
                     PlaySounds(Anger, true, false);
-                    this.DelayedAction(slideTime + 0.8f, () => ResetAnimations());
+                    this.DelayedAction(slideTime + 0.8f, () => {
+                        agent.isStopped = false;
+                        isCharging = false;
+                        ResetAnimations();
+                    });
+                    Vector3 forward = transform.forward;
                     while (Time.time - slideStart < slideTime)
                     {
                         transform.position += slideDir * slideSpeed * Time.deltaTime;
@@ -1073,15 +1121,18 @@ namespace GPhys.Types.Objects
                             while (Time.time - startChargeEndTime < timeToWaitTilReset)
                             {
                                 agent.Warp(theYeah);
+                                LookInDirection(forward * 5, 1, 999f);
                                 yield return null;
                             }
+                            agent.isStopped = false;
+                            isCharging = false;
+                            ResetAnimations();
                             break;
                         }
                         yield return null;
                     }
                 }
             }
-            isCharging = false;
         }
 
         public bool ShouldCharge(Vector3 startPos, Vector3 endPos, bool useTime, bool checkForCancel)
@@ -1105,6 +1156,17 @@ namespace GPhys.Types.Objects
             float flWidth = WorldAlignSize().x * 0.5f;
             Vector3 vecTargetPos = endPos - (vecDir * flWidth);
 
+            // raycast hit
+            RaycastHit hit2;
+            if (Physics.Raycast(startPos + new Vector3(0, 1.5f, 0), vecDir, out hit2, distance, groundLayer))
+            {
+                if (hit2.transform != currentTarget && hit2.transform.root != currentTarget.root)
+                {
+                    // If we hit something else, don't allow it
+                    return false;
+                }
+            }
+
             // See if we can directly move there
             NavMeshHit hit;
             bool blocked = !NavMesh.SamplePosition(vecTargetPos, out hit, 1f, NavMesh.AllAreas);
@@ -1117,7 +1179,7 @@ namespace GPhys.Types.Objects
                     return true;
                 return false;
             }
-
+           
             if (useTime)
             {
                 SetTempVariable(gameObject.GetInstanceID() + "_fl_chargeTime", Time.time + 4f);
@@ -1125,6 +1187,11 @@ namespace GPhys.Types.Objects
 
             // If we're not blocked, charge
             return true;
+        }
+
+        public override Vector3 EyePosition()
+        {
+            return transform.position + new Vector3(0, 2.5f, 0);
         }
 
         /* float CNPC_AntlionGuard::ChargeSteer( void )
@@ -1446,6 +1513,59 @@ namespace GPhys.Types.Objects
             return false;
         }
 
+        public void Melee()
+        {
+            if (currentTarget == null)
+                return;
+            if (!canMove)
+                return;
+            canMove = false;
+            canRotateHead = false;
+            canRotate = false;
+
+            PlaySounds(Anger, true);
+            animator.CrossFade("Shove", 0.09f);
+
+            if (layerWeightCoroutine != null)
+                StopCoroutine(layerWeightCoroutine);
+            layerWeightCoroutine = StartCoroutine(FadeLayerWeight(1, 0f, 0.1f));
+
+            this.DelayedAction(0.30f, () => {
+                if (currentTarget != null && currentTarget.transform.position.isCloseTo(transform.position, 1.8f))
+                {
+                    PlaySound(Shove, false, false);
+                    ChargeDamage(currentTarget);
+                }
+                if (layerWeightCoroutine != null)
+                    StopCoroutine(layerWeightCoroutine);
+                layerWeightCoroutine = StartCoroutine(FadeLayerWeight(1, 1f, 2f));
+            });
+
+            this.DelayedAction(1.77f, () =>
+            {
+                canMove = true;
+                canRotateHead = true;
+                canRotate = true;
+
+                ResetAnimations();
+            });
+        }
+
+
+        private IEnumerator FadeLayerWeight(int layerIndex, float targetWeight, float duration)
+        {
+            float startWeight = animator.GetLayerWeight(layerIndex);
+            float elapsed = 0f;
+            while (elapsed < duration)
+            {
+                elapsed += Time.deltaTime;
+                float t = Mathf.Clamp01(elapsed / duration);
+                animator.SetLayerWeight(layerIndex, Mathf.Lerp(startWeight, targetWeight, t));
+                yield return null;
+            }
+            animator.SetLayerWeight(layerIndex, targetWeight);
+        }
+
         public void ChargeDamage(Transform entity)
         {
             if (entity == null)
@@ -1469,26 +1589,13 @@ namespace GPhys.Types.Objects
         {
             if (currentTarget == null)
                 return false;
-            if ((currentTarget.transform.position - WorldSpaceCenter()).sqrMagnitude < (9.75 * 9.75))
+            // simple dot product check to see if the enemy is in front of us
+            Vector3 toEnemy = (currentTarget.position - transform.position).normalized;
+            float dot = Vector3.Dot(transform.forward, toEnemy);
+            if (dot > 0.5f) 
             {
-                Vector3 vecLOS = (currentTarget.transform.position - GetAbsOrigin());
-                vecLOS.z = 0;
-                VectorNormalize(ref vecLOS);
-                Vector3 vBodyDir = BodyDirection2D();
-                if (MathLib.DotProduct(vecLOS, vBodyDir) > 0.8)
-                {
-                    TraceLine(WorldSpaceCenter(), currentTarget.transform.position, out RaycastHit hit, groundLayer);
-                    if (hit.transform == currentTarget || hit.transform.root == currentTarget)
-                    {
-                        pEntity = currentTarget;
-                        return true;
-                    }
-                    if (hit.transform == null)
-                    {
-                        pEntity = currentTarget;
-                        return true;
-                    }
-                }
+                pEntity = currentTarget;
+                return true;
             }
 
             return false;
@@ -1565,29 +1672,223 @@ namespace GPhys.Types.Objects
             }
         }
 
+        public float lastLookCheck = 0f;
+        public float lookDelay = 1f;
+
+        public void Look()
+        {
+            if (Time.time - lastLookCheck < lookDelay)
+                return;
+            lastLookCheck = Time.time;
+
+            if (isCharging)
+                return;
+
+            // looks for any targets to, yeah.
+            // npc check first, closest and lowest health wins, dead get ignored.
+            GNPC[] allGNPCs = Plugin.SpawnedGNPCs_GNPCType.ToArray();
+            Transform closest = null;
+            float closestDistance = float.MaxValue;
+            float lowestHealth = float.MaxValue;
+            for (int i = 0; i < allGNPCs.Length; i++)
+            {
+                GNPC npc = allGNPCs[i];
+                if (npc == null || npc.NpcClass == NpcClass || npc.IsDead)
+                    continue;
+                if (!CanSee(npc.transform))
+                {
+                    continue;
+                }
+                float distance = Vector3.Distance(transform.position, npc.transform.position);
+                if (distance < closestDistance || (distance == closestDistance && npc.CurrentHealth < lowestHealth))
+                {
+                    closestDistance = distance;
+                    lowestHealth = npc.CurrentHealth;
+                    closest = npc.transform;
+                }
+            }
+            // also check for player, player is mainly a priority
+            Transform player = GlobalGorillaTransform;
+            if (player != null && CanSee(player))
+            {
+                float distance = Vector3.Distance(transform.position, player.position);
+                float health = GTHealth.Instance.currentHealth;
+                if (distance < closestDistance || (distance == closestDistance && health < lowestHealth))
+                {
+                    closestDistance = distance;
+                    lowestHealth = health;
+                    closest = player;
+                }
+            }
+            if (closest == null)
+                return;
+
+            currentTarget = closest;
+        }
+
+        public bool CanSee(Transform pos)
+        {
+            RaycastHit hit;
+            Vector3 eyePos = EyePosition();
+            Vector3 targetPos = pos.position;
+            if (Physics.Raycast(eyePos, (targetPos - eyePos).normalized, out hit, Vector3.Distance(eyePos, targetPos), groundLayer))
+            {
+                // If we hit the target directly or its root, we can see it
+                if (hit.transform == pos || hit.transform.root == pos.root)
+                    return true;
+            }
+            else
+            {
+                // we could see it
+                return true;
+            }
+            return false;
+        }
+
         public override string GetCurrentState()
         {
-            throw new NotImplementedException();
+            return state.ToString();
         }
 
         public override void HandleForceChangeState(string newState)
         {
-            throw new NotImplementedException();
+            state = (State)Enum.Parse(typeof(State), newState);
         }
 
         protected override void HandleStateChange()
         {
-            throw new NotImplementedException();
+
         }
 
         protected override void OnDie()
         {
-            throw new NotImplementedException();
+            StopAllCoroutines();
+            PlaySounds(Die, true, false);
+            animator.CrossFade("Death", 0.1f);
+            // fade out the layer weight
+            if (layerWeightCoroutine != null)
+                StopCoroutine(layerWeightCoroutine);
+            layerWeightCoroutine = StartCoroutine(FadeLayerWeight(1, 0f, 2f));
         }
 
         protected override void Think()
         {
+            if (isCharging)
+                return;
+            Look();
 
+            AIUpdate();
+        }
+
+        public float lastCharge = 0f;
+        public float chargeCooldown = 3f;
+
+        public void AIUpdate()
+        {
+            switch(state)
+            {
+                case State.Idle:
+                    if (currentTarget != null)
+                    {
+                        state = State.Hunting;
+                    }
+                    break;
+                case State.Hunting:
+                    if (currentTarget != null)
+                    {
+                        if (!canMove || isCharging)
+                            return;
+                        float distance = Vector3.Distance(transform.position, currentTarget.position);
+                        if (distance < 1.8f)
+                        {
+                            Melee();
+                        }
+                        else if ((distance < ANTLIONGUARD_CHARGE_MIN || distance > ANTLIONGUARD_CHARGE_MAX) && Time.time - lastCharge > chargeCooldown)
+                        {
+                            SetDestination(currentTarget.position, MoveType.Run, FollowPathType.LookAtTarget);
+                        }
+                        else
+                        {
+                            // within charge range, check if we can charge
+                            if (ShouldCharge(transform.position, currentTarget.position, true, true) && EnemyIsRightInFrontOfMe(ref currentTarget))
+                            {
+                                lastCharge = Time.time;
+                                StartCharging();
+                            }
+                            else
+                            {
+                                SetDestination(currentTarget.position, MoveType.Run, FollowPathType.LookAtTarget);
+                            }
+                        }
+                    }
+                    else
+                    {
+                        state = State.Idle;
+                    }
+                    break;
+            }
+        }
+
+        public override void TakeDamage(float damage)
+        {
+            OnTakeDamage(damage);
+            base.TakeDamage(damage);
+        }
+
+        public override void TakeDamage(float damage, string damager)
+        {
+            OnTakeDamage(damage);
+            base.TakeDamage(damage, damager);
+        }
+
+        public override void TakeDamage(float damage, GTHealth.DamageType type, string damager)
+        {
+            OnTakeDamage(damage);
+            base.TakeDamage(damage, type, damager);
+        }
+
+        public override void TakeDamage(float damage, GTHealth.DamageType type, Vector3 hitPoint, Vector3 normalHit)
+        {
+            OnTakeDamage(damage);
+            base.TakeDamage(damage, type, hitPoint, normalHit);
+        }
+
+        public override void TakeDamage(float damage, GTHealth.DamageType type)
+        {
+            OnTakeDamage(damage);
+            base.TakeDamage(damage, type);
+        }
+
+        public override void TakeDamage(float damage, GTHealth.DamageType type, Vector3 hitPoint, Vector3 normalHit, string damager)
+        {
+            OnTakeDamage(damage);
+            base.TakeDamage(damage, type, hitPoint, normalHit, damager);
+        }
+
+        public void OnTakeDamage(float damage)
+        {
+            if (isDead)
+            {
+                return;
+            }
+            if(damage > 40)
+            {
+                PlaySounds(Die, true); // dont ask why its die, idk
+                // if charging, stop
+                if (isCharging)
+                {
+                    isCharging = false;
+                    StopCoroutine(ChargeHandler());
+                }
+                canMove = false;
+                string[] animNames = new string[] { "PhysHitFL", "PhysHitFR", "PhysHitRL", "PhysHitRR" };
+                string animName = animNames[UnityEngine.Random.Range(0, animNames.Length)];
+                animator.CrossFade(animName, 0.07f);
+                this.DelayedAction(2.33f, () =>
+                {
+                    canMove = true;
+                });
+            }
         }
 
         public override Color GetBloodColor()

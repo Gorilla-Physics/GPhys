@@ -51,10 +51,16 @@ namespace GPhys.Types.Objects
         public bool stopConstraintMovement;
         public bool useLRFFoot = false; // left right forward backward, instead of just up and down
 
-        public bool UseAnimatorTimes = false;
+        public bool UseAnimatorTimes = true;
         public Vector3 footAtTimeWhenOne = Vector3.zero;
         public bool wasFootAtTimeWhenOneSet = false;
         public string animatorParameterName = "LF";
+
+        private float maxTurnAngleBeforeForceReset = 65f;
+        private float footLocalXZResetThreshold = 0.03f; // near zero in local space
+
+        private bool forceResetFromTurn;
+        private Quaternion lockedBodyRotation;
 
         public struct StriderHitData
         {
@@ -64,7 +70,7 @@ namespace GPhys.Types.Objects
 
         private bool _hasData;
 
-        public void Setup(MultiPositionConstraint footConstraint, Transform rayTarget, LayerMask groundMask, Strider strider, Transform imHornyAsFuckAndXenonHarassingMeIsTheOnlyWayToKeepItLikeThat, float rayDistance = 300f, float dataTimeout = 0.1f)
+        public void Setup(MultiPositionConstraint footConstraint, Transform rayTarget, LayerMask groundMask, Strider strider, Transform sixsevenmangoes, float rayDistance = 300f, float dataTimeout = 0.1f)
         {
             this.footConstraint = footConstraint;
             this.rayTarget = rayTarget;
@@ -87,16 +93,16 @@ namespace GPhys.Types.Objects
             }
 
             footstepSource = footTarget.GetComponent<AudioSource>();
-           // footstepSource.AddComponent<NearFarSourceManager>();
+            // footstepSource.AddComponent<NearFarSourceManager>();
             footstepSource.AddComponent<C_STRIDER_FOOTSTEPMANAGER>().footIK = this;
-            footstepSource.GetComponent<C_STRIDER_FOOTSTEPMANAGER>().corrisBone = imHornyAsFuckAndXenonHarassingMeIsTheOnlyWayToKeepItLikeThat; // son what the fuck was i smoking
+            footstepSource.GetComponent<C_STRIDER_FOOTSTEPMANAGER>().corrisBone = sixsevenmangoes; // son what the fuck was i smoking
             footstepSource.GetComponent<SphereCollider>().includeLayers = ~0; // all layers
             footstepSource.GetComponent<Rigidbody>().includeLayers = ~0; // all layers
         }
 
         public void Update()
         {
-            if(baseStrider.carriedByDropShip)
+            if (baseStrider.carriedByDropShip)
             {
                 return; // we dont solve foot IK
             }
@@ -112,20 +118,27 @@ namespace GPhys.Types.Objects
             {
                 float animTime = baseStrider.animator.GetFloat(animatorParameterName);
 
-                if (animTime > 0.5f)
+                if (animTime > 0.5f && !forceResetFromTurn)
                 {
                     stopConstraintMovement = true;
                     if (!wasFootAtTimeWhenOneSet)
                     {
                         footAtTimeWhenOne = footTarget.position;
                         wasFootAtTimeWhenOneSet = true;
+                        lockedBodyRotation = baseStrider.transform.rotation;
                     }
+
                     SetGlobalFootPosition(footAtTimeWhenOne);
                     ApplySlerping();
                     return;
                 }
                 else if (animTime == 0f || animTime < 0.5f)
                 {
+                    if (wasFootAtTimeWhenOneSet)
+                    {
+                        // reset foot target local position target
+                        SetFootOffset(Vector3.zero);
+                    }
                     stopConstraintMovement = false;
                     wasFootAtTimeWhenOneSet = false;
                 }
@@ -199,7 +212,7 @@ namespace GPhys.Types.Objects
                 SetFootHeight(localPoint.y);
             }
 
-                ApplySlerping();
+            ApplySlerping();
         }
 
         public void HandleFootHit()
@@ -268,6 +281,19 @@ namespace GPhys.Types.Objects
         {
             AudioClip randomFootStep = baseStrider.striderFootstepSound[Random.Range(0, baseStrider.striderFootstepSound.Length)];
             footstepSource.PlayOneShot(randomFootStep);
+            AudioSource s = footstepSource.transform.GetChild(0).GetComponent<AudioSource>();
+            s.Stop(); // stop any previous stretch sound
+        }
+
+        public void PlayStretch()
+        {
+            AudioSource s = footstepSource.transform.GetChild(0).GetComponent<AudioSource>();
+            if (s != null)
+            {
+                AudioClip randomStretch = PrecacheAsset<AudioClip>($"strider_legstretch{Random.Range(1, 3)}");
+                s.clip = randomStretch;
+                s.Play();
+            }
         }
 
         public class C_STRIDER_FOOTSTEPMANAGER : MonoBehaviour
@@ -277,6 +303,8 @@ namespace GPhys.Types.Objects
             public float lastStepTime;
             public Transform corrisBone;
             public SphereCollider footCollider;
+            public bool isStretching = false;
+            public bool wasOnGround = false;
 
             public void Start()
             {
@@ -286,17 +314,44 @@ namespace GPhys.Types.Objects
 
             public void Update()
             {
+                // stretch / woosh sound
+                if (footIK.baseStrider.animator.GetFloat(footIK.animatorParameterName.Replace("F", "W")) > 0.5f && !isStretching)
+                {
+                    footIK.PlayStretch();
+                    isStretching = true;
+                }
+                else if (footIK.baseStrider.animator.GetFloat(footIK.animatorParameterName.Replace("F", "W")) < 0.5f && isStretching)
+                {
+                    isStretching = false;
+                }
+
                 //  footCollider.center = corrisBone.InverseTransformPoint(footIK.footTarget.position);
                 // actualy, lets do a spherecast to see if the foot is colliding with anything, and if it is, we play the footstep sound. this should be more reliable than relying on OnCollisionEnter, which can be finnicky with fast movements and small colliders
-                RaycastHit hit;
+                /*RaycastHit hit;
                 if (Physics.SphereCast(footIK.footTarget.position, footCollider.radius, Vector3.down, out hit, 0.2f, footIK.groundMask, QueryTriggerInteraction.Collide))
                 {
-                    if(hit.collider.transform.root.GetComponent<Ragdoll>())
+                    if (hit.collider.transform.root.GetComponent<Ragdoll>())
                         return;
                     if (Time.time - lastStepTime >= stepCooldown)
                     {
                         footIK.PlayFootstep();
                         lastStepTime = Time.time;
+                    }
+                }*/
+
+                // if it cant move, thats likely because we're doing an animation event, ik its nasty but it will work.
+                if (!footIK.baseStrider.canMove || footIK.baseStrider.agent.velocity.magnitude > 0.1f)
+                {
+                    // lets use the animator thing for footsteps
+                    if (footIK.baseStrider.animator.GetFloat(footIK.animatorParameterName) > 0.5f && Time.time - lastStepTime >= stepCooldown && !wasOnGround)
+                    {
+                        footIK.PlayFootstep();
+                        lastStepTime = Time.time;
+                        wasOnGround = true;
+                    }
+                    else if (footIK.baseStrider.animator.GetFloat(footIK.animatorParameterName) < 0.5f)
+                    {
+                        wasOnGround = false;
                     }
                 }
             }

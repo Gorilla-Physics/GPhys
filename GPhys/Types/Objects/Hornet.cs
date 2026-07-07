@@ -170,7 +170,7 @@ namespace GPhys.Types.Objects
                 if (npc is Hornet) continue;
                 if (npc is AlienGrunt) continue;
 
-                if (npc is Scientist || npc is BarneyCalhoun || npc is Headcrab || npc is BullSquid || npc is Houndeye)
+                if (npc is Scientist || npc is BarneyCalhoun || npc is Headcrab || npc is ClassicBullSquid || npc is Houndeye)
                 {
                     sharedPotentialTargets.Add(npc.transform);
                 }
@@ -408,7 +408,7 @@ namespace GPhys.Types.Objects
             if (npc != null && !npc.IsDead && npc != owner)
             {
                 if (npc is Scientist || npc is BarneyCalhoun || npc is Headcrab ||
-                    npc is BullSquid || npc is Houndeye)
+                    npc is ClassicBullSquid || npc is Houndeye)
                 {
                     target = other.transform;
                     ChangeState(State.Attack);

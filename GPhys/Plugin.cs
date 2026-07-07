@@ -359,6 +359,7 @@ namespace GPhys
         public AudioClip[] ManHackdeathSounds;
 
         public GameObject AntlionPrefab { get; private set; } = null;
+        public GameObject AntlionWorkerPrefab;
         public AudioClip[] AntlionidleSounds;
         public AudioClip[] AntlionattackSounds;
         public AudioClip[] AntlionchargeSounds;
@@ -555,6 +556,8 @@ namespace GPhys
 
         public GameObject BugPrefab;
         public GameObject HairPrefab;
+
+        public GameObject ThumperPrefab;
 
         // ive done it, ive added all of the xen creatures from half life 1!
         // im so proud of myself :3
@@ -878,6 +881,8 @@ namespace GPhys
         public GameObject Door01Prefab;
 
         public GameObject gunshipBellyBoom;
+
+        public GameObject StalkerPrefab;
 
         public Texture2D GPhysIconWithBG;
         public bool didGameFinallyInit = false;
@@ -1436,7 +1441,7 @@ namespace GPhys
                 doWeDamageAtAllOrAreWeVisible = false,
                 EffectScale = 1.4f,
                 AudioDistanceMultiplier = 88f,
-                AudioVolume = 8f,
+                AudioVolume = 1.2f,
                 RolloffMode = AudioRolloffMode.Linear,
             });
             ExplosionLibrary.Instance.RegisterExplosionType("combineball", new ExplosionLibrary.ExplosionData()
@@ -2147,6 +2152,7 @@ namespace GPhys
             ShieldScannerPrefab = LoadAsset<GameObject>("ShieldScanner_P");
             ManHackPrefab = LoadAsset<GameObject>("ManHack_P");
             AntlionPrefab = LoadAsset<GameObject>("Antlion_P");
+            AntlionWorkerPrefab = LoadAsset<GameObject>("AntlionWorker_P");
             // 7 skins
             antlionSkins = new Material[] {
                 LoadAsset<Material>("antlion_high"),
@@ -2259,6 +2265,8 @@ namespace GPhys
             HopperMinePrefab = LoadAsset<GameObject>("CombineMine_P");
             FloorTurretPrefab = LoadAsset<GameObject>("FloorTurret_P");
             Door01Prefab = LoadAsset<GameObject>("Door_P");
+            StalkerPrefab = LoadAsset<GameObject>("Stalker_P");
+            ThumperPrefab = LoadAsset<GameObject>("Thumper_P");
 
             #region Ragdoll Counterparts (not spawnable)
 
@@ -2338,7 +2346,7 @@ namespace GPhys
 
             allPrefabs.Add(CreateGPhysObject(BluePortalPrefab, (pos, rot) => SpawnPortal(pos, rot), new GPhysObject.Data { NickName = "Portal", ObjectType = "Phys Objects" }, (pos, rot) => SpawnPortal(pos, rot), (pos) => SpawnPortal(pos, Quaternion.identity)));
             allPrefabs.Add(CreateGPhysObject(Door01Prefab, (pos, rot) => SpawnDoor(pos, rot), new GPhysObject.Data { NickName = "Door01", ObjectType = "Phys Objects" }, (pos, rot) => SpawnDoor(pos, rot).gameObject));
-
+            allPrefabs.Add(CreateGPhysObject(ThumperPrefab, (pos, rot) => SpawnThumper(pos, rot), new GPhysObject.Data { NickName = "Thumper", ObjectType = "Phys Objects" }, (pos, rot) => SpawnThumper(pos, rot).gameObject, (pos) => TrySpawnThumper(pos, Quaternion.identity)));
             // Weapons
             allPrefabs.Add(CreateGPhysObject(PhysGunPrefab, (pos, rot) => SpawnPhysGun(pos, rot), new GPhysObject.Data { NickName = "PhysGun", ObjectType = "Weapons" }, (pos, rot) => SpawnGravGun(pos, rot)));
             allPrefabs.Add(CreateGPhysObject(GravGunPrefab, (pos, rot) => SpawnGravGun(pos, rot), new GPhysObject.Data { NickName = "GravGun", ObjectType = "Weapons" }, (pos, rot) => SpawnGravGun(pos, rot)));
@@ -2398,6 +2406,7 @@ namespace GPhys
             allPrefabs.Add(CreateGPhysObject(ShieldScannerPrefab, (pos, rot) => SpawnCityScanner(pos + new Vector3(0, 2, 0), rot, CityScanner.ScannerType.ShieldScanner), new GPhysObject.Data { NickName = "Shield Scanner", ObjectType = "Entities" }, (pos, rot) => SpawnCityScanner(pos + new Vector3(0, 2, 0), rot, CityScanner.ScannerType.ShieldScanner).gameObject));
             allPrefabs.Add(CreateGPhysObject(ManHackPrefab, (pos, rot) => SpawnManHack(pos + new Vector3(0, 2, 0), rot), new GPhysObject.Data { NickName = "ManHack", ObjectType = "Entities" }, (pos, rot) => SpawnManHack(pos + new Vector3(0, 2, 0), rot).gameObject));
             allPrefabs.Add(CreateGPhysObject(AntlionPrefab, (pos, rot) => SpawnAntlion(pos + new Vector3(0, 2, 0), rot), new GPhysObject.Data { NickName = "Antlion", ObjectType = "Entities" }, (pos, rot) => SpawnAntlion(pos + new Vector3(0, 2, 0), rot).gameObject));
+            allPrefabs.Add(CreateGPhysObject(AntlionPrefab, (pos, rot) => SpawnAntlionWorker(pos + new Vector3(0, 2, 0), rot), new GPhysObject.Data { NickName = "Antlion Worker", ObjectType = "Entities" }, (pos, rot) => SpawnAntlionWorker(pos + new Vector3(0, 2, 0), rot).gameObject));
             allPrefabs.Add(CreateGPhysObject(AntlionGuardPrefab, (pos, rot) => SpawnAntlionGuard(pos + new Vector3(0, 2, 0), rot), new GPhysObject.Data { NickName = "Antlion Guard", ObjectType = "Entities" }, (pos, rot) => SpawnAntlionGuard(pos + new Vector3(0, 2, 0), rot).gameObject));
             allPrefabs.Add(CreateGPhysObject(TurretPrefab, (pos, rot) => SpawnTurret(pos, rot), new GPhysObject.Data { NickName = "Turret", ObjectType = "Entities" }, (pos, rot) => SpawnTurret(pos, rot).gameObject, (pos) => TrySpawnTurret(pos)));
             allPrefabs.Add(CreateGPhysObject(MantaPrefab, (pos, rot) => SpawnManta(pos + new Vector3(0, 10, 0), rot), new GPhysObject.Data { NickName = "Manta", ObjectType = "Entities" }, (pos, rot) => SpawnManta(pos + new Vector3(0, 10, 0), rot).gameObject));
@@ -2435,8 +2444,9 @@ namespace GPhys
             allPrefabs.Add(CreateGPhysObject(HunterPrefab, (pos, rot) => SpawnHunter(pos + new Vector3(0, 5, 0), rot), new GPhysObject.Data { NickName = "Hunter", ObjectType = "Entities" }, (pos, rot) => SpawnHunter(pos + new Vector3(0, 5, 0), rot).gameObject));
             allPrefabs.Add(CreateGPhysObject(DropshipPrefab, (pos, rot) => SpawnDropship(pos + new Vector3(0, 12, 0), rot), new GPhysObject.Data { NickName = "Dropship", ObjectType = "Entities" }, (pos, rot) => SpawnDropship(pos + new Vector3(0, 12, 0), rot).gameObject));
             allPrefabs.Add(CreateGPhysObject(OralDropshipPrefab, (pos, rot) => SpawnOralship(pos + new Vector3(0, 12, 0), rot), new GPhysObject.Data { NickName = "Oral Dropship", ObjectType = "Entities" }, (pos, rot) => SpawnOralship(pos + new Vector3(0, 12, 0), rot).gameObject));
+            allPrefabs.Add(CreateGPhysObject(StalkerPrefab, (pos, rot) => SpawnStalker(pos + new Vector3(0, 2, 0), rot), new GPhysObject.Data { NickName = "Stalker", ObjectType = "Entities" }, (pos, rot) => SpawnStalker(pos + new Vector3(0, 2, 0), rot).gameObject));
             // SpawnMetrocop
-            allPrefabs.Add(CreateGPhysObject(MetrocopPrefab, (pos, rot) => SpawnMetrocop(pos + new Vector3(0, 2, 0), rot), new GPhysObject.Data { NickName = "Metrocop", ObjectType = "Entities" }, (pos, rot) => SpawnMetrocop(pos + new Vector3(0, 2, 0), rot).gameObject));
+           // allPrefabs.Add(CreateGPhysObject(MetrocopPrefab, (pos, rot) => SpawnMetrocop(pos + new Vector3(0, 2, 0), rot), new GPhysObject.Data { NickName = "Metrocop", ObjectType = "Entities" }, (pos, rot) => SpawnMetrocop(pos + new Vector3(0, 2, 0), rot).gameObject));
             allPrefabs.Add(CreateGPhysObject(Ka12Prefab, (pos, rot) => SpawnKa_12(pos + new Vector3(0, 12, 0), rot), new GPhysObject.Data { NickName = "Ka-27", ObjectType = "Entities" }, (pos, rot) => SpawnKa_12(pos + new Vector3(0, 12, 0), rot).gameObject));
             allPrefabs.Add(CreateGPhysObject(HopperMinePrefab, (pos, rot) => SpawnHopperMine(pos, rot), new GPhysObject.Data { NickName = "Hopper Mine", ObjectType = "Entities" }, (pos, rot) => SpawnHopperMine(pos, rot).gameObject));
             allPrefabs.Add(CreateGPhysObject(FloorTurretPrefab, (pos, rot) => SpawnFloorTurret(pos, rot), new GPhysObject.Data { NickName = "Combine Turret", ObjectType = "Entities" }, (pos, rot) => SpawnFloorTurret(pos, rot).gameObject));
@@ -2621,7 +2631,7 @@ namespace GPhys
                     );
                 }
             }
-            PooledNPCSpawns.Instance.RegisterGNPC("Antlion", (pos, rot, n) => SpawnAntlion(pos, rot).GetComponent<GNPC>());
+            PooledNPCSpawns.Instance.RegisterGNPC("Antlion", (pos, rot, n) => SpawnAntlion(pos, rot, true).GetComponent<GNPC>());
             PooledNPCSpawns.Instance.AddSpawn(
                 "AntlionSand",
                 new List<List<string>>
@@ -6965,6 +6975,41 @@ namespace GPhys
             return hair;
         }
 
+        public Thumper SpawnThumper(Vector3 positon, Quaternion rotation)
+        {
+            if(ThumperPrefab == null)
+            {
+                Debug.LogError("Thumper prefab is null. Cannot spawn Thumper.");
+                return null;
+            }
+            GameObject thumperObj = Instantiate(ThumperPrefab, positon, rotation);
+            if (thumperObj == null)
+            {
+                Debug.LogError("Failed to instantiate Thumper.");
+                return null;
+            }
+            var thumper = thumperObj.AddComponent<Thumper>();
+            createdObjects.Add(thumperObj);
+            return thumper;
+        }
+
+        public Thumper TrySpawnThumper(Vector3 position, Quaternion rotation)
+        {
+            Vector3 spawnPosition = position + Vector3.up * 0.5f;
+            RaycastHit hit;
+            if (Physics.Raycast(spawnPosition, Vector3.down, out hit, 20f))
+            {
+                spawnPosition = hit.point;
+            }
+            else
+            {
+                Debug.LogWarning(
+                    "No suitable ground found for Xen Plant Light. Spawning at default height."
+                );
+            }
+            return SpawnThumper(spawnPosition, rotation);
+        }
+
         public GNPC SpawnBug(Vector3 position, Quaternion rotation)
         {
             if (BugPrefab == null)
@@ -8861,6 +8906,24 @@ namespace GPhys
             return dropshipAI;
         }
 
+        public GNPC SpawnStalker(Vector3 position, Quaternion rotation)
+        {
+            if (StalkerPrefab == null)
+            {
+                Debug.LogError("Stalker prefab is null. Cannot spawn Stalker.");
+                return null;
+            }
+            GameObject stalker = Instantiate(StalkerPrefab, position, rotation);
+            if (stalker == null)
+            {
+                Debug.LogError("Failed to instantiate Stalker.");
+                return null;
+            }
+            Stalker stalkerAI = stalker.AddComponent<Stalker>();
+            createdObjects.Add(stalker);
+            return stalkerAI;
+        }
+
         // Called AttackChopper in files, so refer to it as such.
         public GNPC SpawnHunterChopper(Vector3 position, Quaternion rotation)
         {
@@ -10156,7 +10219,7 @@ public AudioClip[] FloorTurretshootSounds;
             return ai;
         }
 
-        public GNPC SpawnAntlion(Vector3 position, Quaternion rotation)
+        public GNPC SpawnAntlion(Vector3 position, Quaternion rotation, bool startBurrowed = false)
         {
             if (AntlionPrefab == null)
             {
@@ -10170,6 +10233,44 @@ public AudioClip[] FloorTurretshootSounds;
                 return null;
             }
             Antlion ai = antlion.AddComponent<Antlion>();
+            ai.unBorrowWhenSpawned = startBurrowed;
+            createdObjects.Add(antlion);
+            return ai;
+        }
+        public GNPC SpawnAntlionWorker(Vector3 position, Quaternion rotation, bool startBurrowed = false)
+        {
+            if (AntlionWorkerPrefab == null)
+            {
+                Debug.LogError("Antlion prefab is null. Cannot spawn Antlion.");
+                return null;
+            }
+            GameObject antlion = Instantiate(AntlionWorkerPrefab, position, rotation);
+            if (antlion == null)
+            {
+                Debug.LogError("Failed to instantiate Antlion.");
+                return null;
+            }
+            Antlion ai = antlion.AddComponent<Antlion>();
+            ai.unBorrowWhenSpawned = startBurrowed;
+            ai.isWorker = true;
+            createdObjects.Add(antlion);
+            return ai;
+        }
+
+        public GNPC SpawnClassicAntlion(Vector3 position, Quaternion rotation)
+        {
+            if (AntlionPrefab == null)
+            {
+                Debug.LogError("Antlion prefab is null. Cannot spawn Antlion.");
+                return null;
+            }
+            GameObject antlion = Instantiate(AntlionPrefab, position, rotation);
+            if (antlion == null)
+            {
+                Debug.LogError("Failed to instantiate Antlion.");
+                return null;
+            }
+            ClassicAntlion ai = antlion.AddComponent<ClassicAntlion>();
             ai.idleSounds =
                 AntlionidleSounds != null
                     ? (AudioClip[])AntlionidleSounds.Clone()
@@ -10549,8 +10650,26 @@ public AudioClip[] FloorTurretshootSounds;
                 Debug.LogError("Failed to instantiate BullSquid.");
                 return null;
             }
+            Bullchicken ai = bullSquid.AddComponent<Bullchicken>();
+            createdObjects.Add(bullSquid);
+            return ai;
+        }
+        public GNPC SpawnClassicBullSquid(Vector3 position, Quaternion rotation)
+        {
+            if (BullsquidPrefab == null)
+            {
+                Debug.LogError("Bullsquid prefab is null. Cannot spawn BullSquid.");
+                return null;
+            }
 
-            BullSquid ai = bullSquid.AddComponent<BullSquid>();
+            GameObject bullSquid = Instantiate(BullsquidPrefab, position, rotation);
+            if (bullSquid == null)
+            {
+                Debug.LogError("Failed to instantiate BullSquid.");
+                return null;
+            }
+
+            ClassicBullSquid ai = bullSquid.AddComponent<ClassicBullSquid>();
 
             if (ai.GetComponent<Rigidbody>() != null)
                 ai.rb = ai.GetComponent<Rigidbody>();
@@ -12706,7 +12825,7 @@ public AudioClip[] FloorTurretshootSounds;
             },
             { "Give HEV", () => HEVSuit.Instance.hevEquiped = true },
             { "Give HEV LJM", () => HEVSuit.Instance.AddExtension(new HEVLongJumpModule()) },
-            { "Give HEV GM", () => HEVSuit.Instance.AddExtension(new HEVGrenadeModule()) },
+            { "Give HEV LE", () => HEVSuit.Instance.AddExtension(new HEVLaserEyes()) },
             { "Kill All GNPCs", () => KillAllNPCs() },
             { "Toggle GodMode", () => GTHealth.godMode.SetValue(GTHealth.godMode.Value == "1" ? "0" : "1") },
             { "Cleanup", () => Plugin.Instance.Cleanup() },
@@ -13176,13 +13295,18 @@ public AudioClip[] FloorTurretshootSounds;
                                 return;
                         }
 
-                        PooledNPCSpawns.Instance.Spawn(
-                            "AntlionSand",
-                            hitPos,
-                            Quaternion.identity,
-                            null
-                        );
+                        Music2D.PlayOneShot(PrecacheAsset<AudioClip>("antlion_rumble1"));
 
+                        this.DelayedAction(2, () =>
+                        {
+                            PooledNPCSpawns.Instance.Spawn(
+    "AntlionSand",
+    hitPos,
+    Quaternion.identity,
+    null
+);
+
+                        });
                         lastHitPositions[col] = hitPos;
                     };
 

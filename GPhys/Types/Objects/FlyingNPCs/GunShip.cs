@@ -51,7 +51,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
         public float maxSpeed = 25f;
         public float acceleration = 6f;
-        public float turnSpeed = 0.08f;
+        public float turnSpeed = 550f;
         public float stabilizationForce = 9f;
         public float uprightForce = 23f;
 
@@ -91,7 +91,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
         private Vector3 previousLookAtPosition;
         private bool hasValidLookAtTarget = false;
-        public float lookAtSmoothSpeed = 3f;
+        public float lookAtSmoothSpeed = 15f;
         public float minForwardDot = -0.6f;
 
         //        public Transform LookAtTransform;
@@ -390,6 +390,8 @@ namespace GPhys.Types.Objects.FlyingNPCs
             isInitialized = true;
 
             rb.linearDamping = 0f;
+            rb.angularDamping = 0.05f;
+            rb.maxAngularVelocity = 999f;
             maxSpeed = 900;
 
             Animator.SetLayerWeight(2, 1);
@@ -754,8 +756,8 @@ namespace GPhys.Types.Objects.FlyingNPCs
                 {
                     if (nextTrack.transform.position.isCloseTo(transform.position, 22f))
                     {
+                        pathTrack.InputPass();
                         SetPathTrack(nextTrack);
-                        pathTrack = nextTrack;
                     }
                     huntAirNodeTarget = nextTrack.transform.position;
                     return nextTrack.transform.position;
@@ -1135,6 +1137,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
         private const float huntAirNodeRadius = 30f;
         private const float huntAirNodeSwitchDistance = 5f;
         public Vector3 bestDeathPos = Vector3.zero;
+        public bool isUsingDeathTarget;
 
         public void TryFindDeathPosition(float radius, out Vector3 pos)
         {
@@ -1145,6 +1148,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
                 if (Vector3.Distance(hints[i].transform.position, transform.position) <= radius)
                 {
                     positions.Add(hints[i].transform.position);
+                    isUsingDeathTarget = true;
                 }
             }
             if (positions.Count == 0)
@@ -1738,6 +1742,22 @@ namespace GPhys.Types.Objects.FlyingNPCs
                 hasValidLookAtTarget = true;
             }
 
+            /*			
+            if ( flDot > 0.3f )
+			{
+				float flDiff;
+
+				float flDesiredYaw = VecToYaw(vTargetPos - vGunPosition);
+				flDiff = UTIL_AngleDiff( flDesiredYaw, vGunAngles.y ) * 0.90;
+				flYaw = UTIL_Approach( flYaw + flDiff, flYaw, 5.0 );	
+
+				float flDesiredPitch = UTIL_VecToPitch(vTargetPos - vGunPosition);
+				flDiff = UTIL_AngleDiff( flDesiredPitch, vGunAngles.x ) * 0.90;
+				flPitch = UTIL_Approach( flPitch + flDiff, flPitch, 5.0 );	
+
+				break;
+			}*/
+
             // we use 2 animator floats, Vert and Horz to control the nose / neck.
             float maxYaw = 90f;
             float maxPitch = 90f;
@@ -1785,7 +1805,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
             if (rb != null)
             {
-                rb.useGravity = true;
+                rb.useGravity = false;
                 rb.drag = 0.5f;
                 rb.AddForce(rb.velocity * 2f, ForceMode.VelocityChange);
             }
@@ -1841,19 +1861,46 @@ namespace GPhys.Types.Objects.FlyingNPCs
                         Destroy(col);
                     }
 
-                    this.findBone("gibs").gameObject.SetActive(true);
-                    // get all gib rigidbodies and add explosion force to them
-                    foreach (var rb in this.findBone("gibs").GetComponentsInChildren<Rigidbody>())
+                    if (isUsingDeathTarget)
                     {
-                        rb.AddExplosionForce(20000f, explosive.transform.position, 15f);
-                        // add a bit of direction force so it explodes where the gunship is moving towards instead of just exploding in place
-                        rb.AddForce(rb.velocity.normalized * 500f, ForceMode.Force);
-                        rb.includeLayers = groundLayer;
+                        Transform ragdoll = this.FindBone("ragdoll");
+                        ragdoll.gameObject.SetActive(true);
+                        ragdoll.AddComponent<Ragdoll>();
+                        // copy floats from our animator to the ragdoll animator so that the death pose is the same as the pose we died in
+                        ragdoll.gameObject.GetComponent<Animator>().SetFloat("Horz", Animator.GetFloat("Horz"));
+                        ragdoll.gameObject.GetComponent<Animator>().SetFloat("Vert", Animator.GetFloat("Vert"));
+                        ragdoll.gameObject.GetComponent<Animator>().SetFloat("TailSway", Animator.GetFloat("TailSway"));
+                        ragdoll.gameObject.GetComponent<Animator>().SetFloat("Accel", Animator.GetFloat("Accel"));
+                        ragdoll.gameObject.GetComponent<Animator>().SetFloat("Sway", Animator.GetFloat("Sway"));
+                        this.DelayedActionFrames(5, () =>
+                        {
+                            ragdoll.gameObject.GetComponent<Animator>().enabled = false;
+                            ragdoll.SetParent(null);
+                            foreach (var rb in ragdoll.GetComponentsInChildren<Rigidbody>())
+                            {
+                                rb.isKinematic = false;
+                                // add a bit of direction force so it explodes where the gunship is moving towards instead of just exploding in place
+                                rb.AddForce(rb.velocity * 1.5f, ForceMode.VelocityChange);
+                                rb.includeLayers = groundLayer;
+                            }
+                        }); // 5 frames before disabling animator and doing physics
                     }
-                    // get all colliders in gibs and set them to be on the ground layer so they interact with the environment
-                    foreach (var col in this.findBone("gibs").GetComponentsInChildren<Collider>())
+                    else
                     {
-                        col.includeLayers = groundLayer;
+                        this.findBone("gibs").gameObject.SetActive(true);
+                        // get all gib rigidbodies and add explosion force to them
+                        foreach (var rb in this.findBone("gibs").GetComponentsInChildren<Rigidbody>())
+                        {
+                            rb.AddExplosionForce(20000f, explosive.transform.position, 15f);
+                            // add a bit of direction force so it explodes where the gunship is moving towards instead of just exploding in place
+                            rb.AddForce(rb.velocity.normalized * 500f, ForceMode.Force);
+                            rb.includeLayers = groundLayer;
+                        }
+                        // get all colliders in gibs and set them to be on the ground layer so they interact with the environment
+                        foreach (var col in this.findBone("gibs").GetComponentsInChildren<Collider>())
+                        {
+                            col.includeLayers = groundLayer;
+                        }
                     }
 
                     Destroy(RotorWash);
@@ -2866,7 +2913,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
             {
                 houndeye.TakeDamage(damage);
             }
-            else if (currentTarget.TryGetComponent(out BullSquid bullSquid))
+            else if (currentTarget.TryGetComponent(out ClassicBullSquid bullSquid))
             {
                 bullSquid.TakeDamage(damage);
             }

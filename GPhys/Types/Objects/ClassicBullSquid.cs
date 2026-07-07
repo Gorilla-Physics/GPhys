@@ -25,7 +25,7 @@ using UnityEngine;
 
 namespace GPhys.Types.Objects
 {
-    public class BullSquid : GNPC
+    public class ClassicBullSquid : GNPC
     {
         public override string NpcClass => "Xen-DangerousAll";
 
@@ -872,7 +872,7 @@ namespace GPhys.Types.Objects
                 if (npc == null || npc.IsDead)
                     continue;
 
-                if (npc.gameObject.GetComponent<BullSquid>() != null)
+                if (npc.gameObject.GetComponent<ClassicBullSquid>() != null)
                     continue;
 
                 sharedPotentialTargets.Add(npc.transform);

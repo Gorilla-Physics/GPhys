@@ -73,6 +73,7 @@ namespace GPhys.Types.Objects.Vehicles
             cannon.aftershockSounds = (AudioClip[])Plugin.Instance.TauCannonaftershockSounds.Clone();
             cannon.overchargeSound = Plugin.Instance.TauCannonoverchargeSound;
             cannon.spinUpSound = Plugin.Instance.TauCannonspinUpSound;
+            this.tauCannon = cannon;
             WeaponAim = transform.FindBone("WeaponAim");
             Crosshair = transform.FindBone("Aim");
         }
@@ -112,6 +113,11 @@ namespace GPhys.Types.Objects.Vehicles
             if (Camera.main == null) return;
 
             if (WeaponAim == null || Crosshair == null) return;
+
+            if (tauCannon != null)
+            {
+                tauCannon.SetAimDirection(this.aimDirection);
+            }
 
             if (GetComponent<NetworkedObject>().isMine)
             {
