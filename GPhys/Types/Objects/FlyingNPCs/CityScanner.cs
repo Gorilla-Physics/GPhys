@@ -320,6 +320,8 @@ namespace GPhys.Types.Objects.FlyingNPCs
             }
 
             ScannerCamera.enabled = true;
+            // make sure we are the least important camera
+            ScannerCamera.depth = -1000;
             ScannerCamera.targetTexture = new RenderTexture(256, 256, 16);
             ScannerCamera.transform.LookAt(target);
 

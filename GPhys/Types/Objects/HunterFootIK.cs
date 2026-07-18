@@ -16,6 +16,7 @@
 using System;
 using UnityEngine;
 using UnityEngine.Animations.Rigging;
+using UnityEngine.UIElements;
 using Random = UnityEngine.Random;
 
 namespace GPhys.Types.Objects
@@ -54,6 +55,18 @@ namespace GPhys.Types.Objects
 
         public bool stopConstraintMovement;
         public bool useLRFFoot = false; // left right forward backward, instead of just up and down
+
+        public bool UseAnimatorTimes = true;
+        public Vector3 footAtTimeWhenOne = Vector3.zero;
+        public bool wasFootAtTimeWhenOneSet = false;
+        public string animatorParameterName = "LeftFootDown";
+
+        public bool forceResetFromTurn = false;
+        public Quaternion lockedBodyRotation;
+
+        public float turnResetAngle = 45f; // degrees, tweak as needed
+        public float footSnapThreshold = 0.05f; // how close is "mostly there"
+        private bool isReturningToOrigin = false;
 
         public struct HunterHitData
         {
@@ -123,6 +136,101 @@ namespace GPhys.Types.Objects
                 SetGlobalFootPosition(overrideFootPosition);
                 ApplySlerping();
                 return;
+            }
+
+            if (UseAnimatorTimes)
+            {
+                float animTime = baseHunter.animator.GetFloat(animatorParameterName);
+
+                float angleDelta = Quaternion.Angle(lockedBodyRotation, baseHunter.transform.rotation);
+                if (angleDelta > turnResetAngle && !isReturningToOrigin)
+                {
+                    isReturningToOrigin = true;
+                    stopConstraintMovement = true;
+                    SetFootOffset(Vector3.zero);
+                }
+
+                if (isReturningToOrigin)
+                {
+                    float dist = Vector3.Distance(footTarget.localPosition, Vector3.zero);
+                    if (dist < footSnapThreshold)
+                    {
+                        isReturningToOrigin = false;
+                        stopConstraintMovement = false;
+                        lockedBodyRotation = baseHunter.transform.rotation;
+                    }
+                    else
+                    {
+                        SetFootOffset(Vector3.zero);
+                    }
+                    // in the background, calculate the footAtTimeWhenOne for when we return to normal operation
+                    _ray.origin = footTarget.position + Vector3.up * 12f;
+                    _ray.direction = Vector3.down;
+
+                    // Get the foot's collider to exclude it from raycast results
+                    Collider footCollider = footTarget.GetComponent<Collider>();
+
+                    RaycastHit[] hits = Physics.RaycastAll(_ray, rayDistance, groundMask, QueryTriggerInteraction.Ignore);
+                    float closestDist = float.MaxValue;
+                    RaycastHit? bestHit = null;
+
+                    foreach (var hit in hits)
+                    {
+                        if (footCollider != null && hit.collider == footCollider)
+                            continue;
+
+                        if (hit.collider.transform.root.GetComponent<Ragdoll>())
+                            continue;
+
+                        // if the hit is above the hunter's centre of boundries or if it hits any other foot ik, just ignore
+                        if (hit.point.y > baseHunter.centreOfBoundries.y)
+                            continue;
+
+                        if (hit.collider.GetComponentInParent<StriderFootIK>() != null && hit.collider.GetComponentInParent<StriderFootIK>() != this)
+                            continue;
+
+                        if (hit.distance < closestDist)
+                        {
+                            closestDist = hit.distance;
+                            bestHit = hit;
+                        }
+                    }
+
+                    if (bestHit.HasValue)
+                    {
+                        currentData.point = bestHit.Value.point;
+                        currentData.distance = this.transform.InverseTransformPoint(bestHit.Value.point).y;
+                        lastHitTime = Time.time;
+                        _hasData = true;
+                    }
+                    ApplySlerping();
+                    return;
+                }
+
+                if (animTime > 0.5f && !forceResetFromTurn)
+                {
+                    stopConstraintMovement = true;
+                    if (!wasFootAtTimeWhenOneSet)
+                    {
+                        footAtTimeWhenOne = footTarget.position;
+                        wasFootAtTimeWhenOneSet = true;
+                        lockedBodyRotation = baseHunter.transform.rotation;
+                    }
+
+                    SetGlobalFootPosition(footAtTimeWhenOne);
+                    ApplySlerping();
+                    return;
+                }
+                else if (animTime == 0f || animTime < 0.5f)
+                {
+                    if (wasFootAtTimeWhenOneSet)
+                    {
+                        // reset foot target local position target
+                        SetFootOffset(Vector3.zero);
+                    }
+                    stopConstraintMovement = false;
+                    wasFootAtTimeWhenOneSet = false;
+                }
             }
 
             if (stopConstraintMovement && footConstraint.weight > 0.5f)
@@ -279,6 +387,7 @@ namespace GPhys.Types.Objects
             public Transform corrisBone;
             public SphereCollider footCollider;
             public bool lastlyGrounded;
+            public bool wasOnGround;
 
             public void Start()
             {
@@ -294,55 +403,21 @@ namespace GPhys.Types.Objects
                     lastlyGrounded = false; return;
                 }
 
-                //  footCollider.center = corrisBone.InverseTransformPoint(footIK.footTarget.position);
-                // actualy, lets do a spherecast to see if the foot is colliding with anything, and if it is, we play the footstep sound. this should be more reliable than relying on OnCollisionEnter, which can be finnicky with fast movements and small colliders
-                bool grounded = false;
-                RaycastHit hit;
-                if (Physics.SphereCast(footIK.footTarget.position - footIK.offsetDefault, footCollider.radius, Vector3.down, out hit, 0.2f, footIK.groundMask, QueryTriggerInteraction.Collide))
+                // if it cant move, thats likely because we're doing an animation event, ik its nasty but it will work.
+                if (!footIK.baseHunter.canMove || footIK.baseHunter.agent.velocity.magnitude > 0.1f)
                 {
-                    if (hit.collider.transform.root.GetComponent<Ragdoll>())
+                    // lets use the animator thing for footsteps
+                    if (footIK.baseHunter.animator.GetFloat(footIK.animatorParameterName) > 0.5f && Time.time - lastStepTime >= stepCooldown && !wasOnGround)
                     {
-                        lastlyGrounded = false; return;
+                        footIK.PlayFootstep();
+                        lastStepTime = Time.time;
+                        wasOnGround = true;
                     }
-                    if (hit.collider.GetComponentInParent<HunterFootIK>() != null && hit.collider.GetComponentInParent<HunterFootIK>() != footIK)
+                    else if (footIK.baseHunter.animator.GetFloat(footIK.animatorParameterName) < 0.5f)
                     {
-                        lastlyGrounded = false; return;
+                        wasOnGround = false;
                     }
-                    if (hit.point.y > footIK.baseHunter.centreOfBoundries.y)
-                    {
-                        lastlyGrounded = false; return;
-                    }
-                    if (!lastlyGrounded)
-                    {
-                        if (Time.time - lastStepTime >= stepCooldown)
-                        {
-                            footIK.PlayFootstep();
-                            lastStepTime = Time.time;
-                        }
-                    }
-                    grounded = true;
                 }
-                else
-                {
-                    grounded = false;
-                }
-                lastlyGrounded = grounded;
-            }
-
-            public void OnCollisionEnter(Collision collision)
-            {
-                Console.WriteLine("Foot collided with: " + collision.gameObject.name);
-                if (Time.time - lastStepTime < stepCooldown)
-                    return;
-
-                if (collision.transform.root.GetComponent<Ragdoll>())
-                    return;
-
-                if (collision.collider.GetComponentInParent<HunterFootIK>() != null && collision.collider.GetComponentInParent<HunterFootIK>() != footIK)
-                    return;
-
-                footIK.PlayFootstep();
-                lastStepTime = Time.time;
             }
         }
     }

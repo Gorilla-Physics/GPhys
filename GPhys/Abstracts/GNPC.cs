@@ -128,6 +128,31 @@ namespace GPhys.Abstracts
     /// </summary>
     public abstract class GNPC : MonoBehaviour
     {
+        public class BodyGroup
+        {
+            public Renderer[] Renderers { get; }
+            public Collider[] Colliders { get; }
+
+            public static BodyGroup GenerateFromGameObject(GameObject obj)
+            {
+                Renderer[] renderers = obj.GetComponents<Renderer>();
+                Collider[] colliders = obj.GetComponents<Collider>();
+                return new BodyGroup(renderers, colliders);
+            }
+
+            public static BodyGroup GenerateFromGameObjectRecursive(GameObject obj)
+            {
+                Renderer[] renderers = obj.GetComponentsInChildren<Renderer>();
+                Collider[] colliders = obj.GetComponentsInChildren<Collider>();
+                return new BodyGroup(renderers, colliders);
+            }
+
+            public BodyGroup(Renderer[] renderers, Collider[] colliders)
+            {
+                Renderers = renderers;
+                Colliders = colliders;
+            }
+        }
         public enum NPCTypeSafety
         {
             Friendly,
@@ -295,6 +320,8 @@ namespace GPhys.Abstracts
 
         public NPCModelData NPCModelData = null;
 
+        public Dictionary<string, BodyGroup> BodyGroups = new Dictionary<string, BodyGroup>();
+
         public bool canThink
         {
             get
@@ -359,6 +386,38 @@ namespace GPhys.Abstracts
             }
         }
 
+        public void RegisterBodyGroup(string name, BodyGroup group)
+        {
+            if (BodyGroups.ContainsKey(name))
+            {
+                Debug.LogWarning($"Body group '{name}' is already registered. Overwriting.");
+                BodyGroups[name] = group;
+            }
+            else
+            {
+                BodyGroups.Add(name, group);
+            }
+        }
+
+        public void SetBodyGroup(string name, bool enable)
+        {
+            if (BodyGroups.TryGetValue(name, out BodyGroup group))
+            {
+                for(int i = 0; i < group.Renderers.Length; i++)
+                {
+                    group.Renderers[i].enabled = enable;
+                }
+                for (int i = 0; i < group.Colliders.Length; i++)
+                {
+                    group.Colliders[i].enabled = enable;
+                }
+            }
+            else
+            {
+                Debug.LogWarning($"Body group '{name}' not found.");
+            }
+        }
+
         public NPCModelData CreateData(NPCModelData data)
         {
             NPCModelData = data;
@@ -383,6 +442,25 @@ namespace GPhys.Abstracts
                     }
                 }
             }
+        }
+
+        public virtual bool CanSee(Transform pos)
+        {
+            RaycastHit hit;
+            Vector3 eyePos = EyePosition();
+            Vector3 targetPos = pos.position;
+            if (Physics.Raycast(eyePos, (targetPos - eyePos).normalized, out hit, Vector3.Distance(eyePos, targetPos), groundLayer))
+            {
+                // If we hit the target directly or its root, we can see it
+                if (hit.transform == pos || hit.transform.root == pos.root)
+                    return true;
+            }
+            else
+            {
+                // we could see it
+                return true;
+            }
+            return false;
         }
 
 
@@ -444,7 +522,7 @@ namespace GPhys.Abstracts
                 return 400;
             if (target.gameObject.TryGetComponent<ClassicBullSquid>(out _))
                 return 500;
-            if (target.gameObject.TryGetComponent<Barnacle>(out _))
+            if (target.gameObject.TryGetComponent<ClassicBarnacle>(out _))
                 return 200;
 
             if (target.gameObject.TryGetComponent<GNPC>(out GNPC npc))

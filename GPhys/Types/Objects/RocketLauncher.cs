@@ -149,41 +149,6 @@ namespace GPhys.Types.Objects
                         continue;
                     }
 
-                    Vector3 rocketPos = rocketScript.transform.position;
-                    int hitCount = Plugin.SpawnedGNPCs.Count;
-
-                    GNPC bestTarget = null;
-                    float bestScore = float.MinValue;
-                    for (int h = 0; h < hitCount; h++)
-                    {
-                        GNPC npc = Plugin.SpawnedGNPCs_GNPCType[h];
-                        if (npc == null) continue;
-
-                        float distSqr = (npc.transform.position - rocketPos).sqrMagnitude;
-                        if (distSqr > searchRadius * searchRadius) continue;
-
-                        float score = npc.maxHealth - distSqr * 0.01f;
-                        if (score > bestScore)
-                        {
-                            bestTarget = npc;
-                            bestScore = score;
-                        }
-                    }
-
-                    if (bestTarget != null)
-                    {
-                        Vector3 leadPos = bestTarget.transform.position;
-                        if (bestTarget.GetComponent<Rigidbody>())
-                        {
-                            float rocketSpeed = rocketScript.speed;
-                            Vector3 toTarget = bestTarget.transform.position - rocketScript.transform.position;
-                            float timeToTarget = toTarget.magnitude / rocketSpeed;
-                            leadPos += bestTarget.GetComponent<Rigidbody>().velocity * timeToTarget;
-                        }
-                        rocketScript.SetTarget(leadPos);
-                        continue;
-                    }
-
                     Transform head = XRSettings.isDeviceActive ? inLeftHand ? GTPlayer.Instance.LeftHand.controllerTransform : GTPlayer.Instance.RightHand.controllerTransform : GTPlayer.Instance.headCollider.transform;
                     rocketScript.SetTarget(laserDot.position);
                 }

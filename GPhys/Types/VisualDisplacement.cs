@@ -11,14 +11,12 @@ namespace GPhys.Types
     {
         #region Variables
 
-        // everything but the UI layer.
         public LayerMask m_LayerMask = ~(1 << 4);
         public int m_TextureSize = 819;
 
         public bool m_DisablePixelLights = true;
         public int m_framesNeededToUpdate = 0;
 
-        // Make the portal cameras static and shared
         private static Dictionary<Camera, Camera> s_PortalCameras = new Dictionary<Camera, Camera>();
         private int m_frameCounter = 0;
         private static bool s_InsideRendering = false;
@@ -28,7 +26,6 @@ namespace GPhys.Types
         private RenderTexture m_PortalTextureRight = null;
         private int m_OldReflectionTextureSize = 0;
 
-        // Singleton instance
         private static VisualDisplacement s_MainInstance = null;
         private static List<VisualDisplacement> s_Instances = new List<VisualDisplacement>();
 
@@ -42,21 +39,18 @@ namespace GPhys.Types
         private void OnEnable()
         {
             s_Instances.Add(this);
-            // Only the first enabled instance becomes the main handler
             if (s_MainInstance == null)
             {
                 s_MainInstance = this;
                 RenderPipelineManager.beginCameraRendering += UpdateCamera;
             }
 
-            // set layer to UI
             gameObject.layer = 4;
         }
 
         private void OnDisable()
         {
             s_Instances.Remove(this);
-            // Only the main instance should detach and clean up
             if (s_MainInstance == this)
             {
                 RenderPipelineManager.beginCameraRendering -= UpdateCamera;
@@ -79,7 +73,6 @@ namespace GPhys.Types
 
         void UpdateCamera(ScriptableRenderContext src, Camera camera)
         {
-            // Only the main instance handles rendering
             if (s_MainInstance != this)
                 return;
 
@@ -158,7 +151,7 @@ namespace GPhys.Types
                 }
                 else
                 {
-                    if(GetComponent<ParticleSystem>() != null)
+                    if (GetComponent<ParticleSystem>() != null)
                     {
                         var ps = GetComponent<ParticleSystem>();
                         var psr = ps.GetComponent<ParticleSystemRenderer>();

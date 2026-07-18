@@ -49,6 +49,8 @@ namespace GPhys.Types.Objects
         public Vector3 overrideFootPosition;
 
         public bool stopConstraintMovement;
+        public Vector3 posFroe;
+        public bool freezeFoot = false;
         public bool useLRFFoot = false; // left right forward backward, instead of just up and down
 
         public bool UseAnimatorTimes = true;
@@ -56,11 +58,12 @@ namespace GPhys.Types.Objects
         public bool wasFootAtTimeWhenOneSet = false;
         public string animatorParameterName = "LF";
 
-        private float maxTurnAngleBeforeForceReset = 65f;
-        private float footLocalXZResetThreshold = 0.03f; // near zero in local space
+        public bool forceResetFromTurn = false;
+        public Quaternion lockedBodyRotation;
 
-        private bool forceResetFromTurn;
-        private Quaternion lockedBodyRotation;
+        public float turnResetAngle = 45f; // degrees, tweak as needed
+        public float footSnapThreshold = 0.05f; // how close is "mostly there"
+        private bool isReturningToOrigin = false;
 
         public struct StriderHitData
         {
@@ -107,6 +110,13 @@ namespace GPhys.Types.Objects
                 return; // we dont solve foot IK
             }
 
+            if(freezeFoot)
+            {
+                SetGlobalFootPosition(posFroe);
+                ApplySlerping();
+                return;
+            }
+
             if (overrideFoot)
             {
                 SetGlobalFootPosition(overrideFootPosition);
@@ -114,9 +124,75 @@ namespace GPhys.Types.Objects
                 return;
             }
 
+
             if (UseAnimatorTimes)
             {
                 float animTime = baseStrider.animator.GetFloat(animatorParameterName);
+
+                float angleDelta = Quaternion.Angle(lockedBodyRotation, baseStrider.transform.rotation);
+                if (angleDelta > turnResetAngle && !isReturningToOrigin)
+                {
+                    isReturningToOrigin = true;
+                    stopConstraintMovement = true;
+                    SetFootOffset(Vector3.zero);
+                }
+
+                if (isReturningToOrigin)
+                {
+                    float dist = Vector3.Distance(footTarget.localPosition, Vector3.zero);
+                    if (dist < footSnapThreshold)
+                    {
+                        isReturningToOrigin = false;
+                        stopConstraintMovement = false;
+                        lockedBodyRotation = baseStrider.transform.rotation;
+                    }
+                    else
+                    {
+                        SetFootOffset(Vector3.zero);
+                    }
+                    // in the background, calculate the footAtTimeWhenOne for when we return to normal operation
+                    _ray.origin = footTarget.position + Vector3.up * 12f;
+                    _ray.direction = Vector3.down;
+
+                    // Get the foot's collider to exclude it from raycast results
+                    Collider footCollider = footTarget.GetComponent<Collider>();
+
+                    RaycastHit[] hits = Physics.RaycastAll(_ray, rayDistance, groundMask, QueryTriggerInteraction.Ignore);
+                    float closestDist = float.MaxValue;
+                    RaycastHit? bestHit = null;
+
+                    foreach (var hit in hits)
+                    {
+                        if (footCollider != null && hit.collider == footCollider)
+                            continue;
+
+                        if (hit.collider.transform.root.GetComponent<Ragdoll>())
+                            continue;
+
+                        // if the hit is above the hunter's centre of boundries or if it hits any other foot ik, just ignore
+                        if (hit.point.y > baseStrider.centreOfBounds.y)
+                            continue;
+
+                        if (hit.collider.GetComponentInParent<StriderFootIK>() != null && hit.collider.GetComponentInParent<StriderFootIK>() != this)
+                            continue;
+
+                        if (hit.distance < closestDist)
+                        {
+                            closestDist = hit.distance;
+                            bestHit = hit;
+                        }
+                    }
+
+                    if (bestHit.HasValue)
+                    {
+                        currentData.point = bestHit.Value.point;
+                        currentData.distance = this.transform.InverseTransformPoint(bestHit.Value.point).y;
+                        lastHitTime = Time.time;
+                        _hasData = true;
+                    }
+                    ApplySlerping();
+                    return;
+                }
 
                 if (animTime > 0.5f && !forceResetFromTurn)
                 {
@@ -354,19 +430,6 @@ namespace GPhys.Types.Objects
                         wasOnGround = false;
                     }
                 }
-            }
-
-            public void OnCollisionEnter(Collision collision)
-            {
-                Console.WriteLine("Foot collided with: " + collision.gameObject.name);
-                if (Time.time - lastStepTime < stepCooldown)
-                    return;
-
-                if (collision.transform.root.GetComponent<Ragdoll>())
-                    return;
-
-                footIK.PlayFootstep();
-                lastStepTime = Time.time;
             }
         }
     }

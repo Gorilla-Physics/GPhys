@@ -638,6 +638,7 @@ namespace GPhys.Types.Objects
             }
         }
 
+
         private Vector3 GetMindControlTargetPosition()
         {
             if (mindControlCamera == null) return transform.position + transform.forward * 50f;
@@ -663,7 +664,9 @@ namespace GPhys.Types.Objects
             animator.SetFloat(StriderAnimMoveZ, moveZ, 0.1f, Time.deltaTime);
 
             // rotate minigun towards miniGunLocalRotationTarget (default is 0, 0, 0)
-            headMinigun.localRotation = Quaternion.Slerp(headMinigun.localRotation, miniGunLocalRotationTarget, Time.deltaTime * miniGunRotationSpeed);
+           // headMinigun.localRotation = Quaternion.Slerp(headMinigun.localRotation, miniGunLocalRotationTarget, Time.deltaTime * miniGunRotationSpeed);
+           // use movetowards instead
+            headMinigun.localRotation = Quaternion.RotateTowards(headMinigun.localRotation, miniGunLocalRotationTarget, Time.deltaTime * miniGunRotationSpeed * 100f);
 
             // big cannon doesnt rotate
         }
@@ -711,16 +714,25 @@ namespace GPhys.Types.Objects
 
         public void DamageAnimation()
         {
-            if (hindFootIK.stopConstraintMovement || leftFootIK.stopConstraintMovement || rightFootIK.stopConstraintMovement)
-                return;
             animator.Play("OuchSoft", 1);
             hindFootIK.stopConstraintMovement = true;
             leftFootIK.stopConstraintMovement = true;
             rightFootIK.stopConstraintMovement = true;
+            hindFootIK.freezeFoot = true;
+            hindFootIK.posFroe = hindFootIK.transform.position;
+            leftFootIK.freezeFoot = true;
+            leftFootIK.posFroe = leftFootIK.transform.position;
+            rightFootIK.freezeFoot = true;
+            rightFootIK.posFroe = rightFootIK.transform.position;
+            transform.FindBone("Rig 1").GetComponent<Rig>().weight = 0;
             this.DelayedAction(1.12f, () => {
                 hindFootIK.stopConstraintMovement = false;
                 leftFootIK.stopConstraintMovement = false;
                 rightFootIK.stopConstraintMovement = false;
+                hindFootIK.freezeFoot = false;
+                leftFootIK.freezeFoot = false;
+                rightFootIK.freezeFoot = false;
+                transform.FindBone("Rig 1").GetComponent<Rig>().weight = 1;
             });
         }
 
@@ -1672,7 +1684,7 @@ namespace GPhys.Types.Objects
                 return 400;
             if (target.gameObject.TryGetComponent<ClassicBullSquid>(out _))
                 return 500;
-            if (target.gameObject.TryGetComponent<Barnacle>(out _))
+            if (target.gameObject.TryGetComponent<ClassicBarnacle>(out _))
                 return 200;
 
             if (target.gameObject.TryGetComponent<GNPC>(out GNPC npc))

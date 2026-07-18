@@ -525,7 +525,7 @@ namespace GPhys.Types.Objects
                 return;
             }
 
-            if (hitObject.TryGetComponent<Barnacle>(out var barnacle))
+            if (hitObject.TryGetComponent<ClassicBarnacle>(out var barnacle))
             {
                 barnacle.TakeDamage(damage);
                 Debug.Log($"Hit Barnacle for {damage} damage with Tau Cannon");

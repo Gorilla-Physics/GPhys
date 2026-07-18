@@ -392,6 +392,7 @@ namespace GPhys.Types
                 {
                     GlobalEffects.AudioEffects.Instance.HandleNewAudioSourcePlayOneShot(source, clip, volume);
                     source.PlayOneShot(clip, volume);
+                    source.pitch = 1f;
                 }
                 else
                 {

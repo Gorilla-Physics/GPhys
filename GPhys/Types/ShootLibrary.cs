@@ -22,6 +22,7 @@ using GPhys.Types.Objects.RaceX.StandFamily;
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Linq;
 using UnityEngine;
 using static GPhys.Types.ImpactSoundManager;
 using static UnityEngine.UI.Image;
@@ -44,7 +45,8 @@ namespace GPhys.Types
         Chopper,
         Turret,
         Laser,
-        Tau
+        Tau,
+        Defense
     }
 
     public enum ShotType
@@ -113,6 +115,20 @@ namespace GPhys.Types
                     fireRate = 0.001f,
                     pelletsPerShot = 1,
                     projectilePrefab = Plugin.Instance.DefaultProjectile,
+                    usesTracer = true,
+                    tracerColor = Color.blue,
+                    tracerWidth = 0.05f,
+                    tracerDuration = 0.07f
+                },
+                                                                               new BulletConfig
+                {
+                    bulletType = BulletType.Defense,
+                    shotType = ShotType.Projectile,
+                    damage = 25f,
+                    range = 35f,
+                    fireRate = 0.001f,
+                    pelletsPerShot = 1,
+                    projectilePrefab = PrecacheAsset<GameObject>("DefenseProjectile"),
                     usesTracer = true,
                     tracerColor = Color.blue,
                     tracerWidth = 0.05f,
@@ -519,6 +535,7 @@ namespace GPhys.Types
             switch (bulletType)
             {
                 case BulletType.Pistol: return 195f;
+                case BulletType.Defense: return 195f;
                 case BulletType.Rocket: return 25f;
                 case BulletType.ChainGun: return 60f;
                 case BulletType.StriderCannon: return 180f;
@@ -793,6 +810,11 @@ namespace GPhys.Types
         private const float triggerTimeout = 1.5f;
         private bool isNearNPC = false;
         public bool weAlreadyKnowWereGonnaHitTheNPC = false;
+        public Vector3[] cachedVelocitiesPreHit;
+        public Vector3[] cachedPositionsPreHit;
+        public static Rigidbody[] bodiesWeNeedToTrack;
+        public float lastVelocityCheckTime = 0f;
+        public float velocityCheckInterval = 0.05f;
 
         public void Update()
         {
@@ -805,8 +827,8 @@ namespace GPhys.Types
                 return; // how the fuck
             }
 
-            // only shoot off rockets if the shooter is a gunship
-            if (shooterTransform.gameObject.GetComponent<GunShip>() != null)
+            // only shoot off rockets if the shooter is a gunship or missile defense.
+            if (shooterTransform.gameObject.GetComponent<GunShip>() != null || shooterTransform.gameObject.GetComponent<MissileDefense>())
             {
                 // check for Rockets, and if we are atleast 6 units away from it then handle a collison and set its isAuger boolean to true
                 Rocket.activeRockets.ForEach(rocket =>
@@ -867,6 +889,22 @@ namespace GPhys.Types
                     HandleWoosh();
                 }
             }
+
+            // last thing we do so if it fails it doesnt break the whole projectile system
+            if (Time.time - lastVelocityCheckTime >= velocityCheckInterval)
+            {
+                try
+                {
+                    bodiesWeNeedToTrack = bodiesWeNeedToTrack.Where(rb => rb != null).ToArray();
+                    cachedVelocitiesPreHit = bodiesWeNeedToTrack.Select(rb => rb.velocity).ToArray();
+                    cachedPositionsPreHit = bodiesWeNeedToTrack.Select(rb => rb.position).ToArray();
+                    lastVelocityCheckTime = Time.time;
+                }
+                catch (Exception e)
+                {
+                    Debug.LogError($"ShootLibraryProjectile: Error updating cached velocities and positions: {e.Message}");
+                }
+            }
         }
 
         public void HandleWoosh()
@@ -909,6 +947,24 @@ namespace GPhys.Types
             this.damageMultiplier = damageMultiplier;
             this.ignoredTransforms = ignoredTransforms ?? new List<Transform>();
             ActiveProjectiles.Add(this);
+
+            List<Rigidbody> bodies = new List<Rigidbody>();
+            if (GTPlayer.Instance.playerRigidBody != null)
+                bodies.Add(GTPlayer.Instance.playerRigidBody);
+
+            foreach (var npc in Plugin.SpawnedGNPCs_GNPCType)
+            {
+                if (npc != null)
+                {
+                    Rigidbody rb = npc.GetComponent<Rigidbody>();
+                    if (rb != null)
+                        bodies.Add(rb);
+                }
+            }
+
+            bodiesWeNeedToTrack = bodies.ToArray();
+            cachedVelocitiesPreHit = bodiesWeNeedToTrack.Select(rb => rb.velocity).ToArray();
+            cachedPositionsPreHit = bodiesWeNeedToTrack.Select(rb => rb.position).ToArray();
 
             thisCollider = GetComponent<Collider>();
             if (thisCollider == null)
@@ -1246,14 +1302,31 @@ namespace GPhys.Types
                         SpawnRic(hitPoint, Quaternion.LookRotation(-hitNormal));
                     }
 
+                    // to whatever we hit, check if it had a rigidbody and if it did, set its velocity to the cached velocity we had before we hit it.
+                    Rigidbody hitRigidbody = hitTransform.GetComponent<Rigidbody>();
+                    if (hitRigidbody != null)
+                    {
+                        int index = Array.IndexOf(bodiesWeNeedToTrack, hitRigidbody);
+                        if (index >= 0 && index < cachedVelocitiesPreHit.Length)
+                        {
+                            hitRigidbody.velocity = cachedVelocitiesPreHit[index];
+                            hitRigidbody.position = cachedPositionsPreHit[index];
+                        }
+                    }
+
                     didDamageSomeone = true;
                 }
             }
-            if(Vector3.Distance(hitPoint, GorillaTagger.Instance.transform.position) <= 2.5f && shooterTransform != GorillaTagger.Instance.transform)
+            if(Vector3.Distance(hitPoint, GorillaTagger.Instance.transform.position) <= 2.5f && shooterTransform != GorillaTagger.Instance.transform && hitTransform.root == GorillaTagger.Instance.transform.root)
             {
                 GTHealth.Instance.Damage(damage, GTHealth.DamageType.Bullet, ShootLibrary.GetShooterName(shooterTransform));
                 BloodSystem.SplashBlood(hitPoint);
                 didDamageSomeone = true;
+                // reset velocity
+                Vector3 cachedVel = cachedVelocitiesPreHit[0];
+                Vector3 cachedPos = cachedPositionsPreHit[0];
+                GTPlayer.Instance.SetVelocity(cachedVel);
+                GTPlayer.Instance.playerRigidBody.position = cachedPos;
             }
             // ric effect and stuff
             if(!didDamageSomeone)

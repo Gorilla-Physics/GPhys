@@ -29,6 +29,7 @@ using UnityEngine.AI;
 using static GPhys.Types.Objects.Strider;
 using Debug = UnityEngine.Debug;
 using Random = UnityEngine.Random;
+using static UnityEngine.GraphicsBuffer;
 
 namespace GPhys.Types.Objects
 {
@@ -78,8 +79,8 @@ namespace GPhys.Types.Objects
 
         public float turnSpeed = 3.2f;
 
-        public float WalkSpeed = 1.6f;
-        public float CanterSpeed = 2.7f;
+        public float WalkSpeed = 2f;
+        public float CanterSpeed = 3.5f;
         public float ProwlSpeed = 1.7f;
 
         public Vector3 centreOfBoundries;
@@ -197,6 +198,8 @@ namespace GPhys.Types.Objects
         private bool mindControlChargeDebounce = false;
         private bool mindControlJumpDebounce = false;
         private bool mindControlJumping = false;
+
+        public bool isMiniStrider = false;
 
         protected override void Start()
         {
@@ -337,6 +340,12 @@ namespace GPhys.Types.Objects
             flechetteBottom = transform.FindBone("BottomFlechette");
             flechetteTop = transform.FindBone("TopFlechette");
 
+            if(isMiniStrider)
+            {
+                eyeTop = flechetteTop;
+                eyeBottom = flechetteBottom;
+            }
+
             flechetteMuzzleBottom = flechetteBottom.GetComponentInChildren<ParticleSystem>();
             flechetteMuzzleTop = flechetteTop.GetComponentInChildren<ParticleSystem>();
 
@@ -350,11 +359,17 @@ namespace GPhys.Types.Objects
             {
                 Debug.LogError("Strider foot IK setup failed! One or more foot targets not found.");
             }
-            leftFootIK.Setup(leftFootIK.footConstraint, groundLayer, this, transform.FindBone("MiniStrider.l_foot_bone"), new Vector3(0, 0.028f, 0));
-            rightFootIK.Setup(rightFootIK.footConstraint, groundLayer, this, transform.FindBone("MiniStrider.r_toe"), new Vector3(0, 0.028f, 0));
-            hindFootIK.Setup(hindFootIK.footConstraint, groundLayer, this, transform.FindBone("MiniStrider.bck_foot_bone"), new Vector3(0, 0.0288f, 0));
+            leftFootIK.Setup(leftFootIK.footConstraint, groundLayer, this, transform.FindBone("MiniStrider.l_foot_bone"), new Vector3(0, isMiniStrider ? 0 : 0.028f, 0));
+            rightFootIK.Setup(rightFootIK.footConstraint, groundLayer, this, transform.FindBone("MiniStrider.r_toe"), new Vector3(0, isMiniStrider ? 0 : 0.028f, 0));
+            hindFootIK.Setup(hindFootIK.footConstraint, groundLayer, this, transform.FindBone("MiniStrider.bck_foot_bone"), new Vector3(0, isMiniStrider ? 0 : 0.0288f, 0));
+            leftFootIK.animatorParameterName = "LeftFootDown";
+            rightFootIK.animatorParameterName = "RightFootDown";
+            hindFootIK.animatorParameterName = "HindFootDown";
 
-            ChestTransform = transform.FindBone("ChestTarget").GetChild(0);
+            if (!isMiniStrider)
+            {
+                ChestTransform = transform.FindBone("ChestTarget").GetChild(0);
+            }
 
             // snap to a navmesh point (closest)
             if (NavMesh.SamplePosition(transform.position, out NavMeshHit hit, int.MaxValue, NavMesh.AllAreas))
@@ -364,10 +379,13 @@ namespace GPhys.Types.Objects
                 agent.Warp(hit.position);
             }
 
-            Transform bleedTransform = transform.FindBone("BloodDripLoop");
-            if (bleedTransform != null)
+            if (!isMiniStrider)
             {
-                BleedingParticle = bleedTransform.GetComponent<ParticleSystem>();
+                Transform bleedTransform = transform.FindBone("BloodDripLoop");
+                if (bleedTransform != null)
+                {
+                    BleedingParticle = bleedTransform.GetComponent<ParticleSystem>();
+                }
             }
 
             detectionRangeSqr = detectionRange * detectionRange;
@@ -381,8 +399,8 @@ namespace GPhys.Types.Objects
             fallbackTarget = new GameObject("HunterFallbackTarget").transform;
             fallbackTarget.position = new Vector3(9999f, -999f, 9999f);
 
-            this.RagdollCounterpart = Plugin.Instance.HunterCounterpart;
-            this.deathCreatesRagdoll = false; // we handle the ragdoll ourselves so we can set the velocity and stuff
+            this.RagdollCounterpart = !isMiniStrider ? Plugin.Instance.HunterCounterpart : PrecacheAsset<GameObject>("MiniStriderRagdoll_P");
+            this.deathCreatesRagdoll = isMiniStrider ? true : false; // we handle the ragdoll ourselves so we can set the velocity and stuff
             this.CustomRagdollManag += (gameobject) =>
             {
                 GameObject obj = (GameObject)gameobject;
@@ -415,16 +433,58 @@ namespace GPhys.Types.Objects
                 Destroy(obj.GetComponent<Rigidbody>());
                 Destroy(obj.GetComponent<NavMeshAgent>());
             };
-            ledgeCheckCoroutine = StartCoroutine(LedgeCheckRoutine());
+            if (!isMiniStrider)
+            {
+                ledgeCheckCoroutine = StartCoroutine(LedgeCheckRoutine());
+            }
         }
 
         public IEnumerator DeathAnim()
         {
             // stagger in any left or right direction, ragdoll.
-            StaggerDirection staggerDir = Random.value < 0.5f ? StaggerDirection.E : StaggerDirection.W;
-            Stagger(staggerDir);
-            yield return new WaitForSeconds(staggerDistance * 0.7f);
-            Vector3 velocity = staggerDir == StaggerDirection.E ? transform.right * staggerDistance : -transform.right * staggerDistance;
+            // S, SE, E, SW, W
+            string[] randomDirs = new string[] { "S", "SE", "E", "SW", "W" };
+            string randomDir = randomDirs[Random.Range(0, randomDirs.Length)];
+            string animName = "DeathStagger" + randomDir;
+            animator.CrossFade(animName, 0.1f);
+
+            //yield return new WaitForSeconds(staggerDistance * 0.7f);
+            // do the stagger dir but with its own thing
+
+            Vector3 direction = Vector3.zero;
+            switch (randomDir)
+            {
+                case "S":
+                    direction = -transform.forward;
+                    break;
+                case "SE":
+                    direction = (-transform.forward + transform.right).normalized;
+                    break;
+                case "E":
+                    direction = transform.right;
+                    break;
+                case "SW":
+                    direction = (-transform.forward - transform.right).normalized;
+                    break;
+                case "W":
+                    direction = -transform.right;
+                    break;
+            }
+            float elapsed = 0f;
+            Vector3 start = transform.position;
+            Vector3 end = start + direction.normalized * staggerDistance;
+            while (elapsed < staggerDuration)
+            {
+                float t = elapsed / staggerDuration;
+                float curveT = staggerCurve.Evaluate(t);
+                Vector3 newPos = Vector3.Lerp(start, end, curveT);
+                agent.Warp(newPos);
+                canMove = false;
+                elapsed += Time.deltaTime;
+                yield return null;
+            }
+            // use the dir + the stagger distance to get a velocity vector, then pass it to the ragdoll
+            Vector3 velocity = direction * staggerDistance;
             CreateRagdoll(velocity);
         }
 
@@ -730,14 +790,17 @@ namespace GPhys.Types.Objects
                 lastBoundCheck = Time.time;
             }
 
-            if((!isCharging && !isWarning) && currentTarget != null)
+            if (!isMiniStrider)
             {
-                LookAt(targetLookat, 3);
-            }
-            else
-            {
-                // slerp ChestTransform rotation to local 0, 0, 0 of chest rotation
-                ChestTransform.localRotation = Quaternion.Slerp(ChestTransform.localRotation, Quaternion.identity, eyeLookAtSmoothing);
+                if ((!isCharging && !isWarning) && currentTarget != null)
+                {
+                    LookAt(targetLookat, 3);
+                }
+                else
+                {
+                    // slerp ChestTransform rotation to local 0, 0, 0 of chest rotation
+                    ChestTransform.localRotation = Quaternion.Slerp(ChestTransform.localRotation, Quaternion.identity, eyeLookAtSmoothing);
+                }
             }
 
             if (!mindControl)
@@ -764,7 +827,33 @@ namespace GPhys.Types.Objects
                     LookAt(currentFlechetteTarget, 1, turnSpeed * 0.8f);
                 }
             }
-            if (isShooting)
+            if (!isMiniStrider)
+            {
+                if (isShooting && currentTarget != null)
+                {
+                    Transform target = currentTarget;
+                    if (currentStriderThreat != null)
+                    {
+                        target = currentStriderThreat.transform;
+                        if (target != null)
+                            targetLookat = target.position + new Vector3(0, -1.15f, 0);
+                    }
+
+                    RunVolley(target);
+
+                    Vector3 toLookat = targetLookat - currentFlechetteTarget;
+                    if (toLookat.sqrMagnitude > 0.01f)
+                        currentFlechetteTarget += toLookat.normalized * flechetteMoveSpeed * Time.deltaTime;
+
+                    if ((!CanSee(target) || !CanConeSee(target)) && isPlanted)
+                        UnPlant();
+                }
+                else
+                {
+                    currentFlechetteTarget = targetLookat;
+                }
+            }
+            else if (isShooting && currentTarget != null)
             {
                 Transform target = currentTarget;
                 if (currentStriderThreat != null)
@@ -773,21 +862,31 @@ namespace GPhys.Types.Objects
                     if (target != null)
                         targetLookat = target.position + new Vector3(0, -1.15f, 0);
                 }
-
-                RunVolley(target);
-
-                Vector3 toLookat = targetLookat - currentFlechetteTarget;
-                if (toLookat.sqrMagnitude > 0.01f)
-                    currentFlechetteTarget += toLookat.normalized * flechetteMoveSpeed * Time.deltaTime;
-
-                if ((!CanSee(target) || !CanConeSee(target)) && isPlanted)
+                float dist = Vector3.Distance(target.position, transform.position);
+                if (!CanSee(target) || dist > 30f || dist <= 1.4f)
+                {
                     UnPlant();
+                }
+                else
+                {
+                    MiniStriderShoot(target);
+                    currentFlechetteTarget = target.position + new Vector3(0, -1.15f, 0);
+                }
             }
-            else
-            {
-                currentFlechetteTarget = targetLookat;
-            }
+
             AnimationUpdate();
+        }
+
+        public void MiniStriderShoot(Transform target)
+        {
+            // no volley, just shoot every 0.1 seconds, and shoot where the target is
+            if (target == null) return;
+            if (Time.time < nextFlechetteTime) return;
+            // fire from back and forth
+            lastShootEye = 1 - lastShootEye;
+            Transform eye = lastShootEye == 0 ? eyeTop : eyeBottom;
+            ShootFlechette(lastShootEye == 0, Quaternion.LookRotation((target.position - eye.position).normalized));
+            nextFlechetteTime = Time.time + 0.1f;
         }
 
         private void RunVolley(Transform target)
@@ -961,6 +1060,8 @@ namespace GPhys.Types.Objects
             animator.SetFloat("MoveX", moveX, 0.1f, Time.deltaTime);
             animator.SetFloat("MoveZ", moveZ, 0.1f, Time.deltaTime);
 
+            if (isMiniStrider)
+                return;
             if (currentTarget != null && CanSee(currentTarget))
             {
                 // lookat with eyers
@@ -974,9 +1075,7 @@ namespace GPhys.Types.Objects
             if (isPlanted) return;
             canMove = false;
             agent.SetDestination(transform.position);
-            animator.CrossFade("Plant", 0.2f);
-            animator.SetBool("Minigun", true);
-            animator.Play("RangeAttackStart", 2);
+            animator.CrossFade("Plant", isMiniStrider ? 0.01f : 0.1f);
             followPathType = FollowPathType.LookAtTarget;
             lastPlantShootTime = Time.time;
 
@@ -993,7 +1092,7 @@ namespace GPhys.Types.Objects
                 rightFootIK.initialRotation = transform.forward;
             });
 
-            this.DelayedAction(0.55f, () =>
+            this.DelayedAction(isMiniStrider ? 1.14f : 0.55f, () =>
             {
                 if (CanSee(currentTarget) && CanConeSee(currentTarget))
                 {
@@ -1007,6 +1106,11 @@ namespace GPhys.Types.Objects
                     clampedShotsInARow = 0;
                     nextFlechetteTime = Time.time + initialDelay;
                     missLeft = Random.value > 0.5f;
+
+                    if(isMiniStrider)
+                    {
+                        nextFlechetteTime = Time.time + 0.05f;
+                    }
                 }
                 else
                 {
@@ -1095,9 +1199,20 @@ namespace GPhys.Types.Objects
             isMelee = true;
             canMove = false;
             agent.SetDestination(transform.position);
-            string randomAnimName = lastMeleeAnim == 0 ? "MeleeRight" : "MeleeLeft";
-            string animName = stingers ? "MeleeStings" : randomAnimName;
-            lastMeleeAnim = 1 - lastMeleeAnim; // alternate between 0 and 1
+
+            string animName;
+            if (isMiniStrider)
+            {
+                animName = "MeleeLeft";
+                lastMeleeAnim = 0; 
+            }
+            else
+            {
+                string randomAnimName = lastMeleeAnim == 0 ? "MeleeRight" : "MeleeLeft";
+                animName = stingers ? "MeleeStings" : randomAnimName;
+                lastMeleeAnim = 1 - lastMeleeAnim; 
+            }
+
             animator.CrossFade(animName, 0.1f);
             audioSource.clip = MeleeAnnounce[0];
             audioSource.Play();
@@ -1114,7 +1229,6 @@ namespace GPhys.Types.Objects
                 }
             }
 
-            // when we actually hit
             this.DelayedAction(0.56f, () =>
             {
                 HunterFootIK StoppedIK = lastMeleeAnim == 1 ? rightFootIK : leftFootIK;
@@ -1126,7 +1240,6 @@ namespace GPhys.Types.Objects
                     PlayClips(MeleeHit);
                     PlayClips(TackleHit);
                     if (Random.value < 0.25f) PlayClips(Gloat);
-                    // add force, if they have a navmeshagent add velocity to them, same with rb, if we're the globalgorillatransform then use a special thing
                     if (currentTarget.root == GlobalGorillaTransform.root)
                     {
                         Vector3 forceDirection = (currentTarget.position - transform.position).normalized;
@@ -1154,7 +1267,6 @@ namespace GPhys.Types.Objects
                 ResetAnimationsMovement();
             });
         }
-
         public void Tackle()
         {
             if(currentTarget == null) return;
@@ -1300,6 +1412,7 @@ namespace GPhys.Types.Objects
 
         public bool ShouldCharge(Vector3 startPos, Vector3 endPos, bool useTime, bool checkForCancel)
         {
+            if (isMiniStrider) return false;
             if (currentTarget == null) return false;
             if(!canMove) return false;
             if (useTime) 
@@ -1351,6 +1464,7 @@ namespace GPhys.Types.Objects
         public Vector3 chargeTargetPosition;
         public void ChargeAtTarget()
         {
+            if (isMiniStrider) return;
             if (currentTarget == null) return;
             canMove = true;
             isCharging = true;
@@ -1664,7 +1778,10 @@ namespace GPhys.Types.Objects
                         SetDefaultWalk();
                         break;
                     case MoveType.Prowl:
-                        SetProwl();
+                        if (!isMiniStrider)
+                        {
+                            SetProwl();
+                        }
                         break;
                     case MoveType.Canter:
                         SetCanter();
@@ -1688,7 +1805,11 @@ namespace GPhys.Types.Objects
         { animator.CrossFade("Locomotion", 0.2f); agent.speed = WalkSpeed; }
 
         public void SetProwl()
-        { animator.CrossFade("Prowl", 0.2f); agent.speed = ProwlSpeed; }
+        {
+            if (isMiniStrider) return;
+            animator.CrossFade("Prowl", 0.2f);
+            agent.speed = ProwlSpeed;
+        }
 
         public void SetCanter()
         { animator.CrossFade("Canter", 0.2f); agent.speed = CanterSpeed; }
@@ -1706,7 +1827,7 @@ namespace GPhys.Types.Objects
             Vector3 basePos = flechette.position;
 
             Vector3 directionVector = direction * Vector3.forward;
-            ShootLibrary.Instance.FireShot(BulletType.HunterFlechette, basePos, basePos + directionVector * 100f, this.transform, (v, h, s) => { }, 1f, new() { this.transform });
+            ShootLibrary.Instance.FireShot(isMiniStrider ? BulletType.AR2 : BulletType.HunterFlechette, basePos, basePos + directionVector * 100f, this.transform, (v, h, s) => { }, isMiniStrider ? 0.7f : 1f, new() { this.transform });
             muzzle.Play();
 
             PlayClip(FireMinigun);
@@ -1737,13 +1858,33 @@ namespace GPhys.Types.Objects
 
             for (int i = 1; i < origins.Length; i++)
             {
-                Vector3 origin = origins[i];
-                Vector3 dir = (targetPos - origin).normalized;
-                float rayDist = Vector3.Distance(origin, targetPos);
-
-                if (Physics.Raycast(origin, dir, out RaycastHit hit, rayDist, groundLayer))
+                if (isMiniStrider)
                 {
-                    if (hit.transform.root == target.root)
+                    // flipped logic sorta, if the raycast hits something that is not the target, then we cannot see it
+                    Vector3 origin = origins[i];
+                    Vector3 dir = (targetPos - origin).normalized;
+                    float rayDist = Vector3.Distance(origin, targetPos);
+
+                    if (Physics.Raycast(origin, dir, out RaycastHit hit, rayDist, groundLayer))
+                    {
+                        // ignore if the hit object has a shootlibrary.ShootLibraryProjectile
+                        if (hit.transform.GetComponent<ShootLibraryProjectile>() != null)
+                        {
+                            didHit = true;
+                            continue;
+                        }
+                        if (hit.transform.root == target.root)
+                        {
+                            didHit = true;
+                            break;
+                        }
+                        else
+                        {
+                            didHit = false;
+                            break;
+                        }
+                    }
+                    else
                     {
                         didHit = true;
                         break;
@@ -1751,8 +1892,28 @@ namespace GPhys.Types.Objects
                 }
                 else
                 {
-                    didHit = true;
-                    break;
+                    Vector3 origin = origins[i];
+                    Vector3 dir = (targetPos - origin).normalized;
+                    float rayDist = Vector3.Distance(origin, targetPos);
+
+                    if (Physics.Raycast(origin, dir, out RaycastHit hit, rayDist, groundLayer))
+                    {
+                        // ignore if the hit object has a shootlibrary.ShootLibraryProjectile
+                        if (hit.transform.GetComponent<ShootLibraryProjectile>() != null)
+                        {
+                            continue;
+                        }
+                        if (hit.transform.root == target.root)
+                        {
+                            didHit = true;
+                            break;
+                        }
+                    }
+                    else
+                    {
+                        didHit = true;
+                        break;
+                    }
                 }
             }
 
@@ -1767,32 +1928,41 @@ namespace GPhys.Types.Objects
             switch (type)
             {
                 case 0: // eyes
-                    // forsome reason it likes to have an offset 90 to the left of the transform, so lets add an offset
-                    Quaternion offset = Quaternion.Euler(0, 90f, 0);
-                    eyeTop.rotation = Quaternion.Slerp(eyeTop.rotation, Quaternion.LookRotation(position - eyeTop.position) * offset, Time.deltaTime * eyeLookAtSmoothing);
-                    eyeBottom.rotation = Quaternion.Slerp(eyeBottom.rotation, Quaternion.LookRotation(position - eyeBottom.position) * offset, Time.deltaTime * eyeLookAtSmoothing);
-                    break;
+                    if (!isMiniStrider)
+                    {
+                        // forsome reason it likes to have an offset 90 to the left of the transform, so lets add an offset
+                        Quaternion offset = Quaternion.Euler(0, 90f, 0);
+                        eyeTop.rotation = Quaternion.Slerp(eyeTop.rotation, Quaternion.LookRotation(position - eyeTop.position) * offset, Time.deltaTime * eyeLookAtSmoothing);
+                        eyeBottom.rotation = Quaternion.Slerp(eyeBottom.rotation, Quaternion.LookRotation(position - eyeBottom.position) * offset, Time.deltaTime * eyeLookAtSmoothing);
+                    }
+                        break;
 
                 case 1: // body
                     base.LookAt(position, finalTurn);
                     break;
 
                 case 2: // both
-                    LookAt(position, 0, finalTurn);
+                    if (!isMiniStrider)
+                    {
+                        LookAt(position, 0, finalTurn);
+                    }
                     LookAt(position, 1, finalTurn);
                     break;
 
                 case 3: // chest
-                    // same smoothing as eyes, but limits up and down to -27 - 27 X (flipped, up is negative), Y and Z dont need to be limited
-                    // calculate toTarget from the body instead of the chest.
-                    Vector3 toTarget = position - transform.position;
-                    float distance = toTarget.magnitude;
-                    Vector3 dir = toTarget.normalized;
-                    float forwardDot = Vector3.Dot(transform.forward, dir);
-                    float angleToTarget = Mathf.Acos(forwardDot) * Mathf.Rad2Deg;
-                    float clampedAngle = Mathf.Clamp(angleToTarget, -27f, 27f);
-                    Quaternion targetRotation = Quaternion.LookRotation(dir) * Quaternion.Euler(clampedAngle, 0, 0);
-                    ChestTransform.rotation = Quaternion.Slerp(ChestTransform.rotation, targetRotation, Time.deltaTime * eyeLookAtSmoothing);
+                    if (!isMiniStrider)
+                    {
+                        // same smoothing as eyes, but limits up and down to -27 - 27 X (flipped, up is negative), Y and Z dont need to be limited
+                        // calculate toTarget from the body instead of the chest.
+                        Vector3 toTarget = position - transform.position;
+                        float distance = toTarget.magnitude;
+                        Vector3 dir = toTarget.normalized;
+                        float forwardDot = Vector3.Dot(transform.forward, dir);
+                        float angleToTarget = Mathf.Acos(forwardDot) * Mathf.Rad2Deg;
+                        float clampedAngle = Mathf.Clamp(angleToTarget, -27f, 27f);
+                        Quaternion targetRotation = Quaternion.LookRotation(dir) * Quaternion.Euler(clampedAngle, 0, 0);
+                        ChestTransform.rotation = Quaternion.Slerp(ChestTransform.rotation, targetRotation, Time.deltaTime * eyeLookAtSmoothing);
+                    }
                     break;
             }
         }
@@ -1828,33 +1998,44 @@ namespace GPhys.Types.Objects
         public Vector3 that;
         private IEnumerator PlayWarningAndSetTarget(Transform target, bool isFirstContact)
         {
-            isWarning = true;
-            currentTarget = target;
-            lastKnownTargetPosition = target.position;
-            currentState = State.Hunt;
-            that = transform.position;
-            animator.CrossFade("Angry", 0.1f);
-            PlayClips(isFirstContact ? FoundEnemyAck : FoundEnemy);
-            yield return new WaitForSeconds(0.07f);
-            hindFootIK.FreezeUnlessBaseHuntersHeadsForwardDotIsTooFarFromWhenWeStartedFreezing = true;
-            hindFootIK.initialRotation = transform.forward;
-            hindFootIK.initalFootPositionGlobal = hindFootIK.footTarget.position;
-            leftFootIK.FreezeUnlessBaseHuntersHeadsForwardDotIsTooFarFromWhenWeStartedFreezing = true;
-            leftFootIK.initialRotation = transform.forward;
-            leftFootIK.initalFootPositionGlobal = leftFootIK.footTarget.position;
-            rightFootIK.FreezeUnlessBaseHuntersHeadsForwardDotIsTooFarFromWhenWeStartedFreezing = true;
-            rightFootIK.initalFootPositionGlobal = rightFootIK.footTarget.position;
-            rightFootIK.initialRotation = transform.forward;
+            if (!isMiniStrider)
+            {
+                isWarning = true;
+                currentTarget = target;
+                lastKnownTargetPosition = target.position;
+                currentState = State.Hunt;
+                that = transform.position;
+                animator.CrossFade("Angry", 0.1f);
+                PlayClips(isFirstContact ? FoundEnemyAck : FoundEnemy);
+                yield return new WaitForSeconds(0.07f);
+                hindFootIK.FreezeUnlessBaseHuntersHeadsForwardDotIsTooFarFromWhenWeStartedFreezing = true;
+                hindFootIK.initialRotation = transform.forward;
+                hindFootIK.initalFootPositionGlobal = hindFootIK.footTarget.position;
+                leftFootIK.FreezeUnlessBaseHuntersHeadsForwardDotIsTooFarFromWhenWeStartedFreezing = true;
+                leftFootIK.initialRotation = transform.forward;
+                leftFootIK.initalFootPositionGlobal = leftFootIK.footTarget.position;
+                rightFootIK.FreezeUnlessBaseHuntersHeadsForwardDotIsTooFarFromWhenWeStartedFreezing = true;
+                rightFootIK.initalFootPositionGlobal = rightFootIK.footTarget.position;
+                rightFootIK.initialRotation = transform.forward;
 
-            yield return new WaitForSeconds(2.08f - 0.07f);
+                yield return new WaitForSeconds(2.08f - 0.07f);
 
-            SetCanter();          
+                SetCanter();
 
-            hindFootIK.FreezeUnlessBaseHuntersHeadsForwardDotIsTooFarFromWhenWeStartedFreezing = false;
-            leftFootIK.FreezeUnlessBaseHuntersHeadsForwardDotIsTooFarFromWhenWeStartedFreezing = false;
-            rightFootIK.FreezeUnlessBaseHuntersHeadsForwardDotIsTooFarFromWhenWeStartedFreezing = false;
+                hindFootIK.FreezeUnlessBaseHuntersHeadsForwardDotIsTooFarFromWhenWeStartedFreezing = false;
+                leftFootIK.FreezeUnlessBaseHuntersHeadsForwardDotIsTooFarFromWhenWeStartedFreezing = false;
+                rightFootIK.FreezeUnlessBaseHuntersHeadsForwardDotIsTooFarFromWhenWeStartedFreezing = false;
 
-            isWarning = false;
+                isWarning = false;
+            }
+            else
+            {
+                currentTarget = target;
+                lastKnownTargetPosition = target.position;
+                currentState = State.Hunt;
+                PlayClips(isFirstContact ? FoundEnemyAck : FoundEnemy);
+                SetCanter();
+            }
         }
 
         public void LateUpdate()
@@ -2268,7 +2449,6 @@ namespace GPhys.Types.Objects
 
             if (distance < loseTargetRange && distance < 30f && distance > 1.6f && CanSee(currentTarget) && !isCharging)
             {
-                // Only allow plant shooting if under the max allowed shots
                 if (currentPlantShots < maxPlantShots)
                 {
                     if (!isPlanted && !isShooting)
@@ -2298,7 +2478,6 @@ namespace GPhys.Types.Objects
                         SetDestination(currentTarget.position, MoveType.Canter, FollowPathType.LookAtTarget);
                     }
 
-                    // Reset plant shots after a cooldown
                     if (Time.time - lastPlantShootTime > plantShootCooldown)
                     {
                         currentPlantShots = 0;
@@ -2402,9 +2581,12 @@ namespace GPhys.Types.Objects
         protected override void OnDie()
         {
             PlayClips(Death);
-            if(!wasGibbed)
+            if (!isMiniStrider)
             {
-                StartCoroutine(DeathAnim());
+                if (!wasGibbed)
+                {
+                    StartCoroutine(DeathAnim());
+                }
             }
         }
         public enum StaggerDirection
@@ -2420,6 +2602,8 @@ namespace GPhys.Types.Objects
 
         public void Stagger(StaggerDirection dir)
         {
+            if (isMiniStrider)
+                return;
             Vector3 staggerDir = Vector3.zero;
             canMove = false;
             string name = dir.ToString();
@@ -2465,24 +2649,83 @@ namespace GPhys.Types.Objects
 
         private float lastPainSoundTime = -100f;
 
-        protected override void OnTakeDamage(float damage)
+        public void TakeDamagey(float damage)
         {
             if (Time.time - lastPainSoundTime > Random.Range(0.5f, 1.2f))
             {
                 PlayClips(Pain);
                 lastPainSoundTime = Time.time;
             }
-            if (damage < 50f)
+            if (isMiniStrider)
+            {
                 animator.SetTrigger("Flinch");
+            }
             else
-                Stagger((StaggerDirection)Random.Range(0, 4));
+            {
+                if (damage < 50f)
+                    animator.SetTrigger("Flinch");
+                else
+                    Stagger((StaggerDirection)Random.Range(0, 4));
+            }
+        }
+
+        protected override void OnTakeDamage(float damage)
+        {
+            TakeDamagey(damage);
             base.OnTakeDamage(damage);
+        }
+
+        public override void TakeDamage(float damage, GTHealth.DamageType type)
+        {
+            if (CanTakeDamageOfType(type))
+            {
+                TakeDamagey(damage);
+                base.TakeDamage(damage, type);
+            }
+            else
+            {
+                Debug.Log("Strider ignored damage of type: " + type);
+            }
+        }
+
+        public override void TakeDamage(float damage, GTHealth.DamageType type, Vector3 hitPoint, Vector3 normalHit)
+        {
+            if (CanTakeDamageOfType(type))
+            {
+                base.TakeDamage(damage, type, hitPoint, normalHit);
+                TakeDamagey(damage);
+            }
+            else
+            {
+                Debug.Log("Strider ignored damage of type: " + type);
+                Quaternion ricRotation = Quaternion.LookRotation(normalHit); // make the ricochet face away from the hit surface
+                // spawn ric
+                SpawnRic(hitPoint, ricRotation);
+            }
+        }
+
+        public override bool DeflectProjectiles()
+        {
+            if (isMiniStrider)
+                return true;
+            return false;
+        }
+
+        public override bool CanTakeDamageOfType(GTHealth.DamageType type)
+        {
+            if(isMiniStrider && type != GTHealth.DamageType.Blast)
+            {
+                return false;
+            }
+            return true;
         }
 
         public override void HandleHint(Hint hint)
         {
             base.HandleHint(hint);
-            switch(hint.hintType)
+            if (isMiniStrider)
+                return;
+            switch (hint.hintType)
             {
                 case Hint.Hint_e.HINT_HUNTER_DESTROYDOOR:
                     // we wont use this anymore, but this wouldve been used for telling the hunter to destroy a door at a specific location.
@@ -2507,6 +2750,8 @@ namespace GPhys.Types.Objects
 
         public void DestroyDoor(Door door)
         {
+            if (isMiniStrider)
+                return;
             if (door != null)
             {
                 canMove = false;

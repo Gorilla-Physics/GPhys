@@ -7,11 +7,16 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.IO;
 using System.Linq;
+using System.Numerics;
 using System.Text;
 using UnityEngine;
+using UnityEngine.InputSystem.XR;
 using UnityEngine.XR;
 using Color = UnityEngine.Color;
+using Quaternion = UnityEngine.Quaternion;
 using Random = UnityEngine.Random;
+using Vector3 = UnityEngine.Vector3;
+using TrackedPosDevice = UnityEngine.SpatialTracking.TrackedPoseDriver;
 
 namespace GPhys.Types
 {
@@ -355,6 +360,17 @@ namespace GPhys.Types
 
         public class ScreenEffects : Singleton<ScreenEffects>
         {
+            public struct ScreenShake_t
+            {
+                public float endtime;
+                public float duration;
+                public float amplitude;
+                public float frequency;
+                public float nextShake;
+                public Vector3 offset;
+                public float angle;
+            };
+
             public class ScreenOverlay
             {
                 public Texture2D[] frames;
@@ -389,6 +405,13 @@ namespace GPhys.Types
             public bool foreverFollowing = false;
 
             public ScreenOverlay currentGifOverlay = null;
+            public const float maxShakeAmplitude = 16;
+
+            public List<GlobalEffects.ScreenEffects.ScreenShake_t> m_ShakeList = new List<GlobalEffects.ScreenEffects.ScreenShake_t>();
+            private UnityEngine.SpatialTracking.TrackedPoseDriver activeTrackedPoseDriver = null;
+
+            private Vector3 m_vecShakeAppliedOffset = Vector3.zero;
+            private float m_flShakeAppliedAngle = 0f;
 
             public void Start()
             {
@@ -500,6 +523,60 @@ namespace GPhys.Types
                 System.IO.File.WriteAllBytes(path, imageBytes);
                 Debug.Log($"Screenshot saved to: {path}");
                 Destroy(screenImage);
+            }
+
+            /*inline float ComputeShakeAmplitude( const Vector &center, const Vector &shakePt, float amplitude, float radius ) 
+{
+	if ( radius <= 0 )
+		return amplitude;
+
+	float localAmplitude = -1;
+	Vector delta = center - shakePt;
+	float distance = delta.Length();
+
+	if ( distance <= radius )
+	{
+		// Make the amplitude fall off over distance
+		float flPerc = 1.0 - (distance / radius);
+		localAmplitude = amplitude * flPerc;
+	}
+
+	return localAmplitude;
+}*/
+            public float ComputeShakeAmplitude(Vector3 center, Vector3 shakePt, float amplitude, float radius)
+            {
+                if (radius <= 0f)
+                    return amplitude;
+                Vector3 delta = center - shakePt;
+                float distance = delta.magnitude;
+                if (distance <= radius)
+                {
+                    float flPerc = 1f - (distance / radius);
+                    return amplitude * flPerc;
+                }
+                return -1f;
+            }
+
+            //void UTIL_ScreenShake( const Vector &center, float amplitude, float frequency, float duration, float radius, ShakeCommand_t eCommand, bool bAirShake )
+            internal void INTERN_SCREENSHAKE(Vector3 center, float amplitude, float frequency, float duration, float radius, bool bAirShake)
+            {
+                if (amplitude <= 0f || frequency <= 0f || duration <= 0f)
+                    return;
+                if (GTPlayer.Instance == null)
+                    return;
+                Vector3 playerPos = GTPlayer.Instance.mainCamera.transform.position;
+                float localAmplitude = ComputeShakeAmplitude(playerPos, center, amplitude, radius);
+                if (localAmplitude < 0f)
+                    return;
+                ScreenShake_t shake = new ScreenShake_t
+                {
+                    endtime = Time.time + duration,
+                    duration = duration,
+                    amplitude = localAmplitude,
+                    frequency = frequency,
+                    nextShake = Time.time
+                };
+                m_ShakeList.Add(shake);
             }
 
             private IEnumerator SmoothFollowOut()
@@ -651,71 +728,116 @@ namespace GPhys.Types
                     }
                     GTHealth.Instance.DoLaunch(Vector3.zero);
                 }
-            }
-
-            public void DoShake(float duration, float amplitude, float frequency, Vector3 direction, bool oneShot)
-            {
-                StartCoroutine(ShakeRoutine(duration, amplitude, frequency, direction, oneShot));
-            }
-
-            public void DoShake(float duration) => DoShake(duration, 1f, 20f, Vector3.one, false);
-            public void DoShake(float duration, float amplitude) => DoShake(duration, amplitude, 20f, Vector3.one, false);
-            public void DoShake() => DoShake(0.5f, 1f, 20f, Vector3.one, false);
-
-            public void DamageShake(float damage, Vector3 direction)
-            {
-                float duration = Mathf.Clamp(damage * 0.05f, 0.2f, 1f);
-                float amplitude = Mathf.Clamp(damage * 0.1f, 0.5f, 3f);
-                DoShake(duration, amplitude, 25f, direction.normalized, true);
-            }
-
-            public void DamageShake(float damage)
-            {
-                Vector3 dir = Random.onUnitSphere;
-                DamageShake(damage, dir);
-            }
-
-            private IEnumerator ShakeRoutine(float duration, float amplitude, float frequency, Vector3 direction, bool oneShot)
-            {
-                var cams = Camera.allCameras;
-                Quaternion[] originalRot = new Quaternion[cams.Length];
-                bool vrActive = UnityEngine.XR.XRSettings.isDeviceActive;
-
-                for (int i = 0; i < cams.Length; i++)
-                    originalRot[i] = cams[i].transform.localRotation;
-
-                float elapsed = 0f;
-
-                while (elapsed < duration)
+               /* if (m_ShakeList.Count == 0 && activeTrackedPoseDriver != null)
                 {
-                    float progress = elapsed / duration;
-                    float fade = oneShot ? (1f - progress) : 1f;
-
-                    float shakeX = Mathf.Sin(elapsed * frequency) * amplitude * fade * direction.x;
-                    float shakeY = Mathf.Cos(elapsed * frequency) * amplitude * fade * direction.y;
-                    float shakeZ = Mathf.Sin(elapsed * frequency) * amplitude * fade * direction.z;
-
-                    Vector3 baseEuler;
-                    if (vrActive)
-                        baseEuler = InputTracking.GetLocalRotation(UnityEngine.XR.XRNode.Head).eulerAngles;
-                    else
-                        baseEuler = cams[0].transform.localRotation.eulerAngles - originalRot[0].eulerAngles;
-
-                    Quaternion offset = Quaternion.Euler(
-                        baseEuler.x + shakeX,
-                        baseEuler.y + shakeY,
-                        baseEuler.z + shakeZ
-                    );
-
-                    for (int i = 0; i < cams.Length; i++)
-                        cams[i].transform.localRotation = originalRot[i] * offset;
-
-                    elapsed += Time.deltaTime;
-                    yield return null;
+                    activeTrackedPoseDriver.enabled = true;
+                    activeTrackedPoseDriver = null;
                 }
 
-                for (int i = 0; i < cams.Length; i++)
-                    cams[i].transform.localRotation = originalRot[i];
+                CalcShake();
+
+                for (int i = m_ShakeList.Count - 1; i >= 0; i--)
+                {
+                    var shake = m_ShakeList[i];
+                    if (Time.time > shake.endtime)
+                    {
+                        m_ShakeList.RemoveAt(i);
+                        continue;
+                    }
+                    if (Time.time >= shake.nextShake)
+                    {
+                        var cam = GTPlayer.Instance.mainCamera;
+                        if (cam == null) continue;
+
+                        var xrRig = cam.GetComponent<UnityEngine.SpatialTracking.TrackedPoseDriver>();
+                        if (xrRig != null)
+                        {
+                            if (activeTrackedPoseDriver == null)
+                            {
+                                xrRig.enabled = false;
+                                activeTrackedPoseDriver = xrRig;
+                            }
+
+                            Vector3 hmdPosition = InputTracking.GetLocalPosition(XRNode.Head);
+                            Quaternion hmdRotation = InputTracking.GetLocalRotation(XRNode.Head);
+                            
+                            ApplyShake(ref hmdPosition, ref hmdRotation, 1f);
+
+                            cam.transform.localPosition = InputTracking.GetLocalPosition(XRNode.Head); // no no, NO positioning the head.
+                            cam.transform.localRotation = hmdRotation;
+                        }
+                        else
+                        {
+                            Debug.LogWarning("No TrackedPoseDriver found on main camera for screen shake.");
+                        }
+                    }
+                }*/
+            }
+
+
+            private void CalcShake()
+            {
+                m_vecShakeAppliedOffset = Vector3.zero;
+                m_flShakeAppliedAngle = 0f;
+
+                for (int i = m_ShakeList.Count - 1; i >= 0; i--)
+                {
+                    var pShake = m_ShakeList[i];
+
+                    if (pShake.endtime == 0f)
+                        continue;
+
+                    if (Time.time > pShake.endtime || pShake.duration <= 0f || pShake.amplitude <= 0f || pShake.frequency <= 0f)
+                    {
+                        m_ShakeList.RemoveAt(i);
+                        continue;
+                    }
+
+                    if (Time.time > pShake.nextShake)
+                    {
+                        pShake.nextShake = Time.time + (1f / pShake.frequency);
+
+                        pShake.offset = new Vector3(
+                            Random.Range(-pShake.amplitude, pShake.amplitude),
+                            Random.Range(-pShake.amplitude, pShake.amplitude),
+                            Random.Range(-pShake.amplitude, pShake.amplitude)
+                        );
+
+                        pShake.angle = Random.Range(-pShake.amplitude * 0.25f, pShake.amplitude * 0.25f);
+                    }
+
+                    float fraction = (pShake.endtime - Time.time) / pShake.duration;
+                    float freq = fraction != 0f ? (pShake.frequency / fraction) : 0f;
+
+                    fraction *= fraction;
+
+                    float angle = Time.time * freq;
+                    if (angle > 1e8f)
+                        angle = 1e8f;
+
+                    fraction = fraction * Mathf.Sin(angle);
+
+                    m_vecShakeAppliedOffset += pShake.offset * fraction;
+                    m_flShakeAppliedAngle += pShake.angle * fraction;
+
+                    pShake.amplitude -= pShake.amplitude * (Time.deltaTime / pShake.duration);
+                    m_ShakeList[i] = pShake;
+                }
+            }
+
+            private void ApplyShake(ref Vector3 position, ref Quaternion rotation, float factor)
+            {
+                position += m_vecShakeAppliedOffset * factor;
+                Vector3 eulerAngles = rotation.eulerAngles;
+                eulerAngles.z += m_flShakeAppliedAngle * factor;
+                rotation = Quaternion.Euler(eulerAngles);
+            }
+
+            public void ClearAllShakes()
+            {
+                m_ShakeList.Clear();
+                m_vecShakeAppliedOffset = Vector3.zero;
+                m_flShakeAppliedAngle = 0f;
             }
 
             public void FlashScreen(float duration, Color color, bool fadeOutAfterSeconds = false)

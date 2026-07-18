@@ -158,7 +158,7 @@ namespace GPhys.Types.Objects
                 return;
             }
 
-            if (hitObject.TryGetComponent<Barnacle>(out var barnacle))
+            if (hitObject.TryGetComponent<ClassicBarnacle>(out var barnacle))
             {
                 barnacle.TakeDamage(damage);
                 PlayRandomSound(hitSounds);
@@ -229,7 +229,7 @@ namespace GPhys.Types.Objects
                 return;
             }
 
-            if (hitObject.TryGetComponent<Barnacle>(out var barnacle))
+            if (hitObject.TryGetComponent<ClassicBarnacle>(out var barnacle))
             {
                 barnacle.TakeDamage(damage);
                 PlayRandomSound(hitSounds);

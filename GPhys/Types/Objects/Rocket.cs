@@ -36,7 +36,11 @@ namespace GPhys.Types.Objects
         private float gracePeriodEnd = 0f;
         private bool isSolid = true;
 
+        public float health = 500f;
+
         public static List<Rocket> activeRockets = new List<Rocket>();
+
+        private float augerStartTime = 0f;
 
         public void Start()
         {
@@ -61,6 +65,11 @@ namespace GPhys.Types.Objects
             }
         }
 
+        public Vector3 GetSmoothedVelocity()
+        {
+            return rb.velocity;
+        }
+
         private void FixedUpdate()
         {
             if (isAuger)
@@ -78,10 +87,26 @@ namespace GPhys.Types.Objects
             hasTarget = true;
         }
 
+        public void TakeDamage(float damage)
+        {
+            if (Time.time < gracePeriodEnd)
+            {
+                return;
+            }
+            health -= damage;
+            if (health <= 0f)
+            {
+                ShotDown();
+            }
+        }
+
         public void ShotDown()
         {
+            Debug.Log("Rocket shot down!");
+            EmitSound(transform.position, "shotdown");
             isAuger = true;
             augerEndTime = Time.time + 1.5f;
+            augerStartTime = Time.time; 
         }
 
         private void AugerThink()
@@ -124,6 +149,9 @@ namespace GPhys.Types.Objects
 
         private void OnCollisionEnter(Collision collision)
         {
+            if (isAuger && (Time.time - augerStartTime < 0.2f))
+                return;
+
             Explode();
         }
 

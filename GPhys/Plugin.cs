@@ -22,6 +22,7 @@ using GPhys.Abstracts;
 using GPhys.PhysNetwork;
 using GPhys.Types;
 using GPhys.Types.Achievements;
+using GPhys.Types.Blobby;
 using GPhys.Types.Campaign;
 using GPhys.Types.Campaign.TechDemo.Chapters;
 using GPhys.Types.Campaign.Xen.Chapters;
@@ -829,6 +830,7 @@ namespace GPhys
         */
 
         public GameObject HunterPrefab;
+        public GameObject MiniStriderPrefab;
         public AudioClip[] HunteridleSounds;
         public AudioClip[] HunteralertSounds;
         public AudioClip[] HunterattackSounds;
@@ -903,6 +905,10 @@ namespace GPhys
         public AudioClip HeadcrabCommentary;
         public AudioClip HeadcrabCanisterCommentary;
         public AudioClip HoundeyeCommentary;
+
+        public GameObject MissileDefensePrefab;
+
+        public GameObject CrabSynthPrefab;
 
         #region Ragdoll Counterparts
 
@@ -1338,6 +1344,7 @@ namespace GPhys
             CosmeticLJ.SetActive(false);
 
             LiveEventSystem.Instance.Init();
+            new GameObject("Blobulator").AddComponent<Blobulator>();
 
             /*localHostLibrary = GorillaTagger.Instance.gameObject.AddComponent<LocalHostLibrary>();
             localHostLibrary.Init();*/
@@ -2135,7 +2142,7 @@ namespace GPhys
             RocketLauncherPrefab = LoadAsset<GameObject>("RocketLauncher_P");
             CumLauncherPrefab = LoadAsset<GameObject>("CumLauncher_P");
             RocketProjectilePrefab = LoadAsset<GameObject>("RocketProjectile_P");
-            BarnaclePrefab = LoadAsset<GameObject>("Barnacle_P");
+            BarnaclePrefab = LoadAsset<GameObject>("ClassicBarnacle_P");
             GunShipPrefab = LoadAsset<GameObject>("Gunship_P");
             Classic_StriderPrefab = LoadAsset<GameObject>("ClassicStrider_P");
             StriderPrefab = LoadAsset<GameObject>("Strider_P");
@@ -2251,6 +2258,7 @@ namespace GPhys
             FriendlyAttackChopperPrefab = LoadAsset<GameObject>("LambdaHunterChopper_P");
             Ka12Prefab = LoadAsset<GameObject>("Ka27_P");
             HunterPrefab = LoadAsset<GameObject>("Hunter_P");
+            MiniStriderPrefab = LoadAsset<GameObject>("MiniStrider_P");
             LambdaCachePrefab = LoadAsset<GameObject>("LambdaCache_P");
             BluePortalPrefab = LoadAsset<GameObject>("Portal_P");
             OrangePortalPrefab = LoadAsset<GameObject>("Orange_Portal_P");
@@ -2267,6 +2275,8 @@ namespace GPhys
             Door01Prefab = LoadAsset<GameObject>("Door_P");
             StalkerPrefab = LoadAsset<GameObject>("Stalker_P");
             ThumperPrefab = LoadAsset<GameObject>("Thumper_P");
+            MissileDefensePrefab = LoadAsset<GameObject>("MissileDefense_P");
+            CrabSynthPrefab = LoadAsset<GameObject>("CrabSynth_P");
 
             #region Ragdoll Counterparts (not spawnable)
 
@@ -2344,7 +2354,7 @@ namespace GPhys
                 (pos, rot) => SpawnBattery(pos + new Vector3(0, 2, 2), rot)
             ));
 
-            allPrefabs.Add(CreateGPhysObject(BluePortalPrefab, (pos, rot) => SpawnPortal(pos, rot), new GPhysObject.Data { NickName = "Portal", ObjectType = "Phys Objects" }, (pos, rot) => SpawnPortal(pos, rot), (pos) => SpawnPortal(pos, Quaternion.identity)));
+            //allPrefabs.Add(CreateGPhysObject(BluePortalPrefab, (pos, rot) => SpawnPortal(pos, rot), new GPhysObject.Data { NickName = "Portal", ObjectType = "Phys Objects" }, (pos, rot) => SpawnPortal(pos, rot), (pos) => SpawnPortal(pos, Quaternion.identity)));
             allPrefabs.Add(CreateGPhysObject(Door01Prefab, (pos, rot) => SpawnDoor(pos, rot), new GPhysObject.Data { NickName = "Door01", ObjectType = "Phys Objects" }, (pos, rot) => SpawnDoor(pos, rot).gameObject));
             allPrefabs.Add(CreateGPhysObject(ThumperPrefab, (pos, rot) => SpawnThumper(pos, rot), new GPhysObject.Data { NickName = "Thumper", ObjectType = "Phys Objects" }, (pos, rot) => SpawnThumper(pos, rot).gameObject, (pos) => TrySpawnThumper(pos, Quaternion.identity)));
             // Weapons
@@ -2442,6 +2452,7 @@ namespace GPhys
             //allPrefabs.Add(CreateGPhysObject(OspreyPrefab, (pos, rot) => SpawnOsprey(pos + new Vector3(0, 12, 0), rot), new GPhysObject.Data { NickName = "Osprey", ObjectType = "Entities" }, (pos, rot) => SpawnOsprey(pos + new Vector3(0, 12, 0), rot).gameObject));
             allPrefabs.Add(CreateGPhysObject(AttackChopperPrefab, (pos, rot) => SpawnHunterChopper(pos + new Vector3(0, 12, 0), rot), new GPhysObject.Data { NickName = "Hunter Chopper", ObjectType = "Entities" }, (pos, rot) => SpawnHunterChopper(pos + new Vector3(0, 12, 0), rot).gameObject));
             allPrefabs.Add(CreateGPhysObject(HunterPrefab, (pos, rot) => SpawnHunter(pos + new Vector3(0, 5, 0), rot), new GPhysObject.Data { NickName = "Hunter", ObjectType = "Entities" }, (pos, rot) => SpawnHunter(pos + new Vector3(0, 5, 0), rot).gameObject));
+            allPrefabs.Add(CreateGPhysObject(MiniStriderPrefab, (pos, rot) => SpawnMiniStrider(pos + new Vector3(0, 5, 0), rot), new GPhysObject.Data { NickName = "Mini Strider", ObjectType = "Entities" }, (pos, rot) => SpawnMiniStrider(pos + new Vector3(0, 5, 0), rot).gameObject));
             allPrefabs.Add(CreateGPhysObject(DropshipPrefab, (pos, rot) => SpawnDropship(pos + new Vector3(0, 12, 0), rot), new GPhysObject.Data { NickName = "Dropship", ObjectType = "Entities" }, (pos, rot) => SpawnDropship(pos + new Vector3(0, 12, 0), rot).gameObject));
             allPrefabs.Add(CreateGPhysObject(OralDropshipPrefab, (pos, rot) => SpawnOralship(pos + new Vector3(0, 12, 0), rot), new GPhysObject.Data { NickName = "Oral Dropship", ObjectType = "Entities" }, (pos, rot) => SpawnOralship(pos + new Vector3(0, 12, 0), rot).gameObject));
             allPrefabs.Add(CreateGPhysObject(StalkerPrefab, (pos, rot) => SpawnStalker(pos + new Vector3(0, 2, 0), rot), new GPhysObject.Data { NickName = "Stalker", ObjectType = "Entities" }, (pos, rot) => SpawnStalker(pos + new Vector3(0, 2, 0), rot).gameObject));
@@ -2450,6 +2461,8 @@ namespace GPhys
             allPrefabs.Add(CreateGPhysObject(Ka12Prefab, (pos, rot) => SpawnKa_12(pos + new Vector3(0, 12, 0), rot), new GPhysObject.Data { NickName = "Ka-27", ObjectType = "Entities" }, (pos, rot) => SpawnKa_12(pos + new Vector3(0, 12, 0), rot).gameObject));
             allPrefabs.Add(CreateGPhysObject(HopperMinePrefab, (pos, rot) => SpawnHopperMine(pos, rot), new GPhysObject.Data { NickName = "Hopper Mine", ObjectType = "Entities" }, (pos, rot) => SpawnHopperMine(pos, rot).gameObject));
             allPrefabs.Add(CreateGPhysObject(FloorTurretPrefab, (pos, rot) => SpawnFloorTurret(pos, rot), new GPhysObject.Data { NickName = "Combine Turret", ObjectType = "Entities" }, (pos, rot) => SpawnFloorTurret(pos, rot).gameObject));
+            allPrefabs.Add(CreateGPhysObject(MissileDefensePrefab, (pos, rot) => SpawnMissileDefense(pos, rot), new GPhysObject.Data { NickName = "Missile Defense", ObjectType = "Entities" }, (pos, rot) => SpawnMissileDefense(pos, rot).gameObject, (p) => TrySpawnMissileDefense(p, Quaternion.identity)));
+            allPrefabs.Add(CreateGPhysObject(CrabSynthPrefab, (pos, rot) => SpawnCrabSynth(pos + new Vector3(0, 2, 0), rot), new GPhysObject.Data { NickName = "Crab Synth", ObjectType = "Entities" }, (pos, rot) => SpawnCrabSynth(pos + new Vector3(0, 2, 0), rot).gameObject));
 
             // Vehicles
             allPrefabs.Add(CreateGPhysObject(AirboatPrefab, (pos, rot) => SpawnAirboat(pos, rot), new GPhysObject.Data { NickName = "Airboat", ObjectType = "Vehicles" }, (pos, rot) => SpawnAirboat(pos, rot)));
@@ -3387,7 +3400,27 @@ namespace GPhys
                 LoadAsset<AudioClip>("Self Destruction"),// 158
                 LoadAsset<AudioClip>("Shuulathoi"),// 159
                 LoadAsset<AudioClip>("What Kind Of Hospital Is This"),// 160
+                LoadAsset<AudioClip>("Broken Stones"), // 161
+                LoadAsset<AudioClip>("Combat Knife"), // 162
+                LoadAsset<AudioClip>("Danger Rises"), // 163
+                LoadAsset<AudioClip>("Fee Figh Foe Fum"), // 164
+                LoadAsset<AudioClip>("Maze"), // 165
+                LoadAsset<AudioClip>("Monoterian Suspense"), // 166
+                LoadAsset<AudioClip>("Open The Valve"), // 167
+                LoadAsset<AudioClip>("Planet"), // 168
+                LoadAsset<AudioClip>("Prospero01"), // 169
+                LoadAsset<AudioClip>("Prospero02"), // 170
+                LoadAsset<AudioClip>("Race From Doom"), // 171
+LoadAsset<AudioClip>("Scientific Proof"), // 172
+LoadAsset<AudioClip>("Spooky Monastery"), // 173
+LoadAsset<AudioClip>("The Geneworm"), // 174
+LoadAsset<AudioClip>("The Pitdrone"), // 175
+LoadAsset<AudioClip>("Ticking TimeBomb"), // 176
+LoadAsset<AudioClip>("Traveling To Limbo"), // 177
+LoadAsset<AudioClip>("Wastes Of Limbo"), // 178
+LoadAsset<AudioClip>("Welcome To City 17"), // 179
             };
+
 
             SuspenceClips = new AudioClip[]
             {
@@ -6956,6 +6989,24 @@ namespace GPhys
             return tauCann;
         }
 
+        public GNPC SpawnCrabSynth(Vector3 position, Quaternion rotation)
+        {
+            if (CrabSynthPrefab == null)
+            {
+                Debug.LogError("Crab Synth prefab is null. Cannot spawn Crab Synth.");
+                return null;
+            }
+            GameObject crabSynthObj = Instantiate(CrabSynthPrefab, position, rotation);
+            if (crabSynthObj == null)
+            {
+                Debug.LogError("Failed to instantiate Crab Synth.");
+                return null;
+            }
+            var crabSynth = crabSynthObj.AddComponent<CrabSynth>();
+            createdObjects.Add(crabSynthObj);
+            return crabSynth;
+        }
+
         public GNPC SpawnHair(Vector3 position, Quaternion rotation)
         {
             if (HairPrefab == null)
@@ -6973,6 +7024,41 @@ namespace GPhys
             Debug.Log($"Spawned Hair at {position}");
             createdObjects.Add(hairObj);
             return hair;
+        }
+
+        public GNPC SpawnMissileDefense(Vector3 position, Quaternion rotation)
+        {
+            if (MissileDefensePrefab == null)
+            {
+                Debug.LogError("Missile Defense prefab is null. Cannot spawn Missile Defense.");
+                return null;
+            }
+            GameObject missileDefenseObj = Instantiate(MissileDefensePrefab, position, rotation);
+            if (missileDefenseObj == null)
+            {
+                Debug.LogError("Failed to instantiate Missile Defense.");
+                return null;
+            }
+            var missileDefense = missileDefenseObj.AddComponent<MissileDefense>();
+            createdObjects.Add(missileDefenseObj);
+            return missileDefense;
+        }
+
+        public GNPC TrySpawnMissileDefense(Vector3 position, Quaternion rotation)
+        {
+            Vector3 spawnPosition = position + Vector3.up * 0.5f;
+            RaycastHit hit;
+            if (Physics.Raycast(spawnPosition, Vector3.down, out hit, 20f))
+            {
+                spawnPosition = hit.point;
+            }
+            else
+            {
+                Debug.LogWarning(
+                    "No suitable ground found for Missile Defense. Spawning at default height."
+                );
+            }
+            return SpawnMissileDefense(spawnPosition, rotation);
         }
 
         public Thumper SpawnThumper(Vector3 positon, Quaternion rotation)
@@ -8828,6 +8914,24 @@ namespace GPhys
             createdObjects.Add(hunter);
             return hunterAI;
         }
+        public GNPC SpawnMiniStrider(Vector3 position, Quaternion rotation)
+        {
+            if (MiniStriderPrefab == null)
+            {
+                Debug.LogError("MS prefab is null. Cannot spawn MS.");
+                return null;
+            }
+            GameObject hunter = Instantiate(MiniStriderPrefab, position, rotation);
+            if (hunter == null)
+            {
+                Debug.LogError("Failed to instantiate MS.");
+                return null;
+            }
+            Hunter hunterAI = hunter.AddComponent<Hunter>();
+            hunterAI.isMiniStrider = true;
+            createdObjects.Add(hunter);
+            return hunterAI;
+        }
         public Nextbot SpawnNextbot(Vector3 position, Texture2D texture, AudioClip loop, AudioClip kill)
         {
             GameObject prefab = PrecacheAsset<GameObject>("NextBot_P");
@@ -10007,7 +10111,7 @@ public AudioClip[] FloorTurretshootSounds;
                 Debug.LogError("Failed to instantiate Barnacle.");
                 return null;
             }
-            Barnacle barnacleAI = barnacle.AddComponent<Barnacle>();
+            ClassicBarnacle barnacleAI = barnacle.AddComponent<ClassicBarnacle>();
             barnacleAI.BarnacleType = type;
 
             ScentManager.CreateScent(
@@ -13265,6 +13369,15 @@ public AudioClip[] FloorTurretshootSounds;
 
             PathFinder.myCocksName = scene.name;
             PathFinder.BakeOrLoadNavmesh(false);
+
+            // cool little hunter easter egg sighting sound
+            if(scene.name.ToLower().Contains("city"))
+            {
+                // play sighting sound
+                this.DelayedAction(RandomFloat(3, 12), () => {
+                    EmitSound(GTPlayer.Instance.transform.position + new Vector3(5, 12, 16), $"ol01_huntersighting0{RandomInt(1,3)}", RandomFloat(0.4f, 1.3f));
+                });
+            }
 
             if (AngryAntlions.Value)
             {
