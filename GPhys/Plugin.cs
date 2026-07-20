@@ -909,6 +909,7 @@ namespace GPhys
         public GameObject MissileDefensePrefab;
 
         public GameObject CrabSynthPrefab;
+        public GameObject BigMamaPrefab;
 
         #region Ragdoll Counterparts
 
@@ -1370,6 +1371,9 @@ namespace GPhys
 
         public void SetupGlobalEffects()
         {
+            ((UniversalRenderPipelineAsset)GraphicsSettings.currentRenderPipeline).supportsCameraOpaqueTexture = true;
+            ((UniversalRenderPipelineAsset)GraphicsSettings.currentRenderPipeline).supportsCameraDepthTexture = true;
+
             GlobalEffects.ScreenEffects screenEffects = new GameObject("ScreenEffects").AddComponent<GlobalEffects.ScreenEffects>();
             GlobalEffects.AudioEffects audioEffects = new GameObject("AudioEffects").AddComponent<GlobalEffects.AudioEffects>();
             audioEffects.Init();
@@ -2277,6 +2281,7 @@ namespace GPhys
             ThumperPrefab = LoadAsset<GameObject>("Thumper_P");
             MissileDefensePrefab = LoadAsset<GameObject>("MissileDefense_P");
             CrabSynthPrefab = LoadAsset<GameObject>("CrabSynth_P");
+            BigMamaPrefab= LoadAsset<GameObject>("BigMama_P");
 
             #region Ragdoll Counterparts (not spawnable)
 
@@ -2463,6 +2468,7 @@ namespace GPhys
             allPrefabs.Add(CreateGPhysObject(FloorTurretPrefab, (pos, rot) => SpawnFloorTurret(pos, rot), new GPhysObject.Data { NickName = "Combine Turret", ObjectType = "Entities" }, (pos, rot) => SpawnFloorTurret(pos, rot).gameObject));
             allPrefabs.Add(CreateGPhysObject(MissileDefensePrefab, (pos, rot) => SpawnMissileDefense(pos, rot), new GPhysObject.Data { NickName = "Missile Defense", ObjectType = "Entities" }, (pos, rot) => SpawnMissileDefense(pos, rot).gameObject, (p) => TrySpawnMissileDefense(p, Quaternion.identity)));
             allPrefabs.Add(CreateGPhysObject(CrabSynthPrefab, (pos, rot) => SpawnCrabSynth(pos + new Vector3(0, 2, 0), rot), new GPhysObject.Data { NickName = "Crab Synth", ObjectType = "Entities" }, (pos, rot) => SpawnCrabSynth(pos + new Vector3(0, 2, 0), rot).gameObject));
+            allPrefabs.Add(CreateGPhysObject(BigMamaPrefab, (pos, rot) => SpawnBigMama(pos + new Vector3(0, 2, 0), rot), new GPhysObject.Data { NickName = "Big Mama", ObjectType = "Entities" }, (pos, rot) => SpawnBigMama(pos + new Vector3(0, 2, 0), rot).gameObject));
 
             // Vehicles
             allPrefabs.Add(CreateGPhysObject(AirboatPrefab, (pos, rot) => SpawnAirboat(pos, rot), new GPhysObject.Data { NickName = "Airboat", ObjectType = "Vehicles" }, (pos, rot) => SpawnAirboat(pos, rot)));
@@ -3392,33 +3398,33 @@ namespace GPhys
                 LoadAsset<AudioClip>("Inhuman Frequency"), // 152
                 LoadAsset<AudioClip>("Landmass"),// 153
                 LoadAsset<AudioClip>("Last Legs"), // 154
-                LoadAsset<AudioClip>("Melition"),
-                LoadAsset<AudioClip>("Nectarium"),
-                LoadAsset<AudioClip>("No One Rides For Free"), // 155
-                LoadAsset<AudioClip>("Penultimatum"),// 156
-                LoadAsset<AudioClip>("Sector Sweep"), // 157
-                LoadAsset<AudioClip>("Self Destruction"),// 158
-                LoadAsset<AudioClip>("Shuulathoi"),// 159
-                LoadAsset<AudioClip>("What Kind Of Hospital Is This"),// 160
-                LoadAsset<AudioClip>("Broken Stones"), // 161
-                LoadAsset<AudioClip>("Combat Knife"), // 162
-                LoadAsset<AudioClip>("Danger Rises"), // 163
-                LoadAsset<AudioClip>("Fee Figh Foe Fum"), // 164
-                LoadAsset<AudioClip>("Maze"), // 165
-                LoadAsset<AudioClip>("Monoterian Suspense"), // 166
-                LoadAsset<AudioClip>("Open The Valve"), // 167
-                LoadAsset<AudioClip>("Planet"), // 168
-                LoadAsset<AudioClip>("Prospero01"), // 169
-                LoadAsset<AudioClip>("Prospero02"), // 170
-                LoadAsset<AudioClip>("Race From Doom"), // 171
-LoadAsset<AudioClip>("Scientific Proof"), // 172
-LoadAsset<AudioClip>("Spooky Monastery"), // 173
-LoadAsset<AudioClip>("The Geneworm"), // 174
-LoadAsset<AudioClip>("The Pitdrone"), // 175
-LoadAsset<AudioClip>("Ticking TimeBomb"), // 176
-LoadAsset<AudioClip>("Traveling To Limbo"), // 177
-LoadAsset<AudioClip>("Wastes Of Limbo"), // 178
-LoadAsset<AudioClip>("Welcome To City 17"), // 179
+LoadAsset<AudioClip>("Melition"), // 155
+LoadAsset<AudioClip>("Nectarium"), // 156
+LoadAsset<AudioClip>("No One Rides For Free"), // 157
+LoadAsset<AudioClip>("Penultimatum"), // 158
+LoadAsset<AudioClip>("Sector Sweep"), // 159
+LoadAsset<AudioClip>("Self Destruction"), // 160
+LoadAsset<AudioClip>("Shuulathoi"), // 161
+LoadAsset<AudioClip>("What Kind Of Hospital Is This"), // 162
+LoadAsset<AudioClip>("Broken Stones"), // 163
+LoadAsset<AudioClip>("Combat Knife"), // 164
+LoadAsset<AudioClip>("Danger Rises"), // 165
+LoadAsset<AudioClip>("Fee Figh Foe Fum"), // 166
+LoadAsset<AudioClip>("Maze"), // 167
+LoadAsset<AudioClip>("Monoterian Suspense"), // 168
+LoadAsset<AudioClip>("Open The Valve"), // 169
+LoadAsset<AudioClip>("Planet"), // 170
+LoadAsset<AudioClip>("Prospero01"), // 171
+LoadAsset<AudioClip>("Prospero02"), // 172
+LoadAsset<AudioClip>("Race From Doom"), // 173
+LoadAsset<AudioClip>("Scientific Proof"), // 174
+LoadAsset<AudioClip>("Spooky Monastery"), // 175
+LoadAsset<AudioClip>("The Geneworm"), // 176
+LoadAsset<AudioClip>("The Pitdrone"), // 177
+LoadAsset<AudioClip>("Ticking TimeBomb"), // 178
+LoadAsset<AudioClip>("Traveling To Limbo"), // 179
+LoadAsset<AudioClip>("Wastes Of Limbo"), // 180
+LoadAsset<AudioClip>("Welcome To City 17"), // 181
             };
 
 
@@ -6987,6 +6993,24 @@ LoadAsset<AudioClip>("Welcome To City 17"), // 179
 
             createdObjects.Add(tauCann);
             return tauCann;
+        }
+
+        public GNPC SpawnBigMama(Vector3 position, Quaternion rotation)
+        {
+            if (BigMamaPrefab == null)
+            {
+                Debug.LogError("Big Mama prefab is null. Cannot spawn Big Mama.");
+                return null;
+            }
+            GameObject bigMamaObj = Instantiate(BigMamaPrefab, position, rotation);
+            if (bigMamaObj == null)
+            {
+                Debug.LogError("Failed to instantiate Big Mama.");
+                return null;
+            }
+            var bigMama = bigMamaObj.AddComponent<BigMama>();
+            createdObjects.Add(bigMamaObj);
+            return bigMama;
         }
 
         public GNPC SpawnCrabSynth(Vector3 position, Quaternion rotation)

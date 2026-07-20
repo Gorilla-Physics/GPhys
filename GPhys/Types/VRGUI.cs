@@ -241,9 +241,18 @@ namespace GPhys.Types
                 yield return new WaitForSeconds(10f);
             }
 
+            if (PlayerPrefs.GetInt("DidHEV", 0) == 0)
+            {
                 // Hide Stage1 and prepare for Stage2
                 introStage1.gameObject.SetActive(false);
-            introStage2.gameObject.SetActive(true);
+                introStage2.gameObject.SetActive(true);
+            }
+            else
+            {
+                // fade out our group and then disable after
+                yield return StartCoroutine(FadeCanvasGroup(introCanvasGroup, 0f, 1f));
+                introRoot.gameObject.SetActive(false);
+            }
         }
 
 

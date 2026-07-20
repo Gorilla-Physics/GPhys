@@ -91,7 +91,8 @@ namespace GPhys.Types.Objects
             Default,
             LookAtTarget,
             LookAtDestination,
-            HandledElsewhere
+            HandledElsewhere,
+            UseBaseAgentRotation
         }
         public FollowPathType followPathType = FollowPathType.Default;
 
@@ -209,6 +210,8 @@ namespace GPhys.Types.Objects
 
         public VisualDisplacement ChargeDisplacement;
 
+        private List<Vector3> patrolPoints = new List<Vector3>();
+        private int currentPatrolIndex = 0;
 
         protected override void Start()
         {
@@ -229,6 +232,27 @@ namespace GPhys.Types.Objects
 
             // Store spawn position for patrol behavior
             spawnPosition = transform.position;
+
+            patrolPoints.Clear();
+            Vector3[] directions = { transform.forward, -transform.forward, transform.right, -transform.right };
+            float maxDistance = patrolRange; 
+
+            foreach (var dir in directions)
+            {
+                Vector3 farPoint = spawnPosition + dir * maxDistance;
+                if (NavMesh.SamplePosition(farPoint, out NavMeshHit hit3, maxDistance, NavMesh.AllAreas))
+                {
+                    patrolPoints.Add(hit3.position);
+                }
+                else
+                {
+                    if (NavMesh.SamplePosition(spawnPosition + dir * (maxDistance * 0.5f), out hit3, maxDistance * 0.5f, NavMesh.AllAreas))
+                        patrolPoints.Add(hit3.position);
+                    else
+                        patrolPoints.Add(spawnPosition); 
+                }
+            }
+            currentPatrolIndex = 0;
 
             leftFootIK = transform.FindBone("LTarget").gameObject.AddComponent<StriderFootIK>();
             rightFootIK = transform.FindBone("RTarget").gameObject.AddComponent<StriderFootIK>();
@@ -261,7 +285,8 @@ namespace GPhys.Types.Objects
 
             agent = GetComponent<NavMeshAgent>();
             // agent.baseOffset = 20f;
-            agent.angularSpeed = 0f; // we will handle rotation ourselves to have more control over it, especially for the minigun aiming
+            agent.updateRotation = false;
+            agent.angularSpeed = 550;
 
             // make sure we're on a navmesh
             Vector3 closestPoint = NavMesh.SamplePosition(transform.position, out NavMeshHit hit, int.MaxValue, NavMesh.AllAreas) ? hit.position : transform.position;
@@ -450,19 +475,31 @@ namespace GPhys.Types.Objects
                                 if (agent.hasPath && agent.path.corners.Length > 1)
                                 {
                                     LookAt(agent.path.corners[1], 1);
+                                    agent.updateRotation = false;
+                                    agent.updateUpAxis = false;
                                 }
                                 else
                                 {
                                     LookAt(agent.destination, 1);
+                                    agent.updateRotation = false;
+                                    agent.updateUpAxis = false;
                                 }
                                 break;
                             case FollowPathType.LookAtDestination:
                                 LookAt(agent.destination, 1);
+                                agent.updateRotation = false;
+                                agent.updateUpAxis = false;
                                 break;
                             case FollowPathType.LookAtTarget:
                                 LookAt(currentTarget.position, 1);
+                                agent.updateRotation = false;
+                                agent.updateUpAxis = false;
                                 break;
                             case FollowPathType.HandledElsewhere:
+                                break;
+                            case FollowPathType.UseBaseAgentRotation:
+                                agent.updateRotation = true;
+                                agent.updateUpAxis = true;
                                 break;
                         }
                     }
@@ -1290,7 +1327,7 @@ namespace GPhys.Types.Objects
                 agent.remainingDistance < 2f)
             {
                 Vector3 newDestination = GetRandomPatrolPoint();
-                GoToDestination(newDestination, false, false, false, FollowPathType.Default);
+                GoToDestination(newDestination, false, false, false, FollowPathType.UseBaseAgentRotation);
                 lastPatrolDestinationTime = Time.time;
             }
             LookAt(agent.destination, 1);

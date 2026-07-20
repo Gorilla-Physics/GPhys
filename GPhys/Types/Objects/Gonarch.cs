@@ -42,7 +42,7 @@ namespace GPhys.Types.Objects
     {
         public static Gonarch CampaignInstance = null;
 
-        public override string NpcClass => "Xen-DangerousPlayer";
+        public override string NpcClass => "Xen-Headcrab";
 
         private enum State
         {

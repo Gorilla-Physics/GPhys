@@ -494,6 +494,7 @@ namespace GPhys.Types
                 .AddStep("atmospherics_on").AddStep("_comma").AddStep("vitalsigns_on").AddStep("_comma")
                 .AddStep("automedic_on").AddStep("_comma").AddStep("weaponselect_on").AddStep("_comma").
                 AddStep("munitionview_on").AddStep("_comma").AddStep("communications_on").AddStep("_comma").AddStep("safe_day"));
+            predefinedSequences.Add("logon_short", new HEVSuitSequence().AddStep("bell").AddStep("_period").AddStep("hev_logon"));
 
             predefinedSequences.Add("powerup", new HEVSuitSequence().AddStep("battery_pickup").AddStep("power_level_is"));
 
@@ -1435,9 +1436,16 @@ namespace GPhys.Types
             switch (clipName)
             {
                 case "hev_logon":
-                    currentIntroStage = SuitIntroStage.Logon;
-                    VRGUI.Instance.StartCoroutine(VRGUI.Instance.ShowHEVIntroStage1());
-                    break;
+                    if (PlayerPrefs.GetInt("DidHEV", 0) == 0)
+                    {
+                        currentIntroStage = SuitIntroStage.Logon;
+                        VRGUI.Instance.StartCoroutine(VRGUI.Instance.ShowHEVIntroStage1());
+                    }
+                    else
+                    {
+                        VRGUI.Instance.StartCoroutine(VRGUI.Instance.ShowHEVIntroStage1());
+                    }
+                        break;
 
                 case "powerarmor_on":
                     currentIntroStage = SuitIntroStage.HighImpactReactiveArmor;

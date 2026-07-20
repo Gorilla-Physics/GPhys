@@ -18,6 +18,7 @@ using System;
 using System.Collections.Generic;
 using System.Text;
 using UnityEngine;
+using static GPhys.Types.HEVSuit;
 
 namespace GPhys.Types.Objects
 {
@@ -30,10 +31,21 @@ namespace GPhys.Types.Objects
         {
             if (Vector3.Distance(this.transform.position, GNPC.GlobalGorillaTransform.position) < 1.7f)
             {
-                HEVSuit.Instance.PlayPredefinedSequence("logon", true);
-                MusicPlayer.PlayMusic(14, false, 0f, 0f, false, 0.7f);
-                HEVSuit.Instance.hevEquiped = true;
-                HEVSuit.Instance.currentIntroStage = HEVSuit.SuitIntroStage.Logon;
+                if (PlayerPrefs.GetInt("DidHEV", 0) == 0)
+                {
+                    HEVSuit.Instance.PlayPredefinedSequence("logon", true);
+                    MusicPlayer.PlayMusic(14, false, 0f, 0f, false, 0.7f);
+                    HEVSuit.Instance.hevEquiped = true;
+                    HEVSuit.Instance.currentIntroStage = HEVSuit.SuitIntroStage.Logon;
+                    PlayerPrefs.SetInt("DidHEV", 1);
+                }
+                else
+                {
+                    // skip the bullshit
+                    HEVSuit.Instance.hevEquiped = true;
+                    HEVSuit.Instance.PlayPredefinedSequence("logon_short", true);
+                    MusicPlayer.PlayMusic(174, false, 0f, 0f, false, 0.7f);
+                }
                 Destroy(this.gameObject, 0.001f);
             }
         }

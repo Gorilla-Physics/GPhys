@@ -1395,7 +1395,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
                     float smoothedSpeed = baseRotationSpeed * (1f + rotationIntensity * 0.5f);
 
-                    float maxRotationSpeed = GUNSHIP_TURN_SPEED * (1f + rotationIntensity);
+                    float maxRotationSpeed = 9999 * (1f + rotationIntensity);
                     float rotationSpeed = Mathf.Clamp(smoothedSpeed, -maxRotationSpeed, maxRotationSpeed);
 
                     // get from angle difference
@@ -1435,35 +1435,47 @@ namespace GPhys.Types.Objects.FlyingNPCs
         private void Flight()
         {
             if (rb == null) return;
-
             if (m_flGoalSpeed < GUNSHIP_MAX_SPEED)
                 m_flGoalSpeed += GUNSHIP_ACCEL_RATE * Time.fixedDeltaTime * 0.6f;
 
             Vector3 forward = transform.forward;
             Vector3 right = transform.right;
             Vector3 up = transform.up;
-
             Vector3 angVel = rb.angularVelocity * Mathf.Rad2Deg;
+
             float flSide = Vector3.Dot(m_vecDesiredFaceDir, right);
 
-            float yawForce = flSide * 35f;
-            angVel.y = Mathf.Lerp(angVel.y, yawForce, Time.fixedDeltaTime * 3f);
-            angVel.y *= 0.94f;
+            float absSide = Mathf.Abs(flSide);
+            float sign = Mathf.Sign(flSide);
+            float sharpened = Mathf.Pow(absSide, 1.6f) * sign;
+            float yawForce = sharpened * 180f; 
 
-            // --- Altitude Correction ---
+            float overshootAmount = Mathf.Clamp01(absSide);
+            float overshootCurve = SplineOvershoot(overshootAmount); 
+            float overshootTarget = yawForce * overshootCurve;
+
+            angVel.y = Mathf.Lerp(angVel.y, overshootTarget, Time.fixedDeltaTime * 8f);
+            angVel.y *= 1.05f;
+
             float altitudeCorrection = 0f;
             float desiredY = m_vecTargetPosition.y;
             float altitudeError = desiredY - transform.position.y;
             altitudeCorrection = Mathf.Clamp(altitudeError * 2f, -GUNSHIP_FORCE, GUNSHIP_FORCE);
 
-            // --- Upward force calculation ---
-            float requiredUpwardForce = GUNSHIP_GRAVITY * rb.mass; // Counteract gravity
+            float requiredUpwardForce = GUNSHIP_GRAVITY * rb.mass;
             float totalUpwardForce = (GUNSHIP_FORCE * 0.4f) + altitudeCorrection + requiredUpwardForce * 0.8f;
-
             Vector3 vecImpulse = up * totalUpwardForce;
             rb.AddForce(vecImpulse, ForceMode.Force);
 
             rb.angularVelocity = angVel * Mathf.Deg2Rad;
+        }
+
+        private float SplineOvershoot(float t)
+        {
+            t = Mathf.Clamp01(t);
+            float smooth = t * t * (3f - 2f * t); 
+            float bump = Mathf.Sin(t * Mathf.PI) * 0.35f; 
+            return smooth + bump;
         }
 
 
@@ -1472,65 +1484,38 @@ namespace GPhys.Types.Objects.FlyingNPCs
             if (rb == null)
                 return;
 
+            float dt = 1.0f;
             Vector3 currentPosition = transform.position;
             Vector3 currentVelocity = rb.velocity;
 
+            Vector3 deltaPos = m_vecTargetPosition - currentPosition;
+
+            Vector3 accel;
+            accel.x = 2.0f * (deltaPos.x - currentVelocity.x * dt) / (dt * dt);
+            accel.z = 2.0f * (deltaPos.z - currentVelocity.z * dt) / (dt * dt);
+            accel.y = 2.0f * (deltaPos.y - currentVelocity.y * dt + 0.5f * (-Physics.gravity.y) * dt * dt) / (dt * dt);
+            accel.y = Mathf.Clamp(accel.y, (-Physics.gravity.y) * 0.2f, (-Physics.gravity.y) * 2.0f);
+
+            Vector3 goalUp = accel.normalized;
+
             Vector3 forward = transform.forward;
             Vector3 right = transform.right;
-            Vector3 up = transform.up;
 
-            Vector3 futurePos = currentPosition + currentVelocity * 2.0f + up * m_flForce * 20f + Vector3.up * (Physics.gravity.y * 2f);
-            Vector3 toTarget = m_vecTargetPosition - futurePos;
+            float goalPitch = Mathf.Rad2Deg * Mathf.Asin(Mathf.Clamp(Vector3.Dot(forward, goalUp), -1f, 1f));
+            float goalRoll = Mathf.Rad2Deg * Mathf.Asin(Mathf.Clamp(Vector3.Dot(right, goalUp * 7f), -1f, 1f));
+            // flip goalRoll 
+            goalRoll = -goalRoll;
 
-            Vector3 forwardFlat = forward;
-            forwardFlat.y = 0f;
-            if (forwardFlat.sqrMagnitude > 0.001f)
-                forwardFlat.Normalize();
+            goalPitch = Mathf.Clamp(goalPitch, -maxPitchAngle, maxPitchAngle);
+            goalRoll = Mathf.Clamp(goalRoll, -maxBankAngle, maxBankAngle);
 
-            Vector3 rightFlat = right;
-            rightFlat.y = 0f;
-            if (rightFlat.sqrMagnitude > 0.001f)
-                rightFlat.Normalize();
+            float goalYaw = Mathf.Atan2(m_vecDesiredFaceDir.x, m_vecDesiredFaceDir.z) * Mathf.Rad2Deg;
 
-            Vector3 velocityFlat = currentVelocity;
-            velocityFlat.y = 0f;
+            currentPitchAngle = Mathf.Lerp(currentPitchAngle, goalPitch, Time.deltaTime * stabilizationSpeed);
+            currentBankAngle = Mathf.Lerp(currentBankAngle, goalRoll, Time.deltaTime * stabilizationSpeed);
 
-            float flSpeed = Vector3.Dot(currentVelocity, forwardFlat);
-            float flDir = Vector3.Dot(forwardFlat, velocityFlat.normalized);
-            if (flDir < 0f)
-                flSpeed = -flSpeed;
-
-            float flDist = Vector3.Dot(toTarget, forwardFlat);
-            float flSlip = -Vector3.Dot(toTarget, rightFlat);
-
-            float targetBankAngle = Mathf.Clamp(-flSlip > 0 ? -30f : flSlip > 0 ? 30f : 0f, -maxBankAngle, maxBankAngle);
-            float targetPitchAngle;
-
-            if (flSlip > 0f)
-            {
-                targetBankAngle = -30f;
-            }
-            else if (flSlip < 0f)
-            {
-                targetBankAngle = 30f;
-            }
-
-            if (flDist > 0f && flSpeed < m_flGoalSpeed)
-                targetPitchAngle = 40f;
-            else if (flDist < 0f && flSpeed > -50f)
-                targetPitchAngle = -20f;
-            else
-                targetPitchAngle = 0f;
-
-            targetBankAngle = Mathf.Clamp(targetBankAngle, -maxBankAngle, maxBankAngle);
-            targetPitchAngle = Mathf.Clamp(targetPitchAngle, -maxPitchAngle, maxPitchAngle);
-
-            currentBankAngle = Mathf.Lerp(currentBankAngle, targetBankAngle, Time.deltaTime * stabilizationSpeed);
-            currentPitchAngle = Mathf.Lerp(currentPitchAngle, targetPitchAngle, Time.deltaTime * stabilizationSpeed);
-
-            Quaternion yawRotation = Quaternion.Euler(0f, transform.eulerAngles.y, 0f);
+            Quaternion yawRotation = Quaternion.Euler(0f, goalYaw, 0f);
             Quaternion targetRotation = yawRotation * Quaternion.Euler(currentPitchAngle, 0f, currentBankAngle);
-
             transform.rotation = Quaternion.Slerp(transform.rotation, targetRotation, Time.deltaTime * stabilizationSpeed);
 
             Vector3 dampedAngularVelocity = rb.angularVelocity / (1f + rotationDamping * Time.deltaTime);
@@ -1540,19 +1525,18 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
             if (Animator != null)
             {
-                float a = Vector3.Dot(rb.velocity, transform.forward) * 5f;
-                float s = Vector3.Dot(rb.velocity, transform.right) * 5f;
+                float a = Vector3.Dot(rb.velocity, transform.forward) * 2.5f;
+                float s = Vector3.Dot(rb.velocity, transform.right) * 2.5f;
                 Animator.SetFloat(m_poseFin_Accel, a);
                 Animator.SetFloat(m_poseFin_Sway, s);
             }
 
             if (g_debug_gunship.GetInt() == 1)
             {
-                // future pos (cube), to target (line), forward flat (line), right flat (line) visualization
-                VisualDebug.Instance.DrawCube(futurePos, 2, Color.green);
-                VisualDebug.Instance.DrawLine(futurePos, futurePos + toTarget, Color.red);
-                VisualDebug.Instance.DrawLine(futurePos, futurePos + forwardFlat * 5f, Color.blue);
-                VisualDebug.Instance.DrawLine(futurePos, futurePos + rightFlat * 5f, Color.yellow);
+                VisualDebug.Instance.DrawCube(currentPosition, 2, Color.green);
+                VisualDebug.Instance.DrawLine(currentPosition, currentPosition + accel, Color.red);
+                VisualDebug.Instance.DrawLine(currentPosition, currentPosition + forward * 5f, Color.blue);
+                VisualDebug.Instance.DrawLine(currentPosition, currentPosition + right * 5f, Color.yellow);
             }
         }
 

@@ -520,6 +520,47 @@ end*/
 
         }
 
+        public override bool DeflectProjectiles()
+        {
+            return true;
+        }
+
+        public override bool CanTakeDamageOfType(GTHealth.DamageType type)
+        {
+            return type == GTHealth.DamageType.Blast; // only take blast damage, everything else is deflected
+        }
+
+        protected override void OnTakeDamage(float damage)
+        {
+            base.OnTakeDamage(damage);
+        }
+
+        public override void TakeDamage(float damage, GTHealth.DamageType type)
+        {
+            if (CanTakeDamageOfType(type))
+            {
+                base.TakeDamage(damage, type);
+            }
+            else
+            {
+            }
+        }
+
+        public override void TakeDamage(float damage, GTHealth.DamageType type, Vector3 hitPoint, Vector3 normalHit)
+        {
+            if (CanTakeDamageOfType(type))
+            {
+                base.TakeDamage(damage, type, hitPoint, normalHit);
+            }
+            else
+            {
+                Quaternion ricRotation = Quaternion.LookRotation(normalHit); // make the ricochet face away from the hit surface
+                // spawn ric
+                SpawnRic(hitPoint, ricRotation);
+            }
+        }
+
+
         protected override void OnDie()
         {
             GetComponent<AudioSource>().loop = false;

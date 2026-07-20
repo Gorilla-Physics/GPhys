@@ -1278,7 +1278,7 @@ namespace GPhys.Types
                         npc.fizzleWhenDead = true;
                         npc.fizzleVelocity = -GetComponent<Rigidbody>().velocity * 0.5f;
                     }
-                    if (!npc.DeflectProjectiles() || config.bulletType == BulletType.Airboat) // if we dont deflect or we're an airboat projectile
+                    if (!npc.DeflectProjectiles() || config.bulletType == BulletType.Airboat || hitTransform.name == "Bone03") // if we dont deflect or we're an airboat projectile
                     {
                         if (!IsVirtualImplemented(npc.GetType(), "TakeDamage",
     typeof(float),
@@ -1293,7 +1293,7 @@ namespace GPhys.Types
                             npc.TakeDamage(damage, GTHealth.DamageType.Bullet, hitPoint, hitNormal, ShootLibrary.GetShooterName(shooterTransform));
                         }
                     }
-                    if (!npc.DeflectProjectiles())
+                    if (!npc.DeflectProjectiles() || hitTransform.name == "Bone03")
                     {
                         npc.OnBleedEffect(hitPoint, 1f);
                     }

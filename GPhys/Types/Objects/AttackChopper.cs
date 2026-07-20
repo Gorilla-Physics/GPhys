@@ -454,9 +454,9 @@ namespace GPhys.Types.Objects
         public virtual void SetupRigidbody()
         {
             rb.useGravity = false;
-            rb.mass = 3f;
-            rb.drag = 0.3f;
-            rb.angularDrag = 2f;
+            rb.mass = 2.5f;
+            rb.drag = 0.1f;
+            rb.angularDrag = 1.5f;
             rb.freezeRotation = false;
             rb.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
         }
@@ -810,108 +810,44 @@ namespace GPhys.Types.Objects
 
         public virtual void UpdateStabilization()
         {
+            if (rb == null)
+                return;
+
+            float dt = 1.0f;
             Vector3 currentPosition = transform.position;
-            Vector3 movementVector = currentPosition - previousPosition;
+            Vector3 currentVelocity = rb.velocity;
 
-            float targetBankAngle = allowUpdateStabilization ? 0f : overrideTargetBankAngle;
-            float targetPitchAngle = allowUpdateStabilization ? 0f : overrideTargetPitchAngle;
+            Vector3 deltaPos = m_vecTargetPosition - currentPosition;
 
-            if (allowUpdateStabilization)
-            {
-                if (movementVector.magnitude > 0.01f)
-                {
-                    Vector3 movementDirection = movementVector.normalized;
-                    Vector3 rightDirection = transform.right;
-                    Vector3 forwardDirection = transform.forward;
+            Vector3 accel;
+            accel.x = 2.0f * (deltaPos.x - currentVelocity.x * dt) / (dt * dt);
+            accel.z = 2.0f * (deltaPos.z - currentVelocity.z * dt) / (dt * dt);
+            accel.y = 2.0f * (deltaPos.y - currentVelocity.y * dt + 0.5f * (-Physics.gravity.y) * dt * dt) / (dt * dt);
+            accel.y = Mathf.Clamp(accel.y, (-Physics.gravity.y) * 0.2f, (-Physics.gravity.y) * 2.0f);
 
-                    float sidewaysMovement = Vector3.Dot(movementDirection, rightDirection);
-                    float forwardMovement = Vector3.Dot(movementDirection, forwardDirection);
-                    Vector3 toTarget = m_vecTargetPosition - transform.position;
-                    toTarget.y = 0f;
-                    float flatDistToTarget = toTarget.magnitude;
+            Vector3 goalUp = accel.normalized;
 
-                    float forwardSpeed = Vector3.Dot(rb.velocity, forwardDirection);
+            Vector3 forward = transform.forward;
+            Vector3 right = transform.right;
 
-                    // Check if target is behind us and we're moving too fast
-                    bool targetBehind = false;
-                    if (currentTarget != null)
-                    {
-                        Vector3 toTargetNormalized = toTarget.normalized;
-                        float dotProduct = Vector3.Dot(forwardDirection, toTargetNormalized);
-                        targetBehind = dotProduct < -0.3f && forwardSpeed > cruiseSpeed * 1.5f;
-                    }
+            float goalPitch = Mathf.Rad2Deg * Mathf.Asin(Mathf.Clamp(Vector3.Dot(forward, goalUp), -1f, 1f));
+            float goalRoll = Mathf.Rad2Deg * Mathf.Asin(Mathf.Clamp(Vector3.Dot(right, goalUp * 7f), -1f, 1f));
+            // flip goalRoll 
+            goalRoll = -goalRoll;
 
-                    if (!isBraking && !targetBehind)
-                    {
-                        if (forwardMovement > 0.1f)
-                            referencePitchAngle = maxPitchAngle * forwardMovement;
-                        else if (forwardMovement < -0.1f)
-                            referencePitchAngle = -maxPitchAngle * 2.5f * Mathf.Abs(forwardMovement);
-                        else
-                            referencePitchAngle = 0f;
+            goalPitch = Mathf.Clamp(goalPitch, -maxPitchAngle, maxPitchAngle);
+            goalRoll = Mathf.Clamp(goalRoll, -maxBankAngle, maxBankAngle);
 
-                        referenceBankAngle = sidewaysMovement * maxBankAngle * bankSensitivity;
-                    }
+            float goalYaw = Mathf.Atan2(m_vecDesiredFaceDir.x, m_vecDesiredFaceDir.z) * Mathf.Rad2Deg;
 
-                    if (useBraking)
-                    {
-                        float distanceFactor = Mathf.Clamp01(1f - (flatDistToTarget / breakThreshold));
-                        float velocityFactor = Mathf.Clamp01(forwardSpeed / cruiseSpeed);
-                        float brakeStrength = distanceFactor * velocityFactor * brakePower;
+            currentPitchAngle = Mathf.Lerp(currentPitchAngle, goalPitch, Time.deltaTime * stabilizationSpeed);
+            currentBankAngle = Mathf.Lerp(currentBankAngle, goalRoll, Time.deltaTime * stabilizationSpeed);
 
-                        // Add braking when target is behind and going too fast
-                        if (targetBehind)
-                        {
-                            brakeStrength = Mathf.Max(brakeStrength, 0.8f);
-                        }
-
-                        bool canBrake = true;
-
-                        if (forwardSpeed < 5f && !isBraking && !targetBehind)
-                        {
-                            canBrake = false;
-                        }
-                        else if (forwardSpeed > 5f || isBraking || targetBehind)
-                        {
-                            canBrake = true;
-                        }
-
-                        if ((brakeStrength > 0.05f || targetBehind) && canBrake)
-                        {
-                            targetPitchAngle = -maxPitchAngle * 5.5f * brakeStrength;
-                            // Fixed banking calculation - use referenceBankAngle instead of targetBankAngle
-                            targetBankAngle = referenceBankAngle * (1f - brakeStrength * 0.7f);
-
-                            isBraking = true;
-                        }
-                        else
-                        {
-                            isBraking = false;
-                            targetPitchAngle = referencePitchAngle;
-                            targetBankAngle = referenceBankAngle;
-                        }
-                    }
-                    else
-                    {
-                        targetPitchAngle = referencePitchAngle;
-                        targetBankAngle = referenceBankAngle;
-                    }
-                }
-            }
-
-            targetBankAngle = Mathf.Clamp(targetBankAngle, -maxBankAngle, maxBankAngle);
-            targetPitchAngle = Mathf.Clamp(targetPitchAngle, -maxPitchAngle * 5.5f, maxPitchAngle);
-
-            currentBankAngle = Mathf.Lerp(currentBankAngle, targetBankAngle, Time.deltaTime * stabilizationSpeed);
-            currentPitchAngle = Mathf.Lerp(currentPitchAngle, targetPitchAngle, Time.deltaTime * stabilizationSpeed);
-
-            Vector3 targetEulerAngles = new Vector3(currentPitchAngle, transform.eulerAngles.y, currentBankAngle);
-            Quaternion targetRotation = Quaternion.Euler(targetEulerAngles);
-
+            Quaternion yawRotation = Quaternion.Euler(0f, transform.eulerAngles.y, 0f);
+            Quaternion targetRotation = yawRotation * Quaternion.Euler(currentPitchAngle, 0f, currentBankAngle);
             transform.rotation = Quaternion.Slerp(transform.rotation, targetRotation, Time.deltaTime * stabilizationSpeed);
 
             Vector3 dampedAngularVelocity = rb.angularVelocity / (1f + rotationDamping * Time.deltaTime);
-
             rb.angularVelocity = dampedAngularVelocity;
 
             previousPosition = currentPosition;
@@ -1016,9 +952,9 @@ namespace GPhys.Types.Objects
             Vector3 angVel = rb.angularVelocity * Mathf.Rad2Deg;
             float flSide = Vector3.Dot(m_vecDesiredFaceDir, right);
 
-            float yawForce = flSide * 35f;
-            angVel.y = Mathf.Lerp(angVel.y, yawForce, Time.fixedDeltaTime * 3f);
-            angVel.y *= 0.94f;
+            float yawForce = flSide * 55f;
+            angVel.y = Mathf.Lerp(angVel.y, yawForce, Time.fixedDeltaTime * 8f);
+            angVel.y *= 1.4f;
 
             float altitudeCorrection = 0f;
             float desiredY = m_vecTargetPosition.y;
