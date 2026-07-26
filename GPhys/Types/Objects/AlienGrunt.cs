@@ -15,7 +15,7 @@
 
 using GorillaLocomotion;
 using GPhys.Abstracts;
-using GPhys.Types.Campaign;
+using GPhys.Types.Maps;
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -117,7 +117,7 @@ namespace GPhys.Types.Objects
             isDangerous = true;
             base.Start();
 
-            if (CampaignManager.Instance.isInCampaignMode)
+            if (MapManager.Instance.isInAMap)
             {
                 XenStealth.Instance.OnAlertAllNPCs += () =>
                 {
@@ -198,10 +198,10 @@ namespace GPhys.Types.Objects
             if (Time.time - lastGlobalTargetScanTime < globalTargetScanInterval)
                 return;
 
-            if (CampaignManager.Instance.isInCampaignMode)
+            if (MapManager.Instance.isInAMap)
             {
-                if (CampaignManager.Instance.CurrentRoom != null &&
-                   CampaignManager.Instance.CurrentRoom.MapId == "xen_mines")
+                if (MapManager.Instance.CurrentMap != null &&
+                   MapManager.Instance.CurrentMap.RoomSceneName == "xen_mines")
                 {
                     if (!XenStealth.Instance.hasAlerted)
                     {

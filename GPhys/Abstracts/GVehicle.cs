@@ -23,6 +23,8 @@ using UnityEngine.AI;
 using System;
 using System.Collections;
 using GPhys.Types.Objects;
+using GPhys.PhysNetwork;
+using System.Linq;
 
 namespace GPhys.Abstracts
 {
@@ -877,6 +879,14 @@ namespace GPhys.Abstracts
                     rb.angularVelocity = Vector3.zero;
                 }
             }
+        }
+        public void SendCarAction(string action, params string[] extraData)
+        {
+            if (!Photon.Pun.PhotonNetwork.InRoom) return;
+            if (!AddonMain.SpawnedObjectAndIDs.TryGetValue(gameObject, out string myID)) return;
+
+            string[] fullArgs = new string[] { myID, action }.Concat(extraData).ToArray();
+            AddonMain.SendNetwEvent("caraction", fullArgs);
         }
 
         protected abstract void ApplyVehiclePhysics(Vector2 movementInput, bool primaryAction, bool secondaryAction);

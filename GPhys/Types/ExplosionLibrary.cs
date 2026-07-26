@@ -278,7 +278,7 @@ namespace GPhys.Types
                 if (Vector3.Distance(GTPlayer.Instance.transform.position, pos) < data.ExplosionRadius && CanExplosionAffectTarget(pos, GTPlayer.Instance.headCollider.transform.position, new Transform[] { GTPlayer.Instance.headCollider.transform }))
                 {
                     VibrationManager.ExplosionVibration(pos, data.ExplosionForce);
-                    if (data.earRing)
+                    if (data.earRing && GTHealth.godMode.GetInt() == 0)
                     {
                         GlobalEffects.AudioEffects.Instance.PlayEffect(GlobalEffects.AudioEffects.EffectType.EarRing);
                     }

@@ -1,6 +1,6 @@
 ﻿using GorillaLocomotion;
 using GorillaTag;
-using GPhys.Types.Campaign;
+using GPhys.Types.Maps;
 using GPhys.Types.Priority_Queue;
 using System;
 using System.Collections;
@@ -143,6 +143,7 @@ namespace GPhys.Types
 
         public static void BakeNavmesh(bool makeVisualiser, bool autoSave = true, bool onlyForNav = false)
         {
+            if (myCocksName == "gp_gmc2026-1") return; // we dont need bkaing here
             NavMesh.RemoveAllNavMeshData();
             if (activeInstance.valid)
                 activeInstance.Remove();
@@ -166,8 +167,16 @@ namespace GPhys.Types
             surface.agentTypeID = 0;
 
             agent = new GameObject("NavMeshAgent").AddComponent<NavMeshAgent>();
-            agent.height = 1.0f;
-            agent.radius = 0.3f;
+            if (!myCocksName.Contains("gp_gmc2026"))
+            {
+                agent.height = 1.0f;
+                agent.radius = 0.3f;
+            }
+            else
+            {
+                agent.height = 2f;
+                agent.radius = 0.05f;
+            }
             agent.avoidancePriority = 99;
             agent.agentTypeID = 0;
 
@@ -207,6 +216,11 @@ namespace GPhys.Types
                 renderer.sharedMaterial = navMeshMaterial;
                 filter.mesh = navMesh;
                 navmeshVisualiser.SetActive(true);
+            }
+
+            if(myCocksName == "gp_gmc2026")
+            {
+                GameObject.Find("Nav").SetActive(false);
             }
 
             activeInstance = NavMesh.AddNavMeshData(navMeshData);
@@ -428,7 +442,7 @@ namespace GPhys.Types
             }
             VRGUI.Instance.SetLoading(false);
 
-            if (!CampaignManager.Instance.isInCampaignMode && ZoneManagement.instance.activeZones[0] == GTZone.customMaps)
+            if (!MapManager.Instance.isInAMap && ZoneManagement.instance.activeZones[0] == GTZone.customMaps)
             {
                 Plugin.Instance.ParseObjectsBasedFromScene(Plugin.Instance.LastLoadedScene);
             }

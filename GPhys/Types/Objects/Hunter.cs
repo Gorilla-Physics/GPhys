@@ -114,6 +114,7 @@ namespace GPhys.Types.Objects
         {
             Idle,
             Patrol,
+            ProtectStrider,
             Hunt,
             Dead
         }
@@ -1075,7 +1076,7 @@ namespace GPhys.Types.Objects
             if (isPlanted) return;
             canMove = false;
             agent.SetDestination(transform.position);
-            animator.CrossFade("Plant", isMiniStrider ? 0.01f : 0.1f);
+            animator.CrossFade("Plant", isMiniStrider ? 0.07f : 0.1f);
             followPathType = FollowPathType.LookAtTarget;
             lastPlantShootTime = Time.time;
 
@@ -1743,13 +1744,6 @@ namespace GPhys.Types.Objects
 
         public void SetDestination(Vector3 destination, MoveType moveType = MoveType.Default, FollowPathType followPathType = FollowPathType.LookAtTarget)
         {
-            if (EscortTarget != null)
-            {
-                destination = EscortTarget.transform.position + escortOffset;
-                moveType = MoveType.Prowl;
-                followPathType = FollowPathType.LookAtDestination;
-            }
-
             if (!canMove)
                 return;
 
@@ -2205,6 +2199,24 @@ namespace GPhys.Types.Objects
                     break;
                 default:
                     break;
+            }
+            if (IsEscorting && EscortTarget != null)
+            {
+                if (currentTarget == null)
+                {
+                    // Follow the strider's agent destination
+                    var striderAgent = EscortTarget.agent;
+                    if (striderAgent != null)
+                    {
+                        SetDestination(striderAgent.destination + escortOffset, MoveType.Canter, FollowPathType.LookAtDestination);
+                    }
+                    currentState = State.ProtectStrider;
+                    return;
+                }
+                else
+                {
+                    currentState = State.Hunt;
+                }
             }
 
             switch (currentState)

@@ -452,6 +452,31 @@ namespace GPhys.PhysNetwork
                                             Console.WriteLine("[NETWORKING] boosted scout car " + carID + ".");
                                         }
                                         break;
+
+                                    case "airboat":
+                                        var airboat = (Airboat)vehicle;
+                                        switch (action2)
+                                        {
+                                            case "rotateweapon":
+                                                if (airboat.WeaponAim != null)
+                                                {
+                                                    Quaternion weaponRot = ParseQuaternion(extraData2[0]);
+                                                    airboat.WeaponAim.rotation = weaponRot;
+                                                    Console.WriteLine("[NETWORKING] networked airboat weapon rotation " + carID + ".");
+                                                }
+                                                break;
+
+                                            case "startshoot":
+                                                airboat.isShooting = true;
+                                                Console.WriteLine("[NETWORKING] networked airboat start shoot " + carID + ".");
+                                                break;
+
+                                            case "stopshoot":
+                                                airboat.isShooting = false;
+                                                Console.WriteLine("[NETWORKING] networked airboat stop shoot " + carID + ".");
+                                                break;
+                                        }
+                                        break;
                                 }
                                 break;
                             }
@@ -598,6 +623,11 @@ namespace GPhys.PhysNetwork
                                             {
                                                 pistolReload.StartReload();
                                                 Console.WriteLine($"[NETWORKING] networked pistol reload from player {playerID3}");
+                                            }
+                                            if (obj.TryGetComponent<SMG>(out var smgReload))
+                                            {
+                                                smgReload.StartReload();
+                                                Console.WriteLine($"[NETWORKING] networked SMG reload from player {playerID3}");
                                             }
                                             break;
 

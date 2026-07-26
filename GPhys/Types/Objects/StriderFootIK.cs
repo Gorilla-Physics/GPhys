@@ -72,6 +72,8 @@ namespace GPhys.Types.Objects
         }
 
         private bool _hasData;
+        public Vector3 offsetDefault = new Vector3(0f, 0.05f, 0f);
+        private bool _wasMovingLastFrame = false;
 
         public void Setup(MultiPositionConstraint footConstraint, Transform rayTarget, LayerMask groundMask, Strider strider, Transform sixsevenmangoes, float rayDistance = 300f, float dataTimeout = 0.1f)
         {
@@ -103,8 +105,29 @@ namespace GPhys.Types.Objects
             footstepSource.GetComponent<Rigidbody>().includeLayers = ~0; // all layers
         }
 
-        public void Update()
+        public void FixedUpdate()
         {
+            if (baseStrider == null || baseStrider.agent == null)
+                return;
+
+            bool isMoving = baseStrider.agent.velocity.sqrMagnitude > 0.001f;
+            float animTime = (isMoving || !baseStrider.canMove) ? baseStrider.animator.GetFloat(animatorParameterName) : 1f; 
+            if (isMoving != _wasMovingLastFrame)
+            {
+                _currentLocalPosition = footTarget != null ? footTarget.localPosition : Vector3.zero;
+                _targetLocalPosition = _currentLocalPosition;
+                wasFootAtTimeWhenOneSet = false;
+                isReturningToOrigin = false;
+                stopConstraintMovement = false;
+            }
+            _wasMovingLastFrame = isMoving;
+
+            if (GConsole.gphys_debug.GetInt() == 1)
+            {
+                VisualDebug.Instance.DrawSphere(footTarget.position, 0.1f, ( animTime < 0.5f || isReturningToOrigin) ? Color.red : Color.green);
+                VisualDebug.Instance.DrawLine(footTarget.position, currentData.point, Color.green);
+            }
+
             if (baseStrider.carriedByDropShip)
             {
                 return; // we dont solve foot IK
@@ -123,17 +146,14 @@ namespace GPhys.Types.Objects
                 ApplySlerping();
                 return;
             }
-
-
             if (UseAnimatorTimes)
             {
-                float animTime = baseStrider.animator.GetFloat(animatorParameterName);
-
                 float angleDelta = Quaternion.Angle(lockedBodyRotation, baseStrider.transform.rotation);
                 if (angleDelta > turnResetAngle && !isReturningToOrigin)
                 {
                     isReturningToOrigin = true;
                     stopConstraintMovement = true;
+                    footAtTimeWhenOne = footTarget.position;
                     SetFootOffset(Vector3.zero);
                 }
 
@@ -145,16 +165,16 @@ namespace GPhys.Types.Objects
                         isReturningToOrigin = false;
                         stopConstraintMovement = false;
                         lockedBodyRotation = baseStrider.transform.rotation;
+                        wasFootAtTimeWhenOneSet = false;
                     }
                     else
                     {
                         SetFootOffset(Vector3.zero);
                     }
-                    // in the background, calculate the footAtTimeWhenOne for when we return to normal operation
+
                     _ray.origin = footTarget.position + Vector3.up * 12f;
                     _ray.direction = Vector3.down;
 
-                    // Get the foot's collider to exclude it from raycast results
                     Collider footCollider = footTarget.GetComponent<Collider>();
 
                     RaycastHit[] hits = Physics.RaycastAll(_ray, rayDistance, groundMask, QueryTriggerInteraction.Ignore);
@@ -169,7 +189,6 @@ namespace GPhys.Types.Objects
                         if (hit.collider.transform.root.GetComponent<Ragdoll>())
                             continue;
 
-                        // if the hit is above the hunter's centre of boundries or if it hits any other foot ik, just ignore
                         if (hit.point.y > baseStrider.centreOfBounds.y)
                             continue;
 
@@ -186,7 +205,7 @@ namespace GPhys.Types.Objects
                     if (bestHit.HasValue)
                     {
                         currentData.point = bestHit.Value.point;
-                        currentData.distance = this.transform.InverseTransformPoint(bestHit.Value.point).y;
+                        currentData.distance = this.transform.InverseTransformPoint(bestHit.Value.point).y + (isMoving ? offsetDefault.y : 0f);
                         lastHitTime = Time.time;
                         _hasData = true;
                     }
@@ -212,7 +231,6 @@ namespace GPhys.Types.Objects
                 {
                     if (wasFootAtTimeWhenOneSet)
                     {
-                        // reset foot target local position target
                         SetFootOffset(Vector3.zero);
                     }
                     stopConstraintMovement = false;
@@ -279,7 +297,7 @@ namespace GPhys.Types.Objects
             }
 
             if (_hasData && !useLRFFoot)
-                SetFootHeight(currentData.distance);
+                SetFootHeight(currentData.distance + (isMoving ? offsetDefault.y : 0f));
             else if (_hasData && useLRFFoot)
             {
                 Vector3 localPoint = transform.InverseTransformPoint(currentData.point);

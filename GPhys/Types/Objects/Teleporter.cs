@@ -17,8 +17,8 @@ using GPhys.Abstracts;
 
 using GPhys.Abstracts;
 
-using GPhys.Types.Campaign;
-using GPhys.Types.Campaign.Xen.Chapters;
+using GPhys.Types.Maps;
+using GPhys.Types.Maps.Xen;
 using GPhys.Types.Patches;
 using System;
 using System.Collections.Generic;
@@ -35,13 +35,12 @@ namespace GPhys.Types.Objects
             Positon,
             CampaignRoom,
             Campaign,
-            NextRoom,
         }
 
         public TeleporterType teleporterType = TeleporterType.Positon;
         public string sceneName = "TestScene";
         public Vector3 position = Vector3.zero;
-        public CampaignMapRoom campaignMapRoom = null;
+        public GMap campaignMapRoom = null;
         public bool didNextRoom = false;
 
         public void OnTriggerEnter(Collider other)
@@ -69,7 +68,7 @@ namespace GPhys.Types.Objects
                     Debug.LogError("[Teleporter] CampaignMapRoom is not set.");
                     return;
                 }
-                CampaignManager.LoadNewRoom(campaignMapRoom);
+                MapManager.LoadNewMap(campaignMapRoom);
                 AudioSource audioSource = this.gameObject.GetComponent<AudioSource>();
                 if (audioSource != null)
                 {
@@ -80,27 +79,9 @@ namespace GPhys.Types.Objects
 
                 Destroy(this.gameObject);
             }
-            else if (teleporterType == TeleporterType.NextRoom)
-            {
-                if (!didNextRoom)
-                {
-                    didNextRoom = true;
-
-                    CampaignManager.ProgressToNextRoom();
-                    AudioSource audioSource = this.gameObject.GetComponent<AudioSource>();
-                    if (audioSource != null)
-                    {
-                        audioSource.transform.parent = new GameObject("yeah").transform;
-                        audioSource.Play();
-                        Destroy(audioSource.gameObject, audioSource.clip.length);
-                    }
-
-                    Destroy(this.gameObject, 0.0008f);
-                }
-            }
             else if (teleporterType == TeleporterType.Campaign)
             {
-                CampaignManager.EnterCampaignMode(typeof(XenChapter));
+                MapManager.EnterMap(typeof(XenPart1));
 
                 AudioSource audioSource = this.gameObject.GetComponent<AudioSource>();
                 if (audioSource != null)

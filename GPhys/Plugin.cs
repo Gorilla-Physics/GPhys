@@ -23,9 +23,8 @@ using GPhys.PhysNetwork;
 using GPhys.Types;
 using GPhys.Types.Achievements;
 using GPhys.Types.Blobby;
-using GPhys.Types.Campaign;
-using GPhys.Types.Campaign.TechDemo.Chapters;
-using GPhys.Types.Campaign.Xen.Chapters;
+using GPhys.Types.Maps;
+using GPhys.Types.Maps.Xen;
 using GPhys.Types.GameModes;
 using GPhys.Types.HEVModules;
 using GPhys.Types.Networking;
@@ -1149,6 +1148,7 @@ namespace GPhys
                 await Task.Delay(100);
             }
 
+
             SafeExec.Run(() => InitializeHarmonyPatches(), "Failed to apply Harmony patches");
             await SafeExec.RunAsync(() => LoadAssetBundles(), "Failed to load asset bundles");
             await SafeExec.RunAsync(() => SetupCoreComponents(), "Failed to setup core components");
@@ -1410,6 +1410,7 @@ namespace GPhys
                 AudioDistanceMultiplier = 17f,
                 ExplosionRadius = 20f,
                 ExplosionForce = 29942f,
+                earRing = false,
             });
 
             ExplosionLibrary.Instance.RegisterExplosionType("VisualDefault", new ExplosionLibrary.ExplosionData()
@@ -1568,7 +1569,7 @@ namespace GPhys
                     return;
                 }
                 string sceneName = args[0].ToString();
-                CampaignManager.EnterCampaignMode(sceneName);
+                MapManager.EnterMap(sceneName);
             });
         }
 
@@ -1688,7 +1689,7 @@ namespace GPhys
 
         private async Task SetupCampaignSystem()
         {
-            CampaignManager managerCamp = new GameObject("CampaignManager").AddComponent<CampaignManager>();
+            MapManager managerCamp = new GameObject("CampaignManager").AddComponent<MapManager>();
             managerCamp.Init();
 
             await LoadSceneBundle();
@@ -6396,16 +6397,6 @@ LoadAsset<AudioClip>("Welcome To City 17"), // 181
                     });
                 }
             }*/
-        }
-
-        public string GetStatus()
-        {
-            if (CampaignManager.Instance != null && CampaignManager.Instance.isInCampaignMode)
-            {
-                return $"In Campaign: {CampaignManager.Instance.CurrentRoom.Title}";
-            }
-
-            return $"GPhys v{PluginInfo.Version} - {createdObjects.Count} spawned objects.";
         }
 
         public GameObject SpawnPhysicObject(GameObject prefab, Vector3 position, Quaternion rotation)
@@ -12927,8 +12918,8 @@ public AudioClip[] FloorTurretshootSounds;
                     }
                 }
             },
-            { "Test Campaign", () => CampaignManager.EnterCampaignMode(typeof(XenChapter)) },
-            { "Tech Demo", () => CampaignManager.EnterCampaignMode(typeof(TechDemoChapter)) },
+            { "Test Campaign", () => MapManager.EnterMap(typeof(XenPart1)) },
+            { "Tech Demo", () => MapManager.EnterMap(typeof(TechDemoRoom)) },
             {
                 "Spawn Fire",
                 () =>
@@ -13602,10 +13593,10 @@ public AudioClip[] FloorTurretshootSounds;
                 gphys["Version"] = PluginInfo.Version;
                 gphys["HasHEVSuit"] = HEVSuit.Instance.hevEquiped;
                 gphys["Health"] = GTHealth.Instance != null ? GTHealth.Instance.currentHealth : -1f;
-                gphys["IsInCampaign"] = CampaignManager.IsInCampaignMode();
-                gphys["CampaignChapter"] =
-                    CampaignManager.IsInCampaignMode() && CampaignManager.Instance.CurrentMap != null
-                        ? CampaignManager.Instance.CurrentMap.GetType().Name
+                gphys["IsInMap"] = MapManager.IsInAMap();
+                gphys["CurrentMap"] =
+                    MapManager.IsInAMap() && MapManager.Instance.CurrentMap != null
+                        ? MapManager.Instance.CurrentMap.GetType().Name
                         : "None";
 
                 GPhysProperties["GPhys"] = gphys;

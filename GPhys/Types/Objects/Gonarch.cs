@@ -19,7 +19,8 @@ using GPhys.Abstracts;
 
 using GPhys.Abstracts;
 using GPhys.Types.Achievements;
-using GPhys.Types.Campaign;
+using GPhys.Types.Maps;
+using GPhys.Types.Maps.Xen;
 using GPhys.Types.Patches;
 using Photon.Realtime;
 using System;
@@ -543,10 +544,10 @@ namespace GPhys.Types.Objects
                 }
             }
 
-            if (CampaignManager.IsInCampaignMode())
+            if (MapManager.IsInAMap())
             {
                 campaignState = CampaignState.Phase1;
-                patrolNodes = CampaignManager.Instance.GetGonarchPatrolNodes();
+                patrolNodes = MapManager.Instance.GetGonarchPatrolNodes();
                 if (patrolNodes != null && patrolNodes.Count > 0)
                     currentPatrolNode = patrolNodes[0];
                 else
@@ -555,14 +556,14 @@ namespace GPhys.Types.Objects
                 CampaignInstance = this;
 
                 // find web nodes in the scene
-                webNodes = CampaignManager.Instance.GetGonarchWebNodes();
+                webNodes = MapManager.Instance.GetGonarchWebNodes();
             }
             else
             {
                 hasBeenAttackedYet = true; // if not in campaign mode, gonarch is always aggressive
             }
 
-            if (!CampaignManager.Instance.isInCampaignMode)
+            if (!MapManager.Instance.isInAMap)
             {
                 CurrentNCPhase = NonCampaignStages.Phase1;
                 PlayAnim(introAnimString);
@@ -583,7 +584,7 @@ namespace GPhys.Types.Objects
             {
                 // do not play intro animation in campaign mode, we have a thing where the gonarch needs to be summoned and then it starts the intro
                 PlayAnim("gonarch_reference_skeleton_Intro_Before");
-                spawnNodes = CampaignManager.Instance.GetSpawnNodes(this);
+                spawnNodes = MapManager.Instance.GetSpawnNodes(this);
                 spawnNodes.First((n) => n.finalNode).OnButtonPress += () =>
                 {
                     this.DelayedAction(0.1f, () => CameraMovement());
@@ -863,7 +864,7 @@ namespace GPhys.Types.Objects
 
         public void CameraMovement()
         {
-            Transform cam = CampaignManager.Instance.findGonarchCamera();
+            Transform cam = MapManager.Instance.findGonarchCamera();
             cam.GetChild(0).transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
             GlobalEffects.ScreenEffects.Instance.FollowObject(cam.transform.GetChild(0).gameObject, true);
             GameObject gonTele = GameObject.Find("TempTelle");
@@ -1005,7 +1006,7 @@ namespace GPhys.Types.Objects
             if (isDead)
                 return;
 
-            if (!CampaignManager.IsInCampaignMode())
+            if (!MapManager.IsInAMap())
             {
                 NonCampaignHealthManager();
             }
@@ -1102,7 +1103,7 @@ namespace GPhys.Types.Objects
 
         public void ManageCameraRigidbodyMovement()
         {
-            Transform thing = CampaignManager.Instance.findGonarchCamera();
+            Transform thing = MapManager.Instance.findGonarchCamera();
             thing.transform.GetChild(0).LookAt(new Vector3(-22.654f, -1.8f, 4.255f));
         }
 
@@ -1406,7 +1407,7 @@ namespace GPhys.Types.Objects
                 return;
             }
 
-            if (CampaignManager.IsInCampaignMode())
+            if (MapManager.IsInAMap())
             {
                 // make it so if it hasnt been attacked yet, it cant hunt or attack
                 if (
@@ -1637,7 +1638,7 @@ namespace GPhys.Types.Objects
         public bool didSpookLast = false;
         public void Spook(bool isSecond)
         {
-            GameObject Spook = CampaignManager.Instance.getSpookNodes(isSecond);
+            GameObject Spook = MapManager.Instance.getSpookNodes(isSecond);
             if(!isSecond)
             {
                 if (didSpookFirst)
@@ -2842,7 +2843,7 @@ namespace GPhys.Types.Objects
                 bodyCollider.enabled = false;
             MusicPlayer.StopMusic();
 
-            if (CampaignManager.IsInCampaignMode())
+            if (MapManager.IsInAMap())
             {
                 StartCoroutine(AfterDeathCampaign());
             }
@@ -3001,7 +3002,8 @@ namespace GPhys.Types.Objects
             var obj = GameObject.Instantiate(Plugin.Instance.TeleporterPrefab);
             obj.transform.position = new Vector3(-25.47554f, 2.4f, -0.04038858f);
             var teleporter = obj.AddComponent<Teleporter>();
-            teleporter.teleporterType = Teleporter.TeleporterType.NextRoom;
+            teleporter.teleporterType = Teleporter.TeleporterType.CampaignRoom;
+            teleporter.campaignMapRoom = new XenMines();
             AudioSource audioSource = teleporter.AddComponent<AudioSource>();
             audioSource.clip = Plugin.Instance.TeleportSound;
 

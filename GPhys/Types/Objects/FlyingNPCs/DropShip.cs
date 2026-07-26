@@ -51,127 +51,17 @@ namespace GPhys.Types.Objects.FlyingNPCs
             Dead
         }
 
-        public enum MovementMode
-        {
-            Patrol,
-            Passive,
-            FollowPath
-        }
-
-        public enum PathCompletionBehavior
-        {
-            Stop,
-            Loop,
-            PingPong,
-            ReturnToStart
-        }
-
-        public enum PathReturnMethod
-        {
-            Teleport,
-            CalculateArc,
-            ReverseFollow
-        }
-
-        public enum PathInterpolation
-        {
-            Linear,
-            Smooth,
-            Bezier
-        }
-
-        [System.Serializable]
-        public class PathWaypoint
-        {
-            public Vector3 position;
-            public float waitTime = 0f;
-            public float speedMultiplier = 1f;
-            public bool pauseAtWaypoint = false;
-            public string waypointName = "";
-
-            public PathWaypoint(Vector3 pos)
-            {
-                position = pos;
-            }
-
-            public PathWaypoint(Vector3 pos, float wait, float speed = 1f, bool pause = false, string name = "")
-            {
-                position = pos;
-                waitTime = wait;
-                speedMultiplier = speed;
-                pauseAtWaypoint = pause;
-                waypointName = name;
-            }
-        }
-
-        [System.Serializable]
-        public class PassiveModeConfig
-        {
-            public Vector3 hoverPosition = Vector3.zero;
-            public bool useCurrentPositionAsHover = true;
-            public float hoverRadius = 5f;
-            public float driftSpeed = 2f;
-            public bool enableRandomDrift = true;
-            public float driftChangeInterval = 3f;
-            public bool facePlayer = false;
-            public bool faceMovementDirection = true;
-            public float rotationSpeed = 30f;
-            public Vector3 customFaceDirection = Vector3.forward;
-            public bool bobVertically = true;
-            public float bobAmplitude = 2f;
-            public float bobFrequency = 0.5f;
-        }
-
-        [System.Serializable]
-        public class FollowPathConfig
-        {
-            public List<PathWaypoint> waypoints = new List<PathWaypoint>();
-            public PathCompletionBehavior completionBehavior = PathCompletionBehavior.Loop;
-            public PathReturnMethod returnMethod = PathReturnMethod.CalculateArc;
-            public PathInterpolation interpolation = PathInterpolation.Smooth;
-            public float pathSpeed = 15f;
-            public bool useWaypointSpeedMultipliers = true;
-            public float globalSpeedMultiplier = 1f;
-            public float accelerationTime = 2f;
-            public float decelerationTime = 2f;
-            public bool startFromNearestWaypoint = true;
-            public float waypointReachDistance = 3f;
-            public bool lookAhead = true;
-            public float lookAheadDistance = 10f;
-            public bool pauseOnCombat = true;
-            public bool abandonPathOnCombat = false;
-            public bool infiniteLoop = true;
-            public int maxLoops = 3;
-            public float loopDelay = 0f;
-            public bool randomizeLoopDelay = false;
-            public float minLoopDelay = 0f;
-            public float maxLoopDelay = 5f;
-            public float arcHeight = 20f;
-            public float arcControlPointOffset = 10f;
-            public int arcResolution = 20;
-            public bool optimizeArcForObstacles = true;
-            public bool randomizePingPongDirection = false;
-            public float pingPongPauseTime = 2f;
-            public bool visualizePath = false;
-            public Color pathVisualizationColor = Color.cyan;
-            public bool smoothCorners = true;
-            public float cornerSmoothRadius = 5f;
-            public bool adaptiveSpeed = true;
-            public float minAdaptiveSpeed = 5f;
-            public float maxAdaptiveSpeed = 25f;
-        }
-
         private State currentState = State.Patrol;
 
-        private const float DROPSHIP_MAX_SPEED = 80f;
-        private const float DROPSHIP_ACCEL_RATE = 25f;
+        private const float DROPSHIP_MAX_SPEED = 900f;
+        private const float DROPSHIP_ACCEL_RATE = 30f;
         private const float DROPSHIP_GRAVITY = 0f;
-        private const float DROPSHIP_FORCE = 35f;
+        private const float DROPSHIP_FORCE = 220f;
         private const float DROPSHIP_TURN_SPEED = 45f;
-        private const float DROPSHIP_UPRIGHT_FORCE = 18f;
-        private const float DROPSHIP_STABILIZATION_FORCE = 12f;
+        private const float DROPSHIP_UPRIGHT_FORCE = 20f;
+        private const float DROPSHIP_STABILIZATION_FORCE = 15f;
 
-        public float cruiseSpeed = 30f;
+        public float cruiseSpeed = DROPSHIP_MAX_SPEED;
         public float maxSpeed = DROPSHIP_MAX_SPEED;
         public float acceleration = DROPSHIP_ACCEL_RATE;
         public float turnSpeed = 45f;
@@ -180,7 +70,8 @@ namespace GPhys.Types.Objects.FlyingNPCs
         public float hoverHeight = 35f;
 
         public float maxBankAngle = 15f;
-        public float maxPitchAngle = 12f;
+        public float maxPitchAngleUp = 95f;
+        public float maxPitchAngleDown = 25f;
         public float bankSensitivity = 1.2f;
         public float stabilizationSpeed = 2f;
         public float rotationDamping = 4f;
@@ -259,8 +150,8 @@ namespace GPhys.Types.Objects.FlyingNPCs
         private const float FLATNESS_THRESHOLD = 0.95f;
 
         private const float CONTAINER_PICKUP_Y_OFFSET = -0.6750818f;
-        private const float PICKUP_VERTICAL_THRESHOLD = 0.15f; 
-        private const float PICKUP_HORIZONTAL_THRESHOLD = 2.0f; 
+        private const float PICKUP_VERTICAL_THRESHOLD = 0.15f;
+        private const float PICKUP_HORIZONTAL_THRESHOLD = 2.0f;
 
         private Container cachedNearestContainer = null;
 
@@ -284,29 +175,10 @@ namespace GPhys.Types.Objects.FlyingNPCs
         private const int AVOIDANCE_SIDE_RAYS = 5;
         private const float AVOIDANCE_FORCE_SCALE = 18f;
         private const float AVOIDANCE_PREDICT_TIME = 1.8f;
-
-        public MovementMode movementMode = MovementMode.Patrol;
-        public PassiveModeConfig passiveModeConfig = new PassiveModeConfig();
-        public FollowPathConfig followPathConfig = new FollowPathConfig();
-
-        private int currentWaypointIndex = 0;
-        private float currentPathSpeed;
-        private float waypointWaitStartTime;
-        private bool waitingAtWaypoint = false;
-        private bool pathCompleted = false;
-        private int completedLoops = 0;
-        private bool pingPongReverse = false;
-        private Vector3 lastPathDirection = Vector3.forward;
-        private List<Vector3> currentArcPoints = new List<Vector3>();
-        private int arcPointIndex = 0;
-        private bool followingArc = false;
-
-        private Vector3 passiveHoverTarget;
-        private float lastDriftChangeTime;
-        private Vector3 currentDriftDirection;
-        private float bobStartTime;
+        private const float PATHTRACK_REACH_DISTANCE = 22f;
 
         public bool canBeSpawnedWithStrider = false;
+        public bool forceStriderSpawn = false;
         public bool isCarriedStrider = false;
 
         private float containerPickupLerpSpeed = 6f;
@@ -340,7 +212,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
             InitializeComponents();
             SetupAudio();
-            InitializeMovementMode();
+            SetRandomPatrolTarget();
 
             previousPosition = transform.position;
             individualTargetCheckTime = Time.time + UnityEngine.Random.Range(0f, individualTargetCheckInterval);
@@ -351,7 +223,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
         private void InitializeComponents()
         {
-            if(OralDropship)
+            if (OralDropship)
             {
                 oralDeployTransform = transform.FindBone("Deploy") ?? this.transform;
                 cruiseSpeed *= 1.6f; // we're faster 
@@ -379,12 +251,10 @@ namespace GPhys.Types.Objects.FlyingNPCs
                 alarmAudioSource = alarmAudio.AddComponent<AudioSource>();
             }
 
-            SetupRigidbody();
-
             if (containerAttachment == null)
                 containerAttachment = FindBone("D_ship.cargo_attachment") ?? transform;
 
-            if(canBeSpawnedWithStrider && Random.Range(0, 5) == Random.Range(0, 5))
+            if (canBeSpawnedWithStrider && Random.Range(0, 5) == Random.Range(0, 5) || forceStriderSpawn)
             {
                 Strider stri = Plugin.Instance.SpawnStrider(Vector3.zero, Quaternion.identity) as Strider;
                 stri.StartCarried = true;
@@ -461,18 +331,6 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
                 activeContainer = containerObj;
             }
-        }
-
-        private void SetupRigidbody()
-        {
-            rb.useGravity = false;
-            rb.mass = 150f;
-            rb.drag = 0.2f;
-            rb.angularDrag = 3f;
-            rb.linearDamping = 0.6f;
-            rb.angularDamping = 0.2f;
-            rb.freezeRotation = false;
-            rb.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
         }
 
         private void SetupAudio()
@@ -613,6 +471,8 @@ namespace GPhys.Types.Objects.FlyingNPCs
             {
                 SmoothPullContainerToAttachment();
             }
+
+            stabilizationStrength = Mathf.Lerp(stabilizationStrength, targetStabilizationStrength, Time.deltaTime * stabilizationLerpSpeed);
 
             UpdateFlightPhysics();
             UpdateStabilization();
@@ -906,7 +766,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
                         {
                             PlayOralAnim(Oral_FlyingIdle);
                         }
-                            break;
+                        break;
                     case State.Approaching:
                         if (isDescending || (Physics.Raycast(transform.position, Vector3.down, out RaycastHit hit3, 10f, groundLayer) && hit3.distance < 12f))
                             PlayOralAnim(Oral_AboutToLand);
@@ -949,7 +809,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
             }
 
             bool shouldHover = isNearTarget && isBarelyMoving && isNearGroundPosition && currentState == State.DroppingContainer && activeContainer != null;
-            if(!wasHover && shouldHover)
+            if (!wasHover && shouldHover)
             {
                 wasHover = true;
             }
@@ -977,12 +837,12 @@ namespace GPhys.Types.Objects.FlyingNPCs
                 animator.SetFloat(hoverParam, 0f);
             }
 
-            if(wasHover && !shouldHover)
+            if (wasHover && !shouldHover)
             {
                 animator.CrossFade("Movement Blend Tree", 0.2f);
             }
 
-           // Debug.Log($"Anim Update - Local Vel: {localVelocity}, Smoothed: ({smoothedVelX:F2}, {smoothedVelZ:F2}), CurrentMove: ({currentMoveX:F2}, {currentMoveZ:F2}), ShouldHover: {shouldHover}");
+            // Debug.Log($"Anim Update - Local Vel: {localVelocity}, Smoothed: ({smoothedVelX:F2}, {smoothedVelZ:F2}), CurrentMove: ({currentMoveX:F2}, {currentMoveZ:F2}), ShouldHover: {shouldHover}");
 
             animator.SetFloat(moveXParam, currentMoveX);
             animator.SetFloat(moveZParam, currentMoveZ);
@@ -1087,7 +947,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
             {
                 Vector3 toNode = node.Position - currentPos;
                 float dot = Vector3.Dot(forward.normalized, toNode.normalized);
-                if (dot > 0.7f) 
+                if (dot > 0.7f)
                 {
                     float dist = toNode.magnitude;
                     if (dist > maxDist)
@@ -1109,8 +969,27 @@ namespace GPhys.Types.Objects.FlyingNPCs
         }
 
         private bool oralRetreatAscending = false;
-private float oralRetreatAscendStartTime = 0f;
-private const float ORAL_RETREAT_ASCEND_DURATION = 3f;
+        private float oralRetreatAscendStartTime = 0f;
+        private const float ORAL_RETREAT_ASCEND_DURATION = 3f;
+
+        private Vector3 GetPathTrackOrPatrolPosition()
+        {
+            if (pathTrack != null)
+            {
+                var nextTrack = pathTrack.GetNext();
+                if (nextTrack != null)
+                {
+                    if (nextTrack.transform.position.isCloseTo(transform.position, PATHTRACK_REACH_DISTANCE))
+                    {
+                        pathTrack.InputPass();
+                        SetPathTrack(nextTrack);
+                    }
+                    return nextTrack.transform.position;
+                }
+            }
+
+            return patrolTarget;
+        }
 
         private void HandleFlightMovement()
         {
@@ -1160,12 +1039,15 @@ private const float ORAL_RETREAT_ASCEND_DURATION = 3f;
                 case State.SpawningUnits:
                     targetPos = patrolTarget;
                     m_vecTargetPosition = targetPos;
+                    m_vecDesiredFaceDir = (m_vecTargetPosition - transform.position).normalized * 500f;
                     break;
 
                 case State.Approaching:
                     if (currentTarget != null)
                         targetPos = GetOptimalDeploymentPosition();
                     m_vecTargetPosition = targetPos;
+                    // look at velocity and the closer we get lerp to just (m_vecTargetPosition - transform.position).normalized * 500f
+                    m_vecDesiredFaceDir = Vector3.Lerp(m_vecDesiredFaceDir, (m_vecTargetPosition - transform.position).normalized * 500f, Vector3.Distance(transform.position, m_vecTargetPosition) / 100f);
                     break;
 
                 case State.Retreating:
@@ -1186,721 +1068,33 @@ private const float ORAL_RETREAT_ASCEND_DURATION = 3f;
                     break;
 
                 default:
-                    HandleMovementMode();
-                    targetPos = m_vecTargetPosition;
+                    targetPos = GetPathTrackOrPatrolPosition();
+                    if (Vector3.Distance(transform.position, targetPos) < 20f && pathTrack == null)
+                        SetRandomPatrolTarget();
+                    m_vecTargetPosition = targetPos;
                     break;
             }
 
             Vector3 vecTargetPosition = ComputeActualTargetPosition(maxSpeed, 1.2f, true);
-            Vector3 desiredFaceDir = (!OralDropship && currentState != State.Retreating && oralRetreatAscending) ? (!OralDropship && currentState != State.Retreating && !oralRetreatAscending) ? currentState != State.DroppingContainer ? (currentState != State.Patrol && currentState != State.Idle) && currentTarget != null ?
-                ComputeActualTargetPosition(currentTarget.position, maxSpeed, 1.2f, true) : vecTargetPosition : transform.forward : ComputeActualTargetPosition(patrolTarget, maxSpeed, 1.2f, true) : transform.forward;
+            Vector3 desiredFaceDir = Vector3.zero;
+            if (currentState == State.DroppingContainer || currentState == State.PickingUpContainer)
+            {
+                desiredFaceDir = vecTargetPosition;
+            }
+            else if (currentTarget != null && currentState != State.Patrol && currentState != State.Idle)
+            {
+                desiredFaceDir = ComputeActualTargetPosition(currentTarget.position, maxSpeed, 1.2f, true);
+            }
+            else
+            {
+                desiredFaceDir = ComputeActualTargetPosition(patrolTarget, maxSpeed, 1.2f, true);
+            }
 
             Vector3 accel;
             UpdateFacingDirection(desiredFaceDir, currentTarget != null);
             ComputeVelocity(vecTargetPosition, out accel);
             ComputeAngularVelocity(accel, m_vecDesiredFaceDir);
             Flight();
-        }
-
-        private void HandleMovementMode()
-        {
-            switch (movementMode)
-            {
-                case MovementMode.Passive:
-                    HandlePassiveMovement();
-                    break;
-                case MovementMode.FollowPath:
-                    HandleFollowPathMovement();
-                    break;
-                case MovementMode.Patrol:
-                default:
-                    HandlePatrolMovement();
-                    break;
-            }
-        }
-
-        private void HandlePatrolMovement()
-        {
-            if (Vector3.Distance(transform.position, patrolTarget) < 20f)
-                SetRandomPatrolTarget();
-
-            m_vecTargetPosition = patrolTarget;
-        }
-
-        private void HandlePassiveMovement()
-        {
-            Vector3 targetPosition = passiveModeConfig.hoverPosition;
-
-            if (passiveModeConfig.enableRandomDrift)
-            {
-                if (Time.time - lastDriftChangeTime > passiveModeConfig.driftChangeInterval)
-                {
-                    currentDriftDirection = Random.insideUnitSphere;
-                    currentDriftDirection.y *= 0.5f;
-                    lastDriftChangeTime = Time.time;
-                }
-
-                Vector3 driftOffset = currentDriftDirection * passiveModeConfig.hoverRadius;
-                targetPosition += driftOffset;
-
-                passiveHoverTarget = Vector3.MoveTowards(passiveHoverTarget, targetPosition,
-                    passiveModeConfig.driftSpeed * Time.deltaTime);
-            }
-            else
-            {
-                passiveHoverTarget = targetPosition;
-            }
-
-            if (passiveModeConfig.bobVertically)
-            {
-                float bobOffset = Mathf.Sin((Time.time - bobStartTime) * passiveModeConfig.bobFrequency * 2 * Mathf.PI)
-                    * passiveModeConfig.bobAmplitude;
-                passiveHoverTarget.y += bobOffset;
-            }
-
-            m_vecTargetPosition = passiveHoverTarget;
-
-            if (passiveModeConfig.facePlayer && GlobalGorillaTransform != null)
-            {
-                Vector3 dirToPlayer = (GlobalGorillaTransform.position - transform.position).normalized;
-                dirToPlayer.y = 0;
-                m_vecDesiredFaceDir = dirToPlayer;
-            }
-            else if (passiveModeConfig.faceMovementDirection)
-            {
-                Vector3 movementDir = (passiveHoverTarget - transform.position).normalized;
-                if (movementDir.magnitude > 0.1f)
-                {
-                    movementDir.y = 0;
-                    m_vecDesiredFaceDir = movementDir;
-                }
-            }
-            else
-            {
-                m_vecDesiredFaceDir = passiveModeConfig.customFaceDirection;
-            }
-        }
-
-        private void HandleFollowPathMovement()
-        {
-            if (followPathConfig.waypoints.Count == 0)
-            {
-                Debug.LogWarning("[DropShip] No waypoints available for path following!");
-                return;
-            }
-
-            if (followPathConfig.pauseOnCombat && (currentTarget != null))
-            {
-                if (followPathConfig.abandonPathOnCombat)
-                {
-                    HandlePatrolMovement();
-                    return;
-                }
-                return;
-            }
-
-            if (followingArc)
-            {
-                HandleArcFollowing();
-                return;
-            }
-
-            if (waitingAtWaypoint)
-            {
-                if (Time.time - waypointWaitStartTime >= GetCurrentWaypoint().waitTime)
-                {
-                    waitingAtWaypoint = false;
-                    AdvanceToNextWaypoint();
-                }
-                return;
-            }
-
-            if (pathCompleted)
-            {
-                HandlePathCompletion();
-                return;
-            }
-
-            PathWaypoint currentWaypoint = GetCurrentWaypoint();
-            if (currentWaypoint == null)
-            {
-                Debug.LogError("[DropShip] Current waypoint is null!");
-                return;
-            }
-
-            Vector3 targetPos = CalculateInterpolatedPosition(currentWaypoint);
-            m_vecTargetPosition = targetPos;
-
-            float effectiveSpeed = followPathConfig.pathSpeed * followPathConfig.globalSpeedMultiplier;
-            if (followPathConfig.useWaypointSpeedMultipliers)
-            {
-                effectiveSpeed *= currentWaypoint.speedMultiplier;
-            }
-
-            if (followPathConfig.adaptiveSpeed)
-            {
-                float distanceToTarget = Vector3.Distance(transform.position, targetPos);
-                float speedFactor = Mathf.InverseLerp(0f, 20f, distanceToTarget);
-                effectiveSpeed = Mathf.Lerp(followPathConfig.minAdaptiveSpeed,
-                    followPathConfig.maxAdaptiveSpeed, speedFactor);
-            }
-
-            currentPathSpeed = effectiveSpeed;
-
-            if (followPathConfig.lookAhead)
-            {
-                Vector3 lookAheadPos = CalculateLookAheadPosition();
-                Vector3 lookDirection = (lookAheadPos - transform.position).normalized;
-                if (lookDirection.magnitude > 0.1f)
-                {
-                    lookDirection.y = 0;
-                    m_vecDesiredFaceDir = lookDirection;
-                    lastPathDirection = lookDirection;
-                }
-            }
-            else
-            {
-                Vector3 moveDirection = (targetPos - transform.position).normalized;
-                if (moveDirection.magnitude > 0.1f)
-                {
-                    moveDirection.y = 0;
-                    m_vecDesiredFaceDir = moveDirection;
-                    lastPathDirection = moveDirection;
-                }
-            }
-
-            float distanceToWaypoint = Vector3.Distance(transform.position, currentWaypoint.position);
-            if (distanceToWaypoint <= followPathConfig.waypointReachDistance)
-            {
-                if (currentWaypoint.pauseAtWaypoint && currentWaypoint.waitTime > 0)
-                {
-                    waitingAtWaypoint = true;
-                    waypointWaitStartTime = Time.time;
-                    Debug.Log($"[DropShip] Pausing at waypoint '{currentWaypoint.waypointName}' for {currentWaypoint.waitTime} seconds");
-                }
-                else
-                {
-                    AdvanceToNextWaypoint();
-                }
-            }
-        }
-
-        private PathWaypoint GetCurrentWaypoint()
-        {
-            if (currentWaypointIndex >= 0 && currentWaypointIndex < followPathConfig.waypoints.Count)
-                return followPathConfig.waypoints[currentWaypointIndex];
-            return null;
-        }
-
-        private Vector3 CalculateInterpolatedPosition(PathWaypoint waypoint)
-        {
-            switch (followPathConfig.interpolation)
-            {
-                case PathInterpolation.Linear:
-                    return waypoint.position;
-
-                case PathInterpolation.Smooth:
-                    return CalculateSmoothPosition(waypoint);
-
-                case PathInterpolation.Bezier:
-                    return CalculateBezierPosition(waypoint);
-
-                default:
-                    return waypoint.position;
-            }
-        }
-
-        private Vector3 CalculateSmoothPosition(PathWaypoint waypoint)
-        {
-            if (!followPathConfig.smoothCorners)
-                return waypoint.position;
-
-            Vector3 smoothed = waypoint.position;
-
-            if (followPathConfig.waypoints.Count > 2)
-            {
-                int prevIndex = GetPreviousWaypointIndex();
-                int nextIndex = GetNextWaypointIndex();
-
-                if (prevIndex != -1 && nextIndex != -1)
-                {
-                    Vector3 prevPos = followPathConfig.waypoints[prevIndex].position;
-                    Vector3 nextPos = followPathConfig.waypoints[nextIndex].position;
-
-                    float distanceToCurrent = Vector3.Distance(transform.position, waypoint.position);
-                    if (distanceToCurrent < followPathConfig.cornerSmoothRadius)
-                    {
-                        float smoothFactor = 1f - (distanceToCurrent / followPathConfig.cornerSmoothRadius);
-                        Vector3 smoothDirection = ((nextPos - prevPos).normalized * followPathConfig.cornerSmoothRadius);
-                        smoothed = Vector3.Lerp(waypoint.position, waypoint.position + smoothDirection, smoothFactor * 0.3f);
-                    }
-                }
-            }
-
-            return smoothed;
-        }
-
-        private Vector3 CalculateBezierPosition(PathWaypoint waypoint)
-        {
-            int prevIndex = GetPreviousWaypointIndex();
-            int nextIndex = GetNextWaypointIndex();
-
-            if (prevIndex == -1 || nextIndex == -1)
-                return waypoint.position;
-
-            Vector3 p0 = followPathConfig.waypoints[prevIndex].position;
-            Vector3 p1 = waypoint.position;
-            Vector3 p2 = followPathConfig.waypoints[nextIndex].position;
-
-            Vector3 direction = (p2 - p0).normalized;
-            Vector3 controlPoint = p1 + direction * followPathConfig.cornerSmoothRadius;
-
-            float distanceToWaypoint = Vector3.Distance(transform.position, waypoint.position);
-            float t = Mathf.Clamp01(1f - (distanceToWaypoint / followPathConfig.waypointReachDistance));
-
-            return CalculateBezierPoint(p0, controlPoint, p2, t);
-        }
-
-        private Vector3 CalculateBezierPoint(Vector3 p0, Vector3 p1, Vector3 p2, float t)
-        {
-            float u = 1f - t;
-            float tt = t * t;
-            float uu = u * u;
-
-            Vector3 point = uu * p0;
-            point += 2f * u * t * p1;
-            point += tt * p2;
-
-            return point;
-        }
-
-        private Vector3 CalculateLookAheadPosition()
-        {
-            int nextIndex = GetNextWaypointIndex();
-            if (nextIndex == -1)
-                return GetCurrentWaypoint().position;
-
-            Vector3 currentPos = GetCurrentWaypoint().position;
-            Vector3 nextPos = followPathConfig.waypoints[nextIndex].position;
-
-            Vector3 direction = (nextPos - currentPos).normalized;
-            return currentPos + direction * followPathConfig.lookAheadDistance;
-        }
-
-        private int GetPreviousWaypointIndex()
-        {
-            if (pingPongReverse)
-            {
-                return currentWaypointIndex + 1 < followPathConfig.waypoints.Count ? currentWaypointIndex + 1 : -1;
-            }
-            else
-            {
-                return currentWaypointIndex - 1 >= 0 ? currentWaypointIndex - 1 : -1;
-            }
-        }
-
-        private int GetNextWaypointIndex()
-        {
-            if (pingPongReverse)
-            {
-                return currentWaypointIndex - 1 >= 0 ? currentWaypointIndex - 1 : -1;
-            }
-            else
-            {
-                return currentWaypointIndex + 1 < followPathConfig.waypoints.Count ? currentWaypointIndex + 1 : -1;
-            }
-        }
-
-        private void AdvanceToNextWaypoint()
-        {
-            switch (followPathConfig.completionBehavior)
-            {
-                case PathCompletionBehavior.Loop:
-                    AdvanceLoopWaypoint();
-                    break;
-
-                case PathCompletionBehavior.PingPong:
-                    AdvancePingPongWaypoint();
-                    break;
-
-                case PathCompletionBehavior.ReturnToStart:
-                    AdvanceReturnToStartWaypoint();
-                    break;
-
-                case PathCompletionBehavior.Stop:
-                    AdvanceStopWaypoint();
-                    break;
-            }
-        }
-
-        private void AdvanceLoopWaypoint()
-        {
-            currentWaypointIndex++;
-
-            if (currentWaypointIndex >= followPathConfig.waypoints.Count)
-            {
-                completedLoops++;
-
-                if (!followPathConfig.infiniteLoop && completedLoops >= followPathConfig.maxLoops)
-                {
-                    pathCompleted = true;
-                    return;
-                }
-
-                if (followPathConfig.loopDelay > 0)
-                {
-                    float delay = followPathConfig.loopDelay;
-                    if (followPathConfig.randomizeLoopDelay)
-                    {
-                        delay = Random.Range(followPathConfig.minLoopDelay, followPathConfig.maxLoopDelay);
-                    }
-
-                    if (delay > 0)
-                    {
-                        waitingAtWaypoint = true;
-                        waypointWaitStartTime = Time.time;
-                        var delayWaypoint = new PathWaypoint(transform.position, delay, 1f, true, "Loop Delay");
-                        return;
-                    }
-                }
-
-                currentWaypointIndex = 0;
-                Debug.Log($"[DropShip] Completed loop {completedLoops}, restarting path");
-            }
-        }
-
-        private void AdvancePingPongWaypoint()
-        {
-            if (!pingPongReverse)
-            {
-                currentWaypointIndex++;
-                if (currentWaypointIndex >= followPathConfig.waypoints.Count)
-                {
-                    currentWaypointIndex = followPathConfig.waypoints.Count - 1;
-                    pingPongReverse = true;
-
-                    if (followPathConfig.pingPongPauseTime > 0)
-                    {
-                        waitingAtWaypoint = true;
-                        waypointWaitStartTime = Time.time;
-                        return;
-                    }
-                }
-            }
-            else
-            {
-                currentWaypointIndex--;
-                if (currentWaypointIndex < 0)
-                {
-                    currentWaypointIndex = 0;
-                    pingPongReverse = false;
-                    completedLoops++;
-
-                    if (!followPathConfig.infiniteLoop && completedLoops >= followPathConfig.maxLoops)
-                    {
-                        pathCompleted = true;
-                        return;
-                    }
-
-                    if (followPathConfig.pingPongPauseTime > 0)
-                    {
-                        waitingAtWaypoint = true;
-                        waypointWaitStartTime = Time.time;
-                        return;
-                    }
-                }
-            }
-        }
-
-        private void AdvanceReturnToStartWaypoint()
-        {
-            currentWaypointIndex++;
-
-            if (currentWaypointIndex >= followPathConfig.waypoints.Count)
-            {
-                switch (followPathConfig.returnMethod)
-                {
-                    case PathReturnMethod.Teleport:
-                        currentWaypointIndex = 0;
-                        transform.position = followPathConfig.waypoints[0].position;
-                        Debug.Log("[DropShip] Teleported back to start of path");
-                        break;
-
-                    case PathReturnMethod.CalculateArc:
-                        InitiateArcReturn();
-                        break;
-
-                    case PathReturnMethod.ReverseFollow:
-                        currentWaypointIndex = followPathConfig.waypoints.Count - 2;
-                        pingPongReverse = true;
-                        break;
-                }
-
-                completedLoops++;
-                if (!followPathConfig.infiniteLoop && completedLoops >= followPathConfig.maxLoops)
-                {
-                    pathCompleted = true;
-                }
-            }
-        }
-
-        private void AdvanceStopWaypoint()
-        {
-            currentWaypointIndex++;
-
-            if (currentWaypointIndex >= followPathConfig.waypoints.Count)
-            {
-                pathCompleted = true;
-                Debug.Log("[DropShip] Path completed, stopping");
-            }
-        }
-
-        private void InitiateArcReturn()
-        {
-            Vector3 startPos = followPathConfig.waypoints[followPathConfig.waypoints.Count - 1].position;
-            Vector3 endPos = followPathConfig.waypoints[0].position;
-
-            currentArcPoints.Clear();
-
-            Vector3 midPoint = (startPos + endPos) * 0.5f;
-            midPoint.y += followPathConfig.arcHeight;
-
-            Vector3 direction = (endPos - startPos).normalized;
-            Vector3 perpendicular = Vector3.Cross(direction, Vector3.up).normalized;
-            midPoint += perpendicular * followPathConfig.arcControlPointOffset;
-
-            for (int i = 0; i <= followPathConfig.arcResolution; i++)
-            {
-                float t = (float)i / followPathConfig.arcResolution;
-                Vector3 point = CalculateBezierPoint(startPos, midPoint, endPos, t);
-                currentArcPoints.Add(point);
-            }
-
-            arcPointIndex = 0;
-            followingArc = true;
-
-            Debug.Log($"[DropShip] Initiated arc return with {currentArcPoints.Count} points");
-        }
-
-        private void HandleArcFollowing()
-        {
-            if (arcPointIndex >= currentArcPoints.Count)
-            {
-                followingArc = false;
-                currentWaypointIndex = 0;
-                Debug.Log("[DropShip] Arc return completed, resuming normal path");
-                return;
-            }
-
-            Vector3 targetPoint = currentArcPoints[arcPointIndex];
-            m_vecTargetPosition = targetPoint;
-
-            float distanceToPoint = Vector3.Distance(transform.position, targetPoint);
-            if (distanceToPoint <= followPathConfig.waypointReachDistance)
-            {
-                arcPointIndex++;
-            }
-
-            if (arcPointIndex < currentArcPoints.Count - 1)
-            {
-                Vector3 nextPoint = currentArcPoints[arcPointIndex + 1];
-                Vector3 direction = (nextPoint - transform.position).normalized;
-                direction.y = 0;
-                m_vecDesiredFaceDir = direction;
-            }
-        }
-
-        private void HandlePathCompletion()
-        {
-            switch (followPathConfig.completionBehavior)
-            {
-                case PathCompletionBehavior.Stop:
-                    if (followPathConfig.waypoints.Count > 0)
-                    {
-                        m_vecTargetPosition = followPathConfig.waypoints[followPathConfig.waypoints.Count - 1].position;
-                    }
-                    break;
-
-                default:
-                    Debug.LogWarning("[DropShip] Unexpected path completion state, falling back to patrol");
-                    movementMode = MovementMode.Patrol;
-                    SetRandomPatrolTarget();
-                    break;
-            }
-        }
-
-        public void SetMovementMode(MovementMode mode)
-        {
-            movementMode = mode;
-            InitializeMovementMode();
-            Debug.Log($"[DropShip] Movement mode changed to: {mode}");
-        }
-
-        public void SetPassiveHoverPosition(Vector3 position)
-        {
-            passiveModeConfig.hoverPosition = position;
-            passiveModeConfig.useCurrentPositionAsHover = false;
-            if (movementMode == MovementMode.Passive)
-            {
-                InitializePassiveMode();
-            }
-        }
-
-        public void AddWaypoint(Vector3 position, float waitTime = 0f, float speedMultiplier = 1f, bool pauseAtWaypoint = false, string name = "")
-        {
-            followPathConfig.waypoints.Add(new PathWaypoint(position, waitTime, speedMultiplier, pauseAtWaypoint, name));
-            Debug.Log($"[DropShip] Added waypoint '{name}' at {position}");
-        }
-
-        public void InsertWaypoint(int index, Vector3 position, float waitTime = 0f, float speedMultiplier = 1f, bool pauseAtWaypoint = false, string name = "")
-        {
-            if (index >= 0 && index <= followPathConfig.waypoints.Count)
-            {
-                followPathConfig.waypoints.Insert(index, new PathWaypoint(position, waitTime, speedMultiplier, pauseAtWaypoint, name));
-
-                if (movementMode == MovementMode.FollowPath && index <= currentWaypointIndex)
-                {
-                    currentWaypointIndex++;
-                }
-
-                Debug.Log($"[DropShip] Inserted waypoint '{name}' at index {index}");
-            }
-        }
-
-        public void RemoveWaypoint(int index)
-        {
-            if (index >= 0 && index < followPathConfig.waypoints.Count)
-            {
-                var waypoint = followPathConfig.waypoints[index];
-                followPathConfig.waypoints.RemoveAt(index);
-
-                if (movementMode == MovementMode.FollowPath)
-                {
-                    if (index < currentWaypointIndex)
-                    {
-                        currentWaypointIndex--;
-                    }
-                    else if (index == currentWaypointIndex && currentWaypointIndex >= followPathConfig.waypoints.Count)
-                    {
-                        currentWaypointIndex = followPathConfig.waypoints.Count - 1;
-                    }
-                }
-
-                Debug.Log($"[DropShip] Removed waypoint '{waypoint.waypointName}' from index {index}");
-            }
-        }
-
-        public void ClearWaypoints()
-        {
-            followPathConfig.waypoints.Clear();
-            if (movementMode == MovementMode.FollowPath)
-            {
-                currentWaypointIndex = 0;
-                pathCompleted = true;
-                Debug.Log("[DropShip] Cleared all waypoints, path completed");
-            }
-        }
-
-        public void RestartPath()
-        {
-            if (movementMode == MovementMode.FollowPath)
-            {
-                InitializeFollowPath();
-                Debug.Log("[DropShip] Path restarted");
-            }
-        }
-
-        public void SetPathSpeed(float speed)
-        {
-            followPathConfig.pathSpeed = speed;
-            Debug.Log($"[DropShip] Path speed set to: {speed}");
-        }
-
-        public void SetLoopBehavior(bool infiniteLoop, int maxLoops = 3)
-        {
-            followPathConfig.infiniteLoop = infiniteLoop;
-            followPathConfig.maxLoops = maxLoops;
-            Debug.Log($"[DropShip] Loop behavior updated - Infinite: {infiniteLoop}, Max: {maxLoops}");
-        }
-
-        private void InitializeMovementMode()
-        {
-            switch (movementMode)
-            {
-                case MovementMode.Passive:
-                    InitializePassiveMode();
-                    break;
-                case MovementMode.FollowPath:
-                    InitializeFollowPath();
-                    break;
-                case MovementMode.Patrol:
-                default:
-                    SetRandomPatrolTarget();
-                    break;
-            }
-        }
-
-        private void InitializePassiveMode()
-        {
-            if (passiveModeConfig.useCurrentPositionAsHover)
-            {
-                passiveModeConfig.hoverPosition = transform.position;
-            }
-
-            passiveHoverTarget = passiveModeConfig.hoverPosition;
-            lastDriftChangeTime = Time.time;
-            currentDriftDirection = Random.insideUnitSphere;
-            currentDriftDirection.y *= 0.5f;
-            bobStartTime = Time.time;
-
-            Debug.Log($"[DropShip] Initialized Passive Mode at position: {passiveModeConfig.hoverPosition}");
-        }
-
-        private void InitializeFollowPath()
-        {
-            if (followPathConfig.waypoints.Count == 0)
-            {
-                Debug.LogWarning("[DropShip] No waypoints defined for Follow Path mode!");
-                movementMode = MovementMode.Patrol;
-                SetRandomPatrolTarget();
-                return;
-            }
-
-            if (followPathConfig.startFromNearestWaypoint)
-            {
-                currentWaypointIndex = FindNearestWaypointIndex();
-            }
-            else
-            {
-                currentWaypointIndex = 0;
-            }
-
-            currentPathSpeed = followPathConfig.pathSpeed;
-            pathCompleted = false;
-            completedLoops = 0;
-            pingPongReverse = false;
-            waitingAtWaypoint = false;
-            followingArc = false;
-
-            Debug.Log($"[DropShip] Initialized Follow Path Mode with {followPathConfig.waypoints.Count} waypoints, starting at index {currentWaypointIndex}");
-        }
-
-        private int FindNearestWaypointIndex()
-        {
-            float nearestDistance = float.MaxValue;
-            int nearestIndex = 0;
-
-            for (int i = 0; i < followPathConfig.waypoints.Count; i++)
-            {
-                float distance = Vector3.Distance(transform.position, followPathConfig.waypoints[i].position);
-                if (distance < nearestDistance)
-                {
-                    nearestDistance = distance;
-                    nearestIndex = i;
-                }
-            }
-
-            return nearestIndex;
         }
 
         private void MoveAboveThenDescend(Vector3 target, bool forPickup)
@@ -2048,44 +1242,56 @@ private const float ORAL_RETREAT_ASCEND_DURATION = 3f;
         private void Flight()
         {
             if (rb == null) return;
+            float MaxSpeed = isDead ? DROPSHIP_MAX_SPEED * 2.5f : DROPSHIP_MAX_SPEED;
+            float AccelRate = isDead ? DROPSHIP_ACCEL_RATE * 2.5f : DROPSHIP_ACCEL_RATE;
 
-            UpdateObstacleAvoidance();
-
-            if (m_flGoalSpeed < DROPSHIP_MAX_SPEED)
-                m_flGoalSpeed += DROPSHIP_ACCEL_RATE * Time.fixedDeltaTime * 0.6f;
+            if (m_flGoalSpeed < MaxSpeed)
+                m_flGoalSpeed += AccelRate * Time.fixedDeltaTime * 0.6f;
 
             Vector3 forward = transform.forward;
             Vector3 right = transform.right;
             Vector3 up = transform.up;
-
             Vector3 angVel = rb.angularVelocity * Mathf.Rad2Deg;
+
             float flSide = Vector3.Dot(m_vecDesiredFaceDir, right);
 
-            float yawForce = flSide * 25f;
-            angVel.y = Mathf.Lerp(angVel.y, yawForce, Time.fixedDeltaTime * 2.5f);
-            angVel.y *= 0.95f;
+            float absSide = Mathf.Abs(flSide);
+            float sign = Mathf.Sign(flSide);
+            float sharpened = Mathf.Pow(absSide, 1.6f) * sign;
+            float yawForce = sharpened * 180f;
+
+            float overshootAmount = Mathf.Clamp01(absSide);
+            float overshootCurve = SplineOvershoot(overshootAmount);
+            float overshootTarget = yawForce * overshootCurve;
+
+            angVel.y = Mathf.Lerp(angVel.y, overshootTarget, Time.fixedDeltaTime * 8f);
+            angVel.y *= 1.05f;
 
             float altitudeCorrection = 0f;
             float desiredY = m_vecTargetPosition.y;
             float altitudeError = desiredY - transform.position.y;
-            altitudeCorrection = Mathf.Clamp(altitudeError * 1.5f, -DROPSHIP_FORCE, DROPSHIP_FORCE);
+            altitudeCorrection = Mathf.Clamp(altitudeError * 2f, -DROPSHIP_FORCE, DROPSHIP_FORCE);
 
             float requiredUpwardForce = DROPSHIP_GRAVITY * rb.mass;
-            float totalUpwardForce = (DROPSHIP_FORCE * 0.5f) + altitudeCorrection + requiredUpwardForce * 0.9f;
-
+            float totalUpwardForce = (DROPSHIP_FORCE * 0.4f) + altitudeCorrection + requiredUpwardForce * 0.8f;
             Vector3 vecImpulse = up * totalUpwardForce;
 
-            if (m_vecAvoidanceForce.magnitude > 0.1f)
+            if (isDead)
             {
-                vecImpulse += m_vecAvoidanceForce * rb.mass * Time.fixedDeltaTime;
-
-                Vector3 avoidOffset = m_vecAvoidanceForce.normalized * 10f;
+                vecImpulse *= 3.5f;
             }
 
             rb.AddForce(vecImpulse, ForceMode.Force);
+
             rb.angularVelocity = angVel * Mathf.Deg2Rad;
         }
-
+        private float SplineOvershoot(float t)
+        {
+            t = Mathf.Clamp01(t);
+            float smooth = t * t * (3f - 2f * t);
+            float bump = Mathf.Sin(t * Mathf.PI) * 0.35f;
+            return smooth + bump;
+        }
         private void UpdateFlightPhysics()
         {
             if (rb == null) return;
@@ -2172,92 +1378,78 @@ private const float ORAL_RETREAT_ASCEND_DURATION = 3f;
 
         public float referencePitchAngle = 0f;
 
+        private float stabilizationStrength = 1f;
+        private float targetStabilizationStrength = 1f;
+        private float stabilizationLerpSpeed = 2f;
+
         public virtual void UpdateStabilization()
         {
-            Vector3 currentPosition = transform.position;
-            Vector3 movementVector = currentPosition - previousPosition;
+            if (rb == null)
+                return;
 
-            float targetBankAngle = allowUpdateStabilization ? 0f : overrideTargetBankAngle;
-            float targetPitchAngle = allowUpdateStabilization ? 0f : overrideTargetPitchAngle;
+            float strength = stabilizationStrength;
 
-            if (allowUpdateStabilization)
+            if (allowUpdateStabilization && strength > 0.01f)
             {
-                if (movementVector.magnitude > 0.01f)
-                {
-                    Vector3 movementDirection = movementVector.normalized;
-                    Vector3 rightDirection = transform.right;
-                    Vector3 forwardDirection = transform.forward;
+                float dt = 1.0f;
+                Vector3 currentPosition = transform.position;
+                Vector3 currentVelocity = rb.velocity;
 
-                    float sidewaysMovement = Vector3.Dot(movementDirection, rightDirection);
-                    targetBankAngle = sidewaysMovement * maxBankAngle * bankSensitivity;
+                Vector3 deltaPos = m_vecTargetPosition - currentPosition;
 
-                    float forwardMovement = Vector3.Dot(movementDirection, forwardDirection);
-                    Vector3 toTarget = m_vecTargetPosition - transform.position;
-                    toTarget.y = 0f;
-                    float flatDistToTarget = toTarget.magnitude;
+                Vector3 accel;
+                accel.x = 2.0f * (deltaPos.x - currentVelocity.x * dt) / (dt * dt);
+                accel.z = 2.0f * (deltaPos.z - currentVelocity.z * dt) / (dt * dt);
+                accel.y = 2.0f * (deltaPos.y - currentVelocity.y * dt + 0.5f * (-Physics.gravity.y) * dt * dt) / (dt * dt);
+                accel.y = Mathf.Clamp(accel.y, (-Physics.gravity.y) * 0.2f, (-Physics.gravity.y) * 2.0f);
 
-                    float forwardSpeed = Vector3.Dot(rb.velocity, forwardDirection);
+                Vector3 goalUp = accel.normalized;
 
-                    if (!isBraking)
-                    {
-                        if (forwardMovement > 0.1f)
-                            referencePitchAngle = maxPitchAngle * forwardMovement;
-                        else if (forwardMovement < -0.1f)
-                            referencePitchAngle = -maxPitchAngle * 2.5f * Mathf.Abs(forwardMovement);
-                        else
-                            referencePitchAngle = 0f;
-                    }
+                Vector3 forward = transform.forward;
+                Vector3 right = transform.right;
 
-                    if (useBraking)
-                    {
-                        float distanceFactor = Mathf.Clamp01(1f - (flatDistToTarget / breakThreshold));
-                        float velocityFactor = Mathf.Clamp01(forwardSpeed / cruiseSpeed);
-                        float brakeStrength = distanceFactor * velocityFactor * brakePower;
-                        bool canBrake = true;
+                float goalPitch = Mathf.Rad2Deg * Mathf.Asin(Mathf.Clamp(Vector3.Dot(forward, goalUp), -1f, 1f));
+                float goalRoll = Mathf.Rad2Deg * Mathf.Asin(Mathf.Clamp(Vector3.Dot(right, goalUp * 7f), -1f, 1f));
+                goalRoll = -goalRoll;
 
-                        if (forwardSpeed < 5f && !isBraking)
-                        {
-                            canBrake = false;
-                        }
-                        else if (forwardSpeed > 5f || isBraking)
-                        {
-                            canBrake = true;
-                        }
+                goalRoll *= 3f;
+                goalRoll = Mathf.Clamp(goalRoll, -maxBankAngle * 2.5f, maxBankAngle * 2.5f);
 
-                        if (brakeStrength > 0.05f && canBrake)
-                        {
-                            targetPitchAngle = -maxPitchAngle * 2.5f * brakeStrength;
-                            targetBankAngle *= (1f - brakeStrength);
-                            isBraking = true;
-                        }
-                        else
-                        {
-                            isBraking = false;
-                            targetPitchAngle = referencePitchAngle;
-                        }
-                    }
-                    else
-                    {
-                        targetPitchAngle = referencePitchAngle;
-                    }
-                }
+                goalPitch = Mathf.Clamp(goalPitch, -maxPitchAngleUp, maxPitchAngleDown);
+                // make it -30 times higher pitch
+                goalPitch += -30f;
+
+                float currentYaw = transform.eulerAngles.y;
+                float goalYaw = Mathf.Atan2(m_vecDesiredFaceDir.x, m_vecDesiredFaceDir.z) * Mathf.Rad2Deg;
+                float smoothedYaw = Mathf.LerpAngle(currentYaw, goalYaw, Time.deltaTime * stabilizationSpeed);
+
+                currentPitchAngle = Mathf.Lerp(currentPitchAngle, goalPitch, Time.deltaTime * stabilizationSpeed * strength);
+                currentBankAngle = Mathf.Lerp(currentBankAngle, goalRoll, Time.deltaTime * stabilizationSpeed * strength);
+
+                Quaternion yawRotation = Quaternion.Euler(0f, smoothedYaw, 0f);
+                Quaternion targetRotation = yawRotation * Quaternion.Euler(currentPitchAngle, 0f, currentBankAngle);
+                transform.rotation = Quaternion.Slerp(transform.rotation, targetRotation, Time.deltaTime * stabilizationSpeed * strength);
+
+                Vector3 dampedAngularVelocity = rb.angularVelocity / (1f + rotationDamping * Time.deltaTime * strength);
+                rb.angularVelocity = dampedAngularVelocity;
+
+                previousPosition = currentPosition;
             }
+            else
+            {
+                currentBankAngle = Mathf.Lerp(currentBankAngle, 0f, Time.deltaTime * stabilizationSpeed * strength);
+                currentPitchAngle = Mathf.Lerp(currentPitchAngle, 0f, Time.deltaTime * stabilizationSpeed * strength);
 
-            targetBankAngle = Mathf.Clamp(targetBankAngle, -maxBankAngle, maxBankAngle);
-            targetPitchAngle = Mathf.Clamp(targetPitchAngle, -maxPitchAngle * 2.5f, maxPitchAngle);
+                Vector3 targetEulerAngles = new Vector3(currentPitchAngle, transform.eulerAngles.y, currentBankAngle);
+                Quaternion targetRotation = Quaternion.Euler(targetEulerAngles);
 
-            currentBankAngle = Mathf.Lerp(currentBankAngle, targetBankAngle, Time.deltaTime * stabilizationSpeed);
-            currentPitchAngle = Mathf.Lerp(currentPitchAngle, targetPitchAngle, Time.deltaTime * stabilizationSpeed);
+                transform.rotation = Quaternion.Slerp(transform.rotation, targetRotation, Time.deltaTime * stabilizationSpeed * strength);
 
-            Vector3 targetEulerAngles = new Vector3(currentPitchAngle, transform.eulerAngles.y, currentBankAngle);
-            Quaternion targetRotation = Quaternion.Euler(targetEulerAngles);
+                Vector3 dampedAngularVelocity = rb.angularVelocity / (1f + rotationDamping * Time.deltaTime * strength);
+                rb.angularVelocity = dampedAngularVelocity;
 
-            transform.rotation = Quaternion.Slerp(transform.rotation, targetRotation, Time.deltaTime * stabilizationSpeed);
-
-            Vector3 dampedAngularVelocity = rb.angularVelocity / (1f + rotationDamping * Time.deltaTime);
-            rb.angularVelocity = dampedAngularVelocity;
-
-            previousPosition = currentPosition;
+                previousPosition = transform.position;
+            }
         }
 
         private void UpdateAudio()
@@ -2367,7 +1559,7 @@ private const float ORAL_RETREAT_ASCEND_DURATION = 3f;
                         newState = State.PickingUpContainer;
                     else if (currentTarget != null && Vector3.Distance(transform.position, currentTarget.position) <= deploymentRange && activeDropShipContainer != null)
                         newState = State.Approaching;
-                    else if (Vector3.Distance(transform.position, patrolTarget) < 20f)
+                    else if (pathTrack == null && Vector3.Distance(transform.position, patrolTarget) < 20f)
                         SetRandomPatrolTarget();
                     break;
 
@@ -2419,6 +1611,16 @@ private const float ORAL_RETREAT_ASCEND_DURATION = 3f;
                     break;
             }
 
+            switch (currentState)
+            {
+                case State.SpawningUnits:
+                    targetStabilizationStrength = 0f;
+                    break;
+                default:
+                    targetStabilizationStrength = 1f;
+                    break;
+            }
+
             if (newState != currentState)
                 ChangeState(newState);
         }
@@ -2430,7 +1632,8 @@ private const float ORAL_RETREAT_ASCEND_DURATION = 3f;
             switch (newState)
             {
                 case State.Patrol:
-                    SetRandomPatrolTarget();
+                    if (pathTrack == null)
+                        SetRandomPatrolTarget();
                     hasCalculatedPickupSpot = false;
                     hasCalculatedDropSpot = false;
                     cachedNearestContainer = null;
@@ -2458,7 +1661,7 @@ private const float ORAL_RETREAT_ASCEND_DURATION = 3f;
                     {
                         oralRetreatAscending = true;
                         oralRetreatAscendStartTime = Time.time;
-                        m_vecTargetPosition = transform.position + Vector3.up * 15f; 
+                        m_vecTargetPosition = transform.position + Vector3.up * 15f;
                     }
                     else
                     {
@@ -2495,7 +1698,7 @@ private const float ORAL_RETREAT_ASCEND_DURATION = 3f;
             }
         }
 
-        private Transform oralDeployTransform; 
+        private Transform oralDeployTransform;
 
         private void StartDeployment()
         {
@@ -2724,8 +1927,8 @@ private const float ORAL_RETREAT_ASCEND_DURATION = 3f;
             private Rigidbody originalBody;
             private GameObject bodyHolder;
 
-            public float preDropDelay = 10f; 
-            public bool usePreDropDelay = true; 
+            public float preDropDelay = 10f;
+            public bool usePreDropDelay = true;
 
             public virtual void Start()
             {
@@ -2921,7 +2124,7 @@ private const float ORAL_RETREAT_ASCEND_DURATION = 3f;
 
             private IEnumerator SpawnNPCs()
             {
-                int intervalFromPreDropDelay = preDropDelay > 0 ? Mathf.RoundToInt(preDropDelay / 3f) : 1; 
+                int intervalFromPreDropDelay = preDropDelay > 0 ? Mathf.RoundToInt(preDropDelay / 3f) : 1;
                 int spawns = 0;
                 while (spawns < 3)
                 {

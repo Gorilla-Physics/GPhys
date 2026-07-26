@@ -14,6 +14,7 @@
 // See the GPhys License for details.
 
 using GorillaLocomotion;
+using GPhys.Types.Objects;
 using GPhys.Types.Patches;
 using HarmonyLib;
 using Photon.Voice;
@@ -314,7 +315,7 @@ namespace GPhys.Types
 
         public static void PlayImpactSound(this GameObject obj, ImpactSoundManager.ImpactType impactType)
         {
-            var surfaceType = ImpactSoundManager.Instance.GTagSurfaceTypeToGPhysSurfaceType(
+            var surfaceType = obj.gameObject.GetComponent<PhysicObject>() != null ? obj.gameObject.GetComponent<PhysicObject>().surfaceType : ImpactSoundManager.Instance.GTagSurfaceTypeToGPhysSurfaceType(
                 obj.GetSurfaceOverrideIndex()
             );
             var sound = ImpactSoundManager.Instance.GetRandomSound(surfaceType, impactType);

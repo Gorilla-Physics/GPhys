@@ -53,7 +53,7 @@ using System;
 using System.Collections.Generic;
 using System.Text;
 
-namespace GPhys.Types.Campaign.Test.Maps.Rooms
+namespace GPhys.Types.Maps.Test.Maps.Rooms
 {
     public class TestRoom1 : CampaignMapRoom
     {
@@ -71,7 +71,7 @@ using System;
 using System.Collections.Generic;
 using System.Text;
 
-namespace GPhys.Types.Campaign.Test.Maps.Rooms
+namespace GPhys.Types.Maps.Test.Maps.Rooms
 {
     public class TestRoom2 : CampaignMapRoom
     {
@@ -94,7 +94,7 @@ using System;
 using System.Collections.Generic;
 using System.Text;
 
-namespace GPhys.Types.Campaign.Test.Maps
+namespace GPhys.Types.Maps.Test.Maps
 {
     public class TestMap : CampaignMap
     {
@@ -116,7 +116,7 @@ using System;
 using System.Collections.Generic;
 using System.Text;
 
-namespace GPhys.Types.Campaign.Test.Chapters
+namespace GPhys.Types.Maps.Test.Chapters
 {
     public class TestChapter : CampaignChapter
     {

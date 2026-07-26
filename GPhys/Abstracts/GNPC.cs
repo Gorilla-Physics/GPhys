@@ -842,6 +842,17 @@ namespace GPhys.Abstracts
             GameObject.Destroy(gameObject, 0.001f);
         }
 
+        public virtual void ManageLook()
+        {
+            if (isDead) return;
+            if (currentTargetLookAt != Vector3.zero)
+            {
+                currentLookAtTime += Time.deltaTime * currentTargetLookAtSpeed;
+                Quaternion targetRotation = Quaternion.LookRotation(currentTargetLookAt);
+                transform.rotation = Quaternion.Slerp(transform.rotation, targetRotation, currentLookAtTime);
+            }
+        }
+
         public virtual void FixedUpdate()
         {
             for (int i = 0; i < skinnedMeshRenderers.Length; i++)
@@ -851,13 +862,7 @@ namespace GPhys.Abstracts
             }
 
             if (isDead) return;
-            // look at target smoothing
-            if (currentTargetLookAt != Vector3.zero)
-            {
-                currentLookAtTime += Time.fixedDeltaTime * currentTargetLookAtSpeed;
-                Quaternion targetRotation = Quaternion.LookRotation(currentTargetLookAt);
-                transform.rotation = Quaternion.Slerp(transform.rotation, targetRotation, currentLookAtTime);
-            }
+            ManageLook();
 
             if(mindControl)
             {

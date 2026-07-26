@@ -14,6 +14,7 @@
 // See the GPhys License for details.
 
 using GorillaLocomotion;
+using GPhys.Types.Maps;
 using GPhys.Types.Patches;
 using System;
 using System.Collections;
@@ -155,7 +156,7 @@ namespace GPhys.Types
                 deathCameraRb = null;
             }
 
-            if (!Campaign.CampaignManager.Instance.isInCampaignMode)
+            if (!MapManager.Instance.isInAMap)
             {
                 if (ZoneManagement.instance.activeZones[0] == GTZone.forest)
                 {
@@ -172,7 +173,7 @@ namespace GPhys.Types
             }
             else
             {
-                TeleportPatch.TeleportGTPlayer(Campaign.CampaignManager.Instance.CurrentRoom.spawnPos);
+                TeleportPatch.TeleportGTPlayer(MapManager.Instance.CurrentMap.spawnPos);
             }
 
             GTHealth.LastPlayerSpawnTime = Time.time;

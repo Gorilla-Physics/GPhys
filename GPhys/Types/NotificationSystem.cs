@@ -13,7 +13,7 @@
 // THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND.
 // See the GPhys License for details.
 
-using GPhys.Types.Campaign;
+using GPhys.Types.Maps;
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -138,7 +138,7 @@ namespace GPhys.Types
 
         public void ShowNotification(NotificationType type, string message, float duration = 2f)
         {
-            if(CampaignManager.Instance.isInCampaignMode)
+            if(MapManager.Instance.isInAMap)
             {
                 Debug.Log($"[NotificationSystem] Skipping notification '{message}' of type {type} because we're in campaign mode.");
                 return;

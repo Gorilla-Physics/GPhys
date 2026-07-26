@@ -276,6 +276,14 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
         public ParticleSystem smokeEffect;
 
+        private const float MIN_GROUND_ATTACK_DIST = 500f * 0.0254f;
+        private const float MIN_GROUND_ATTACK_HEIGHT_DIFF = 350f;
+        private bool m_bCanGroundAttack = true;
+        private float m_flNextGroundAttack = 0f;
+        private float groundAttackCooldown = 10f;
+
+        public bool noTargeting = false;
+
         protected override void Start()
         {
             isCombine = true;
@@ -627,61 +635,6 @@ namespace GPhys.Types.Objects.FlyingNPCs
             return nearest;
         }
 
-        private void UpdateDesperacy()
-        {
-            // Only increase desperacy if we have a valid target (not patrol/fallback)
-            bool validTarget = currentTarget != null && currentTarget != fallbackTarget;
-
-            if (validTarget)
-            {
-                if (Time.time - lastDesperacyUpdateTime >= 0.8f)
-                {
-                    desperacyToKill += 0.1f;
-                    lastDesperacyUpdateTime = Time.time;
-                }
-
-                if (desperacyToKill >= bellyAttackDesperacyThreshold)
-                {
-                    bellyAttackDesperacyThreshold *= UnityEngine.Random.Range(2, 4);
-                    desperacyToKill = 0f;
-                    if (currentTarget != null)
-                    {
-                        Debug.Log("Desperacy threshold reached, attempting belly cannon attack on target: " + currentTarget.name);
-                        if ((currentState == State.Attack || currentState == State.Hunt))
-                        {
-                            Vector3 targetPos = Vector3.zero;
-                            if (currentTarget != null)
-                            {
-                                targetPos = currentTarget.position + Vector3.up * 12f;
-                            }
-                            else if (bellyCannonTargets.Count > 0)
-                            {
-                                targetPos = bellyCannonTargets[bellyCannonRandom.Next(bellyCannonTargets.Count)].position;
-                            }
-                            else
-                            {
-                                targetPos = transform.position + Vector3.up * 12f;
-                            }
-                            StartCoroutine(BellyCannonAttackRoutine(targetPos));
-                        }
-                    }
-                }
-            }
-            else
-            {
-                ResetDesperacy();
-                bellyAttackDesperacyThreshold = 8f; // reset threshold when we lose the target
-            }
-        }
-
-        private void ResetDesperacy()
-        {
-            desperacyToKill = 0f;
-            bellyAttackDesperacyThreshold = 8f;
-            lastDesperacyUpdateTime = Time.time;
-        }
-
-
         protected override void OnDestroy()
         {
             if (fallbackTarget != null)
@@ -762,8 +715,11 @@ namespace GPhys.Types.Objects.FlyingNPCs
                     huntAirNodeTarget = nextTrack.transform.position;
                     return nextTrack.transform.position;
                 }
+                else
+                {
+                    return pathTrack.transform.position;
+                }
             }
-
             Transform currentTarget = overrideTarget ?? this.currentTarget;
             if (currentState == State.BellyCannonAttack)
             {
@@ -840,6 +796,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
                 if (Physics.Raycast(bellyCannon.position, Vector3.down, out RaycastHit hit, int.MaxValue, groundLayer))
                 {
                     OnBellyCannonHit(hit);
+                    rb.AddForce(Vector3.up * 900f, ForceMode.Impulse); // recoil
                 }
             }
 
@@ -999,7 +956,11 @@ namespace GPhys.Types.Objects.FlyingNPCs
                 UpdatePing(); // search ping
             }
 
-            UpdateDesperacy();
+            if (CanDoGroundAttack())
+            {
+                m_flNextGroundAttack = Time.time + groundAttackCooldown + RandomInt(10, 45);
+                StartCoroutine(BellyCannonAttackRoutine(currentTarget.position));
+            }
 
             cachedPosition = transform.position;
             UpdateTargetDetectionThrottled();
@@ -1176,16 +1137,22 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
         private void GunShipHuntMovement()
         {
-            if(IsDead)
+            if (IsDead)
             {
                 if (bestDeathPos == Vector3.zero)
                 {
                     TryFindDeathPosition(100f, out bestDeathPos);
-                }                
+                }
                 m_vecTargetPosition = bestDeathPos;
+
+                float deathSpeed = GUNSHIP_MAX_SPEED * 2.5f; 
+                float deathAccel = GUNSHIP_ACCEL_RATE * 2.5f;
+                m_flGoalSpeed = deathSpeed;
+
                 ComputeVelocity(bestDeathPos, out Vector3 accel2);
                 ComputeAngularVelocity(accel2, m_vecDesiredFaceDir);
                 UpdateFacingDirection(bestDeathPos, true);
+
                 Flight();
                 return;
             }
@@ -1284,6 +1251,25 @@ namespace GPhys.Types.Objects.FlyingNPCs
             Flight();
         }
 
+        private bool CanDoGroundAttack()
+        {
+            if (!m_bCanGroundAttack) return false;
+            if (Time.time < m_flNextGroundAttack) return false;
+            if (currentRocketTarget != null) return false;
+            if (currentTarget == null) return false;
+            if(RandomInt(0, 5) != RandomInt(0, 5)) return false; // 5 to 1 chance to attack
+            if (Physics.Raycast(bellyCannon.position, Vector3.down, out RaycastHit hit, int.MaxValue, groundLayer))
+            {
+                float distToGround = hit.distance;
+                if(distToGround < 20) return false; // we wouldn't wanna blow ourselves up, would we?
+            }
+            else
+            {
+                return false; // we have no reason to attack if we can't find the ground below us
+            }
+
+            return true;
+        }
 
         private Vector3 ComputeActualTargetPosition(float flSpeed, float dt, bool bApplyNoise)
         {
@@ -1359,6 +1345,8 @@ namespace GPhys.Types.Objects.FlyingNPCs
             }
         }
 
+        public Vector3 lastVel = Vector3.zero;
+
         private void ComputeVelocity(Vector3 vecTargetPosition, out Vector3 pVecAccel)
         {
             Vector3 deltaPos = vecTargetPosition - transform.position;
@@ -1372,7 +1360,18 @@ namespace GPhys.Types.Objects.FlyingNPCs
             pVecAccel.y = Mathf.Clamp(pVecAccel.y, -8f, 8f);
             pVecAccel.z = Mathf.Clamp(pVecAccel.z, -12f, 18f);
 
+            if(currentState == State.BellyCannonAttack)
+            {
+                // slow down by 0.2f
+                pVecAccel *= 0.2f;
+            }
+
             Vector3 force = pVecAccel * rb.mass * 1.0f;
+            if (isDead)
+            {
+                force *= 8f;
+            }
+            lastVel = rb.velocity;
             rb.AddForce(force, ForceMode.Force);
         }
 
@@ -1431,12 +1430,16 @@ namespace GPhys.Types.Objects.FlyingNPCs
             }
         }
 
+        public Vector3 LastVecImpulse;
 
         private void Flight()
         {
             if (rb == null) return;
-            if (m_flGoalSpeed < GUNSHIP_MAX_SPEED)
-                m_flGoalSpeed += GUNSHIP_ACCEL_RATE * Time.fixedDeltaTime * 0.6f;
+            float MaxSpeed = isDead ? GUNSHIP_MAX_SPEED * 2.5f : GUNSHIP_MAX_SPEED;
+            float AccelRate = isDead ? GUNSHIP_ACCEL_RATE * 2.5f : GUNSHIP_ACCEL_RATE;
+
+            if (m_flGoalSpeed < MaxSpeed)
+                m_flGoalSpeed += AccelRate * Time.fixedDeltaTime * 0.6f;
 
             Vector3 forward = transform.forward;
             Vector3 right = transform.right;
@@ -1465,6 +1468,23 @@ namespace GPhys.Types.Objects.FlyingNPCs
             float requiredUpwardForce = GUNSHIP_GRAVITY * rb.mass;
             float totalUpwardForce = (GUNSHIP_FORCE * 0.4f) + altitudeCorrection + requiredUpwardForce * 0.8f;
             Vector3 vecImpulse = up * totalUpwardForce;
+
+            if (isDead)
+            {
+                vecImpulse *= 3.5f; 
+            }
+
+            LastVecImpulse = vecImpulse;
+
+            if (exp != null)
+            {
+                // if we're 5 units away from the death target, explode
+                if (bestDeathPos != Vector3.zero && Vector3.Distance(transform.position, bestDeathPos) < 5f)
+                {
+                    exp.Explode();
+                }
+            }
+
             rb.AddForce(vecImpulse, ForceMode.Force);
 
             rb.angularVelocity = angVel * Mathf.Deg2Rad;
@@ -1478,6 +1498,17 @@ namespace GPhys.Types.Objects.FlyingNPCs
             return smooth + bump;
         }
 
+        public AnimationCurve m_poseFin_Accel_Curve = new AnimationCurve(
+            new Keyframe(-60f, -1f, 0f, 0f),
+            new Keyframe(0f, 0f, 0f, 0f),
+            new Keyframe(60f, 1f, 0f, 0f)
+        );
+
+        public AnimationCurve m_poseFin_Sway_Curve = new AnimationCurve(
+            new Keyframe(-60f, -1f, 0f, 0f),
+            new Keyframe(0f, 0f, 0f, 0f),
+            new Keyframe(60f, 1f, 0f, 0f)
+        );
 
         private void UpdateStabilization()
         {
@@ -1503,12 +1534,14 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
             float goalPitch = Mathf.Rad2Deg * Mathf.Asin(Mathf.Clamp(Vector3.Dot(forward, goalUp), -1f, 1f));
             float goalRoll = Mathf.Rad2Deg * Mathf.Asin(Mathf.Clamp(Vector3.Dot(right, goalUp * 7f), -1f, 1f));
-            // flip goalRoll 
             goalRoll = -goalRoll;
 
-            goalPitch = Mathf.Clamp(goalPitch, -maxPitchAngle, maxPitchAngle);
-            goalRoll = Mathf.Clamp(goalRoll, -maxBankAngle, maxBankAngle);
+            goalRoll *= 3f;
+            goalRoll = Mathf.Clamp(goalRoll, -maxBankAngle * 2.5f, maxBankAngle * 2.5f);
 
+            goalPitch = Mathf.Clamp(goalPitch, -maxPitchAngle, maxPitchAngle);
+
+            float currentYaw = transform.eulerAngles.y;
             float goalYaw = Mathf.Atan2(m_vecDesiredFaceDir.x, m_vecDesiredFaceDir.z) * Mathf.Rad2Deg;
 
             currentPitchAngle = Mathf.Lerp(currentPitchAngle, goalPitch, Time.deltaTime * stabilizationSpeed);
@@ -1525,6 +1558,31 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
             if (Animator != null)
             {
+                /*Vector3 vecAccelDir = LastVecImpulse;
+                Vector3 vecVelDir = GetAbsVelocity();
+                Vector3 Nforward = transform.forward;
+                Vector3 Nright = transform.right;
+                VectorNormalize(ref vecAccelDir);
+                VectorNormalize(ref vecVelDir);
+                vecAccelDir.z = 0f;
+                vecVelDir.z = 0f;
+                Nforward.z = 0f;
+                Nright.z = 0f;
+
+                float speed = m_flForce * Vector3.Dot(vecVelDir, accel.normalized);
+                float finAccelBlend = m_poseFin_Accel_Curve.Evaluate(speed);
+                float curFinAccel = GetPoseParameter(m_poseFin_Accel);
+                curFinAccel = Mathf.Lerp(curFinAccel, finAccelBlend, Time.deltaTime * 0.5f);
+
+                speed = m_flForce * Vector3.Dot(vecVelDir, right);
+
+                float finSwayBlend = m_poseFin_Sway_Curve.Evaluate(speed);
+                float curFinSway = GetPoseParameter(m_poseFin_Sway);
+                curFinSway = Mathf.Lerp(curFinSway, finSwayBlend, Time.deltaTime * 0.5f);
+
+                SetPoseParameter(m_poseFin_Accel, curFinAccel);
+                SetPoseParameter(m_poseFin_Sway, curFinSway);*/
+
                 float a = Vector3.Dot(rb.velocity, transform.forward) * 2.5f;
                 float s = Vector3.Dot(rb.velocity, transform.right) * 2.5f;
                 Animator.SetFloat(m_poseFin_Accel, a);
@@ -1533,11 +1591,17 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
             if (g_debug_gunship.GetInt() == 1)
             {
-                VisualDebug.Instance.DrawCube(currentPosition, 2, Color.green);
                 VisualDebug.Instance.DrawLine(currentPosition, currentPosition + accel, Color.red);
                 VisualDebug.Instance.DrawLine(currentPosition, currentPosition + forward * 5f, Color.blue);
                 VisualDebug.Instance.DrawLine(currentPosition, currentPosition + right * 5f, Color.yellow);
             }
+        }
+
+        public Vector3 GetAbsVelocity()
+        {
+            if (rb == null)
+                return Vector3.zero;
+            return rb.linearVelocity;
         }
 
         public override void FixedUpdate()
@@ -1568,6 +1632,11 @@ namespace GPhys.Types.Objects.FlyingNPCs
                 Vector3 vel = rb.velocity;
                 vel.y = 0f;
                 rb.velocity = vel;
+            }
+
+            if (g_debug_gunship.GetInt() == 1)
+            {
+                VisualDebug.Instance.DrawText($"State: {currentState}\nTarget: {(currentTarget != null ? currentTarget.name : "None")}\nVel: {rb.velocity.magnitude:F2}\nAccel: {LastVecImpulse.magnitude:F2}\nPitch: {currentPitchAngle:F2}\nBank: {currentBankAngle:F2}", transform.position + Vector3.up * 2f);
             }
 
             //ApplyMovementForces();
@@ -1742,8 +1811,8 @@ namespace GPhys.Types.Objects.FlyingNPCs
 				break;
 			}*/
 
-            // we use 2 animator floats, Vert and Horz to control the nose / neck.
-            float maxYaw = 90f;
+                // we use 2 animator floats, Vert and Horz to control the nose / neck.
+                float maxYaw = 90f;
             float maxPitch = 90f;
 
             float yawNorm = 0f;
@@ -1774,6 +1843,8 @@ namespace GPhys.Types.Objects.FlyingNPCs
             lastTargetDetectionTime = Time.time;
             UpdateTargetDetection();
         }
+
+        public ExplosiveObject exp;
 
         protected override void OnDie()
         {
@@ -1819,10 +1890,11 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
             this.DelayedAction(0.02f, () => {
                 var explosive = gameObject.AddComponent<ExplosiveObject>();
-                explosive.manualDetonation = false;
-                explosive.destructOnTouch = true;
+                exp = explosive;
+                explosive.manualDetonation = isUsingDeathTarget;
+                explosive.destructOnTouch = !isUsingDeathTarget;
                 explosive.explosionData = ExplosionLibrary.Instance.GetExplosionData("VisualGunshipDeath");
-                explosive.explosionDelay = 8f;
+                explosive.explosionDelay = !isUsingDeathTarget ? 8f : int.MaxValue;
                 explosive.dontDestroy = true;
                 explosive.ignoreColliders.Add(this.gameObject.GetComponent<Collider>());
                 explosive.onExplode += () =>
@@ -1864,10 +1936,11 @@ namespace GPhys.Types.Objects.FlyingNPCs
                             {
                                 rb.isKinematic = false;
                                 // add a bit of direction force so it explodes where the gunship is moving towards instead of just exploding in place
-                                rb.AddForce(rb.velocity * 1.5f, ForceMode.VelocityChange);
+                                rb.AddForce(lastVel, ForceMode.VelocityChange);
                                 rb.includeLayers = groundLayer;
                             }
                         }); // 5 frames before disabling animator and doing physics
+                        Plugin.Instance.createdObjects.Add(ragdoll.gameObject);
                     }
                     else
                     {
@@ -1885,6 +1958,8 @@ namespace GPhys.Types.Objects.FlyingNPCs
                         {
                             col.includeLayers = groundLayer;
                         }
+                        Plugin.Instance.createdObjects.Add(this.findBone("gibs").gameObject);
+                        this.findBone("gibs").SetParent(null);
                     }
 
                     Destroy(RotorWash);
@@ -1909,7 +1984,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
                     yield break;
                 }
                 ExplosionLibrary.Instance.Explode("VisualGunship", transform.position + new Vector3(UnityEngine.Random.Range(-3f, 3f), UnityEngine.Random.Range(-2f, 2f), UnityEngine.Random.Range(-3f, 3f)));
-                yield return new WaitForSeconds(UnityEngine.Random.Range(0.05f, 0.12f));
+                yield return new WaitForSeconds(RandomFloat(0.1f, 0.3f));
             }
         }
 
@@ -2103,6 +2178,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
         private void UpdateTargetDetection()
         {
             if (mindControl) return; // Skip during mind control
+            if (noTargeting) return; // Skip if targeting is disabled
 
             Transform bestTarget = null;
             float closestDistanceSqr = float.MaxValue;
@@ -2235,7 +2311,6 @@ namespace GPhys.Types.Objects.FlyingNPCs
                     currentTarget = null;
                     hasLostTarget = true;
                     searchTimer = 5f;
-                    ResetDesperacy();
                 }
             }
         }

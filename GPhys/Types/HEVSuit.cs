@@ -14,6 +14,7 @@
 // See the GPhys License for details.
 
 using GorillaLocomotion;
+using GPhys.Types.Maps;
 using GPhys.Types.Objects;
 using System;
 using System.Collections;
@@ -703,7 +704,7 @@ namespace GPhys.Types
 
             if (hevEquiped)
             {
-                if (!Campaign.CampaignManager.Instance.isInCampaignMode)
+                if (!MapManager.Instance.isInAMap)
                 {
                     Vector3 headPos = GTPlayer.Instance.headCollider.transform.position;
                     Vector3 headForward = GTPlayer.Instance.headCollider.transform.forward;

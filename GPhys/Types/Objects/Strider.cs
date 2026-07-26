@@ -21,9 +21,11 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
+using TMPro;
 using UnityEngine;
 using UnityEngine.AI;
 using UnityEngine.Animations.Rigging;
+using UnityEngine.Events;
 using static GPhys.Types.Objects.Scientist;
 using Random = UnityEngine.Random;
 using Vector3 = UnityEngine.Vector3;
@@ -101,6 +103,7 @@ namespace GPhys.Types.Objects
             Idle,
             Patrol,
             Hunt,
+            ChasingTargetToCannon,
             // these are actually just gonna be moved into hunt
             //MiniGunAttack,
             //BigGunAttack, // only used when the target is near more than 4 npcs
@@ -146,7 +149,7 @@ namespace GPhys.Types.Objects
         private bool isAttacking = false;
         private float lastAttackTime;
         private float attackCooldown = 2f;
-        private readonly float huntStopDistance = 5f;
+        private readonly float huntStopDistance = 35f;
         private readonly float huntStopDistanceSqr = 2.2360679775f;
 
         public class AnimationFootHitTimes
@@ -212,6 +215,9 @@ namespace GPhys.Types.Objects
 
         private List<Vector3> patrolPoints = new List<Vector3>();
         private int currentPatrolIndex = 0;
+
+        private float lastBigGunFireTime = -100f;
+        private float bigGunCooldown = 0f;
 
         protected override void Start()
         {
@@ -285,9 +291,6 @@ namespace GPhys.Types.Objects
 
             agent = GetComponent<NavMeshAgent>();
             // agent.baseOffset = 20f;
-            agent.updateRotation = false;
-            agent.angularSpeed = 550;
-
             // make sure we're on a navmesh
             Vector3 closestPoint = NavMesh.SamplePosition(transform.position, out NavMeshHit hit, int.MaxValue, NavMesh.AllAreas) ? hit.position : transform.position;
             agent.Warp(closestPoint);
@@ -309,7 +312,22 @@ namespace GPhys.Types.Objects
                 });
                 this.gameObject.GetComponentsInChildren<SkinnedMeshRenderer>().ForEach((renderer) =>
                 {
-                    renderer.enabled = false;
+                    renderer.enabled = 
+                    false;
+                });
+                Vector3 localVelocity = transform.InverseTransformDirection(agent.velocity);
+                float moveX = localVelocity.x / agent.speed;
+                float moveZ = localVelocity.z / agent.speed;
+                obj.GetComponentInChildren<Animator>().SetFloat("MoveX", moveX);
+                obj.GetComponentInChildren<Animator>().SetFloat("MoveZ", moveZ);
+                // play the clip at the same time as our animator
+                obj.GetComponentInChildren<Animator>().Play(animator.GetCurrentAnimatorStateInfo(0).fullPathHash, 0, animator.GetCurrentAnimatorStateInfo(0).normalizedTime);
+                // set the time to our animator
+                obj.GetComponentInChildren<Animator>().playbackTime = animator.playbackTime;
+                Destroy(obj.GetComponentInChildren<Animator>(), 0.01f);
+                this.DelayedAction(0.01f, () =>
+                {
+                    obj.GetComponentInChildren<Animator>().enabled = false;
                 });
 
                 Destroy(obj.GetComponent<CapsuleCollider>());
@@ -475,31 +493,21 @@ namespace GPhys.Types.Objects
                                 if (agent.hasPath && agent.path.corners.Length > 1)
                                 {
                                     LookAt(agent.path.corners[1], 1);
-                                    agent.updateRotation = false;
-                                    agent.updateUpAxis = false;
                                 }
                                 else
                                 {
                                     LookAt(agent.destination, 1);
-                                    agent.updateRotation = false;
-                                    agent.updateUpAxis = false;
                                 }
                                 break;
                             case FollowPathType.LookAtDestination:
                                 LookAt(agent.destination, 1);
-                                agent.updateRotation = false;
-                                agent.updateUpAxis = false;
                                 break;
                             case FollowPathType.LookAtTarget:
                                 LookAt(currentTarget.position, 1);
-                                agent.updateRotation = false;
-                                agent.updateUpAxis = false;
                                 break;
                             case FollowPathType.HandledElsewhere:
                                 break;
                             case FollowPathType.UseBaseAgentRotation:
-                                agent.updateRotation = true;
-                                agent.updateUpAxis = true;
                                 break;
                         }
                     }
@@ -775,18 +783,24 @@ namespace GPhys.Types.Objects
 
         public void LookAt(Vector3 position, int type, float turnSpeed = 0f)
         {
+            agent.updateRotation = false;
+            agent.updateUpAxis = false;
+
             float finalTurn = turnSpeed > 0f ? turnSpeed : this.turnSpeed;
+            Quaternion targetRotation = Quaternion.LookRotation(position - transform.position);
+            Vector3 direction = (position - transform.position).normalized;
             switch (type)
             {
                 case 0: // minigun
                     miniGunLocalRotationTarget = Quaternion.Inverse(headMinigun.parent.rotation) * Quaternion.LookRotation(position - headMinigun.position);
                     break;
                 case 1: // body
+                    currentTargetLookAt = position - transform.position;
                     base.LookAt(position, finalTurn);
                     break;
                 case 2: // body, then minigun
+                    currentTargetLookAt = position - transform.position;
                     base.LookAt(position, finalTurn);
-                    miniGunLocalRotationTarget = Quaternion.Inverse(headMinigun.parent.rotation) * Quaternion.LookRotation(position - headMinigun.position);
                     break;
             }
         }
@@ -824,6 +838,14 @@ namespace GPhys.Types.Objects
                 OnBellyCannonHit(hit);
             }
             isCharging = false;
+            this.DelayedAction(5f, () => { 
+                if(targetCannonShoot != null)
+                {
+                    targetCannonShoot = null;
+                    currentState = State.Idle;
+                    NPCShouldCrouch = false;
+                }
+            }); 
         }
 
         public IEnumerator ChargeBigGunDistortIncrease(float duration, float targetWhenShooting, float targetWhenFinishedShot)
@@ -851,6 +873,13 @@ namespace GPhys.Types.Objects
         public void OnBellyCannonHit(RaycastHit hit)
         {
             ExplosionLibrary.Instance.Explode("GunshipBelly_Explode", hit.point);
+            if(targetCannonShoot != null)
+            {
+                if(onCannonShoot != null)
+                {
+                    onCannonShoot.Invoke();
+                }
+            }
         }
 
         Vector3 CalculateStompHitPosition(GNPC pEnemy)
@@ -1302,6 +1331,14 @@ namespace GPhys.Types.Objects
                     isAttacking = false;
                     lastAttackTime = Time.time;
                     break;
+                case State.ChasingTargetToCannon:
+                    // force crouch
+                    NPCShouldCrouch = true;
+                    if (!isCrouching)
+                    {
+                        Crouch();
+                    }
+                    break;
             }
         }
 
@@ -1357,6 +1394,9 @@ namespace GPhys.Types.Objects
 
         public float lastCanSeeCheckForNoticedTarget = 0f;
 
+        public bool isWalkingToRandomPointDuringHunt = false;
+        public Vector3 randomPoint;
+
         private void HandleHunt()
         {
             if (didForceNotice)
@@ -1406,7 +1446,8 @@ namespace GPhys.Types.Objects
 
             float distanceToTarget = Vector3.Distance(transform.position, currentTarget.position);
 
-            LookAt(currentTarget.position, 2);
+            LookAt(currentTarget.position, 1);
+            followPathType = FollowPathType.LookAtTarget;
 
             if (distanceToTarget > huntStopDistance)
             {
@@ -1414,8 +1455,27 @@ namespace GPhys.Types.Objects
             }
             else
             {
-                agent.SetDestination(transform.position);
-                savedNavAgentTarget = transform.position;
+                if (!isWalkingToRandomPointDuringHunt)
+                {
+                    agent.SetDestination(transform.position);
+                    savedNavAgentTarget = transform.position;
+                    if(RandomInt(0, 100) == RandomInt(0, 100))
+                    {
+                        isWalkingToRandomPointDuringHunt = true;
+                        randomPoint = PathFinder.GetRandomGroundNode().Position;
+                    }
+                }
+                else
+                {
+                    if (Vector3.Distance(transform.position, randomPoint) < 2f)
+                    {
+                        isWalkingToRandomPointDuringHunt = false;
+                    }
+                    else
+                    {
+                        GoToDestination(randomPoint, true, !NPCShouldCrouch, NPCShouldCrouch, FollowPathType.LookAtTarget);
+                    }
+                }
             }
 
             // should we crouch?
@@ -1424,7 +1484,7 @@ namespace GPhys.Types.Objects
             {
                 lastCrouchCheckTime = Time.time;
                 SeeResult result = CanSee(currentTarget);
-                if (result == SeeResult.SawAtCrouchPrediction)
+                if (result == SeeResult.SawAtCrouchPrediction || distanceToTarget < 20f)
                 {
                     if (!isCrouching)
                     {
@@ -1453,18 +1513,25 @@ namespace GPhys.Types.Objects
                     }
                 }
 
-                // for funsies, if we can NOT see the target and its been more than 15 seconds since the last time we saw them
-                // lets use the big gun at the last known position, since that would be a good time to use it, and it would look cool
-                // we should also do this if there are atleast 4 or more NPCs near the target, since that would be a good time to use the big gun as well
-                if ((result == SeeResult.DidNotSee && Time.time - lastSawTargetTime > 15f) || (Plugin.SpawnedGNPCs_GNPCType.Count(npc => npc != this && !npc.IsDead && npc.transform.position.isCloseTo(currentTarget.position, 17f)) >= 4))
+
+                if (distanceToTarget >= 20f)
                 {
-                    ChargeBigGun(lastKnownTargetPosition);
-                    lastSawTargetTime = Time.time;
-                }
-                else if (result != SeeResult.DidNotSee)
-                {
-                    lastSawTargetTime = Time.time;
-                    lastKnownTargetPosition = currentTarget.position;
+                    if (Time.time - lastBigGunFireTime > bigGunCooldown && lastBigGunFireTime > 0f)
+                    {
+                        if (CanSee(currentTarget) == SeeResult.SawNormally)
+                        {
+                            ChargeBigGun(currentTarget.position);
+                            lastBigGunFireTime = Time.time;
+                            bigGunCooldown = RandomFloat(10, 45);
+                            lastSawTargetTime = Time.time;
+                            return;
+                        }
+                    }
+                    else if (lastBigGunFireTime < 0f)
+                    {
+                        lastBigGunFireTime = Time.time;
+                        bigGunCooldown = RandomFloat(10, 45);
+                    }
                 }
             }
 
@@ -1530,6 +1597,18 @@ namespace GPhys.Types.Objects
             });
         }
 
+        public Transform targetCannonShoot;
+        public Action onCannonShoot; // we can script gibs for buildings
+
+        public void SetCannonShootTarget(Transform target, Action onShootEvent = null)
+        {
+            Debug.Log("Strider is now targeting cannon at " + target.position);
+            targetCannonShoot = target;
+            currentTarget = target;
+            onCannonShoot = onShootEvent;
+            ChangeState(State.ChasingTargetToCannon);
+        }
+
         public enum SeeResult
         {
             SawNormally,
@@ -1567,6 +1646,11 @@ namespace GPhys.Types.Objects
                 ? SeeResult.SawAtCrouchPrediction
                 : SeeResult.DidNotSee;
         }
+
+        public float howLongWereWeAbleToSeeOurCannonTarget = 0f;
+
+        public bool didShootCannon = false;
+
         public virtual void HandleCurrentState()
         {
             if (didForceNotice && forcedNoticeTarget != null && currentState != State.Hunt)
@@ -1605,6 +1689,36 @@ namespace GPhys.Types.Objects
                     if (currentTarget == null)
                     {
                         ChangeState(State.Patrol);
+                    }
+                    break;
+                case State.ChasingTargetToCannon:
+                    if(!isCrouching)
+                    {
+                        Crouch();
+                    }
+                    NPCShouldCrouch = true;
+                    // now lets run towards the target cannon
+                    if (targetCannonShoot != null)
+                    {
+                        GoToDestination(targetCannonShoot.position, true, false, true, FollowPathType.LookAtTarget);
+                        LookAt(targetCannonShoot.position, 1);
+                        if(CanSee(targetCannonShoot) != SeeResult.DidNotSee && transform.position.isCloseTo(targetCannonShoot.position, 120f))
+                        {
+                            howLongWereWeAbleToSeeOurCannonTarget += Time.deltaTime;
+                            if (howLongWereWeAbleToSeeOurCannonTarget > 1.5f)
+                            {
+                                if (!didShootCannon)
+                                {
+                                    // we can see the cannon for seconds, lets shoot it
+                                    ChargeBigGun(targetCannonShoot.position);
+                                    didShootCannon = true;
+                                }
+                            }
+                        }
+                        else
+                        {
+                            howLongWereWeAbleToSeeOurCannonTarget = 0f;
+                        }
                     }
                     break;
             }
@@ -1744,9 +1858,12 @@ namespace GPhys.Types.Objects
             return 0;
         }
 
+        public List<Transform> allLastTargets = new List<Transform>();
+
         private void UpdateTargetDetection()
         {
             if (mindControl) return;
+            if (currentState == State.ChasingTargetToCannon) return;
 
             if (Time.time < individualTargetCheckTime) return;
             individualTargetCheckTime = Time.time + individualTargetCheckInterval;
@@ -1781,7 +1898,10 @@ namespace GPhys.Types.Objects
                     currentTarget = bestTarget;
                     lastKnownTargetPosition = bestTarget.position;
 
-                    PlayClips(striderAlert);
+                    if (allLastTargets != null && !allLastTargets.Contains(currentTarget))
+                    {
+                        PlayClips(striderAlert);
+                    }
 
                     // Transition to Hunt state when target detected
                     if (currentState == State.Patrol || currentState == State.Idle)

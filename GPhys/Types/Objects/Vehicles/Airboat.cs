@@ -11,7 +11,7 @@ using UnityEngine.XR;
 
 namespace GPhys.Types.Objects.Vehicles
 {
-    public class Airboat : GVehicle, PhysNetwork.IGPhysObservable
+    public class Airboat : GVehicle
     {
         public class AirboatPlatoon : MonoBehaviour
         {
@@ -399,15 +399,17 @@ namespace GPhys.Types.Objects.Vehicles
 
         public void UpdateShoothair()
         {
-            if(HEVSuit.Instance == null || HEVSuit.Instance.rightHEVHand == null) return;
-            if(Camera.main == null) return;
+            if (HEVSuit.Instance == null || HEVSuit.Instance.rightHEVHand == null) return;
+            if (Camera.main == null) return;
 
-            if(WeaponAim == null || Crosshair == null) return;
+            if (WeaponAim == null || Crosshair == null) return;
 
+            bool isNetworkedAndMine = false;
             if (GetComponent<NetworkedObject>() != null)
             {
                 if (GetComponent<NetworkedObject>().isMine)
                 {
+                    isNetworkedAndMine = true;
                     if (!isInsideOfMe && isPlayerControlling)
                     {
                         isInsideOfMe = true;
@@ -446,6 +448,12 @@ namespace GPhys.Types.Objects.Vehicles
                 Crosshair.LookAt(Camera.main.transform);
             }
 
+            // send weapon rotation over the network, whenever entered or not, as long as this is our vehicle
+            if (isNetworkedAndMine && WeaponAim != null)
+            {
+                SendCarAction("rotateweapon", AddonMain.QuaternionToString(WeaponAim.rotation));
+            }
+
             // shooting now
             if (ShootPoint == null) return;
 
@@ -463,7 +471,13 @@ namespace GPhys.Types.Objects.Vehicles
             if (Gamepad.current != null && Gamepad.current.rightTrigger.isPressed)
                 isTrigger = true;
 
+            bool wasShooting = isShooting;
             isShooting = isTrigger;
+
+            if (isNetworkedAndMine && isShooting != wasShooting)
+            {
+                SendCarAction(isShooting ? "startshoot" : "stopshoot");
+            }
         }
 
         public void Shoot(Vector3 targetPos)

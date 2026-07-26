@@ -169,6 +169,7 @@ namespace GPhys.Types.Objects
                     GorillaTagger.Instance.StartVibration(true, 0.05f, 0.05f);
                     EquipmentInteractor.instance.leftHandHeldEquipment = this;
                     if (DidSwap) EquipmentInteractor.instance.rightHandHeldEquipment = null;
+                    ownerUserId = Photon.Pun.PhotonNetwork.LocalPlayer.UserId;
 
                     OnGrab(true);
                 }
@@ -192,6 +193,7 @@ namespace GPhys.Types.Objects
                     GorillaTagger.Instance.StartVibration(false, 0.05f, 0.05f);
                     EquipmentInteractor.instance.rightHandHeldEquipment = this;
                     if (DidSwap) EquipmentInteractor.instance.leftHandHeldEquipment = null;
+                    ownerUserId = Photon.Pun.PhotonNetwork.LocalPlayer.UserId;
 
                     OnGrab(false);
                 }
