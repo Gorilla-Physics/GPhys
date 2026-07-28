@@ -14,6 +14,7 @@
 // See the GPhys License for details.
 
 using GorillaLocomotion;
+using GPhys.Abstracts;
 using GPhys.Types.Maps;
 using GPhys.Types.Objects;
 using System;
@@ -229,7 +230,7 @@ namespace GPhys.Types
         private int _GorillaCosmetics = 6;
         private int _GorillaParticle = 7;
         public bool overrideMouseCentre = false;
-        public bool overrideMouseCentreValue = false; 
+        public bool overrideMouseCentreValue = false;
         public bool overrideShowMouse = false;
         public bool overrideShowMouseValue = false;
         public bool overrideMousePosition = false;
@@ -282,9 +283,26 @@ namespace GPhys.Types
         public LayerMask enabledGTPLayers;
 
         private Vector3 noclipVelocity = Vector3.zero;
-        private Vector3 noclipVelocitySmoothDamp = Vector3.zero; 
+        private Vector3 noclipVelocitySmoothDamp = Vector3.zero;
 
         public GConsole.ConVar noclip = new GConsole.ConVar("noclip", "0", "You dont clip");
+
+        public Squad currentSquad = null;
+
+        public void SetSquad(Squad squad)
+        {
+            currentSquad = squad;
+            // lets also override the leader, we're the most important after all.
+            if (squad != null)
+            {
+                squad.SetLeader(new Squad.Member(Abstracts.GNPC.GlobalGorillaTransform, this));
+            }
+        }
+
+        public void ClearSquad()
+        {
+            currentSquad = null;
+        }
 
         public void PlaySound(string name, float pitch = 1f, bool showCaption = false)
         {
@@ -645,6 +663,9 @@ namespace GPhys.Types
         private const float spawnCooldown = 0.5f;
         private static float lastSpawnTime = 0f;
 
+        public bool lastThingyMaJiggy = false;
+        public bool lastTHingytwo = false;
+
         public void Update()
         {
             for (int i = 0, count = extensions.Count; i < count; ++i)
@@ -657,7 +678,7 @@ namespace GPhys.Types
 
             // update geigers from radioactivezone's activeZones (static), and for every one that isnt null run DistanceToNearestPoint(p) and use that point
             float nearestRange = float.MaxValue;
-            for(int i = 0; i < RadioactiveZone.activeZones.Count; i++)
+            for (int i = 0; i < RadioactiveZone.activeZones.Count; i++)
             {
                 var zone = RadioactiveZone.activeZones[i];
                 if (zone != null)
@@ -783,12 +804,53 @@ namespace GPhys.Types
 
                 HandleInput();
             }
+            if (currentSquad != null)
+            {
+                // if G key or thumbstick down
+                if (Keyboard.current.gKey.isPressed || rightHEVHand.manager.GetInput(HEVHand.HEVInput.HEVHandInputType.Trigger) > 0.5f)
+                {
+                    if (!lastThingyMaJiggy)
+                    {
+                        // do a raycast forward max distance LayerMask.GetMask("Gorilla Object", "Default", "NoMirror");
+                        RaycastHit hit;
+                        if (Physics.Raycast(
+                            !XRSettings.isDeviceActive ?
+                                    GTPlayer.Instance.headCollider.transform.position :
+                                        GTPlayer.Instance.RightHand.controllerTransform.position,
+                                            !XRSettings.isDeviceActive ? GTPlayer.Instance.headCollider.transform.forward :
+                                                GTPlayer.Instance.RightHand.controllerTransform.forward,
+                                            out hit,
+                                        int.MaxValue,
+                                    LayerMask.GetMask("Gorilla Object", "Default", "NoMirror"
+                                )
+                            )
+                        )
+                        {
+                            GNPC npc = hit.collider.GetComponentInParent<GNPC>();
+                            if (npc != null)
+                            {
+                                npc.FollowCommand("follow", null);
+                            }
+                            else
+                            {
+                                // tell all the npcs to go there
+                                currentSquad.Leader_SquadDoAction("goto", new string[] { hit.point.x.ToString(), hit.point.y.ToString(), hit.point.z.ToString() });
+                            }
+                            lastThingyMaJiggy = true;
+                        }
+                    }
+                }
+                else
+                {
+                    lastThingyMaJiggy = false;
+                }
+            }
         }
 
         public void SetCollisionType(ColliderMode type)
         {
             mode = type;
-            switch(type)
+            switch (type)
             {
                 case ColliderMode.Default:
                     for (int i = 0; i < allBodyColliders.Count; i++)
@@ -827,12 +889,12 @@ namespace GPhys.Types
             return Camera.allCameras.ToList();
         }
 
-        public Dictionary<Camera,float> CameraFOVs = new Dictionary<Camera, float>();
+        public Dictionary<Camera, float> CameraFOVs = new Dictionary<Camera, float>();
 
         // more chat g p tay
         private void HandleInput()
         {
-            if(Plugin.Instance.menuEnabled)
+            if (Plugin.Instance.menuEnabled)
             {
                 return;
             }
@@ -882,7 +944,7 @@ namespace GPhys.Types
                 _lastJumpPressTime = Time.time;
             }
 
-            if(noclip && !WasNoclipLast)
+            if (noclip && !WasNoclipLast)
             {
                 gorillaTagger.rigidbody.useGravity = false;
                 gorillaTagger.rigidbody.detectCollisions = false;
@@ -890,7 +952,7 @@ namespace GPhys.Types
                 GTPlayer.Instance.locomotionEnabledLayers = 0;
                 WasNoclipLast = true;
             }
-            else if(!noclip && WasNoclipLast)
+            else if (!noclip && WasNoclipLast)
             {
                 gorillaTagger.rigidbody.useGravity = true;
                 gorillaTagger.rigidbody.detectCollisions = true;
@@ -900,31 +962,31 @@ namespace GPhys.Types
                 WasNoclipLast = false;
             }
 
-                /*if (resetVelocity)
+            /*if (resetVelocity)
+            {
+                int numRays = 36;
+                float angleStep = 360f / numRays;
+                float rayDistance = 0.7f;
+
+                for (int i = 0; i < numRays; i++)
                 {
-                    int numRays = 36;
-                    float angleStep = 360f / numRays;
-                    float rayDistance = 0.7f;
+                    float angle = i * angleStep;
+                    Vector3 direction = Quaternion.Euler(0, angle, 0) * Vector3.forward;
 
-                    for (int i = 0; i < numRays; i++)
+                    Ray ray = new Ray(GorillaLocomotion.GTPlayer.Instance.transform.position, direction);
+
+                    if (Physics.Raycast(ray, out RaycastHit hit, rayDistance, terrainLayer) ||
+                        Physics.Raycast(ray, out RaycastHit hit2, rayDistance, terrainLayer2) ||
+                        Physics.Raycast(ray, out RaycastHit hit3, rayDistance, terrainLayer3))
                     {
-                        float angle = i * angleStep;
-                        Vector3 direction = Quaternion.Euler(0, angle, 0) * Vector3.forward;
-
-                        Ray ray = new Ray(GorillaLocomotion.GTPlayer.Instance.transform.position, direction);
-
-                        if (Physics.Raycast(ray, out RaycastHit hit, rayDistance, terrainLayer) ||
-                            Physics.Raycast(ray, out RaycastHit hit2, rayDistance, terrainLayer2) ||
-                            Physics.Raycast(ray, out RaycastHit hit3, rayDistance, terrainLayer3))
-                        {
-                            gorillaTagger.rigidbody.velocity = Vector3.zero;
-                            currentVelocity = Vector3.zero;
-                            break;
-                        }
+                        gorillaTagger.rigidbody.velocity = Vector3.zero;
+                        currentVelocity = Vector3.zero;
+                        break;
                     }
-                }*/
+                }
+            }*/
 
-                HandleMovement(moveForward, moveBackward, moveLeft, moveRight, moveUp, moveDown, increaseSpeed, lookLeft, lookRight, noclip);
+            HandleMovement(moveForward, moveBackward, moveLeft, moveRight, moveUp, moveDown, increaseSpeed, lookLeft, lookRight, noclip);
             HandleMouseLook(mouse);
 
             // smoothed zoom with every camera in the scene
@@ -995,7 +1057,7 @@ namespace GPhys.Types
             if (noclip)
             {
                 float targetSpeed = (increaseSpeed ? 8.0f : 4.0f) * 2f;
-                float accelerationTime = 0.08f; 
+                float accelerationTime = 0.08f;
 
                 Transform cam = gorillaTagger.mainCamera.transform;
                 Vector3 forward = cam.forward;
@@ -1033,7 +1095,7 @@ namespace GPhys.Types
                     gorillaTagger.transform.position -= mainCamera.transform.localPosition;
                 }
 
-                currentVelocity = noclipVelocity; 
+                currentVelocity = noclipVelocity;
 
                 _isMoving = wishDir.sqrMagnitude > 0.0001f;
 
@@ -1160,7 +1222,7 @@ namespace GPhys.Types
 
             if (isCrouching && isMoving)
                 footstepDelay = 0.45f;
-            else if (speed > 4.0f) 
+            else if (speed > 4.0f)
                 footstepDelay = 0.3f;
             else if (isMoving)
                 footstepDelay = 0.4f;
@@ -1190,7 +1252,7 @@ namespace GPhys.Types
 
         private AudioClip[] GetFootstepSoundsForSurface(ImpactSoundManager.SurfaceType surfaceType, int surfaceIndex)
         {
-            switch(surfaceIndex)
+            switch (surfaceIndex)
             {
                 case 7: return GrassSounds;
             }
@@ -1446,7 +1508,7 @@ namespace GPhys.Types
                     {
                         VRGUI.Instance.StartCoroutine(VRGUI.Instance.ShowHEVIntroStage1());
                     }
-                        break;
+                    break;
 
                 case "powerarmor_on":
                     currentIntroStage = SuitIntroStage.HighImpactReactiveArmor;

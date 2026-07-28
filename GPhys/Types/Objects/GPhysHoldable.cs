@@ -49,13 +49,13 @@ namespace GPhys.Types.Objects
         {
             if (Photon.Pun.PhotonNetwork.InRoom)
             {
-                AddonMain.SendNetwEvent(
+                PhysNetworking.SendNetwEvent(
                     "grabholdable",
                     ID,
                     isLeft.ToString(),
                     Photon.Pun.PhotonNetwork.LocalPlayer.UserId,
-                    PhysNetwork.AddonMain.Vector3ToString(transform.localPosition),
-                    PhysNetwork.AddonMain.QuaternionToString(transform.localRotation)
+                    PhysNetwork.PhysNetworking.Vector3ToString(transform.localPosition),
+                    PhysNetwork.PhysNetworking.QuaternionToString(transform.localRotation)
                 );
             }
         }
@@ -72,7 +72,7 @@ namespace GPhys.Types.Objects
 
             if (Photon.Pun.PhotonNetwork.InRoom)
             {
-                AddonMain.SendNetwEvent(
+                PhysNetworking.SendNetwEvent(
                     "dropholdable",
                     ID,
                     isLeft.ToString(),
@@ -115,7 +115,7 @@ namespace GPhys.Types.Objects
             {
                 if (ID.IsNullOrEmpty())
                 {
-                    Dictionary<GameObject, string> ids = AddonMain.SpawnedObjectAndIDs;
+                    Dictionary<GameObject, string> ids = PhysNetworking.SpawnedObjectAndIDs;
                     string ourNetworkID = null;
                     // find our ID in the dictionary
                     for (int i = 0; i < ids.Count; i++)
@@ -137,7 +137,7 @@ namespace GPhys.Types.Objects
                         sb.Append(DateTime.Now.Ticks);
                         ID = sb.ToString();
                         // send an event to sync the ID with other players
-                        AddonMain.SendNetwEvent(
+                        PhysNetworking.SendNetwEvent(
                             "registerholdable",
                             ourNetworkID,
                             ID,

@@ -116,7 +116,7 @@ namespace GPhys.Types.Objects
 
             if (Photon.Pun.PhotonNetwork.InRoom && holdable != null)
             {
-                GPhys.PhysNetwork.AddonMain.SendNetwEvent("holdableaction", holdable.ID, "displacercharge",
+                GPhys.PhysNetwork.PhysNetworking.SendNetwEvent("holdableaction", holdable.ID, "displacercharge",
                     Photon.Pun.PhotonNetwork.LocalPlayer.UserId, leftHand.ToString());
             }
             EZBHaptic.GPhysHaptics.PlayWeaponHaptic("displacer", "charge");

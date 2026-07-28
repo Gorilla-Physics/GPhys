@@ -385,13 +385,13 @@ namespace GPhys.Types
         {
             if (!PhotonNetwork.InRoom) return;
 
-            string targetPosStr = GPhys.PhysNetwork.AddonMain.Vector3ToString(strike.targetPosition);
+            string targetPosStr = GPhys.PhysNetwork.PhysNetworking.Vector3ToString(strike.targetPosition);
             string headcrabTypeStr = ((int)strike.headcrabType).ToString();
             string headcrabCountStr = strike.headcrabCount.ToString();
             string delayStr = strike.delay.ToString();
             string flagsStr = ((int)strike.flags).ToString();
 
-            GPhys.PhysNetwork.AddonMain.SendNetwEvent("canisterstrike", targetPosStr, headcrabTypeStr, headcrabCountStr, delayStr, flagsStr);
+            GPhys.PhysNetwork.PhysNetworking.SendNetwEvent("canisterstrike", targetPosStr, headcrabTypeStr, headcrabCountStr, delayStr, flagsStr);
             Debug.Log($"[NETWORKING] Sent canister strike event to {strike.targetPosition}");
         }
 
@@ -403,14 +403,14 @@ namespace GPhys.Types
             for (int i = 0; i < barrage.strikes.Count; i++)
             {
                 var strike = barrage.strikes[i];
-                string targetPosStr = GPhys.PhysNetwork.AddonMain.Vector3ToString(strike.targetPosition);
+                string targetPosStr = GPhys.PhysNetwork.PhysNetworking.Vector3ToString(strike.targetPosition);
                 string strikeInfo = $"{targetPosStr}|{(int)strike.headcrabType}|{strike.headcrabCount}|{strike.delay}|{(int)strike.flags}";
 
                 if (i > 0) strikeData += "&";
                 strikeData += strikeInfo;
             }
 
-            GPhys.PhysNetwork.AddonMain.SendNetwEvent("canisterbarrage", barrage.barrageId, barrage.strikeInterval.ToString(), barrage.randomizeOrder.ToString(), strikeData);
+            GPhys.PhysNetwork.PhysNetworking.SendNetwEvent("canisterbarrage", barrage.barrageId, barrage.strikeInterval.ToString(), barrage.randomizeOrder.ToString(), strikeData);
             Debug.Log($"[NETWORKING] Sent canister barrage event '{barrage.barrageId}'");
         }
 
@@ -420,7 +420,7 @@ namespace GPhys.Types
 
             try
             {
-                Vector3 targetPos = GPhys.PhysNetwork.AddonMain.ParseVector3(targetPosStr);
+                Vector3 targetPos = GPhys.PhysNetwork.PhysNetworking.ParseVector3(targetPosStr);
                 HeadcrabType headcrabType = (HeadcrabType)int.Parse(headcrabTypeStr);
                 int headcrabCount = int.Parse(headcrabCountStr);
                 float delay = float.Parse(delayStr);
@@ -467,7 +467,7 @@ namespace GPhys.Types
                 foreach (string strikeInfo in strikeInfos)
                 {
                     string[] parts = strikeInfo.Split('|');
-                    Vector3 targetPos = GPhys.PhysNetwork.AddonMain.ParseVector3(parts[0]);
+                    Vector3 targetPos = GPhys.PhysNetwork.PhysNetworking.ParseVector3(parts[0]);
                     HeadcrabType headcrabType = (HeadcrabType)int.Parse(parts[1]);
                     int headcrabCount = int.Parse(parts[2]);
                     float delay = float.Parse(parts[3]);

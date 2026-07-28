@@ -297,7 +297,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
         {
             if (isLiveEventShip)
             {
-                AddonMain.SendNetwEvent("GunShipSpawned", AddonMain.SpawnedObjectAndIDs[this.gameObject]);
+                PhysNetworking.SendNetwEvent("GunShipSpawned", PhysNetworking.SpawnedObjectAndIDs[this.gameObject]);
             }
 
             if (onlyOneGunShipInstance != null)

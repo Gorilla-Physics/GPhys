@@ -15,10 +15,12 @@
 
 using GorillaLocomotion;
 using GPhys.Abstracts;
+using GPhys.PhysNetwork;
 using GPhys.Types.Audial;
 using GPhys.Types.Objects;
 using GPhys.Types.Objects.FlyingNPCs;
 using GPhys.Types.Objects.RaceX.StandFamily;
+using Photon.Pun;
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -384,7 +386,7 @@ namespace GPhys.Types
 
         public bool FireShot(BulletType bulletType, Vector3 shootOrigin, Vector3 targetPosition,
             Transform shooterTransform, System.Action<Transform, float, Vector3> onHit = null,
-            float damageMultiplier = 1f, List<Transform> ignoreTransforms = null)
+            float damageMultiplier = 1f, List<Transform> ignoreTransforms = null, bool networkShot = false) // NETWORK SHOT SHOULD ONLY BE USED BY USER WEAPONS
         {
             if (!configLookup.TryGetValue(bulletType, out BulletConfig config))
             {
@@ -401,6 +403,12 @@ namespace GPhys.Types
             }
 
             PlayMuzzleEffects(config, shootOrigin, shootDirection);
+
+            // now THIS, is how you make deathmatch...
+            if(networkShot)
+            {
+                PhysNetworking.SendNetwEvent("shootprojectile", shootOrigin.ToString("F3"), shootDirection.ToString("F3"), bulletType.ToString(), damageMultiplier.ToString());
+            }
 
             if (config.shotType == ShotType.Hitscan)
             {
@@ -660,6 +668,15 @@ namespace GPhys.Types
         {
             configLookup.TryGetValue(bulletType, out BulletConfig config);
             return config;
+        }
+
+        public BulletConfig GetBulletConfigFromString(string bulletType)
+        {
+            if (Enum.TryParse(bulletType, out BulletType parsedType))
+            {
+                return GetBulletConfig(parsedType);
+            }
+            return null;
         }
 
         public bool CanFire(BulletType bulletType, float lastShotTime)
@@ -1249,6 +1266,18 @@ namespace GPhys.Types
                     boom.Explode();
                 }
             }
+
+            // really shitty way to make deathmatch work without guns fully being networked :3
+            // yes, this is VERY shitty.
+            /*if(shooterTransform.root == GorillaTagger.Instance.transform.root)
+            {
+                if (hitTransform.root.TryGetComponent<VRRig>(out VRRig r) != null)
+                {
+                    if (r.isMyPlayer) return;
+                    AddonMain.SendNetwEvent("harmplayer", r.Creator.UserId, damage.ToString(), NetworkSystem.Instance.GetMyNickName());
+                }
+            }*/
+            // actually, i will implement this a different way
 
             for (int i = 0; i < Plugin.SpawnedGNPCs_GNPCType.Count; i++) {
                 GNPC npc = Plugin.SpawnedGNPCs_GNPCType[i];

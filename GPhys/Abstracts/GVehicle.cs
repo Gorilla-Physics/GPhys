@@ -883,10 +883,10 @@ namespace GPhys.Abstracts
         public void SendCarAction(string action, params string[] extraData)
         {
             if (!Photon.Pun.PhotonNetwork.InRoom) return;
-            if (!AddonMain.SpawnedObjectAndIDs.TryGetValue(gameObject, out string myID)) return;
+            if (!PhysNetworking.SpawnedObjectAndIDs.TryGetValue(gameObject, out string myID)) return;
 
             string[] fullArgs = new string[] { myID, action }.Concat(extraData).ToArray();
-            AddonMain.SendNetwEvent("caraction", fullArgs);
+            PhysNetworking.SendNetwEvent("caraction", fullArgs);
         }
 
         protected abstract void ApplyVehiclePhysics(Vector2 movementInput, bool primaryAction, bool secondaryAction);

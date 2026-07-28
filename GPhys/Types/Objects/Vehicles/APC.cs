@@ -220,11 +220,11 @@ namespace GPhys.Types.Objects.Vehicles
 
             if(GetComponent<NetworkedObject>().isMine)
             {
-                string carID = AddonMain.SpawnedObjectAndIDs[this.gameObject];
+                string carID = PhysNetworking.SpawnedObjectAndIDs[this.gameObject];
                 string action = "ShootRocket";
-                string extraData = AddonMain.Vector3ToString(targetPos);
+                string extraData = PhysNetworking.Vector3ToString(targetPos);
 
-                AddonMain.SendNetwEvent("caraction", carID, action, extraData);
+                PhysNetworking.SendNetwEvent("caraction", carID, action, extraData);
             }
 
             // Check if X distance is under 0.1

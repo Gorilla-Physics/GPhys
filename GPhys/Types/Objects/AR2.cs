@@ -275,7 +275,7 @@ namespace GPhys.Types.Objects
 
             if (Photon.Pun.PhotonNetwork.InRoom && devHoldable != null)
             {
-                GPhys.PhysNetwork.AddonMain.SendNetwEvent("holdableaction", devHoldable.ID, "shoot",
+                GPhys.PhysNetwork.PhysNetworking.SendNetwEvent("holdableaction", devHoldable.ID, "shoot",
                     Photon.Pun.PhotonNetwork.LocalPlayer.UserId, leftHand.ToString());
             }
 
@@ -331,7 +331,7 @@ namespace GPhys.Types.Objects
             {
                 finalPos = hit.point;
             }
-            ShootLibrary.Instance.FireShot(BulletType.AR2, shootPoint.position, finalPos, GorillaTagger.Instance.transform, null, 1, new List<Transform>() { this.transform });
+            ShootLibrary.Instance.FireShot(BulletType.AR2, shootPoint.position, finalPos, GorillaTagger.Instance.transform, null, 1, new List<Transform>() { this.transform }, true);
         }
 
         public void DoRecoil(Transform hand, bool isAltFire = false)
@@ -377,7 +377,7 @@ namespace GPhys.Types.Objects
 
             if (Photon.Pun.PhotonNetwork.InRoom && devHoldable != null)
             {
-                GPhys.PhysNetwork.AddonMain.SendNetwEvent("holdableaction", devHoldable.ID, "reload",
+                GPhys.PhysNetwork.PhysNetworking.SendNetwEvent("holdableaction", devHoldable.ID, "reload",
                     Photon.Pun.PhotonNetwork.LocalPlayer.UserId);
             }
 

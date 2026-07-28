@@ -322,6 +322,8 @@ namespace GPhys.Abstracts
 
         public Dictionary<string, BodyGroup> BodyGroups = new Dictionary<string, BodyGroup>();
 
+        public Squad currentSquad = null;
+
         public bool canThink
         {
             get
@@ -777,6 +779,43 @@ namespace GPhys.Abstracts
             currentHealth = float.MaxValue;
         }
 
+        public virtual void JoinSquad(Squad squad)
+        {
+            if (currentSquad != null)
+            {
+                currentSquad.RemoveMember(new Squad.Member(Squad.Member.MemberType.Member, transform, this));
+            }
+            currentSquad = squad;
+            squad.AddMember(new Squad.Member(Squad.Member.MemberType.Member, transform, this));
+        }
+        public virtual void LeaveSquad()
+        {
+            if (currentSquad != null)
+            {
+                currentSquad.RemoveMember(new Squad.Member(Squad.Member.MemberType.Member, transform, this));
+                currentSquad = null;
+            }
+        }
+        public virtual void SetSquadLeader(Squad squad)
+        {
+            if (currentSquad != null)
+            {
+                currentSquad.RemoveMember(new Squad.Member(Squad.Member.MemberType.Member, transform, this));
+            }
+            currentSquad = squad;
+            squad.SetLeader(new Squad.Member(Squad.Member.MemberType.Leader, transform, this));
+        }
+
+        public virtual void FollowCommand(string action, string[] param)
+        {
+            // we implement this ourselves :3
+        }
+
+        public virtual void HandleFindSquad()
+        {
+            // we implement this ourselves :3
+        }
+
         public bool isNPCTypeThis(string npcType)
         {
             string thisNpcType = NpcClass.ToLower();
@@ -840,6 +879,23 @@ namespace GPhys.Abstracts
                 CreateRagdoll(velocity);
             }
             GameObject.Destroy(gameObject, 0.001f);
+        }
+
+        public void KillWithVelocity(Vector3 velocity)
+        {
+            deathCreatesRagdoll = false;
+            if (RagdollCounterpart != null)
+            {
+                GameObject rag = CreateRagdoll(velocity);
+                this.DelayedActionFrames(3, () => {
+                    Rigidbody[] rigidbodies = rag.GetComponentsInChildren<Rigidbody>();
+                    for(int i = 0; i < rigidbodies.Length; i++)
+                    {
+                        rigidbodies[i].velocity = velocity;
+                    }
+                });
+            }
+            ForceKill(); 
         }
 
         public virtual void ManageLook()
@@ -1123,7 +1179,7 @@ namespace GPhys.Abstracts
             if (gameObject.TryGetComponent<NetworkedObject>(out var nobj))
             {
                 Debug.Log("[NETW] " + damage + " damage detected for object " + this.name);
-                AddonMain.SendNetwEvent("harm", this.name, damage.ToString(), lastAttacker);
+                PhysNetworking.SendNetwEvent("harm", this.name, damage.ToString(), lastAttacker);
             }
 
             currentHealth -= damage;
@@ -1151,7 +1207,7 @@ namespace GPhys.Abstracts
             if (gameObject.TryGetComponent<NetworkedObject>(out var nobj))
             {
                 Debug.Log("[NETW] " + damage + " damage detected for object " + this.name);
-                AddonMain.SendNetwEvent("harm", this.name, damage.ToString(), lastAttacker);
+                PhysNetworking.SendNetwEvent("harm", this.name, damage.ToString(), lastAttacker);
             }
 
             currentHealth -= damage;
@@ -1178,7 +1234,7 @@ namespace GPhys.Abstracts
             if (gameObject.TryGetComponent<NetworkedObject>(out var nobj))
             {
                 Debug.Log("[NETW] " + damage + " damage detected for object " + this.name);
-                AddonMain.SendNetwEvent("harm", this.name, damage.ToString(), lastAttacker);
+                PhysNetworking.SendNetwEvent("harm", this.name, damage.ToString(), lastAttacker);
             }
 
             currentHealth -= damage;

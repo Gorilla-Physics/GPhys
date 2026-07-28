@@ -28,6 +28,8 @@ using System.Text.RegularExpressions;
 using System.Numerics;
 using Vector3 = UnityEngine.Vector3;
 using Quaternion = UnityEngine.Quaternion;
+using Valve.VR;
+using Vector2 = UnityEngine.Vector2;
 
 namespace GPhys.Types
 {

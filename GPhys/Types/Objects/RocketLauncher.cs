@@ -163,7 +163,7 @@ namespace GPhys.Types.Objects
             var devHoldable = gameObject.GetComponent<GPhysHoldable>();
             if (Photon.Pun.PhotonNetwork.InRoom && devHoldable != null)
             {
-                GPhys.PhysNetwork.AddonMain.SendNetwEvent("holdableaction", devHoldable.ID, "launchrocket",
+                GPhys.PhysNetwork.PhysNetworking.SendNetwEvent("holdableaction", devHoldable.ID, "launchrocket",
                     Photon.Pun.PhotonNetwork.LocalPlayer.UserId);
             }
 

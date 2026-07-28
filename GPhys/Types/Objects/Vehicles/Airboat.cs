@@ -451,7 +451,7 @@ namespace GPhys.Types.Objects.Vehicles
             // send weapon rotation over the network, whenever entered or not, as long as this is our vehicle
             if (isNetworkedAndMine && WeaponAim != null)
             {
-                SendCarAction("rotateweapon", AddonMain.QuaternionToString(WeaponAim.rotation));
+                SendCarAction("rotateweapon", PhysNetworking.QuaternionToString(WeaponAim.rotation));
             }
 
             // shooting now

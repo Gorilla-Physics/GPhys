@@ -525,11 +525,11 @@ namespace GPhys.Types
         {
             if (!PhotonNetwork.InRoom) return;
 
-            string posStr = GPhys.PhysNetwork.AddonMain.Vector3ToString(position);
-            string rotStr = GPhys.PhysNetwork.AddonMain.QuaternionToString(rotation);
+            string posStr = GPhys.PhysNetwork.PhysNetworking.Vector3ToString(position);
+            string rotStr = GPhys.PhysNetwork.PhysNetworking.QuaternionToString(rotation);
             string lifetimeStr = lifetime.ToString();
 
-            GPhys.PhysNetwork.AddonMain.SendNetwEvent("flamespawn", flameType, posStr, rotStr, lifetimeStr);
+            GPhys.PhysNetwork.PhysNetworking.SendNetwEvent("flamespawn", flameType, posStr, rotStr, lifetimeStr);
             Debug.Log($"[NETWORKING] Sent flame spawn event for {flameType} at {position}");
         }
 
@@ -537,12 +537,12 @@ namespace GPhys.Types
         {
             if (!PhotonNetwork.InRoom) return;
 
-            string posStr = GPhys.PhysNetwork.AddonMain.Vector3ToString(position);
+            string posStr = GPhys.PhysNetwork.PhysNetworking.Vector3ToString(position);
             string countStr = count.ToString();
             string forceStr = force.ToString();
             string lifetimeStr = lifetime.ToString();
 
-            GPhys.PhysNetwork.AddonMain.SendNetwEvent("flamesspawn", flameType, posStr, countStr, forceStr, lifetimeStr);
+            GPhys.PhysNetwork.PhysNetworking.SendNetwEvent("flamesspawn", flameType, posStr, countStr, forceStr, lifetimeStr);
             Debug.Log($"[NETWORKING] Sent flames spawn event for {count} {flameType} flames at {position}");
         }
 
@@ -550,13 +550,13 @@ namespace GPhys.Types
         {
             if (!PhotonNetwork.InRoom) return;
 
-            string posStr = GPhys.PhysNetwork.AddonMain.Vector3ToString(position);
+            string posStr = GPhys.PhysNetwork.PhysNetworking.Vector3ToString(position);
             string countStr = count.ToString();
             string radiusStr = explosionRadius.ToString();
             string upwardStr = upwardModifier.ToString();
             string lifetimeStr = lifetime.ToString();
 
-            GPhys.PhysNetwork.AddonMain.SendNetwEvent("flameexplosion", flameType, posStr, countStr, radiusStr, upwardStr, lifetimeStr);
+            GPhys.PhysNetwork.PhysNetworking.SendNetwEvent("flameexplosion", flameType, posStr, countStr, radiusStr, upwardStr, lifetimeStr);
             Debug.Log($"[NETWORKING] Sent flame explosion event for {count} {flameType} flames at {position}");
         }
 
@@ -575,9 +575,9 @@ namespace GPhys.Types
                 entityId = "npc_" + entity.name + "_" + entity.GetInstanceID();
             }
 
-            string posStr = GPhys.PhysNetwork.AddonMain.Vector3ToString(entity.transform.position);
+            string posStr = GPhys.PhysNetwork.PhysNetworking.Vector3ToString(entity.transform.position);
 
-            GPhys.PhysNetwork.AddonMain.SendNetwEvent("igniteentity", entityId, isPlayer.ToString(), posStr);
+            GPhys.PhysNetwork.PhysNetworking.SendNetwEvent("igniteentity", entityId, isPlayer.ToString(), posStr);
             Debug.Log($"[NETWORKING] Sent ignite entity event for {entityId}");
         }
 
@@ -585,8 +585,8 @@ namespace GPhys.Types
         {
             try
             {
-                Vector3 position = GPhys.PhysNetwork.AddonMain.ParseVector3(posStr);
-                Quaternion rotation = GPhys.PhysNetwork.AddonMain.ParseQuaternion(rotStr);
+                Vector3 position = GPhys.PhysNetwork.PhysNetworking.ParseVector3(posStr);
+                Quaternion rotation = GPhys.PhysNetwork.PhysNetworking.ParseQuaternion(rotStr);
                 float lifetime = float.Parse(lifetimeStr);
 
                 SpawnFlame(flameType, position, rotation, lifetime, false); // Don't send network event again
@@ -602,7 +602,7 @@ namespace GPhys.Types
         {
             try
             {
-                Vector3 position = GPhys.PhysNetwork.AddonMain.ParseVector3(posStr);
+                Vector3 position = GPhys.PhysNetwork.PhysNetworking.ParseVector3(posStr);
                 int count = int.Parse(countStr);
                 float force = float.Parse(forceStr);
                 float lifetime = float.Parse(lifetimeStr);
@@ -620,7 +620,7 @@ namespace GPhys.Types
         {
             try
             {
-                Vector3 position = GPhys.PhysNetwork.AddonMain.ParseVector3(posStr);
+                Vector3 position = GPhys.PhysNetwork.PhysNetworking.ParseVector3(posStr);
                 int count = int.Parse(countStr);
                 float explosionRadius = float.Parse(radiusStr);
                 float upwardModifier = float.Parse(upwardStr);
@@ -640,7 +640,7 @@ namespace GPhys.Types
             try
             {
                 bool isPlayer = bool.Parse(isPlayerStr);
-                Vector3 position = GPhys.PhysNetwork.AddonMain.ParseVector3(posStr);
+                Vector3 position = GPhys.PhysNetwork.PhysNetworking.ParseVector3(posStr);
 
                 GameObject targetEntity = null;
 

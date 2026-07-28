@@ -909,6 +909,7 @@ namespace GPhys
 
         public GameObject CrabSynthPrefab;
         public GameObject BigMamaPrefab;
+        public GameObject DogPrefab;
 
         #region Ragdoll Counterparts
 
@@ -965,7 +966,7 @@ namespace GPhys
 
         public Version currentVersion => new Version(PluginInfo.Version);
         public static bool isDeveloper;
-        private static bool playerOnSteam;
+        public static bool playerOnSteam;
         public bool didAcceptTOS = false;
         public static ABUtilsServer_Memory.AssetBundleInfo currentBundleInfo;
         public CFGParser configParser;
@@ -1802,7 +1803,7 @@ namespace GPhys
         private void SetupAddons()
         {
             LoadSampleAddons();
-            RegisterCustomPlugin(new PhysNetwork.AddonMain());
+            RegisterCustomPlugin(new PhysNetwork.PhysNetworking());
         }
 
         private async Task ConnectToNetwork()
@@ -2283,6 +2284,7 @@ namespace GPhys
             MissileDefensePrefab = LoadAsset<GameObject>("MissileDefense_P");
             CrabSynthPrefab = LoadAsset<GameObject>("CrabSynth_P");
             BigMamaPrefab= LoadAsset<GameObject>("BigMama_P");
+            DogPrefab = LoadAsset<GameObject>("Dog_P");
 
             #region Ragdoll Counterparts (not spawnable)
 
@@ -2490,6 +2492,7 @@ namespace GPhys
             allPrefabs.Add(CreateGPhysObject(BugPrefab, (pos, rot) => SpawnBug(pos + new Vector3(0, 2, 0), rot), new GPhysObject.Data { NickName = "Bug", ObjectType = "Allies" }, (pos, rot) => SpawnBug(pos + new Vector3(0, 2, 0), rot).gameObject));
             allPrefabs.Add(CreateGPhysObject(RoachPrefab, (pos, rot) => SpawnRoach(pos + new Vector3(0, 2, 0), rot), new GPhysObject.Data { NickName = "Roach", ObjectType = "Allies" }, (pos, rot) => SpawnRoach(pos + new Vector3(0, 2, 0), rot).gameObject));
             allPrefabs.Add(CreateGPhysObject(FriendlyAttackChopperPrefab, (pos, rot) => SpawnLambdaChopper(pos + new Vector3(0, 12, 0), rot), new GPhysObject.Data { NickName = "Lambda Chopper (Friendly)", ObjectType = "Allies" }, (pos, rot) => SpawnLambdaChopper(pos + new Vector3(0, 12, 0), rot).gameObject));
+            allPrefabs.Add(CreateGPhysObject(DogPrefab, (pos, rot) => SpawnDog(pos + new Vector3(0, 2, 0), rot), new GPhysObject.Data { NickName = "Dog", ObjectType = "Allies" }, (pos, rot) => SpawnDog(pos + new Vector3(0, 2, 0), rot).gameObject));
             //allPrefabs.Add(CreateGPhysObject(HeadcrabSlowPrefab, (pos, rot) => SpawnNavigationDebugNPC(pos), new GPhysObject.Data { NickName = "Navigation Debug NPC", ObjectType = "Allies" }, (pos, rot) => SpawnNavigationDebugNPC(pos).gameObject));
 
             // Nextbots
@@ -9074,6 +9077,24 @@ LoadAsset<AudioClip>("Welcome To City 17"), // 181
                     : new AudioClip[0];
             createdObjects.Add(hunterChopper);
             return hunterChopperAI;
+        }
+
+        public GNPC SpawnDog(Vector3 position, Quaternion rotation)
+        {
+            if (DogPrefab == null)
+            {
+                Debug.LogError("Dog prefab is null. Cannot spawn Dog.");
+                return null;
+            }
+            GameObject dog = Instantiate(DogPrefab, position, rotation);
+            if (dog == null)
+            {
+                Debug.LogError("Failed to instantiate Dog.");
+                return null;
+            }
+            Dog dogAI = dog.AddComponent<Dog>();
+            createdObjects.Add(dog);
+            return dogAI;
         }
 
         public GNPC SpawnLambdaChopper(Vector3 position, Quaternion rotation)

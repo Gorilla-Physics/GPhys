@@ -57,7 +57,7 @@ namespace GPhys.PhysNetwork
 
     #endregion Extensions and Classes
 
-    public class AddonMain : IGPhysPlugin
+    public class PhysNetworking : IGPhysPlugin
     {
         #region Init
 
@@ -519,7 +519,7 @@ namespace GPhys.PhysNetwork
                                 if (senderUserId == Photon.Pun.PhotonNetwork.LocalPlayer.UserId)
                                     break;
 
-                                Dictionary<GameObject, string> ids = AddonMain.SpawnedObjectAndIDs;
+                                Dictionary<GameObject, string> ids = PhysNetworking.SpawnedObjectAndIDs;
 
                                 GameObject target = null;
 
@@ -580,6 +580,33 @@ namespace GPhys.PhysNetwork
                                 }
                                 break;
                             }
+
+                        // example: AddonMain.SendNetworkEvent("objectevent", "shootgrenade", "objectID123", "playerID456");
+                        case "objectevent":
+                            string oaction = (string)args[1];
+                            string oID = (string)args[2];
+                            string pId = args.Length > 3 ? (string)args[3] : "";
+                            foreach (GameObject obj in gpInst.createdObjects)
+                            {
+                                if(!obj.GetComponent<NetworkedObject>())
+                                    continue;
+                                if (SpawnedObjectAndIDs[obj] != oID)
+                                    continue;
+                                /*if (pId == PhotonNetwork.LocalPlayer.UserId)
+                                    continue;*/
+
+                                switch(oaction)
+                                {
+                                    case "shootgrenade":
+                                        if (obj.TryGetComponent<SMG>(out var smg))
+                                        {
+                                            smg.ShootGrenade();
+                                            Console.WriteLine($"[NETWORKING] networked SMG grenade shot from player {pId}");
+                                        }
+                                        break;
+                                }
+                            }
+                            break;
 
                         case "holdableaction":
                             {
@@ -1182,6 +1209,34 @@ namespace GPhys.PhysNetwork
                                             }
                                         }
 
+                                        var animator = obj.GetComponentInChildren<Animator>();
+                                        if (animator != null)
+                                        {
+                                            for (int k = 12; k < parts.Length; k++)
+                                            {
+                                                if (string.IsNullOrEmpty(parts[k])) continue;
+                                                var animSplit = parts[k].Split(':');
+                                                if (animSplit.Length != 2) continue;
+                                                string paramName = animSplit[0];
+                                                string paramValue = animSplit[1];
+
+                                                var param = animator.parameters.FirstOrDefault(p => p.name == paramName);
+                                                if (param == null) continue;
+
+                                                switch (param.type)
+                                                {
+                                                    case AnimatorControllerParameterType.Float:
+                                                        if (float.TryParse(paramValue, out float fval))
+                                                            animator.SetFloat(paramName, fval);
+                                                        break;
+                                                    case AnimatorControllerParameterType.Bool:
+                                                        if (bool.TryParse(paramValue, out bool bval))
+                                                            animator.SetBool(paramName, bval);
+                                                        break;
+                                                }
+                                            }
+                                        }
+
                                         switch (objectType)
                                         {
                                             case "0":
@@ -1233,7 +1288,6 @@ namespace GPhys.PhysNetwork
                                                 }
                                                 break;
                                         }
-
                                         List<string> objlist = objects.ToList();
                                         objlist.Remove(objecttoset);
                                         objects = objlist.ToArray();
@@ -1272,6 +1326,30 @@ namespace GPhys.PhysNetwork
 
                             #endregion harm command
 
+                            break;
+
+                        // example to send: AddonMain.SendNetwEvent("harmplayer", PhotonNetwork.LocalPlayer.UserId, "10", "networked event");
+                        case "harmplayer":
+                            string userId = args[1];
+                            if(PhotonNetwork.LocalPlayer.UserId == userId)
+                            {
+                                float damage2 = float.Parse(args[2]);
+                                string damager2 = args.Length > 3 ? args[3] : "unknown";
+                                GTHealth.Instance.Damage(damage2, damager2);
+                            }
+                            break;
+
+                        // example to send: AddonMain.SendNetwEvent("shootprojectile", "0,1,2", "3,4,5", "bulletType", "1.5");
+                        case "shootprojectile":
+                            Vector3 startPos = ParseVector3(args[1]);
+                            Vector3 targetPos = ParseVector3(args[2]);
+                            BulletConfig config = ShootLibrary.Instance.GetBulletConfigFromString(args[3]);
+                            float damageMultiplier = args.Length > 4 ? float.Parse(args[4]) : 1f;
+
+                            if (config != null)
+                            {
+                                ShootLibrary.Instance.FireShot(config.bulletType, startPos, targetPos, new GameObject("owner").transform, null, damageMultiplier);
+                            }
                             break;
 
                         default:
@@ -1555,6 +1633,33 @@ namespace GPhys.PhysNetwork
 
                             dataToSend[dataToSend.Count - 1] += ";" + serialized;
                         }
+
+                        #region anims
+                        if (obj.GetComponentInChildren<Animator>() != null)
+                        {
+                            // send all floats and bools from the animator aswell as the current clip
+                            Animator anim = obj.GetComponentInChildren<Animator>();
+                            AnimatorControllerParameter[] parameters = anim.parameters;
+                            for(int j = 0; j < parameters.Length; j++)
+                            {
+                                AnimatorControllerParameter param = parameters[j];
+                                if (param.type == AnimatorControllerParameterType.Float)
+                                {
+                                    float value = anim.GetFloat(param.name);
+                                    dataToSend[dataToSend.Count - 1] += $";{param.name}:{value}";
+                                }
+                                else if (param.type == AnimatorControllerParameterType.Bool)
+                                {
+                                    bool value = anim.GetBool(param.name);
+                                    dataToSend[dataToSend.Count - 1] += $";{param.name}:{value}";
+                                }
+                            }
+                        }
+                        else
+                        {
+                            dataToSend[dataToSend.Count - 1] += ";";
+                        }
+                        #endregion
                     }
                 }
                 catch (Exception) { }

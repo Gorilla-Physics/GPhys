@@ -311,7 +311,7 @@ namespace GPhys.Types.Objects
         {
             if (Photon.Pun.PhotonNetwork.InRoom && devHoldable != null)
             {
-                GPhys.PhysNetwork.AddonMain.SendNetwEvent("holdableaction", devHoldable.ID, "taucharge",
+                GPhys.PhysNetwork.PhysNetworking.SendNetwEvent("holdableaction", devHoldable.ID, "taucharge",
                     Photon.Pun.PhotonNetwork.LocalPlayer.UserId);
             }
 
@@ -346,7 +346,7 @@ namespace GPhys.Types.Objects
 
             if (Photon.Pun.PhotonNetwork.InRoom && devHoldable != null)
             {
-                GPhys.PhysNetwork.AddonMain.SendNetwEvent("holdableaction", devHoldable.ID, "taurelease",
+                GPhys.PhysNetwork.PhysNetworking.SendNetwEvent("holdableaction", devHoldable.ID, "taurelease",
                     Photon.Pun.PhotonNetwork.LocalPlayer.UserId);
             }
 
@@ -387,7 +387,7 @@ namespace GPhys.Types.Objects
                 finalPos = hit.point;
             }
             float multiplier = 20f / Mathf.Max(1f, Vector3.Distance(baseControllerPos, finalPos)); 
-            ShootLibrary.Instance.FireShot(BulletType.Tau, shootPoint.position, finalPos, GorillaTagger.Instance.transform, null, multiplier, new List<Transform>() { this.transform });
+            ShootLibrary.Instance.FireShot(BulletType.Tau, shootPoint.position, finalPos, GorillaTagger.Instance.transform, null, multiplier, new List<Transform>() { this.transform }, true);
         }
 
         public void Overcharge()
@@ -456,7 +456,7 @@ namespace GPhys.Types.Objects
             if (Photon.Pun.PhotonNetwork.InRoom && devHoldable != null)
             {
                 string extraData = $"{damage};{devHoldable.InLeftHand}";
-                GPhys.PhysNetwork.AddonMain.SendNetwEvent("holdableaction", devHoldable.ID, "taufire",
+                GPhys.PhysNetwork.PhysNetworking.SendNetwEvent("holdableaction", devHoldable.ID, "taufire",
                     Photon.Pun.PhotonNetwork.LocalPlayer.UserId, extraData);
             }
 
