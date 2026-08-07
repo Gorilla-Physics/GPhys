@@ -49,13 +49,12 @@ namespace GPhys.Types.Objects
         public void Update()
         {
             var devHoldable = gameObject.GetComponent<GPhysHoldable>();
-            bool inHand = devHoldable.InHand;
-            bool inLeftHand = devHoldable.InLeftHand;
-            var rb = gameObject.GetComponent<Rigidbody>();
+            bool inHand = devHoldable.isHeld;
+            bool inLeftHand = false;
 
             if (inHand)
             {
-                rb.isKinematic = true;
+             
                 float triggerValue = ControllerInputPoller.TriggerFloat(inLeftHand ? UnityEngine.XR.XRNode.LeftHand : UnityEngine.XR.XRNode.RightHand);
 
                 if (triggerValue > 0.5f && !isGrabbing)
@@ -157,7 +156,7 @@ namespace GPhys.Types.Objects
             }
             else
             {
-                rb.isKinematic = false;
+               // rb.isKinematic = false;
                 lineRenderer.enabled = false;
                 if (isGrabbing)
                 {

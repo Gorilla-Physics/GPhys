@@ -160,7 +160,7 @@ namespace GPhys.Types.Objects
 
             public void OnCollisionEnter(Collision collision)
             {
-                if(collision.gameObject.GetComponent<Antlion>() != null || collision.gameObject.GetComponent<LionSpit>() || collision.gameObject.GetComponent<AntlionGuard>() != null)
+                if (collision.gameObject.GetComponent<Antlion>() != null || collision.gameObject.GetComponent<LionSpit>() || collision.gameObject.GetComponent<AntlionGuard>() != null)
                 {
                     return;
                 }
@@ -650,7 +650,7 @@ namespace GPhys.Types.Objects
         {
             if (!isWorker)
                 return;
-            switch(RandomInt(0,1))
+            switch (RandomInt(0, 1))
             {
                 case 0:
                     audioSource.EmitSound("antlion_preburst_scream1");
@@ -1326,7 +1326,7 @@ namespace GPhys.Types.Objects
         protected override void OnDie()
         {
             PainSound();
-            if(isWorker)
+            if (isWorker)
             {
                 Gib();
             }
@@ -1392,14 +1392,14 @@ namespace GPhys.Types.Objects
         public float lastSeenAnyTargets = 0f;
         public float alertSoundDelay = 40f;
 
-        public void Look()
+        public override Transform Look()
         {
             if (Time.time - lastLookCheck < lookDelay)
-                return;
+                return null;
             lastLookCheck = Time.time;
 
             if (isFleeing)
-                return;
+                return null;
 
             // looks for any targets to, yeah.
             // npc check first, closest and lowest health wins, dead get ignored.
@@ -1437,8 +1437,40 @@ namespace GPhys.Types.Objects
                     closest = player;
                 }
             }
+
+            // finally, check all players
+            for (int i = 0; i < GlobalPlayerManager.Instance.ActiveRigs.Count; i++)
+            {
+                VRRig rig = GlobalPlayerManager.Instance.ActiveRigs[i];
+                if (rig == null || rig.isLocal)
+                {
+                    continue;
+                }
+
+                if (rig.headMesh?.transform == null)
+                {
+                    continue;
+                }
+
+                Transform playerHead = rig.headMesh.transform;
+                if (playerHead != null)
+                {
+                    if (CanSee(playerHead))
+                    {
+                        float distance = Vector3.Distance(transform.position, playerHead.position);
+                        float health = 100; // assumption
+                        if (distance < closestDistance || (distance == closestDistance && health < lowestHealth))
+                        {
+                            closestDistance = distance;
+                            lowestHealth = health;
+                            closest = playerHead;
+                        }
+                    }
+                }
+            }
+
             if (closest == null)
-                return;
+                return null;
 
             currentTarget = closest;
 
@@ -1449,7 +1481,9 @@ namespace GPhys.Types.Objects
 
                 ShareEnemyToSquad(closest);
             }
+            return closest;
         }
+
         public bool CanSee(Transform pos)
         {
             RaycastHit hit;
@@ -1738,7 +1772,7 @@ namespace GPhys.Types.Objects
                         if (isGliding || !canMove || isFleeing)
                             return;
                         GoToDestination(currentTarget.position, true, true, FollowPathType.LookAtTarget);
-                        if(isWorker)
+                        if (isWorker)
                         {
                             if (Vector3.Distance(transform.position, currentTarget.position) < 15f && Vector3.Distance(transform.position, currentTarget.position) > 1.8f && Time.time - lastSpit > spitDelay)
                             {

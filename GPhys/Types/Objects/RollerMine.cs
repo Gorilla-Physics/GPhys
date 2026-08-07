@@ -13,15 +13,18 @@
 // THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND.
 // See the GPhys License for details.
 
-using GorillaLocomotion;
 using GPhys.Abstracts;
-
-using GPhys.Abstracts;
-
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Numerics;
+using System.Text;
 using UnityEngine;
+using UnityEngine.AI;
+using static Photon.Pun.UtilityScripts.PunTeams;
+using Quaternion = UnityEngine.Quaternion;
+using Vector2 = UnityEngine.Vector2;
+using Vector3 = UnityEngine.Vector3;
 
 namespace GPhys.Types.Objects
 {
@@ -29,916 +32,147 @@ namespace GPhys.Types.Objects
     {
         public override string NpcClass => "Combine";
 
-        private enum State
+        public const float rollermine_max_torque_factor = 5f;
+
+        public const float rollermine_idle_see_dist = 2048 * 0.019f;
+
+        public const float rollermine_normal_see_dist = 2048 * 0.019f;
+        public const float rollermine_wakeup_dist = 256 * 0.019f;
+        public const float rollermine_see_vehiclesonly_beyond_idle = 300 * 0.019f; // See every other than vehicles upto this distance (i.e. old idle see dist)
+        public const float rollermine_see_vehiclesonly_beyond_normal = 800 * 0.019f; // See every other than vehicles upto this distance (i.e. old normal see dist)
+
+        public const float rollermine_return_to_player_dist = 200 * 0.019f;
+
+        public const float rollermine_min_attack_dist = 1 * 0.019f;
+        public const float rollermine_max_attack_dist = 4096 * 0.019f;
+
+        public const float rollermine_open_threshold = 256 * 0.019f;
+        public const float rollermine_close_threshold = 620 * 0.019f; 
+
+        public const float rollermine_vehicle_open_threshold = 400 * 0.019f;
+        public const float rollermine_vehicle_hop_threshold = 300 * 0.019f;
+
+        public const float rollermine_hop_delay = 2f; // Don't allow hops faster than this
+
+        public const float rollermine_fear_distance = 300 * 0.019f;
+
+        public float m_flSeeVehiclesOnlyBeyond;
+        public float m_flActiveTime;
+        public float m_flChargeTime;
+        public float m_flGoIdleTime;
+        public float m_flShockTime;
+        public float m_flForwardSpeed;
+        public bool m_bIsOpen;
+        public bool m_bHeld;
+        public GVehicle m_hVehicleStuckTo;
+        public FixedJoint m_pConstraint;
+        public float m_flPreventUnstickUntil;
+        public float m_flNextHop;
+        public bool m_bIsPrimed;
+        public rollingsoundstate_t m_rollingSoundState;
+
+        public bool m_bStartBuried;
+        public bool m_bBuried;
+        public bool m_wakeUp;
+        public bool m_bEmbedOnGroundImpact;
+        public bool m_bHackedByAlyx;
+
+        public bool m_bPowerDown;
+        public float m_flPowerDownTime;
+        public float m_flPowerDownDetonateTime;
+
+        public bool m_bUniformSight;
+
+        public Action<Transform> onCollisionNPC;
+
+        public AudioSource rollingSoundSource;
+        public AudioSource pingSoundSource;
+
+        public bool m_bPingSound = false;
+
+        public float m_flarpMass = 1.5f;
+
+        public enum rollingsoundstate_t { ROLL_SOUND_NOT_READY = 0, ROLL_SOUND_OFF, ROLL_SOUND_CLOSED, ROLL_SOUND_OPEN };
+
+        public enum State
         {
-            Idle,
-            Patrol,
-            Buried,
-            Hunt,
-            Chase,
-            Attack,
-            Shock,
-            Flee,
-            PowerDown,
-            Dead,
+            NPC_STATE_IDLE,
+            NPC_STATE_ALERT,
+            NPC_STATE_COMBAT,
+            NPC_STATE_DEAD
         }
+        public State currentState = State.NPC_STATE_IDLE;
 
-        private State currentState = State.Idle;
-        private State previousState;
-
-        public float detectionRange = 15f;
-        public float loseTargetRange = 25f;
-        public float attackRange = 2f;
-        public float vehicleDetectionRange = 20f;
-        public float shockDamage = 35f;
-        public float explosionDamage = 75f;
-        public float shockCooldown = 1.25f;
-        public float stunDuration = 1f;
-
-        public float rollSpeed = 23f;
-        public float maxRollSpeed = 43f;
-        public float turnTorque = 20f;
-        public float hopForce = 5f;
-        public float rollingTorque = 30f;
-
-        public AudioClip[] idleSounds;
-        public AudioClip[] tauntSounds;
-        public AudioClip[] shockSounds;
-        public AudioClip[] warnSounds;
-        public AudioClip[] hurtSounds;
-        public AudioClip[] explosionSounds;
-        public AudioClip rollSound;
-        public AudioClip rollWithSpikesSound;
-        public AudioClip pingSound;
-        public AudioClip heldSound;
-
-        public Animator animator;
-        public AudioSource audioSource;
-        public AudioSource rollAudioSource;
-        public AudioSource pingAudioSource;
         public Rigidbody rb;
-        public SphereCollider bodyCollider;
-        public ParticleSystem shockEffect;
-        public Light shockLight;
-        public GameObject explosionPrefab;
+        public GameObject prongsOut;
+        public GameObject prongsIn;
 
-        public GameObject closedModel;
-        public GameObject openModel;
+        public Transform currentTarget;
 
-        private Transform currentTarget;
-        private Vector3 lastKnownTargetPosition;
-        private Vector3 patrolDirection;
-        private Vector3 desiredMoveDirection;
+        public Transform[] shapPoints;
+        public Dictionary<Transform, Beam> shapBeams = new Dictionary<Transform, Beam>();
 
-        private float lastShockTime = -100f;
-        private float nextHopTime = 0f;
-        private float chargeStartTime = 0f;
-        private float activeTime = 0f;
-        private float lastSoundTime = 0f;
-        private float patrolDirectionChangeTime = 0f;
-        private float powerDownTime = 0f;
-        private float powerDownDetonateTime = 0f;
-
-        private bool isOpen = false;
-        private bool isHeld = false;
-        private bool isBuried = false;
-        private bool isHackedByPlayer = false;
-        private bool isPoweringDown = false;
-        private bool isStunned = false;
-        private bool isAttacking = false;
-
-        private Rigidbody vehicleStuckTo;
-        private Joint vehicleConstraint;
-        private float preventUnstickUntil = 0f;
-
-        private bool rollingSoundPlaying = false;
-        private bool pingSoundPlaying = false;
-
-        public static List<Transform> sharedPotentialTargets = new List<Transform>(32);
-        private static float lastGlobalTargetScanTime = -100f;
-        private static readonly float globalTargetScanInterval = 1.5f;
-        private static readonly List<GNPC> cachedNPCs = new List<GNPC>(64);
-        private static float lastNPCCacheTime = -100f;
-        private static readonly float npcCacheInterval = 0.5f;
-        private float individualTargetCheckTime;
-        private readonly float individualTargetCheckInterval = 0.3f;
-
-        public float defaultColliderScale = 0.23f;
-        public float openColliderScale = 0.28f;
-
-        private bool isGrounded = false;
-
-        public bool hasFinishSetup = false;
+        public bool m_takedamage = true;
 
         protected override void Start()
         {
-            maxHealth = 50f;
-            isDangerous = true;
-            isCombine = true;
-            base.Start();
+            maxHealth = 1;
+            currentHealth = maxHealth;
 
             rb = GetComponent<Rigidbody>();
-            if (rb == null)
-                rb = gameObject.AddComponent<Rigidbody>();
+            rb.drag = 0.8f;
+            rb.mass = 1.5f;
+            rb.maxAngularVelocity = 95f;
+            rb.angularDamping = 0f;
+            rb.linearDamping = 0f;
+            rb.angularDrag = 1.5f;
 
-            audioSource = GetComponent<AudioSource>();
-            if (audioSource == null)
-                audioSource = gameObject.AddComponent<AudioSource>();
+            m_bPowerDown = false;
 
-            animator = GetComponentInChildren<Animator>();
-            bodyCollider = GetComponent<SphereCollider>();
+            m_flActiveTime = 0;
+            m_rollingSoundState = rollingsoundstate_t.ROLL_SOUND_CLOSED;
 
-            if (bodyCollider == null)
-                bodyCollider = gameObject.AddComponent<SphereCollider>();
-
-            closedModel = transform.GetChild(0).gameObject;
-            openModel = transform.GetChild(1).gameObject;
-
-            SetupAudioSources();
-
-            if (rb != null)
+            if (m_bUniformSight)
             {
-                rb.mass = 3f;
-                rb.drag = 0.5f;
-                rb.angularDrag = 1f;
-                rb.useGravity = true;
-                rb.interpolation = RigidbodyInterpolation.Interpolate;
-            }
-
-            patrolDirection = transform.forward;
-            desiredMoveDirection = Vector3.zero;
-            patrolDirectionChangeTime = Time.time + UnityEngine.Random.Range(3f, 8f);
-            individualTargetCheckTime =
-                Time.time + UnityEngine.Random.Range(0f, individualTargetCheckInterval);
-
-            Close();
-
-            if (isBuried)
-            {
-                BuryInGround();
-            }
-
-            hasFinishSetup = true;
-        }
-
-        public override void HandleForceChangeState(string newState)
-        {
-            // find the state enum value
-            if (Enum.TryParse<State>(newState, out State parsedState))
-            {
-                ChangeState(parsedState);
-            }
-        }
-
-        private void SetupAudioSources()
-        {
-            if (rollAudioSource == null)
-            {
-                GameObject rollAudioObj = new GameObject("RollAudioSource");
-                rollAudioObj.transform.SetParent(transform);
-                rollAudioSource = rollAudioObj.AddComponent<AudioSource>();
-                rollAudioSource.spatialBlend = 1f;
-                rollAudioSource.loop = true;
-            }
-
-            if (pingAudioSource == null)
-            {
-                GameObject pingAudioObj = new GameObject("PingAudioSource");
-                pingAudioObj.transform.SetParent(transform);
-                pingAudioSource = pingAudioObj.AddComponent<AudioSource>();
-                pingAudioSource.spatialBlend = 1f;
-                pingAudioSource.loop = true;
-            }
-        }
-
-        protected override void Think()
-        {
-            if (isDead)
-                return;
-            if (!hasFinishSetup)
-                return;
-
-            UpdateGlobalTargetCache();
-            UpdateTargetDetection();
-            UpdateState();
-            HandleCurrentState();
-            UpdateSounds();
-            UpdateVehicleSticking();
-        }
-
-        protected override void Update()
-        {
-            base.Update();
-            CheckGrounded();
-        }
-
-        private void FixedUpdate()
-        {
-            if (isDead || !hasFinishSetup || rb == null)
-                return;
-
-            ApplyMovementPhysics();
-        }
-
-        private void ApplyMovementPhysics()
-        {
-            if (desiredMoveDirection.magnitude > 0.1f)
-            {
-                rb.AddForce(desiredMoveDirection * rollSpeed, ForceMode.Force);
-
-                Vector3 rollAxis = Vector3.Cross(Vector3.up, desiredMoveDirection).normalized;
-                float torqueMagnitude = desiredMoveDirection.magnitude * rollingTorque;
-
-                rb.AddTorque(rollAxis * torqueMagnitude, ForceMode.Force);
-
-                if (rb.velocity.magnitude > maxRollSpeed)
-                {
-                    rb.velocity = rb.velocity.normalized * maxRollSpeed;
-                }
+                m_flSeeVehiclesOnlyBeyond = rollermine_idle_see_dist;
             }
             else
             {
-                rb.velocity *= 0.95f;
-                rb.angularVelocity *= 0.9f;
+                m_flSeeVehiclesOnlyBeyond = rollermine_see_vehiclesonly_beyond_idle;
             }
-        }
 
-        private static void UpdateGlobalTargetCache()
-        {
-            if (Time.time - lastGlobalTargetScanTime < globalTargetScanInterval)
-                return;
+            m_flForwardSpeed = 1200 * 0.019f;
 
-            sharedPotentialTargets.Clear();
+            m_pConstraint = null;
+            m_hVehicleStuckTo = null;
+            m_flPreventUnstickUntil = 0;
+            m_flNextHop = 0;
 
-            if (GlobalGorillaTransform != null)
+            m_flPowerDownDetonateTime = 0.0f;
+            m_bPowerDown = false;
+            m_flPowerDownTime = 0.0f;
+
+            prongsOut = transform.FindBone("Rollermine_reference").gameObject;
+            prongsIn = transform.FindBone("Rollermine_reference_closed").gameObject;
+            shapPoints = prongsOut.GetComponentsInChildren<Transform>();
+
+            for (int i = 0; i < shapPoints.Length; i++)
             {
-                sharedPotentialTargets.Add(GlobalGorillaTransform);
+                shapPoints[i].AddComponent<Billboard>();
             }
 
-            if (Time.time - lastNPCCacheTime > npcCacheInterval)
-            {
-                cachedNPCs.Clear();
-                var npcs = Plugin.EmulateFindGNPC();
-                cachedNPCs.AddRange(npcs);
-                lastNPCCacheTime = Time.time;
-            }
+            rollingSoundSource = transform.GetChild(0).GetComponent<AudioSource>();
+            pingSoundSource = transform.GetChild(1).GetComponent<AudioSource>();
 
-            for (int i = 0; i < cachedNPCs.Count; i++)
-            {
-                var npc = cachedNPCs[i];
-                if (npc == null || npc.IsDead)
-                    continue;
-
-                if (npc is Scientist || npc is BarneyCalhoun)
-                {
-                    sharedPotentialTargets.Add(npc.transform);
-                }
-            }
-
-            lastGlobalTargetScanTime = Time.time;
-        }
-
-        private void UpdateTargetDetection()
-        {
-            if (Time.time < individualTargetCheckTime)
-                return;
-            individualTargetCheckTime = Time.time + individualTargetCheckInterval;
-
-            if (isBuried && !HasCondition_NewEnemy())
-                return;
-
-            Transform bestTarget = null;
-            float closestDistance = float.MaxValue;
-
-            for (int i = 0; i < sharedPotentialTargets.Count; i++)
-            {
-                var target = sharedPotentialTargets[i];
-                if (target == null)
-                    continue;
-
-                float distance = Vector3.Distance(transform.position, target.position);
-
-                float maxRange = IsInVehicle(target) ? vehicleDetectionRange : detectionRange;
-
-                if (distance > maxRange)
-                    continue;
-
-                if (distance < closestDistance)
-                {
-                    closestDistance = distance;
-                    bestTarget = target;
-                }
-            }
-
-            if (bestTarget != currentTarget)
-            {
-                currentTarget = bestTarget;
-                if (bestTarget != null)
-                {
-                    lastKnownTargetPosition = bestTarget.position;
-                    if (currentState == State.Idle || currentState == State.Patrol)
-                    {
-                        ChangeState(State.Hunt);
-                    }
-                }
-            }
-        }
-
-        private bool HasCondition_NewEnemy()
-        {
-            return currentTarget != null
-                && Vector3.Distance(transform.position, currentTarget.position) < detectionRange;
-        }
-
-        private bool IsInVehicle(Transform target)
-        {
-            var vehicle = target.GetComponentInParent<Rigidbody>();
-            return vehicle != null && vehicle.mass > 500f;
-        }
-        public override bool DeflectProjectiles() => true;
-        private void UpdateState()
-        {
-            if (isDead)
-                return;
-
-            State newState = currentState;
-            float timeSinceStateChange = Time.time - chargeStartTime;
-
-            switch (currentState)
-            {
-                case State.Idle:
-                    if (currentTarget != null)
-                        newState = State.Hunt;
-                    else if (UnityEngine.Random.value < 0.3f)
-                        newState = State.Patrol;
-                    break;
-
-                case State.Patrol:
-                    if (currentTarget != null)
-                        newState = State.Hunt;
-                    else if (Time.time > patrolDirectionChangeTime)
-                        ChangePatrolDirection();
-                    break;
-
-                case State.Buried:
-                    if (HasCondition_NewEnemy())
-                        newState = State.Hunt;
-                    break;
-
-                case State.Hunt:
-                case State.Chase:
-                    if (currentTarget == null)
-                        newState = State.Patrol;
-                    else
-                    {
-                        float distance = Vector3.Distance(
-                            transform.position,
-                            currentTarget.position
-                        );
-                        if (distance <= attackRange && Time.time - lastShockTime >= shockCooldown)
-                            newState = State.Attack;
-                        else if (distance > loseTargetRange)
-                            newState = State.Patrol;
-                    }
-                    break;
-
-                case State.Attack:
-                    if (!isAttacking)
-                        newState = currentTarget != null ? State.Chase : State.Patrol;
-                    break;
-
-                case State.Shock:
-                    if (Time.time - lastShockTime > shockCooldown)
-                        newState = State.Chase;
-                    break;
-
-                case State.PowerDown:
-                    if (Time.time > powerDownDetonateTime)
-                        Explode();
-                    break;
-            }
-
-            if (newState != currentState)
-                ChangeState(newState);
-        }
-
-        private void ChangeState(State newState)
-        {
-            if (currentState == newState)
-                return;
-
-            StopNamedCoroutine("Attack");
-            StopNamedCoroutine("Shock");
-            StopNamedCoroutine("PowerDown");
-
-            previousState = currentState;
-            currentState = newState;
-            HandleStateChange();
-        }
-
-        protected override void HandleStateChange()
-        {
-            switch (currentState)
-            {
-                case State.Attack:
-                    StartNamedCoroutine("Attack", PerformAttack());
-                    break;
-
-                case State.Shock:
-                    StartNamedCoroutine("Shock", PerformShock());
-                    break;
-
-                case State.PowerDown:
-                    StartNamedCoroutine("PowerDown", PerformPowerDown());
-                    break;
-
-                case State.Patrol:
-                    ChangePatrolDirection();
-                    break;
-            }
-        }
-
-        private void HandleCurrentState()
-        {
-            switch (currentState)
-            {
-                case State.Idle:
-                    HandleIdle();
-                    break;
-
-                case State.Patrol:
-                    HandlePatrol();
-                    break;
-
-                case State.Buried:
-                    HandleBuried();
-                    break;
-
-                case State.Hunt:
-                case State.Chase:
-                    HandleChase();
-                    break;
-
-                case State.PowerDown:
-                    HandlePowerDown();
-                    break;
-            }
-        }
-
-        private void HandleIdle()
-        {
-            desiredMoveDirection = Vector3.zero;
+            m_bIsOpen = true;
             Close();
-            PlayRandomIdleSounds();
+
+            base.Start();
         }
 
-        private void HandlePatrol()
+        public void ToggleShapBeams(bool enable)
         {
-            if (rb == null)
-                return;
 
-            desiredMoveDirection = patrolDirection.normalized;
-            Close();
-        }
-
-        private void HandleBuried()
-        {
-            desiredMoveDirection = Vector3.zero;
-            if (rb != null)
-                rb.velocity = Vector3.zero;
-
-            if (HasCondition_NewEnemy())
-            {
-                StartNamedCoroutine("Unburrow", UnburrowSequence());
-            }
-        }
-
-        private void HandleChase()
-        {
-            if (currentTarget == null || rb == null)
-                return;
-
-            Vector3 direction = (currentTarget.position - transform.position).normalized;
-            direction.y = 0;
-
-            float distance = Vector3.Distance(transform.position, currentTarget.position);
-
-            if (distance <= attackRange * 2f)
-            {
-                Open();
-
-                if (UnityEngine.Random.value < 0.02f)
-                    PlaySound(tauntSounds);
-            }
-            else
-            {
-                Close();
-            }
-
-            desiredMoveDirection = direction * 1.5f;
-
-            lastKnownTargetPosition = currentTarget.position;
-        }
-
-        private void HandlePowerDown()
-        {
-            desiredMoveDirection = Vector3.zero;
-            if (rb != null)
-                rb.velocity = Vector3.zero;
-
-            if (Time.time > powerDownTime)
-            {
-                powerDownTime = Time.time + UnityEngine.Random.Range(0.3f, 0.9f);
-
-                if (isOpen)
-                    Close();
-                else
-                    Open();
-
-                PlaySound(hurtSounds);
-                Hop();
-            }
-        }
-
-        private void ChangePatrolDirection()
-        {
-            patrolDirection =
-                Quaternion.Euler(0, UnityEngine.Random.Range(-120f, 120f), 0) * transform.forward;
-            patrolDirectionChangeTime = Time.time + UnityEngine.Random.Range(3f, 8f);
-        }
-
-        private IEnumerator PerformAttack()
-        {
-            isAttacking = true;
-
-            Open();
-
-            if (currentTarget != null)
-            {
-                Vector3 direction = (currentTarget.position - transform.position).normalized;
-                if (rb != null)
-                {
-                    rb.AddForce(direction * rollSpeed * 4f, ForceMode.Impulse);
-                }
-            }
-
-            yield return new WaitForSeconds(0.5f);
-
-            if (
-                currentTarget != null
-                && Vector3.Distance(transform.position, currentTarget.position) <= attackRange
-            )
-            {
-                ChangeState(State.Shock);
-            }
-
-            isAttacking = false;
-        }
-
-        private IEnumerator PerformShock()
-        {
-            lastShockTime = Time.time;
-
-            PlaySound(shockSounds);
-
-            if (shockEffect != null)
-                shockEffect.Play();
-
-            if (shockLight != null)
-            {
-                shockLight.enabled = true;
-                yield return new WaitForSeconds(0.2f);
-                shockLight.enabled = false;
-            }
-
-            if (currentTarget != null)
-            {
-                DealShockDamage();
-            }
-
-            Hop();
-
-            yield return new WaitForSeconds(shockCooldown);
-        }
-
-        private IEnumerator UnburrowSequence()
-        {
-            Vector3 targetPos = transform.position + Vector3.up * 2f;
-            float moveTime = 1f;
-            float elapsed = 0f;
-            Vector3 startPos = transform.position;
-
-            while (elapsed < moveTime)
-            {
-                elapsed += Time.deltaTime;
-                transform.position = Vector3.Lerp(startPos, targetPos, elapsed / moveTime);
-                yield return null;
-            }
-
-            isBuried = false;
-            ChangeState(State.Hunt);
-
-            if (rb != null)
-            {
-                rb.isKinematic = false;
-                Hop();
-            }
-        }
-
-        private IEnumerator PerformPowerDown()
-        {
-            isPoweringDown = true;
-            powerDownTime = Time.time;
-            powerDownDetonateTime = Time.time + UnityEngine.Random.Range(2f, 5f);
-
-            while (Time.time < powerDownDetonateTime)
-            {
-                yield return new WaitForSeconds(0.1f);
-            }
-
-            Explode();
-        }
-
-        private void DealShockDamage()
-        {
-            if (currentTarget == null)
-                return;
-
-            if (currentTarget.root == GorillaTagger.Instance.transform.root)
-            {
-                GTHealth.Instance.Damage(shockDamage, "Rollermine");
-
-                Vector3 knockback = (currentTarget.position - transform.position).normalized;
-                knockback.y = 0.5f;
-                GTHealth.Instance.DoLaunch(knockback * 10f);
-            }
-            else if (currentTarget.GetComponent<GNPC>() != null)
-            {
-                var npc = currentTarget.GetComponent<GNPC>();
-                npc.TakeDamage(shockDamage, "Rollermine");
-            }
-        }
-
-        private void Open()
-        {
-            if (isOpen || isHackedByPlayer)
-                return;
-
-            isOpen = true;
-
-            if (openModel != null && closedModel != null)
-            {
-                openModel.SetActive(true);
-                closedModel.SetActive(false);
-            }
-
-            if (bodyCollider != null)
-            {
-                bodyCollider.radius = openColliderScale;
-            }
-
-            Hop();
-        }
-
-        private void Close()
-        {
-            if (!isOpen)
-                return;
-
-            isOpen = false;
-
-            if (openModel != null && closedModel != null)
-            {
-                openModel.SetActive(false);
-                closedModel.SetActive(true);
-            }
-
-            if (bodyCollider != null)
-            {
-                bodyCollider.radius = defaultColliderScale;
-            }
-        }
-
-        private void Hop()
-        {
-            if (Time.time < nextHopTime || rb == null || !isGrounded)
-                return;
-
-            rb.AddForce(Vector3.up * hopForce, ForceMode.Impulse);
-
-            Vector3 randomAngular = new Vector3(
-                UnityEngine.Random.Range(-30f, 30f),
-                UnityEngine.Random.Range(-30f, 30f),
-                UnityEngine.Random.Range(-30f, 30f)
-            );
-            rb.angularVelocity += randomAngular;
-
-            nextHopTime = Time.time + 2f;
-        }
-
-        private void BuryInGround()
-        {
-            isBuried = true;
-            if (rb != null)
-            {
-                rb.isKinematic = true;
-                rb.velocity = Vector3.zero;
-            }
-
-            transform.position -= Vector3.up * 1f;
-        }
-
-        private void UpdateSounds()
-        {
-            UpdateRollingSound();
-            UpdatePingSound();
-        }
-
-        private void UpdateRollingSound()
-        {
-            if (rollAudioSource == null)
-                return;
-
-            bool shouldPlayRolling = rb != null && rb.velocity.magnitude > 1f;
-
-            if (shouldPlayRolling && !rollingSoundPlaying)
-            {
-                rollAudioSource.clip = isOpen ? rollWithSpikesSound : rollSound;
-                rollAudioSource.Play();
-                rollingSoundPlaying = true;
-            }
-            else if (!shouldPlayRolling && rollingSoundPlaying)
-            {
-                rollAudioSource.Stop();
-                rollingSoundPlaying = false;
-            }
-
-            if (rollingSoundPlaying && rb != null)
-            {
-                float speedFactor = Mathf.Clamp01(rb.velocity.magnitude / maxRollSpeed);
-                rollAudioSource.pitch = Mathf.Lerp(0.8f, 1.5f, speedFactor);
-                rollAudioSource.volume = Mathf.Lerp(0.3f, 1f, speedFactor);
-            }
-        }
-
-        private void UpdatePingSound()
-        {
-            if (pingAudioSource == null)
-                return;
-
-            bool shouldPing = isOpen && currentTarget != null && !isHeld;
-
-            if (shouldPing && !pingSoundPlaying)
-            {
-                pingAudioSource.clip = pingSound;
-                pingAudioSource.Play();
-                pingSoundPlaying = true;
-            }
-            else if (!shouldPing && pingSoundPlaying)
-            {
-                pingAudioSource.Stop();
-                pingSoundPlaying = false;
-            }
-
-            if (pingSoundPlaying && currentTarget != null)
-            {
-                float distance = Vector3.Distance(transform.position, currentTarget.position);
-                float pingRate = Mathf.Clamp01(1f - (distance / attackRange));
-                pingAudioSource.pitch = Mathf.Lerp(0.5f, 2f, pingRate);
-            }
-        }
-
-        private void UpdateVehicleSticking()
-        {
-            if (vehicleStuckTo != null)
-            {
-                if (Time.time > preventUnstickUntil && UnityEngine.Random.value < 0.01f)
-                {
-                    UnstickFromVehicle();
-                }
-            }
-        }
-
-        private void StickToVehicle(Rigidbody vehicle)
-        {
-            if (vehicle == null || isHeld)
-                return;
-
-            vehicleStuckTo = vehicle;
-            preventUnstickUntil = Time.time + 3f;
-
-            if (vehicleConstraint == null && rb != null)
-            {
-                vehicleConstraint = gameObject.AddComponent<FixedJoint>();
-                vehicleConstraint.connectedBody = vehicle;
-            }
-
-            Open();
-
-            Vector3 force = (vehicle.transform.position - transform.position).normalized * 600f;
-            vehicle.AddForceAtPosition(force, transform.position);
-        }
-
-        private void UnstickFromVehicle()
-        {
-            if (vehicleConstraint != null)
-            {
-                Destroy(vehicleConstraint);
-                vehicleConstraint = null;
-            }
-
-            vehicleStuckTo = null;
-            Close();
-        }
-
-        public void PlaySound(AudioClip[] clips)
-        {
-            if (clips == null || clips.Length == 0 || audioSource == null)
-                return;
-
-            AudioClip clip = clips[UnityEngine.Random.Range(0, clips.Length)];
-            if (clip != null)
-                audioSource.PlayOneShot(clip);
-        }
-
-        public void PlaySound(AudioClip clip)
-        {
-            if (clip == null || audioSource == null)
-                return;
-            audioSource.PlayOneShot(clip);
-        }
-
-        private void PlayRandomIdleSounds()
-        {
-            if (Time.time - lastSoundTime > 5f && UnityEngine.Random.value < 0.1f)
-            {
-                PlaySound(idleSounds);
-                lastSoundTime = Time.time;
-            }
-        }
-
-        private void Explode()
-        {
-            if (explosionPrefab != null)
-            {
-                Instantiate(explosionPrefab, transform.position, Quaternion.identity);
-            }
-
-            PlaySound(explosionSounds);
-
-            Collider[] nearbyColliders = Physics.OverlapSphere(transform.position, 5f);
-            foreach (var collider in nearbyColliders)
-            {
-                if (collider.transform.root == GorillaTagger.Instance.transform.root)
-                {
-                    GTHealth.Instance.Damage(explosionDamage, "Rollermine");
-                    Vector3 knockback = (
-                        collider.transform.position - transform.position
-                    ).normalized;
-                    knockback.y = 1f;
-                    GTHealth.Instance.DoLaunch(knockback * 20f);
-                }
-                else if (collider.GetComponent<GNPC>() != null)
-                {
-                    var npc = collider.GetComponent<GNPC>();
-                    npc.TakeDamage(explosionDamage, "Rollermine");
-                }
-            }
-
-            Destroy(gameObject);
-        }
-
-        public void HackByPlayer()
-        {
-            isHackedByPlayer = true;
-            isDangerous = false;
-
-            if (GetComponent<Renderer>() != null)
-            {
-                GetComponent<Renderer>().material.color = Color.green;
-            }
-        }
-
-        public void PowerDown()
-        {
-            ChangeState(State.PowerDown);
-        }
-
-        private void OnCollisionEnter(Collision collision)
-        {
-            var vehicleRb = collision.rigidbody;
-            if (vehicleRb != null && vehicleRb.mass > 500f && vehicleStuckTo == null)
-            {
-                StickToVehicle(vehicleRb);
-            }
-
-            if (isOpen && currentTarget != null && collision.transform == currentTarget)
-            {
-                if (Time.time - lastShockTime >= shockCooldown)
-                {
-                    ChangeState(State.Shock);
-                }
-            }
         }
 
         public override string GetCurrentState()
@@ -946,44 +180,599 @@ namespace GPhys.Types.Objects
             return currentState.ToString();
         }
 
-        protected override void OnTakeDamage(float damage)
+        public override void HandleForceChangeState(string newState)
         {
-            PlaySound(hurtSounds);
-
-            Hop();
-
-            if (GetHealthPercentage() < 0.3f && UnityEngine.Random.value < 0.5f)
+            if (Enum.TryParse(newState, out State parsedState))
             {
-                PowerDown();
+                currentState = parsedState;
             }
+            else
+            {
+                throw new ArgumentException($"Invalid state: {newState}");
+            }
+        }
+
+        public void Open()
+        {
+            if (m_bIsOpen) return;
+
+            this.EmitSound("rm_rmine_blades_out" + RandomInt(1, 3));
+
+            SetTouch((t) => ShockTouch(t));
+            ToggleShapBeams(true);
+            m_bIsOpen = true;
+
+            m_rollingSoundState = rollingsoundstate_t.ROLL_SOUND_OPEN;
+
+            // set model
+            prongsIn.SetActive(false);
+            prongsOut.SetActive(true);
+
+            // Don't hop if we're constrained
+            if (!m_pConstraint)
+            {
+                if (EnemyInVehicle())
+                {
+                    Hop(256);
+                }
+                else if (!currentTarget)       // Don't hop when attacking bullseyes
+                {
+                    Hop(128);
+                }
+            }
+        }
+
+        const float MAX_ROLLING_SPEED = 720 * 0.019f;
+        public float RollingSpeed()
+        {
+            if (rb)
+            {
+                Vector3 angVel = rb.angularVelocity;
+                float rollingSpeed = angVel.magnitude - (90f * 0.019f);
+                rollingSpeed = Mathf.Clamp(rollingSpeed, 1f, 1000f * 0.019f);
+                rollingSpeed *= (1f / MAX_ROLLING_SPEED);
+                return rollingSpeed;
+            }
+            return 0f;
+        }
+
+        public void PreDetonate()
+        {
+            Hop(300);
+
+            SetTouch(null);
+            currentState = State.NPC_STATE_DEAD;
+            // SetNextThink(Time.time + 0.5f);
+            this.DelayedAction(0.5f, () => Explode());
+
+            this.EmitSound("rm_rmine_predetonate");
+        }
+
+        public void Explode()
+        {
+            m_takedamage = false;
+
+            //FIXME: Hack to make thrown mines more deadly and fun
+            float expDamage = m_bIsPrimed ? 100 : 25;
+
+            //If we've been hacked and we're blowing up cause we've been shut down then do moderate damage.
+            if (m_bPowerDown == true)
+            {
+                expDamage = 50;
+            }
+
+            ExplosionLibrary.Instance.Explode(new ExplosionLibrary.ExplosionData()
+            {
+                BoomSFX = new AudioClip[] {
+                    PrecacheAsset<AudioClip>("explode3normal"),
+                    PrecacheAsset<AudioClip>("explode4normal"),
+                    PrecacheAsset<AudioClip>("explode5normal"),
+                },
+                ParticlePrefab = PrecacheAsset<GameObject>("ExplosionEffect"),
+                DamagePlayer = true,
+                DamageAmount = expDamage,
+                earRing = false,
+            }, transform);
+
+            Destroy(gameObject, 0.001f);
+        }
+
+        public void Hop(float height)
+        {
+            if (m_flNextHop > Time.time)
+                return;
+
+            if (rb)
+            {
+                float finalHeight = height * 0.019f; // convert to meters
+                rb.AddForce(Vector3.up * finalHeight * m_flarpMass, ForceMode.Impulse);
+                rb.AddTorque(UnityEngine.Random.insideUnitSphere * (400f * 0.019f), ForceMode.Impulse);
+
+                m_flNextHop = Time.time + rollermine_hop_delay;
+            }
+        }
+
+        public bool EnemyInVehicle()
+        {
+            if (currentTarget != GlobalGorillaTransform) return false; // NPCS cant drive.
+            if (GPhysGorTag.isInVehicle) return true;
+            return false;
+        }
+
+        public void Close()
+        {
+            // Not allowed to close while primed, because we're going to detonate on touch
+            if (m_bIsPrimed)
+                return;
+
+            if (m_bIsOpen && !IsShocking())
+            {
+                m_rollingSoundState = rollingsoundstate_t.ROLL_SOUND_CLOSED;
+
+                // set model
+                prongsIn.SetActive(true);
+                prongsOut.SetActive(false);
+
+                ToggleShapBeams(false);
+                SetTouch(null);
+
+                m_bIsOpen = false;
+            }
+        }
+
+        public bool IsShocking()
+        {
+            // return gpGlobals->curtime < m_flShockTime ? true : false;
+            return Time.time < m_flShockTime;
+        }
+
+        public void SetTouch(Action<Transform> action)
+        {
+            onCollisionNPC = action;
+        }
+
+        public void ShockTouch(Transform target)
+        {
+            Beam beam = new GameObject("ShockBeam").AddComponent<Beam>();
+            bool isPlayer = target.root == GlobalGorillaTransform.root;
+            float life = isPlayer ? 0.2f : 0.5f;
+            float endWidth = isPlayer ? 0.2f : 0.5f;
+            float noise = isPlayer ? 0.4f : 0.5f;
+
+            var info = new Beam.BeamInfo_t(
+                Beam.BeamInfo_t.BeamType.TE_BEAMTESLA,
+                transform,                              // start ent
+                isPlayer ? GlobalGorillaTransform : target,                                 // end ent
+                transform.position,                     // fallback start
+                target.position,                        // fallback end
+                PrecacheAsset<Material>("rollermine_shock"),
+                life,                                   // LiveForTime
+                isPlayer ? 0.2f : 0.5f,                                     // SetWidth
+                endWidth,                               // SetEndWidth
+                0f,                                     // fade
+                noise,                                  // SetNoise -> amplitude
+                32f,                                    // speed (visual jitter speed)
+                1f,                                     // damping
+                0f, 0f, 0f,                             // pitch/yaw/roll
+                1f,                                     // scale
+                0f,                                     // rotation
+                0f, 0f, 0f,                             // rotationX/Y/Z
+                new Color32(255, 255, 255, 255)        // brightness + color white
+            );
+
+            beam.Activate(info);
+
+            if (isPlayer)
+            {
+                GTHealth.Instance.Damage(35f, "RollerMine");
+            }
+            else if (target.root.TryGetComponent<GNPC>(out GNPC npc))
+            {
+                npc.TakeDamage(25f, "RollerMine");
+            }
+
+            this.EmitSound("rm_rmine_explode_shock1", 0.7f, RandomFloat(1f, 1.2f));
+
+            // calculate a collision force
+            Vector3 impulse = WorldSpaceCenter() - target.position;
+            impulse.y = 0;
+            VectorNormalize(ref impulse);
+            impulse.y = 0.75f;
+            VectorNormalize(ref impulse);
+            impulse *= (600 * 0.019f);
+
+            m_flShockTime = Time.time + 1f;
+
+            rb.AddForce(-impulse * m_flarpMass * 2f, ForceMode.Impulse);
+            GTHealth.Instance.DoLaunch(impulse * 0.5f);
+        }
+
+        public void OnCollisionEnter(Collision col)
+        {
+            if (col.gameObject.transform.root == GlobalGorillaTransform.root)
+            {
+                onCollisionNPC?.Invoke(col.transform.root);
+            }
+            if (col.transform.root.gameObject.TryGetComponent<GNPC>(out GNPC g))
+            {
+                if (g.NpcClass != "Combine")
+                    onCollisionNPC?.Invoke(col.transform.root);
+            }
+        }
+
+        public void OnPhysGunPickup()
+        {
+            rb.angularVelocity = Vector3.zero;
+
+            UnstickFromVehicle();
+
+            m_bHeld = true;
+            this.EmitSound("rm_rmine_taunt2", 0.7f, RandomFloat(0.90f, 1.10f));
+        }
+
+        public void OnPhysGunDrop(bool thrown)
+        {
+            m_bHeld = false;
+            m_flActiveTime = Time.time + 1f;
+
+            if (thrown)
+            {
+                if (m_bIsOpen)
+                {
+                    SetTouch((t) => ShockTouch(t));
+                }
+                this.EmitSound("rm_rmine_tossed1");
+            }
+        }
+
+        public void FixedUpdate()
+        {
+            Physics.SyncTransforms();
+        }
+
+        public void UnstickFromVehicle()
+        {
+
+        }
+
+        protected override void HandleStateChange()
+        {
         }
 
         protected override void OnDie()
         {
-            currentState = State.Dead;
-
-            if (bodyCollider != null)
-                bodyCollider.enabled = false;
-
-            if (rb != null)
-                rb.isKinematic = true;
-
-            UnstickFromVehicle();
-            Explode();
+            PreDetonate();
         }
 
-        private void CheckGrounded()
+        public void Update()
         {
-            if (bodyCollider == null)
+            UpdateRollingSound();
+            UpdatePingSound();
+        }
+
+        public void UpdatePingSound()
+        {
+            if (!pingSoundSource)
+                return;
+            float pingSpeed = 0;
+            if (m_bIsOpen && !IsShocking() && !m_bHeld)
+            {
+                if (currentTarget)
+                {
+                    pingSpeed = Vector3.Distance(transform.position, currentTarget.position);
+                    pingSpeed = Mathf.Clamp(pingSpeed, 1, rollermine_open_threshold);
+                    pingSpeed *= (1f / rollermine_open_threshold);
+                }
+            }
+
+            if (pingSpeed > 0)
+            {
+                pingSpeed = 1 - pingSpeed;
+                if (!m_bPingSound)
+                {
+                    pingSoundSource.clip = PrecacheAsset<AudioClip>("rm_rmine_seek_loop2");
+                    pingSoundSource.Play();
+                    m_bPingSound = true;
+                    this.DelayedAction(pingSoundSource.clip.length, () => m_bPingSound = false);
+                }
+                pingSoundSource.SoundChangePitch(0.9f + (1.30f - 0.9f) * pingSpeed, 0.1f);
+            }
+            else
+            {
+                if (m_bPingSound)
+                {
+                    pingSoundSource.Stop();
+                    m_bPingSound = false;
+                }
+            }
+        }
+
+        public void UpdateRollingSound()
+        {
+            if (m_rollingSoundState == rollingsoundstate_t.ROLL_SOUND_NOT_READY)
                 return;
 
-            float checkDistance = bodyCollider.radius + 0.3f;
-            isGrounded = Physics.Raycast(
-                transform.position,
-                Vector3.down,
-                checkDistance,
-                groundLayer
-            );
+            if (!rollingSoundSource)
+                return;
+
+            rollingsoundstate_t soundState = m_rollingSoundState;
+            float rollingSpeed = RollingSpeed();
+
+            AudioClip clip;
+            switch (soundState)
+            {
+                case rollingsoundstate_t.ROLL_SOUND_CLOSED:
+                    clip = PrecacheAsset<AudioClip>("rm_rmine_moveslow_loop1");
+                    break;
+                case rollingsoundstate_t.ROLL_SOUND_OPEN:
+                    clip = PrecacheAsset<AudioClip>("rm_rmine_movefast_loop1");
+                    break;
+                case rollingsoundstate_t.ROLL_SOUND_OFF:
+                default:
+                    clip = null;
+                    return;
+            }
+
+            if (rollingSoundSource.isPlaying)
+            {
+                m_rollingSoundState = soundState;
+                rollingSoundSource.clip = clip;
+                rollingSoundSource.loop = true;
+            }
+            else if (!rollingSoundSource.isPlaying)
+            {
+                rollingSoundSource.clip = clip;
+                rollingSoundSource.loop = true;
+                rollingSoundSource.Play();
+            }
+
+            rollingSoundSource.SoundChangePitch(85 + (150 - 85) * rollingSpeed, 0.1f);
+            // lerp rollingSpeed 0.1 time
+            rollingSoundSource.volume = Mathf.Lerp(rollingSoundSource.volume, rollingSpeed, 0.1f);
+        }
+
+        public bool taunted = false;
+
+        protected override void Think()
+        {
+            // check nulls
+            if (!rb || !prongsOut || !prongsIn)
+            {
+                return;
+            }
+            if (isInWater())
+            {
+                Explode();
+            }
+            switch (currentState)
+            {
+                case State.NPC_STATE_IDLE:
+                    if (currentTarget != null)
+                    {
+                        currentState = State.NPC_STATE_ALERT;
+                    }
+                    Look();
+                    break;
+                case State.NPC_STATE_ALERT:
+                case State.NPC_STATE_COMBAT:
+                    if (currentTarget)
+                    {
+                        if (m_bHeld || m_hVehicleStuckTo) return;
+
+                        Vector3 vecTargetPosition = currentTarget.position;
+
+                        Vector3 predictedTargetPos = PredictTargetPosition(currentTarget, 0.5f);
+                        Vector3 vecToTarget = predictedTargetPos - transform.position;
+                        Vector3 vecToTargetNorm = vecToTarget.normalized;
+
+                        float yaw = Mathf.Atan2(vecToTargetNorm.x, vecToTargetNorm.z) * Mathf.Rad2Deg;
+                        Vector3 vecRight = Quaternion.Euler(0, yaw, 0) * Vector3.right;
+
+                        Vector3 velocity = rb.velocity;
+                        Vector3 velocityNorm = velocity.sqrMagnitude > 0.001f ? velocity.normalized : Vector3.zero;
+
+                        float flDot = Vector3.Dot(velocityNorm, vecToTargetNorm);
+
+                        float flTorqueFactor = 1f + (Time.time - m_flChargeTime) * 2f;
+                        float flMaxTorque = rollermine_max_torque_factor;
+
+                        flTorqueFactor = Mathf.Clamp(flTorqueFactor, 1f, flMaxTorque);
+
+                        Vector3 vecCompensate = new Vector3(velocityNorm.z, 0, -velocityNorm.x);
+                        if (vecCompensate.sqrMagnitude > 0.001f)
+                            vecCompensate.Normalize();
+
+                        rb.AddTorque(vecCompensate * m_flForwardSpeed * -0.75f, ForceMode.Force);
+                        rb.AddTorque(vecRight * m_flForwardSpeed * flTorqueFactor, ForceMode.Force);
+
+                        if (Vector3.Distance(transform.position, vecTargetPosition) <= 400 * 0.019f && !taunted)
+                        {
+                            this.EmitSound("rm_rmine_taunt1");
+                            taunted = true; // Don't repeat.
+                        }
+
+                        float flOpenThreshold = rollermine_open_threshold;
+                        float flCloseThreshold = rollermine_close_threshold;
+                        if (EnemyInVehicle())
+                        {
+                            flOpenThreshold = rollermine_vehicle_open_threshold;
+                            flCloseThreshold = rollermine_vehicle_open_threshold + 100 * 0.019f;
+                        }
+
+                        if (!m_bIsOpen && (Vector3.Distance(transform.position, currentTarget.position) <= flOpenThreshold))
+                        {
+                            Open();
+                        }
+                        else if (m_bIsOpen)
+                        {
+                            float flDistance = Vector3.Distance(transform.position, currentTarget.position);
+                            if (flDistance >= flCloseThreshold)
+                            {
+                                Close();
+                            }
+                            else if (EnemyInVehicle() && flDistance < rollermine_vehicle_hop_threshold)
+                            {
+                                if (rb.velocity.sqrMagnitude > 0.1f)
+                                {
+                                    Hop(300);
+                                }
+                            }
+                        }
+                    }
+                    else
+                    {
+                        currentState = State.NPC_STATE_IDLE;
+                        taunted = false;
+                    }
+                    break;
+                case State.NPC_STATE_DEAD:
+                    break;
+            }
+        }
+        private Vector3 PredictTargetPosition(Transform target, float predictionTime = 0.5f)
+        {
+            var targetRb = target.GetComponent<Rigidbody>();
+            if (targetRb != null)
+            {
+                return target.position + targetRb.velocity * predictionTime;
+            }
+            return target.position;
+        }
+
+        public void CalcClosestPointOnLine2D(Vector2 P, Vector2 vLineA, Vector2 vLineB, out Vector2 vClosest, out float outT)
+        {
+            Vector2 vDir = vLineB - vLineA;
+            float lineLengthSquared = vDir.sqrMagnitude;
+            if (lineLengthSquared == 0)
+            {
+                vClosest = vLineA;
+                outT = 0;
+                return;
+            }
+            float t = Vector2.Dot(P - vLineA, vDir) / lineLengthSquared;
+            t = Mathf.Clamp01(t);
+            vClosest = vLineA + t * vDir;
+            outT = t;
+        }
+
+        public float UTIL_VecToYaw(Vector3 vec)
+        {
+            if (vec.y == 0 && vec.x == 0)
+                return 0;
+            float yaw = Mathf.Atan2(vec.y, vec.x);
+            yaw = yaw * (180f / Mathf.PI);
+            if (yaw < 0)
+                yaw += 360;
+            return yaw;
+        }
+
+        public float lastLookCheck = 0f;
+        public float lookDelay = 1f;
+
+        public override Transform Look()
+        {
+            if (Time.time - lastLookCheck < lookDelay)
+                return null;
+            lastLookCheck = Time.time;
+            // looks for any targets to, yeah.
+            // npc check first, closest and lowest health wins, dead get ignored.
+            GNPC[] allGNPCs = Plugin.SpawnedGNPCs_GNPCType.ToArray();
+            Transform closest = null;
+            float closestDistance = float.MaxValue;
+            float lowestHealth = float.MaxValue;
+            for (int i = 0; i < allGNPCs.Length; i++)
+            {
+                GNPC npc = allGNPCs[i];
+                if (npc == null || npc.NpcClass == "Combine" || npc.IsDead)
+                    continue;
+                if (!CanSee(npc.transform))
+                {
+                    continue;
+                }
+                float distance = Vector3.Distance(transform.position, npc.transform.position);
+                if (distance < closestDistance || (distance == closestDistance && npc.CurrentHealth < lowestHealth))
+                {
+                    closestDistance = distance;
+                    lowestHealth = npc.CurrentHealth;
+                    closest = npc.transform;
+                }
+            }
+            // also check for player, player is mainly a priority
+            Transform player = GlobalGorillaTransform;
+            if (player != null && CanSee(player))
+            {
+                float distance = Vector3.Distance(transform.position, player.position);
+                float health = GTHealth.Instance.currentHealth;
+                if (distance < closestDistance || (distance == closestDistance && health < lowestHealth))
+                {
+                    closestDistance = distance;
+                    lowestHealth = health;
+                    closest = player;
+                }
+            }
+            // finally, check all players
+            for (int i = 0; i < GlobalPlayerManager.Instance.ActiveRigs.Count; i++)
+            {
+                VRRig rig = GlobalPlayerManager.Instance.ActiveRigs[i];
+                if (rig == null || rig.isLocal)
+                {
+                    continue;
+                }
+
+                if (rig.headMesh?.transform == null)
+                {
+                    continue;
+                }
+
+                Transform playerHead = rig.headMesh.transform;
+                if (playerHead != null)
+                {
+                    if (CanSee(playerHead))
+                    {
+                        float distance = Vector3.Distance(transform.position, playerHead.position);
+                        float health = 100; // assumption
+                        if (distance < closestDistance || (distance == closestDistance && health < lowestHealth))
+                        {
+                            closestDistance = distance;
+                            lowestHealth = health;
+                            closest = playerHead;
+                        }
+                    }
+                }
+            }
+
+            if (closest == null)
+                return null;
+
+            currentTarget = closest;
+            return closest;
+        }
+
+        public bool isInWater()
+        {
+            GPhysWaterVolume[] waterVols = Plugin.Instance.allWaterVolumes.ToArray();
+            for (int i = 0; i < waterVols.Length; i++)
+            {
+                if (waterVols[i].IsPointInsideXZ(transform.position))
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+        public override bool CanTakeDamageOfType(GTHealth.DamageType type)
+        {
+            return type == GTHealth.DamageType.Blast && m_takedamage;
+        }
+
+        public override bool DeflectProjectiles()
+        {
+            return true;
+        }
+
+        public override float GetBloodAlpha()
+        {
+            return 0f;
         }
     }
 }

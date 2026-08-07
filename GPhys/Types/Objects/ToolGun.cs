@@ -163,9 +163,9 @@ namespace GPhys.Types.Objects
             modeSwitchTimer -= Time.deltaTime;
 
             var devHoldable = gameObject.GetComponent<GPhysHoldable>();
-            bool inHand = devHoldable.InHand;
-            bool inLeftHand = devHoldable.InLeftHand;
-            var rb = gameObject.GetComponent<Rigidbody>();
+            bool inHand = devHoldable.isHeld;
+            bool inLeftHand = false;
+           // var rb = gameObject.GetComponent<Rigidbody>();
 
             bool pcLeft = Keyboard.current.leftArrowKey.wasPressedThisFrame;
             bool pcRight = Keyboard.current.rightArrowKey.wasPressedThisFrame;
@@ -181,7 +181,7 @@ namespace GPhys.Types.Objects
 
             if (inHand || pcLeft || pcRight || pcEnter)
             {
-                rb.isKinematic = true;
+                //rb.isKinematic = true;
                 float triggerValue = ControllerInputPoller.TriggerFloat(
                     inLeftHand ? UnityEngine.XR.XRNode.LeftHand : UnityEngine.XR.XRNode.RightHand
                 );
@@ -255,7 +255,7 @@ namespace GPhys.Types.Objects
 			}
 			else
             {
-                rb.isKinematic = false;
+                //rb.isKinematic = false;
                 lineRenderer.enabled = false;
             }
 

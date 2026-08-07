@@ -724,6 +724,7 @@ namespace GPhys.Abstracts
             }
 
             GPhysGorTag.isInVehicle = true;
+            GPhysGorTag.Vehicle = this;
             isPlayerControlling = true;
 
             if (GTPlayer.Instance != null)
@@ -754,6 +755,7 @@ namespace GPhys.Abstracts
         public virtual void OnPlayerExit()
         {
             GPhysGorTag.isInVehicle = false;
+            GPhysGorTag.Vehicle = null;
             isPlayerControlling = false;
 
             OnVehicleExited();

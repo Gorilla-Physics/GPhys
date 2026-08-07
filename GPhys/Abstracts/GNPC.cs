@@ -816,6 +816,12 @@ namespace GPhys.Abstracts
             // we implement this ourselves :3
         }
 
+        public virtual Transform Look()
+        {
+            // we implement this ourselves :3
+            return null;
+        }
+
         public bool isNPCTypeThis(string npcType)
         {
             string thisNpcType = NpcClass.ToLower();
@@ -911,10 +917,13 @@ namespace GPhys.Abstracts
 
         public virtual void FixedUpdate()
         {
-            for (int i = 0; i < skinnedMeshRenderers.Length; i++)
+            if (skinnedMeshRenderers != null)
             {
-                var smr = skinnedMeshRenderers[i];
-                smr.transform.position += new Vector3(0, 00000.1f, 0); // tiny nudge to force update
+                for (int i = 0; i < skinnedMeshRenderers.Length; i++)
+                {
+                    var smr = skinnedMeshRenderers[i];
+                    smr.transform.position += new Vector3(0, 00000.1f, 0); // tiny nudge to force update
+                }
             }
 
             if (isDead) return;

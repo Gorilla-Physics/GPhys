@@ -37,7 +37,6 @@ namespace GPhys.Abstracts
         protected bool hasPlayedTriggerSound = false;
 
         protected GPhysHoldable devHoldable;
-        protected Rigidbody rb;
 
         protected LineRenderer[] debugRenderes;
 

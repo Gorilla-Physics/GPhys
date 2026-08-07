@@ -26,7 +26,7 @@ namespace GPhys.Types.Objects
         public Material droneCameraMaterial;
 
         public Drone attachedDrone;
-        public ManHack attachedManhack;
+        public ClassicManHack attachedManhack;
 
         public Texture2D PairingTexture;
         public Texture2D NoSignalTexture;
@@ -76,8 +76,8 @@ namespace GPhys.Types.Objects
                         return;
                     }
 
-                    var manhacks = FindObjectsOfType<ManHack>();
-                    ManHack closestManhack = null;
+                    var manhacks = FindObjectsOfType<ClassicManHack>();
+                    ClassicManHack closestManhack = null;
 
                     foreach (var m in manhacks)
                     {

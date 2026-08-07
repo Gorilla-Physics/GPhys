@@ -58,7 +58,6 @@ namespace GPhys.Types.Objects
         public Material beamMaterial;
 
         public GPhysHoldable devHoldable;
-        public Rigidbody rb;
 
         public bool isCharging = false;
         public bool canShoot = true;
@@ -91,7 +90,6 @@ namespace GPhys.Types.Objects
             if (!isVehicleCannon)
             {
                 devHoldable = GetComponent<GPhysHoldable>();
-                rb = GetComponent<Rigidbody>();
             }
 
             shootPoint = this.transform.Find("LR");
@@ -113,15 +111,12 @@ namespace GPhys.Types.Objects
             bool inLeftHand = !isVehicleCannon;
             if(!isVehicleCannon)
             {
-                inHand = devHoldable.InHand;
-                inLeftHand = devHoldable.InLeftHand;
+                inHand = devHoldable.isHeld;
+                inLeftHand = false;
             }
 
             if (inHand)
             {
-                if (!isVehicleCannon)
-                    rb.isKinematic = true;
-
                 float triggerValue = ControllerInputPoller.TriggerFloat(
                     inLeftHand ? UnityEngine.XR.XRNode.LeftHand : UnityEngine.XR.XRNode.RightHand
                 );
@@ -165,8 +160,6 @@ namespace GPhys.Types.Objects
             }
             else
             {
-                if (!isVehicleCannon)
-                    rb.isKinematic = false;
                 if (isCharging)
                 {
                     StopCharging();
@@ -220,7 +213,7 @@ namespace GPhys.Types.Objects
 
                 bool isLeftHand = false;
                 if (devHoldable != null)
-                    isLeftHand = devHoldable.InLeftHand;
+                    isLeftHand = false;
 
                 VibrationManager.Vibrate(duration, frequency, amplitude, isLeftHand);
             }
@@ -240,7 +233,7 @@ namespace GPhys.Types.Objects
 
                     bool isLeftHand = false;
                     if (devHoldable != null)
-                        isLeftHand = devHoldable.InLeftHand;
+                        isLeftHand = false;
 
                     VibrationManager.Vibrate(duration, frequency, amplitude, isLeftHand);
                 }
@@ -258,7 +251,7 @@ namespace GPhys.Types.Objects
 
             if (!isVehicleCannon)
             {
-                VibrationManager.GunshotVibration(devHoldable.InLeftHand);
+                VibrationManager.GunshotVibration(false);
             }
             else
             {
@@ -311,7 +304,7 @@ namespace GPhys.Types.Objects
         {
             if (Photon.Pun.PhotonNetwork.InRoom && devHoldable != null)
             {
-                GPhys.PhysNetwork.PhysNetworking.SendNetwEvent("holdableaction", devHoldable.ID, "taucharge",
+                GPhys.PhysNetwork.PhysNetworking.SendNetwEvent("holdableaction", "taucharge",
                     Photon.Pun.PhotonNetwork.LocalPlayer.UserId);
             }
 
@@ -346,7 +339,7 @@ namespace GPhys.Types.Objects
 
             if (Photon.Pun.PhotonNetwork.InRoom && devHoldable != null)
             {
-                GPhys.PhysNetwork.PhysNetworking.SendNetwEvent("holdableaction", devHoldable.ID, "taurelease",
+                GPhys.PhysNetwork.PhysNetworking.SendNetwEvent("holdableaction", "taurelease",
                     Photon.Pun.PhotonNetwork.LocalPlayer.UserId);
             }
 
@@ -455,8 +448,8 @@ namespace GPhys.Types.Objects
 
             if (Photon.Pun.PhotonNetwork.InRoom && devHoldable != null)
             {
-                string extraData = $"{damage};{devHoldable.InLeftHand}";
-                GPhys.PhysNetwork.PhysNetworking.SendNetwEvent("holdableaction", devHoldable.ID, "taufire",
+                string extraData = $"{damage};{false}"; // devHoldable.InLeftHand
+                GPhys.PhysNetwork.PhysNetworking.SendNetwEvent("holdableaction", "taufire",
                     Photon.Pun.PhotonNetwork.LocalPlayer.UserId, extraData);
             }
 

@@ -57,43 +57,6 @@ namespace GPhys.Types.Maps.Xen
         public IEnumerator InterFight()
         {
             MusicPlayer.PlayMusic(13, true);
-
-            // spawn 5 rocket launchers around the player, 3 "cumlaunchers", and 4 tau cannons
-            Vector3 playerPos = GorillaTagger.Instance.transform.position + new Vector3(0, 5f, 0f);
-            for (int i = 0; i < 5; i++)
-            {
-                Vector3 spawnPos = playerPos + Random.onUnitSphere * Random.Range(5f, 10f);
-                spawnPos.y = playerPos.y; // keep y level with player
-                GameObject tpEffect = Object.Instantiate(Plugin.Instance.TPTPrtedPrefab, spawnPos, Quaternion.identity);
-                AudioSource source = tpEffect.AddComponent<AudioSource>();
-                source.clip = Plugin.Instance.TeleportSound;
-                source.spatialBlend = 1f;
-                source.Play();
-                Plugin.Instance.SpawnRocketLauncher(spawnPos, Quaternion.identity);
-            }
-            for (int i = 0; i < 3; i++)
-            {
-                Vector3 spawnPos = playerPos + Random.onUnitSphere * Random.Range(5f, 10f);
-                spawnPos.y = playerPos.y; // keep y level with player
-                GameObject tpEffect = Object.Instantiate(Plugin.Instance.TPTPrtedPrefab, spawnPos, Quaternion.identity);
-                AudioSource source = tpEffect.AddComponent<AudioSource>();
-                source.clip = Plugin.Instance.TeleportSound;
-                source.spatialBlend = 1f;
-                source.Play();
-                Plugin.Instance.SpawnRocketLauncher(spawnPos, Quaternion.identity, RocketType.Mortar);
-            }
-            for (int i = 0; i < 4; i++)
-            {
-                Vector3 spawnPos = playerPos + Random.onUnitSphere * Random.Range(5f, 10f);
-                spawnPos.y = playerPos.y; // keep y level with player
-                GameObject tpEffect = Object.Instantiate(Plugin.Instance.TPTPrtedPrefab, spawnPos, Quaternion.identity);
-                AudioSource source = tpEffect.AddComponent<AudioSource>();
-                source.clip = Plugin.Instance.TeleportSound;
-                source.spatialBlend = 1f;
-                source.Play();
-                Plugin.Instance.SpawnTauCannon(spawnPos, Quaternion.identity);
-            }
-
             yield return new WaitForSeconds(29.629f);
 
             Bounds playArea = new Bounds(Vector3.zero + new Vector3(0, 3, 0), new Vector3(40f, 1f, 40f));

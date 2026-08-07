@@ -15,6 +15,9 @@
 
 using UnityEngine;
 using UnityEngine.XR;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
+using RenderPipeline = UnityEngine.Rendering.RenderPipelineManager;
 using Valve.VR;
 
 namespace GPhys.Types
@@ -39,10 +42,15 @@ namespace GPhys.Types
 
         public MeshRenderer tuffrender;
 
-        public Texture2D NullTexture; // shown when the portal isnt being seen by the player
+        public Texture2D NullTexture; 
         public Material portalMaterial;
 
         Material firstRecursionMat;
+
+        static bool s_InsideRendering = false;
+
+        public int m_framesNeededToUpdate = 0;
+        int m_frameCounter = 0;
 
         public enum ReflectionType
         {
@@ -67,29 +75,26 @@ namespace GPhys.Types
             SetupCams();
         }
 
-
-        void LateUpdate()
+        void OnEnable()
         {
-            PositionCamera();
+            RenderPipeline.beginCameraRendering += UpdateCamera;
+        }
 
-            if (hideViewWhenNoLinkedPortal)
-            {
-                if (tuffrender.enabled == !(linkedPortal != null))
-                {
-                    tuffrender.enabled = linkedPortal != null;
-                }
-            }
+        void OnDisable()
+        {
+            RenderPipeline.beginCameraRendering -= UpdateCamera;
         }
 
         void SetupRenderTexture()
         {
             if (!reflectionTexture)
             {
-                reflectionTexture = new RenderTexture(XRSettings.isDeviceActive ? XRSettings.eyeTextureWidth : textureSize, XRSettings.isDeviceActive ? XRSettings.eyeTextureHeight : textureSize, 16);
+                reflectionTexture = new RenderTexture(XRSettings.isDeviceActive ? XRSettings.eyeTextureWidth : textureSize, XRSettings.isDeviceActive ? XRSettings.eyeTextureHeight : textureSize, 24);
             }
             reflectionTexture.name = "__MirrorReflection" + GetInstanceID();
             reflectionTexture.isPowerOfTwo = true;
             reflectionTexture.hideFlags = HideFlags.DontSave;
+            reflectionTexture.antiAliasing = 4;
 
             NullTexture = Plugin.Instance.ErrorMaterial.mainTexture as Texture2D;
         }
@@ -111,30 +116,33 @@ namespace GPhys.Types
         {
             mainCam = Camera.main;
 
-            GameObject mirrorCamGO = new GameObject($"Mirror Camera {GetInstanceID()}");
-            // There seems to be a bug that is causing the frustrum culling matrix to not update when a VR matrix is in use
-            // Positioning the camera behind the mirror like so is a temporary workaround to this issue
-            // See https://forum.unity.com/threads/vr-mirror-urp-2019-3.837385/
-            mirrorCamGO.transform.position = this.transform.up * 500;
-            mirrorCam = mirrorCamGO.AddComponent<Camera>();
+            GameObject mirrorCamGO = new GameObject($"Portal Camera {GetInstanceID()}", typeof(Camera), typeof(Skybox));
+            mirrorCamGO.hideFlags = HideFlags.DontSave;
 
+            mirrorCam = mirrorCamGO.GetComponent<Camera>();
+            mirrorCam.enabled = false; // manually rendered via RenderSingleCamera, like WaterReflection's portal cameras
+            mirrorCam.tag = "Respawn"; // keep it out of the normal camera-render pass, matches WaterReflection's convention
             mirrorCam.targetTexture = reflectionTexture;
-            mirrorCam.transform.parent = this.transform;
-            mirrorCam.transform.position = Vector3.zero;
-            mirrorCam.transform.rotation = Quaternion.identity;
+            mirrorCam.transform.position = this.transform.position;
+            mirrorCam.transform.rotation = this.transform.rotation;
 
             mirrorCam.clearFlags = mainCam.clearFlags;
             mirrorCam.backgroundColor = mainCam.backgroundColor;
-            // if (mainCam.clearFlags == CameraClearFlags.Skybox) {
-            // 	Skybox sky = mainCam.GetComponent<Skybox>();
-            // 	Skybox mysky = mirrorCam.GetComponent<Skybox>();
-            // 	if (!sky || !sky.material) {
-            // 		mysky.enabled = false;
-            // 	} else {
-            // 		mysky.enabled = true;
-            // 		mysky.material = sky.material;
-            // 	}
-            // }
+            if (mainCam.clearFlags == CameraClearFlags.Skybox)
+            {
+                Skybox sky = mainCam.GetComponent<Skybox>();
+                Skybox mysky = mirrorCam.GetComponent<Skybox>();
+                if (!sky || !sky.material)
+                {
+                    mysky.enabled = false;
+                }
+                else
+                {
+                    mysky.enabled = true;
+                    mysky.material = sky.material;
+                }
+            }
+
             mirrorCam.farClipPlane = mainCam.farClipPlane;
             mirrorCam.nearClipPlane = mainCam.nearClipPlane;
             mirrorCam.orthographic = mainCam.orthographic;
@@ -142,21 +150,53 @@ namespace GPhys.Types
             mirrorCam.aspect = mainCam.aspect;
             mirrorCam.orthographicSize = mainCam.orthographicSize;
             mirrorCam.cullingMask = 3;
+            mirrorCam.stereoTargetEye = StereoTargetEyeMask.None;
+            mirrorCam.depth = 2;
+            mirrorCam.GetUniversalAdditionalCameraData().renderPostProcessing = true;
 
-            //this.gameObject.layer = LayerMask.NameToLayer("Water");
             Transform parent = transform;
-            // get all mesh renderers in the parent and set their layer to water
             foreach (MeshRenderer mr in parent.GetComponentsInChildren<MeshRenderer>())
             {
                 mr.gameObject.layer = LayerMask.NameToLayer("Water");
             }
         }
 
-        void PositionCamera()
+        void OnDestroy()
         {
-            if (!CameraUtility.VisibleFromCamera(tuffrender, mainCam))
+            if (reflectionTexture)
             {
-                mirrorCam.enabled = false;
+                DestroyImmediate(reflectionTexture);
+                reflectionTexture = null;
+            }
+            if (mirrorCam)
+            {
+                DestroyImmediate(mirrorCam.gameObject);
+            }
+        }
+
+        // Driven by RenderPipeline.beginCameraRendering, same as WaterReflection, instead of LateUpdate.
+        void UpdateCamera(ScriptableRenderContext SRC, Camera camera)
+        {
+            if (!enabled || mirrorCam == null)
+                return;
+
+            if ((camera.cameraType != UnityEngine.CameraType.Game && camera.cameraType != UnityEngine.CameraType.SceneView) ||
+                camera.tag == "Respawn")
+                return;
+
+            mainCam = camera;
+
+            if (hideViewWhenNoLinkedPortal)
+            {
+                if (tuffrender.enabled == (linkedPortal == null))
+                {
+                    tuffrender.enabled = linkedPortal != null;
+                }
+            }
+
+            if (linkedPortal == null)
+            {
+                // No destination to render through - show the null/error texture instead of rendering.
                 if (reflectionType != ReflectionType.rightEye)
                 {
                     tuffrender.material.SetTexture("_ReflectionTexLeft", NullTexture);
@@ -167,171 +207,197 @@ namespace GPhys.Types
                 }
                 return;
             }
-            else if (!mirrorCam.enabled)
+
+            if (!CameraUtility.VisibleFromCamera(tuffrender, mainCam))
             {
-                mirrorCam.enabled = true;
-                if (reflectionType != ReflectionType.rightEye)
-                {
-                    tuffrender.material.SetTexture("_ReflectionTexLeft", reflectionTexture);
-                }
-                else
-                {
-                    tuffrender.material.SetTexture("_ReflectionTexRight", reflectionTexture);
-                }
-            }
-
-
-            if (linkedPortal != null)
-            {
-                Transform src = transform;
-                Transform dst = linkedPortal.transform;
-
-                if (IsVRMode())
-                {
-                    SetupPortalEye(eye, src, dst);
-
-                    mirrorCam.nearClipPlane = mainCam.nearClipPlane;
-                    mirrorCam.farClipPlane = mainCam.farClipPlane;
-                }
-                else
-                {
-                    Vector3 localPos = src.InverseTransformPoint(mainCam.transform.position);
-                    mirrorCam.transform.position = dst.TransformPoint(localPos);
-
-                    Quaternion localRot = Quaternion.Inverse(src.rotation) * mainCam.transform.rotation;
-                    mirrorCam.transform.rotation = dst.rotation * localRot;
-
-                    mirrorCam.fieldOfView = mainCam.fieldOfView;
-                    mirrorCam.nearClipPlane = mainCam.nearClipPlane;
-                    mirrorCam.farClipPlane = mainCam.farClipPlane;
-                    mirrorCam.aspect = mainCam.aspect;
-                    mirrorCam.orthographic = mainCam.orthographic;
-                    mirrorCam.orthographicSize = mainCam.orthographicSize;
-                }
-
                 return;
             }
-            else
+
+            if (m_frameCounter > 0)
             {
-                // The reflection plane position and normal in world space
-                Vector3 pos = transform.position;
-                Vector3 normal = transform.up;
+                m_frameCounter--;
+                return;
+            }
 
-                // Reflect camera around reflection plane
-                float d = -Vector3.Dot(normal, pos) - clipPlaneOffset;
-                Vector4 reflectionPlane = new Vector4(normal.x, normal.y, normal.z, d);
+            if (s_InsideRendering)
+                return;
+            s_InsideRendering = true;
 
-                Matrix4x4 reflection = Matrix4x4.zero;
-                CalculateReflectionMatrix(ref reflection, reflectionPlane);
-                Vector3 oldpos = mainCam.transform.position;
-                Vector3 newpos = reflection.MultiplyPoint(oldpos);
-                mirrorCam.transform.position = newpos;
-                mirrorCam.transform.rotation = mainCam.transform.rotation;
+            m_frameCounter = m_framesNeededToUpdate;
 
-                Matrix4x4 worldToCameraMatrix;
-                if (IsVRMode())
-                {
-                    worldToCameraMatrix = mainCam.GetStereoViewMatrix(eye) * reflection;
-                    // I have no idea why, but for whatever reason, this must be set to right
-                    // Or at the very least, setting it to left causes the matrix to be nulled
-                    mirrorCam.SetStereoViewMatrix(Camera.StereoscopicEye.Right, worldToCameraMatrix);
-                }
-                else
-                {
-                    worldToCameraMatrix = mainCam.worldToCameraMatrix * reflection;
-                    mirrorCam.worldToCameraMatrix = worldToCameraMatrix;
-                }
-
-                // Setup oblique projection matrix so that near plane is our reflection
-                // plane. This way we clip everything below/above it for free.
-                Vector4 clipPlane = CameraSpacePlane(worldToCameraMatrix, pos, normal, 1.0f);
-
-                Matrix4x4 projectionMatrix;
-                if (IsVRMode())
-                {
-                    projectionMatrix = mirrorCam.GetStereoProjectionMatrix(eye);
-                    // projectionMatrix = HMDMatrix4x4ToMatrix4x4(
-                    // 	OpenVR.System.GetProjectionMatrix(Valve.VR.EVREye.Eye_Left, mirrorCam.nearClipPlane, mirrorCam.farClipPlane)
-                    // );
-                    // projectionMatrix = GL.GetGPUProjectionMatrix(mirrorCam.GetStereoProjectionMatrix(eye), false);
-                }
-                else
-                {
-                    projectionMatrix = mainCam.projectionMatrix;
-                }
-                MakeProjectionMatrixOblique(ref projectionMatrix, clipPlane);
-                if (IsVRMode())
-                {
-                    // Same here, I have no idea why this must be set to right but hey here we are
-                    mirrorCam.SetStereoProjectionMatrix(Camera.StereoscopicEye.Right, projectionMatrix);
-                }
-                else
-                {
-                    mirrorCam.projectionMatrix = projectionMatrix;
-                }
+            try
+            {
+                RenderPortalCamera(camera, SRC);
+            }
+            catch (System.Exception e)
+            {
+                Debug.LogException(e, this);
+            }
+            finally
+            {
+                s_InsideRendering = false;
             }
         }
 
-        void SetupPortalEye(Camera.StereoscopicEye eye, Transform src, Transform dst)
+        void RenderPortalCamera(Camera camera, ScriptableRenderContext SRC)
         {
-            // get eye offset from main camera in world
-            Matrix4x4 camToWorld = mainCam.GetStereoViewMatrix(eye).inverse;
+            CopyCameraProperties(camera, mirrorCam);
+
+            Transform src = transform;
+            Transform dst = linkedPortal.transform;
+
+            // Portal orientation: the destination faces "through" its portal the same way
+            // the player is facing "through" this one - i.e. rotate 180 degrees around the
+            // portal's up axis so walking into one portal comes out facing away from the other,
+            // exactly like Valve's Portal.
+            Quaternion portalRotationalDifference = dst.rotation * Quaternion.Euler(0f, 180f, 0f) * Quaternion.Inverse(src.rotation);
+
+            if (camera.stereoEnabled && IsVRMode())
+            {
+                SetupPortalEye(Camera.StereoscopicEye.Left, src, dst, portalRotationalDifference, camera);
+                RenderSingleEye(SRC);
+
+                try
+                {
+                    SetupPortalEye(Camera.StereoscopicEye.Right, src, dst, portalRotationalDifference, camera);
+                    RenderSingleEye(SRC);
+                }
+                catch (System.Exception e)
+                {
+                    Debug.LogException(e, this);
+                }
+            }
+            else
+            {
+                // Position: transform the camera's position relative to this portal into
+                // the equivalent position relative to the linked portal.
+                Vector3 camWorldPos = camera.transform.position;
+                Vector3 relativePos = src.InverseTransformPoint(camWorldPos);
+                relativePos = new Vector3(-relativePos.x, relativePos.y, -relativePos.z); // mirror through the portal plane, Portal-style
+                Vector3 newPos = dst.TransformPoint(relativePos);
+
+                // Rotation: apply the same relative rotation, flipped through the portal.
+                Quaternion newRot = portalRotationalDifference * camera.transform.rotation;
+
+                mirrorCam.transform.position = newPos;
+                mirrorCam.transform.rotation = newRot;
+
+                mirrorCam.fieldOfView = camera.fieldOfView;
+                mirrorCam.nearClipPlane = camera.nearClipPlane;
+                mirrorCam.farClipPlane = camera.farClipPlane;
+                mirrorCam.aspect = camera.aspect;
+                mirrorCam.orthographic = camera.orthographic;
+                mirrorCam.orthographicSize = camera.orthographicSize;
+                mirrorCam.projectionMatrix = camera.projectionMatrix;
+
+                // Clip everything behind the destination portal's plane so we don't see
+                // through the back of the exit portal.
+                Vector3 clipPos = dst.position;
+                Vector3 clipNormal = dst.up;
+                Vector4 clipPlane = CameraSpacePlane(mirrorCam.worldToCameraMatrix, clipPos, clipNormal, 1.0f);
+
+                Matrix4x4 obliqueProjection = mirrorCam.projectionMatrix;
+                MakeProjectionMatrixOblique(ref obliqueProjection, clipPlane);
+                mirrorCam.projectionMatrix = obliqueProjection;
+
+                mirrorCam.targetTexture = reflectionTexture;
+                mirrorCam.cullingMask = 3;
+
+                GL.invertCulling = false;
+                UniversalRenderPipeline.RenderSingleCamera(SRC, mirrorCam);
+
+                ApplyResultTexture();
+            }
+        }
+
+        void RenderSingleEye(ScriptableRenderContext SRC)
+        {
+            mirrorCam.targetTexture = reflectionTexture;
+            mirrorCam.cullingMask = 3;
+
+            GL.invertCulling = false;
+            UniversalRenderPipeline.RenderSingleCamera(SRC, mirrorCam);
+
+            ApplyResultTexture();
+        }
+
+        void ApplyResultTexture()
+        {
+            if (reflectionType != ReflectionType.rightEye)
+            {
+                tuffrender.material.SetTexture("_ReflectionTexLeft", reflectionTexture);
+            }
+            else
+            {
+                tuffrender.material.SetTexture("_ReflectionTexRight", reflectionTexture);
+            }
+        }
+
+        void SetupPortalEye(Camera.StereoscopicEye eye, Transform src, Transform dst, Quaternion portalRotationalDifference, Camera camera)
+        {
+            // Get eye offset from main camera in world space.
+            Matrix4x4 camToWorld = camera.GetStereoViewMatrix(eye).inverse;
             Vector3 eyeWorldPos = camToWorld.MultiplyPoint(Vector3.zero);
+
+            Vector3 relativePos = src.InverseTransformPoint(eyeWorldPos);
+            relativePos = new Vector3(-relativePos.x, relativePos.y, -relativePos.z);
+            Vector3 newPos = dst.TransformPoint(relativePos);
+
             Quaternion eyeWorldRot = camToWorld.rotation;
-
-            // Get main camera's position relative to this portal
-            src = this.transform;
-            dst = linkedPortal.transform;
-
-            // Calculate relative position and rotation
-            Vector3 localPos = src.InverseTransformPoint(mainCam.transform.position);
-            Vector3 newPos = dst.TransformPoint(localPos);
-            Quaternion relativeRot = Quaternion.Inverse(src.rotation) * mainCam.transform.rotation;
-            Quaternion newRot = dst.rotation * relativeRot;
+            Quaternion newRot = portalRotationalDifference * eyeWorldRot;
 
             mirrorCam.transform.position = newPos;
             mirrorCam.transform.rotation = newRot;
 
-            // set stereo view/proj matrices directly for VR
             Matrix4x4 view = Matrix4x4.TRS(newPos, newRot, Vector3.one).inverse;
-            mirrorCam.SetStereoViewMatrix(eye, view);
 
-            Matrix4x4 proj = mainCam.GetStereoProjectionMatrix(eye);
-            mirrorCam.SetStereoProjectionMatrix(eye, proj);
-        }
+            Matrix4x4 proj = camera.GetStereoProjectionMatrix(eye);
 
-        void SetupReflectionEye(Camera.StereoscopicEye eye, Matrix4x4 reflection, Vector3 pos, Vector3 normal)
-        {
-            Matrix4x4 view = mainCam.GetStereoViewMatrix(eye) * reflection;
-            mirrorCam.SetStereoViewMatrix(eye, view);
-
-            Vector4 clipPlane = CameraSpacePlane(view, pos, normal, 1f);
-            Matrix4x4 proj = mainCam.GetStereoProjectionMatrix(eye);
+            // Clip everything behind the destination portal's plane.
+            Vector4 clipPlane = CameraSpacePlane(view, dst.position, dst.up, 1.0f);
             MakeProjectionMatrixOblique(ref proj, clipPlane);
-            mirrorCam.SetStereoProjectionMatrix(eye, proj);
+
+            mirrorCam.worldToCameraMatrix = view;
+            mirrorCam.projectionMatrix = proj;
+            mirrorCam.nearClipPlane = camera.nearClipPlane;
+            mirrorCam.farClipPlane = camera.farClipPlane;
         }
 
-        private static void CalculateReflectionMatrix(ref Matrix4x4 reflectionMat, Vector4 plane)
+        void CopyCameraProperties(Camera src, Camera dest)
         {
-            reflectionMat.m00 = (1F - 2F * plane[0] * plane[0]);
-            reflectionMat.m01 = (-2F * plane[0] * plane[1]);
-            reflectionMat.m02 = (-2F * plane[0] * plane[2]);
-            reflectionMat.m03 = (-2F * plane[3] * plane[0]);
+            if (dest == null)
+                return;
 
-            reflectionMat.m10 = (-2F * plane[1] * plane[0]);
-            reflectionMat.m11 = (1F - 2F * plane[1] * plane[1]);
-            reflectionMat.m12 = (-2F * plane[1] * plane[2]);
-            reflectionMat.m13 = (-2F * plane[3] * plane[1]);
+            dest.clearFlags = src.clearFlags;
+            dest.backgroundColor = src.backgroundColor;
 
-            reflectionMat.m20 = (-2F * plane[2] * plane[0]);
-            reflectionMat.m21 = (-2F * plane[2] * plane[1]);
-            reflectionMat.m22 = (1F - 2F * plane[2] * plane[2]);
-            reflectionMat.m23 = (-2F * plane[3] * plane[2]);
+            if (src.clearFlags == CameraClearFlags.Skybox)
+            {
+                Skybox sky = src.GetComponent<Skybox>();
+                Skybox mysky = dest.GetComponent<Skybox>();
+                if (!sky || !sky.material)
+                {
+                    if (mysky) mysky.enabled = false;
+                }
+                else
+                {
+                    if (mysky)
+                    {
+                        mysky.enabled = true;
+                        mysky.material = sky.material;
+                    }
+                }
+            }
 
-            reflectionMat.m30 = 0F;
-            reflectionMat.m31 = 0F;
-            reflectionMat.m32 = 0F;
-            reflectionMat.m33 = 1F;
+            dest.stereoTargetEye = StereoTargetEyeMask.None;
+            dest.farClipPlane = src.farClipPlane;
+            dest.nearClipPlane = src.nearClipPlane;
+            dest.orthographic = src.orthographic;
+            dest.fieldOfView = src.fieldOfView;
+            dest.aspect = src.aspect;
+            dest.orthographicSize = src.orthographicSize;
+            dest.depth = 2;
+            dest.GetUniversalAdditionalCameraData().renderPostProcessing = true;
         }
 
         // Given position/normal of the plane, calculates plane in camera space.
@@ -356,20 +422,13 @@ namespace GPhys.Types
         {
             Vector4 q;
 
-            // Calculate the clip-space corner point opposite the clipping plane
-            // as (sgn(clipPlane.x), sgn(clipPlane.y), 1, 1) and
-            // transform it into camera space by multiplying it
-            // by the inverse of the projection matrix
-
             q.x = (sgn(clipPlane.x) + matrix[8]) / matrix[0];
             q.y = (sgn(clipPlane.y) + matrix[9]) / matrix[5];
             q.z = -1.0F;
             q.w = (1.0F + matrix[10]) / matrix[14];
 
-            // Calculate the scaled plane vector
             Vector4 c = clipPlane * (2.0F / Vector3.Dot(clipPlane, q));
 
-            // Replace the third row of the projection matrix
             matrix[2] = c.x;
             matrix[6] = c.y;
             matrix[10] = c.z + 1.0F;
@@ -405,7 +464,6 @@ namespace GPhys.Types
 
         bool IsVRMode()
         {
-            // return VRManager.IsVR;
             return true;
         }
     }

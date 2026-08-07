@@ -371,19 +371,6 @@ namespace GPhys.Abstracts
                                 // you can use this by naming an object "Spore|Type|Size"
                                 break;
 
-                            case "RocketLauncher":
-                                RocketType rocketType = RocketType.Normal;
-                                if (parts.Length > 1 && Enum.TryParse(parts[1], out RocketType parsedType))
-                                {
-                                    rocketType = parsedType;
-                                }
-                                if (parts.Length > 1 && parts[1] == "Cum")
-                                {
-                                    rocketType = RocketType.Mortar;
-                                }
-                                Plugin.Instance.SpawnRocketLauncher(child.position, child.rotation, rocketType);
-                                break;
-
                             default:
                                 Plugin.Instance.SpawnObjectWithName(typeStr, child.position, child.rotation);
                                 break;

@@ -380,7 +380,7 @@ namespace GPhys.Types
         pSound->ChangePitch( pitchTarget, deltaTime );
         } */
 
-        public static void EmitSound(this MonoBehaviour mb, string clipName = null, float volume = 1f)
+        public static void EmitSound(this MonoBehaviour mb, string clipName = null, float volume = 1f, float pitch = 1f)
         {
             AudioClip clip = null;
             if (!string.IsNullOrEmpty(clipName))
@@ -393,11 +393,11 @@ namespace GPhys.Types
                 {
                     GlobalEffects.AudioEffects.Instance.HandleNewAudioSourcePlayOneShot(source, clip, volume);
                     source.PlayOneShot(clip, volume);
-                    source.pitch = 1f;
+                    source.pitch = pitch;
                 }
                 else
                 {
-                    PlayClipAtPoint(clip, mb.transform.position, volume);
+                    PlayClipAtPoint(clip, mb.transform.position, volume, pitch);
                 }
             }
         }
@@ -756,6 +756,11 @@ namespace GPhys.Types
         public static bool isCloseTo(this Vector3 vector, Vector3 other, float threshold)
         {
             return Vector3.Distance(vector, other) <= threshold;
+        }
+
+        public static Vector3 Length2D(this Vector3 vector)
+        {
+            return new Vector3(vector.x, 0, vector.z);
         }
         #endregion
 

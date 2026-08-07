@@ -69,6 +69,8 @@ namespace GPhys.Types
             RegisterAllReferencedAssemblies();
 
             _script.Globals["print"] = (Action<string>)Console.WriteLine;
+
+
         }
 
         public void PlanLoadScriptsFromDirectory(string directory)
@@ -102,7 +104,6 @@ namespace GPhys.Types
                 Console.WriteLine($"[GLua] Error planning script '{name}': {ex.Message}");
             }
         }
-
         public void LoadScript(GLua_Script script)
         {
             try
@@ -111,6 +112,8 @@ namespace GPhys.Types
                 Table envMeta = new Table(_script);
                 envMeta["__index"] = _script.Globals;
                 script.env.MetaTable = envMeta;
+
+                BindImportFunctions(script.env, new HashSet<string>(StringComparer.OrdinalIgnoreCase));
 
                 DynValue chunk = _script.LoadString(script.code, script.env, script.name);
                 _loadedScripts[script.name] = chunk;
@@ -126,6 +129,7 @@ namespace GPhys.Types
             {
                 Console.WriteLine($"[GLua] Error loading script '{script.name}': {ex.Message}");
             }
+            
         }
 
         public void Update()
@@ -195,7 +199,6 @@ namespace GPhys.Types
         {
             return type != null
                 && type.IsPublic
-                && type.Namespace != null
                 && !type.Namespace.StartsWith("<")  
                 && !type.Namespace.StartsWith("System.Private")  
                 && type.Name[0] != '<'   
@@ -453,21 +456,23 @@ namespace GPhys.Types
                 if (key.Type != DataType.String) return DynValue.Nil;
                 var memberName = key.String;
 
-                var prop = type.GetProperty(memberName, BindingFlags.Public | BindingFlags.Static);
+                var bindingFlags = BindingFlags.Public | BindingFlags.Static | BindingFlags.FlattenHierarchy;
+
+                var prop = type.GetProperty(memberName, bindingFlags);
                 if (prop != null)
                 {
                     try { return DynValue.FromObject(_script, prop.GetValue(null)); }
                     catch { return DynValue.Nil; }
                 }
 
-                var field = type.GetField(memberName, BindingFlags.Public | BindingFlags.Static);
+                var field = type.GetField(memberName, bindingFlags);
                 if (field != null)
                 {
                     try { return DynValue.FromObject(_script, field.GetValue(null)); }
                     catch { return DynValue.Nil; }
                 }
 
-                var methods = type.GetMethods(BindingFlags.Public | BindingFlags.Static)
+                var methods = type.GetMethods(bindingFlags)
                     .Where(m => m.Name == memberName)
                     .ToArray();
 
@@ -516,6 +521,84 @@ namespace GPhys.Types
             foreach (var nsGroup in namespaceCounts)
             {
                 Console.WriteLine($"    {nsGroup.Key}: {nsGroup.Count()} types");
+            }
+        }
+        private void BindImportFunctions(Table env, HashSet<string> visited)
+        {
+            env["ReferenceNamespace"] = (Action<string>)(ns => ReferenceNamespaceInto(env, ns));
+            env["ReferenceLua"] = (Action<string>)(path => ReferenceLuaInto(env, path, visited));
+        }
+        private void ReferenceNamespaceInto(Table targetEnv, string ns)
+        {
+            ns ??= "";
+
+            if (!_namespaceTables.TryGetValue(ns, out var nsTable))
+            {
+                Console.WriteLine($"[GLua] ReferenceNamespace: namespace '{ns}' not found or not yet registered.");
+                return;
+            }
+
+            foreach (var pair in nsTable.Pairs)
+            {
+                targetEnv.Set(pair.Key, pair.Value);
+            }
+        }
+
+        private void ReferenceLuaInto(Table targetEnv, string path, HashSet<string> visited)
+        {
+            visited ??= new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            if (!visited.Add(path))
+            {
+                Console.WriteLine($"[GLua] ReferenceLua: circular or duplicate reference to '{path}', skipping.");
+                return;
+            }
+
+            string basePath = Path.Combine(Paths.PluginPath, "GPhysPlugins");
+            string candidate = path.EndsWith(".lua", StringComparison.OrdinalIgnoreCase) ? path : path + ".lua";
+            string fullPath = Path.Combine(basePath, candidate);
+
+            if (!File.Exists(fullPath))
+            {
+                Console.WriteLine($"[GLua] ReferenceLua: file '{fullPath}' not found.");
+                return;
+            }
+
+            string code;
+            try
+            {
+                code = File.ReadAllText(fullPath);
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[GLua] ReferenceLua: failed to read '{fullPath}': {ex.Message}");
+                return;
+            }
+
+            var refEnv = new Table(_script);
+            var refMeta = new Table(_script);
+            refMeta["__index"] = _script.Globals;
+            refEnv.MetaTable = refMeta;
+
+            // referenced scripts can themselves call ReferenceNamespace/ReferenceLua
+            BindImportFunctions(refEnv, visited);
+
+            try
+            {
+                DynValue chunk = _script.LoadString(code, refEnv, Path.GetFileNameWithoutExtension(fullPath));
+                _script.Call(chunk);
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[GLua] ReferenceLua: error executing '{fullPath}': {ex.Message}");
+                return;
+            }
+
+            // pull everything the referenced script defined (functions, namespace refs, locals set as globals)
+            // into the calling script's environment
+            foreach (var pair in refEnv.Pairs)
+            {
+                targetEnv.Set(pair.Key, pair.Value);
             }
         }
     }

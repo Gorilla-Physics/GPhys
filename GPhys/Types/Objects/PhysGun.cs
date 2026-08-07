@@ -55,13 +55,11 @@ namespace GPhys.Types.Objects
             }
 
             var devHoldable = gameObject.GetComponent<GPhysHoldable>();
-            bool inHand = devHoldable.InHand;
-            bool inLeftHand = devHoldable.InLeftHand;
-            var rb = gameObject.GetComponent<Rigidbody>();
+            bool inHand = devHoldable.isHeld;
+            bool inLeftHand = false;
 
             if (inHand)
             {
-                rb.isKinematic = true;
                 float triggerValue = ControllerInputPoller.TriggerFloat(inLeftHand ? UnityEngine.XR.XRNode.LeftHand : UnityEngine.XR.XRNode.RightHand);
                 if (triggerValue > 0.5f && !isGrabbing && !launchCooldownActive)
                 {
@@ -180,7 +178,6 @@ namespace GPhys.Types.Objects
             }
             else
             {
-                rb.isKinematic = false;
                 lineRenderer.enabled = false;
                 if (isGrabbing)
                 {

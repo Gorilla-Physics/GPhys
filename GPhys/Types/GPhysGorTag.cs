@@ -13,6 +13,7 @@
 // THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND.
 // See the GPhys License for details.
 
+using GPhys.Abstracts;
 using UnityEngine;
 
 namespace GPhys.Types
@@ -23,6 +24,7 @@ namespace GPhys.Types
         public static Transform Transform;
 
         public static bool isInVehicle = false;
+        public static GVehicle Vehicle;
 
         public static void ForceLookAt(Vector3 position, float smoothTime = 0.2f)
         {

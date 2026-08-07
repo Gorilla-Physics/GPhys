@@ -82,6 +82,7 @@ using Hashtable = ExitGames.Client.Photon.Hashtable;
 using OpenVR = Valve.VR.OpenVR;
 using Plane = GPhys.Types.Objects.Vehicles.Plane;
 using Sprite = GPhys.Types.Objects.RaceX.ShockFamily.Sprite;
+using Unity.Burst.Intrinsics;
 
 namespace GPhys
 {
@@ -279,6 +280,7 @@ namespace GPhys
         public GameObject ErrorPrefab;
         public Material ErrorMaterial;
 
+        public GameObject PlasmaGunShipPrefab;
         public GameObject GunShipPrefab;
         public AudioClip[] GSengineSounds;
         public AudioClip[] GSmachineGunSounds;
@@ -1150,12 +1152,12 @@ namespace GPhys
             }
 
 
-            SafeExec.Run(() => InitializeHarmonyPatches(), "Failed to apply Harmony patches");
-            await SafeExec.RunAsync(() => LoadAssetBundles(), "Failed to load asset bundles");
-            await SafeExec.RunAsync(() => SetupCoreComponents(), "Failed to setup core components");
-            await SafeExec.RunAsync(() => SetupSystems(), "Failed to setup systems");
-            await SafeExec.RunAsync(() => InitializeNetworking(), "Failed to initialize networking");
-            await SafeExec.RunAsync(() => FinalizeInitialization(), "Failed to finalize initialization");
+            Run(() => InitializeHarmonyPatches(), "Failed to apply Harmony patches");
+            await RunAsync(() => LoadAssetBundles(), "Failed to load asset bundles");
+            await RunAsync(() => SetupCoreComponents(), "Failed to setup core components");
+            await RunAsync(() => SetupSystems(), "Failed to setup systems");
+            await RunAsync(() => InitializeNetworking(), "Failed to initialize networking");
+            await RunAsync(() => FinalizeInitialization(), "Failed to finalize initialization");
 
             finishLoad = true;
             Debug.Log("GPhys plugin initialization completed successfully.");
@@ -1204,12 +1206,12 @@ namespace GPhys
         {
             LoadingScreen.UpdateLoadingText("Setting up core components...");
 
-            SafeExec.Run(() => SetupGlobalReferences(), "Failed to setup global references");
-            SafeExec.Run(() => LoadAssetsFromBundle(), "Failed to load assets from bundle");
-            SafeExec.Run(() => SetupPipeSystem(), "Failed to setup pipe system");
-            SafeExec.Run(() => SetupHealthSystem(), "Failed to setup health system");
-            SafeExec.Run(() => SetupGUI(), "Failed to setup GUI");
-            SafeExec.Run(() => SetupPlayerComponents(), "Failed to setup player components");
+            Run(() => SetupGlobalReferences(), "Failed to setup global references");
+            Run(() => LoadAssetsFromBundle(), "Failed to load assets from bundle");
+            Run(() => SetupPipeSystem(), "Failed to setup pipe system");
+            Run(() => SetupHealthSystem(), "Failed to setup health system");
+            Run(() => SetupGUI(), "Failed to setup GUI");
+            Run(() => SetupPlayerComponents(), "Failed to setup player components");
 
             await Task.Delay(100);
         }
@@ -1274,8 +1276,8 @@ namespace GPhys
             GPhysGorTag.GameObject = GorillaTagger.Instance.gameObject;
             GPhysGorTag.Transform = GorillaTagger.Instance.transform;
 
-            SafeExec.Run(() => SetupInitialScent(), "Failed to create initial scent");
-            SafeExec.Run(() => SetupDamageSounds(), "Failed to setup damage sounds");
+            Run(() => SetupInitialScent(), "Failed to create initial scent");
+            Run(() => SetupDamageSounds(), "Failed to setup damage sounds");
         }
 
         private void SetupInitialScent()
@@ -1356,17 +1358,17 @@ namespace GPhys
         {
             LoadingScreen.UpdateLoadingText("Setting up systems...");
 
-            SafeExec.Run(() => SetupVRGUI(), "Failed to setup VR GUI");
-            SafeExec.Run(() => SetupGlobalEffects(), "Failed to setup global effects");
-            SafeExec.Run(() => SetupCaptions(), "Failed to setup captions");
-            SafeExec.Run(() => SetupPlatformDetection(), "Failed to setup platform detection");
-            SafeExec.Run(() => SetupTeleporter(), "Failed to setup campaign teleporter");
-            SafeExec.Run(() => SetupWaterAndScenes(), "Failed to setup water and scenes");
-            SafeExec.Run(() => InitializeCanisterSystem(), "Failed to initialize canister system");
+            Run(() => SetupVRGUI(), "Failed to setup VR GUI");
+            Run(() => SetupGlobalEffects(), "Failed to setup global effects");
+            Run(() => SetupCaptions(), "Failed to setup captions");
+            Run(() => SetupPlatformDetection(), "Failed to setup platform detection");
+            Run(() => SetupTeleporter(), "Failed to setup campaign teleporter");
+            Run(() => SetupWaterAndScenes(), "Failed to setup water and scenes");
+            Run(() => InitializeCanisterSystem(), "Failed to initialize canister system");
 
-            await SafeExec.RunAsync(() => SetupCampaignSystem(), "Failed to setup campaign system");
-            await SafeExec.RunAsync(() => SetupAchievements(), "Failed to setup achievements");
-            SafeExec.Run(() => SetupLambdaCacheSpawner(), "dick");
+            await RunAsync(() => SetupCampaignSystem(), "Failed to setup campaign system");
+            await RunAsync(() => SetupAchievements(), "Failed to setup achievements");
+            Run(() => SetupLambdaCacheSpawner(), "dick");
         }
 
 
@@ -1406,6 +1408,25 @@ namespace GPhys
                     LoadAsset<AudioClip>("explode06")
                 },
                 ParticlePrefab = LoadAsset<GameObject>("GunshipBelly_Explode"),
+                DamagePlayer = true,
+                DamageAmount = 300f,
+                AudioDistanceMultiplier = 17f,
+                ExplosionRadius = 20f,
+                ExplosionForce = 29942f,
+                earRing = false,
+            });
+            ExplosionLibrary.Instance.RegisterExplosionType("PlasmaBelly_Explode", new ExplosionLibrary.ExplosionData()
+            {
+                BoomSFX = new AudioClip[] {
+                    LoadAsset<AudioClip>("explode00"),
+                    LoadAsset<AudioClip>("explode01"),
+                    LoadAsset<AudioClip>("explode02"),
+                    LoadAsset<AudioClip>("explode03"),
+                    LoadAsset<AudioClip>("explode04"),
+                    LoadAsset<AudioClip>("explode05"),
+                    LoadAsset<AudioClip>("explode06")
+                },
+                ParticlePrefab = LoadAsset<GameObject>("PlasmaBelly_Explode"),
                 DamagePlayer = true,
                 DamageAmount = 300f,
                 AudioDistanceMultiplier = 17f,
@@ -1486,6 +1507,20 @@ namespace GPhys
                 IsLethal = false,
                 earRing = false,
                 ExplosionForce = 0, // we dont add any force
+            });
+            ExplosionLibrary.Instance.RegisterExplosionType("GFlech", new ExplosionLibrary.ExplosionData()
+            {
+                BoomSFX = new AudioClip[] {
+                    LoadAsset<AudioClip>("flechette_explode1"),
+                    LoadAsset<AudioClip>("flechette_explode2"),
+                    LoadAsset<AudioClip>("flechette_explode3"),
+                },
+                ParticlePrefab = LoadAsset<GameObject>("GFlechSplosion"),
+                DamagePlayer = true,
+                DamageAmount = 120f,
+                IsLethal = false,
+                earRing = false,
+                ExplosionForce = 8000f, // we dont add any force
             });
         }
 
@@ -1788,11 +1823,11 @@ namespace GPhys
         {
             LoadingScreen.UpdateLoadingText("Initializing networking...");
 
-            SafeExec.Run(() => SetupProfiler(), "Failed to setup profiler");
-            SafeExec.Run(() => SetupAddons(), "Failed to setup addons");
-            await SafeExec.RunAsync(() => ConnectToNetwork(), "Failed to connect to network");
-            SafeExec.Run(() => SetupCallbacks(), "Failed to setup callbacks");
-            await SafeExec.RunAsync(() => SetupDeveloperStatus(), "Failed to setup developer status");
+            Run(() => SetupProfiler(), "Failed to setup profiler");
+            Run(() => SetupAddons(), "Failed to setup addons");
+            await RunAsync(() => ConnectToNetwork(), "Failed to connect to network");
+            Run(() => SetupCallbacks(), "Failed to setup callbacks");
+            await RunAsync(() => SetupDeveloperStatus(), "Failed to setup developer status");
         }
 
         private void SetupProfiler()
@@ -1975,9 +2010,9 @@ namespace GPhys
 
             await Task.Delay(2000);
 
-            SafeExec.Run(() => SetupConfiguration(), "Failed to setup configuration");
-            SafeExec.Run(() => LoadAudioSettings(), "Failed to load audio settings");
-            SafeExec.Run(() => SetupGLua(), "Failed to setup GLua");
+            Run(() => SetupConfiguration(), "Failed to setup configuration");
+            Run(() => LoadAudioSettings(), "Failed to load audio settings");
+            Run(() => SetupGLua(), "Failed to setup GLua");
 
             LoadingScreen.StopLoadingScreen();
             SetupWindow();
@@ -1985,7 +2020,7 @@ namespace GPhys
 
         public void SetupGLua()
         {
-            //   GLua.Instance.Init();
+           // GLua.Instance.Init();
         }
 
         public void TestGLua()
@@ -2150,6 +2185,7 @@ namespace GPhys
             RocketProjectilePrefab = LoadAsset<GameObject>("RocketProjectile_P");
             BarnaclePrefab = LoadAsset<GameObject>("ClassicBarnacle_P");
             GunShipPrefab = LoadAsset<GameObject>("Gunship_P");
+            PlasmaGunShipPrefab = LoadAsset<GameObject>("PlasmaGunship_P");
             Classic_StriderPrefab = LoadAsset<GameObject>("ClassicStrider_P");
             StriderPrefab = LoadAsset<GameObject>("Strider_P");
             JalopyPrefab = LoadAsset<GameObject>("Jalopy_P");
@@ -2366,41 +2402,43 @@ namespace GPhys
             allPrefabs.Add(CreateGPhysObject(Door01Prefab, (pos, rot) => SpawnDoor(pos, rot), new GPhysObject.Data { NickName = "Door01", ObjectType = "Phys Objects" }, (pos, rot) => SpawnDoor(pos, rot).gameObject));
             allPrefabs.Add(CreateGPhysObject(ThumperPrefab, (pos, rot) => SpawnThumper(pos, rot), new GPhysObject.Data { NickName = "Thumper", ObjectType = "Phys Objects" }, (pos, rot) => SpawnThumper(pos, rot).gameObject, (pos) => TrySpawnThumper(pos, Quaternion.identity)));
             // Weapons
-            allPrefabs.Add(CreateGPhysObject(PhysGunPrefab, (pos, rot) => SpawnPhysGun(pos, rot), new GPhysObject.Data { NickName = "PhysGun", ObjectType = "Weapons" }, (pos, rot) => SpawnGravGun(pos, rot)));
+           /* allPrefabs.Add(CreateGPhysObject(PhysGunPrefab, (pos, rot) => SpawnPhysGun(pos, rot), new GPhysObject.Data { NickName = "PhysGun", ObjectType = "Weapons" }, (pos, rot) => SpawnGravGun(pos, rot)));
             allPrefabs.Add(CreateGPhysObject(GravGunPrefab, (pos, rot) => SpawnGravGun(pos, rot), new GPhysObject.Data { NickName = "GravGun", ObjectType = "Weapons" }, (pos, rot) => SpawnGravGun(pos, rot)));
             allPrefabs.Add(CreateGPhysObject(ToolGunPrefab, (pos, rot) => SpawnToolGun(pos, rot), new GPhysObject.Data { NickName = "ToolGun", ObjectType = "Weapons" }, (pos, rot) => SpawnToolGun(pos, rot)));
-            allPrefabs.Add(CreateGPhysObject(BombPrefab, (pos, rot) => SpawnBomb(pos, rot), new GPhysObject.Data { NickName = "Bomb", ObjectType = "Weapons" }, (pos, rot) => SpawnBomb(pos, rot)));
+            */allPrefabs.Add(CreateGPhysObject(BombPrefab, (pos, rot) => SpawnBomb(pos, rot), new GPhysObject.Data { NickName = "Bomb", ObjectType = "Weapons" }, (pos, rot) => SpawnBomb(pos, rot)));
             allPrefabs.Add(CreateGPhysObject(ChopperBomb, (pos, rot) => SpawnHelicopterBomb(pos, rot), new GPhysObject.Data { NickName = "Chopper Bomb", ObjectType = "Weapons" }, (pos, rot) => SpawnHelicopterBomb(pos, rot)));
-            allPrefabs.Add(CreateGPhysObject(PistolPrefab, (pos, rot) => SpawnPistol(pos, rot), new GPhysObject.Data { NickName = "Pistol", ObjectType = "Weapons" }, (pos, rot) => SpawnPistol(pos, rot)));
+            /*allPrefabs.Add(CreateGPhysObject(PistolPrefab, (pos, rot) => SpawnPistol(pos, rot), new GPhysObject.Data { NickName = "Pistol", ObjectType = "Weapons" }, (pos, rot) => SpawnPistol(pos, rot)));
             allPrefabs.Add(CreateGPhysObject(RocketLauncherPrefab, (pos, rot) => SpawnRocketLauncher(pos, rot), new GPhysObject.Data { NickName = "RocketLauncher", ObjectType = "Weapons" }, (pos, rot) => SpawnRocketLauncher(pos, rot)));
             allPrefabs.Add(CreateGPhysObject(CumLauncherPrefab, (pos, rot) => SpawnRocketLauncher(pos, rot, RocketType.Mortar), new GPhysObject.Data { NickName = "MortarLauncher", ObjectType = "Weapons" }, (pos, rot) => SpawnRocketLauncher(pos, rot, RocketType.Mortar)));
             allPrefabs.Add(CreateGPhysObject(StasisCannonPrefab, (pos, rot) => SpawnStasisCannon(pos, rot), new GPhysObject.Data { NickName = "StasisCannon", ObjectType = "Weapons" }, (pos, rot) => SpawnStasisCannon(pos, rot)));
-            allPrefabs.Add(CreateGPhysObject(MagnetPrefab, (pos, rot) => SpawnMagnet(pos + new Vector3(0, 8.6f, 0), rot), new GPhysObject.Data { NickName = "Magnet", ObjectType = "Weapons" }, (pos, rot) => SpawnMagnet(pos + new Vector3(0, 8.6f, 0), rot)));
-            allPrefabs.Add(CreateGPhysObject(CrowbarPrefab, (pos, rot) => SpawnCrowbar(pos, rot), new GPhysObject.Data { NickName = "Crowbar", ObjectType = "Weapons" }, (pos, rot) => SpawnCrowbar(pos, rot)));
+                        allPrefabs.Add(CreateGPhysObject(CrowbarPrefab, (pos, rot) => SpawnCrowbar(pos, rot), new GPhysObject.Data { NickName = "Crowbar", ObjectType = "Weapons" }, (pos, rot) => SpawnCrowbar(pos, rot)));
             allPrefabs.Add(CreateGPhysObject(TauCannonPrefab, (pos, rot) => SpawnTauCannon(pos, rot), new GPhysObject.Data { NickName = "Tau Cannon", ObjectType = "Weapons" }, (pos, rot) => SpawnTauCannon(pos, rot)));
-            allPrefabs.Add(CreateGPhysObject(LongJumpModel, (pos, rot) => SpawnHEVLongJumpModule(pos + new Vector3(0, 3, 5), rot), new GPhysObject.Data { NickName = "HEV Long Jump Module", ObjectType = "Weapons" }, (pos, rot) => SpawnHEVLongJumpModule(pos + new Vector3(0, 3, 5), rot)));
-            allPrefabs.Add(CreateGPhysObject(displacerCannonObject, (pos, rot) => SpawnDisplacerCannon(pos + new Vector3(0, 2, 0), rot), new GPhysObject.Data { NickName = "Displacer Cannon", ObjectType = "Weapons" }, (pos, rot) => SpawnDisplacerCannon(pos + new Vector3(0, 2, 0), rot)));
+            */allPrefabs.Add(CreateGPhysObject(LongJumpModel, (pos, rot) => SpawnHEVLongJumpModule(pos + new Vector3(0, 3, 5), rot), new GPhysObject.Data { NickName = "HEV Long Jump Module", ObjectType = "Weapons" }, (pos, rot) => SpawnHEVLongJumpModule(pos + new Vector3(0, 3, 5), rot)));
+           // allPrefabs.Add(CreateGPhysObject(displacerCannonObject, (pos, rot) => SpawnDisplacerCannon(pos + new Vector3(0, 2, 0), rot), new GPhysObject.Data { NickName = "Displacer Cannon", ObjectType = "Weapons" }, (pos, rot) => SpawnDisplacerCannon(pos + new Vector3(0, 2, 0), rot)));
             //smg
-            allPrefabs.Add(CreateGPhysObject(SMGPrefab, (pos, rot) => SpawnSMG(pos, rot), new GPhysObject.Data { NickName = "SMG", ObjectType = "Weapons" }, (pos, rot) => SpawnSMG(pos, rot)));
+           // allPrefabs.Add(CreateGPhysObject(SMGPrefab, (pos, rot) => SpawnSMG(pos, rot), new GPhysObject.Data { NickName = "SMG", ObjectType = "Weapons" }, (pos, rot) => SpawnSMG(pos, rot)));
             allPrefabs.Add(CreateGPhysObject(
                 CombineBallPrefab,
-                (pos, rot) => SpawnCombineBall(pos, rot, Vector3.zero), // Ensure .gameObject is used to convert CombineBall to GameObject
+                (pos, rot) => SpawnCombineBall(pos, rot, Vector3.zero), 
                 new GPhysObject.Data { NickName = "Combine Ball", ObjectType = "Weapons" },
-                (pos, rot) => SpawnCombineBall(pos, rot, Vector3.zero).gameObject // Ensure .gameObject is used here as well
+                (pos, rot) => SpawnCombineBall(pos, rot, Vector3.zero).gameObject 
             ));
+            allPrefabs.Add(CreateGPhysObject(MagnetPrefab, (pos, rot) => SpawnMagnet(pos + new Vector3(0, 8.6f, 0), rot), new GPhysObject.Data { NickName = "Magnet", ObjectType = "Weapons" }, (pos, rot) => SpawnMagnet(pos + new Vector3(0, 8.6f, 0), rot)));
             // ar2
-            allPrefabs.Add(CreateGPhysObject(
+           /* allPrefabs.Add(CreateGPhysObject(
                 AR2Prefab,
                 (pos, rot) => SpawnAR2(pos, rot),
                 new GPhysObject.Data { NickName = "AR2", ObjectType = "Weapons" },
                 (pos, rot) => SpawnAR2(pos, rot)
-            ));
+            ));*/
             allPrefabs.Add(CreateGPhysObject(
                 StriderBusterPrefab,
                 (pos, rot) => SpawnStriderBuster(pos, rot),
                 new GPhysObject.Data { NickName = "Strider Buster", ObjectType = "Weapons" },
                 (pos, rot) => SpawnStriderBuster(pos, rot).gameObject
             ));
+
+
             // Entities
             allPrefabs.Add(CreateGPhysObject(HeadcrabPrefab, (pos, rot) => SpawnHeadcrab(pos, rot), new GPhysObject.Data { NickName = "Fast Headcrab", ObjectType = "Entities" }, (pos, rot) => SpawnHeadcrab(pos, rot).gameObject));
             allPrefabs.Add(CreateGPhysObject(HeadcrabSlowPrefab, (pos, rot) => SpawnHeadcrab(pos, rot, HeadcrabType.Normal), new GPhysObject.Data { NickName = "Headcrab", ObjectType = "Entities" }, (pos, rot) => SpawnHeadcrab(pos, rot, HeadcrabType.Normal).gameObject));
@@ -2416,6 +2454,7 @@ namespace GPhys
             allPrefabs.Add(CreateGPhysObject(SCP173Prefab, (pos, rot) => SpawnSCP173(pos + new Vector3(0, 0, 3), rot), new GPhysObject.Data { NickName = "SCP173", ObjectType = "Entities" }, (pos, rot) => SpawnSCP173(pos + new Vector3(0, 0, 3), rot)));
             allPrefabs.Add(CreateGPhysObject(SCP096Prefab, (pos, rot) => SpawnSCP096(pos + new Vector3(0, 0, 3), rot), new GPhysObject.Data { NickName = "SCP096", ObjectType = "Entities" }, (pos, rot) => SpawnSCP096(pos + new Vector3(0, 0, 3), rot)));
             allPrefabs.Add(CreateGPhysObject(GunShipPrefab, (pos, rot) => SpawnGunship(pos + new Vector3(0, 12, 0), rot), new GPhysObject.Data { NickName = "GunShip", ObjectType = "Entities" }, (pos, rot) => SpawnGunship(pos + new Vector3(0, 12, 0), rot).gameObject));
+            allPrefabs.Add(CreateGPhysObject(PlasmaGunShipPrefab, (pos, rot) => SpawnPlasmaGunship(pos + new Vector3(0, 12, 0), rot), new GPhysObject.Data { NickName = "Plasma GunShip", ObjectType = "Entities" }, (pos, rot) => SpawnPlasmaGunship(pos + new Vector3(0, 12, 0), rot).gameObject));
             allPrefabs.Add(CreateGPhysObject(StriderPrefab, (pos, rot) => SpawnStrider(pos + new Vector3(0, 7, 0), rot), new GPhysObject.Data { NickName = "Strider", ObjectType = "Entities" }, (pos, rot) => SpawnStrider(pos + new Vector3(0, 7, 0), rot).gameObject));
             allPrefabs.Add(CreateGPhysObject(StriderPrefab, (pos, rot) => SpawnStrider(pos + new Vector3(0, 7, 0), rot, true), new GPhysObject.Data { NickName = "Strider (Agressive)", ObjectType = "Entities" }, (pos, rot) => SpawnStrider(pos + new Vector3(0, 7, 0), rot, true).gameObject));
             allPrefabs.Add(CreateGPhysObject(GonarchPrefab, (pos, rot) => SpawnGonarch(pos + new Vector3(0, 0, 3), rot), new GPhysObject.Data { NickName = "Gonarch", ObjectType = "Entities" }, (pos, rot) => SpawnGonarch(pos + new Vector3(0, 0, 3), rot).gameObject));
@@ -6446,12 +6485,10 @@ LoadAsset<AudioClip>("Welcome To City 17"), // 181
             return physicObject;
         }
 
-        public GameObject SpawnDisplacerCannon(Vector3 position, Quaternion rotation)
+        public GameObject SpawnDisplacerCannon(Transform parent = null)
         {
             GameObject obj = GameObject.Instantiate(displacerCannonObject);
 
-            obj.transform.position = position;
-            obj.transform.rotation = rotation;
             DisplacerCannon cann = obj.AddComponent<DisplacerCannon>();
             cann.holdable = obj.AddComponent<GPhysHoldable>();
             cann.shootSound = displacerCannonAudioClips["displacer_self"];
@@ -6463,16 +6500,18 @@ LoadAsset<AudioClip>("Welcome To City 17"), // 181
             cann.displacerCannonProjectilePrefab = displacerCannonProjectilePrefab;
             cann.gameObject.layer = 18;
             DisplacerCannon.displacerCannonBoomPrefab = displacerCannonBoomPrefab;
-
-            IgnoreObject(obj.GetComponents<Collider>()[0]);
-            IgnoreObject(obj.GetComponents<Collider>()[1]);
+            cann.GetComponent<GPhysHoldable>().Setup(new GPhysHoldable.HoldPoint[] {
+                new GPhysHoldable.HoldPoint() {
+                    point = cann.transform.FindBone("HoldPoint")
+                }
+            }, parent);
             cann.Init();
-            createdObjects.Add(obj);
+
             return obj;
         }
-        public GameObject SpawnGravGun(Vector3 position, Quaternion rotation)
+        public GameObject SpawnGravGun(Transform parent = null)
         {
-            GameObject physGun = Instantiate(GravGunPrefab, position, rotation);
+            GameObject physGun = Instantiate(GravGunPrefab);
             if (physGun == null)
             {
                 Debug.LogError("Failed to instantiate Phys Gun.");
@@ -6481,18 +6520,18 @@ LoadAsset<AudioClip>("Welcome To City 17"), // 181
             physGun.AddComponent<GravGun>();
             physGun.AddComponent<GPhysHoldable>();
             physGun.GetComponent<GravGun>().sfxSource = physGun.GetComponent<AudioSource>();
-            physGun.layer = 18;
-            IgnoreObject(physGun.GetComponents<Collider>()[0]);
-            IgnoreObject(physGun.GetComponents<Collider>()[1]);
             Debug.Log("Spawned Grav Gun");
-
-            createdObjects.Add(physGun);
+            physGun.GetComponent<GPhysHoldable>().Setup(new GPhysHoldable.HoldPoint[] {
+                new GPhysHoldable.HoldPoint() {
+                    point = physGun.transform.FindBone("HoldPointHEV")
+                }
+            }, parent);
             return physGun;
         }
 
-        public GameObject SpawnPhysGun(Vector3 position, Quaternion rotation)
+        public GameObject SpawnPhysGun(Transform parent = null)
         {
-            GameObject physGun = Instantiate(PhysGunPrefab, position, rotation);
+            GameObject physGun = Instantiate(PhysGunPrefab);
             if (physGun == null)
             {
                 Debug.LogError("Failed to instantiate Phys Gun.");
@@ -6513,18 +6552,17 @@ LoadAsset<AudioClip>("Welcome To City 17"), // 181
                 .GetChild(0)
                 .GetChild(0)
                 .gameObject.GetComponent<ParticleSystem>();
-            physGun.layer = 18;
-            IgnoreObject(physGun.GetComponents<Collider>()[0]);
-            IgnoreObject(physGun.GetComponents<Collider>()[1]);
-            Debug.Log("Spawned Phys Gun");
-
-            createdObjects.Add(physGun);
+            physGun.GetComponent<GPhysHoldable>().Setup(new GPhysHoldable.HoldPoint[] {
+                new GPhysHoldable.HoldPoint() {
+                    point = physGun.transform.FindBone("HoldPoint")
+                }
+            }, parent);
             return physGun;
         }
 
-        public GameObject SpawnStasisCannon(Vector3 position, Quaternion rotation)
+        public GameObject SpawnStasisCannon(Transform parent = null)
         {
-            GameObject stasisCann = Instantiate(StasisCannonPrefab, position, rotation);
+            GameObject stasisCann = Instantiate(StasisCannonPrefab);
             if (stasisCann == null)
             {
                 Debug.LogError("Failed to instantiate Stasis Cannon Gun Thingy.");
@@ -6552,12 +6590,12 @@ LoadAsset<AudioClip>("Welcome To City 17"), // 181
             stasisCann.GetComponent<StasisCannon>().unfreeze = Stasis_Unfreeze;
             stasisCann.GetComponent<StasisCannon>().grab = Stasis_Grab;
 
-            stasisCann.layer = 18;
-            IgnoreObject(stasisCann.GetComponents<Collider>()[0]);
-            IgnoreObject(stasisCann.GetComponents<Collider>()[1]);
-            Debug.Log("Spawned Stasis Cannon");
+            stasisCann.GetComponent<GPhysHoldable>().Setup(new GPhysHoldable.HoldPoint[] {
+                new GPhysHoldable.HoldPoint() {
+                    point = stasisCann.transform.FindBone("HoldPoint")
+                }
+            }, parent);
 
-            createdObjects.Add(stasisCann);
             return stasisCann;
         }
 
@@ -6574,19 +6612,14 @@ LoadAsset<AudioClip>("Welcome To City 17"), // 181
             return RocketLauncherPrefab;
         }
 
-        public GameObject SpawnRocketLauncher(
-            Vector3 position,
-            Quaternion rotation,
-            RocketType rocketType = RocketType.Normal
-        )
+        public GameObject SpawnRocketLauncher(Transform parent = null)
         {
-            GameObject RocketLauncherPrefab = getRocketLauncherPrefab(rocketType);
             if (RocketLauncherPrefab == null)
             {
                 Debug.LogError("Rocket Launcher prefab is null. Cannot spawn Rocket Launcher.");
                 return null;
             }
-            GameObject rocketLauncher = Instantiate(RocketLauncherPrefab, position, rotation);
+            GameObject rocketLauncher = Instantiate(RocketLauncherPrefab);
             if (rocketLauncher == null)
             {
                 Debug.LogError("Failed to instantiate Rocket Launcher.");
@@ -6595,7 +6628,7 @@ LoadAsset<AudioClip>("Welcome To City 17"), // 181
             rocketLauncher.AddComponent<RocketLauncher>();
             rocketLauncher.GetComponent<RocketLauncher>().launchPoint =
                 rocketLauncher.transform.FindBone("LaunchPoint");
-            rocketLauncher.GetComponent<RocketLauncher>().rocketType = rocketType;
+            rocketLauncher.GetComponent<RocketLauncher>().rocketType = RocketType.Normal;
             rocketLauncher.GetComponent<RocketLauncher>().rocketPrefab = RocketProjectilePrefab;
             rocketLauncher.AddComponent<GPhysHoldable>();
             rocketLauncher.GetComponent<RocketLauncher>().sfxSource =
@@ -6603,27 +6636,17 @@ LoadAsset<AudioClip>("Welcome To City 17"), // 181
             rocketLauncher.GetComponent<RocketLauncher>().launchParticles = rocketLauncher
                 .transform.FindBone("LaunchPoint")
                 .GetChild(0)
-                .GetComponent<ParticleSystem>();
-            switch (rocketType)
-            {
-                case RocketType.Normal:
-                    rocketLauncher.GetComponent<RocketLauncher>().launchFireClip =
+                .GetComponent<ParticleSystem>();                    
+            rocketLauncher.GetComponent<RocketLauncher>().launchFireClip =
                         RocketLauncherSounds[0];
-                    break;
-
-                case RocketType.Mortar:
-                    rocketLauncher.GetComponent<RocketLauncher>().launchFireClip =
-                        CumLauncherSounds[0];
-                    break;
-            }
             rocketLauncher.GetComponent<RocketLauncher>().rocketExplode = RocketLauncherSounds[1];
-
-            rocketLauncher.layer = 18;
-            IgnoreObject(rocketLauncher.GetComponents<Collider>()[0]);
-            IgnoreObject(rocketLauncher.GetComponents<Collider>()[1]);
+            rocketLauncher.GetComponent<GPhysHoldable>().Setup(new GPhysHoldable.HoldPoint[] {
+                new GPhysHoldable.HoldPoint() {
+                    point = rocketLauncher.transform.FindBone("HoldPoint")
+                }
+            }, parent);
             Debug.Log("Spawned Rocket Launcher");
 
-            createdObjects.Add(rocketLauncher);
             return rocketLauncher;
         }
 
@@ -6708,9 +6731,9 @@ LoadAsset<AudioClip>("Welcome To City 17"), // 181
             return node;
         }
 
-        public GameObject SpawnToolGun(Vector3 position, Quaternion rotation, bool forceInHand = false, bool leftHand = false)
+        public ToolGun SpawnToolGun(Transform parent = null)
         {
-            GameObject toolGun = Instantiate(ToolGunPrefab, position, rotation);
+            GameObject toolGun = Instantiate(ToolGunPrefab);
             if (toolGun == null)
             {
                 Debug.LogError("Failed to instantiate Tool Gun.");
@@ -6729,27 +6752,15 @@ LoadAsset<AudioClip>("Welcome To City 17"), // 181
                 .gameObject.GetComponent<ParticleSystem>();
             toolGun.GetComponent<ToolGun>().objectTypeText =
                 toolGun.GetComponentInChildren<TextMeshProUGUI>();
-            toolGun.layer = 18;
-            IgnoreObject(toolGun.GetComponents<Collider>()[0]);
-            IgnoreObject(toolGun.GetComponents<Collider>()[1]);
-            IgnoreObject(
-                toolGun.GetComponents<Collider>()[0],
-                PipeToolGun.transform.GetChild(0).GetComponent<MeshCollider>()
-            );
-            IgnoreObject(
-                toolGun.GetComponents<Collider>()[1],
-                PipeToolGun.transform.GetChild(0).GetComponent<MeshCollider>()
-            );
             Debug.Log("Spawned Tool Gun");
 
-            if (forceInHand)
-            {
-                GPhysHoldable holdable = toolGun.GetComponent<GPhysHoldable>();
-                holdable.ForceHold(leftHand ? VRRig.LocalRig.leftHandTransform : VRRig.LocalRig.rightHandTransform);
-            }
+            toolGun.GetComponent<GPhysHoldable>().Setup(new GPhysHoldable.HoldPoint[] {
+                new GPhysHoldable.HoldPoint() { 
+                    point = toolGun.transform.FindBone("HoldPoint")
+                }
+            }, parent); 
 
-            createdObjects.Add(toolGun);
-            return toolGun;
+            return toolGun.GetComponent<ToolGun>();
         }
 
         public CombineBall SpawnCombineBall(Vector3 positon, Quaternion rotation, Vector3 velocity)
@@ -6829,9 +6840,9 @@ LoadAsset<AudioClip>("Welcome To City 17"), // 181
             createdObjects.Add(obj);
             return (SomethingThatsAgainstStriders)striderBuster;
         }
-        public GameObject SpawnAR2(Vector3 position, Quaternion rotation)
+        public GameObject SpawnAR2(Transform parent = null)
         {
-            GameObject ar2 = Instantiate(AR2Prefab, position, rotation);
+            GameObject ar2 = Instantiate(AR2Prefab);
             if (ar2 == null)
             {
                 Debug.LogError("Failed to instantiate Tool Gun.");
@@ -6853,26 +6864,19 @@ LoadAsset<AudioClip>("Welcome To City 17"), // 181
             ar2.GetComponent<AR2>().ar2Charge = ar2Charge;
             ar2.GetComponent<AR2>().bulletHolePrefab = BulletHolePrefab;
             ar2.GetComponent<AR2>().bulletHoleBloodPrefab = BulletHoleBloodPrefab;
-            ar2.layer = 18;
-            IgnoreObject(ar2.GetComponents<Collider>()[0]);
-            IgnoreObject(ar2.GetComponents<Collider>()[1]);
-            IgnoreObject(
-                ar2.GetComponents<Collider>()[0],
-                PipeToolGun.transform.GetChild(0).GetComponent<MeshCollider>()
-            );
-            IgnoreObject(
-                ar2.GetComponents<Collider>()[1],
-                PipeToolGun.transform.GetChild(0).GetComponent<MeshCollider>()
-            );
+            ar2.GetComponent<GPhysHoldable>().Setup(new GPhysHoldable.HoldPoint[] {
+                new GPhysHoldable.HoldPoint() {
+                    point = ar2.transform.FindBone("HoldPoint")
+                }
+            }, parent);
             Debug.Log("Spawned AR2");
 
-            createdObjects.Add(ar2);
             return ar2;
         }
 
-        public GameObject SpawnSMG(Vector3 position, Quaternion rotation)
+        public GameObject SpawnSMG(Transform parent = null)
         {
-            GameObject smg = Instantiate(SMGPrefab, position, rotation);
+            GameObject smg = Instantiate(SMGPrefab);
             if (smg == null)
             {
                 Debug.LogError("Failed to instantiate Tool Gun.");
@@ -6893,26 +6897,19 @@ LoadAsset<AudioClip>("Welcome To City 17"), // 181
             smg.GetComponent<SMG>().smgGrenadeShotSound = smgGrenadeShotSound;
             smg.GetComponent<SMG>().bulletHolePrefab = BulletHolePrefab;
             smg.GetComponent<SMG>().bulletHoleBloodPrefab = BulletHoleBloodPrefab;
-            smg.layer = 18;
-            IgnoreObject(smg.GetComponents<Collider>()[0]);
-            IgnoreObject(smg.GetComponents<Collider>()[1]);
-            IgnoreObject(
-                smg.GetComponents<Collider>()[0],
-                PipeToolGun.transform.GetChild(0).GetComponent<MeshCollider>()
-            );
-            IgnoreObject(
-                smg.GetComponents<Collider>()[1],
-                PipeToolGun.transform.GetChild(0).GetComponent<MeshCollider>()
-            );
-            Debug.Log("Spawned smg");
 
-            createdObjects.Add(smg);
+            smg.GetComponent<GPhysHoldable>().Setup(new GPhysHoldable.HoldPoint[] {
+                new GPhysHoldable.HoldPoint() {
+                    point = smg.transform.FindBone("HoldPoint")
+                }
+            }, parent);
+
             return smg;
         }
 
-        public GameObject SpawnPistol(Vector3 position, Quaternion rotation)
+        public GameObject SpawnPistol(Transform parent = null)
         {
-            GameObject pistol = Instantiate(PistolPrefab, position, rotation);
+            GameObject pistol = Instantiate(PistolPrefab);
             if (pistol == null)
             {
                 Debug.LogError("Failed to instantiate Tool Gun.");
@@ -6933,20 +6930,15 @@ LoadAsset<AudioClip>("Welcome To City 17"), // 181
                 PistolemptyClickSounds.Clone();
             pistol.GetComponent<Pistol>().bulletHolePrefab = BulletHolePrefab;
             pistol.GetComponent<Pistol>().bulletHoleBloodPrefab = BulletHoleBloodPrefab;
-            pistol.layer = 18;
-            IgnoreObject(pistol.GetComponents<Collider>()[0]);
-            IgnoreObject(pistol.GetComponents<Collider>()[1]);
-            IgnoreObject(
-                pistol.GetComponents<Collider>()[0],
-                PipeToolGun.transform.GetChild(0).GetComponent<MeshCollider>()
-            );
-            IgnoreObject(
-                pistol.GetComponents<Collider>()[1],
-                PipeToolGun.transform.GetChild(0).GetComponent<MeshCollider>()
-            );
+
             Debug.Log("Spawned Pistol");
 
-            createdObjects.Add(pistol);
+            pistol.GetComponent<GPhysHoldable>().Setup(new GPhysHoldable.HoldPoint[] {
+                new GPhysHoldable.HoldPoint() {
+                    point = pistol.transform.FindBone("HoldPoint")
+                }
+            }, parent);
+
             return pistol;
         }
 
@@ -6964,13 +6956,13 @@ LoadAsset<AudioClip>("Welcome To City 17"), // 181
             return battery;
         }
 
-        public GameObject SpawnTauCannon(Vector3 positon, Quaternion rotation)
+        public GameObject SpawnTauCannon(Transform parent = null)
         {
             if (TauCannonPrefab == null)
             {
                 Debug.LogError("tau cannon is null 3:");
             }
-            GameObject tauCann = Instantiate(TauCannonPrefab, positon, rotation);
+            GameObject tauCann = Instantiate(TauCannonPrefab);
             TauCannon cannon = tauCann.AddComponent<TauCannon>();
             cannon.chargeSounds = (AudioClip[])TauCannonchargeSounds.Clone();
             cannon.fireSounds = (AudioClip[])TauCannonfireSounds.Clone();
@@ -6978,14 +6970,13 @@ LoadAsset<AudioClip>("Welcome To City 17"), // 181
             cannon.overchargeSound = TauCannonoverchargeSound;
             cannon.spinUpSound = TauCannonspinUpSound;
 
-            cannon.gameObject.layer = 18;
-
             tauCann.AddComponent<GPhysHoldable>();
+            tauCann.GetComponent<GPhysHoldable>().Setup(new GPhysHoldable.HoldPoint[] {
+                new GPhysHoldable.HoldPoint() {
+                    point = tauCann.transform.FindBone("HoldPoint")
+                }
+            }, parent);
 
-            IgnoreObject(tauCann.GetComponents<Collider>()[0]);
-            IgnoreObject(tauCann.GetComponents<Collider>()[1]);
-
-            createdObjects.Add(tauCann);
             return tauCann;
         }
 
@@ -7276,6 +7267,7 @@ LoadAsset<AudioClip>("Welcome To City 17"), // 181
             bombController.manualDetonation = false;
             bombController.destructOnTouch = false;
             var cbase = bomb.AddComponent<AttackChopper.CBaseHeliBomb>();
+            createdObjects.Add(bomb);
             return bomb;
         }
 
@@ -7659,7 +7651,17 @@ LoadAsset<AudioClip>("Welcome To City 17"), // 181
             createdObjects.Add(portal);
             return portal;
         }
+        public static void Run(Action action, string error)
+        {
+            try { action(); }
+            catch (Exception e) { Debug.LogError($"{error}: {e.Message}"); }
+        }
 
+        public static async Task RunAsync(Func<Task> action, string error)
+        {
+            try { await action(); }
+            catch (Exception e) { Debug.LogError($"{error}: {e.Message}"); }
+        }
         public GameObject SpawnAPC(Vector3 position, Quaternion rotation)
         {
             if (APCPrefab == null)
@@ -8286,6 +8288,36 @@ LoadAsset<AudioClip>("Welcome To City 17"), // 181
             gunshipAI.chargeUp_belly = gunship_belly_chargeUp;
             gunshipAI.attack_belly = gunship_belly_attack;
             gunshipAI.isLiveEventShip = isLiveEventShip;
+
+            createdObjects.Add(gunship);
+
+            return gunshipAI;
+        }
+
+        public GNPC SpawnPlasmaGunship(Vector3 position, Quaternion rotation, bool noMusic = false, bool isLiveEventShip = false)
+        {
+            if (PlasmaGunShipPrefab == null)
+            {
+                Debug.LogError("Gunship prefab is null. Cannot spawn Gunship.");
+                return null;
+            }
+            GameObject gunship = Instantiate(PlasmaGunShipPrefab, position, rotation);
+            if (gunship == null)
+            {
+                Debug.LogError("Failed to instantiate Gunship.");
+                return null;
+            }
+            GunShip gunshipAI = gunship.AddComponent<GunShip>();
+            gunshipAI.dontPlayMusic = noMusic;
+            gunshipAI.engineSounds =
+                GSengineSounds != null ? (AudioClip[])GSengineSounds.Clone() : new AudioClip[0];
+            gunshipAI.machineGunSounds = new AudioClip[] { PrecacheAsset<AudioClip>("strider_vox_ping_02"), PrecacheAsset<AudioClip>("plasmaship_attack_stop1") };
+            gunshipAI.alertSounds =
+                GSalertSounds != null ? (AudioClip[])GSalertSounds.Clone() : new AudioClip[0];
+            gunshipAI.chargeUp_belly = PrecacheAsset<AudioClip>("warning_short_dry");
+            gunshipAI.attack_belly = PrecacheAsset<AudioClip>("land_core");
+            gunshipAI.isLiveEventShip = isLiveEventShip;
+            gunshipAI.isPlasmaGunship = true;
 
             createdObjects.Add(gunship);
 
@@ -9222,35 +9254,6 @@ public AudioClip[] FloorTurretshootSounds;
                 return null;
             }
             RollerMine rollerMineAI = rollerMine.AddComponent<RollerMine>();
-            rollerMineAI.idleSounds =
-                RollerMineidleSounds != null
-                    ? (AudioClip[])RollerMineidleSounds.Clone()
-                    : new AudioClip[0];
-            rollerMineAI.tauntSounds =
-                RollerMinetauntSounds != null
-                    ? (AudioClip[])RollerMinetauntSounds.Clone()
-                    : new AudioClip[0];
-            rollerMineAI.shockSounds =
-                RollerMineshockSounds != null
-                    ? (AudioClip[])RollerMineshockSounds.Clone()
-                    : new AudioClip[0];
-            rollerMineAI.warnSounds =
-                RollerMinewarnSounds != null
-                    ? (AudioClip[])RollerMinewarnSounds.Clone()
-                    : new AudioClip[0];
-            rollerMineAI.hurtSounds =
-                RollerMinehurtSounds != null
-                    ? (AudioClip[])RollerMinehurtSounds.Clone()
-                    : new AudioClip[0];
-            rollerMineAI.explosionSounds =
-                RollerMineexplosionSounds != null
-                    ? (AudioClip[])RollerMineexplosionSounds.Clone()
-                    : new AudioClip[0];
-            rollerMineAI.rollSound = RollerMinerollSound;
-            rollerMineAI.rollWithSpikesSound = RollerMinerollWithSpikesSound;
-            rollerMineAI.pingSound = RollerMinepingSound;
-            rollerMineAI.heldSound = RollerMineheldSound;
-
             createdObjects.Add(rollerMine);
             return rollerMineAI;
         }
@@ -10655,23 +10658,6 @@ public AudioClip[] FloorTurretshootSounds;
                 return null;
             }
             ManHack ai = manHack.AddComponent<ManHack>();
-            ai.alertSounds =
-                ManHackalertSounds != null
-                    ? (AudioClip[])ManHackalertSounds.Clone()
-                    : new AudioClip[0];
-            ai.deathSounds =
-                ManHackdeathSounds != null
-                    ? (AudioClip[])ManHackdeathSounds.Clone()
-                    : new AudioClip[0];
-            ai.idleSounds =
-                ManHackidleSounds != null
-                    ? (AudioClip[])ManHackidleSounds.Clone()
-                    : new AudioClip[0];
-            ai.attackSounds =
-                ManHackattackSounds != null
-                    ? (AudioClip[])ManHackattackSounds.Clone()
-                    : new AudioClip[0];
-
             createdObjects.Add(manHack);
             return ai;
         }
@@ -13573,19 +13559,6 @@ public AudioClip[] FloorTurretshootSounds;
                             // you can use this by naming an object "Spore|Type|Size"
                             break;
 
-                        case "RocketLauncher":
-                            RocketType rocketType = RocketType.Normal;
-                            if (parts.Length > 1 && Enum.TryParse(parts[1], out RocketType parsedType))
-                            {
-                                rocketType = parsedType;
-                            }
-                            if (parts.Length > 1 && parts[1] == "Cum")
-                            {
-                                rocketType = RocketType.Mortar;
-                            }
-                            Plugin.Instance.SpawnRocketLauncher(child.position, child.rotation, rocketType);
-                            break;
-
                         default:
                             Plugin.Instance.SpawnObjectWithName(typeStr, child.position, child.rotation);
                             break;
@@ -13843,20 +13816,6 @@ public AudioClip[] FloorTurretshootSounds;
         }
 
         #endregion AudioMixer Stuff
-        public static class SafeExec // whats even the point of this?
-        {
-            public static void Run(Action action, string error)
-            {
-                try { action(); }
-                catch (Exception e) { Debug.LogError($"{error}: {e.Message}"); }
-            }
-
-            public static async Task RunAsync(Func<Task> action, string error)
-            {
-                try { await action(); }
-                catch (Exception e) { Debug.LogError($"{error}: {e.Message}"); }
-            }
-        }
     }
 
     public class PluginInfo

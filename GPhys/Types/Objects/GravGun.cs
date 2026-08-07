@@ -3,6 +3,7 @@ using GPhys.Abstracts;
 using Valve.VR;
 using System.Collections;
 using UnityEngine.InputSystem;
+using GPhys.Types.Objects.FlyingNPCs;
 
 namespace GPhys.Types.Objects
 {
@@ -130,15 +131,15 @@ namespace GPhys.Types.Objects
 
             if (devHoldable == null)
                 devHoldable = GetComponent<GPhysHoldable>();
-            if (rb == null)
-                rb = GetComponent<Rigidbody>();
+           // if (rb == null)
+           //     rb = GetComponent<Rigidbody>();
 
-            bool inHand = devHoldable != null && devHoldable.InHand;
-            bool inLeftHand = devHoldable != null && devHoldable.InLeftHand;
+            bool inHand = devHoldable != null && devHoldable.isHeld;
+            bool inLeftHand = false;
 
             if (inHand)
             {
-                rb.isKinematic = true;
+             //   rb.isKinematic = true;
 
                 bool primaryDown = !Keyboard.current.iKey.isPressed ? inLeftHand
                     ? ControllerInputPoller.instance.leftControllerPrimaryButton
@@ -239,7 +240,7 @@ namespace GPhys.Types.Objects
             }
             else
             {
-                rb.isKinematic = false;
+              //  rb.isKinematic = false;
                 if (isGrabbing)
                 {
                     Release();
@@ -282,6 +283,11 @@ namespace GPhys.Types.Objects
                         {
                             grabbedRigidbody.transform.root.gameObject.GetComponent<StriderBuster>().GrabbedByPlayer();
                         }
+
+                        if(grabbedRigidbody.transform.root.gameObject.TryGetComponent<ManHack>(out ManHack mh))
+                        {
+                            mh.m_bHeldByPhyscannon = true;
+                        }
                     }
                 }
             }
@@ -322,6 +328,10 @@ namespace GPhys.Types.Objects
                 if (grabbedRigidbody.transform.root.gameObject.GetComponent<StriderBuster>() != null)
                 {
                     grabbedRigidbody.transform.root.gameObject.GetComponent<StriderBuster>().ReleasedByPlayer();
+                }
+                if (grabbedRigidbody.transform.root.gameObject.TryGetComponent<ManHack>(out ManHack mh))
+                {
+                    mh.m_bHeldByPhyscannon = false;
                 }
             }
             isGrabbing = false;

@@ -35,7 +35,7 @@ namespace GPhys.Types.Objects
         {
             float triggerValue = 0f;
             var devHoldable = GetComponent<GPhysHoldable>();
-            bool inLeftHand = devHoldable != null && devHoldable.InLeftHand;
+            bool inLeftHand = false;
             triggerValue = ControllerInputPoller.TriggerFloat(inLeftHand ? UnityEngine.XR.XRNode.LeftHand : UnityEngine.XR.XRNode.RightHand);
 
             isActive = true;

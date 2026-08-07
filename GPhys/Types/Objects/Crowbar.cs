@@ -75,7 +75,7 @@ namespace GPhys.Types.Objects
 
         private void Update()
         {
-            bool inHand = devHoldable.InHand;
+            bool inHand = devHoldable.isHeld;
 
             if(inHand && !wasInHandBefore)
             {

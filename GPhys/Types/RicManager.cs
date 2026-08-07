@@ -43,7 +43,7 @@ namespace GPhys.Types
             ricochetPrefab = PrecacheAsset<GameObject>("RicMachine");
         }
 
-        public void SpawnRicochet(Vector3 position, Quaternion rotation = default)
+        public void SpawnRicochet(Vector3 position, Quaternion rotation = default, bool useSound = true)
         {
             if (rotation == default) rotation = Quaternion.identity;
             if (ricochetPrefab != null)
@@ -53,7 +53,10 @@ namespace GPhys.Types
                 GameObject effect = UnityEngine.Object.Instantiate(ricochetPrefab, posOffset, rotation * offset);
                 UnityEngine.Object.Destroy(effect, 5f);
             }
-            ComponentExtensions.PlayClipAtPoint(ImpactSoundManager.Instance.GetRandomTink(), position);
+            if (useSound)
+            {
+                ComponentExtensions.PlayClipAtPoint(ImpactSoundManager.Instance.GetRandomTink(), position);
+            }
             rics.Add(new Ric(position, rotation));
         }
 

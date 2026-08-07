@@ -46,9 +46,6 @@ namespace GPhys.Types.Objects
         private List<GameObject> activeRockets = new List<GameObject>();
         private List<Rocket> activeRocketScripts = new List<Rocket>();
 
-        public string ownerID = "";
-        public bool isMine => !Photon.Pun.PhotonNetwork.InRoom || (Photon.Pun.PhotonNetwork.LocalPlayer.UserId == ownerID || ownerID == "");
-
         public RocketType rocketType = RocketType.Normal;
 
         private const float searchRadius = 15f;
@@ -74,7 +71,7 @@ namespace GPhys.Types.Objects
         public void UpdateLaser()
         {
             var devHoldable = gameObject.GetComponent<GPhysHoldable>();
-            bool inLeftHand = devHoldable.InLeftHand;
+            bool inLeftHand = false;
             if (laserObject.activeSelf)
             {
                 laser.SetPosition(0, laser.transform.position);
@@ -104,27 +101,27 @@ namespace GPhys.Types.Objects
                 }
             }
 
-            if(GetComponent<GPhysHoldable>().InHand && !laserObject.activeSelf && rocketType == RocketType.Normal)
+            if(GetComponent<GPhysHoldable>().isHeld && !laserObject.activeSelf && rocketType == RocketType.Normal)
             {
                 laserObject.SetActive(true);
             }
-            else if ((!GetComponent<GPhysHoldable>().InHand || rocketType != RocketType.Normal) && laserObject.activeSelf)
+            else if ((!GetComponent<GPhysHoldable>().isHeld || rocketType != RocketType.Normal) && laserObject.activeSelf)
             {
                 laserObject.SetActive(false);
             }
 
-            ownerID = GetComponent<GPhysHoldable>()?.ownerUserId ?? "";
+            //ownerID = GetComponent<GPhysHoldable>()?.ownerUserId ?? "";
 
             UpdateLaser();
 
             var devHoldable = gameObject.GetComponent<GPhysHoldable>();
-            bool inHand = devHoldable.InHand;
-            bool inLeftHand = devHoldable.InLeftHand;
-            var rb = gameObject.GetComponent<Rigidbody>();
+            bool inHand = devHoldable.isHeld;
+            bool inLeftHand = false;
+          //  var rb = gameObject.GetComponent<Rigidbody>();
 
             if (inHand)
             {
-                rb.isKinematic = true;
+             //   rb.isKinematic = true;
                 float triggerValue = ControllerInputPoller.TriggerFloat(inLeftHand ? UnityEngine.XR.XRNode.LeftHand : UnityEngine.XR.XRNode.RightHand);
                 if (triggerValue > 0.5f && !launchCooldownActive)
                 {
@@ -133,10 +130,10 @@ namespace GPhys.Types.Objects
             }
             else
             {
-                rb.isKinematic = false;
+              //  rb.isKinematic = false;
             }
 
-            Transform cam = isMine ? Camera.main != null ? Camera.main.transform : null : Plugin.Instance.FindPlayerVRRigByID(ownerID).rightHand.rigTarget;
+            Transform cam = Camera.main != null ? Camera.main.transform : null;
             if (cam != null)
             {
                 for (int i = activeRocketScripts.Count - 1; i >= 0; i--)
@@ -149,7 +146,6 @@ namespace GPhys.Types.Objects
                         continue;
                     }
 
-                    Transform head = XRSettings.isDeviceActive ? inLeftHand ? GTPlayer.Instance.LeftHand.controllerTransform : GTPlayer.Instance.RightHand.controllerTransform : GTPlayer.Instance.headCollider.transform;
                     rocketScript.SetTarget(laserDot.position);
                 }
             }
@@ -163,7 +159,7 @@ namespace GPhys.Types.Objects
             var devHoldable = gameObject.GetComponent<GPhysHoldable>();
             if (Photon.Pun.PhotonNetwork.InRoom && devHoldable != null)
             {
-                GPhys.PhysNetwork.PhysNetworking.SendNetwEvent("holdableaction", devHoldable.ID, "launchrocket",
+                GPhys.PhysNetwork.PhysNetworking.SendNetwEvent("holdableaction", "launchrocket",
                     Photon.Pun.PhotonNetwork.LocalPlayer.UserId);
             }
 

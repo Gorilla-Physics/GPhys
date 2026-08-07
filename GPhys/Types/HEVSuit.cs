@@ -289,6 +289,9 @@ namespace GPhys.Types
 
         public Squad currentSquad = null;
 
+        public GPhysHoldable[] allHoldables;
+        public GPhysHoldable currentHoldable;
+
         public void SetSquad(Squad squad)
         {
             currentSquad = squad;
@@ -517,6 +520,8 @@ namespace GPhys.Types
 
             predefinedSequences.Add("powerup", new HEVSuitSequence().AddStep("battery_pickup").AddStep("power_level_is"));
 
+            Instantiate(PrecacheAsset<GameObject>("WeaponSelect_P")).AddComponent<GWeaponSelect>();
+
             leftHEVHand = new HEVHand(true, GTPlayer.Instance.LeftHand.controllerTransform);
             rightHEVHand = new HEVHand(false, GTPlayer.Instance.RightHand.controllerTransform);
 
@@ -601,6 +606,75 @@ namespace GPhys.Types
         PrecacheAsset<AudioClip>("wade1"), PrecacheAsset<AudioClip>("wade2"),
         PrecacheAsset<AudioClip>("wade3"), PrecacheAsset<AudioClip>("wade4")
     };
+
+            this.DelayedActionFrames(5, () =>
+            {
+                GWeaponSelect.Instance.AddItem("", -1); // hands
+                GWeaponSelect.Instance.AddItem("ToolGun", 0);
+                GWeaponSelect.Instance.AddItem("Pistol", 1);
+                GWeaponSelect.Instance.AddItem("AR2", 2);
+                GWeaponSelect.Instance.AddItem("Gravity Gun", 3);
+                GWeaponSelect.Instance.AddItem("Physics Gun", 4);
+                GWeaponSelect.Instance.AddItem("Tau Cannon", 5);
+                GWeaponSelect.Instance.AddItem("Rocket Launcher", 6);
+                GWeaponSelect.Instance.AddItem("SMG", 7);
+                GWeaponSelect.Instance.AddItem("Displacer Cannon", 8);
+                GWeaponSelect.Instance.AddItem("Stasis Cannon", 9);
+                
+                // load weapons
+                allHoldables = new GPhysHoldable[]
+                {
+                    // ALSO UPDATE PHYSNETWORKING Initialize()!!!! 
+                    Plugin.Instance.SpawnToolGun().GetComponent<GPhysHoldable>(),
+                    Plugin.Instance.SpawnPistol().GetComponent<GPhysHoldable>(),
+                    Plugin.Instance.SpawnAR2().GetComponent<GPhysHoldable>(),
+                    Plugin.Instance.SpawnGravGun().GetComponent<GPhysHoldable>(),
+                    Plugin.Instance.SpawnPhysGun().GetComponent<GPhysHoldable>(),
+                    Plugin.Instance.SpawnTauCannon().GetComponent<GPhysHoldable>(),
+                    Plugin.Instance.SpawnRocketLauncher().GetComponent<GPhysHoldable>(),
+                    Plugin.Instance.SpawnSMG().GetComponent<GPhysHoldable>(),
+                    Plugin.Instance.SpawnDisplacerCannon().GetComponent<GPhysHoldable>(),
+                    Plugin.Instance.SpawnStasisCannon().GetComponent<GPhysHoldable>(),
+                };
+            });
+        }
+
+        public void RegisterCustomHoldable(GPhysHoldable holdable, string name)
+        {
+            if (holdable == null)
+            {
+                Debug.LogWarning($"Attempted to register a null holdable with name '{name}'.");
+                return;
+            }
+            if (string.IsNullOrEmpty(name))
+            {
+                Debug.LogWarning("Attempted to register a holdable with an empty or null name.");
+                return;
+            }
+            if (allHoldables.Contains(holdable))
+            {
+                Debug.LogWarning($"Holdable '{name}' is already registered.");
+                return;
+            }
+            var newHoldables = new List<GPhysHoldable>(allHoldables) { holdable };
+            allHoldables = newHoldables.ToArray();
+            GWeaponSelect.Instance.AddItem(name, allHoldables.Length - 1);
+        }
+
+        public void SetHoldable(GPhysHoldable h)
+        {
+            if (currentHoldable != null)
+                currentHoldable.OnDeselect();
+
+            if (h != null)
+                h.OnSelect();
+
+            currentHoldable = h;
+        }
+
+        public void NoHoldable()
+        {
+            currentHoldable.OnDeselect();
         }
 
         public void Heal(float health, float currentHealth)
@@ -730,42 +804,43 @@ namespace GPhys.Types
                     Vector3 headPos = GTPlayer.Instance.headCollider.transform.position;
                     Vector3 headForward = GTPlayer.Instance.headCollider.transform.forward;
 
-                    Vector3 leftHandPos = GTPlayer.Instance.LeftHand.controllerTransform.position;
+                    //Vector3 leftHandPos = GTPlayer.Instance.LeftHand.controllerTransform.position;
                     Vector3 rightHandPos = GTPlayer.Instance.RightHand.controllerTransform.position;
 
-                    bool leftGrip = leftHEVHand.manager.GetInput(HEVHand.HEVInput.HEVHandInputType.Grab) > 0.5f;
+                   // bool leftGrip = leftHEVHand.manager.GetInput(HEVHand.HEVInput.HEVHandInputType.Grab) > 0.5f;
                     bool rightGrip = rightHEVHand.manager.GetInput(HEVHand.HEVInput.HEVHandInputType.Grab) > 0.5f;
 
                     // Check if hands are clearly behind the head (add a small buffer zone to prevent jitter)
-                    bool leftBehind = Vector3.Dot(headForward, leftHandPos - headPos) < -0.1f;
+                   // bool leftBehind = Vector3.Dot(headForward, leftHandPos - headPos) < -0.1f;
                     bool rightBehind = Vector3.Dot(headForward, rightHandPos - headPos) < -0.1f;
 
                     // do a distance check to make sure the hands are not too far away from the head
-                    bool leftClose = Vector3.Distance(leftHandPos, headPos) < 0.6f;
+                   // bool leftClose = Vector3.Distance(leftHandPos, headPos) < 0.6f;
                     bool rightClose = Vector3.Distance(rightHandPos, headPos) < 0.6f;
-                    leftBehind = leftBehind && leftClose;
+                 //   leftBehind = leftBehind && leftClose;
 
                     Transform hand = null;
-                    bool leftTrigger = leftBehind && leftGrip && leftClose;
+                  //  bool leftTrigger = leftBehind && leftGrip && leftClose;
                     bool rightTrigger = rightBehind && rightGrip && rightClose;
 
                     if (Time.time - lastSpawnTime >= spawnCooldown)
                     {
-                        if (leftTrigger)
+                       /* if (leftTrigger)
                         {
                             if (EquipmentInteractor.instance.leftHandHeldEquipment == null)
                             {
                                 hand = GTPlayer.Instance.LeftHand.controllerTransform;
-                                Plugin.Instance.SpawnToolGun(hand.position, hand.rotation, true, true);
+                                Plugin.Instance.SpawnToolGun(hand.position, hand.rotation, true);
                                 lastSpawnTime = Time.time;
                             }
-                        }
-                        else if (rightTrigger)
+                        }*/
+                        //else
+                        if (rightTrigger)
                         {
                             if (EquipmentInteractor.instance.rightHandHeldEquipment == null)
                             {
                                 hand = GTPlayer.Instance.RightHand.controllerTransform;
-                                Plugin.Instance.SpawnToolGun(hand.position, hand.rotation, true, false);
+                                SetHoldable(allHoldables[0]);
                                 lastSpawnTime = Time.time;
                             }
                         }

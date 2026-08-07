@@ -636,10 +636,10 @@ namespace GPhys.Types.Objects
         }
         public float lastLookCheck = 0f;
         public float lookDelay = 1f;
-        public void Look()
+        public override Transform Look()
         {
             if (Time.time - lastLookCheck < lookDelay)
-                return;
+                return null;
             lastLookCheck = Time.time;
             // looks for any targets to, yeah.
             // npc check first, closest and lowest health wins, dead get ignored.
@@ -665,11 +665,12 @@ namespace GPhys.Types.Objects
                 }
             }
             if (closest == null)
-                return;
+                return null;
 
             currentTarget = closest;
             currentState = State.Hunt;
             this.EmitSound("dog_angry" + RandomInt(1, 3));
+            return closest;
         }
     }
 }

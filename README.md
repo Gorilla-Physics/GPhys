@@ -1,8 +1,19 @@
 ﻿# ![GPhys](https://quantumleapstudios.org/gphys_assets/GPhysBannerSource.png)
-# The experience Gorilla Tag was meant to be
+# | [Gorilla Physics](https://quantumleapstudios.org/gphys) | [The experience Gorilla Tag was meant to be](https://developer.quantumleapstudios.org/GPhys) |
+
+GPhys is a mod for Gorilla Tag that alters the experience into something actually unique and special. Combining elements from Half-Life 1, Alyx, Black Mesa, Portal, and various other VALVe works, this sandbox, campaign, and utility mod brings an incredible array of content to life. With over 100 objects, including NPCs, vehicles, and more, GPhys enhances the gameplay in exciting ways. Having been in development for over 15 months, the mod continues to improve and promises to elevate your Gorilla Tag experience even further!
+
+![Screenshot](https://quantumleapstudios.org/gphys_assets/screenshottie1.png)
+
+## About
+Gorilla Physics has been dubbed "the greatest Gorilla Tag mod ever made" by several sources. Grab your HEV suit and prepare for battle! With over 100+ spawnable NPCs with over 300+ dynamic interactions! With frighteningly realistic AI behaviours, you will feel immersed in the world like you're actually there! 
+
+``“It is the biggest and most ambitious I've seen, especially from just one person” - BrokenStone``
 
 
-GPhys is a mod for Gorilla Tag that alters the experience into something actually unique and special. Combining elements from Half-Life 1, Alyx, Black Mesa, Portal, and various other VALVe works, this sandbox, campaign, and utility mod brings an incredible array of content to life. With over 100 objects, including NPCs, vehicles, and more, GPhys enhances the gameplay in exciting ways. Having been in development for over 15 months, the mod continues to improve, promising to elevate your Gorilla Tag experience even further!
+``"GPhys is a mod that is based off of Half-Life, and let me just tell you it changes everything" - CrustyVR``
+
+![Screenshot 2](https://quantumleapstudios.org/rhosyn/sc4.png)
 
 ---
 
@@ -99,9 +110,8 @@ GPhys streams and caches assets on first launch. A stable broadband connection i
 
 <summary> Notes</summary>
 
-- May conflict with other physics-heavy mods
+- May conflict with other mods
 - Large NPC numbers can impact performance
-- Assets download & cache automatically on first launch — ensure a fast internet connection
 
 </details>
 

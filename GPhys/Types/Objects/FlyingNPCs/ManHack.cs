@@ -13,774 +13,1251 @@
 // THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND.
 // See the GPhys License for details.
 
-using GorillaLocomotion;
 using GPhys.Abstracts;
-
-using GPhys.Abstracts;
-
+using Photon.Voice;
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Linq;
+using System.Numerics;
+using System.Text;
 using UnityEngine;
+using static GPhys.Types.Objects.FloorTurret;
+using Quaternion = UnityEngine.Quaternion;
+using Vector3 = UnityEngine.Vector3;
 
 namespace GPhys.Types.Objects.FlyingNPCs
 {
     public class ManHack : GNPC
     {
         public override string NpcClass => "Combine";
+        public Transform currentTarget;
 
-        public enum State
-        { Idle, Patrol, Hunt, Attack, Burst, Stunned, Dead }
+        public ParticleLight Eye1;
+        public ParticleLight Eye2;
 
-        private State currentState = State.Patrol;
-        private State previousState;
+        public const float pitch_dist1 = 512 * 0.019f; // 9.728
+        public const float min_pitch1 = 1;
+        public const float max_pitch1 = 1.60f;
+        public const float water_pitch1 = 0.85f;
+        public const float volume1 = 0.55f;
 
-        public Transform target;
-        public float detectRange = 24f;
-        public float loseTargetRange = 40f;
-        public float patrolSpeed = 9f;
-        public float chaseSpeed = 18f;
-        public float burstSpeed = 25f;
-        public float attackRange = 3.2f;
-        public float attackDamage = 40f;
-        public float attackCooldown = 0.85f;
-        public float turnSpeed = 12f;
-        public float patrolRadius = 16f;
-        public float patrolChangeInterval = 5f;
+        public const float pitch_dist2 = 400 * 0.019f; // 7.6
+        public const float min_pitch2 = 0.85f;
+        public const float max_pitch2 = 1.90f;
+        public const float water_pitch2 = 0.90f;
 
-        public float chargeMinDistance = 6f;
-        public float burstDuration = 1f;
-        public float nextBurstCooldown = 2f;
-        public float engineStallTime = 0.5f;
-        public float bladeSpinSpeed = 20f;
-        public float maxEnginePower = 1f;
-        public float enginePowerScale = 1f;
-        public float waterSuspendTime = 1f;
+        public const float manhack_max_speed = 500 * 0.019f; // 9.5
+        public const float manhack_burst_speed = 650 * 0.019f; // 12.35
+        public const float manhack_npc_burst_speed = 800 * 0.019f; // 15.2
 
-        public AudioSource audioSource;
-        public AudioClip[] idleSounds;
-        public AudioClip[] alertSounds;
-        public AudioClip[] attackSounds;
-        public AudioClip[] deathSounds;
-        public AudioClip[] engineSounds;
-        public AudioClip[] grindSounds;
-        public AudioClip[] sliceSounds;
-        public ParticleSystem attackEffect;
-        public ParticleSystem sparkEffect;
-        public Light eyeGlow;
-        public Rigidbody rb;
-        public Collider bodyCollider;
-        public bool isRemoteControlled = false;
-        public Camera remoteControlCamera;
+        public const float charge_min_dist = 200 * 0.019f; // 3.8
 
-        private Vector3 forceVelocity = Vector3.zero;
-        private Vector3 targetBanking = Vector3.zero;
-        private Vector3 currentBanking = Vector3.zero;
-        private Vector3 burstDirection = Vector3.zero;
-        private float nextBurstTime = 0f;
-        private float burstEndTime = 0f;
-        private float engineStallEndTime = 0f;
-        private float lastAttackTime = 0f;
-        private float lastCollisionTime = 0f;
-        private bool isShowingHostile = false;
-        private bool bladesActive = true;
-        private bool isHeldByPlayer = false;
-        private bool inWater = false;
-        private float waterSuspendEndTime = 0f;
+        public const float manhack_smash_time = 0.35f; // How long after being thrown from a physcannon that a manhack is eligible to die from impact
 
-        private Animator animator;
-        private static readonly string ANIM_IDLE = "Fly";
-        private static readonly string ANIM_FLY = "Fly";
-        private static readonly string ANIM_HOVER = "Fly";
-        private static readonly string ANIM_ATTACK = "Fly";
-        private static readonly string ANIM_DEAD = "Stop";
+        public const float max_loiter_dist_sqr = 144; // 12 units
 
-        private Vector3 patrolTarget;
-        private float lastStateChangeTime;
-        private float lastSoundTime;
-        private const float soundInterval = 2.5f;
-        private float individualTargetCheckTime;
-        private readonly float individualTargetCheckInterval = 0.4f;
+        public Vector3 m_vForceVelocity = Vector3.zero;
 
-        public static List<Transform> sharedPotentialTargets = new List<Transform>(32);
-        private static float lastGlobalTargetScanTime = -100f;
-        private static readonly float globalTargetScanInterval = 0.3f;
-        private static readonly List<GNPC> cachedNPCs = new List<GNPC>(64);
-        private static float lastNPCCacheTime = -100f;
-        private static readonly float npcCacheInterval = 0.5f;
+        public Vector3 m_vTargetBanking = Vector3.zero;
+        public Vector3 m_vForceMoveTarget = Vector3.zero;
+        public float m_fForceMoveTime = 0f;
+        public Vector3 m_vSwarmMoveTarget = Vector3.zero;
+        public float m_fSwarmMoveTime = 0f;
+        public float m_fEnginePowerScale = 1f;
 
-        private static readonly List<ManHack> allManhacks = new List<ManHack>();
-        private List<ManHack> nearbySquad = new List<ManHack>();
-        private float lastSquadUpdate = 0f;
-        private const float squadUpdateInterval = 1f;
-        private const float squadRange = 12f;
+        public float m_flNextEngineSoundTime = 0f;
+        public float m_flEngineStallTime = 0f;
+        public float m_flNextBurstTime = 0f;
+        public float m_flWaterSuspendTime = 0f;
+        public int m_nLastSpinSound = 0;
+
+        // Death
+        public float m_fSparkTime = 0f;
+        public float m_fSmokeTime = 0f;
+
+        public bool m_bDirtyPitch = false;
+        public bool m_bGib = false;
+        public bool m_bHeld = false;
+
+        public bool m_bHeldByPhyscannon = false;
+
+        public bool m_bHackedByAlyx = false;
+        public Vector3 m_vecLoiterPosition = Vector3.zero;
+        public float m_fTimeNextLoiterPulse = 0f;
+
+        public float m_flBumpSuppressTime = 0f;
+
+        public bool m_bBladesActive = false;
+        public float m_flBladeSpeed = 0f;
+        public bool m_bIgnoreClipbrushes = false;
+        public GameObject m_hSmokeTrail = null;
+
+        public int m_iPanel;
+
+        public int m_nLastWaterLevel = 0;
+        public bool m_bDoSwarmBehavior = false;
+        public float m_nEnginePitch1 = 1f;
+        public float m_nEnginePitch2 = 1f;
+        public float m_flEnginePitch1Time = 0f;
+
+        public float m_flEnginePitch2Time = 0f;
+
+        // Physics Influence
+        public GameObject m_hPhysicsAttacker = null;
+        public float m_flLastPhysicsInfluenceTime = 0f;
+
+        public float m_flBurstDuration = 0f;
+        public Vector3 m_vecBurstDirection = Vector3.zero;
+        public bool m_bShowingHostile = false;
+
+        public Animator animator = null;
+        public Rigidbody rb = null;
+
+        public AudioSource flyLoop1;
+        public AudioSource flyLoop2;
+
+        public Vector3 m_vCurrentBanking = Vector3.zero;
+        public Vector3 m_vNoiseMod = Vector3.zero;
+
+        public float m_fHeadYaw;
+
+        private float bankResponse = 8f;
+        private float maxBankRoll = 35f;   // around forward axis (z in local euler when looking forward)
+        private float maxBankPitch = 20f;  // nose up/down
+        private float rotLerpSpeed = 5f;
+        private float minSpeedForBank = 0.15f;
+
+        private float _sliceTrackUntil = 0f;
+
+        private AnimationCurve turnOvershootCurve = new AnimationCurve(
+            new Keyframe(0f, 0f, 1.8f, 1.8f),
+            new Keyframe(0.60f, 1.08f, 0f, 0f),
+            new Keyframe(1f, 1f, 0f, 0f)
+        );
+        private float turnResponse = 80f;
+        private float turnOvershootDegrees = 25f;
+        private Vector3 _bankSmoothed;
+        private float _turnProgress01;
+        private float _turnStartYaw;
+        private float _turnTargetYaw;
+        private bool _turnActive;
 
         protected override void Start()
         {
-            isCombine = true;
-            maxHealth = 60f;
+            maxHealth = 35f;
+            currentHealth = maxHealth;
+
+            m_vForceVelocity = Vector3.zero;
+            m_vTargetBanking = Vector3.zero;
+            m_bDirtyPitch = true;
+            m_nLastWaterLevel = 0;
+            m_nEnginePitch1 = -1;
+            m_nEnginePitch2 = -1;
+            m_flEnginePitch1Time = 0;
+            m_flEnginePitch1Time = 0;
+            m_bDoSwarmBehavior = true;
+            m_flBumpSuppressTime = 0;
+            m_fSmokeTime = 0;
+            m_fSparkTime = 0;
+            m_flNextEngineSoundTime = Time.time;
+            m_flWaterSuspendTime = Time.time;
+            m_flEngineStallTime = Time.time;
+            m_fForceMoveTime = Time.time;
+            m_vForceMoveTarget = transform.position;
+            m_fSwarmMoveTime = Time.time;
+            m_vSwarmMoveTarget = transform.position;
+            m_nLastSpinSound = -1;
+            m_flNextBurstTime = Time.time;
+            ToggleBladeBlur(true);
+            m_bHeld = false;
+            m_bHackedByAlyx = false;
+
+            m_fHeadYaw = transform.eulerAngles.y;
+            _turnStartYaw = m_fHeadYaw;
+            _turnTargetYaw = m_fHeadYaw;
+            _turnProgress01 = 1f;
+            _turnActive = false;
+
+            animator = GetComponentInChildren<Animator>();
+            rb = GetComponent<Rigidbody>();
+            rb.constraints = RigidbodyConstraints.FreezeRotation;
+            var child = transform.GetChild(0);
+            var audio = child.GetComponents<AudioSource>();
+            flyLoop1 = audio.Length > 0 ? audio[0] : null;
+            flyLoop2 = audio.Length > 1 ? audio[1] : null;
+
+            if (flyLoop1 != null)
+            {
+                flyLoop1.clip = PrecacheAsset<AudioClip>("mh_engine_loop1");
+                flyLoop1.loop = true;
+                flyLoop1.playOnAwake = false;
+                flyLoop1.spatialBlend = 1f;
+                flyLoop1.volume = volume1;
+                if (flyLoop1.clip != null && !flyLoop1.isPlaying) flyLoop1.Play();
+            }
+
+            if (flyLoop2 != null)
+            {
+                flyLoop2.clip = PrecacheAsset<AudioClip>("mh_engine_loop2");
+                flyLoop2.loop = true;
+                flyLoop2.playOnAwake = false;
+                flyLoop2.spatialBlend = 1f;
+                flyLoop2.volume = 0f;
+                if (flyLoop2.clip != null && !flyLoop2.isPlaying) flyLoop2.Play();
+            }
+
+            StartEngine(true);
             base.Start();
 
-            rb = GetComponent<Rigidbody>();
-            animator = GetComponentInChildren<Animator>();
-            audioSource = GetComponent<AudioSource>();
-            bodyCollider = GetComponent<Collider>();
-
-            lastStateChangeTime = Time.time;
-            SetRandomPatrolTarget();
-
-            remoteControlCamera = GetComponentInChildren<Camera>(true);
-            if (remoteControlCamera != null)
-                remoteControlCamera.enabled = isRemoteControlled;
-
-            individualTargetCheckTime = Time.time + UnityEngine.Random.Range(0f, individualTargetCheckInterval);
-
-            if (rb != null)
-            {
-                rb.freezeRotation = false;
-                rb.mass = 7f;
-                rb.drag = 1.5f;
-                rb.useGravity = false;
-            }
-
-            allManhacks.RemoveAll(m => m == null);
-            allManhacks.Add(this);
-
-            SetupEyeGlow();
-            StartEngine();
+            Eye1 = this.FindBone("Light").AddComponent<ParticleLight>();
+            Eye2 = this.FindBone("Light2").AddComponent<ParticleLight>();
+            SetColourOfEyes(Color.red);
         }
 
-        protected override void Update()
+        public override Color GetBloodColor()
         {
-            base.Update();
-            if (isDead) return;
+            return Color.white;
+        }
 
-            UpdatePhysics();
+        public override float GetBloodAlpha()
+        {
+            return 0f;
+        }
 
-            if (isRemoteControlled)
-            {
-                animator?.Play(ANIM_FLY);
+        public void SetColourOfEyes(Color colour)
+        {
+            if (Eye1 == null || Eye2 == null)
                 return;
-            }
-
-            UpdateWaterStatus();
-            UpdateSquadBehavior();
-            UpdateGlobalTargetCache();
-
-            if (Time.time >= individualTargetCheckTime)
-            {
-                target = FindNearestTarget();
-                individualTargetCheckTime = Time.time + individualTargetCheckInterval;
-            }
-
-            float distanceToTarget = GetDistanceToTarget();
-
-            if (target != null && distanceToTarget > loseTargetRange)
-            {
-                target = null;
-            }
-
-            // check if it can damage based on distance
-            if (distanceToTarget <= attackRange && Time.time >= lastAttackTime + attackCooldown)
-            {
-                // can damage
-                ChangeState(State.Attack);
-            }
-
-            UpdateState(distanceToTarget);
-            HandleState(distanceToTarget);
-            UpdateEyeGlow();
-            PlayRandomSounds();
+            Eye1.SetColour(colour);
+            Eye2.SetColour(colour);
+            Eye1.SetIntensity(1.0f);
+            Eye2.SetIntensity(1.0f);
         }
 
-        private void UpdatePhysics()
+        public void ToggleBladeBlur(bool enabled)
         {
-            if (rb == null) return;
-
-            AddBanking();
-
-            if (Time.time < engineStallEndTime)
-            {
-                enginePowerScale = Mathf.Lerp(enginePowerScale, 0.3f, Time.deltaTime * 2f);
-            }
-            else
-            {
-                enginePowerScale = Mathf.Lerp(enginePowerScale, maxEnginePower, Time.deltaTime * 2f);
-            }
-
-            if (Time.time < waterSuspendEndTime)
-            {
-                enginePowerScale *= 0.1f;
-            }
-
-            if (forceVelocity.magnitude > 0.1f)
-            {
-                rb.velocity += forceVelocity;
-                forceVelocity = Vector3.Lerp(forceVelocity, Vector3.zero, Time.deltaTime * 5f);
-            }
-
-            MaintainGroundHeight();
+            // flip
+            this.FindBone("ManhackBladeBlur_Reference").gameObject.SetActive(enabled);
+            this.FindBone("ManhackBladeBlur_Reference").gameObject.GetComponent<AudioSource>().enabled = enabled;
+            this.FindBone("ManhackBlade_Reference").gameObject.SetActive(!enabled);
         }
 
-        private void AddBanking()
+        public override string GetCurrentState()
         {
-            if (rb == null) return;
-
-            Vector3 velocity = rb.velocity;
-            float bankX = Mathf.Clamp(-velocity.x * 0.5f, -20f, 20f);
-            float bankZ = Mathf.Clamp(-velocity.z * 0.5f, -20f, 20f);
-
-            Vector3 eulerAngles = transform.eulerAngles;
-            eulerAngles.x = Mathf.LerpAngle(eulerAngles.x, bankX, Time.deltaTime * 2f);
-            eulerAngles.z = Mathf.LerpAngle(eulerAngles.z, bankZ, Time.deltaTime * 2f);
-            transform.eulerAngles = eulerAngles;
-        }
-
-        private void MaintainGroundHeight()
-        {
-            const float minGroundHeight = 1.5f;
-
-            RaycastHit hit;
-            if (Physics.Raycast(transform.position, Vector3.down, out hit, minGroundHeight, groundLayer))
-            {
-                float distToGround = hit.distance;
-                if (distToGround < minGroundHeight && rb.velocity.y <= 0)
-                {
-                    float upwardForce = (minGroundHeight - distToGround) * 50f;
-                    rb.AddForce(Vector3.up * upwardForce, ForceMode.Force);
-                }
-            }
-        }
-
-        private void UpdateWaterStatus()
-        {
-            bool wasInWater = inWater;
-            inWater = transform.position.y < 0;
-
-            if (inWater != wasInWater)
-            {
-                if (inWater)
-                {
-                    waterSuspendEndTime = Time.time + waterSuspendTime;
-                    CreateSplash();
-                }
-                else
-                {
-                    CreateSplash();
-                }
-            }
-        }
-
-        private void CreateSplash()
-        {
-            if (attackEffect != null)
-            {
-                attackEffect.transform.position = transform.position;
-                attackEffect.Play();
-            }
-        }
-
-        private void UpdateSquadBehavior()
-        {
-            if (Time.time - lastSquadUpdate < squadUpdateInterval) return;
-            lastSquadUpdate = Time.time;
-
-            allManhacks.RemoveAll(m => m == null || m.isDead);
-            nearbySquad.Clear();
-
-            foreach (var manhack in allManhacks)
-            {
-                if (manhack != this && manhack != null && !manhack.isDead)
-                {
-                    float distance = Vector3.Distance(transform.position, manhack.transform.position);
-                    if (distance <= squadRange)
-                    {
-                        nearbySquad.Add(manhack);
-                    }
-                }
-            }
-        }
-
-        private static void UpdateGlobalTargetCache()
-        {
-            if (Time.time - lastGlobalTargetScanTime < globalTargetScanInterval) return;
-
-            sharedPotentialTargets.Clear();
-
-            if (GTPlayer.Instance != null && GlobalGorillaTransform != null)
-                sharedPotentialTargets.Add(GlobalGorillaTransform);
-
-            if (Time.time - lastNPCCacheTime > npcCacheInterval)
-            {
-                cachedNPCs.Clear();
-                cachedNPCs.AddRange(Plugin.EmulateFindGNPC());
-                lastNPCCacheTime = Time.time;
-            }
-
-            foreach (var npc in cachedNPCs)
-            {
-                if (npc != null && !npc.IsDead && !npc.IsCombine)
-                    sharedPotentialTargets.Add(npc.transform);
-            }
-
-            lastGlobalTargetScanTime = Time.time;
-        }
-
-        private Transform FindNearestTarget()
-        {
-            Vector3 selfPos = transform.position;
-            Transform nearest = null;
-            float minDistSqr = float.MaxValue;
-
-            foreach (var t in sharedPotentialTargets)
-            {
-                if (t == null) continue;
-                float distSqr = (t.position - selfPos).sqrMagnitude;
-                if (distSqr < minDistSqr && distSqr < detectRange * detectRange)
-                {
-                    minDistSqr = distSqr;
-                    nearest = t;
-                }
-            }
-            return nearest;
+            return currentTarget != null ? "Chasing" : "Idle";
         }
 
         public override void HandleForceChangeState(string newState)
         {
-            // find the state enum value
-            if (Enum.TryParse<State>(newState, out State parsedState))
-            {
-                ChangeState(parsedState);
-            }
-        }
 
-        private float GetDistanceToTarget() => target != null ? Vector3.Distance(transform.position, target.position) : float.MaxValue;
-
-        private void UpdateState(float distanceToTarget)
-        {
-            State newState = currentState;
-
-            switch (currentState)
-            {
-                case State.Idle:
-                    if (target != null && CanSeeTarget() && distanceToTarget <= detectRange)
-                        newState = State.Hunt;
-                    else if (Time.time - lastStateChangeTime > patrolChangeInterval)
-                        newState = State.Patrol;
-                    break;
-
-                case State.Patrol:
-                    if (target != null && CanSeeTarget() && distanceToTarget <= detectRange)
-                        newState = State.Hunt;
-                    else if (Time.time - lastStateChangeTime > patrolChangeInterval)
-                        SetRandomPatrolTarget();
-                    break;
-
-                case State.Hunt:
-                    if (target == null)
-                        newState = State.Patrol;
-                    else if (distanceToTarget <= chargeMinDistance && Time.time >= nextBurstTime && CanBurstAttack())
-                        newState = State.Burst;
-                    else if (distanceToTarget <= attackRange)
-                        newState = State.Attack;
-                    break;
-
-                case State.Attack:
-                    if (target == null || distanceToTarget > loseTargetRange)
-                        newState = State.Patrol;
-                    else if (distanceToTarget > attackRange)
-                        newState = State.Hunt;
-                    break;
-
-                case State.Burst:
-                    if (Time.time >= burstEndTime)
-                        newState = target != null ? State.Hunt : State.Patrol;
-                    break;
-
-                case State.Stunned:
-                    if (Time.time >= engineStallEndTime)
-                        newState = target != null ? State.Hunt : State.Patrol;
-                    break;
-            }
-
-            if (newState != currentState)
-                ChangeState(newState);
-        }
-
-        private bool CanBurstAttack()
-        {
-            if (target == null) return false;
-
-            Vector3 dirToTarget = (target.position - transform.position).normalized;
-            Vector3 currentDir = rb.velocity.normalized;
-            float dot = Vector3.Dot(currentDir, dirToTarget);
-
-            return dot > 0.75f && Time.time >= nextBurstTime;
-        }
-
-        private void ChangeState(State newState)
-        {
-            previousState = currentState;
-            currentState = newState;
-            lastStateChangeTime = Time.time;
-            HandleStateChange();
         }
 
         protected override void HandleStateChange()
         {
-            switch (currentState)
+        }
+
+        public void OnCollisionEnter(Collision col)
+        {
+            Debug.Log("Manhack collided with: " + col.gameObject.name);
+            if (col.gameObject.transform.root == GlobalGorillaTransform.root)
             {
-                case State.Burst:
-                    StartBurstAttack();
-                    break;
-
-                case State.Attack:
-                    StartNamedCoroutine("Attack", PerformAttack());
-                    break;
-
-                case State.Stunned:
-                    StunManhack();
-                    break;
-            }
-        }
-
-        private void StartBurstAttack()
-        {
-            if (target == null) return;
-
-            burstDirection = (target.position - transform.position).normalized;
-            burstEndTime = Time.time + burstDuration;
-            nextBurstTime = Time.time + burstDuration + nextBurstCooldown;
-
-            ShowHostile(true);
-            PlaySound(alertSounds);
-        }
-
-        private void StunManhack()
-        {
-            engineStallEndTime = Time.time + engineStallTime;
-            ShowHostile(false);
-            PlaySound(grindSounds);
-        }
-
-        private void ShowHostile(bool hostile)
-        {
-            isShowingHostile = hostile;
-        }
-
-        private void HandleState(float distanceToTarget)
-        {
-            switch (currentState)
-            {
-                case State.Idle:
-                    animator?.Play(ANIM_IDLE);
-                    HoverInPlace();
-                    break;
-
-                case State.Patrol:
-                    animator?.Play(ANIM_FLY);
-                    Patrol();
-                    break;
-
-                case State.Hunt:
-                    animator?.Play(ANIM_FLY);
-                    HuntTarget();
-                    break;
-
-                case State.Attack:
-                    animator?.Play(ANIM_HOVER);
-                    HoverNearTarget();
-                    break;
-
-                case State.Burst:
-                    animator?.Play(ANIM_ATTACK);
-                    ExecuteBurst();
-                    break;
-
-                case State.Stunned:
-                    animator?.Play(ANIM_HOVER);
-                    HoverInPlace();
-                    break;
-
-                case State.Dead:
-                    animator?.Play(ANIM_DEAD);
-                    break;
-            }
-        }
-
-        private void ExecuteBurst()
-        {
-            if (rb == null) return;
-
-            Vector3 targetVelocity = burstDirection * burstSpeed;
-            rb.velocity = Vector3.Lerp(rb.velocity, targetVelocity, Time.deltaTime * 8f);
-
-            if (burstDirection.magnitude > 0.1f)
-            {
-                Quaternion targetRotation = Quaternion.LookRotation(burstDirection);
-                transform.rotation = Quaternion.Slerp(transform.rotation, targetRotation, Time.deltaTime * turnSpeed);
-            }
-        }
-
-        private void SetRandomPatrolTarget()
-        {
-            Vector2 rand = UnityEngine.Random.insideUnitCircle.normalized * patrolRadius;
-            patrolTarget = transform.position + new Vector3(rand.x, UnityEngine.Random.Range(1f, 4f), rand.y);
-        }
-
-        private void Patrol()
-        {
-            Vector3 dir = patrolTarget - transform.position;
-            if (dir.magnitude < 1.5f)
-            {
-                SetRandomPatrolTarget();
+                Slice(GlobalGorillaTransform, 1.0f);
                 return;
             }
-            MoveTowards(dir.normalized, patrolSpeed);
-        }
-
-        private void HuntTarget()
-        {
-            if (target == null) return;
-            Vector3 targetPos = target.position;
-            MoveTowards((targetPos - transform.position).normalized, chaseSpeed);
-            LookAt(target.position, turnSpeed);
-        }
-
-        private void HoverNearTarget()
-        {
-            if (target == null) return;
-            Vector3 targetPos = target.position;
-            MoveTowards((targetPos - transform.position).normalized, patrolSpeed * 0.7f);
-            LookAt(target.position, turnSpeed);
-        }
-
-        private new void LookAt(Vector3 targetPos, float rotationSpeed)
-        {
-            Vector3 direction = (targetPos - transform.position).normalized;
-            if (direction.sqrMagnitude < 0.001f) return;
-
-            Quaternion lookRotation = Quaternion.LookRotation(direction);
-            transform.rotation = Quaternion.RotateTowards(transform.rotation, lookRotation, rotationSpeed * Time.deltaTime * 100f);
-        }
-
-        private void HoverInPlace()
-        {
-            if (rb != null)
+            if (col.transform.root.gameObject.TryGetComponent<GNPC>(out GNPC g))
             {
-                rb.velocity = Vector3.Lerp(rb.velocity, Vector3.zero, Time.deltaTime * 2f);
+                Slice(g.transform, 1.0f);
+                return;
             }
+
+            if ((groundLayer.value & (1 << col.gameObject.layer)) == 0)
+                return;
+
+            if (rb == null)
+                return;
+
+            Debug.Log("Manhack collided with ground: " + col.gameObject.name);
+
+            ContactPoint contact = col.contacts[0];
+            Vector3 normal = contact.normal;
+
+            Quaternion rotation = Quaternion.LookRotation(normal);
+            this.EmitSound("grind" + RandomInt(1, 5));
+            SpawnRic(transform.position, rotation, false);
+
+            // Current speed
+            Vector3 currentVelocity = rb.velocity;
+            float speed = currentVelocity.magnitude;
+            if (speed <= 0.001f)
+                return;
+
+            Vector3 moveDir = currentVelocity.normalized;
+            Vector3 reflected = Vector3.Reflect(moveDir, normal);
+            rb.velocity = reflected * speed * 0.5f;
         }
 
-        private void MoveTowards(Vector3 direction, float speed)
+        public void Slice(Transform target, float flInterval)
         {
-            if (rb == null) return;
+            if (target.GetComponent<ManHack>() != null) return;
+            if (isInWater() && target == GlobalGorillaTransform)
+                return;
 
-            Vector3 targetVelocity = direction * speed * enginePowerScale;
-            rb.velocity = Vector3.Lerp(rb.velocity, targetVelocity, Time.deltaTime * 5f);
-        }
-
-        private bool CanSeeTarget()
-        {
-            if (target == null) return false;
-
-            Vector3 dirToTarget = (target.position - transform.position).normalized;
-            float angle = Vector3.Angle(transform.forward, dirToTarget);
-            float distance = Vector3.Distance(transform.position, target.position);
-
-            return distance <= detectRange && angle < 150f;
-        }
-
-        private IEnumerator PerformAttack()
-        {
-            lastAttackTime = Time.time;
-            PlaySound(attackSounds);
-
-            if (target.transform.root == GorillaTagger.Instance.transform.root)
+            if (IsHeldByPhyscannon())
             {
-                GTHealth.Instance.Damage(attackDamage, "ManHack");
+                if (target == GlobalGorillaTransform)
+                    return;
             }
-            else
+
+            float flDamage = 25f * flInterval;
+
+            // Held manhacks do more damage
+            if (IsHeldByPhyscannon())
             {
-                var npc = target.GetComponent<GNPC>();
-                if (npc != null && !npc.IsCombine)
+                flDamage = 100.0f * flInterval;
+            }
+            else if (target.TryGetComponent<GNPC>(out GNPC g) && HasPhysicsAttacker(manhack_smash_time))
+            {
+                flDamage = 100.0f;
+            }
+            else if (target.TryGetComponent<GNPC>(out GNPC g2) && g2.NpcClass == "Combine")
+            {
+                flDamage *= 6.0f;
+            }
+
+            if (flDamage < 1.0f)
+            {
+                flDamage = 1.0f;
+            }
+
+            if (target.TryGetComponent<GNPC>(out GNPC npc))
+            {
+                npc.TakeDamage(flDamage, "ManHack");
+            }
+            else if (target == GlobalGorillaTransform)
+            {
+                GTHealth.Instance.Damage(flDamage, "ManHack");
+            }
+
+            BloodSystem.SplashBlood(transform.position, 1f);
+            this.EmitSound("grind_flesh" + RandomInt(1, 3));
+
+            ComputeSliceBounceVelocity(target, target.position);
+            _sliceTrackUntil = Time.time + 0.35f; // keep tracking briefly after bounce
+            // look a little bit to our right so we swing back
+            LookAt(transform.position + transform.right * 0.5f);
+            StopBurst(true);
+        }
+
+        public void ComputeSliceBounceVelocity(Transform hitEntity, Vector3 hitPoint)
+        {
+            Vector3 away = (transform.position - hitEntity.position).normalized;
+            Vector3 currentVelocity = rb.velocity;
+            float speed = currentVelocity.magnitude;
+            Vector3 newVelocity = away * speed * 3f;
+            // flatten
+            newVelocity.y = 0f;
+            rb.AddForce(newVelocity, ForceMode.VelocityChange);
+        }
+
+        public override bool DeflectProjectiles() => true;
+
+        protected override void OnDie()
+        {
+            EmitSound(transform.position, "mh_gib");
+            SpawnRic(transform.position, default, false);
+            Gib();
+        }
+
+        public override void Gib()
+        {
+            Transform form = transform.FindBone("giblets");
+            form.gameObject.SetActive(true);
+            form.SetParent(null);
+            Rigidbody[] rb = form.GetComponentsInChildren<Rigidbody>();
+            for (int i = 0; i < rb.Length; i++)
+            {
+                rb[i].linearVelocity = this.rb.linearVelocity;
+                SpawnRic(rb[i].position, default, false);
+            }
+            Destroy(gameObject);
+        }
+
+        public void PlayFlySound()
+        {
+            float flEnemyDist = currentTarget != null
+                ? (GetAbsOrigin() - currentTarget.position).magnitude
+                : float.MaxValue;
+
+            if (m_flWaterSuspendTime > Time.time)
+            {
+                if (m_bDirtyPitch)
                 {
-                    npc.TakeDamage(attackDamage, "ManHack");
+                    m_nEnginePitch1 = water_pitch1;
+                    m_flEnginePitch1Time = Time.time + 0.5f;
+                    m_nEnginePitch2 = water_pitch2;
+                    m_flEnginePitch2Time = Time.time + 0.5f;
+                    m_bDirtyPitch = false;
                 }
             }
-
-            yield return new WaitForSeconds(0.02f);
-        }
-
-        public override void TakeDamage(float damage)
-        {
-            base.TakeDamage(damage);
-
-            if (!isDead)
+            else if (currentTarget != null && !IsDead)
             {
-                ChangeState(State.Stunned);
-
-                if (rb != null)
+                if (flEnemyDist < pitch_dist1)
                 {
-                    Vector3 knockback = UnityEngine.Random.insideUnitSphere * damage * 0.5f;
-                    forceVelocity += knockback;
+                    float distFactor1 = Mathf.Min(1f, 1f - flEnemyDist / pitch_dist1);
+                    float distFactor2 = Mathf.Min(1f, 1f - flEnemyDist / pitch_dist2);
+
+                    m_nEnginePitch1 = min_pitch1 + ((max_pitch1 - min_pitch1) * distFactor1);
+                    m_flEnginePitch1Time = Time.time + 0.1f;
+                    m_nEnginePitch2 = min_pitch2 + ((max_pitch2 - min_pitch2) * distFactor2);
+                    m_flEnginePitch2Time = Time.time + 0.1f;
+
+                    m_bDirtyPitch = true;
                 }
-
-                if (sparkEffect != null)
+                else if (m_bDirtyPitch)
                 {
-                    sparkEffect.transform.position = transform.position;
-                    sparkEffect.Play();
-                }
-            }
-        }
-
-        private void OnCollisionEnter(Collision collision)
-        {
-            if (Time.time - lastCollisionTime < 0.1f) return;
-            lastCollisionTime = Time.time;
-
-            var hitEntity = collision.gameObject;
-
-            if (currentState == State.Attack || currentState == State.Burst)
-            {
-                if (hitEntity == target?.gameObject)
-                {
-                    PerformSlice(hitEntity, collision);
+                    m_nEnginePitch1 = min_pitch1;
+                    m_flEnginePitch1Time = Time.time + 0.1f;
+                    m_nEnginePitch2 = min_pitch2;
+                    m_flEnginePitch2Time = Time.time + 0.2f;
+                    m_bDirtyPitch = false;
                 }
             }
-            else
+            else if (!IsDead && m_bDirtyPitch)
             {
-                PerformBump(collision);
-            }
-        }
-
-        private void PerformSlice(GameObject hitEntity, Collision collision)
-        {
-            var npc = hitEntity.GetComponent<GNPC>();
-
-            if (attackEffect != null) attackEffect.Play();
-            PlaySound(sliceSounds);
-
-            if (npc != null && !npc.IsCombine)
-            {
-                npc.TakeDamage(attackDamage, "ManHack");
-            }
-            else if (target != null && target.root == GorillaTagger.Instance.transform.root)
-            {
-                GTHealth.Instance.Damage(attackDamage, "ManHack");
+                m_nEnginePitch1 = min_pitch1;
+                m_flEnginePitch1Time = Time.time + 0.1f;
+                m_nEnginePitch2 = min_pitch2;
+                m_flEnginePitch2Time = Time.time + 0.2f;
+                m_bDirtyPitch = false;
             }
 
-            Vector3 bounceDir = (transform.position - hitEntity.transform.position).normalized;
-            forceVelocity += bounceDir * 10f;
-
-            burstEndTime = Time.time - 0.1f;
-            nextBurstTime = Time.time + nextBurstCooldown;
-        }
-
-        private void PerformBump(Collision collision)
-        {
-            if (sparkEffect != null)
+            if (flyLoop1 != null)
             {
-                sparkEffect.transform.position = collision.contacts[0].point;
-                sparkEffect.Play();
+                flyLoop1.pitch = m_nEnginePitch1;
+                if (!flyLoop1.isPlaying && flyLoop1.clip != null) flyLoop1.Play();
             }
 
-            PlaySound(grindSounds);
-
-            Vector3 reflectDir = Vector3.Reflect(rb.velocity.normalized, collision.contacts[0].normal);
-            forceVelocity += reflectDir * rb.velocity.magnitude * 0.5f;
-        }
-
-        private void SetupEyeGlow()
-        {
-            if (eyeGlow != null)
+            if (flyLoop2 != null)
             {
-                eyeGlow.color = Color.red;
-                eyeGlow.intensity = 2f;
-                eyeGlow.range = 5f;
-            }
-        }
-
-        private void UpdateEyeGlow()
-        {
-            if (eyeGlow == null) return;
-
-            switch (currentState)
-            {
-                case State.Stunned:
-                    eyeGlow.color = Color.yellow;
-                    eyeGlow.intensity = Mathf.PingPong(Time.time * 10f, 2f);
-                    break;
-
-                case State.Burst:
-                case State.Attack:
-                    eyeGlow.color = Color.red;
-                    eyeGlow.intensity = 3f;
-                    break;
-
-                default:
-                    eyeGlow.color = Color.red;
-                    eyeGlow.intensity = 1f;
-                    break;
-            }
-        }
-
-        private void StartEngine()
-        {
-            bladesActive = true;
-            PlaySound(engineSounds);
-        }
-
-        private void PlaySound(AudioClip[] sounds)
-        {
-            if (audioSource != null && sounds != null && sounds.Length > 0)
-                audioSource.PlayOneShot(sounds[UnityEngine.Random.Range(0, sounds.Length)]);
-        }
-
-        private void PlayRandomSounds()
-        {
-            if (Time.time >= lastSoundTime + soundInterval)
-            {
-                lastSoundTime = Time.time;
-                if (UnityEngine.Random.value < 0.15f)
-                {
-                    PlaySound(idleSounds);
-                }
+                flyLoop2.pitch = m_nEnginePitch2;
+                if (!flyLoop2.isPlaying && flyLoop2.clip != null) flyLoop2.Play();
             }
         }
 
         protected override void Think()
-        { }
-
-        protected override void OnDie()
         {
-            currentState = State.Dead;
-            PlaySound(deathSounds);
-
-            if (bodyCollider != null) bodyCollider.enabled = false;
-            if (rb != null)
+            if (m_flWaterSuspendTime > Time.time)
             {
-                rb.isKinematic = true;
-                rb.velocity = Vector3.zero;
+                // Stuck in water!
+
+                // Reduce engine power so that the manhack lifts out of the water slowly.
+                m_fEnginePowerScale = 0.75f;
             }
 
-            allManhacks.Remove(this);
-
-            if (attackEffect != null)
+            if (isInWater())
             {
-                attackEffect.transform.position = transform.position;
-                attackEffect.Play();
+                if (!isDead)
+                {
+                    // If I've been out of water for 2 seconds or more, I'm eligible to be stuck in water again.
+                    if (Time.time - m_flWaterSuspendTime > 2.0)
+                    {
+                        m_flWaterSuspendTime = Time.time + 1.0f;
+                    }
+                }
+            }
+            else
+            {
+                m_flWaterSuspendTime = 0.0f;
             }
 
-            Destroy(gameObject, 2.5f);
+            Look();
         }
 
-        protected override void OnDestroy()
+        public void UpdatePanels()
         {
-            allManhacks.Remove(this);
-            base.OnDestroy();
+            float panelPosition = animator.GetFloat("Panels");
+
+            if (m_bShowingHostile)
+            {
+                panelPosition = 1f;
+            }
+            else
+            {
+                panelPosition = Mathf.MoveTowards(panelPosition, 0.0f, Time.deltaTime * 25.0f);
+            }
+
+            // TODO TAKEN: From the hl2 source code it says "If we're going to have all these be equal, there's no need for 4 poses.."
+            // I took that into accountability and merged all of them into one! Yay :3
         }
 
-        public override string GetCurrentState() => currentState.ToString();
+        public void ShowHostile(bool hostile)
+        {
+            if (m_bShowingHostile == hostile)
+                return;
+
+            m_bShowingHostile = hostile;
+
+            if (hostile)
+            {
+                this.EmitSound("rm_rmine_blades_out" + RandomInt(1, 3));
+                m_iPanel = 1;
+            }
+            else
+            {
+                this.EmitSound("rm_rmine_blades_in" + RandomInt(1, 3));
+                m_iPanel = 0;
+            }
+        }
+
+        public void StartBurst(Vector3 vecDirection)
+        {
+            if (m_flBurstDuration > Time.time)
+            {
+                return;
+            }
+
+            Debug.Log("Manhack starting burst towards: " + vecDirection);
+
+            ShowHostile(true);
+
+            // Don't burst attack again for a couple seconds
+            m_flNextBurstTime = Time.time + 2f;
+            m_flBurstDuration = Time.time + 1f;
+
+            // Save off where we were going towards and for how long
+            m_vecBurstDirection = vecDirection;
+        }
+
+        public void StopBurst(bool bInterruptSchedule = false)
+        {
+            if (m_flBurstDuration < Time.time)
+            {
+                return;
+            }
+
+            Debug.Log("Manhack stopping burst");
+
+            ShowHostile(false);
+
+            // Stop our busrt timers
+            m_flNextBurstTime = Time.time + 2f;
+            m_flBurstDuration = Time.time - 0.1f;
+
+            if (bInterruptSchedule)
+            {
+                // we dont have a schedule system sooo lets just wait it out >:3
+                //SetNextThink(Time.time + 0.1f);
+                // wait, im too nervous to do tat >.<
+            }
+        }
+
+        public int MeleeAttack1Conditions(float flDot, float flDist)
+        {
+            if (currentTarget == null) return 0;
+
+            float flMaxDist = 45;
+            float flMinDist = 24;
+            bool isEnemyInVehicle = currentTarget == GlobalGorillaTransform ? GPhysGorTag.isInVehicle : false;
+
+            if (currentTarget == globalDisableThinking && isEnemyInVehicle)
+            {
+                flMaxDist = 0;
+                flMinDist = 200.0f * 0.019f; // 3.8
+            }
+
+            if (flDist > flMaxDist)
+            {
+                return 45; // COND_TOO_FAR_TO_ATTACK
+            }
+
+            if (flDist < flMinDist)
+            {
+                return 44; // COND_TOO_CLOSE_TO_ATTACK
+            }
+
+            // Check our current velocity and speed, if it's too far off, we need to settle
+
+            // Don't bother with Z if the enemy is in a vehicle
+            if (isEnemyInVehicle)
+            {
+                return 26; // COND_CAN_MELEE_ATTACK1
+            }
+
+            // Assume the this check is in regards to my current enemy
+            // for the Manhacks spetial condition
+            float deltaZ = GetAbsOrigin().z - currentTarget.position.z;
+            if ((deltaZ > 12.0f) || (deltaZ < -24.0f))
+            {
+                return 44; // COND_TOO_CLOSE_TO_ATTACK
+            }
+
+            return 26; // COND_CAN_MELEE_ATTACK1
+        }
+
+        public void SetEyeState(int state)
+        {
+            switch (state)
+            {
+                case 0:
+                    SetColourOfEyes(new Color(255, 128, 0));
+
+                    this.EmitSound("scanner_siren2", 0.80f, RandomFloat(1.45f, 1.50f));
+                    break;
+                case 1:
+                    if (m_bHackedByAlyx)
+                    {
+                        SetColourOfEyes(new Color(0, 255, 0));
+                    }
+                    else
+                    {
+                        SetColourOfEyes(new Color(255, 0, 0));
+                    }
+                    break;
+                default:
+                    Eye1.SetIntensity(0.0f);
+                    Eye2.SetIntensity(0.0f);
+                    break;
+            }
+        }
+
+        public void Update()
+        {
+            // update panel
+            if (animator != null)
+            {
+                // move towards
+                float target = m_iPanel;
+                float current = animator.GetFloat("Panels");
+                animator.SetFloat("Panels", Mathf.MoveTowards(current, target, Time.deltaTime * 5f));
+            }
+        }
+
+        public bool isInWater()
+        {
+            GPhysWaterVolume[] waterVols = Plugin.Instance.allWaterVolumes.ToArray();
+            for (int i = 0; i < waterVols.Length; i++)
+            {
+                if (waterVols[i].IsPointInsideXZ(transform.position))
+                {
+                    m_nLastWaterLevel = waterVols[i].GetSurfaceY() - transform.position.y > 0 ? 1 : 0;
+                    return true;
+                }
+            }
+            return false;
+        }
+        public float GetMaxEnginePower()
+        {
+            if (m_bHackedByAlyx)
+            {
+                return 2.0f;
+            }
+
+            return 1.0f;
+        }
+        private void FixedUpdate()
+        {
+            if (IsDead) return;
+            OverrideMove(Time.fixedDeltaTime);
+            Vector3 lookTargetPos =
+    (currentTarget != null && Time.time < _sliceTrackUntil)
+        ? currentTarget.position
+        : (currentTarget != null
+            ? currentTarget.position
+            : transform.position + rb.linearVelocity * 10f);
+
+            UpdateTargetBanking(lookTargetPos);
+            ApplyBankedRotation(Time.fixedDeltaTime);
+        }
+        private void ApplyBankedRotation(float dt)
+        {
+            Vector3 v = rb.linearVelocity;
+            Vector3 planarV = new Vector3(v.x, 0f, v.z);
+
+            Vector3 forward = planarV.sqrMagnitude > (minSpeedForBank * minSpeedForBank)
+                ? planarV.normalized
+                : transform.forward;
+
+
+            if(currentTarget != null)
+            {
+                // foward to target
+                forward = (currentTarget.position - transform.position).normalized;
+            }
+
+            Quaternion baseRot = Quaternion.LookRotation(forward, Vector3.up);
+
+            Vector3 localVelocity = transform.InverseTransformDirection(rb.velocity);
+            float forwardPitch = Mathf.Clamp(localVelocity.z * maxBankPitch, -maxBankPitch, maxBankPitch);
+            float desiredPitch = forwardPitch;
+            float desiredRoll = Mathf.Clamp(-m_vTargetBanking.z, -maxBankRoll, maxBankRoll);
+
+            _bankSmoothed.x = Mathf.Lerp(_bankSmoothed.x, desiredPitch, 1f - Mathf.Exp(-bankResponse * dt));
+            _bankSmoothed.z = Mathf.Lerp(_bankSmoothed.z, desiredRoll, 1f - Mathf.Exp(-bankResponse * dt));
+
+            Quaternion bankOffset = Quaternion.Euler(_bankSmoothed.x, 0f, _bankSmoothed.z);
+            Quaternion targetRot = baseRot * bankOffset;
+
+            transform.rotation = Quaternion.Slerp(transform.rotation, targetRot, 1f - Mathf.Exp(-rotLerpSpeed * dt));
+        }
+
+        private void UpdateTargetBanking(Vector3 targetWorldPos)
+        {
+            Vector3 toTarget = targetWorldPos - transform.position;
+            Vector3 toTargetPlanar = new Vector3(toTarget.x, 0f, toTarget.z).normalized;
+
+            Vector3 fwd = transform.forward;
+            Vector3 fwdPlanar = new Vector3(fwd.x, 0f, fwd.z).normalized;
+
+            if (toTargetPlanar.sqrMagnitude < 0.0001f || fwdPlanar.sqrMagnitude < 0.0001f)
+            {
+                m_vTargetBanking = Vector3.zero;
+                return;
+            }
+
+            float signed = Vector3.SignedAngle(fwdPlanar, toTargetPlanar, Vector3.up);
+
+            float t = Mathf.Clamp(signed / 60f, -1f, 1f);
+
+            m_vTargetBanking.z = t * maxBankRoll;           // roll
+            m_vTargetBanking.x = -Mathf.Abs(t) * 0.35f * maxBankPitch; // pitch
+            m_vTargetBanking.y = 0f;
+        }
+        public bool IsInEffectiveTargetZone(Transform target)
+        {
+            if (target == null) return false;
+
+            float ourHeight = WorldSpaceCenter().y;
+
+            float targetBottom = target.position.y;
+            float targetTop = target.position.y + 1.0f;
+
+            if (target == GlobalGorillaTransform && GPhysGorTag.isInVehicle)
+            {
+                targetTop = target.position.y + 1.0f;
+            }
+
+            Debug.Log($"Manhack height: {ourHeight}, Target bottom: {targetBottom}, Target top: {targetTop}");
+
+            return ourHeight > targetBottom && ourHeight < targetTop;
+        }
+
+        public void Loiter()
+        {
+            if (!m_bHeld)
+            {
+                // turn m_vecLoiterPosition ffrom dist to sqr
+                float distSqr = (GetAbsOrigin() - m_vecLoiterPosition).sqrMagnitude;
+                if (distSqr > max_loiter_dist_sqr)
+                {
+                    Vector3 vecDir = (m_vecLoiterPosition - GetAbsOrigin()).normalized;
+
+                    if (Time.time > m_fTimeNextLoiterPulse)
+                    {
+                        // Apply a pulse of force if allowed right now.
+                        if (distSqr > max_loiter_dist_sqr * 4.0f)
+                        {
+                            m_vForceVelocity = vecDir * 12.0f;
+                        }
+                        else
+                        {
+                            m_vForceVelocity = vecDir * 6.0f;
+                        }
+                    }
+                    else
+                    {
+                        m_vForceVelocity = Vector3.zero;
+                    }
+                }
+                else
+                {
+                    // counteract velocity to slow down
+                    m_vForceVelocity = -rb.velocity * 0.5f;
+                }
+            }
+        }
+        public void MaintainGroundHeight()
+        {
+            float ySpeed = rb.velocity.y;
+            if (ySpeed > 32.0f) return;
+
+            const float minGroundHeight = 52.0f * 0.019f;
+            if (!Physics.Raycast(GetAbsOrigin(), Vector3.down, out RaycastHit hit, minGroundHeight, groundLayer))
+                return;
+
+            float speedAdj = Mathf.Max(2f, -ySpeed * 0.12f);
+            float heightFactor = 1.0f - (hit.distance / minGroundHeight);
+            float weakMultiplier = 0.35f;
+
+            m_vForceVelocity += Vector3.up * (speedAdj * heightFactor * weakMultiplier);
+        }
+
+        void StopLoitering() { m_vecLoiterPosition = Vector3.zero; m_fTimeNextLoiterPulse = Time.time; }
+        bool IsLoitering() { return m_vecLoiterPosition != Vector3.zero; }
+        public bool OverrideMove(float flInterval)
+        {
+            if (IsLoitering()) Loiter();
+            else MaintainGroundHeight();
+
+            bool didSteer = false;
+
+            if (m_fForceMoveTime > Time.time)
+            {
+                MoveToTarget(flInterval, m_vForceMoveTarget);
+                didSteer = true;
+            }
+            else if (currentTarget != null)
+            {
+                Vector3 from = WorldSpaceCenter();
+                Vector3 to = currentTarget.position - new Vector3(0f, 0.5f, 0f);
+                Vector3 dir = to - from;
+                float dist = dir.magnitude;
+
+                bool blocked = false;
+                if (dist > 0.01f)
+                {
+                    if (Physics.Raycast(from, dir / dist, out RaycastHit hit, dist, groundLayer))
+                    {
+                        if (hit.transform != currentTarget)
+                        {
+                            blocked = true;
+                        }
+                    }
+                    else
+                    {
+                        blocked = false;
+                    }
+                }
+
+                MoveToTarget(flInterval, to);
+                didSteer = true;
+            }
+            else if (m_fSwarmMoveTime > Time.time)
+            {
+                MoveToTarget(flInterval, m_vSwarmMoveTarget);
+                didSteer = true;
+            }
+            else
+            {
+                var node = GPhys.Types.PathFinder.GetRandomGroundNode();
+                if (node != null)
+                {
+                    Vector3 aboveNode = node.Position + Vector3.up * 5f;
+                    if (CanSeePosition(aboveNode))
+                    {
+                        MoveToTarget(flInterval, aboveNode);
+                        didSteer = true;
+                    }
+                    else
+                    {
+                        Decelerate(flInterval, 9.5f);
+                        m_vTargetBanking = Vector3.zero;
+                    }
+                }
+                else
+                {
+                    Decelerate(flInterval, 9.5f);
+                    m_vTargetBanking = Vector3.zero;
+                }
+            }
+
+            if (!IsDead)
+                MoveExecute(flInterval);
+
+            return didSteer;
+        }
+
+        private bool CanSeePosition(Vector3 pos)
+        {
+            Vector3 from = WorldSpaceCenter();
+            Vector3 dir = pos - from;
+            float dist = dir.magnitude;
+            if (dist < 0.01f) return true;
+            if (Physics.Raycast(from, dir / dist, out RaycastHit hit, dist, groundLayer))
+            {
+                return false;
+            }
+            return true;
+        }
+
+        public void Decelerate(float flInterval, float decay)
+        {
+            decay = Mathf.Pow(decay, flInterval);
+            Vector3 currentVelocity = rb.velocity;
+            currentVelocity.x = (decay * currentVelocity.x);
+            currentVelocity.y = (decay * currentVelocity.y);
+            currentVelocity.z = (decay * currentVelocity.z);
+            rb.velocity = currentVelocity;
+        }
+
+        public void MoveToTarget(float flInterval, Vector3 vMoveTarget)
+        {
+            if (flInterval <= 0f || Time.time < m_flEngineStallTime || currentHealth <= 0f)
+                return;
+
+            TurnHeadToTarget(flInterval, vMoveTarget);
+
+            Vector3 toTarget = vMoveTarget - transform.position;
+            float dist = toTarget.magnitude;
+            Vector3 targetDir = dist > 0.0001f ? toTarget / dist : Vector3.zero;
+
+            float myAccel = 300f * 0.019f;
+            float myZAccel = myAccel;
+            float myDecay = 0.3f;
+
+            float maxAccelThisFrame = dist / flInterval;
+            myAccel = Mathf.Min(myAccel, maxAccelThisFrame);
+            myZAccel = Mathf.Min(myZAccel, maxAccelThisFrame);
+
+            myAccel *= m_fEnginePowerScale;
+            myZAccel *= m_fEnginePowerScale;
+
+            MoveInDirection(flInterval, targetDir, myAccel, myZAccel, myDecay);
+        }
+
+        public void MoveInDirection(float flInterval, Vector3 targetDir, float accelXY, float accelZ, float decay)
+        {
+            decay = Mathf.Pow(decay, flInterval);
+            accelXY *= flInterval;
+            accelZ *= flInterval;
+            Vector3 currentVelocity = rb.velocity;
+            currentVelocity.x = (decay * currentVelocity.x + accelXY * targetDir.x);
+            currentVelocity.y = (decay * currentVelocity.y + accelXY * targetDir.y);
+            currentVelocity.z = (decay * currentVelocity.z + accelZ * targetDir.z);
+            rb.velocity = currentVelocity;
+        }
+
+        public void TurnHeadToTarget(float flInterval, Vector3 moveTarget)
+        {
+            Vector3 toTarget = moveTarget - transform.position;
+            toTarget.y = 0f;
+            if (toTarget.sqrMagnitude < 0.000001f) return;
+
+            float destYaw = VecToYaw(toTarget);
+            float deltaToDest = Mathf.DeltaAngle(m_fHeadYaw, destYaw);
+
+            if (!_turnActive || Mathf.Abs(Mathf.DeltaAngle(_turnTargetYaw, destYaw)) > 0.75f)
+            {
+                _turnStartYaw = m_fHeadYaw;
+                _turnTargetYaw = destYaw;
+                _turnProgress01 = 0f;
+                _turnActive = true;
+            }
+
+            float startToTarget = Mathf.DeltaAngle(_turnStartYaw, _turnTargetYaw);
+            float maxAbsDelta = Mathf.Max(0.001f, Mathf.Abs(startToTarget));
+            float normDelta = Mathf.Clamp01(Mathf.Abs(deltaToDest) / maxAbsDelta);
+
+            _turnProgress01 = Mathf.MoveTowards(_turnProgress01, 1f, turnResponse * flInterval);
+
+            float curve01 = turnOvershootCurve.Evaluate(_turnProgress01);
+            float overshoot = Mathf.Sign(startToTarget) * turnOvershootDegrees * normDelta * (1f - _turnProgress01);
+            float curvedTarget = Mathf.LerpAngle(_turnStartYaw, _turnTargetYaw, curve01) + overshoot;
+
+            m_fHeadYaw = Mathf.LerpAngle(m_fHeadYaw, curvedTarget, 1f - Mathf.Exp(-60f * flInterval));
+
+            if (_turnProgress01 >= 1f && Mathf.Abs(Mathf.DeltaAngle(m_fHeadYaw, _turnTargetYaw)) < 0.1f)
+            {
+                m_fHeadYaw = _turnTargetYaw;
+                _turnActive = false;
+            }
+        }
+
+        public float VecToYaw(Vector3 vec)
+        {
+            if (vec.sqrMagnitude < 0.000001f) return m_fHeadYaw;
+            return Mathf.Atan2(vec.x, vec.z) * Mathf.Rad2Deg;
+        }
+
+        public float GetHeadTurnRate()
+        {
+            return currentTarget != null
+                ? 1200.0f * 0.019f
+                : 700.0f * 0.019f;
+        }
+
+        public void MoveExecute(float flInterval)
+        {
+            Vector3 vCurrentVelocity = rb.velocity;
+
+            if (m_fEnginePowerScale < GetMaxEnginePower() && m_flWaterSuspendTime > Time.time)
+            {
+                // Power is low, and we're no longer stuck in water, so bring power up.
+                m_fEnginePowerScale += 0.05f;
+            }
+
+            float noiseScale = 7.0f;
+
+            if (currentTarget != null)
+            {
+                float flDist = (GetAbsOrigin() - currentTarget.position).magnitude;
+
+                if (flDist < charge_min_dist)
+                {
+                    noiseScale = 2.0f;
+                }
+
+                if (currentTarget != null && flDist < charge_min_dist * 1.5f && Time.time > m_flNextBurstTime)
+                {
+                    Vector3 vecCurrentDir = vCurrentVelocity.normalized;
+                    Vector3 vecToEnemy = (currentTarget.position - WorldSpaceCenter()).normalized;
+
+                    float flDot = Vector3.Dot(vecCurrentDir, vecToEnemy);
+
+                    if (flDot > 0.5f) 
+                    {
+                        Vector3 offsetDir = vecToEnemy;
+                        Vector3 offsetSpeed = vCurrentVelocity * flDot;
+
+                        offsetDir.z = 0.0f;
+                        m_vForceVelocity += (offsetDir * (offsetSpeed.magnitude * 0.45f));
+
+                        StartBurst(vecToEnemy);
+                        SetEyeState(1);
+                    }
+                }
+
+                if (Time.time > m_flBurstDuration)
+                {
+                    ShowHostile(false);
+                }
+            }
+
+            rb.linearVelocity = vCurrentVelocity + m_vForceVelocity;
+            m_vForceVelocity = Vector3.zero;
+
+            if (!m_bHackedByAlyx || currentTarget != null)
+            {
+                AddNoiseToVelocity(noiseScale);
+            }
+
+            LimitSpeed(200 * 0.019f, ManhackMaxSpeed());
+
+            if (m_flWaterSuspendTime > Time.time)
+            {
+                rb.velocity = new Vector3(rb.velocity.x, 20.0f * 0.019f, rb.velocity.z);
+            }
+
+            // Blend out desired velocity when launched by the physcannon
+            if (HasPhysicsAttacker(manhack_smash_time) && (!IsHeldByPhyscannon()))
+            {
+                Vector3 vecCurrentVelocity;
+                vecCurrentVelocity = rb.velocity;
+                float flLerpFactor = (Time.time - m_flLastPhysicsInfluenceTime) / manhack_smash_time;
+                flLerpFactor = Mathf.Clamp(flLerpFactor, 0.0f, 1.0f);
+                rb.velocity = Vector3.Lerp(vecCurrentVelocity, m_vForceVelocity, flLerpFactor);
+            }
+
+            Quaternion angles = transform.localRotation;
+            if (Time.time < m_flEngineStallTime)
+            {
+                // nothing
+            }
+            else
+            {
+                float iRate = 0.5f;
+                float timeToUse = flInterval;
+                while (timeToUse > 0.0f)
+                {
+                    m_vCurrentBanking.x = (iRate * m_vCurrentBanking.x) + ((1.0f - iRate) * m_vTargetBanking.x);
+                    m_vCurrentBanking.z = (iRate * m_vCurrentBanking.z) + ((1.0f - iRate) * m_vTargetBanking.z);
+                    timeToUse -= 0.1f;
+                }
+                angles.x = m_vCurrentBanking.x;
+                angles.z = m_vCurrentBanking.z;
+                angles.y = 0.0f;
+            }
+
+            if (!IsDead)
+            {
+                PlayFlySound();
+            }
+        }
+
+        public void AddNoiseToVelocity(float noiseScale = 1.0f)
+        {
+            if (m_vNoiseMod.x != 0)
+            {
+                rb.velocity += new Vector3(noiseScale * Mathf.Sin(m_vNoiseMod.x * Time.time + m_vNoiseMod.x), 0, 0);
+            }
+            if (m_vNoiseMod.y != 0)
+            {
+                rb.velocity += new Vector3(0, noiseScale * Mathf.Cos(m_vNoiseMod.y * Time.time + m_vNoiseMod.y), 0);
+            }
+            if (m_vNoiseMod.z != 0)
+            {
+                rb.velocity -= new Vector3(0, 0, noiseScale * Mathf.Cos(m_vNoiseMod.z * Time.time + m_vNoiseMod.z));
+            }
+        }
+
+        public void LimitSpeed(float yFallLimit, float maxSpeed = -1)
+        {
+            if (maxSpeed < 0f) maxSpeed = m_flBladeSpeed;
+
+            Vector3 v = rb.velocity;
+            float mag = v.magnitude;
+            if (mag > maxSpeed)
+            {
+                v = v / mag * maxSpeed;
+            }
+
+            if (yFallLimit > 0f && v.y < -yFallLimit)
+            {
+                v.y = -yFallLimit;
+            }
+
+            rb.velocity = v;
+        }
+
+        public void ClampMotorForces(ref Vector3 linear, ref Quaternion angular)
+        {
+            float scale = m_flBladeSpeed / 100f;
+            float fscale = 3000 * scale;
+
+            if (m_flEngineStallTime > Time.time)
+            {
+                linear.x = 0.0f;
+                linear.y = 0.0f;
+                linear.z = Mathf.Clamp(linear.z, -fscale, fscale < 1200 ? 1200 : fscale);
+            }
+            else
+            {
+                linear.x = Mathf.Clamp(linear.x, -fscale, fscale);
+                linear.y = Mathf.Clamp(linear.y, -fscale, fscale);
+                linear.z = Mathf.Clamp(linear.z, -fscale, fscale < 1200 ? 1200 : fscale);
+            }
+
+            angular.x *= scale;
+            angular.y *= scale;
+            angular.z *= scale;
+        }
+
+        public void StartEngine(bool fStartSound)
+        {
+            if (fStartSound)
+            {
+                m_nEnginePitch1 = min_pitch1;
+                m_flEnginePitch1Time = Time.time;
+                m_nEnginePitch2 = min_pitch2;
+                m_flEnginePitch2Time = Time.time;
+            }
+
+            ToggleBladeBlur(true);
+
+            Vector3 vecVelocity;
+            vecVelocity = rb.linearVelocity;
+        }
+
+        public float ManhackMaxSpeed()
+        {
+            if (m_flWaterSuspendTime > Time.time)
+            {
+                // Slower in water!
+                return manhack_max_speed * 0.1f;
+            }
+
+            if (HasPhysicsAttacker(manhack_smash_time) != null)
+            {
+                return manhack_npc_burst_speed;
+            }
+
+            return manhack_max_speed;
+        }
+
+        public Transform HasPhysicsAttacker(float dt)
+        {
+            if (IsHeldByPhyscannon() || (Time.time - dt <= m_flLastPhysicsInfluenceTime))
+            {
+                return GlobalGorillaTransform;
+            }
+            return null;
+        }
+
+        public bool IsHeldByPhyscannon()
+        {
+            return m_bHeldByPhyscannon;
+        }
+
+        public float lastLookCheck = 0f;
+        public float lookDelay = 1f;
+
+        public override Transform Look()
+        {
+            if (Time.time - lastLookCheck < lookDelay)
+                return null;
+            lastLookCheck = Time.time;
+            // looks for any targets to, yeah.
+            // npc check first, closest and lowest health wins, dead get ignored.
+            GNPC[] allGNPCs = Plugin.SpawnedGNPCs_GNPCType.ToArray();
+            Transform closest = null;
+            float closestDistance = float.MaxValue;
+            float lowestHealth = float.MaxValue;
+            for (int i = 0; i < allGNPCs.Length; i++)
+            {
+                GNPC npc = allGNPCs[i];
+                if (npc == null || npc.NpcClass == "Combine" || npc.IsDead)
+                    continue;
+                if (!CanSee(npc.transform))
+                {
+                    continue;
+                }
+                float distance = Vector3.Distance(transform.position, npc.transform.position);
+                if (distance < closestDistance || (distance == closestDistance && npc.CurrentHealth < lowestHealth))
+                {
+                    closestDistance = distance;
+                    lowestHealth = npc.CurrentHealth;
+                    closest = npc.transform;
+                }
+            }
+            // also check for player, player is mainly a priority
+            Transform player = GlobalGorillaTransform;
+            if (player != null && CanSee(player))
+            {
+                float distance = Vector3.Distance(transform.position, player.position);
+                float health = GTHealth.Instance.currentHealth;
+                if (distance < closestDistance || (distance == closestDistance && health < lowestHealth))
+                {
+                    closestDistance = distance;
+                    lowestHealth = health;
+                    closest = player;
+                }
+            }
+            // finally, check all players
+            for (int i = 0; i < GlobalPlayerManager.Instance.ActiveRigs.Count; i++)
+            {
+                VRRig rig = GlobalPlayerManager.Instance.ActiveRigs[i];
+                if (rig == null || rig.isLocal)
+                {
+                    continue;
+                }
+
+                if (rig.headMesh?.transform == null)
+                {
+                    continue;
+                }
+
+                Transform playerHead = rig.headMesh.transform;
+                if (playerHead != null)
+                {
+                    if (CanSee(playerHead))
+                    {
+                        float distance = Vector3.Distance(transform.position, playerHead.position);
+                        float health = 100; // assumption
+                        if (distance < closestDistance || (distance == closestDistance && health < lowestHealth))
+                        {
+                            closestDistance = distance;
+                            lowestHealth = health;
+                            closest = playerHead;
+                        }
+                    }
+                }
+            }
+
+            if (closest == null)
+                return null;
+
+            currentTarget = closest;
+            return closest;
+        }
     }
 }

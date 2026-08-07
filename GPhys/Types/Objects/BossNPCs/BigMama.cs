@@ -664,10 +664,10 @@ namespace GPhys.Types.Objects.BossNPCs
         public float lastLookCheck = 0f;
         public float lookDelay = 1f;
 
-        public void Look()
+        public override Transform Look()
         {
             if (Time.time - lastLookCheck < lookDelay)
-                return;
+                return null;
             lastLookCheck = Time.time;
             // looks for any targets to, yeah.
             // npc check first, closest and lowest health wins, dead get ignored.
@@ -705,10 +705,43 @@ namespace GPhys.Types.Objects.BossNPCs
                     closest = player;
                 }
             }
+
+            // finally, check all players
+            for (int i = 0; i < GlobalPlayerManager.Instance.ActiveRigs.Count; i++)
+            {
+                VRRig rig = GlobalPlayerManager.Instance.ActiveRigs[i];
+                if (rig == null || rig.isLocal)
+                {
+                    continue;
+                }
+
+                if (rig.headMesh?.transform == null)
+                {
+                    continue;
+                }
+
+                Transform playerHead = rig.headMesh.transform;
+                if (playerHead != null)
+                {
+                    if (CanSee(playerHead))
+                    {
+                        float distance = Vector3.Distance(transform.position, playerHead.position);
+                        float health = 100; // assumption
+                        if (distance < closestDistance || (distance == closestDistance && health < lowestHealth))
+                        {
+                            closestDistance = distance;
+                            lowestHealth = health;
+                            closest = playerHead;
+                        }
+                    }
+                }
+            }
+
             if (closest == null)
-                return;
+                return null;
 
             currentTarget = closest;
+            return closest;
         }
 
         public override string GetCurrentState()

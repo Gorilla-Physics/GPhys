@@ -42,6 +42,7 @@ namespace GPhys.Types
         GunshipMachine, 
         HunterChopper,
         HunterFlechette,
+        PlasmaGunshipFlechette,
         Airboat,
         AR2,
         Chopper,
@@ -270,6 +271,18 @@ namespace GPhys.Types
     range = 1200f,
     fireRate = 0.6f,
     projectilePrefab = Plugin.Instance.HunterFlechetteProjectile,
+    usesTracer = false,
+    spread = 2f,
+    pelletsPerShot = 1
+},
+                                new BulletConfig
+{
+    bulletType = BulletType.PlasmaGunshipFlechette,
+    shotType = ShotType.Projectile,
+    damage = 5f,
+    range = 1200f,
+    fireRate = 0.6f,
+    projectilePrefab = PrecacheAsset<GameObject>("PlasmaGunshipFlechette_P"),
     usesTracer = false,
     spread = 2f,
     pelletsPerShot = 1
@@ -548,6 +561,7 @@ namespace GPhys.Types
                 case BulletType.ChainGun: return 60f;
                 case BulletType.StriderCannon: return 180f;
                 case BulletType.HunterFlechette: return 25f; 
+                case BulletType.PlasmaGunshipFlechette: return 45f;
                 case BulletType.AR2: return 135f;
                 case BulletType.Chopper: return 120f;
                 default: return 35f;
@@ -828,7 +842,6 @@ namespace GPhys.Types
         private bool isNearNPC = false;
         public bool weAlreadyKnowWereGonnaHitTheNPC = false;
         public Vector3[] cachedVelocitiesPreHit;
-        public Vector3[] cachedPositionsPreHit;
         public static Rigidbody[] bodiesWeNeedToTrack;
         public float lastVelocityCheckTime = 0f;
         public float velocityCheckInterval = 0.05f;
@@ -914,7 +927,6 @@ namespace GPhys.Types
                 {
                     bodiesWeNeedToTrack = bodiesWeNeedToTrack.Where(rb => rb != null).ToArray();
                     cachedVelocitiesPreHit = bodiesWeNeedToTrack.Select(rb => rb.velocity).ToArray();
-                    cachedPositionsPreHit = bodiesWeNeedToTrack.Select(rb => rb.position).ToArray();
                     lastVelocityCheckTime = Time.time;
                 }
                 catch (Exception e)
@@ -981,7 +993,6 @@ namespace GPhys.Types
 
             bodiesWeNeedToTrack = bodies.ToArray();
             cachedVelocitiesPreHit = bodiesWeNeedToTrack.Select(rb => rb.velocity).ToArray();
-            cachedPositionsPreHit = bodiesWeNeedToTrack.Select(rb => rb.position).ToArray();
 
             thisCollider = GetComponent<Collider>();
             if (thisCollider == null)
@@ -1070,13 +1081,13 @@ namespace GPhys.Types
                 GetComponent<Rigidbody>().collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
             }
 
-            if (config.bulletType != BulletType.HunterFlechette)
+            if (config.bulletType != BulletType.HunterFlechette && config.bulletType != BulletType.PlasmaGunshipFlechette)
             {
                 Destroy(gameObject, lifetime);
             }
         }
 
-        public void HunterFlechetteBehaviourHit(Transform whatWeHit)
+        public void FlechetteBehaviourHit(Transform whatWeHit)
         {
             // if we dont hit any targets
             this.GetComponent<Rigidbody>().isKinematic = true;
@@ -1091,8 +1102,6 @@ namespace GPhys.Types
             string chosenClip = $"{clipNameBase}{UnityEngine.Random.Range(1, clips + 1)}"; // would be stuff like "flechette_impact_stick3"
             this.EmitSound(chosenClip, 1f);
 
-            this.GetComponentInChildren<Animator>().Play("flichetteimpact");
-
             this.DelayedAction(3f, () => {
 
                 // me wanna go boom
@@ -1103,7 +1112,7 @@ namespace GPhys.Types
                 this.DelayedAction(l, () =>
                 {
                     if (this == null) return;
-                    ExplosionLibrary.Instance.Explode("Flechette", this.transform);
+                    ExplosionLibrary.Instance.Explode(config.bulletType == BulletType.HunterFlechette ? "Flechette" : "GFlech", this.transform);
                     Destroy(gameObject, 0.001f);
                 });
             });
@@ -1307,7 +1316,7 @@ namespace GPhys.Types
                         npc.fizzleWhenDead = true;
                         npc.fizzleVelocity = -GetComponent<Rigidbody>().velocity * 0.5f;
                     }
-                    if (!npc.DeflectProjectiles() || config.bulletType == BulletType.Airboat || hitTransform.name == "Bone03") // if we dont deflect or we're an airboat projectile
+                    if (!npc.DeflectProjectiles() || config.bulletType == BulletType.Airboat || hitTransform.name == "Bone03" || hitTransform.root.GetComponent<ManHack>() != null) // if we dont deflect or we're an airboat projectile
                     {
                         if (!IsVirtualImplemented(npc.GetType(), "TakeDamage",
     typeof(float),
@@ -1339,7 +1348,6 @@ namespace GPhys.Types
                         if (index >= 0 && index < cachedVelocitiesPreHit.Length)
                         {
                             hitRigidbody.velocity = cachedVelocitiesPreHit[index];
-                            hitRigidbody.position = cachedPositionsPreHit[index];
                         }
                     }
 
@@ -1353,9 +1361,7 @@ namespace GPhys.Types
                 didDamageSomeone = true;
                 // reset velocity
                 Vector3 cachedVel = cachedVelocitiesPreHit[0];
-                Vector3 cachedPos = cachedPositionsPreHit[0];
                 GTPlayer.Instance.SetVelocity(cachedVel);
-                GTPlayer.Instance.playerRigidBody.position = cachedPos;
             }
             // ric effect and stuff
             if(!didDamageSomeone)
@@ -1371,7 +1377,7 @@ namespace GPhys.Types
                     ShootLibrary.Instance.CreateBulletHole(hitPoint, normal, config, didDamageSomeone);
                 }
             }
-            if (config.bulletType != BulletType.HunterFlechette) 
+            if (config.bulletType != BulletType.HunterFlechette && config.bulletType != BulletType.PlasmaGunshipFlechette)
             {
                 Destroy(gameObject, 0.01f);
             }
@@ -1387,7 +1393,7 @@ namespace GPhys.Types
                     return;
                 }
                 SpawnRic(hitPoint, Quaternion.LookRotation(-hitNormal));
-                HunterFlechetteBehaviourHit(hitTransform);
+                FlechetteBehaviourHit(hitTransform);
                 didAlreadyHitFlechette = true;
             }
         }

@@ -39,8 +39,6 @@ namespace GPhys.Types.Objects
         // Holdable component
         public GPhysHoldable holdable;
 
-        // Holdable fields
-        private Rigidbody rb;
 
         private bool canShoot = true;
         private float fireCooldown = 1.2f;
@@ -60,7 +58,6 @@ namespace GPhys.Types.Objects
 
         private void Start()
         {
-            rb = GetComponent<Rigidbody>();
 
             if (audioSource == null)
                 audioSource = GetComponent<AudioSource>();
@@ -70,12 +67,11 @@ namespace GPhys.Types.Objects
 
         public void Update()
         {
-            bool inHand = holdable.InHand;
-            bool inLeftHand = holdable.InLeftHand;
+            bool inHand = holdable.isHeld;
+            bool inLeftHand = false;
 
             if (inHand)
             {
-                rb.isKinematic = true;
 
                 float triggerValue = !Keyboard.current.xKey.isPressed
                     ? ControllerInputPoller.TriggerFloat(
@@ -105,7 +101,7 @@ namespace GPhys.Types.Objects
             }
             else
             {
-                rb.isKinematic = false;
+
             }
         }
 
@@ -116,7 +112,7 @@ namespace GPhys.Types.Objects
 
             if (Photon.Pun.PhotonNetwork.InRoom && holdable != null)
             {
-                GPhys.PhysNetwork.PhysNetworking.SendNetwEvent("holdableaction", holdable.ID, "displacercharge",
+                GPhys.PhysNetwork.PhysNetworking.SendNetwEvent("holdableaction", "displacercharge",
                     Photon.Pun.PhotonNetwork.LocalPlayer.UserId, leftHand.ToString());
             }
             EZBHaptic.GPhysHaptics.PlayWeaponHaptic("displacer", "charge");

@@ -284,6 +284,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
         public bool noTargeting = false;
 
+        public bool isPlasmaGunship = false;
         protected override void Start()
         {
             isCombine = true;
@@ -812,7 +813,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
         public void OnBellyCannonHit(RaycastHit hit)
         {
-            ExplosionLibrary.Instance.Explode("GunshipBelly_Explode", hit.point);
+            ExplosionLibrary.Instance.Explode(isPlasmaGunship ? "PlasmaBelly_Explode" : "GunshipBelly_Explode", hit.point);
         }
 
         private void SetupGunMounts()
@@ -991,7 +992,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
                 lastPing = Time.time;
                 if (currentTarget == null)
                 {
-                    PlaySound(new[] { PrecacheAsset<AudioClip>("ping_search") });
+                    PlaySound(new[] { PrecacheAsset<AudioClip>(isPlasmaGunship ? "plasmaship_ping_search" : "ping_search") });
                 }
             }
         }
@@ -2892,7 +2893,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
         {
             if (on)
             {
-                weaponAudioSource.clip = PrecacheAsset<AudioClip>("gunship_weapon_fire_loop6");
+                weaponAudioSource.clip = PrecacheAsset<AudioClip>(isPlasmaGunship ? "plasmaship_gunship_fire_loop1" : "gunship_weapon_fire_loop6");
                 weaponAudioSource.loop = true;
                 weaponAudioSource.Play();
                 isToggledWeaponLoop = true;
@@ -2933,7 +2934,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
             List<Transform> ignoredTransforms = new List<Transform>() { this.transform };
 
-            ShootLibrary.Instance.FireShot(BulletType.AR2,
+            ShootLibrary.Instance.FireShot(isPlasmaGunship ? BulletType.PlasmaGunshipFlechette : BulletType.AR2,
                 gunMountTransform.position,
                 finalPos,
                 gunMountTransform,

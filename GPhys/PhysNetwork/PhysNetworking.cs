@@ -14,6 +14,7 @@
 // See the GPhys License for details.
 
 using GorillaLocomotion;
+using GorillaNetworking;
 using GPhys;
 using GPhys.Abstracts;
 using GPhys.Types;
@@ -86,6 +87,8 @@ namespace GPhys.PhysNetwork
 
         public static Dictionary<GameObject, string> SpawnedObjectAndIDs = new Dictionary<GameObject, string>();
 
+        public Dictionary<string, GPhysNetworkPlayer> players = new Dictionary<string, GPhysNetworkPlayer>();
+
         public void Initialize(Plugin gphysInstance)
         {
             gpInst = gphysInstance;
@@ -104,6 +107,29 @@ namespace GPhys.PhysNetwork
                 Debug.Log("[NETW] [ROOM] In room " + PhotonNetwork.CurrentRoom.Name);
                 server.ConnectToChannel(PhotonNetwork.CurrentRoom.Name);
             }
+
+            NetworkSystem.Instance.OnPlayerJoined.Add((NetPlayer player) => {
+                VRRig r = GorillaGameManager.instance.FindPlayerVRRig(player);
+                players.AddOrUpdate(player.UserId, r.AddComponent<GPhysNetworkPlayer>());
+
+                GPhysNetworkPlayer plyre = r.GetComponent<GPhysNetworkPlayer>();
+                plyre.allHoldables = new GPhysHoldable[] {
+                    Plugin.Instance.SpawnToolGun(r.rightHandTransform).GetComponent<GPhysHoldable>(),
+                    Plugin.Instance.SpawnPistol(r.rightHandTransform).GetComponent<GPhysHoldable>(),
+                    Plugin.Instance.SpawnAR2(r.rightHandTransform).GetComponent<GPhysHoldable>(),
+                    Plugin.Instance.SpawnGravGun(r.rightHandTransform).GetComponent<GPhysHoldable>(),
+                    Plugin.Instance.SpawnPhysGun(r.rightHandTransform).GetComponent<GPhysHoldable>(),
+                    Plugin.Instance.SpawnTauCannon(r.rightHandTransform).GetComponent<GPhysHoldable>(),
+                    Plugin.Instance.SpawnRocketLauncher(r.rightHandTransform).GetComponent<GPhysHoldable>(),
+                    Plugin.Instance.SpawnSMG(r.rightHandTransform).GetComponent<GPhysHoldable>(),
+                    Plugin.Instance.SpawnDisplacerCannon(r.rightHandTransform).GetComponent<GPhysHoldable>(),
+                    Plugin.Instance.SpawnStasisCannon(r.rightHandTransform).GetComponent<GPhysHoldable>(),
+                };
+                for(int i = 0; i < plyre.allHoldables.Length; i++)
+                {
+                    plyre.allHoldables[i].isMine = false;
+                }
+            });
 
             daHood = new Dictionary<string, Func<string, string[], bool>>()
 {
@@ -482,71 +508,6 @@ namespace GPhys.PhysNetwork
                             }
                             break;
 
-                        case "grabholdable":
-                            string holdableID = (string)args[1];
-                            bool isLeftHand = bool.Parse((string)args[2]);
-                            string playerID = (string)args[3];
-                            Vector3 positionOffset = args.Length > 4 ? ParseVector3((string)args[4]) : Vector3.zero;
-                            Quaternion rotationOffset = args.Length > 5 ? ParseQuaternion((string)args[5]) : Quaternion.identity;
-                            foreach (GameObject obj in gpInst.createdObjects)
-                            {
-                                if (!obj.TryGetComponent<GPhysHoldable>(out var holdable))
-                                    continue;
-                                if (holdable.ID != holdableID)
-                                    continue;
-                                VRRig playerRig = gpInst.FindPlayerVRRigByID(playerID);
-                                if (playerRig == null)
-                                    continue;
-
-                                Transform leftHand = playerRig.leftHandTransform;
-                                Transform rightHand = playerRig.rightHandTransform;
-                                Transform targetHand = isLeftHand ? leftHand : rightHand;
-                                Transform otherHand = isLeftHand ? rightHand : leftHand;
-                                holdable.ownerUserId = playerID;
-                                holdable.ForceHold(isLeftHand, targetHand, otherHand);
-                                holdable.transform.localPosition = positionOffset;
-                                holdable.transform.localRotation = rotationOffset;
-                                Console.WriteLine("[NETWORKING] forced grab of holdable " + holdableID + " by player " + playerID + ".");
-                            }
-                            break;
-
-                        case "registerholdable":
-                            {
-                                string ourNetworkID = (string)args[1];
-                                string holdableRegID = (string)args[2];
-                                string senderUserId = (string)args[3];
-
-                                if (senderUserId == Photon.Pun.PhotonNetwork.LocalPlayer.UserId)
-                                    break;
-
-                                Dictionary<GameObject, string> ids = PhysNetworking.SpawnedObjectAndIDs;
-
-                                GameObject target = null;
-
-                                for (int i = 0; i < ids.Count; i++)
-                                {
-                                    if (ids.ElementAt(i).Value == ourNetworkID)
-                                    {
-                                        target = ids.ElementAt(i).Key;
-                                        break;
-                                    }
-                                }
-
-                                if (target == null)
-                                    break;
-
-                                var holdable = target.GetComponent<GPhysHoldable>();
-                                if (holdable == null)
-                                    break;
-
-                                if (!holdable.ID.IsNullOrEmpty()) // if the holdable already has an ID (somehow), we probably shouldn't overwrite it, as that could cause desyncs. This is a safeguard, not expected to ever be true.
-                                    break;
-
-                                holdable.ID = holdableRegID;
-
-                                break;
-                            }
-
                         case "adminevent":
                             {
                                 string eventName = (string)args[1];
@@ -558,28 +519,7 @@ namespace GPhys.PhysNetwork
                                 break;
                             }
 
-                        case "dropholdable":
-                            {
-                                string holdableID2 = (string)args[1];
-                                bool isLeftHand2 = bool.Parse((string)args[2]);
-                                string playerID2 = (string)args[3];
-                                foreach (GameObject obj in gpInst.createdObjects)
-                                {
-                                    if (!obj.TryGetComponent<GPhysHoldable>(out var holdable))
-                                        continue;
-                                    if (holdable.ID != holdableID2)
-                                        continue;
-                                    // Only drop if currently held
-                                    if (holdable.InHand)
-                                    {
-                                        holdable.ownerUserId = "";
-                                        holdable.OnDrop(isLeftHand2);
-                                        Console.WriteLine("[NETWORKING] forced drop of holdable " + holdableID2 + " by player " + playerID2 + ".");
-                                    }
-                                    break;
-                                }
-                                break;
-                            }
+                      
 
                         // example: AddonMain.SendNetworkEvent("objectevent", "shootgrenade", "objectID123", "playerID456");
                         case "objectevent":
@@ -610,7 +550,7 @@ namespace GPhys.PhysNetwork
 
                         case "holdableaction":
                             {
-                                string holdableID3 = (string)args[1];
+                               /* string holdableID3 = (string)args[1];
                                 string action = (string)args[2];
                                 string playerID3 = args.Length > 3 ? (string)args[3] : "";
                                 string extraData = args.Length > 4 ? (string)args[4] : "";
@@ -720,7 +660,7 @@ namespace GPhys.PhysNetwork
                                             break;
                                     }
                                     break;
-                                }
+                                }*/
                                 break;
                             }
 
@@ -883,11 +823,11 @@ namespace GPhys.PhysNetwork
                                         break;
 
                                     case "PhysGun_P(Clone)":
-                                        gpInst.SpawnPhysGun(pos, rot);
+                                      //  gpInst.SpawnPhysGun(pos, rot);
                                         break;
 
                                     case "ToolGun_P(Clone)":
-                                        gpInst.SpawnToolGun(pos, rot);
+                                     //   gpInst.SpawnToolGun(pos, rot);
                                         break;
 
                                     case "Bomb_P(Clone)":
@@ -895,19 +835,19 @@ namespace GPhys.PhysNetwork
                                         break;
 
                                     case "Pistol_P(Clone)":
-                                        gpInst.SpawnPistol(pos, rot);
+                                        //gpInst.SpawnPistol(pos, rot);
                                         break;
 
                                     case "RocketLauncher_P(Clone)":
-                                        gpInst.SpawnRocketLauncher(pos, rot);
+                                        //gpInst.SpawnRocketLauncher(pos, rot);
                                         break;
 
                                     case "CumLauncher_P(Clone)":
-                                        gpInst.SpawnRocketLauncher(pos, rot, RocketType.Mortar);
+//gpInst.SpawnRocketLauncher(pos, rot, RocketType.Mortar);
                                         break;
 
                                     case "StasisCannonGun_P(Clone)":
-                                        gpInst.SpawnStasisCannon(pos, rot);
+                                    //    gpInst.SpawnStasisCannon(pos, rot);
                                         break;
 
                                     case "Magnet_P(Clone)":
@@ -919,7 +859,7 @@ namespace GPhys.PhysNetwork
                                         break;
 
                                     case "TauCannon_P(Clone)":
-                                        gpInst.SpawnTauCannon(pos, rot);
+                                     //   gpInst.SpawnTauCannon(pos, rot);
                                         break;
 
                                     case "HEVLongJump_P(Clone)":
@@ -1136,7 +1076,7 @@ namespace GPhys.PhysNetwork
                                         break;
 
                                     case "Displacer_P(Clone)":
-                                        gpInst.SpawnDisplacerCannon(pos, rot);
+                                    //    gpInst.SpawnDisplacerCannon(pos, rot);
                                         break;
 
                                     default:
@@ -1212,6 +1152,8 @@ namespace GPhys.PhysNetwork
                                         var animator = obj.GetComponentInChildren<Animator>();
                                         if (animator != null)
                                         {
+                                            int networkClipHash = -1;
+
                                             for (int k = 12; k < parts.Length; k++)
                                             {
                                                 if (string.IsNullOrEmpty(parts[k])) continue;
@@ -1219,6 +1161,12 @@ namespace GPhys.PhysNetwork
                                                 if (animSplit.Length != 2) continue;
                                                 string paramName = animSplit[0];
                                                 string paramValue = animSplit[1];
+
+                                                if (paramName == "currentclip")
+                                                {
+                                                    int.TryParse(paramValue, out networkClipHash);
+                                                    continue;
+                                                }
 
                                                 var param = animator.parameters.FirstOrDefault(p => p.name == paramName);
                                                 if (param == null) continue;
@@ -1233,6 +1181,15 @@ namespace GPhys.PhysNetwork
                                                         if (bool.TryParse(paramValue, out bool bval))
                                                             animator.SetBool(paramName, bval);
                                                         break;
+                                                }
+                                            }
+
+                                            if (networkClipHash != -1)
+                                            {
+                                                AnimatorStateInfo stateInfo = animator.GetCurrentAnimatorStateInfo(0);
+                                                if (stateInfo.shortNameHash != networkClipHash)
+                                                {
+                                                    animator.CrossFade(networkClipHash, 0.1f, 0);
                                                 }
                                             }
                                         }
@@ -1654,6 +1611,9 @@ namespace GPhys.PhysNetwork
                                     dataToSend[dataToSend.Count - 1] += $";{param.name}:{value}";
                                 }
                             }
+                            // and send the current clip name
+                            AnimatorStateInfo stateInfo = anim.GetCurrentAnimatorStateInfo(0);
+                            dataToSend[dataToSend.Count - 1] += $";currentclip:{stateInfo.shortNameHash}";
                         }
                         else
                         {

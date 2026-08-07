@@ -59,17 +59,17 @@ namespace GPhys.Types.Objects
                 audioSource = gameObject.AddComponent<AudioSource>();
 
             devHoldable = GetComponent<GPhysHoldable>();
-            rb = GetComponent<Rigidbody>();
+            //rb = GetComponent<Rigidbody>();
         }
 
         public void Update()
         {
-            bool inHand = devHoldable.InHand;
-            bool inLeftHand = devHoldable.InLeftHand;
+            bool inHand = devHoldable.isHeld;
+            bool inLeftHand = false;
 
             if (inHand)
             {
-                rb.isKinematic = true;
+              //  rb.isKinematic = true;
 
                 float triggerValue = !Keyboard.current.xKey.isPressed
                     ? ControllerInputPoller.TriggerFloat(
@@ -122,7 +122,7 @@ namespace GPhys.Types.Objects
             }
             else
             {
-                rb.isKinematic = false;
+               //rb.isKinematic = false;
                 ResetRecoil();
             }
         }
@@ -183,7 +183,7 @@ namespace GPhys.Types.Objects
 
             if (Photon.Pun.PhotonNetwork.InRoom && devHoldable != null)
             {
-                GPhys.PhysNetwork.PhysNetworking.SendNetwEvent("holdableaction", devHoldable.ID, "shoot",
+                GPhys.PhysNetwork.PhysNetworking.SendNetwEvent("holdableaction", "shoot",
                     Photon.Pun.PhotonNetwork.LocalPlayer.UserId, leftHand.ToString());
             }
 
@@ -284,7 +284,7 @@ namespace GPhys.Types.Objects
 
             if (Photon.Pun.PhotonNetwork.InRoom && devHoldable != null)
             {
-                GPhys.PhysNetwork.PhysNetworking.SendNetwEvent("holdableaction", devHoldable.ID, "reload",
+                GPhys.PhysNetwork.PhysNetworking.SendNetwEvent("holdableaction", "reload",
                     Photon.Pun.PhotonNetwork.LocalPlayer.UserId);
             }
 

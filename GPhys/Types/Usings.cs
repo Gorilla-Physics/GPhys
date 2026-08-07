@@ -92,9 +92,9 @@ namespace GPhys.Types
             return loadedAsset as T;
         }
 
-        public static void SpawnRic(Vector3 position, Quaternion rotation = default)
+        public static void SpawnRic(Vector3 position, Quaternion rotation = default, bool playSound = true)
         {
-            RicManager.Instance.SpawnRicochet(position, rotation);
+            RicManager.Instance.SpawnRicochet(position, rotation, playSound);
         }
 
         public static bool IsVirtualImplemented(Type type, string methodName, params Type[] parameterTypes)
