@@ -30,7 +30,7 @@ dotnet_search_reference_assemblies = true
 # Organize usings
 dotnet_separate_import_directive_groups = false
 dotnet_sort_system_directives_first = false
-file_header_template = GPhys - Gorilla Physics\nThe experience Gorilla Tag was meant to be\n\nCopyright (C) 2024-2026  Rhosyn Celyn\nLambda Reclamation / GPhys Team\nhttps://github.com/Gorilla-Physics\n\nThis file is part of GPhys and is licensed under the GPhys License.\n\nYou must provide full credit to "Rhosyn Celyn" and the "Lambda Reclamation / GPhys Team"\nwherever this code or assets are used, distributed, or modified.\n\nTHE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND.\nSee the GPhys License for details.
+file_header_template = GPhys - Gorilla Physics\nBasically Garry's Mod in Gorilla Tag\n\nCopyright (C) 2024-2026  Rhosyn Celyn\nLambda Reclamation / GPhys Team\nhttps://github.com/Gorilla-Physics\n\nThis file is part of GPhys and is licensed under the GPhys License.\n\nYou must provide full credit to "Rhosyn Celyn" and the "Lambda Reclamation / GPhys Team"\nwherever this code or assets are used, distributed, or modified.\n\nTHE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND.\nSee the GPhys License for details.
 
 # this. and Me. preferences
 dotnet_style_qualification_for_event = false

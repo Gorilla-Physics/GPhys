@@ -1,5 +1,5 @@
 ﻿// GPhys - Gorilla Physics
-// The experience Gorilla Tag was meant to be
+// Basically Garry's Mod in Gorilla Tag
 //
 // Copyright (C) 2024-2026  Rhosyn Celyn
 // Lambda Reclamation / GPhys Team
@@ -326,8 +326,8 @@ namespace GPhys.Types.Objects
             animator = GetComponentInChildren<Animator>();
             agent = GetComponent<NavMeshAgent>();
             audioSource = GetComponent<AudioSource>();
-            //nearFarSourceManager = gameObject.AddComponent<NearFarSourceManager>();
-          //  nearFarSourceManager.farDistance = 35f;
+            nearFarSourceManager = gameObject.AddComponent<NearFarSourceManager>();
+            nearFarSourceManager.farDistance = 35f;
 
             agent.speed = 3.5f;
             agent.acceleration = 8f;

@@ -158,7 +158,7 @@ namespace GPhys.Types
                         { 
                             if (hit.TryGetComponent(out GNPC npc))
                             {
-                                npc.TakeDamage(data.DamageAmount,"Explosion");
+                                npc.TakeDamage(data.DamageAmount,GTHealth.DamageType.Blast, "Explosion");
                             }
                         }
 

@@ -1,5 +1,5 @@
 ﻿// GPhys - Gorilla Physics
-// The experience Gorilla Tag was meant to be
+// Basically Garry's Mod in Gorilla Tag
 //
 // Copyright (C) 2024-2026  Rhosyn Celyn
 // Lambda Reclamation / GPhys Team
@@ -117,7 +117,6 @@ namespace GPhys.Types.Objects
             {
                 return;
             }
-
             if (destructOnTouch && !manualDetonation && !hasExploded)
             {
                 if(!doShootLibProjectilesExplodeMe && collision.collider.TryGetComponent(out ShootLibraryProjectile _))
@@ -126,6 +125,14 @@ namespace GPhys.Types.Objects
                 }
                 TryExplode();
             }
+
+            // if we're going too fast, instant explosion, no try
+            /*if (collision.relativeVelocity.magnitude * collision.rigidbody.mass > 15f)
+            {
+                Explode();
+                return;
+            }*/
+            // that was a failed experiment, never doing THAT again.
         }
     }
 }

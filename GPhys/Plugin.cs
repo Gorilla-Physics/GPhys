@@ -1,5 +1,5 @@
 ﻿// GPhys - Gorilla Physics
-// The experience Gorilla Tag was meant to be
+// Basically Garry's Mod in Gorilla Tag
 //
 // Copyright (C) 2024-2026  Rhosyn Celyn
 // Lambda Reclamation / GPhys Team
@@ -690,13 +690,15 @@ namespace GPhys
         public AudioClip[] ArcherdeathSounds;
         public AudioClip ArcherspitSound;
 
-        public GameObject ApachePrefab;
+        public GameObject ApacheClassicPrefab;
         public GameObject ApacheRocketPrefab;
         public AudioClip[] ApacherotorSounds;
         public AudioClip[] ApachechainGunSounds;
         public AudioClip[] ApacherocketSounds;
         public AudioClip[] ApachealertSounds;
         public AudioClip[] ApachedeathSounds;
+
+        public GameObject ApachePrefab;
 
         public GameObject HeadcrabCanisterPrefab;
         public AudioClip CanisterLaunchSound;
@@ -912,6 +914,8 @@ namespace GPhys
         public GameObject CrabSynthPrefab;
         public GameObject BigMamaPrefab;
         public GameObject DogPrefab;
+
+        public GameObject[] BalloonPrefabs;
 
         #region Ragdoll Counterparts
 
@@ -1412,6 +1416,19 @@ namespace GPhys
                 DamageAmount = 300f,
                 AudioDistanceMultiplier = 17f,
                 ExplosionRadius = 20f,
+                ExplosionForce = 29942f,
+                earRing = false,
+            });            
+            ExplosionLibrary.Instance.RegisterExplosionType("PlasmaBelly_Supersplode", new ExplosionLibrary.ExplosionData()
+            {
+                BoomSFX = new AudioClip[] {
+                    LoadAsset<AudioClip>("land_flavor"),
+                },
+                ParticlePrefab = LoadAsset<GameObject>("PlasmaBelly_Supersplode"),
+                DamagePlayer = true,
+                DamageAmount = 9999f,
+                AudioDistanceMultiplier = 527f,
+                ExplosionRadius = 1200f,
                 ExplosionForce = 29942f,
                 earRing = false,
             });
@@ -2141,12 +2158,90 @@ namespace GPhys
             return results;
         }
 
+
+        public Dictionary<string, string> spawnableNames = new Dictionary<string, string>(8)
+        {
+            { "Template", "Template" },
+            { "Barrel_P", "Barrel" },
+            { "TungstenCube", "Tungsten Cube" },
+            { "DisplacementCube_P", "Displacement Cube" },
+            { "Camera_P", "Camera" },
+            { "Doll_P", "Doll" },
+            { "Flunkug_P", "Flunkug" },
+            { "HotAirBalloon_P", "Hot Air Balloon" },
+            { "LightTube_P", "Light Tube" },
+            { "MotionSensor_P", "Motion Sensor" },
+            { "OilDrum_P", "Oil Drum" },
+            { "Rocket01_P", "Rocket" },
+            { "Torch_P", "Torch" },
+            { "Torpedo_P", "Torpedo" },
+            { "Train_P", "Train" },
+            { "Wheel_P", "Wheel" },
+            { "Wheel2_P", "Wheel 2" },
+            { "Button01_P", "Button 1" },
+            { "Button02_P", "Button 2" },
+            { "Button03_P", "Button 3" },
+            { "Button04_P", "Button 4" },
+            { "Button05_P", "Button 5" },
+            { "Button06_P", "Button 6" },
+            { "Button07_P", "Button 7" },
+            { "Burger_P", "Burger" },
+            { "Hotdog_P", "Hotdog" },
+            { "Chair_Airboat", "Airboat Chair" },
+            { "Chair_Arm", "Arm Chair" },
+            { "Chair_Buggy", "Buggy Chair" },
+            { "Chair_Jalopy", "Jalopy Chair" },
+            { "Chair_Office", "Office Chair" },
+            { "Chair_Office2", "Office Chair 2" },
+            { "Chair_Plastic", "Plastic Chair" },
+            { "Chair_Wood", "Wood Chair" }
+        };
+
         public void LoadPrefabs()
         {
             PhysicPrefabs.Add(LoadAsset<GameObject>("Template"));
             PhysicPrefabs.Add(LoadAsset<GameObject>("Barrel_P"));
             PhysicPrefabs.Add(LoadAsset<GameObject>("TungstenCube"));
             PhysicPrefabs.Add(LoadAsset<GameObject>("DisplacementCube_P"));
+            PhysicPrefabs.AddRange(new GameObject[] {
+                // Regular Props
+                LoadAsset<GameObject>("Camera_P"),
+                LoadAsset<GameObject>("Doll_P"),
+                LoadAsset<GameObject>("Flunkug_P"),
+                LoadAsset<GameObject>("HotAirBalloon_P"),
+                LoadAsset<GameObject>("LightTube_P"),
+                LoadAsset<GameObject>("MotionSensor_P"),
+                LoadAsset<GameObject>("OilDrum_P"),
+                LoadAsset<GameObject>("Rocket01_P"),
+                LoadAsset<GameObject>("Torch_P"),
+                LoadAsset<GameObject>("Torpedo_P"), // explosive! index: 13
+                LoadAsset<GameObject>("Train_P"),
+                LoadAsset<GameObject>("Wheel_P"),
+                LoadAsset<GameObject>("Wheel2_P"),
+
+                // Buttons ( 17 - 23 )
+                LoadAsset<GameObject>("Button01_P"),
+                LoadAsset<GameObject>("Button02_P"),
+                LoadAsset<GameObject>("Button03_P"),
+                LoadAsset<GameObject>("Button04_P"),
+                LoadAsset<GameObject>("Button05_P"),
+                LoadAsset<GameObject>("Button06_P"),
+                LoadAsset<GameObject>("Button07_P"),
+
+                // Food
+                LoadAsset<GameObject>("Burger_P"),
+                LoadAsset<GameObject>("Hotdog_P"),
+
+                // Chairs (sitting soon), ( 26 - 33 )
+                LoadAsset<GameObject>("Chair_Airboat"),
+                LoadAsset<GameObject>("Chair_Arm"),
+                LoadAsset<GameObject>("Chair_Buggy"),
+                LoadAsset<GameObject>("Chair_Jalopy"),
+                LoadAsset<GameObject>("Chair_Office"),
+                LoadAsset<GameObject>("Chair_Office2"),
+                LoadAsset<GameObject>("Chair_Plastic"),
+                LoadAsset<GameObject>("Chair_Wood"),
+            });
             PhysGunPrefab = LoadAsset<GameObject>("PhysGun_P");
             GravGunPrefab = LoadAsset<GameObject>("GravGun_P");
             BombPrefab = LoadAsset<GameObject>("Bomb_P");
@@ -2282,7 +2377,8 @@ namespace GPhys
             SmokeTrail = LoadAsset<GameObject>("SmokeTrail_P");
             SmokeSteam = LoadAsset<GameObject>("Smoking_P");
             ArcherPrefab = LoadAsset<GameObject>("Archer_P");
-            ApachePrefab = LoadAsset<GameObject>("Apache_P");
+            ApacheClassicPrefab = LoadAsset<GameObject>("ClassicApache_P");
+            ApachePrefab= LoadAsset<GameObject>("Apache_P");
             ApacheRocketPrefab = LoadAsset<GameObject>("ApacheMissile_P");
             ClassicApache.RocketPrefab = ApacheRocketPrefab;
             OspreyPrefab = LoadAsset<GameObject>("Osprey_P");
@@ -2321,6 +2417,15 @@ namespace GPhys
             CrabSynthPrefab = LoadAsset<GameObject>("CrabSynth_P");
             BigMamaPrefab= LoadAsset<GameObject>("BigMama_P");
             DogPrefab = LoadAsset<GameObject>("Dog_P");
+            BalloonPrefabs = new GameObject[]
+            {
+                LoadAsset<GameObject>("Balloon_Classic_P"),
+                LoadAsset<GameObject>("Balloon_Heart_P"),
+                LoadAsset<GameObject>("Balloon_Star_P"),
+                LoadAsset<GameObject>("Balloon_Dog_P"),
+                LoadAsset<GameObject>("Balloon_GMan_P"),
+                LoadAsset<GameObject>("Balloon_Mossman_P"),
+            };
 
             #region Ragdoll Counterparts (not spawnable)
 
@@ -2384,7 +2489,7 @@ namespace GPhys
                         new GPhysObject.Data
                         {
                             NickName = spawnableNames.TryGetValue(p.name, out var n) ? n : p.name,
-                            ObjectType = "Phys Objects"
+                            ObjectType = "Props"
                         },
                         (pos, rot) => SpawnPhysicObject(p, pos, rot)
                     )
@@ -2394,7 +2499,7 @@ namespace GPhys
             allPrefabs.Add(CreateGPhysObject(
                 BatteryPrefab,
                 (pos, rot) => SpawnBattery(pos + new Vector3(0, 2, 2), rot),
-                new GPhysObject.Data { NickName = "Battery", ObjectType = "Phys Objects" },
+                new GPhysObject.Data { NickName = "Battery", ObjectType = "Props" },
                 (pos, rot) => SpawnBattery(pos + new Vector3(0, 2, 2), rot)
             ));
 
@@ -2495,7 +2600,7 @@ namespace GPhys
             allPrefabs.Add(CreateGPhysObject(GenewormPrefab, (pos, rot) => SpawnGeneworm(pos + new Vector3(0, 2, 0), rot), new GPhysObject.Data { NickName = "Geneworm", ObjectType = "Entities" }, (pos, rot) => SpawnGeneworm(pos + new Vector3(0, 2, 0), rot).gameObject));
             allPrefabs.Add(CreateGPhysObject(ControlSpherePrefab, (pos, rot) => SpawnControlSphere(pos + new Vector3(0, 2, 0), rot), new GPhysObject.Data { NickName = "Control Sphere", ObjectType = "Entities" }, (pos, rot) => SpawnControlSphere(pos + new Vector3(0, 2, 0), rot).gameObject));
             allPrefabs.Add(CreateGPhysObject(ArcherPrefab, (pos, rot) => SpawnArcher(pos + new Vector3(0, 2, 0), rot), new GPhysObject.Data { NickName = "Archer", ObjectType = "Entities" }, (pos, rot) => SpawnArcher(pos + new Vector3(0, 2, 0), rot).gameObject));
-            allPrefabs.Add(CreateGPhysObject(ApachePrefab, (pos, rot) => SpawnApache(pos + new Vector3(0, 12, 0), rot), new GPhysObject.Data { NickName = "Apache", ObjectType = "Entities" }, (pos, rot) => SpawnApache(pos + new Vector3(0, 12, 0), rot).gameObject));
+           // allPrefabs.Add(CreateGPhysObject(ApacheClassicPrefab, (pos, rot) => SpawnApache(pos + new Vector3(0, 12, 0), rot), new GPhysObject.Data { NickName = "Apache", ObjectType = "Entities" }, (pos, rot) => SpawnApache(pos + new Vector3(0, 12, 0), rot).gameObject));
             //allPrefabs.Add(CreateGPhysObject(OspreyPrefab, (pos, rot) => SpawnOsprey(pos + new Vector3(0, 12, 0), rot), new GPhysObject.Data { NickName = "Osprey", ObjectType = "Entities" }, (pos, rot) => SpawnOsprey(pos + new Vector3(0, 12, 0), rot).gameObject));
             allPrefabs.Add(CreateGPhysObject(AttackChopperPrefab, (pos, rot) => SpawnHunterChopper(pos + new Vector3(0, 12, 0), rot), new GPhysObject.Data { NickName = "Hunter Chopper", ObjectType = "Entities" }, (pos, rot) => SpawnHunterChopper(pos + new Vector3(0, 12, 0), rot).gameObject));
             allPrefabs.Add(CreateGPhysObject(HunterPrefab, (pos, rot) => SpawnHunter(pos + new Vector3(0, 5, 0), rot), new GPhysObject.Data { NickName = "Hunter", ObjectType = "Entities" }, (pos, rot) => SpawnHunter(pos + new Vector3(0, 5, 0), rot).gameObject));
@@ -2518,6 +2623,7 @@ namespace GPhys
             allPrefabs.Add(CreateGPhysObject(JalopyPrefab, (pos, rot) => SpawnJalopy(pos, rot), new GPhysObject.Data { NickName = "Jalopy", ObjectType = "Vehicles" }, (pos, rot) => SpawnJalopy(pos, rot)));
             allPrefabs.Add(CreateGPhysObject(PlanePrefab, (pos, rot) => SpawnPlane(pos + new Vector3(0, 10, 0), rot), new GPhysObject.Data { NickName = "Plane", ObjectType = "Vehicles" }, (pos, rot) => SpawnPlane(pos + new Vector3(0, 10, 0), rot)));
             allPrefabs.Add(CreateGPhysObject(APCPrefab, (pos, rot) => SpawnAPC(pos, rot), new GPhysObject.Data { NickName = "APC", ObjectType = "Vehicles" }, (pos, rot) => SpawnAPC(pos, rot)));
+            allPrefabs.Add(CreateGPhysObject(ApachePrefab, (pos, rot) => SpawnApache(pos + new Vector3(0, 12, 0), rot), new GPhysObject.Data { NickName = "Apache", ObjectType = "Vehicles" }, (pos, rot) => SpawnApache(pos + new Vector3(0, 12, 0), rot)));
 
             // Allies
             allPrefabs.Add(CreateGPhysObject(ScientistPrefab, (pos, rot) => SpawnScientist(pos + new Vector3(0, 2, 0), rot), new GPhysObject.Data { NickName = "Scientist", ObjectType = "Allies" }, (pos, rot) => SpawnScientist(pos + new Vector3(0, 2, 0), rot).gameObject));
@@ -6264,7 +6370,7 @@ LoadAsset<AudioClip>("Welcome To City 17"), // 181
 
             try
             {
-                ChangeWindowTitle("GPhys - The experience Gorilla Tag was meant to be");
+                ChangeWindowTitle("GPhys - Basically Garry's Mod in Gorilla Tag");
             }
             catch (Exception e)
             {
@@ -6412,7 +6518,7 @@ LoadAsset<AudioClip>("Welcome To City 17"), // 181
                     uTime = Time.time + 1f;
                     discordClient.SetPresence(new RichPresence
                     {
-                        Details = "The experience Gorilla Tag was meant to be",
+                        Details = "Basically Garry's Mod in Gorilla Tag",
                         State = GetStatus(),
                         Assets = new Types.DISRPC.DiscordRPC.Assets
                         {
@@ -6460,6 +6566,13 @@ LoadAsset<AudioClip>("Welcome To City 17"), // 181
                 physicObject.GetComponent<AudioSource>();
             physicObject.GetComponent<PhysicObject>().rb = physicObject.GetComponent<Rigidbody>();
 
+            // for every collider, make it include all layers
+            Collider[] colliders = physicObject.GetComponentsInChildren<Collider>();
+            for(int i = 0; i < colliders.Length; i++)
+            {
+                colliders[i].includeLayers = ~0;
+            }
+
             if (prefab == PhysicPrefabs[1])
             {
                 ExplosiveObject obj = physicObject.AddComponent<ExplosiveObject>();
@@ -6476,6 +6589,107 @@ LoadAsset<AudioClip>("Welcome To City 17"), // 181
             {
                 VisualDisplacement placement = physicObject.AddComponent<VisualDisplacement>();
                 physicObject.layer = 4;
+            }
+            if (prefab == PhysicPrefabs[13])
+            {
+                ExplosiveObject obj = physicObject.AddComponent<ExplosiveObject>();
+                obj.manualDetonation = true;
+            }
+            if(prefab.name.Contains("Chair"))
+            {
+                Seat s = physicObject.transform.FindBone("Seat")?.AddComponent<Seat>();
+                s.seatTransform = s.transform;
+                physicObject.gameObject.layer = 18;
+                physicObject.GetComponentInChildren<Collider>().includeLayers = LayerMask.GetMask(
+    "Gorilla Object",
+    "Default",
+    "NoMirror"
+);
+                physicObject.transform.GetChild(0).gameObject.layer = 18;
+                physicObject.GetComponentInChildren<Collider>().excludeLayers = LayerMask.GetMask(
+                    "Gorilla Head",
+                    "GorillaEquipmentContainer"
+                );
+                try
+                {
+                    IgnoreObject(physicObject.GetComponentInChildren<Collider>(), null, s.transform);
+                    IgnoreObject(
+                        VRRig.LocalRig.gameObject.GetComponentInChildren<Collider>(),
+                        physicObject.GetComponentInChildren<Collider>(),
+                        s.transform
+                    );
+                    IgnoreObject(
+                        s.gameObject.GetComponentInChildren<Collider>(),
+                        physicObject.GetComponentInChildren<Collider>(),
+                        s.transform
+                    );
+                    try
+                    {
+                        IgnoreObject(
+                            GameObject.Find("Local Gorilla Player").gameObject.GetComponentInChildren<Collider>(),
+                            physicObject.GetComponentInChildren<Collider>(),
+                            s.transform
+                        );
+                    }
+                    catch (Exception ex)
+                    {
+                        Debug.LogWarning(
+                            $"Failed to ignore Local Gorilla Player collider: {ex.Message}"
+                        );
+                    }
+
+                    Collider sCol = physicObject.GetComponentInChildren<Collider>();
+                    if (sCol != null)
+                        IgnoreObject(sCol, physicObject.GetComponentInChildren<Collider>(), s.transform);
+
+                    if (VRRig.LocalRig != null)
+                    {
+                        Collider rigCol = VRRig.LocalRig.gameObject.GetComponentInChildren<Collider>();
+                        if (rigCol != null)
+                            IgnoreObject(rigCol, null, s.transform);
+
+                        foreach (Transform child in VRRig.LocalRig.transform)
+                        {
+                            Collider childCol = child.GetComponentInChildren<Collider>();
+                            if (childCol != null)
+                                IgnoreObject(
+                                    childCol,
+                                    physicObject.GetComponentInChildren<Collider>(),
+                                    s.transform
+                                );
+                        }
+                    }
+
+                    if (GTPlayer.Instance != null)
+                    {
+                        foreach (Transform child in GTPlayer.Instance.transform)
+                        {
+                            Collider childCol = child.GetComponentInChildren<Collider>();
+                            if (childCol != null)
+                                IgnoreObject(
+                                    childCol,
+                                    physicObject.GetComponentInChildren<Collider>(),
+                                    s.transform
+                                );
+                        }
+                    }
+                }
+                catch (Exception e)
+                {
+                    Debug.LogException(e, this);
+                    Debug.LogWarning($"Failed to ignore Local Gorilla Player collider: {e.Message}");
+                }
+
+                IgnoreAllPlayerColliders(
+                    GameObject.Find("Local Gorilla Player"),
+                    physicObject.GetComponentInChildren<Collider>(),
+                    s.transform
+                );
+                IgnoreAllPlayerColliders(
+                    GTPlayer.Instance.gameObject,
+                    physicObject.GetComponentInChildren<Collider>(),
+                    s.transform
+                );
             }
 
             Collider col = physicObject.GetComponent<Collider>();
@@ -6597,6 +6811,26 @@ LoadAsset<AudioClip>("Welcome To City 17"), // 181
             }, parent);
 
             return stasisCann;
+        }        
+
+        public GameObject SpawnBugbait(Transform parent = null)
+        {
+            GameObject bugbait = Instantiate(PrecacheAsset<GameObject>("Bugbait_P"));
+            if (bugbait == null)
+            {
+                Debug.LogError("Failed to instantiate");
+                return null;
+            }
+            bugbait.AddComponent<GPhysHoldable>();
+            bugbait.AddComponent<Bugbait>();
+            bugbait.GetComponent<Bugbait>().devHoldable = bugbait.GetComponent<GPhysHoldable>();
+            bugbait.GetComponent<GPhysHoldable>().Setup(new GPhysHoldable.HoldPoint[] {
+                new GPhysHoldable.HoldPoint() {
+                    point = bugbait.transform.FindBone("HoldPoint")
+                }
+            }, parent);
+
+            return bugbait;
         }
 
         public GameObject getRocketLauncherPrefab(RocketType type)
@@ -7842,6 +8076,102 @@ LoadAsset<AudioClip>("Welcome To City 17"), // 181
             createdObjects.Add(jalopy);
             return jalopy;
         }
+        public GameObject SpawnApache(Vector3 position, Quaternion rotation)
+        {
+            if (ApachePrefab == null)
+            {
+                Debug.LogError("APC prefab is null. Cannot spawn jalopy.");
+                return null;
+            }
+
+            GameObject jalopy = Instantiate(ApachePrefab, position, rotation);
+            if (jalopy == null)
+            {
+                Debug.LogError("Failed to instantiate .");
+                return null;
+            }
+
+            var jalopyController = jalopy.AddComponent<Types.Objects.Vehicles.Apache>();
+        
+            jalopy.layer = 18;
+
+            jalopy.GetComponents<Collider>().ForEach((s) => s.includeLayers = LayerMask.GetMask(
+                "Gorilla Object",
+                "Default",
+                "NoMirror"
+            ));
+            jalopy.GetComponents<Collider>().ForEach((s) => s.excludeLayers = LayerMask.GetMask(
+                "Gorilla Head",
+                "GorillaEquipmentContainer"
+            ));
+            try
+            {
+                var jalopyColliders = jalopy.GetComponents<Collider>();
+                foreach (var jalopyCol in jalopyColliders)
+                {
+                    if (VRRig.LocalRig != null)
+                    {
+                        Collider rigCol = VRRig.LocalRig.gameObject.GetComponent<Collider>();
+                        if (rigCol != null)
+                            IgnoreObject(rigCol, jalopyCol, jalopy.transform);
+
+                        foreach (Transform child in VRRig.LocalRig.transform)
+                        {
+                            Collider childCol = child.GetComponent<Collider>();
+                            if (childCol != null)
+                                IgnoreObject(childCol, jalopyCol, jalopy.transform);
+                        }
+                    }
+
+                    if (GTPlayer.Instance != null)
+                    {
+                        foreach (Transform child in GTPlayer.Instance.transform)
+                        {
+                            Collider childCol = child.GetComponent<Collider>();
+                            if (childCol != null)
+                                IgnoreObject(childCol, jalopyCol, jalopy.transform);
+                        }
+                    }
+
+                    try
+                    {
+                        var localGorilla = GameObject.Find("Local Gorilla Player");
+                        if (localGorilla != null)
+                        {
+                            Collider localCol = localGorilla.GetComponent<Collider>();
+                            if (localCol != null)
+                                IgnoreObject(localCol, jalopyCol, jalopy.transform);
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        Debug.LogWarning($"Failed to ignore Local Gorilla Player collider: {ex.Message}");
+                    }
+
+                    IgnoreObject(jalopyCol, jalopyCol, jalopy.transform);
+                }
+            }
+            catch (Exception e)
+            {
+                Debug.LogException(e, this);
+                Debug.LogWarning($"Failed to ignore Local Gorilla Player collider: {e.Message}");
+            }
+
+            IgnoreAllPlayerColliders(
+                GameObject.Find("Local Gorilla Player"),
+                jalopy.GetComponent<Collider>(),
+                jalopy.transform
+            );
+            IgnoreAllPlayerColliders(
+                GTPlayer.Instance.gameObject,
+                jalopy.GetComponent<Collider>(),
+                jalopy.transform
+            );
+
+            Debug.Log($"Spawned jalopy at {position}");
+            createdObjects.Add(jalopy);
+            return jalopy;
+        }
 
         public GameObject SpawnJalopy(Vector3 position, Quaternion rotation)
         {
@@ -8116,7 +8446,6 @@ LoadAsset<AudioClip>("Welcome To City 17"), // 181
                 return null;
             }
             bomb.AddComponent<ExplosiveObject>();
-            bomb.AddComponent<GPhysHoldable>();
             bomb.GetComponent<ExplosiveObject>().source = bomb
                 .transform.GetChild(0)
                 .gameObject.GetComponent<AudioSource>();
@@ -9111,6 +9440,80 @@ LoadAsset<AudioClip>("Welcome To City 17"), // 181
             return hunterChopperAI;
         }
 
+        public Balloon SpawnBalloon(Vector3 position, Quaternion rotation, Transform parent)
+        {
+            GameObject BalloonPrefab = BalloonPrefabs[RandomInt(0, BalloonPrefabs.Length)];
+            if (BalloonPrefab == null)
+            {
+                Debug.LogError("Balloon prefab is null. Cannot spawn Balloon.");
+                return null;
+            }
+            GameObject balloon = Instantiate(BalloonPrefab, position, rotation);
+            if (balloon == null)
+            {
+                Debug.LogError("Failed to instantiate Balloon.");
+                return null;
+            }
+            Balloon balloonAI = balloon.AddComponent<Balloon>();
+            balloonAI.AddComponent<PhysicObject>();
+
+            GameObject ropeGO = new GameObject("Rope");
+            ropeGO.transform.position = balloon.transform.position;
+
+            Rope rope = ropeGO.AddComponent<Rope>();
+            rope.StartPoint = balloon.transform;
+            rope.EndPoint = parent;
+            rope.EndDetached = false;
+
+            rope.Segments = 24;
+            rope.Slack = 0.35f;
+            rope.SolverIterations = 3;
+            rope.Energy = 0.98f;
+            rope.GravityScale = 1.0f;
+            rope.SimulateRope = true;
+
+            rope.LockStartPoint = true;
+            rope.LockEndPoint = true;
+            rope.LockStartDirection = false;
+            rope.LockEndDirection = false;
+
+            rope.RopeMaterial = PrecacheAsset<Material>("RopeMat");
+            rope.Width = 0.03f;
+            rope.TextureScale = 4.0f;
+            rope.ScrollSpeed = 0f;
+            rope.TileTextureByLength = true;
+
+            rope.Collide = false;
+            rope.EnableWindForces = true;
+            rope.Wind = Vector3.zero;
+
+            this.DelayedActionFrames(2, () => {
+                rope._ropeLength = Vector3.Distance(
+                balloon.transform != null ? balloon.transform.transform.position : Vector3.zero,
+                parent != null ? parent.position : Vector3.zero);
+            });
+
+            if (balloon.TryGetComponent<Rigidbody>(out Rigidbody balloonRb) && parent.TryGetComponent<Rigidbody>(out Rigidbody parentRb))
+            {
+                SpringJoint springJoint = balloon.AddComponent<SpringJoint>();
+                springJoint.connectedBody = parentRb;
+                springJoint.autoConfigureConnectedAnchor = false;
+                springJoint.anchor = Vector3.zero;
+                springJoint.connectedAnchor = Vector3.zero;
+                springJoint.spring = 10f;
+                springJoint.damper = 1f;
+                springJoint.minDistance = 0.1f; 
+                springJoint.maxDistance = 0.5f; 
+            }
+            else
+            {
+                Debug.LogError("Either balloon or parent does not have a Rigidbody component.");
+            }
+            Plugin.Instance.createdObjects.Add(ropeGO);
+            createdObjects.Add(balloon);
+            return balloonAI;
+        }
+
         public GNPC SpawnDog(Vector3 position, Quaternion rotation)
         {
             if (DogPrefab == null)
@@ -9910,15 +10313,15 @@ public AudioClip[] FloorTurretshootSounds;
             return ai;
         }
 
-        public GNPC SpawnApache(Vector3 position, Quaternion rotation)
+        /*public GNPC SpawnApache(Vector3 position, Quaternion rotation)
         {
-            if (ApachePrefab == null)
+            if (ApacheClassicPrefab == null)
             {
                 Debug.LogError("Apache prefab is null. Cannot spawn Apache.");
                 return null;
             }
 
-            GameObject apache = Instantiate(ApachePrefab, position, rotation);
+            GameObject apache = Instantiate(ApacheClassicPrefab, position, rotation);
             if (apache == null)
             {
                 Debug.LogError("Failed to instantiate Apache.");
@@ -9954,7 +10357,7 @@ public AudioClip[] FloorTurretshootSounds;
 
             createdObjects.Add(apache);
             return apacheAI;
-        }
+        }*/
 
         public GNPC SpawnArcher(Vector3 position, Quaternion rotation)
         {
@@ -12591,14 +12994,6 @@ public AudioClip[] FloorTurretshootSounds;
                 Debug.LogError($"Addon uninstallation failed: {ex.Message}");
             }
         }
-
-        public Dictionary<string, string> spawnableNames = new Dictionary<string, string>(8)
-        {
-            { "Template", "Template" },
-            { "Barrel_P", "Barrel" },
-            { "TungstenCube", "Tungsten Cube" },
-            { "DisplacementCube_P", "Displacement Cube" }
-        };
 
         public GameObject TPC;
         public string currentHovered = "";

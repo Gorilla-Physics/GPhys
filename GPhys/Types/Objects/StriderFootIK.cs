@@ -1,5 +1,5 @@
 ﻿// GPhys - Gorilla Physics
-// The experience Gorilla Tag was meant to be
+// Basically Garry's Mod in Gorilla Tag
 //
 // Copyright (C) 2024-2026  Rhosyn Celyn
 // Lambda Reclamation / GPhys Team
@@ -72,8 +72,13 @@ namespace GPhys.Types.Objects
         }
 
         private bool _hasData;
-        public Vector3 offsetDefault = new Vector3(0f, 0.05f, 0f);
         private bool _wasMovingLastFrame = false;
+
+        public AnimationCurve footRaiseCurve = new AnimationCurve(
+            new Keyframe(0f, 0f),   
+            new Keyframe(0.5f, 2f),  
+            new Keyframe(1f, 0f)    
+        );
 
         public void Setup(MultiPositionConstraint footConstraint, Transform rayTarget, LayerMask groundMask, Strider strider, Transform sixsevenmangoes, float rayDistance = 300f, float dataTimeout = 0.1f)
         {
@@ -98,7 +103,16 @@ namespace GPhys.Types.Objects
             }
 
             footstepSource = footTarget.GetComponent<AudioSource>();
-            // footstepSource.AddComponent<NearFarSourceManager>();
+            footstepSource.AddComponent<NearFarSourceManager>();
+            footstepSource.GetComponent<NearFarSourceManager>().farDistance = 40f;
+            footstepSource.GetComponent<NearFarSourceManager>().farVolumeDistance = 190f;
+
+            // do the same for strech source
+            AudioSource stretchSource = footTarget.transform.GetChild(0).GetComponent<AudioSource>();
+            stretchSource.AddComponent<NearFarSourceManager>();
+            stretchSource.GetComponent<NearFarSourceManager>().farDistance = 40f;
+            stretchSource.GetComponent<NearFarSourceManager>().farVolumeDistance = 40f;
+
             footstepSource.AddComponent<C_STRIDER_FOOTSTEPMANAGER>().footIK = this;
             footstepSource.GetComponent<C_STRIDER_FOOTSTEPMANAGER>().corrisBone = sixsevenmangoes; // son what the fuck was i smoking
             footstepSource.GetComponent<SphereCollider>().includeLayers = ~0; // all layers
@@ -110,7 +124,7 @@ namespace GPhys.Types.Objects
             if (baseStrider == null || baseStrider.agent == null)
                 return;
 
-            bool isMoving = baseStrider.agent.velocity.sqrMagnitude > 0.001f;
+            bool isMoving = baseStrider.agent.velocity.sqrMagnitude > 0.01f;
             float animTime = (isMoving || !baseStrider.canMove) ? baseStrider.animator.GetFloat(animatorParameterName) : 1f; 
             if (isMoving != _wasMovingLastFrame)
             {
@@ -205,7 +219,7 @@ namespace GPhys.Types.Objects
                     if (bestHit.HasValue)
                     {
                         currentData.point = bestHit.Value.point;
-                        currentData.distance = this.transform.InverseTransformPoint(bestHit.Value.point).y + (isMoving ? offsetDefault.y : 0f);
+                        currentData.distance = this.transform.InverseTransformPoint(bestHit.Value.point).y;
                         lastHitTime = Time.time;
                         _hasData = true;
                     }
@@ -218,7 +232,7 @@ namespace GPhys.Types.Objects
                     stopConstraintMovement = true;
                     if (!wasFootAtTimeWhenOneSet)
                     {
-                        footAtTimeWhenOne = footTarget.position;
+                        footAtTimeWhenOne = currentData.point;
                         wasFootAtTimeWhenOneSet = true;
                         lockedBodyRotation = baseStrider.transform.rotation;
                     }
@@ -280,6 +294,9 @@ namespace GPhys.Types.Objects
                     if (hit.collider.GetComponentInParent<StriderFootIK>() != null && hit.collider.GetComponentInParent<StriderFootIK>() != this)
                         continue;
 
+                    if(hit.collider.GetComponent<StriderFootIK>() != null && hit.collider.GetComponent<StriderFootIK>() != this)
+                        continue;
+
                     if (hit.distance < closestDist)
                     {
                         closestDist = hit.distance;
@@ -297,7 +314,7 @@ namespace GPhys.Types.Objects
             }
 
             if (_hasData && !useLRFFoot)
-                SetFootHeight(currentData.distance + (isMoving ? offsetDefault.y : 0f));
+                SetFootHeight(currentData.distance);
             else if (_hasData && useLRFFoot)
             {
                 Vector3 localPoint = transform.InverseTransformPoint(currentData.point);

@@ -1,5 +1,5 @@
 ﻿// GPhys - Gorilla Physics
-// The experience Gorilla Tag was meant to be
+// Basically Garry's Mod in Gorilla Tag
 //
 // Copyright (C) 2024-2026  Rhosyn Celyn
 // Lambda Reclamation / GPhys Team
@@ -24,17 +24,21 @@ namespace GPhys.Types.Objects
 {
     public class Thruster : MonoBehaviour
     {
-        public float thrusterSpeed = 0f;
+        public float thrusterSpeed = 10f;
         public float currentThrusterSpeed = 0f;
         public Rigidbody rootRigidbody; // we set this somewhere else >:3 
+
+        public AudioSource thrusterAudioSource; // same here >;3 (im really horny rn)
 
         public void Update()
         {
             Vector2 input = XRSettings.isDeviceActive ? ControllerInputPoller.instance.rightControllerPrimary2DAxis : Keyboard.current.wKey.isPressed ? new Vector2(0f, 1f) : Keyboard.current.sKey.isPressed ? new Vector2(0f, -1f) : Vector2.zero;
             float upForce = input.y * thrusterSpeed;
 
+            thrusterAudioSource.volume = Mathf.Clamp01(Mathf.Abs(upForce) / thrusterSpeed);
+
             currentThrusterSpeed = Mathf.Lerp(currentThrusterSpeed, upForce, Time.deltaTime * 5f);
-            rootRigidbody.AddForce(transform.forward * currentThrusterSpeed, ForceMode.Acceleration);
+            rootRigidbody.AddForce(-transform.forward * currentThrusterSpeed * rootRigidbody.mass, ForceMode.Acceleration);
         }
     }
 }

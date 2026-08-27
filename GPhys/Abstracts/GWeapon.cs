@@ -36,7 +36,7 @@ namespace GPhys.Abstracts
         protected float lastShotTime = 0f;
         protected bool hasPlayedTriggerSound = false;
 
-        protected GPhysHoldable devHoldable;
+        public GPhysHoldable devHoldable;
 
         protected LineRenderer[] debugRenderes;
 

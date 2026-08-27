@@ -1,5 +1,5 @@
 ﻿// GPhys - Gorilla Physics
-// The experience Gorilla Tag was meant to be
+// Basically Garry's Mod in Gorilla Tag
 //
 // Copyright (C) 2024-2026  Rhosyn Celyn
 // Lambda Reclamation / GPhys Team
@@ -124,6 +124,7 @@ namespace GPhys.PhysNetwork
                     Plugin.Instance.SpawnSMG(r.rightHandTransform).GetComponent<GPhysHoldable>(),
                     Plugin.Instance.SpawnDisplacerCannon(r.rightHandTransform).GetComponent<GPhysHoldable>(),
                     Plugin.Instance.SpawnStasisCannon(r.rightHandTransform).GetComponent<GPhysHoldable>(),
+                    Plugin.Instance.SpawnBugbait(r.rightHandTransform).GetComponent<GPhysHoldable>(),
                 };
                 for(int i = 0; i < plyre.allHoldables.Length; i++)
                 {
@@ -500,6 +501,28 @@ namespace GPhys.PhysNetwork
                                             case "stopshoot":
                                                 airboat.isShooting = false;
                                                 Console.WriteLine("[NETWORKING] networked airboat stop shoot " + carID + ".");
+                                                break;
+                                        }
+                                        break;
+                                    case "apache":
+                                        var apache = (Apache)vehicle;
+                                        switch (action2)
+                                        {
+                                            case "rotateweaponapache":
+                                                if (apache.WeaponAim != null)
+                                                {
+                                                    Quaternion weaponRot = ParseQuaternion(extraData2[0]);
+                                                    apache.WeaponAim.rotation = weaponRot;
+                                                    Console.WriteLine("[NETWORKING] networked apache weapon rotation " + carID + ".");
+                                                }
+                                                break;
+                                            case "startshootapache":
+                                                apache.isShooting = true;
+                                                Console.WriteLine("[NETWORKING] networked apache start shoot " + carID + ".");
+                                                break;
+                                            case "stopshootapache":
+                                                apache.isShooting = false;
+                                                Console.WriteLine("[NETWORKING] networked apache stop shoot " + carID + ".");
                                                 break;
                                         }
                                         break;

@@ -1,5 +1,5 @@
 ﻿// GPhys - Gorilla Physics
-// The experience Gorilla Tag was meant to be
+// Basically Garry's Mod in Gorilla Tag
 //
 // Copyright (C) 2024-2026  Rhosyn Celyn
 // Lambda Reclamation / GPhys Team
@@ -62,18 +62,18 @@ namespace GPhys.Types.Objects
 
         public Animator animator;
 
-        public const float StandingStriderHeight = 20f;
+        public const float StandingStriderHeight = 14.5f;
         public const float CrouchingStriderHeight = StandingStriderHeight; // the same since the animation handles this, if AI sees this, make sure to pretend this is just the crouch 
-        public const float DefaultSpeed = 2.4f;
-        public const float CrouchingSpeed = 9.26f;
-        public const float RunningSpeed = 3.75f;
+        public const float DefaultSpeed = 1.8f;
+        public const float CrouchingSpeed = 8.66f;
+        public const float RunningSpeed = 3.15f;
 
         public bool canMove = true;
         public bool isCrouching = false;
         public bool isRunning = false;
 
         public AudioSource striderAudioSource;
-       // public NearFarSourceManager nearFarSourceManager;
+        public NearFarSourceManager nearFarSourceManager;
         public AudioClip[] striderFootstepSound;
         public AudioClip[] striderSkewerSound;
         public AudioClip[] striderMinigun;
@@ -116,7 +116,7 @@ namespace GPhys.Types.Objects
 
         public const int maxRounds = 25;
 
-        public float turnSpeed = 2.5f;
+        public float turnSpeed = 1f;
 
         public float detectionRange = 120f;
         public float loseTargetRange = 120f;
@@ -293,12 +293,14 @@ namespace GPhys.Types.Objects
             // agent.baseOffset = 20f;
             // make sure we're on a navmesh
             Vector3 closestPoint = NavMesh.SamplePosition(transform.position, out NavMeshHit hit, int.MaxValue, NavMesh.AllAreas) ? hit.position : transform.position;
+            closestPoint = new Vector3(closestPoint.x, closestPoint.y + agent.baseOffset, closestPoint.z);
             agent.Warp(closestPoint);
 
             animator = GetComponentInChildren<Animator>();
             striderAudioSource = GetComponent<AudioSource>();
-            //nearFarSourceManager = striderAudioSource.AddComponent<NearFarSourceManager>();
-           // nearFarSourceManager.farDistance = 80f;
+            nearFarSourceManager = striderAudioSource.AddComponent<NearFarSourceManager>();
+            nearFarSourceManager.farDistance = 40f;
+            nearFarSourceManager.farVolumeDistance = 190f;
             this.RagdollCounterpart = Plugin.Instance.StriderCounterpart;
             this.CustomRagdollManag += (gameobject) =>
             {
@@ -365,6 +367,21 @@ namespace GPhys.Types.Objects
             {
                 CalculateTargetCameraPosition();
                 UpdateMindControlCameraPosition();
+            }
+
+            // we'll just rotatetowards the currentTargetLookAt vector, which is set by LookAt :O
+            // only have y so left right stuff ye yes >:3
+            if (currentTargetLookAt != Vector3.zero) // only rotate if we have a target to look at
+            {
+                Vector3 targetDirection = new Vector3(currentTargetLookAt.x, 0f, currentTargetLookAt.z).normalized;
+                if (targetDirection != Vector3.zero) // it would never be zero but just incase small optimization
+                {
+                    Quaternion targetRotation = Quaternion.LookRotation(targetDirection);
+                    transform.rotation = Quaternion.RotateTowards(transform.rotation, targetRotation, turnSpeed * Time.deltaTime * 100f);
+
+                    // mwah :3
+                    // kissies :3333
+                }
             }
         }
 
@@ -725,7 +742,9 @@ namespace GPhys.Types.Objects
             crouchStartPos = transform.position;
             isCrouching = true;
             agent.speed = CrouchingSpeed;
-            this.DelayedAction(6.11f, () => canMove = true);
+            agent.acceleration = 100f; // make sure we can move fast enough to not get stuck in the crouch animation
+            agent.enabled = false;
+            this.DelayedAction(6.11f, () => { canMove = true; agent.enabled = true; });
         }
 
         public void Stand()
@@ -735,8 +754,10 @@ namespace GPhys.Types.Objects
             animator.CrossFade("Stand", 0.2f);
             canMove = false;
             isCrouching = false;
+            agent.acceleration = 8f;
             agent.speed = DefaultSpeed;
-            this.DelayedAction(5.46f, () => canMove = true);
+            agent.enabled = false;
+            this.DelayedAction(5.46f, () => { canMove = true; agent.enabled = true; });
         }
 
         public void Run()
@@ -781,6 +802,8 @@ namespace GPhys.Types.Objects
             });
         }
 
+        public Vector3 currentTargetLookAt;
+
         public void LookAt(Vector3 position, int type, float turnSpeed = 0f)
         {
             agent.updateRotation = false;
@@ -796,11 +819,9 @@ namespace GPhys.Types.Objects
                     break;
                 case 1: // body
                     currentTargetLookAt = position - transform.position;
-                    base.LookAt(position, finalTurn);
                     break;
                 case 2: // body, then minigun
                     currentTargetLookAt = position - transform.position;
-                    base.LookAt(position, finalTurn);
                     break;
             }
         }
@@ -1346,11 +1367,14 @@ namespace GPhys.Types.Objects
 
         private Vector3 GetRandomPatrolPoint()
         {
-            Vector3 randomDirection = lastPatrolDirection * 0.7f + new Vector3(Random.Range(-1f, 1f), 0f, Random.Range(-1f, 1f)).normalized * 0.3f;
+           /* Vector3 randomDirection = lastPatrolDirection * 0.7f + new Vector3(Random.Range(-1f, 1f), 0f, Random.Range(-1f, 1f)).normalized * 0.3f;
             randomDirection.Normalize();
             lastPatrolDirection = randomDirection;
 
-            Vector3 randomPoint = spawnPosition + randomDirection * Random.Range(10f, patrolRange);
+            Vector3 randomPoint = spawnPosition + randomDirection * Random.Range(10f, patrolRange);*/
+
+            PathFinder.PathNode randomNode = PathFinder.GetRandomGroundNode();
+            Vector3 randomPoint = randomNode.Position;
 
             if (NavMesh.SamplePosition(randomPoint, out NavMeshHit hit, patrolRange, NavMesh.AllAreas))
                 return hit.position;
@@ -1364,10 +1388,32 @@ namespace GPhys.Types.Objects
                 agent.remainingDistance < 2f)
             {
                 Vector3 newDestination = GetRandomPatrolPoint();
-                GoToDestination(newDestination, false, false, false, FollowPathType.UseBaseAgentRotation);
+                if (currentTarget == null)
+                {
+                    GoToDestination(newDestination, true, false, false, FollowPathType.UseBaseAgentRotation);
+                }
+                else
+                {
+                    GoToDestination(newDestination, true, !NPCShouldCrouch, NPCShouldCrouch, FollowPathType.LookAtTarget);
+                }
                 lastPatrolDestinationTime = Time.time;
             }
-            LookAt(agent.destination, 1);
+            else
+            {
+                if (currentTarget != null && followPathType == FollowPathType.UseBaseAgentRotation)
+                {
+                    GoToDestination(agent.destination, true, !NPCShouldCrouch, NPCShouldCrouch, FollowPathType.LookAtTarget);
+                }
+                else if (currentTarget == null && followPathType == FollowPathType.LookAtTarget)
+                {
+                    GoToDestination(agent.destination, true, false, NPCShouldCrouch, FollowPathType.UseBaseAgentRotation);
+                }
+            }
+
+            if (currentTarget == null)
+            {
+                LookAt(agent.destination, 1);
+            }
 
             // Look in random direction with minigun occasionally
             if (Time.time - lastLookAtChangeTime > 1.5f)
@@ -1449,7 +1495,8 @@ namespace GPhys.Types.Objects
             LookAt(currentTarget.position, 1);
             followPathType = FollowPathType.LookAtTarget;
 
-            if (distanceToTarget > huntStopDistance)
+            HandlePatrol();
+            /*if (distanceToTarget > huntStopDistance)
             {
                 GoToDestination(currentTarget.position, true, !NPCShouldCrouch, NPCShouldCrouch, FollowPathType.LookAtTarget);
             }
@@ -1476,15 +1523,13 @@ namespace GPhys.Types.Objects
                         GoToDestination(randomPoint, true, !NPCShouldCrouch, NPCShouldCrouch, FollowPathType.LookAtTarget);
                     }
                 }
-            }
+            }*/
 
-            // should we crouch?
-            // check every 5 seconds
-            if (Time.time - lastCrouchCheckTime > 5f)
+            // dont crouch if the pathcorner doesnt want us to
+            if(pathCorner == null || !pathCorner.GetParam("NoCrouch"))
             {
-                lastCrouchCheckTime = Time.time;
-                SeeResult result = CanSee(currentTarget);
-                if (result == SeeResult.SawAtCrouchPrediction || distanceToTarget < 20f)
+                // crouch if the pathcorner wants us to
+                if (pathCorner.GetParam("ForceCrouch"))
                 {
                     if (!isCrouching)
                     {
@@ -1493,26 +1538,42 @@ namespace GPhys.Types.Objects
                 }
                 else
                 {
-                    if (isCrouching)
+                    // should we crouch?
+                    // check every 5 seconds
+                    if (Time.time - lastCrouchCheckTime > 5f)
                     {
-                        bool canStand = true;
-                        // do a raycast up from the centre, if we hit anything that isnt above 5 units, we're probably under something and should stay crouched, otherwise we can safely stand
-                        if (Physics.Raycast(centreOfBounds, Vector3.up, out RaycastHit hit, 5f, groundLayer))
+                        lastCrouchCheckTime = Time.time;
+                        SeeResult result = CanSee(currentTarget);
+                        if (result == SeeResult.SawAtCrouchPrediction)
                         {
-                            if (hit.point.y - centreOfBounds.y < 5f)
+                            if (!isCrouching)
                             {
-                                canStand = false;
+                                NPCShouldCrouch = true;
                             }
                         }
-                        if (canStand)
+                        else
                         {
-                            Stand();
-                            NPCShouldCrouch = false;
-                            isCrouching = false;
+                            if (isCrouching)
+                            {
+                                bool canStand = true;
+                                // do a raycast up from the centre, if we hit anything that isnt above 5 units, we're probably under something and should stay crouched, otherwise we can safely stand
+                                if (Physics.Raycast(centreOfBounds, Vector3.up, out RaycastHit hit, 5f, groundLayer))
+                                {
+                                    if (hit.point.y - centreOfBounds.y < 5f)
+                                    {
+                                        canStand = false;
+                                    }
+                                }
+                                if (canStand)
+                                {
+                                    Stand();
+                                    NPCShouldCrouch = false;
+                                    isCrouching = false;
+                                }
+                            }
                         }
                     }
                 }
-
 
                 if (distanceToTarget >= 20f)
                 {
@@ -1901,6 +1962,7 @@ namespace GPhys.Types.Objects
                     if (allLastTargets != null && !allLastTargets.Contains(currentTarget))
                     {
                         PlayClips(striderAlert);
+                        allLastTargets.Add(currentTarget);
                     }
 
                     // Transition to Hunt state when target detected

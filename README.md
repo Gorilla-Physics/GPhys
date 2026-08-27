@@ -1,5 +1,5 @@
 ﻿# ![GPhys](https://quantumleapstudios.org/gphys_assets/GPhysBannerSource.png)
-# | [Gorilla Physics](https://quantumleapstudios.org/gphys) | [The experience Gorilla Tag was meant to be](https://developer.quantumleapstudios.org/GPhys) |
+# | [Gorilla Physics](https://quantumleapstudios.org/gphys) | [Basically Garry's mod in Gorilla Tag](https://developer.quantumleapstudios.org/GPhys) |
 
 GPhys is a mod for Gorilla Tag that alters the experience into something actually unique and special. Combining elements from Half-Life 1, Alyx, Black Mesa, Portal, and various other VALVe works, this sandbox, campaign, and utility mod brings an incredible array of content to life. With over 100 objects, including NPCs, vehicles, and more, GPhys enhances the gameplay in exciting ways. Having been in development for over 15 months, the mod continues to improve and promises to elevate your Gorilla Tag experience even further!
 

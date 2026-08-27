@@ -1,5 +1,5 @@
 ﻿// GPhys - Gorilla Physics
-// The experience Gorilla Tag was meant to be
+// Basically Garry's Mod in Gorilla Tag
 //
 // Copyright (C) 2024-2026  Rhosyn Celyn
 // Lambda Reclamation / GPhys Team
@@ -34,7 +34,8 @@ namespace GPhys.Types.Objects
             RopeTool,
             RerouteSoundTool,
 			SpawnMicrophone,
-            TerrainTool,
+            BalloonTool,
+            ThrusterTool,
         }
 
         public Transform gunPoint;
@@ -85,7 +86,7 @@ namespace GPhys.Types.Objects
 		private List<ParentConnection> activeParentConnections = new List<ParentConnection>();
 
 		private GameObject ropeStartObject = null;
-		private List<RopeConnection> activeRopes = new List<RopeConnection>();
+		//private List<RopeConnection> activeRopes = new List<RopeConnection>();
 
 		private GameObject soundSourceObject = null;
 		private List<SoundRerouteConnection> activeSoundReroutes = new List<SoundRerouteConnection>();
@@ -248,9 +249,17 @@ namespace GPhys.Types.Objects
 						HandleSpawnMicrophone(triggerValue, pcEnter);
 						break;
 
-                    case ToolGunMode.TerrainTool:
-                        HandleTerrainTool();
+                    case ToolGunMode.BalloonTool:
+                        HandleSpawnBalloon(triggerValue, pcEnter);
                         break;
+
+                    case ToolGunMode.ThrusterTool:
+                        HandleSpawnThruster(triggerValue, pcEnter);
+                        break;
+
+                        //case ToolGunMode.TerrainTool:
+                        // HandleTerrainTool();
+                        //   break;
                 }
 			}
 			else
@@ -259,17 +268,97 @@ namespace GPhys.Types.Objects
                 lineRenderer.enabled = false;
             }
 
-            if (currentMode != ToolGunMode.TerrainTool && terrainPreviewObject != null)
+           /* if (currentMode != ToolGunMode.TerrainTool && terrainPreviewObject != null)
             {
                 Destroy(terrainPreviewObject);
                 terrainPreviewObject = null;
-            }
+            }*/
 
-            UpdateRopes();
+            //UpdateRopes();
             UpdateParentConnections();
 			UpdateSoundReroutes();
 		}
-		private void HandleSpawnMicrophone(float triggerValue, bool pcEnter)
+
+        public void HandleSpawnThruster(float triggerValue, bool pcEnter)
+        {
+            if (objectTypeText != null)
+                objectTypeText.text = "Spawn Thruster: Aim and pull trigger";
+            if ((triggerValue > 0.7f && !spawnCooldownActive) || (pcEnter && !spawnCooldownActive))
+            {
+                Ray ray = new Ray(gunPoint.position, gunPoint.forward);
+                if (Physics.Raycast(ray, out RaycastHit hit, maxDistance))
+                {
+                    Thruster t = GameObject.Instantiate(PrecacheAsset<GameObject>("Thruster_P")).AddComponent<Thruster>();
+                    t.transform.GetChild(0).localRotation = Quaternion.identity;
+                    t.transform.position = hit.point;
+                    t.transform.SetParent(hit.collider.transform, true);
+                    t.transform.rotation = Quaternion.LookRotation(hit.normal);
+                    t.rootRigidbody = hit.collider.attachedRigidbody;
+                    t.thrusterAudioSource = t.GetComponent<AudioSource>();
+                    t.thrusterAudioSource.Play();
+                    Plugin.Instance.createdObjects.Add(t.gameObject);
+                    if (spawnParticle != null)
+                        spawnParticle.Play();
+                    if (sfxSource != null)
+                    {
+                        sfxSource.clip = Plugin.Instance.SpawnSFX;
+                        sfxSource.PlayOneShot(Plugin.Instance.SpawnSFX);
+                    }
+                    spawnCooldownActive = true;
+                    spawnCooldownTimer = spawnCooldownTime;
+                }
+            }
+            Ray rayLine = new Ray(gunPoint.position, gunPoint.forward);
+            if (Physics.Raycast(rayLine, out RaycastHit hitLine, maxDistance))
+            {
+                lineRenderer.enabled = true;
+                lineRenderer.SetPosition(0, gunPoint.position);
+                lineRenderer.SetPosition(1, hitLine.point);
+            }
+            else
+            {
+                lineRenderer.enabled = false;
+            }
+        }
+
+        public void HandleSpawnBalloon(float triggerValue, bool pcEnter)
+        {
+            if (objectTypeText != null)
+                objectTypeText.text = "Spawn Balloon: Aim and pull trigger";
+            if ((triggerValue > 0.7f && !spawnCooldownActive) || (pcEnter && !spawnCooldownActive))
+            {
+                Ray ray = new Ray(gunPoint.position, gunPoint.forward);
+                if (Physics.Raycast(ray, out RaycastHit hit, maxDistance))
+                {
+                    if (Plugin.Instance.createdObjects.Contains(hit.collider.transform.root.gameObject))
+                    {
+                        Plugin.Instance.SpawnBalloon(hit.point + new Vector3(0, 2, 0), Quaternion.identity, hit.collider.transform);
+                        if (spawnParticle != null)
+                            spawnParticle.Play();
+                        if (sfxSource != null)
+                        {
+                            sfxSource.clip = Plugin.Instance.SpawnSFX;
+                            sfxSource.PlayOneShot(Plugin.Instance.SpawnSFX);
+                        }
+                        spawnCooldownActive = true;
+                        spawnCooldownTimer = spawnCooldownTime;
+                    }
+                }
+            }
+            Ray rayLine = new Ray(gunPoint.position, gunPoint.forward);
+            if (Physics.Raycast(rayLine, out RaycastHit hitLine, maxDistance))
+            {
+                lineRenderer.enabled = true;
+                lineRenderer.SetPosition(0, gunPoint.position);
+                lineRenderer.SetPosition(1, hitLine.point);
+            }
+            else
+            {
+                lineRenderer.enabled = false;
+            }
+        }
+
+        private void HandleSpawnMicrophone(float triggerValue, bool pcEnter)
 		{
 			if (objectTypeText != null)
 				objectTypeText.text = "Spawn Microphone: Aim and pull trigger";
@@ -603,7 +692,7 @@ namespace GPhys.Types.Objects
                 {
                     var obj = hit.collider.gameObject;
 
-                    if (Plugin.Instance.createdObjects.Contains(obj))
+                    if (Plugin.Instance.createdObjects.Contains(obj.transform.root.gameObject))
                     {
                         if (wieldStartObject == null)
                         {
@@ -661,7 +750,7 @@ namespace GPhys.Types.Objects
                 {
                     var obj = hit.collider.gameObject;
 
-                    if (Plugin.Instance.createdObjects.Contains(obj))
+                    if (Plugin.Instance.createdObjects.Contains(obj.transform.root.gameObject))
                     {
                         if (ropeStartObject == null)
                         {
@@ -772,79 +861,55 @@ namespace GPhys.Types.Objects
         private void CreateRope(GameObject startObj, GameObject endObj)
         {
             GameObject ropeGO = new GameObject("Rope");
-            LineRenderer rope = ropeGO.AddComponent<LineRenderer>();
+            ropeGO.transform.position = startObj != null ? startObj.transform.position : Vector3.zero;
 
-            rope.material = new Material(Shader.Find("Sprites/Default"));
-            rope.startColor = Color.brown;
-            rope.endColor = Color.brown;
-            rope.startWidth = 0.1f;
-            rope.endWidth = 0.1f;
-            rope.positionCount = 2;
-            rope.useWorldSpace = true;
+            Rope rope = ropeGO.AddComponent<Rope>();
+            rope.StartPoint = startObj != null ? startObj.transform : null;
+            rope.EndPoint = endObj != null ? endObj.transform : null;
+            rope.EndDetached = (endObj == null);
 
-            var startRb = startObj.GetComponent<Rigidbody>();
-            var endRb = endObj.GetComponent<Rigidbody>();
+            rope.Segments = 24;        
+            rope.Slack = 0.35f;         
+            rope.SolverIterations = 3;   
+            rope.Energy = 0.98f;      
+            rope.GravityScale = 1.0f;
+            rope.SimulateRope = true;
 
-            SpringJoint ropeJoint = null;
-            if (startRb != null && endRb != null)
+            rope.LockStartPoint = true;
+            rope.LockEndPoint = endObj != null;
+            rope.LockStartDirection = false;
+            rope.LockEndDirection = false;
+
+            rope.RopeMaterial = PrecacheAsset<Material>("RopeMat");
+            rope.Width = 0.03f;
+            rope.TextureScale = 4.0f;    
+            rope.ScrollSpeed = 0f;
+            rope.TileTextureByLength = true;
+
+            rope.Collide = false;
+            rope.EnableWindForces = true;
+            rope.Wind = Vector3.zero;
+
+            this.DelayedActionFrames(2, () => { rope._ropeLength = Vector3.Distance(
+                startObj != null ? startObj.transform.position : Vector3.zero,
+                endObj != null ? endObj.transform.position : Vector3.zero);
+            });
+
+            // then create a spring joint to connect the two objects
+            if (startObj != null && endObj != null)
             {
-                ropeJoint = startObj.AddComponent<SpringJoint>();
-                ropeJoint.connectedBody = endRb;
-                ropeJoint.autoConfigureConnectedAnchor = false;
-                ropeJoint.connectedAnchor = Vector3.zero;
-
-                float distance = Vector3.Distance(
-                    startObj.transform.position,
-                    endObj.transform.position
-                );
-                ropeJoint.minDistance = 0f;
-                ropeJoint.maxDistance = distance;
-                ropeJoint.spring = 1000f;
-                ropeJoint.damper = 50f;
-                ropeJoint.tolerance = 0.025f;
-                ropeJoint.enableCollision = false;
+                SpringJoint joint = startObj.AddComponent<SpringJoint>();
+                joint.connectedBody = endObj.GetComponent<Rigidbody>();
+                joint.autoConfigureConnectedAnchor = false;
+                joint.anchor = Vector3.zero;
+                joint.connectedAnchor = Vector3.zero;
+                joint.spring = 100f;
+                joint.damper = 5f;
+                joint.minDistance = 0f;
+                joint.maxDistance = Vector3.Distance(startObj.transform.position, endObj.transform.position);
             }
 
-            RopeConnection connection = ropeGO.AddComponent<RopeConnection>();
-            connection.startObject = startObj;
-            connection.endObject = endObj;
-            connection.lineRenderer = rope;
-            connection.physicsJoint = ropeJoint;
-
-            activeRopes.Add(connection);
             Plugin.Instance.createdObjects.Add(ropeGO);
-        }
-
-        private void UpdateRopes()
-        {
-            for (int i = activeRopes.Count - 1; i >= 0; i--)
-            {
-                if (activeRopes[i] == null)
-                {
-                    activeRopes.RemoveAt(i);
-                    continue;
-                }
-
-                var connection = activeRopes[i];
-                if (connection.startObject != null && connection.endObject != null)
-                {
-                    connection.lineRenderer.SetPosition(
-                        0,
-                        connection.startObject.transform.position
-                    );
-                    connection.lineRenderer.SetPosition(1, connection.endObject.transform.position);
-                }
-                else
-                {
-                    if (connection.physicsJoint != null)
-                        Destroy(connection.physicsJoint);
-
-                    if (activeRopes[i] != null)
-                        Destroy(activeRopes[i].gameObject);
-
-                    activeRopes.RemoveAt(i);
-                }
-            }
         }
 
         private void HandleSpawning(

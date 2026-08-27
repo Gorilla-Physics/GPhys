@@ -1,5 +1,5 @@
 ﻿// GPhys - Gorilla Physics
-// The experience Gorilla Tag was meant to be
+// Basically Garry's Mod in Gorilla Tag
 //
 // Copyright (C) 2024-2026  Rhosyn Celyn
 // Lambda Reclamation / GPhys Team
@@ -13,6 +13,7 @@
 // THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND.
 // See the GPhys License for details.
 
+using GorillaLocomotion;
 using GPhys.Abstracts;
 using System;
 using System.Collections;
@@ -268,6 +269,8 @@ namespace GPhys.Types.Objects
         public bool HasSquad => !string.IsNullOrEmpty(squadName);
         public bool IsLeader => squadLeader == this;
 
+        public bool controlledByPlayer = false;
+
         protected override void Start()
         {
             maxHealth = !isWorker ? 100f : 250f; // workers are stronger
@@ -275,7 +278,8 @@ namespace GPhys.Types.Objects
             animator = GetComponentInChildren<Animator>();
             agent = GetComponent<NavMeshAgent>();
             audioSource = GetComponent<AudioSource>();
-            agent.updateRotation = false;
+            agent.updateRotation = true;
+            agent.angularSpeed = 920;
             agent.acceleration = 1200; // almost instant accel
 
             allAntlions.RemoveAll(a => a == null);
@@ -364,14 +368,15 @@ namespace GPhys.Types.Objects
                     float moveZ = localVelocity.z / agent.speed;
                     obj.GetComponentInChildren<Animator>().SetFloat("MoveX", moveX);
                     obj.GetComponentInChildren<Animator>().SetFloat("MoveZ", moveZ);
-                    obj.GetComponentInChildren<Animator>().Play(isRunning ? "Run_antlion" : "Walk_antlion");
+                    // play the clip at the same time as our animator
+                    obj.GetComponentInChildren<Animator>().Play(animator.GetCurrentAnimatorStateInfo(0).fullPathHash, 0, animator.GetCurrentAnimatorStateInfo(0).normalizedTime);
                     // set the time to our animator
                     obj.GetComponentInChildren<Animator>().playbackTime = animator.playbackTime;
+                    Destroy(obj.GetComponentInChildren<Animator>(), 0.01f);
                     this.DelayedAction(0.01f, () =>
                     {
                         obj.GetComponentInChildren<Animator>().enabled = false;
                     });
-
                     Destroy(obj.GetComponent<CapsuleCollider>());
                     Destroy(obj.GetComponent<Rigidbody>());
 
@@ -404,16 +409,18 @@ namespace GPhys.Types.Objects
             if (canRotate)
             {
                 if (followPathType != FollowPathType.HandledElsewhere)
-                    agent.updateRotation = false;
+                    agent.updateRotation = true;
                 switch (followPathType)
                 {
                     case FollowPathType.LookAtTarget:
-                        if (currentTarget != null)
-                            LookAt(targetLookat, turnSpeed);
+                        // if (currentTarget != null)
+                        //  LookAt(targetLookat, turnSpeed);
+                        agent.updateRotation = true;
                         break;
 
                     case FollowPathType.LookAtDestination:
-                        LookAt(agent.destination, turnSpeed);
+                        //LookAt(agent.destination, turnSpeed);
+                        agent.updateRotation = true;
                         break;
 
                     case FollowPathType.HandledElsewhere:
@@ -517,7 +524,7 @@ namespace GPhys.Types.Objects
             {
                 PainSound();
                 fleePos = hit.position;
-                GoToDestination(fleePos, false, false, FollowPathType.LookAtTarget);
+                GoToDestination(fleePos, false, false, FollowPathType.HandledElsewhere);
                 float fleeDuration = Vector3.Distance(transform.position, hit.position) / runSpeed;
                 this.DelayedAction(fleeDuration, () =>
                 {
@@ -625,7 +632,7 @@ namespace GPhys.Types.Objects
             if (foundTarget)
             {
                 fleePos = fleeTarget;
-                GoToDestination(fleePos, true, true, FollowPathType.LookAtDestination);
+                GoToDestination(fleePos, true, true, FollowPathType.HandledElsewhere);
                 float fleeDuration = Vector3.Distance(transform.position, fleeTarget) / runSpeed;
                 this.DelayedAction(fleeDuration, () =>
                 {
@@ -945,6 +952,109 @@ namespace GPhys.Types.Objects
             return true;
         }
 
+        public static Antlion CreateAntlionBurrow(Vector3 pos)
+        {
+            Antlion antlion = (Antlion)Plugin.Instance.SpawnAntlion(pos, Quaternion.identity, true);
+            return antlion;
+        }
+        private struct AntlionDistance
+        {
+            public readonly Antlion Antlion;
+            public readonly float DistanceSqr;
+
+            public AntlionDistance(Antlion antlion, float distanceSqr)
+            {
+                Antlion = antlion;
+                DistanceSqr = distanceSqr;
+            }
+        }
+
+        public Vector3 yeah;
+
+        public static Antlion[] BugbaitHit(Vector3 bugPos)
+        {
+            const float maxDistance = 30f;
+            float maxDistanceSqr = maxDistance * maxDistance;
+
+            Antlion[] antlions = GameObject.FindObjectsOfType<Antlion>();
+            List<AntlionDistance> validAntlions = new List<AntlionDistance>(antlions.Length);
+
+            for (int i = 0; i < antlions.Length; i++)
+            {
+                Antlion antlion = antlions[i];
+                if (antlion == null || antlion.IsDead || !antlion.canMove)
+                    continue;
+
+                if (antlion.currentState == State.Flee)
+                    continue;
+
+                Vector3 delta = antlion.transform.position - bugPos;
+                float distanceSqr = delta.sqrMagnitude;
+
+                if (distanceSqr > maxDistanceSqr)
+                    continue;
+
+                validAntlions.Add(new AntlionDistance(antlion, distanceSqr));
+            }
+
+            if (validAntlions.Count > 0)
+            {
+                validAntlions.Sort((a, b) => a.DistanceSqr.CompareTo(b.DistanceSqr));
+
+                Antlion[] selected = new Antlion[validAntlions.Count];
+                for (int i = 0; i < validAntlions.Count; i++)
+                {
+                    selected[i] = validAntlions[i].Antlion;
+                    Vector3 commandPoint = bugPos;
+
+                    if (selected[i].HasSquad)
+                    {
+                        selected[i].sharedEnemyTarget = null;
+                        selected[i].sharedEnemyLastKnownPosition = commandPoint;
+                        selected[i].GoToDestination(commandPoint, true, true, Antlion.FollowPathType.HandledElsewhere);
+                    }
+                    else
+                    {
+                        selected[i].currentTarget = null;
+                        selected[i].GoToDestination(commandPoint, true, true, Antlion.FollowPathType.HandledElsewhere);
+                    }
+                    selected[i].audioSource.EmitSound("antlion_distract1", 1f, RandomFloat(0.95f, 1.05f));
+                    selected[i].controlledByPlayer = true;
+                    selected[i].yeah = commandPoint;
+                }
+
+                return selected;
+            }
+            return CreateBaitlions(bugPos);
+        }
+
+        public static Antlion[] CreateBaitlions(Vector3 bugPos)
+        {
+            const int numAntlions = 3;
+            Antlion[] spawnedAntlions = new Antlion[numAntlions];
+
+            for (int i = 0; i < numAntlions; i++)
+            {
+                Vector3 spawnPos = bugPos + Random.insideUnitSphere * 5f;
+                spawnPos.y += 1f;
+
+                if (NavMesh.SamplePosition(spawnPos, out NavMeshHit hit, 5f, NavMesh.AllAreas))
+                {
+                    Antlion antlion = CreateAntlionBurrow(hit.position);
+                    spawnedAntlions[i] = antlion;
+
+                    Vector3 commandPoint = bugPos;
+                    antlion.controlledByPlayer = true;
+                    antlion.yeah = commandPoint;
+                    antlion.currentTarget = null;
+                    antlion.GoToDestination(commandPoint, true, true, Antlion.FollowPathType.HandledElsewhere);
+                    antlion.audioSource.EmitSound("antlion_distract1", 1f, RandomFloat(0.95f, 1.05f));
+                }
+            }
+
+            return spawnedAntlions;
+        }
+
         internal IEnumerator Glide(Vector3 target, Vector3 glide)
         {
             agent.enabled = false;
@@ -991,6 +1101,7 @@ namespace GPhys.Types.Objects
 
 
             transform.position = end;
+            currentTargetLookAt = Vector3.zero;
 
             if (audioSource != null)
             {
@@ -1025,11 +1136,11 @@ namespace GPhys.Types.Objects
             }
             if (GUILayout.Button("Go To Player (Run)"))
             {
-                GoToDestination(currentTarget.position, true, true, FollowPathType.LookAtTarget);
+                GoToDestination(currentTarget.position, true, true, FollowPathType.HandledElsewhere);
             }
             if (GUILayout.Button("Go To Player (Walk)"))
             {
-                GoToDestination(currentTarget.position, true, false, FollowPathType.LookAtTarget);
+                GoToDestination(currentTarget.position, true, false, FollowPathType.HandledElsewhere);
             }
             if (GUILayout.Button("Melee Attack"))
             {
@@ -1424,46 +1535,53 @@ namespace GPhys.Types.Objects
                     closest = npc.transform;
                 }
             }
-            // also check for player, player is mainly a priority
-            Transform player = GlobalGorillaTransform;
-            if (player != null && CanSee(player))
+
+            if (!controlledByPlayer)
             {
-                float distance = Vector3.Distance(transform.position, player.position);
-                float health = GTHealth.Instance.currentHealth;
-                if (distance < closestDistance || (distance == closestDistance && health < lowestHealth))
+                // also check for player, player is mainly a priority
+                Transform player = GlobalGorillaTransform;
+                if (player != null && CanSee(player) && !controlledByPlayer)
                 {
-                    closestDistance = distance;
-                    lowestHealth = health;
-                    closest = player;
+                    float distance = Vector3.Distance(transform.position, player.position);
+                    float health = GTHealth.Instance.currentHealth;
+                    if (distance < closestDistance || (distance == closestDistance && health < lowestHealth))
+                    {
+                        closestDistance = distance;
+                        lowestHealth = health;
+                        closest = player;
+                    }
                 }
             }
 
-            // finally, check all players
-            for (int i = 0; i < GlobalPlayerManager.Instance.ActiveRigs.Count; i++)
+            if (!controlledByPlayer)
             {
-                VRRig rig = GlobalPlayerManager.Instance.ActiveRigs[i];
-                if (rig == null || rig.isLocal)
+                // finally, check all players
+                for (int i = 0; i < GlobalPlayerManager.Instance.ActiveRigs.Count; i++)
                 {
-                    continue;
-                }
-
-                if (rig.headMesh?.transform == null)
-                {
-                    continue;
-                }
-
-                Transform playerHead = rig.headMesh.transform;
-                if (playerHead != null)
-                {
-                    if (CanSee(playerHead))
+                    VRRig rig = GlobalPlayerManager.Instance.ActiveRigs[i];
+                    if (rig == null || rig.isLocal)
                     {
-                        float distance = Vector3.Distance(transform.position, playerHead.position);
-                        float health = 100; // assumption
-                        if (distance < closestDistance || (distance == closestDistance && health < lowestHealth))
+                        continue;
+                    }
+
+                    if (rig.headMesh?.transform == null)
+                    {
+                        continue;
+                    }
+
+                    Transform playerHead = rig.headMesh.transform;
+                    if (playerHead != null)
+                    {
+                        if (CanSee(playerHead))
                         {
-                            closestDistance = distance;
-                            lowestHealth = health;
-                            closest = playerHead;
+                            float distance = Vector3.Distance(transform.position, playerHead.position);
+                            float health = 100; // assumption
+                            if (distance < closestDistance || (distance == closestDistance && health < lowestHealth))
+                            {
+                                closestDistance = distance;
+                                lowestHealth = health;
+                                closest = playerHead;
+                            }
                         }
                     }
                 }
@@ -1759,19 +1877,22 @@ namespace GPhys.Types.Objects
                     }
                     break;
                 case State.Flee:
-                    GoToDestination(fleePos, true, true, FollowPathType.LookAtDestination);
+                    GoToDestination(fleePos, true, true, FollowPathType.HandledElsewhere);
                     break;
                 case State.Hunt:
                     if (currentTarget == null)
                     {
                         currentState = State.Idle;
-                        Walk();
+                        if (!controlledByPlayer)
+                        {
+                            Walk();
+                        }
                     }
                     else
                     {
                         if (isGliding || !canMove || isFleeing)
                             return;
-                        GoToDestination(currentTarget.position, true, true, FollowPathType.LookAtTarget);
+                        GoToDestination(currentTarget.position, true, true, FollowPathType.HandledElsewhere);
                         if (isWorker)
                         {
                             if (Vector3.Distance(transform.position, currentTarget.position) < 15f && Vector3.Distance(transform.position, currentTarget.position) > 1.8f && Time.time - lastSpit > spitDelay)

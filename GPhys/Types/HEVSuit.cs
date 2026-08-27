@@ -1,5 +1,5 @@
 ﻿// GPhys - Gorilla Physics
-// The experience Gorilla Tag was meant to be
+// Basically Garry's Mod in Gorilla Tag
 //
 // Copyright (C) 2024-2026  Rhosyn Celyn
 // Lambda Reclamation / GPhys Team
@@ -620,7 +620,8 @@ namespace GPhys.Types
                 GWeaponSelect.Instance.AddItem("SMG", 7);
                 GWeaponSelect.Instance.AddItem("Displacer Cannon", 8);
                 GWeaponSelect.Instance.AddItem("Stasis Cannon", 9);
-                
+                GWeaponSelect.Instance.AddItem("Bugbait", 10);
+
                 // load weapons
                 allHoldables = new GPhysHoldable[]
                 {
@@ -635,6 +636,7 @@ namespace GPhys.Types
                     Plugin.Instance.SpawnSMG().GetComponent<GPhysHoldable>(),
                     Plugin.Instance.SpawnDisplacerCannon().GetComponent<GPhysHoldable>(),
                     Plugin.Instance.SpawnStasisCannon().GetComponent<GPhysHoldable>(),
+                    Plugin.Instance.SpawnBugbait().GetComponent<GPhysHoldable>(),
                 };
             });
         }
@@ -839,9 +841,12 @@ namespace GPhys.Types
                         {
                             if (EquipmentInteractor.instance.rightHandHeldEquipment == null)
                             {
-                                hand = GTPlayer.Instance.RightHand.controllerTransform;
-                                SetHoldable(allHoldables[0]);
-                                lastSpawnTime = Time.time;
+                                if (!currentHoldable.GetType().Name.Contains(nameof(Bugbait)))
+                                {
+                                    hand = GTPlayer.Instance.RightHand.controllerTransform;
+                                    SetHoldable(allHoldables[0]);
+                                    lastSpawnTime = Time.time;
+                                }
                             }
                         }
                     }

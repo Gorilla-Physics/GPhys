@@ -1,5 +1,5 @@
 ﻿// GPhys - Gorilla Physics
-// The experience Gorilla Tag was meant to be
+// Basically Garry's Mod in Gorilla Tag
 //
 // Copyright (C) 2024-2026  Rhosyn Celyn
 // Lambda Reclamation / GPhys Team
@@ -13,6 +13,7 @@
 // THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND.
 // See the GPhys License for details.
 
+using GorillaLocomotion;
 using GPhys.Abstracts;
 
 using GPhys.Abstracts;
@@ -108,7 +109,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
         public bool isLiveEventShip = false;
 
         private enum State
-        { Patrol, Hunt, Attack, Dead, BellyCannonAttack }
+        { Patrol, Hunt, Attack, Dead, BellyCannonAttack, BellyCannonAttack2 }
 
         private State currentState = State.Patrol;
 
@@ -294,6 +295,9 @@ namespace GPhys.Types.Objects.FlyingNPCs
             InitializeGunShip();
         }
 
+        public AudioSource rotor;
+        public AudioSource exhaust;
+
         private void InitializeGunShip()
         {
             if (isLiveEventShip)
@@ -312,6 +316,15 @@ namespace GPhys.Types.Objects.FlyingNPCs
             {
                 // MusicPlayer.PlayMusic(121, true);
             }
+
+            rotor = findBone("Whine").GetComponent<AudioSource>();
+            exhaust = findBone("RotorLoop").GetComponent<AudioSource>();
+            rotor.dopplerLevel = 0f;
+            exhaust.dopplerLevel = 0f;
+            rotor.AddComponent<NearFarSourceManager>();
+            rotor.GetComponent<NearFarSourceManager>().nearDistance = 0f;
+            rotor.GetComponent<NearFarSourceManager>().farDistance = 25f;
+            rotor.GetComponent<NearFarSourceManager>().farVolumeDistance = 200f;
 
             findBone("gunship.qc_skeleton").localRotation = Quaternion.Euler(270f, 270f, 0f);
 
@@ -417,6 +430,32 @@ namespace GPhys.Types.Objects.FlyingNPCs
             }
         }
 
+        public void UpdateRotor(int iPitch)
+        {
+            if(rotor == null || exhaust == null) return;
+            exhaust.pitch = Mathf.Lerp(exhaust.pitch, iPitch / 100, 1f - Mathf.Exp(-10f * Time.deltaTime));
+
+            if (Camera.main.transform != null)
+            {
+                // recalculate doppler effect based on distance to camera, but only if the camera is not null
+                // basic version though
+                Vector3 velocity = rb?.linearVelocity ?? Vector3.zero;
+                float dopplerFactor = 1f + Vector3.Dot(velocity, (Camera.main.transform.position - transform.position).normalized) / 343f;
+                float pitch = Mathf.Clamp(iPitch / 100f * dopplerFactor, 0.5f, 2.5f);
+                rotor.pitch = Mathf.Lerp(rotor.pitch, pitch, 1f - Mathf.Exp(-10f * Time.deltaTime));
+
+                Transform cam = Camera.main.transform;
+                float dist = Vector3.Distance(cam.position, transform.position);
+
+                float flVolume = Mathf.Clamp01(Mathf.InverseLerp(900f * 0.019f, 1800f * 0.019f, dist));
+                exhaust.volume = Mathf.Lerp(exhaust.volume, flVolume * 0.8f, 1f - Mathf.Exp(-10f * Time.deltaTime));
+
+                // Fade in the blast when it's close to the player (in 2D)
+                flVolume = Mathf.Clamp01(Mathf.InverseLerp(600f * 0.019f, 700f * 0.019f, dist));
+                rotor.volume = Mathf.Lerp(rotor.volume, flVolume * 0.8f, 1f - Mathf.Exp(-10f * Time.deltaTime));
+            }
+        }
+
         public void LateUpdate()
         {
             if (isDead) return;
@@ -426,6 +465,19 @@ namespace GPhys.Types.Objects.FlyingNPCs
                 bellyCannon.rotation = Quaternion.Euler(359.993f, 0.002732762f, -0.001194001f);
                 // this is so it points straight down.
             }
+
+            Transform cam = Camera.main.transform;
+            if (cam == null) return;
+            Vector3 dir = (cam.position - transform.position).normalized;
+            Vector3 playerVelocity = GTPlayer.Instance.playerRigidBody?.linearVelocity ?? Vector3.zero;
+            Vector3 myVelocity = rb?.linearVelocity ?? Vector3.zero;
+            float velReceiver = Vector3.Dot(playerVelocity, dir);
+            float velTransmitter = -Vector3.Dot(myVelocity, dir);
+            const float SPEED_OF_SOUND = 13049f * 0.019f;
+            float pitchFraction = (1f - velReceiver / SPEED_OF_SOUND) / (1f + velTransmitter / SPEED_OF_SOUND);
+            int iPitch = Mathf.RoundToInt(100f * pitchFraction);
+            iPitch = Mathf.Clamp(iPitch, 50, 250);
+            UpdateRotor(iPitch);
         }
 
         public override void HandleMindControlCameraInput()
@@ -722,7 +774,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
                 }
             }
             Transform currentTarget = overrideTarget ?? this.currentTarget;
-            if (currentState == State.BellyCannonAttack)
+            if (currentState == State.BellyCannonAttack || currentState == State.BellyCannonAttack2)
             {
                 // Hover above target position if available, else stay in place
                 if (currentTarget != null)
@@ -780,24 +832,50 @@ namespace GPhys.Types.Objects.FlyingNPCs
             }
         }
 
-        public IEnumerator BellyCannonAttackRoutine(Vector3 targetPosition)
+        public IEnumerator BellyCannonAttackRoutine(Vector3 targetPosition, bool isSupersplode = false)
         {
-            currentState = State.BellyCannonAttack;
-            if (bellyCannonEffect != null)
-                bellyCannonEffect.Play();
-            PlaySound(new[] { chargeUp_belly });
+            currentState = isSupersplode ? State.BellyCannonAttack2 : State.BellyCannonAttack;
+            if (!isSupersplode)
+            {
+                if (bellyCannonEffect != null)
+                    bellyCannonEffect.Play();
+            }
+            else
+            {
+                Transform bone = findBone("supercharge");
+                if (bone != null)
+                {
+                    ParticleSystem superchargeEffect = bone.GetComponent<ParticleSystem>();
+                    if (superchargeEffect != null)
+                    {
+                        superchargeEffect.Play();
+                    }
+                }
+            }
+            PlaySound(new[] { isSupersplode ? PrecacheAsset<AudioClip>("plasma_gunship_supercharge") : chargeUp_belly });
 
-            yield return new WaitForSeconds(bellyCannonChargeTime);
+            yield return new WaitForSeconds(isSupersplode ? 6f : bellyCannonChargeTime);
 
-            PlaySound(new[] { attack_belly });
+            if (!isSupersplode)
+            {
+                PlaySound(new[] { attack_belly });
+            }
 
             // Raycast down from bellyCannon
             if (bellyCannon != null)
             {
                 if (Physics.Raycast(bellyCannon.position, Vector3.down, out RaycastHit hit, int.MaxValue, groundLayer))
                 {
-                    OnBellyCannonHit(hit);
-                    rb.AddForce(Vector3.up * 900f, ForceMode.Impulse); // recoil
+                    if (!isSupersplode)
+                    {
+                        OnBellyCannonHit(hit);
+                    }
+                    else
+                    {
+                        // Supersplode effect
+                        ExplosionLibrary.Instance.Explode("PlasmaBelly_Supersplode", hit.point);
+                    }
+                    rb.AddForce(Vector3.up * (isSupersplode ? 1200f : 900f), ForceMode.Impulse); // recoil
                 }
             }
 
@@ -854,7 +932,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
             if (middleBodyTransform != null)
                 initialMiddleBodyRotation = middleBodyTransform.localRotation;*/
-        }
+            }
 
         private void InitializeLineRenderer()
         {
@@ -960,7 +1038,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
             if (CanDoGroundAttack())
             {
                 m_flNextGroundAttack = Time.time + groundAttackCooldown + RandomInt(10, 45);
-                StartCoroutine(BellyCannonAttackRoutine(currentTarget.position));
+                StartCoroutine(BellyCannonAttackRoutine(currentTarget.position, (isPlasmaGunship && RandomFloat(1, 100) >= RandomFloat(1, 100))));
             }
 
             cachedPosition = transform.position;
@@ -1047,7 +1125,16 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
             /*UpdateArmTracking();
             UpdatePropeller();*/
-            GunShipHuntMovement();
+            if (!disableThinking)
+            {
+                GunShipHuntMovement();
+            }
+            else
+            {
+                // set all velocity to zero and stuff
+                rb.velocity = Vector3.zero;
+                rb.angularVelocity = Vector3.zero; 
+            }
 
             // Rocket avoidance logic
             if (currentRocketTarget != null && currentRocketTarget.isActiveAndEnabled)
@@ -1361,7 +1448,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
             pVecAccel.y = Mathf.Clamp(pVecAccel.y, -8f, 8f);
             pVecAccel.z = Mathf.Clamp(pVecAccel.z, -12f, 18f);
 
-            if(currentState == State.BellyCannonAttack)
+            if(currentState == State.BellyCannonAttack || currentState == State.BellyCannonAttack2)
             {
                 // slow down by 0.2f
                 pVecAccel *= 0.2f;
@@ -1510,6 +1597,11 @@ namespace GPhys.Types.Objects.FlyingNPCs
             new Keyframe(0f, 0f, 0f, 0f),
             new Keyframe(60f, 1f, 0f, 0f)
         );
+        public AnimationCurve yawSmoothCurve = new AnimationCurve(
+    new Keyframe(0f, 0f),
+    new Keyframe(0.5f, 1.1f),
+    new Keyframe(1f, 1.2f)    
+);
 
         private void UpdateStabilization()
         {

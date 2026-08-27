@@ -1,5 +1,5 @@
 ﻿// GPhys - Gorilla Physics
-// The experience Gorilla Tag was meant to be
+// Basically Garry's Mod in Gorilla Tag
 //
 // Copyright (C) 2024-2026  Rhosyn Celyn
 // Lambda Reclamation / GPhys Team
@@ -14,6 +14,7 @@
 // See the GPhys License for details.
 
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Events;
 
@@ -25,6 +26,27 @@ namespace GPhys.Types.Objects
         private PathCorner m_target;
         public UnityEvent m_OnPass = new UnityEvent();
         private bool m_debugDraw = false;
+
+        public Dictionary<string, bool> m_params = new Dictionary<string, bool>();
+
+        public bool DoesHaveParam(string paramName)
+        {
+            return m_params.ContainsKey(paramName);
+        }
+
+        public bool GetParam(string paramName)
+        {
+            if (m_params.TryGetValue(paramName, out bool value))
+            {
+                return value;
+            }
+            return false;
+        }
+
+        public void SetParam(string paramName, bool value)
+        {
+            m_params[paramName] = value;
+        }
 
         public float GetDelay() => m_flWait;
 
