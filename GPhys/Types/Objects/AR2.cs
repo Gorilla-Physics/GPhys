@@ -85,7 +85,7 @@ namespace GPhys.Types.Objects
         public bool didAltFireThisFrame = false;
         public void Update()
         {
-            bool inHand = devHoldable.isHeld;
+            bool inHand = devHoldable.isHeld && devHoldable.isMine;
             bool inLeftHand = false;
 
             if (inHand)

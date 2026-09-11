@@ -164,7 +164,7 @@ namespace GPhys.Types.Objects
             modeSwitchTimer -= Time.deltaTime;
 
             var devHoldable = gameObject.GetComponent<GPhysHoldable>();
-            bool inHand = devHoldable.isHeld;
+            bool inHand = devHoldable.isHeld && devHoldable.isMine;
             bool inLeftHand = false;
            // var rb = gameObject.GetComponent<Rigidbody>();
 

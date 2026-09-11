@@ -53,7 +53,7 @@ namespace GPhys.Types.Objects
             }
 
             // since left hand isnt a thing anymore we shouldn't need to worry about it
-            if (devHoldable != null && devHoldable.isHeld)
+            if (devHoldable != null && devHoldable.isHeld && devHoldable.isMine)
             {
                 // hev instance to make code shorter
                 var hev = HEVSuit.Instance;

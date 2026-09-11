@@ -55,7 +55,7 @@ namespace GPhys.Types.Objects
             }
 
             var devHoldable = gameObject.GetComponent<GPhysHoldable>();
-            bool inHand = devHoldable.isHeld;
+            bool inHand = devHoldable.isHeld && devHoldable.isMine;
             bool inLeftHand = false;
 
             if (inHand)

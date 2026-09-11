@@ -134,7 +134,7 @@ namespace GPhys.Types.Objects
            // if (rb == null)
            //     rb = GetComponent<Rigidbody>();
 
-            bool inHand = devHoldable != null && devHoldable.isHeld;
+            bool inHand = devHoldable != null && devHoldable.isHeld && devHoldable.isMine;
             bool inLeftHand = false;
 
             if (inHand)

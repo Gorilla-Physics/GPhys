@@ -67,7 +67,7 @@ namespace GPhys.Types.Objects
 
         public void Update()
         {
-            bool inHand = holdable.isHeld;
+            bool inHand = holdable.isHeld && holdable.isMine;
             bool inLeftHand = false;
 
             if (inHand)

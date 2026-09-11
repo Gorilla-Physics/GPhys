@@ -111,7 +111,7 @@ namespace GPhys.Types.Objects
             bool inLeftHand = !isVehicleCannon;
             if(!isVehicleCannon)
             {
-                inHand = devHoldable.isHeld;
+                inHand = devHoldable.isHeld && devHoldable.isMine;
                 inLeftHand = false;
             }
 
