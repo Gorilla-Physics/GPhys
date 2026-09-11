@@ -62,6 +62,8 @@ namespace GPhys.Types
                     return;
                 }
 
+                Camera.main.GetComponent<AudioListener>().enabled = false;
+
                 CreateDeathCamera(player, GorillaTagger.Instance.rigidbody.velocity * 2, GorillaTagger.Instance.mainCamera.GetComponent<Camera>());
 
                 TeleportPatch.TeleportGTPlayer(new Vector3(0, 300, 0), false);
@@ -119,6 +121,7 @@ namespace GPhys.Types
                 cam.fieldOfView = camOg.fieldOfView;
                 cam.nearClipPlane = camOg.nearClipPlane;
                 cam.farClipPlane = camOg.farClipPlane;
+                cam.AddComponent<AudioListener>();
 
                 vrCameraObj.AddComponent<DeathCamVRLook>().oldCamera = camOg;
             }
@@ -151,6 +154,7 @@ namespace GPhys.Types
 
             if (deathCameraObj != null)
             {
+                Camera.main.GetComponent<AudioListener>().enabled = true;
                 GameObject.Destroy(deathCameraObj);
                 deathCameraObj = null;
                 deathCameraRb = null;

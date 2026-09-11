@@ -83,6 +83,8 @@ using OpenVR = Valve.VR.OpenVR;
 using Plane = GPhys.Types.Objects.Vehicles.Plane;
 using Sprite = GPhys.Types.Objects.RaceX.ShockFamily.Sprite;
 using Unity.Burst.Intrinsics;
+using UnityEngine.Video;
+using System.Reflection;
 
 namespace GPhys
 {
@@ -912,6 +914,7 @@ namespace GPhys
         public GameObject MissileDefensePrefab;
 
         public GameObject CrabSynthPrefab;
+        public GameObject MortarSynthPrefab;
         public GameObject BigMamaPrefab;
         public GameObject DogPrefab;
 
@@ -1069,6 +1072,9 @@ namespace GPhys
 
         [DllImport("user32.dll")] private static extern IntPtr CallWindowProc(IntPtr lpPrevWndFunc, IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
 
+        [DllImport("kernel32.dll", CharSet = CharSet.Auto, SetLastError = true)]
+        private static extern IntPtr GetModuleHandle(string lpModuleName);
+
         private const int GWL_WNDPROC = -4;
         private const uint WM_MOVE = 0x0003;
 
@@ -1083,8 +1089,37 @@ namespace GPhys
         #endregion DLL Import
         #region Initialization
 
+        public static bool IsRunningProton()
+        {
+            if (Application.platform != RuntimePlatform.WindowsPlayer)
+            {
+                return false;
+            }
+
+            IntPtr hModule = GetModuleHandle("ntdll.dll");
+            if (hModule != IntPtr.Zero)
+            {
+                IntPtr wineVersionProc = GetProcAddress(hModule, "wine_get_version");
+                if (wineVersionProc != IntPtr.Zero)
+                {
+                    return true;
+                }
+            }
+
+            if (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("STEAM_COMPAT_CLIENT_INSTALL_PATH")) ||
+                !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("WINEPREFIX")))
+            {
+                return true;
+            }
+
+            return false;
+        }
+
         public bool CanRunSteamVRInit()
         {
+            // if we're actually using steamVR
+            if (XRSettings.loadedDeviceName != "OpenVR")
+                return false;
             if (!WasSteamVRInited)
                 return false;
             if (!XRSettings.isDeviceActive)
@@ -1110,8 +1145,11 @@ namespace GPhys
 
         public void Start()
         {
-            SteamVREvents events = new GameObject("SteamVREvents").AddComponent<SteamVREvents>();
-            events.OnInitialized += OnSteamVRInit;
+            if (XRSettings.loadedDeviceName == "OpenVR")
+            {
+                SteamVREvents events = new GameObject("SteamVREvents").AddComponent<SteamVREvents>();
+                events.OnInitialized += OnSteamVRInit;
+            }
             GorillaTagger.OnPlayerSpawned(Init);
             LoadTextureGPhys();
         }
@@ -1154,7 +1192,6 @@ namespace GPhys
                 Debug.Log("Waiting for Time.timeScale to be non-zero...");
                 await Task.Delay(100);
             }
-
 
             Run(() => InitializeHarmonyPatches(), "Failed to apply Harmony patches");
             await RunAsync(() => LoadAssetBundles(), "Failed to load asset bundles");
@@ -1241,6 +1278,7 @@ namespace GPhys
         {
             LoadAudioClips();
             LoadPrefabs();
+            //LoadVideos();
 
             GibSystem.Init();
             GibSystem.RegisterGibTypes(
@@ -1259,6 +1297,20 @@ namespace GPhys
             FlameManager.RegisterNPCFirePrefab(AssetBundle.LoadAsset<GameObject>("NPCFireEntity_P"));
             FlameManager.RegisterPlayerFirePrefab(AssetBundle.LoadAsset<GameObject>("NPCFireEntity_P"));
             RicManager.Instance.ItsAliveee(); // yeah, this is to initialize the ricochet manager and load its assets
+        }
+
+        public VideoClip[] VideoClips;
+
+        public void LoadVideos()
+        {
+            VideoClips = new VideoClip[]
+            {
+                LoadAsset<VideoClip>("GAMEPLAY DEMO 1"),
+                LoadAsset<VideoClip>("GAMEPLAY DEMO 2"),
+                LoadAsset<VideoClip>("GAMEPLAY DEMO 3"),
+                LoadAsset<VideoClip>("GPhys - Gameplay Trailer 2"),
+                LoadAsset<VideoClip>("GPhys MegaRevamp Update"),
+            };
         }
 
         private void SetupPipeSystem()
@@ -2032,7 +2084,10 @@ namespace GPhys
             Run(() => SetupGLua(), "Failed to setup GLua");
 
             LoadingScreen.StopLoadingScreen();
-            SetupWindow();
+            if (!IsRunningProton())
+            {
+                SetupWindow();
+            }
         }
 
         public void SetupGLua()
@@ -2415,7 +2470,8 @@ namespace GPhys
             ThumperPrefab = LoadAsset<GameObject>("Thumper_P");
             MissileDefensePrefab = LoadAsset<GameObject>("MissileDefense_P");
             CrabSynthPrefab = LoadAsset<GameObject>("CrabSynth_P");
-            BigMamaPrefab= LoadAsset<GameObject>("BigMama_P");
+            MortarSynthPrefab = LoadAsset<GameObject>("MortarSynth_P");
+            BigMamaPrefab = LoadAsset<GameObject>("BigMama_P");
             DogPrefab = LoadAsset<GameObject>("Dog_P");
             BalloonPrefabs = new GameObject[]
             {
@@ -2616,7 +2672,7 @@ namespace GPhys
             allPrefabs.Add(CreateGPhysObject(MissileDefensePrefab, (pos, rot) => SpawnMissileDefense(pos, rot), new GPhysObject.Data { NickName = "Missile Defense", ObjectType = "Entities" }, (pos, rot) => SpawnMissileDefense(pos, rot).gameObject, (p) => TrySpawnMissileDefense(p, Quaternion.identity)));
             allPrefabs.Add(CreateGPhysObject(CrabSynthPrefab, (pos, rot) => SpawnCrabSynth(pos + new Vector3(0, 2, 0), rot), new GPhysObject.Data { NickName = "Crab Synth", ObjectType = "Entities" }, (pos, rot) => SpawnCrabSynth(pos + new Vector3(0, 2, 0), rot).gameObject));
             allPrefabs.Add(CreateGPhysObject(BigMamaPrefab, (pos, rot) => SpawnBigMama(pos + new Vector3(0, 2, 0), rot), new GPhysObject.Data { NickName = "Big Mama", ObjectType = "Entities" }, (pos, rot) => SpawnBigMama(pos + new Vector3(0, 2, 0), rot).gameObject));
-
+            allPrefabs.Add(CreateGPhysObject(MortarSynthPrefab, (pos, rot) => SpawnMortarSynth(pos + new Vector3(0, 2, 0), rot), new GPhysObject.Data { NickName = "Mortar Synth", ObjectType = "Entities" }, (pos, rot) => SpawnMortarSynth(pos + new Vector3(0, 2, 0), rot).gameObject));
             // Vehicles
             allPrefabs.Add(CreateGPhysObject(AirboatPrefab, (pos, rot) => SpawnAirboat(pos, rot), new GPhysObject.Data { NickName = "Airboat", ObjectType = "Vehicles" }, (pos, rot) => SpawnAirboat(pos, rot)));
             allPrefabs.Add(CreateGPhysObject(ScoutCarPrefab, (pos, rot) => SpawnScoutCar(pos, rot), new GPhysObject.Data { NickName = "ScoutCar", ObjectType = "Vehicles" }, (pos, rot) => SpawnScoutCar(pos, rot)));
@@ -7248,6 +7304,24 @@ LoadAsset<AudioClip>("Welcome To City 17"), // 181
             var crabSynth = crabSynthObj.AddComponent<CrabSynth>();
             createdObjects.Add(crabSynthObj);
             return crabSynth;
+        }
+
+        public GNPC SpawnMortarSynth(Vector3 position, Quaternion rotation)
+        {
+            if (MortarSynthPrefab == null)
+            {
+                Debug.LogError("Mortar Synth prefab is null. Cannot spawn Mortar Synth.");
+                return null;
+            }
+            GameObject mortarSynthObj = Instantiate(MortarSynthPrefab, position, rotation);
+            if (mortarSynthObj == null)
+            {
+                Debug.LogError("Failed to instantiate Mortar Synth.");
+                return null;
+            }
+            var mortarSynth = mortarSynthObj.AddComponent<MortarSynth>();
+            createdObjects.Add(mortarSynthObj);
+            return mortarSynth;
         }
 
         public GNPC SpawnHair(Vector3 position, Quaternion rotation)
@@ -13795,6 +13869,27 @@ public AudioClip[] FloorTurretshootSounds;
                     EmitSound(GTPlayer.Instance.transform.position + new Vector3(5, 12, 16), $"ol01_huntersighting0{RandomInt(1,3)}", RandomFloat(0.4f, 1.3f));
                 });
             }
+
+/*            VODTarget[] targets = FindObjectsOfType<VODTarget>();
+            for(int i = 0, len = targets.Length; i < len; i++)
+            {
+                var t = targets[i];
+              //  Destroy(t.gameObject, 0.001f);
+            }
+            VODPlayer[] players = FindObjectsOfType<VODPlayer>();
+            for(int i = 0, len = players.Length; i < len; i++)
+            {
+                var p = players[i];
+
+                // the "player" varible is private, so we'll use reflection to get it
+                VideoPlayer player = typeof(VODPlayer).GetField("player", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(p) as VideoPlayer;
+                // then, add the new GPhysVODPlayer
+                GPhysVODPlayer gphysPlayer = player.gameObject.AddComponent<GPhysVODPlayer>();
+                gphysPlayer.videoPlayer = player;
+                gphysPlayer.videoPlayer.aspectRatio = VideoAspectRatio.FitOutside;
+
+                //Destroy(p.gameObject, 0.001f);
+            }*/
 
             if (AngryAntlions.Value)
             {

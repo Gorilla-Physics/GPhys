@@ -21,6 +21,7 @@ using GPhys.PhysNetwork;
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using UnityEngine;
 using UnityEngine.Animations.Rigging;
@@ -1825,17 +1826,8 @@ namespace GPhys.Types.Objects.FlyingNPCs
                     }
                     else
                     {
-                        Vector3 localTargetPos = transform.InverseTransformPoint(currentTarget.position);
-
-                        if (localTargetPos.z > 7.36f)
-                        {
-                            targetLookAtPosition = currentTarget.position;
-                            shouldTrack = true;
-                        }
-                        else
-                        {
-                            targetLookAtPosition = hasValidLookAtTarget ? previousLookAtPosition : transform.position + transform.forward * 50f;
-                        }
+                        targetLookAtPosition = currentTarget.position;
+                        shouldTrack = true;
                     }
                 }
                 else
@@ -1848,21 +1840,13 @@ namespace GPhys.Types.Objects.FlyingNPCs
                     {
                         Vector3 localTargetPos = transform.InverseTransformPoint(transform.position + m_vecDesiredFaceDir * 50f);
 
-                        if (localTargetPos.z > 7.36f && localTargetPos.y > -6.67f)
-                        {
-                            targetLookAtPosition = transform.position + m_vecDesiredFaceDir * 50f;
-                        }
-                        else
-                        {
-                            // clamp in local space, then project back out to a 50-unit look direction
-                            Vector3 cappedLocal = new Vector3(
-                                localTargetPos.x,
-                                Mathf.Clamp(localTargetPos.y, -6.67f, 6.67f),
-                                Mathf.Max(localTargetPos.z, 7.36f)
-                            );
+                        Vector3 cappedLocal = new Vector3(
+                            localTargetPos.x,
+                            Mathf.Clamp(localTargetPos.y, -6.67f, 6.67f),
+                            Mathf.Max(localTargetPos.z, 7.36f)
+                        );
 
-                            targetLookAtPosition = transform.TransformPoint(cappedLocal.normalized * 50f);
-                        }
+                        targetLookAtPosition = transform.TransformPoint(cappedLocal.normalized * 50f);
                     }
                     shouldTrack = true;
                 }
@@ -1921,9 +1905,9 @@ namespace GPhys.Types.Objects.FlyingNPCs
                 yawNorm = Mathf.Clamp(yaw / maxYaw, -1f, 1f);
                 pitchNorm = Mathf.Clamp(pitch / maxPitch, -1f, 1f);
             }
-            Animator.SetFloat("Horz", yawNorm, 0.1f, Time.deltaTime);
-            Animator.SetFloat("Vert", pitchNorm, 0.1f, Time.deltaTime);
-            Animator.SetFloat("TailSway", yawNorm, 0.1f, Time.deltaTime);
+            Animator.SetFloat("Horz", yawNorm, 0.05f, Time.deltaTime);
+            Animator.SetFloat("Vert", pitchNorm, 0.05f, Time.deltaTime);
+            Animator.SetFloat("TailSway", yawNorm, 0.05f, Time.deltaTime);
         }
 
         private void UpdateTargetDetectionThrottled()
@@ -2384,11 +2368,16 @@ namespace GPhys.Types.Objects.FlyingNPCs
                     isIn2DMode = false;
                     if (allLastTargets != null && !allLastTargets.Contains(currentTarget))
                     {
-                        AudioClip[] potentialClips = new AudioClip[]
+                        AudioClip[] potentialClips = !isPlasmaGunship ? new AudioClip[]
                         {
                             PrecacheAsset<AudioClip>("see_enemy"),
                             PrecacheAsset<AudioClip>("gunship_moan"),
                             PrecacheAsset<AudioClip>("ping_patrol")
+                        } : new AudioClip[] {
+                            PrecacheAsset<AudioClip>("plasmaship_forget_flare-temp2"),
+                            PrecacheAsset<AudioClip>("plasmaship_gunship_alert1"),
+                            PrecacheAsset<AudioClip>("plasmaship_gunship_alert2."),
+                            PrecacheAsset<AudioClip>("plasmaship_gunship_alert3"),
                         };
                         PlaySound(potentialClips, new float[] { 0.8f, 1.2f });
                     }

@@ -142,7 +142,7 @@ namespace GPhys.Types.Objects
 
         // Patrol state variables
         private float lastPatrolDestinationTime;
-        private readonly float patrolRange = 120f; 
+        private readonly float patrolRange = 120f;
         private Vector3 spawnPosition;
 
         // Hunt state variables
@@ -154,7 +154,7 @@ namespace GPhys.Types.Objects
 
         public class AnimationFootHitTimes
         {
-            public float[] leftFootHitTimes; 
+            public float[] leftFootHitTimes;
             public float[] rightFootHitTimes;
             public float[] hindFootHitTimes;
             public float[] leftFootReleaseTimes;
@@ -173,7 +173,7 @@ namespace GPhys.Types.Objects
 
         public Dictionary<string, AnimationFootHitTimes> keyValuePairs = new Dictionary<string, AnimationFootHitTimes>()
         {
-            { "DefaultMovement", new AnimationFootHitTimes() 
+            { "DefaultMovement", new AnimationFootHitTimes()
                 {
                     leftFootHitTimes = new float[] { 3.18f },
                     rightFootHitTimes = new float[] { 2.10f },
@@ -241,7 +241,7 @@ namespace GPhys.Types.Objects
 
             patrolPoints.Clear();
             Vector3[] directions = { transform.forward, -transform.forward, transform.right, -transform.right };
-            float maxDistance = patrolRange; 
+            float maxDistance = patrolRange;
 
             foreach (var dir in directions)
             {
@@ -255,7 +255,7 @@ namespace GPhys.Types.Objects
                     if (NavMesh.SamplePosition(spawnPosition + dir * (maxDistance * 0.5f), out hit3, maxDistance * 0.5f, NavMesh.AllAreas))
                         patrolPoints.Add(hit3.position);
                     else
-                        patrolPoints.Add(spawnPosition); 
+                        patrolPoints.Add(spawnPosition);
                 }
             }
             currentPatrolIndex = 0;
@@ -314,7 +314,7 @@ namespace GPhys.Types.Objects
                 });
                 this.gameObject.GetComponentsInChildren<SkinnedMeshRenderer>().ForEach((renderer) =>
                 {
-                    renderer.enabled = 
+                    renderer.enabled =
                     false;
                 });
                 Vector3 localVelocity = transform.InverseTransformDirection(agent.velocity);
@@ -357,7 +357,7 @@ namespace GPhys.Types.Objects
 
             base.FixedUpdate();
 
-            if(carriedByDropShip)
+            if (carriedByDropShip)
             {
                 transform.localPosition = new Vector3(0, -5.27f / 0.02557858f, 0);
                 transform.localRotation = Quaternion.identity;
@@ -405,21 +405,22 @@ namespace GPhys.Types.Objects
 
         public void Update()
         {
-            if(isCharging)
+            if (isCharging)
             {
-               transform.FindBone("cannonaim").LookAt(targetPos);
+                transform.FindBone("cannonaim").LookAt(targetPos);
             }
 
             // path corner update
-            if(pathCorner != null)
+            if (pathCorner != null)
             {
-                if(agent.remainingDistance <= agent.stoppingDistance + 0.5f)
+                if (agent.remainingDistance <= agent.stoppingDistance + 0.5f)
                 {
                     PathCorner nextCorner = pathCorner.GetNextPathCorner();
                     if (nextCorner != null)
                     {
                         nextCorner.InputPass();
-                        this.DelayedAction(nextCorner.GetDelay(), () => {
+                        this.DelayedAction(nextCorner.GetDelay(), () =>
+                        {
                             SetPathCorner(nextCorner);
                             lastStateChangeTime = Time.time;
                         });
@@ -470,7 +471,7 @@ namespace GPhys.Types.Objects
                 }
             }
 
-            if(!canMove && isCrouching)
+            if (!canMove && isCrouching)
             {
                 agent.velocity = Vector3.zero;
                 agent.nextPosition = crouchStartPos;
@@ -726,8 +727,8 @@ namespace GPhys.Types.Objects
             animator.SetFloat(StriderAnimMoveZ, moveZ, 0.1f, Time.deltaTime);
 
             // rotate minigun towards miniGunLocalRotationTarget (default is 0, 0, 0)
-           // headMinigun.localRotation = Quaternion.Slerp(headMinigun.localRotation, miniGunLocalRotationTarget, Time.deltaTime * miniGunRotationSpeed);
-           // use movetowards instead
+            // headMinigun.localRotation = Quaternion.Slerp(headMinigun.localRotation, miniGunLocalRotationTarget, Time.deltaTime * miniGunRotationSpeed);
+            // use movetowards instead
             headMinigun.localRotation = Quaternion.RotateTowards(headMinigun.localRotation, miniGunLocalRotationTarget, Time.deltaTime * miniGunRotationSpeed * 100f);
 
             // big cannon doesnt rotate
@@ -791,7 +792,8 @@ namespace GPhys.Types.Objects
             rightFootIK.freezeFoot = true;
             rightFootIK.posFroe = rightFootIK.transform.position;
             transform.FindBone("Rig 1").GetComponent<Rig>().weight = 0;
-            this.DelayedAction(1.12f, () => {
+            this.DelayedAction(1.12f, () =>
+            {
                 hindFootIK.stopConstraintMovement = false;
                 leftFootIK.stopConstraintMovement = false;
                 rightFootIK.stopConstraintMovement = false;
@@ -859,14 +861,15 @@ namespace GPhys.Types.Objects
                 OnBellyCannonHit(hit);
             }
             isCharging = false;
-            this.DelayedAction(5f, () => { 
-                if(targetCannonShoot != null)
+            this.DelayedAction(5f, () =>
+            {
+                if (targetCannonShoot != null)
                 {
                     targetCannonShoot = null;
                     currentState = State.Idle;
                     NPCShouldCrouch = false;
                 }
-            }); 
+            });
         }
 
         public IEnumerator ChargeBigGunDistortIncrease(float duration, float targetWhenShooting, float targetWhenFinishedShot)
@@ -894,9 +897,9 @@ namespace GPhys.Types.Objects
         public void OnBellyCannonHit(RaycastHit hit)
         {
             ExplosionLibrary.Instance.Explode("GunshipBelly_Explode", hit.point);
-            if(targetCannonShoot != null)
+            if (targetCannonShoot != null)
             {
-                if(onCannonShoot != null)
+                if (onCannonShoot != null)
                 {
                     onCannonShoot.Invoke();
                 }
@@ -933,7 +936,8 @@ namespace GPhys.Types.Objects
             isCrouching = false;
             GNPC pEnemy = target.GetComponent<GNPC>();
             leftFootIK.stopConstraintMovement = true;
-            this.DelayedAction(1.15f, () => {
+            this.DelayedAction(1.15f, () =>
+            {
                 leftFootIK.overrideFoot = true;
                 leftFootIK.overrideFootPosition = target.position;
                 StompHit(target.position);
@@ -1023,7 +1027,7 @@ namespace GPhys.Types.Objects
         {
             PlayClips(striderSkewerSound);
 
-            float stompRange = 0.5f; 
+            float stompRange = 0.5f;
             bool didHit = false;
 
             if (GlobalGorillaTransform != null && GTHealth.Instance.currentHealth > 0)
@@ -1052,7 +1056,7 @@ namespace GPhys.Types.Objects
                     vecBloodDelta.y = 0;
                     vecBloodDelta.Normalize();
 
-                   // BloodSystem.SplashBlood(vecStabPos + vecBloodDelta * 4, 2f);
+                    // BloodSystem.SplashBlood(vecStabPos + vecBloodDelta * 4, 2f);
                     skeweredNPCRagdoll = npc.SkewerNPC(leftFootIK.footTarget);
 
                     didHit = true;
@@ -1061,7 +1065,7 @@ namespace GPhys.Types.Objects
 
             if (!didHit)
             {
-                PlayClips(striderFootstepSound); 
+                PlayClips(striderFootstepSound);
             }
         }
 
@@ -1367,11 +1371,11 @@ namespace GPhys.Types.Objects
 
         private Vector3 GetRandomPatrolPoint()
         {
-           /* Vector3 randomDirection = lastPatrolDirection * 0.7f + new Vector3(Random.Range(-1f, 1f), 0f, Random.Range(-1f, 1f)).normalized * 0.3f;
-            randomDirection.Normalize();
-            lastPatrolDirection = randomDirection;
+            /* Vector3 randomDirection = lastPatrolDirection * 0.7f + new Vector3(Random.Range(-1f, 1f), 0f, Random.Range(-1f, 1f)).normalized * 0.3f;
+             randomDirection.Normalize();
+             lastPatrolDirection = randomDirection;
 
-            Vector3 randomPoint = spawnPosition + randomDirection * Random.Range(10f, patrolRange);*/
+             Vector3 randomPoint = spawnPosition + randomDirection * Random.Range(10f, patrolRange);*/
 
             PathFinder.PathNode randomNode = PathFinder.GetRandomGroundNode();
             Vector3 randomPoint = randomNode.Position;
@@ -1525,74 +1529,87 @@ namespace GPhys.Types.Objects
                 }
             }*/
 
-            // dont crouch if the pathcorner doesnt want us to
-            if(pathCorner == null || !pathCorner.GetParam("NoCrouch"))
+            // TODO: Merge vars
+            bool doesParamWannaCrouch = false;
+            bool doesParamNotWannaCrouch = false;
+
+            if (pathCorner != null)
             {
-                // crouch if the pathcorner wants us to
-                if (pathCorner.GetParam("ForceCrouch"))
+                // dont crouch if the pathcorner doesnt want us to
+                if (!pathCorner.GetParam("NoCrouch"))
                 {
-                    if (!isCrouching)
+                    // crouch if the pathcorner wants us to
+                    if (pathCorner.GetParam("ForceCrouch"))
                     {
-                        NPCShouldCrouch = true;
+                        if (!isCrouching)
+                        {
+                            NPCShouldCrouch = true;
+                            doesParamWannaCrouch = true;
+                        }
                     }
                 }
                 else
                 {
-                    // should we crouch?
-                    // check every 5 seconds
-                    if (Time.time - lastCrouchCheckTime > 5f)
+                    doesParamNotWannaCrouch = true;
+                }
+            }
+
+            if (!doesParamWannaCrouch && !doesParamNotWannaCrouch)
+            {
+                // should we crouch?
+                // check every 5 seconds
+                if (Time.time - lastCrouchCheckTime > 5f)
+                {
+                    lastCrouchCheckTime = Time.time;
+                    SeeResult result = CanSee(currentTarget);
+                    if (result == SeeResult.SawAtCrouchPrediction)
                     {
-                        lastCrouchCheckTime = Time.time;
-                        SeeResult result = CanSee(currentTarget);
-                        if (result == SeeResult.SawAtCrouchPrediction)
+                        if (!isCrouching)
                         {
-                            if (!isCrouching)
-                            {
-                                NPCShouldCrouch = true;
-                            }
+                            NPCShouldCrouch = true;
                         }
-                        else
+                    }
+                    else
+                    {
+                        if (isCrouching)
                         {
-                            if (isCrouching)
+                            bool canStand = true;
+                            // do a raycast up from the centre, if we hit anything that isnt above 5 units, we're probably under something and should stay crouched, otherwise we can safely stand
+                            if (Physics.Raycast(centreOfBounds, Vector3.up, out RaycastHit hit, 5f, groundLayer))
                             {
-                                bool canStand = true;
-                                // do a raycast up from the centre, if we hit anything that isnt above 5 units, we're probably under something and should stay crouched, otherwise we can safely stand
-                                if (Physics.Raycast(centreOfBounds, Vector3.up, out RaycastHit hit, 5f, groundLayer))
+                                if (hit.point.y - centreOfBounds.y < 5f)
                                 {
-                                    if (hit.point.y - centreOfBounds.y < 5f)
-                                    {
-                                        canStand = false;
-                                    }
+                                    canStand = false;
                                 }
-                                if (canStand)
-                                {
-                                    Stand();
-                                    NPCShouldCrouch = false;
-                                    isCrouching = false;
-                                }
+                            }
+                            if (canStand)
+                            {
+                                Stand();
+                                NPCShouldCrouch = false;
+                                isCrouching = false;
                             }
                         }
                     }
                 }
+            }
 
-                if (distanceToTarget >= 20f)
+            if (distanceToTarget >= 20f)
+            {
+                if (Time.time - lastBigGunFireTime > bigGunCooldown && lastBigGunFireTime > 0f)
                 {
-                    if (Time.time - lastBigGunFireTime > bigGunCooldown && lastBigGunFireTime > 0f)
+                    if (CanSee(currentTarget) == SeeResult.SawNormally)
                     {
-                        if (CanSee(currentTarget) == SeeResult.SawNormally)
-                        {
-                            ChargeBigGun(currentTarget.position);
-                            lastBigGunFireTime = Time.time;
-                            bigGunCooldown = RandomFloat(10, 45);
-                            lastSawTargetTime = Time.time;
-                            return;
-                        }
-                    }
-                    else if (lastBigGunFireTime < 0f)
-                    {
+                        ChargeBigGun(currentTarget.position);
                         lastBigGunFireTime = Time.time;
                         bigGunCooldown = RandomFloat(10, 45);
+                        lastSawTargetTime = Time.time;
+                        return;
                     }
+                }
+                else if (lastBigGunFireTime < 0f)
+                {
+                    lastBigGunFireTime = Time.time;
+                    bigGunCooldown = RandomFloat(10, 45);
                 }
             }
 
@@ -1619,7 +1636,7 @@ namespace GPhys.Types.Objects
             transform.FindBone("gibbies").gameObject.SetActive(true);
             Plugin.Instance.createdObjects.Add(transform.FindBone("gibbies").gameObject);
             Rigidbody[] rbs = transform.FindBone("gibbies").GetComponentsInChildren<Rigidbody>();
-            for(int i = 0; i < rbs.Length; i++)
+            for (int i = 0; i < rbs.Length; i++)
             {
                 rbs[i].isKinematic = false;
                 rbs[i].AddExplosionForce(attachedBuster == null ? 500f : 6500f, transform.FindBone("Combine_Strider.Body_Bone").position, 10f);
@@ -1628,7 +1645,7 @@ namespace GPhys.Types.Objects
             for (int i = 0; i < cols.Length; i++)
             {
                 Physics.IgnoreCollision(cols[i], GetComponent<Collider>());
-                if(attachedBuster != null)
+                if (attachedBuster != null)
                 {
                     Physics.IgnoreCollision(cols[i], attachedBuster.GetComponentInChildren<Collider>());
                 }
@@ -1753,7 +1770,7 @@ namespace GPhys.Types.Objects
                     }
                     break;
                 case State.ChasingTargetToCannon:
-                    if(!isCrouching)
+                    if (!isCrouching)
                     {
                         Crouch();
                     }
@@ -1763,7 +1780,7 @@ namespace GPhys.Types.Objects
                     {
                         GoToDestination(targetCannonShoot.position, true, false, true, FollowPathType.LookAtTarget);
                         LookAt(targetCannonShoot.position, 1);
-                        if(CanSee(targetCannonShoot) != SeeResult.DidNotSee && transform.position.isCloseTo(targetCannonShoot.position, 120f))
+                        if (CanSee(targetCannonShoot) != SeeResult.DidNotSee && transform.position.isCloseTo(targetCannonShoot.position, 120f))
                         {
                             howLongWereWeAbleToSeeOurCannonTarget += Time.deltaTime;
                             if (howLongWereWeAbleToSeeOurCannonTarget > 1.5f)
@@ -1941,7 +1958,7 @@ namespace GPhys.Types.Objects
                 float distSqr = (transform.position - target.position).sqrMagnitude;
                 if (distSqr > detectionRangeSqr) continue;
 
-                if(CanSee(target) == SeeResult.DidNotSee) continue;
+                if (CanSee(target) == SeeResult.DidNotSee) continue;
 
                 int score = GetTargetScore(target.GetComponent<Collider>());
                 if (score > bestScore || (score == bestScore && distSqr < closestDistance))
@@ -2068,7 +2085,7 @@ namespace GPhys.Types.Objects
         {
             // Tell all the striders this person is here!
             var striders = Plugin.SpawnedGNPCs_GNPCType.Where(npc => npc is Strider).Cast<Strider>();
-            for(int i = 0; i < striders.Count(); i++)
+            for (int i = 0; i < striders.Count(); i++)
             {
                 Strider strider = striders.ElementAt(i);
                 strider.ForceNotice(target);

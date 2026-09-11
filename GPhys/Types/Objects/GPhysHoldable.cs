@@ -15,6 +15,7 @@
 
 using GorillaLocomotion;
 using GPhys.PhysNetwork;
+using GPhys.Types.Networking;
 using Photon.Pun;
 using System;
 using System.Collections.Generic;
@@ -34,6 +35,7 @@ namespace GPhys.Types.Objects
         public HoldPoint[] holdPoints;
         public bool isHeld = false;
         public bool isMine = true;
+        public GPhysNetworkPlayer owner;
 
         public void Setup(HoldPoint[] holdPoints, Transform parent = null)
         {
@@ -72,7 +74,8 @@ namespace GPhys.Types.Objects
             {
                 PhysNetworking.SendNetwEvent(
                     "selectweapon",
-                    PhotonNetwork.LocalPlayer.UserId
+                    PhotonNetwork.LocalPlayer.UserId,
+                    HEVSuit.Instance.allHoldables.ToList().IndexOf(this).ToString()
                 );
             }
             isHeld = true;

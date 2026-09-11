@@ -41,9 +41,6 @@ namespace GPhys.Types
             this.playerId = SystemInfo.deviceUniqueIdentifier;
         }
 
-        /// <summary>
-        /// Starts the manager: sends a join notification, begins pinging and fetching player count.
-        /// </summary>
         public void Start()
         {
             if (running) return;
@@ -54,9 +51,6 @@ namespace GPhys.Types
             _ = UpdatePlayerCountLoop();
         }
 
-        /// <summary>
-        /// Stops the manager: sends a leave notification and halts background loops.
-        /// </summary>
         public void Stop()
         {
             if (!running) return;
@@ -65,9 +59,6 @@ namespace GPhys.Types
             _ = NotifyServerAsync("leave");
         }
 
-        /// <summary>
-        /// Pings the server every 30s to keep session alive.
-        /// </summary>
         private async Task KeepSessionAliveLoop()
         {
             while (running)
@@ -77,15 +68,12 @@ namespace GPhys.Types
                     string url = $"{serverUrl}?action=ping&playerId={playerId}";
                     await client.GetAsync(url);
                 }
-                catch { /* Ignore network errors */ }
+                catch {      }
 
                 await Task.Delay(30000);
             }
         }
 
-        /// <summary>
-        /// Updates player count every 10s from the server.
-        /// </summary>
         private async Task UpdatePlayerCountLoop()
         {
             while (running)
@@ -103,16 +91,12 @@ namespace GPhys.Types
                     }
                     catch
                     {
-                        // Ignore errors; keep last known count
                     }
                 }
                 await Task.Delay(1000);
             }
         }
 
-        /// <summary>
-        /// Sends a one-time notification (join or leave) to the server.
-        /// </summary>
         private async Task NotifyServerAsync(string action)
         {
             try
@@ -120,7 +104,7 @@ namespace GPhys.Types
                 string url = $"{serverUrl}?action={action}&playerId={playerId}";
                 await client.GetAsync(url);
             }
-            catch { /* Ignore network errors */ }
+            catch {      }
         }
 
         [System.Serializable]

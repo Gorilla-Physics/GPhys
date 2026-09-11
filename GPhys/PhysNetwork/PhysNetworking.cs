@@ -87,7 +87,9 @@ namespace GPhys.PhysNetwork
 
         public static Dictionary<GameObject, string> SpawnedObjectAndIDs = new Dictionary<GameObject, string>();
 
-        public Dictionary<string, GPhysNetworkPlayer> players = new Dictionary<string, GPhysNetworkPlayer>();
+        public static Dictionary<string, GPhysNetworkPlayer> players = new Dictionary<string, GPhysNetworkPlayer>();
+
+        public static bool ignoreInRoomChecks = false;
 
         public void Initialize(Plugin gphysInstance)
         {
@@ -102,7 +104,7 @@ namespace GPhys.PhysNetwork
                 Debug.Log("[NETW] [ROOM] Join " + PhotonNetwork.CurrentRoom.Name);
                 server.ConnectToChannel(PhotonNetwork.CurrentRoom.Name);
             };
-            if (PhotonNetwork.InRoom)
+            if (PhotonNetwork.InRoom || ignoreInRoomChecks)
             {
                 Debug.Log("[NETW] [ROOM] In room " + PhotonNetwork.CurrentRoom.Name);
                 server.ConnectToChannel(PhotonNetwork.CurrentRoom.Name);
@@ -113,6 +115,7 @@ namespace GPhys.PhysNetwork
                 players.AddOrUpdate(player.UserId, r.AddComponent<GPhysNetworkPlayer>());
 
                 GPhysNetworkPlayer plyre = r.GetComponent<GPhysNetworkPlayer>();
+                plyre.ParentVRRig = r;
                 plyre.allHoldables = new GPhysHoldable[] {
                     Plugin.Instance.SpawnToolGun(r.rightHandTransform).GetComponent<GPhysHoldable>(),
                     Plugin.Instance.SpawnPistol(r.rightHandTransform).GetComponent<GPhysHoldable>(),
@@ -129,6 +132,7 @@ namespace GPhys.PhysNetwork
                 for(int i = 0; i < plyre.allHoldables.Length; i++)
                 {
                     plyre.allHoldables[i].isMine = false;
+                    plyre.allHoldables[i].owner = plyre;
                 }
             });
 
@@ -414,7 +418,7 @@ namespace GPhys.PhysNetwork
         {
             try
             {
-                if (PhotonNetwork.InRoom)
+                if (PhotonNetwork.InRoom || ignoreInRoomChecks)
                 {
                     string[] args = msg.Split("[/]");
                     string command = (string)args[0];
@@ -542,7 +546,19 @@ namespace GPhys.PhysNetwork
                                 break;
                             }
 
-                      
+                        case "gamemode":
+                            string gmName = args[1];
+                            string eventType = args[2];
+                            string senderId = args[3];
+                            string[] eventArgs = args.Length > 4 ? args[4].Split(',') : new string[0];
+
+                            var activeGameMode = CGPhysGameMode.currentGameMode; 
+                            if (activeGameMode != null && activeGameMode.Name == gmName)
+                            {
+                                activeGameMode.OnNetworkGameModeEvent(eventType, senderId, eventArgs);
+                            }
+                            break;
+
 
                         // example: AddonMain.SendNetworkEvent("objectevent", "shootgrenade", "objectID123", "playerID456");
                         case "objectevent":
@@ -573,30 +589,16 @@ namespace GPhys.PhysNetwork
 
                         case "holdableaction":
                             {
-                               /* string holdableID3 = (string)args[1];
+                                string holdableIndex = (string)args[1];
                                 string action = (string)args[2];
                                 string playerID3 = args.Length > 3 ? (string)args[3] : "";
                                 string extraData = args.Length > 4 ? (string)args[4] : "";
 
-                                foreach (GameObject obj in gpInst.createdObjects)
+                                GPhysNetworkPlayer player = gpInst.FindPlayerVRRigByID(playerID3)?.GetComponent<GPhysNetworkPlayer>();
+                                GPhysHoldable holdable = player?.allHoldables[int.Parse(holdableIndex)];
+                                if (holdable != null)
                                 {
-                                    if (!obj.TryGetComponent<GPhysHoldable>(out var holdable))
-                                        continue;
-                                    if (holdable.ID != holdableID3)
-                                        continue;
-                                    if (playerID3 != "" && holdable.ownerUserId != playerID3)
-                                    {
-                                        continue;
-                                    }
-                                    if (playerID3 == PhotonNetwork.LocalPlayer.UserId)
-                                    {
-                                        Debug.Log("[NETWORKING] ignoring holdable action for own player.");
-                                        // the action was...
-                                        Debug.Log("[NETWORKING] action: " + action);
-                                        continue;
-                                    }
-
-                                    // Handle weapon-specific actions
+                                    GameObject obj = holdable.gameObject;
                                     switch (action)
                                     {
                                         case "shoot":
@@ -683,7 +685,7 @@ namespace GPhys.PhysNetwork
                                             break;
                                     }
                                     break;
-                                }*/
+                                }
                                 break;
                             }
 
@@ -1135,6 +1137,20 @@ namespace GPhys.PhysNetwork
                             SendNetwEvent("iamusinggphys", recipientID);
                             break;
 
+                        case "selectweapon":
+                            string identification = args[1];
+                            int weaponIndex = int.Parse(args[2]);
+
+                            GPhysNetworkPlayer wepplayer = players[identification];
+                            VRRig wepRig = wepplayer.ParentVRRig;
+                            if(wepRig.OwningNetPlayer.UserId.ToLower() == identification.ToLower() && !wepRig.isLocal)
+                            {
+                                GPhysHoldable holdable = wepplayer.allHoldables[weaponIndex];
+                                wepplayer.SetHoldable(holdable);
+                            }
+
+                            break;
+
                         case "update":
 
                             #region update command
@@ -1415,7 +1431,7 @@ namespace GPhys.PhysNetwork
 
         public static void SendNetwEvent(string type, params string[] stuff)
         {
-            if (!NetworkSystem.Instance.InRoom)
+            if (!NetworkSystem.Instance.InRoom || ignoreInRoomChecks)
                 return;
             string[] data = new string[] { type }.Concat(stuff).ToArray();
             if (type != "update")
@@ -1489,7 +1505,7 @@ namespace GPhys.PhysNetwork
 
         public void Update()
         {
-            if (!PhotonNetwork.InRoom)
+            if (!PhotonNetwork.InRoom || ignoreInRoomChecks)
                 return;
 
             #region Object Creation
