@@ -1228,7 +1228,7 @@ namespace GPhys
             }
             else
             {
-                LoadingScreen.UpdateLoadingText("Failed to load AssetBundle.");
+                LoadingScreen.UpdateLoadingText($"Failed to load AssetBundle.\nRunning Linux: { IsRunningProton()}\nLoaded XR Device: {XRSettings.loadedDeviceName ?? "None (PC)"}");
             }
 
             await Task.Delay(1000);

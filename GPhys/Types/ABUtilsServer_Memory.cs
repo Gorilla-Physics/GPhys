@@ -39,13 +39,16 @@ namespace GPhys.Types
 
             if (isMainBundle)
             {
-                // I was desperate, ok?
-                if (File.Exists($"C:\\Users\\{Environment.UserName}\\GTAG mod URP\\Assets\\StreamingAssets\\gphys"))
+                if (!Plugin.IsRunningProton())
                 {
-                    AssetBundle localBundle = AssetBundle.LoadFromFile($"C:\\Users\\{Environment.UserName}\\GTAG mod URP\\Assets\\StreamingAssets\\gphys");
-                    progressCallback?.Invoke(1f, 0f);
-                    Debug.Log("Loaded local gphys bundle from StreamingAssets.");
-                    return (localBundle, 0f);
+                    // I was desperate, ok?
+                    if (File.Exists($"C:\\Users\\{Environment.UserName}\\GTAG mod URP\\Assets\\StreamingAssets\\gphys"))
+                    {
+                        AssetBundle localBundle = AssetBundle.LoadFromFile($"C:\\Users\\{Environment.UserName}\\GTAG mod URP\\Assets\\StreamingAssets\\gphys");
+                        progressCallback?.Invoke(1f, 0f);
+                        Debug.Log("Loaded local gphys bundle from StreamingAssets.");
+                        return (localBundle, 0f);
+                    }
                 }
 
                 // request to quantumleapstudios.org/gt_bundles/gphysversion.json
@@ -95,13 +98,16 @@ namespace GPhys.Types
             }
             else if (url == Plugin.Instance.buildType.bundleURL + "camp_scenes")
             {
-                string localPath = $"C:\\Users\\{Environment.UserName}\\GTAG mod URP\\Assets\\StreamingAssets\\camp_scenes";
-                if (File.Exists(localPath))
+                if (!Plugin.IsRunningProton())
                 {
-                    AssetBundle localBundle = AssetBundle.LoadFromFile(localPath);
-                    progressCallback?.Invoke(1f, 0f);
-                    Debug.Log("Loaded local camp_scenes bundle from StreamingAssets.");
-                    return (localBundle, 0f);
+                    string localPath = $"C:\\Users\\{Environment.UserName}\\GTAG mod URP\\Assets\\StreamingAssets\\camp_scenes";
+                    if (File.Exists(localPath))
+                    {
+                        AssetBundle localBundle = AssetBundle.LoadFromFile(localPath);
+                        progressCallback?.Invoke(1f, 0f);
+                        Debug.Log("Loaded local camp_scenes bundle from StreamingAssets.");
+                        return (localBundle, 0f);
+                    }
                 }
             }
 
@@ -129,13 +135,19 @@ namespace GPhys.Types
 
             // Write directly to file instead of loading entire bundle into memory
             string tempFilePath = configBundlePath + ".tmp";
+            using (FileStream fs = new FileStream(tempFilePath, FileMode.Create, FileAccess.Write, FileShare.ReadWrite))
+            {
+                fs.SetLength(fileSize);
+            }
+
+            long downloadedBytes = 0;
+            object progressLock = new object();
 
             try
             {
-                using (FileStream fileStream = new FileStream(tempFilePath, FileMode.Create, FileAccess.Write))
+                using (FileStream fileStream = new FileStream(tempFilePath, FileMode.OpenOrCreate, FileAccess.Write, FileShare.ReadWrite))
                 {
                     fileStream.SetLength(fileSize);
-                    long downloadedBytes = 0;
 
                     for (int i = 0; i < totalChunks; i += adjustedMaxParallel)
                     {
@@ -162,10 +174,15 @@ namespace GPhys.Types
                                     if (data.Length != (end - start + 1))
                                         throw new Exception($"Chunk {chunkIndex} size mismatch: expected {end - start + 1}, got {data.Length}");
 
-                                    lock (fileStream)
+                                    using (FileStream threadFileStream = new FileStream(tempFilePath, FileMode.Open, FileAccess.Write, FileShare.ReadWrite))
                                     {
-                                        fileStream.Seek(start, SeekOrigin.Begin);
-                                        fileStream.Write(data, 0, data.Length);
+                                        threadFileStream.Seek(start, SeekOrigin.Begin);
+                                        threadFileStream.Write(data, 0, data.Length);
+                                        threadFileStream.Flush();
+                                    }
+
+                                    lock (progressLock)
+                                    {
                                         downloadedBytes += data.Length;
 
                                         float progress = (float)downloadedBytes / fileSize;
@@ -188,14 +205,12 @@ namespace GPhys.Types
 
                         await Task.WhenAll(tasks);
 
-                        // Force garbage collection after each batch for large files
                         if (fileSize > 1_073_741_824)
                         {
                             GC.Collect();
                             GC.WaitForPendingFinalizers();
                         }
                     }
-
                     // Validate all bytes downloaded
                     if (downloadedBytes != fileSize)
                     {
@@ -222,6 +237,10 @@ namespace GPhys.Types
                 {
                     string bundlePath = isMainBundle ? configBundlePath : tempFilePath;
                     bundle = AssetBundle.LoadFromFile(bundlePath);
+                    Debug.Log($"Trying to load AssetBundle from: {bundlePath}");
+                    Debug.Log($"File exists: {File.Exists(bundlePath)}");
+                    if (File.Exists(bundlePath))
+                        Debug.Log($"File size: {new FileInfo(bundlePath).Length} bytes");
 
                     if (!isMainBundle && File.Exists(tempFilePath))
                         File.Delete(tempFilePath);
