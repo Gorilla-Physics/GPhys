@@ -95,7 +95,7 @@ namespace GPhys.Types.HEVModules
 
         public override void OnHEVSuitUpdate()
         {
-            bool jumpKeyPressed = (Plugin.GetJoystickDown(false) && Plugin.GetJoystickDown(true)) || Keyboard.current.spaceKey.wasPressedThisFrame;
+            bool jumpKeyPressed = ControllerInputPoller.instance.leftControllerSecondaryButton || Keyboard.current.spaceKey.wasPressedThisFrame;
 
             if (jumpKeyPressed)
                 Dash();

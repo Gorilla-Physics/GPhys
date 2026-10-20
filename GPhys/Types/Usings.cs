@@ -144,6 +144,15 @@ namespace GPhys.Types
             return Physics.Raycast(start, (end - start).normalized, out hitInfo, Vector3.Distance(start, end), layerMask);
         }
 
+        public static Vector3 TraceLineAndGetPosition(Vector3 start, Vector3 end, LayerMask layerMask)
+        {
+            if (Physics.Raycast(start, (end - start).normalized, out RaycastHit hitInfo, Vector3.Distance(start, end), layerMask))
+            {
+                return hitInfo.point;
+            }
+            return end;
+        }
+
         public static bool TraceHull(Vector3 start, Vector3 end, Vector3 halfExtents, out RaycastHit hitInfo, LayerMask layerMask)
         {
             return Physics.BoxCast(start, halfExtents, (end - start).normalized, out hitInfo, Quaternion.identity, Vector3.Distance(start, end), layerMask);

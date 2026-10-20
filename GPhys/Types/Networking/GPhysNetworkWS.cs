@@ -84,6 +84,8 @@ namespace GPhys.Types.Networking
             if (ws == null || ws.State != WebSocketState.Open)
             {
                 Debug.LogWarning("WebSocket not connected.");
+                // open it then
+                Connect();
                 return;
             }
 

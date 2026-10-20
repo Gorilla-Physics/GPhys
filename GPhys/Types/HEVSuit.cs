@@ -521,6 +521,7 @@ namespace GPhys.Types
             predefinedSequences.Add("powerup", new HEVSuitSequence().AddStep("battery_pickup").AddStep("power_level_is"));
 
             Instantiate(PrecacheAsset<GameObject>("WeaponSelect_P")).AddComponent<GWeaponSelect>();
+            Instantiate(PrecacheAsset<GameObject>("OptionsMenu_P")).AddComponent<OptionsMenu>();
 
             leftHEVHand = new HEVHand(true, GTPlayer.Instance.LeftHand.controllerTransform);
             rightHEVHand = new HEVHand(false, GTPlayer.Instance.RightHand.controllerTransform);

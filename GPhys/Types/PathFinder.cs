@@ -233,17 +233,7 @@ namespace GPhys.Types
 
             if (autoSave)
                 Instance.StartCoroutine(SaveNodesAsync(DefaultSavePath));
-        }
-
-        public void Update()
-        {
-            if (Keyboard.current.kKey.wasPressedThisFrame)
-            {
-                PathNode node1 = GetClosestNode(GTPlayer.Instance.transform.position, PathNode.NodeType.Ground);
-                PathNode node2 = GetRandomGroundNode(node1.Position.y);
-                BestPathResult result = FindBestPath(node1.Position, node2.Position, PathNode.NodeType.Ground, visualize: true);
-            }
-        }
+        }    
 
         public static IEnumerator SaveNodesAsync(string filePath)
         {

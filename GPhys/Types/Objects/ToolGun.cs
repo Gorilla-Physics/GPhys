@@ -79,7 +79,7 @@ namespace GPhys.Types.Objects
 			"Spawn Microphone",
 		};
 
-		private List<string> allSpawnableNames = new List<string>();
+		public List<string> allSpawnableNames = new List<string>();
 		private bool isCustomSpawnable = false;
 
 		private GameObject wieldStartObject = null;

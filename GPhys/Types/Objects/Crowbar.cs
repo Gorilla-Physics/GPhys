@@ -13,7 +13,6 @@
 // THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND.
 // See the GPhys License for details.
 
-using BoingKit;
 using GorillaLocomotion;
 using GPhys.Abstracts;
 using UnityEngine;

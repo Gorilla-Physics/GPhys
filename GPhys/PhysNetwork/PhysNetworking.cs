@@ -528,6 +528,15 @@ namespace GPhys.PhysNetwork
                                                 apache.isShooting = false;
                                                 Console.WriteLine("[NETWORKING] networked apache stop shoot " + carID + ".");
                                                 break;
+
+                                            case "startfiringrockets":
+                                                apache.isFiringRockets = true;
+                                                Console.WriteLine("[NETWORKING] networked apache start firing rockets " + carID + ".");
+                                                break;
+                                            case "stopfiringrockets":
+                                                apache.isFiringRockets = false;
+                                                Console.WriteLine("[NETWORKING] networked apache stop firing rockets " + carID + ".");
+                                                break;
                                         }
                                         break;
                                 }
@@ -1210,6 +1219,9 @@ namespace GPhys.PhysNetwork
                                                 var param = animator.parameters.FirstOrDefault(p => p.name == paramName);
                                                 if (param == null) continue;
 
+                                                if (!param.name.Contains("BIG_AE_MOVE") || !param.name.Contains("MoveX") || !param.name.Contains("MoveZ") || !param.name.Contains("MoveY"))
+                                                    continue;
+
                                                 switch (param.type)
                                                 {
                                                     case AnimatorControllerParameterType.Float:
@@ -1639,6 +1651,9 @@ namespace GPhys.PhysNetwork
                             for(int j = 0; j < parameters.Length; j++)
                             {
                                 AnimatorControllerParameter param = parameters[j];
+                                // only network movement params
+                                if(!param.name.Contains("BIG_AE_MOVE") || !param.name.Contains("MoveX") || !param.name.Contains("MoveZ") || !param.name.Contains("MoveY"))
+                                    continue;
                                 if (param.type == AnimatorControllerParameterType.Float)
                                 {
                                     float value = anim.GetFloat(param.name);

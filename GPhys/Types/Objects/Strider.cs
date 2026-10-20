@@ -225,7 +225,7 @@ namespace GPhys.Types.Objects
             isCombine = true;
             isMachineryOrPowerful = true;
 
-            attackCooldown = !isAgressive ? attackCooldown : attackCooldown / 2f;
+            attackCooldown = !isAgressive ? attackCooldown : attackCooldown / 4f;
 
             this.GetComponent<CapsuleCollider>().enabled = true; // im too lazy to build the bundle lol
 
@@ -660,7 +660,7 @@ namespace GPhys.Types.Objects
             {
                 MinigunAttack(targetPos);
                 rounds--;
-                yield return new WaitForSeconds(!isAgressive ? 0.15f : 0.05f);
+                yield return new WaitForSeconds(!isAgressive ? 0.15f : 0.01f);
             }
         }
 
@@ -1096,7 +1096,7 @@ namespace GPhys.Types.Objects
 
         public float CalculateLengthOfAttack(int rounds)
         {
-            return rounds * (!isAgressive ? 0.25f : 0.15f); // since we wait 0.25 seconds between each shot, the length of the attack is just rounds * 0.25
+            return rounds * (!isAgressive ? 0.25f : 0.05f); // since we wait 0.25 seconds between each shot, the length of the attack is just rounds * 0.25
         }
 
         public IEnumerator MiniGunShoot(int rounds)
@@ -1618,9 +1618,9 @@ namespace GPhys.Types.Objects
                 isAttacking = true;
                 lastAttackTime = Time.time;
 
-                StartMiniGunAttack(12);
+                StartMiniGunAttack(!isAgressive ? 12 : 48);
 
-                float attackDuration = CalculateLengthOfAttack(12);
+                float attackDuration = CalculateLengthOfAttack(!isAgressive ? 12 : 48);
                 this.DelayedAction(attackDuration, () =>
                 {
                     lastAttackTime = Time.time;
