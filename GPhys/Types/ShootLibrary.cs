@@ -1,4 +1,4 @@
-﻿// GPhys - Gorilla Physics
+// GPhys - Gorilla Physics
 // Basically Garry's Mod in Gorilla Tag
 //
 // Copyright (C) 2024-2026  Rhosyn Celyn
@@ -18,6 +18,7 @@ using GPhys.Abstracts;
 using GPhys.PhysNetwork;
 using GPhys.Types.Audial;
 using GPhys.Types.Objects;
+using GPhys.Types.Objects.BossNPCs;
 using GPhys.Types.Objects.FlyingNPCs;
 using GPhys.Types.Objects.RaceX.StandFamily;
 using Photon.Pun;
@@ -467,16 +468,17 @@ namespace GPhys.Types
                 {
                     endPosition = hit.point;
 
-                    CreateBulletHole(hit.point, hit.normal, config);
+                    DecalSystem.CreateBulletHole(hit, pelletDirection);
+                    PlayBulletImpactEffects(hit.point, hit.normal, config, false);
 
                     float damage = config.damage * damageMultiplier;
                     Transform hitTransform = hit.transform;
+                    var npc = hit.collider.GetComponentInParent<GNPC>();
 
-                    if (hitTransform.GetComponent<GNPC>() != null ||
-                        hitTransform.root == GorillaTagger.Instance.transform.root)
+                    if (npc != null || BulletDecals.FindPlayer(hit.collider, out _) != null)
                     {
+                        PlayShotBlood(npc, hit.point);
                         onHit?.Invoke(hitTransform, damage, hit.point);
-                        BloodSystem.SplashBlood(hit.point);
                         hit.PlayImpactSound(ImpactSoundManager.ImpactType.ImpactBullet);
                         hitSomething = true;
                     }
@@ -486,15 +488,13 @@ namespace GPhys.Types
                         RaycastHit[] sphereHits = Physics.SphereCastAll(origin, 0.4f, pelletDirection, config.range);
                         foreach (var sphereHit in sphereHits)
                         {
-                            Transform sphereHitTransform = sphereHit.transform;
-                            if (sphereHitTransform.GetComponent<GNPC>() != null ||
-                                sphereHitTransform.root == GorillaTagger.Instance.transform.root)
-                            {
-                                onHit?.Invoke(sphereHitTransform, damage, sphereHit.point);
-                                BloodSystem.SplashBlood(sphereHit.point);
-                                hitSomething = true;
-                                break;
-                            }
+                            var sphereNpc = sphereHit.collider.GetComponentInParent<GNPC>();
+                            if (sphereNpc == null && BulletDecals.FindPlayer(sphereHit.collider, out _) == null) continue;
+                            DecalSystem.CreateBulletHole(sphereHit, pelletDirection);
+                            PlayShotBlood(sphereNpc, sphereHit.point);
+                            onHit?.Invoke(sphereHit.transform, damage, sphereHit.point);
+                            hitSomething = true;
+                            break;
                         }
                     }
 
@@ -509,6 +509,14 @@ namespace GPhys.Types
             }
 
             return hitSomething;
+        }
+
+        private static void PlayShotBlood(GNPC npc, Vector3 point)
+        {
+            if (npc == null)
+                BloodSystem.SplashBlood(point);
+            else if (BulletDecals.CanBleed(npc))
+                npc.OnBleedEffect(point);
         }
 
         private bool FireProjectile(BulletConfig config, Vector3 origin, Vector3 direction,
@@ -611,14 +619,22 @@ namespace GPhys.Types
             }
         }
 
-        public void CreateBulletHole(Vector3 position, Vector3 normal, BulletConfig config = null, bool didHitTarget = false)
-        {
-            RaycastHit hit = new RaycastHit
-            {
-                point = position,
-                normal = normal
-            };
+        public void CreateBulletHole(Vector3 position, Vector3 normal, BulletConfig config = null, bool didHitTarget = false) =>
+            CreateBulletHole(null, position, normal, config, didHitTarget);
 
+        public void CreateBulletHole(RaycastHit hit, BulletConfig config = null, bool didHitTarget = false) =>
+            CreateBulletHole(hit.collider, hit.point, hit.normal, config, didHitTarget);
+
+        internal void CreateBulletHole(Collider collider, Vector3 position, Vector3 normal, BulletConfig config, bool didHitTarget)
+        {
+            if (config?.shotType != ShotType.Laser)
+                DecalSystem.CreateBulletHole(collider, position, normal);
+
+            PlayBulletImpactEffects(position, normal, config, didHitTarget);
+        }
+
+        internal void PlayBulletImpactEffects(Vector3 position, Vector3 normal, BulletConfig config, bool didHitTarget)
+        {
             if (didHitTarget && config != null && config.fleshImpactPrefab != null)
             {
                 Quaternion offset = Quaternion.Euler(-270f, 0f, 0f);
@@ -640,10 +656,6 @@ namespace GPhys.Types
                     Quaternion.LookRotation(normal) * offset
                 );
                 Destroy(impactEffect, 12f);
-            }
-            else
-            {
-                DecalSystem.CreateBulletHole(hit);
             }
         }
 
@@ -829,6 +841,7 @@ namespace GPhys.Types
     {
         private BulletConfig config;
         private Transform shooterTransform;
+        private Vector3 launchDirection;
         private System.Action<Transform, float, Vector3> onHit;
         private float damageMultiplier = 1f;
         private float lifetime = 10f;
@@ -972,6 +985,7 @@ namespace GPhys.Types
         {
             this.config = config;
             this.shooterTransform = shooter;
+            launchDirection = transform.forward;
             this.onHit = onHit;
             this.damageMultiplier = damageMultiplier;
             this.ignoredTransforms = ignoredTransforms ?? new List<Transform>();
@@ -1121,16 +1135,24 @@ namespace GPhys.Types
         private void OnTriggerEnter(Collider other)
         {
             Vector3 hitPoint = other.ClosestPoint(transform.position);
-            Vector3 normal = (hitPoint - transform.position).normalized;
-            HandleCollision(other.transform, hitPoint, normal);
+            Vector3 normal = (transform.position - hitPoint).normalized;
+            if (normal.sqrMagnitude < .0001f &&
+                other.Raycast(new Ray(transform.position - transform.forward * .5f, transform.forward), out var hit, .55f))
+            {
+                hitPoint = hit.point;
+                normal = hit.normal;
+            }
+            HandleCollision(other.transform, hitPoint, normal, other);
         }
 
         private void OnCollisionEnter(Collision collision)
         {
-            HandleCollision(collision.transform, collision.contacts[0].point, collision.contacts[0].normal);
+            if (collision.contactCount == 0) return;
+            var contact = collision.GetContact(0);
+            HandleCollision(collision.transform, contact.point, contact.normal, contact.otherCollider);
         }
 
-        private void HandleCollision(Transform hitTransform, Vector3 hitPoint, Vector3 hitNormal)
+        private void HandleCollision(Transform hitTransform, Vector3 hitPoint, Vector3 hitNormal, Collider hitCollider = null)
         {
             if (hasExploded) return;
 
@@ -1147,24 +1169,25 @@ namespace GPhys.Types
             }
             for( int i = 0; i < ignoredTransforms.Count; i++)
             {
-                if (hitTransform.IsChildOf(ignoredTransforms[i]))
+                Transform ignored = ignoredTransforms[i];
+                if (ignored == null)
+                {
+                    continue;
+                }
+                if (hitTransform.IsChildOf(ignored))
                 {
                     return;
                 }
-                if(ignoredTransforms[i].IsChildOf(hitTransform))
+                if (ignored.IsChildOf(hitTransform))
                 {
                     return;
                 }
-                if (hitTransform.root == ignoredTransforms[i].root)
+                if (hitTransform.root == ignored.root)
                 {
                     return;
                 }
             }
-            if (hitTransform == shooterTransform)
-            {
-                return;
-            }
-            if (hitTransform.root == shooterTransform.root)
+            if (shooterTransform != null && hitTransform.root == shooterTransform.root)
             {
                 return;
             }
@@ -1177,6 +1200,15 @@ namespace GPhys.Types
                 return;
             }
 
+            if (hitCollider == null) hitCollider = hitTransform.GetComponent<Collider>();
+            var surfaceType = BulletDecals.GetSurface(hitCollider);
+            if (hitCollider != null)
+                DecalSystem.CreateShotMarks(hitCollider, hitPoint, hitNormal, launchDirection, transform, surfaceType);
+            var struckNpc = hitCollider != null ? hitCollider.GetComponentInParent<GNPC>() : hitTransform.GetComponentInParent<GNPC>();
+            bool struckNpcBleeds = struckNpc != null && BulletDecals.CanBleed(struckNpc);
+            if (struckNpc == null && BulletDecals.FindPlayer(hitCollider, out _) != null)
+                BloodSystem.SplashBlood(hitPoint);
+
             float damage = config.damage * damageMultiplier;
 
             if (config.bulletType == BulletType.Rocket)
@@ -1188,9 +1220,6 @@ namespace GPhys.Types
                 onHit?.Invoke(hitTransform, damage, hitPoint);
             }
 
-            var surfaceType = ImpactSoundManager.Instance.GTagSurfaceTypeToGPhysSurfaceType(
-                hitTransform.GetComponent<Collider>().GetSurfaceOverrideIndex()
-            );
             var sound = ImpactSoundManager.Instance.GetRandomSound(surfaceType, ImpactType.ImpactBullet);
             if (sound != null)
             {
@@ -1288,7 +1317,20 @@ namespace GPhys.Types
             }*/
             // actually, i will implement this a different way
 
-            for (int i = 0; i < Plugin.SpawnedGNPCs_GNPCType.Count; i++) {
+            if (hitTransform.TryGetComponent<AGruntHornet>(out var alienHornet))
+            {
+                alienHornet.ShotDown();
+                return;
+            }
+
+            var tentacle = hitTransform.GetComponentInParent<Tentacle>();
+            if (tentacle != null)
+            {
+                if (config.bulletType != BulletType.Rocket)
+                    tentacle.TakeDamage(damage, GTHealth.DamageType.Bullet, hitPoint, hitNormal, GetShooterName(shooterTransform));
+                didDamageSomeone = true;
+            }
+            for (int i = 0; i < Plugin.SpawnedGNPCs_GNPCType.Count && tentacle == null; i++) {
                 GNPC npc = Plugin.SpawnedGNPCs_GNPCType[i];
                 if (npc != null)
                 {
@@ -1300,8 +1342,38 @@ namespace GPhys.Types
                     {
                         continue;
                     }
-                    if(npc.TryGetComponent<Geneworm>(out Geneworm geneworm))
+                    if(npc is Tentacle || npc.TryGetComponent<Geneworm>(out Geneworm geneworm))
                     {
+                        continue;
+                    }
+                    if (npc is Gargantua gargantua)
+                    {
+                        if (hitTransform.IsChildOf(gargantua.transform))
+                        {
+                            gargantua.TakeDamage(damage, GTHealth.DamageType.Bullet, hitPoint, hitNormal, GetShooterName(shooterTransform));
+                            didDamageSomeone = true;
+                        }
+                        continue;
+                    }
+                    if (npc is AGrunt grunt)
+                    {
+                        if (hitTransform.IsChildOf(grunt.transform))
+                        {
+                            grunt.TakeDamage(damage, GTHealth.DamageType.Bullet, hitPoint, hitNormal, GetShooterName(shooterTransform));
+                            didDamageSomeone = true;
+                        }
+                        continue;
+                    }
+                    if (npc is Nihilanth || npc is NihilanthRecharger)
+                    {
+                        if (hitTransform.IsChildOf(npc.transform))
+                        {
+                            if (npc.CanTakeDamageOfType(GTHealth.DamageType.Bullet))
+                                npc.TakeDamage(damage, GTHealth.DamageType.Bullet, hitPoint, hitNormal, GetShooterName(shooterTransform));
+                            else
+                                SpawnRic(hitPoint, Quaternion.LookRotation(-hitNormal));
+                            didDamageSomeone = true;
+                        }
                         continue;
                     }
                     if (Vector3.Distance(npc.transform.position, hitPoint) > 2.5f) continue;
@@ -1316,6 +1388,7 @@ namespace GPhys.Types
                         npc.fizzleWhenDead = true;
                         npc.fizzleVelocity = -GetComponent<Rigidbody>().velocity * 0.5f;
                     }
+                    bool struck = npc == struckNpc;
                     if (!npc.DeflectProjectiles() || config.bulletType == BulletType.Airboat || hitTransform.name == "Bone03" || hitTransform.root.GetComponent<ManHack>() != null) // if we dont deflect or we're an airboat projectile
                     {
                         if (!IsVirtualImplemented(npc.GetType(), "TakeDamage",
@@ -1331,11 +1404,11 @@ namespace GPhys.Types
                             npc.TakeDamage(damage, GTHealth.DamageType.Bullet, hitPoint, hitNormal, ShootLibrary.GetShooterName(shooterTransform));
                         }
                     }
-                    if (!npc.DeflectProjectiles() || hitTransform.name == "Bone03")
+                    if (struck && struckNpcBleeds)
                     {
                         npc.OnBleedEffect(hitPoint, 1f);
                     }
-                    else
+                    else if (struck)
                     {
                         SpawnRic(hitPoint, Quaternion.LookRotation(-hitNormal));
                     }
@@ -1357,7 +1430,6 @@ namespace GPhys.Types
             if(Vector3.Distance(hitPoint, GorillaTagger.Instance.transform.position) <= 2.5f && shooterTransform != GorillaTagger.Instance.transform && hitTransform.root == GorillaTagger.Instance.transform.root)
             {
                 GTHealth.Instance.Damage(damage, GTHealth.DamageType.Bullet, ShootLibrary.GetShooterName(shooterTransform));
-                BloodSystem.SplashBlood(hitPoint);
                 didDamageSomeone = true;
                 // reset velocity
                 Vector3 cachedVel = cachedVelocitiesPreHit[0];
@@ -1373,8 +1445,7 @@ namespace GPhys.Types
                 }
                 else
                 {
-                    Vector3 normal = hitNormal;
-                    ShootLibrary.Instance.CreateBulletHole(hitPoint, normal, config, didDamageSomeone);
+                    ShootLibrary.Instance.PlayBulletImpactEffects(hitPoint, hitNormal, config, didDamageSomeone);
                 }
             }
             if (config.bulletType != BulletType.HunterFlechette && config.bulletType != BulletType.PlasmaGunshipFlechette)
@@ -1405,8 +1476,17 @@ namespace GPhys.Types
             float explosionRadius = config.bulletType == BulletType.Rocket ? 8f : 5f;
 
             Collider[] hits = Physics.OverlapSphere(explosionPoint, explosionRadius);
+            var tentacleDamage = new Dictionary<Tentacle, float>();
             foreach (var hit in hits)
             {
+                var tentacle = hit.GetComponentInParent<Tentacle>();
+                if (tentacle != null)
+                {
+                    float boneDamage = damage * Mathf.Clamp01(1f - Vector3.Distance(explosionPoint, hit.ClosestPoint(explosionPoint)) / explosionRadius);
+                    if (!tentacleDamage.TryGetValue(tentacle, out float previous) || boneDamage > previous)
+                        tentacleDamage[tentacle] = boneDamage;
+                    continue;
+                }
                 float distance = Vector3.Distance(explosionPoint, hit.transform.position);
                 float damageFactor = 1f - (distance / explosionRadius);
                 float finalDamage = damage * damageFactor;
@@ -1417,6 +1497,11 @@ namespace GPhys.Types
                 }
             }
 
+            foreach (var hit in tentacleDamage)
+            {
+                if (hit.Value > 0f)
+                    hit.Key.TakeDamage(hit.Value, GTHealth.DamageType.Blast, GetShooterName(shooterTransform));
+            }
             if (config.muzzleEffect != null)
             {
                 Instantiate(config.muzzleEffect, explosionPoint, Quaternion.identity);

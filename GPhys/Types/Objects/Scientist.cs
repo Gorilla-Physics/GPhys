@@ -13,694 +13,1061 @@
 // THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND.
 // See the GPhys License for details.
 
-using GorillaLocomotion;
-using GPhys.Abstracts;
-
-using GPhys.Abstracts;
-using GPhys.Types.Achievements;
 using System;
 using System.Collections.Generic;
+using GPhys.Abstracts;
+using GPhys.Types.Achievements;
 using UnityEngine;
 using UnityEngine.AI;
+using UnityEngine.InputSystem;
+using Random = UnityEngine.Random;
+using System.Collections;
+using System.Linq;
 
 namespace GPhys.Types.Objects
 {
-    public class Scientist : GNPC
+    public sealed class Scientist : GNPC, IAllyTalker
     {
+        public enum CorpsePose { Back, Stomach, Sitting, Hanging, Table1, Table2, Table3 }
+        private enum Schedule { Idle, Follow, FollowScared, Startle, Fear, Flee, Hide, Arm, Inject, Disarm, Flinch, GoTo, MoveAway, Seated, Corpse, Dead }
+
+        private const float WalkSpeed = 1.5f;
+        private const float RunSpeed = 3.2f;
+        private const float FollowDistance = 2.2f;
+        private const float HealApproach = 1.05f;
+        private const float HealReach = 1.35f;
+        private const float ForgetThreatAfter = 15f;
+        private const float SightRange = 11f;
+        private const float UseRange = 4f;
+        private static int useFrame = -1;
+        private static bool useHeld;
+
+        public AudioClip[] idleSounds, painSounds, deathSounds, healSounds, panicSounds, staySounds, followSounds;
+        public bool Seated { get; set; }
+        public CorpsePose? InitialCorpse { get; set; }
         public override string NpcClass => "Friendly";
 
-        public enum ScientistHead
+        private readonly Dictionary<string, float> lengths = new Dictionary<string, float>(StringComparer.Ordinal);
+        private readonly HashSet<ScentManager.Scent> reactedDangers = new HashSet<ScentManager.Scent>();
+        private readonly RaycastHit[] groundHits = new RaycastHit[8];
+        private Animator animator;
+        private NavMeshAgent agent;
+        private NavMeshPath path;
+        private Transform head, threat;
+        private Schedule schedule;
+        private string sequence;
+        private Vector3 modelOrigin, destination, threatPosition, order;
+        private float until, fearUntil, nextSight, nextBind, nextPath, turnUntil, nextHeal, nextStartle;
+        private float groundOffset, groundVelocity, nextUse;
+        private bool moving, running, holding, hasOrder, injured, provoked;
+        private bool OnMesh => agent != null && agent.isActiveAndEnabled && agent.isOnNavMesh;
+        private bool Healing => schedule is Schedule.Arm or Schedule.Inject or Schedule.Disarm;
+        private NavMeshQueryFilter Filter => new NavMeshQueryFilter { agentTypeID = agent.agentTypeID, areaMask = agent.areaMask };
+
+        protected override void InitializeGNPC()
         {
-            Glasses = 0,
-            Einstein = 1,
-            Slick = 2,
-        }
-
-        public enum ScientistState
-        {
-            Idle,
-            Follow,
-            Heal,
-            Panic,
-            Hide,
-            Dead
-        }
-
-        public ScientistState currentState = ScientistState.Idle;
-        public ScientistState previousState;
-
-        public ScientistHead headType = ScientistHead.Glasses;
-        public float walkSpeed = 1.5f;
-        public float runSpeed = 3f;
-        public float turnSpeed = 3000f;
-        public float detectRange = 8f;
-        public float loseTargetRange = 18f;
-        public float healRange = 1.0f;
-        public float healAmount = 25f;
-        public float healCooldown = 60f;
-        public float panicDuration = 3f;
-        public float healDebounce = 2f;
-
-        public AudioClip[] painSounds;
-        public AudioClip[] deathSounds;
-        public AudioClip[] healSounds;
-        public AudioClip[] panicSounds;
-        public AudioClip[] idleSounds;
-        public AudioClip[] followSounds;
-        public AudioClip[] staySounds;
-        public AudioSource audioSource;
-        public Animator animator;
-        public Rigidbody rb;
-        public Collider bodyCollider;
-
-        private Transform playerTransform;
-        private float lastHealTime = -100f;
-        private float lastPainTime = -100f;
-        private float nextStateChangeTime = 0f;
-        private bool isHealing = false;
-        private bool isPanic = false;
-        private Vector3 panicDirection;
-        private string currentAnimation = string.Empty;
-
-        public GameObject NeedleObject = null;
-        private bool isFollowToggled = false;
-        private float lastFollowToggleTime = -100f;
-        private float followToggleDebounce = 0.3f;
-
-        public VelocityTracker velocityTracker;
-
-        private Vector3 lastLinearVelocity;
-        private float movementThreshold = 0.001f;
-        private bool isMoving = false;
-
-        public TalkMonster talkManager;
-
-        private float nextIdleSoundTime = -100f;
-
-        private bool panicAnimPlayed = false;
-        private GNPC panicSourceNpc = null;
-        private Vector3 panicTargetPosition;
-        private float panicRunStartTime = 0f;
-        private float panicRunDuration = 2.5f;
-
-        private static GNPC[] npcCache = null;
-        private static float npcCacheTime = -100f;
-        private const float npcCacheInterval = 2f;
-
-        private float initTime = -1f;
-
-        private NavMeshAgent navAgent;
-
-        protected override void Start()
-        {
+            maxHealth = InitialCorpse.HasValue ? 8f : 50f;
             isDangerous = false;
-            maxHealth = 50f;
-            base.Start();
-
-            rb = GetComponent<Rigidbody>();
-            if (rb == null) rb = gameObject.AddComponent<Rigidbody>();
-            audioSource = GetComponent<AudioSource>();
-            if (audioSource == null) audioSource = gameObject.AddComponent<AudioSource>();
-            animator = GetComponentInChildren<Animator>();
-            bodyCollider = GetComponent<Collider>();
-
-            navAgent = gameObject.AddComponent<NavMeshAgent>();
-            navAgent.agentTypeID = 0;
-            navAgent.height = 0.97f;
-            navAgent.radius = 0.12f;
-            navAgent.speed = walkSpeed;
-            navAgent.angularSpeed = 1200f;
-
-            velocityTracker = gameObject.AddComponent<VelocityTracker>();
-
-            talkManager = gameObject.AddComponent<TalkMonster>();
-            talkManager.audioSource = audioSource;
-            talkManager.jawBone = FindBone("MouthParent");
-            talkManager.Init();
-
-            if (GorillaTagger.Instance != null)
-                playerTransform = GlobalGorillaTransform;
-
-            currentState = ScientistState.Idle;
-            NeedleObject = FindBone("scientist_needle")?.gameObject;
-
-            headType = (ScientistHead)UnityEngine.Random.Range(0, 3);
-
-            Transform nerdHead = FindBone("dc_sci_(head_NERD)");
-            Transform einsteinHead = FindBone("dc_sci_(head_EINSTEIN)");
-            Transform slickHead = FindBone("dc_sci_(head_SLICK)");
-            if (nerdHead != null) nerdHead.gameObject.SetActive(headType == ScientistHead.Glasses);
-            if (einsteinHead != null) einsteinHead.gameObject.SetActive(headType == ScientistHead.Einstein);
-            if (slickHead != null) slickHead.gameObject.SetActive(headType == ScientistHead.Slick);
-
-            Transform headModel;
-            switch (headType)
+            path = new NavMeshPath();
+            agent = GetComponent<NavMeshAgent>();
+            if (agent == null) agent = gameObject.AddComponent<NavMeshAgent>();
+            animator = GetComponentInChildren<Animator>(true);
+            if (animator != null)
             {
-                case ScientistHead.Glasses:
-                    headModel = nerdHead;
-                    break;
-
-                case ScientistHead.Einstein:
-                    headModel = einsteinHead;
-                    break;
-
-                case ScientistHead.Slick:
-                    headModel = slickHead;
-                    break;
-
-                default:
-                    headModel = nerdHead;
-                    break;
+                modelOrigin = animator.transform.localPosition;
+                animator.applyRootMotion = false;
+                animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+                animator.gameObject.AddComponent<ScientistAnimationEvents>().Owner = this;
+                if (animator.runtimeAnimatorController != null)
+                    foreach (var clip in animator.runtimeAnimatorController.animationClips)
+                        lengths[ClipName(clip.name)] = clip.length;
             }
-
-            this.RagdollCounterpart = Plugin.Instance.ScientistCounterpart;
-            this.CustomRagdollManag += (gameobject) =>
+            InitializeAppearanceAndVoice();
+            RagdollCounterpart = Plugin.Instance.ScientistCounterpart;
+            CustomRagdollManag += MatchRagdoll;
+            if (InitialCorpse is CorpsePose corpse)
             {
-                GameObject obj = (GameObject)gameobject;
-                Rigidbody baseRB = FindBone("Bip01 Pelvis", obj.transform)?.GetComponent<Rigidbody>();
-                baseRB.AddForce(rb.linearVelocity, ForceMode.VelocityChange);
-
-                // set head type in ragdoll
-                Transform ragdollNerdHead = FindBone("dc_sci_(head_NERD)", obj.transform);
-                Transform ragdollEinsteinHead = FindBone("dc_sci_(head_EINSTEIN)", obj.transform);
-                Transform ragdollSlickHead = FindBone("dc_sci_(head_SLICK)", obj.transform);
-                if (ragdollNerdHead != null) ragdollNerdHead.gameObject.SetActive(headType == ScientistHead.Glasses);
-                if (ragdollEinsteinHead != null) ragdollEinsteinHead.gameObject.SetActive(headType == ScientistHead.Einstein);
-                if (ragdollSlickHead != null) ragdollSlickHead.gameObject.SetActive(headType == ScientistHead.Slick);
-
-                FindBone("dc_sci_(headless_body)").gameObject.SetActive(false); // Disable original model
-
-                // disable og head mod
-                headModel.gameObject.SetActive(false);
-
-                // disable scientist_needle on both models
-                Transform ragdollNeedle = FindBone("scientist_needle", obj.transform);
-                if (ragdollNeedle != null)
-                    ragdollNeedle.gameObject.SetActive(false);
-                FindBone("scientist_needle").gameObject.SetActive(false);
-
-                obj.GetComponentsInChildren<SkinnedMeshRenderer>().ForEach((renderer) =>
-                {
-                    renderer.updateWhenOffscreen = true;
-                });
-
-                Destroy(obj.GetComponent<CapsuleCollider>());
-                Destroy(obj.GetComponent<Rigidbody>());
-            };
-
-            lastLinearVelocity = velocityTracker.LinearVelocity;
-            HandleStateChange();
-
-            initTime = Time.time;
+                agent.enabled = false;
+                Begin(Schedule.Corpse, CorpseClip(corpse));
+            }
+            else if (Seated)
+            {
+                agent.enabled = false;
+                Begin(Schedule.Seated, "sitidle");
+            }
+            else
+            {
+                BindAgent();
+                Begin(Schedule.Idle, "idle1");
+            }
+            base.InitializeGNPC();
         }
 
-        public override void HandleForceChangeState(string newState)
+        private void BindAgent()
         {
-            // find the state enum value
-            if (Enum.TryParse<ScientistState>(newState, out ScientistState parsedState))
+            agent.enabled = true;
+            agent.updateRotation = false;
+            agent.speed = WalkSpeed;
+            agent.acceleration = 12f;
+            agent.radius = .16f;
+            agent.height = 1.32f;
+            if (!OnMesh && NavMesh.SamplePosition(transform.position, out var hit, 1.5f, Filter))
+                agent.Warp(hit.position);
+            if (OnMesh && !moving) agent.isStopped = true;
+        }
+
+        public override Vector3 EyePosition() => head != null ? head.position + transform.forward * .045f :
+            transform.position + Vector3.up * 1.15f;
+
+        public override bool CanSee(Transform target)
+        {
+            if (target == null) return false;
+            Vector3 point = target.TryGetComponent<GNPC>(out var npc) ? npc.EyePosition() : target.position;
+            return ClearLine(EyePosition(), point, target);
+        }
+
+        private bool ClearLine(Vector3 from, Vector3 to, Transform target = null)
+        {
+            Vector3 delta = to - from;
+            float range = delta.magnitude;
+            if (range < .01f) return true;
+            foreach (var hit in Physics.RaycastAll(from, delta / range, range, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
             {
-                currentState = parsedState;
-                HandleStateChange();
+                if (hit.transform.IsChildOf(transform) || target != null &&
+                    (hit.transform.IsChildOf(target) || hit.transform.IsChildOf(target.root))) continue;
+                return false;
+            }
+            return true;
+        }
+
+        public override Transform Look()
+        {
+            float closest = SightRange * SightRange;
+            Transform result = null;
+            foreach (var npc in Plugin.SpawnedGNPCs_GNPCType)
+            {
+                if (npc == null || npc == this || npc.IsDead || !npc.IsDangerous ||
+                    npc.NpcClass == NpcClass || currentSquad != null && npc.currentSquad == currentSquad) continue;
+                Vector3 direction = npc.transform.position - transform.position;
+                if (direction.sqrMagnitude >= closest || direction.sqrMagnitude > 9f &&
+                    Vector3.Dot(transform.forward, Flat(direction).normalized) < -.35f || !CanSee(npc.transform)) continue;
+                closest = direction.sqrMagnitude;
+                result = npc.transform;
+            }
+            return result;
+        }
+
+        private Transform Leader
+        {
+            get
+            {
+                var suit = HEVSuit.Instance;
+                var leader = currentSquad?.Leader;
+                if (leader == null || suit == null || currentSquad != suit.currentSquad || leader.Player != suit) return null;
+                if (GTHealth.Instance == null || GTHealth.Instance.currentHealth <= 0f) return null;
+                return leader.Transform;
             }
         }
 
-        private static List<Transform> boneSearchList = new List<Transform>(32);
-
-        private Transform FindBone(string name, Transform targ = null)
+        public override void HandleFindSquad()
         {
-            boneSearchList.Clear();
-            boneSearchList.Add(targ == null ? transform : targ);
-
-            while (boneSearchList.Count > 0)
+            var suit = HEVSuit.Instance;
+            var player = GlobalGorillaTransform;
+            if (IsDead || Seated || InitialCorpse.HasValue || provoked || suit == null || player == null) return;
+            var squad = suit.currentSquad;
+            if (squad == null || squad.Leader == null)
+                suit.currentSquad = squad = Squad.CreateSquad(Squad.SquadType.HostedByPlayer, new Squad.Member(player, suit));
+            if (squad.Leader.Player != suit) return;
+            squad.Leader.Transform = player;
+            if (currentSquad != squad)
             {
-                var current = boneSearchList[boneSearchList.Count - 1];
-                boneSearchList.RemoveAt(boneSearchList.Count - 1);
-                if (current.name == name)
-                    return current;
-
-                for (int i = 0, count = current.childCount; i < count; i++)
-                {
-                    boneSearchList.Add(current.GetChild(i));
-                }
+                LeaveSquad();
+                JoinSquad(squad);
             }
-            return null;
+        }
+
+        public override void LeaveSquad()
+        {
+            var squad = currentSquad;
+            base.LeaveSquad();
+            squad?.SquadMembers.RemoveAll(member => member.NPC == this);
+            holding = hasOrder = false;
+        }
+
+        public override void FollowCommand(string action, string[] param)
+        {
+            if (IsDead || Seated || InitialCorpse.HasValue) return;
+            switch (action)
+            {
+                case "follow":
+                    if (Time.time < nextUse) return;
+                    nextUse = Time.time + .28f;
+                    if (provoked || schedule is Schedule.Flee or Schedule.Fear && Leader == null)
+                    {
+                        Speak(fearSounds, lookAt: GlobalGorillaTransform);
+                        return;
+                    }
+                    if (Leader != null && !holding && !hasOrder)
+                    {
+                        LeaveSquad();
+                        if (!Healing) Begin(Schedule.Idle, "idle1");
+                        Speak(staySounds, lookAt: GlobalGorillaTransform);
+                    }
+                    else
+                    {
+                        HandleFindSquad();
+                        if (Leader == null) return;
+                        holding = hasOrder = false;
+                        if (!Healing) Begin(Schedule.Follow, "idle1");
+                        Speak(followSounds, lookAt: GlobalGorillaTransform);
+                    }
+                    break;
+                case "stay":
+                    if (Leader == null) return;
+                    holding = true;
+                    hasOrder = false;
+                    if (!Healing) Begin(Schedule.Idle, "idle1");
+                    Speak(staySounds, lookAt: GlobalGorillaTransform);
+                    break;
+                case "goto":
+                    if (Leader == null || param == null || param.Length < 3 ||
+                        !float.TryParse(param[0], out float x) || !float.TryParse(param[1], out float y) ||
+                        !float.TryParse(param[2], out float z)) return;
+                    order = new Vector3(x, y, z);
+                    if (float.IsNaN(order.sqrMagnitude) || float.IsInfinity(order.sqrMagnitude)) return;
+                    holding = hasOrder = true;
+                    nextPath = 0f;
+                    break;
+            }
         }
 
         protected override void Think()
         {
-            if (isDead) return;
-
-            UpdateMovementTracking();
-            UpdateTargetDetection();
-            UpdateState();
-            HandleCurrentState();
-            UpdateIdleSound();
-
-            if (currentState != previousState)
+            SetNextThink(.12f);
+            if (IsDead || schedule == Schedule.Corpse) return;
+            float now = Time.time;
+            if (Seated)
             {
-                HandleStateChange();
-                previousState = currentState;
-            }
-        }
-
-        private float lastMovementCheckTime = -100f;
-
-        private void UpdateMovementTracking()
-        {
-            if (velocityTracker == null || Time.time - lastMovementCheckTime < 0.7f)
+                if (now >= until) Play("sitidle");
+                IdleTalk(now, GlobalGorillaTransform);
                 return;
-
-            lastIsMoving = isMoving;
-            Vector3 currentVelocity = velocityTracker.LinearVelocity;
-            isMoving = currentVelocity.sqrMagnitude > movementThreshold * movementThreshold;
-            lastMovementCheckTime = Time.time;
-        }
-
-        private void UpdateTargetDetection()
-        {
-            if (playerTransform == null && GorillaTagger.Instance != null)
-                playerTransform = GlobalGorillaTransform;
-
-            if (playerTransform != null && ControllerInputPoller.instance.rightControllerPrimaryButton && Time.time - lastFollowToggleTime > followToggleDebounce)
+            }
+            if (!OnMesh && now >= nextBind)
             {
-                isFollowToggled = !isFollowToggled;
-                lastFollowToggleTime = Time.time;
-                if (isFollowToggled)
+                nextBind = now + 1f;
+                BindAgent();
+            }
+            Transform leader = Leader;
+            if (currentSquad != null && leader == null) LeaveSquad();
+            if (Healing)
+            {
+                if (now < until) return;
+                if (schedule == Schedule.Arm && CanHeal(leader, HealReach))
+                    Begin(Schedule.Inject, "give_shot", true);
+                else if (schedule != Schedule.Disarm)
+                    Begin(Schedule.Disarm, "return_needle", true);
+                else
+                    Begin(leader != null && !holding ? Schedule.Follow : Schedule.Idle, "idle1");
+                return;
+            }
+            FindThreat(now);
+            reactedDangers.RemoveWhere(scent => scent == null || scent.Duration <= 0f);
+            if (FindSound(ScentManager.Scents.SmellDanger, out var danger))
+            {
+                reactedDangers.Add(danger);
+                threatPosition = danger.transform.position;
+                fearUntil = Mathf.Max(fearUntil, now + 3f);
+                Speak(panicSounds);
+                Escape(threatPosition, now);
+                return;
+            }
+            if (injured)
+            {
+                injured = false;
+                Begin(Schedule.Flinch, "flinch", true);
+                return;
+            }
+            if (now < until && schedule is not Schedule.Flee and not Schedule.GoTo and not Schedule.MoveAway) return;
+            if (schedule is Schedule.Flee or Schedule.MoveAway)
+            {
+                if (EnRoute && now < until) return;
+                if (schedule == Schedule.Flee)
                 {
-                    currentState = ScientistState.Follow;
-                    HandleStateChange();
-                    previousState = ScientistState.Idle;
-                    PlaySound(followSounds);
+                    Begin(Schedule.Hide, "crouch", true);
+                    return;
                 }
+                Begin(Schedule.Idle, "idle1");
+            }
+            bool afraid = now < fearUntil;
+            if (schedule == Schedule.Hide && afraid)
+            {
+                Play("crouch_idle");
+                if (threat != null && (threat.position - transform.position).sqrMagnitude < 12.25f &&
+                    now >= nextPath && CanSee(threat))
+                    Escape(threat.position, now);
+                return;
+            }
+            if (afraid && (leader == null || holding))
+            {
+                Escape(threatPosition, now);
+                return;
+            }
+            if (!afraid && !hasOrder && TryStartle(now)) return;
+            if (hasOrder && leader != null)
+            {
+                if (schedule == Schedule.GoTo)
+                {
+                    if (EnRoute && now < until) return;
+                    hasOrder = false;
+                    Begin(Schedule.Idle, "idle1");
+                }
+                else if (MoveTo(Schedule.GoTo, order, RunSpeed, .25f))
+                    until = now + 12f;
                 else
                 {
-                    currentState = ScientistState.Idle;
-                    HandleStateChange();
-                    previousState = ScientistState.Follow;
-                    PlaySound(staySounds);
+                    hasOrder = false;
+                    Begin(Schedule.Idle, "idle1");
                 }
+                return;
             }
+            if (TryMoveAside(leader != null ? leader : GlobalGorillaTransform, now)) return;
+            if (leader != null && !holding)
+            {
+                FollowLeader(leader, afraid, now);
+                return;
+            }
+            if (schedule != Schedule.Idle) Begin(Schedule.Idle, "idle1");
+            IdleTalk(now, GlobalGorillaTransform);
         }
 
-        private float lastDeadNpcCheckTime = -100f;
-
-        private void UpdateState()
+        private void FindThreat(float now)
         {
-            previousState = currentState;
-
-            switch (currentState)
+            if (now < nextSight) return;
+            nextSight = now + .28f;
+            Transform seen = Look();
+            if (seen == null)
             {
-                case ScientistState.Idle:
-                    if (isFollowToggled && playerTransform != null && Vector3.SqrMagnitude(transform.position - playerTransform.position) < detectRange * detectRange)
-                    {
-                        currentState = ScientistState.Follow;
-                    }
-                    break;
-
-                case ScientistState.Follow:
-                    if (!isFollowToggled || playerTransform == null || Vector3.SqrMagnitude(transform.position - playerTransform.position) > loseTargetRange * loseTargetRange)
-                    {
-                        currentState = ScientistState.Idle;
-                    }
-                    else if (CanHealPlayer())
-                    {
-                        currentState = ScientistState.Heal;
-                    }
-                    break;
-
-                case ScientistState.Heal:
-                    break;
-
-                case ScientistState.Panic:
-                    break;
-            }
-
-            if (currentState != ScientistState.Heal && currentState != ScientistState.Panic && Time.time - lastDeadNpcCheckTime > 2f)
-            {
-                if (initTime < 0f || Time.time - initTime < 2f)
-                    return;
-
-                lastDeadNpcCheckTime = Time.time;
-                if (npcCache == null || Time.time - npcCacheTime > npcCacheInterval)
+                if (threat == null || threat.TryGetComponent<GNPC>(out var previous) && previous.IsDead)
                 {
-                    npcCache = Plugin.EmulateFindGNPC();
-                    npcCacheTime = Time.time;
+                    if (fearUntil - now > 3f) fearUntil = now + 3f;
+                    threat = null;
                 }
-                var selfPos = transform.position;
-                for (int i = 0, count = npcCache.Length; i < count; i++)
-                {
-                    var npc = npcCache[i];
-                    if (npc == null || npc == this || !npc.IsDangerous)
-                        continue;
-
-                    if (Vector3.SqrMagnitude(selfPos - npc.transform.position) < detectRange * detectRange)
-                    {
-                        currentState = ScientistState.Panic;
-                        panicSourceNpc = npc;
-                        panicAnimPlayed = false;
-                        Debug.Log($"Scientist: Detected NPC {npc.name} nearby, entering Panic state.");
-                        break;
-                    }
-                }
+                return;
             }
+            threatPosition = seen.position;
+            fearUntil = now + ForgetThreatAfter;
+            if (seen == threat) return;
+            threat = seen;
+            if (schedule is Schedule.Flee or Schedule.Flinch) return;
+            Speak(fearSounds, lookAt: seen);
+            Begin(Schedule.Fear, "fear1", true);
         }
+
+        private bool FindSound(ScentManager.Scents kind, out ScentManager.Scent sound)
+        {
+            sound = null;
+            float closest = 36f;
+            foreach (var scent in ScentManager.cachedScents)
+            {
+                if (scent == null || scent.ScentKind != kind || scent.Duration <= 0f || reactedDangers.Contains(scent)) continue;
+                float distance = (transform.position - scent.transform.position).sqrMagnitude;
+                if (distance > closest) continue;
+                closest = distance;
+                sound = scent;
+            }
+            return sound != null;
+        }
+
+        private bool TryStartle(float now)
+        {
+            if (now < nextStartle) return false;
+            if (!FindSound(ScentManager.Scents.Gunfire, out var sound)) return false;
+            nextStartle = now + 3f;
+            threatPosition = sound.transform.position;
+            if (Random.value < .3f) Speak(panicSounds);
+            Begin(Schedule.Startle, "startle", true);
+            return true;
+        }
+
+        private void Escape(Vector3 danger, float now)
+        {
+            nextPath = now + 1f;
+            if (FindCover(danger, out var cover) && MoveTo(Schedule.Flee, cover, RunSpeed, .2f))
+                until = now + 5f;
+            else
+                Begin(Schedule.Hide, "cowering_in_corner", true);
+        }
+
+        private bool FindCover(Vector3 danger, out Vector3 cover)
+        {
+            cover = default;
+            if (!OnMesh) return false;
+            Vector3 origin = transform.position;
+            Vector3 away = Flat(origin - danger).normalized;
+            if (away.sqrMagnitude < .01f) away = -transform.forward;
+            float best = float.NegativeInfinity;
+            for (int i = 0; i < 14; i++)
+            {
+                float angle = (i % 7 - 3) * 27f;
+                Vector3 sample = origin + Quaternion.AngleAxis(angle, Vector3.up) * away * (i < 7 ? 4f : 7f);
+                if (!TryPath(sample, out var goal)) continue;
+                float distance = Flat(goal - danger).magnitude;
+                if (distance <= Flat(origin - danger).magnitude + 1f) continue;
+                bool concealed = !ClearLine(goal + Vector3.up * .85f, danger + Vector3.up * .8f, threat);
+                float score = distance + (concealed ? 12f : 0f);
+                if (score <= best) continue;
+                best = score;
+                cover = goal;
+            }
+            return best > float.NegativeInfinity;
+        }
+
+        private void FollowLeader(Transform leader, bool scared, float now)
+        {
+            float distance = Flat(leader.position - transform.position).magnitude;
+            bool heal = !scared && CanHeal(leader);
+            if (heal && CanHeal(leader, HealApproach))
+            {
+                Speak(healSounds, lookAt: leader);
+                Begin(Schedule.Arm, "pull_needle", true);
+                return;
+            }
+            float stop = heal ? .65f : FollowDistance;
+            var next = scared ? Schedule.FollowScared : Schedule.Follow;
+            if (distance <= stop + (moving && schedule == next ? .06f : .35f))
+            {
+                if (moving || schedule != next) Begin(next, scared ? "crouch_idle" : "idle1");
+                IdleTalk(now, leader);
+                return;
+            }
+            if (now < nextPath) return;
+            nextPath = now + .25f;
+            bool run = distance > (running ? 4.1f : 5.8f);
+            if (!MoveTo(next, leader.position, run ? RunSpeed : WalkSpeed, stop) && !EnRoute)
+                Begin(next, scared ? "crouch_idle" : "idle1");
+        }
+
+        private bool CanHeal(Transform leader, float range = float.PositiveInfinity)
+        {
+            var health = GTHealth.Instance;
+            return leader != null && health != null && health.currentHealth > 0f && Time.time >= nextHeal &&
+                health.GetHealthPercentage(0, 1) <= .5f && Flat(leader.position - transform.position).sqrMagnitude <= range * range &&
+                (float.IsPositiveInfinity(range) || Mathf.Abs(leader.position.y - EyePosition().y) < 1.1f && CanSee(leader));
+        }
+
+        private bool TryMoveAside(Transform player, float now)
+        {
+            if (player == null || !OnMesh || moving || now < nextPath ||
+                Mathf.Abs(player.position.y - EyePosition().y) > .65f || Flat(player.position - transform.position).sqrMagnitude > .32f) return false;
+            Vector3 sideways = Flat(player.right).normalized;
+            if (!MoveTo(Schedule.MoveAway, transform.position + sideways * .9f, WalkSpeed, .1f) &&
+                !MoveTo(Schedule.MoveAway, transform.position - sideways * .9f, WalkSpeed, .1f)) return false;
+            until = now + 1.2f;
+            nextPath = now + 1.4f;
+            return true;
+        }
+
+        private bool TryPath(Vector3 point, out Vector3 goal)
+        {
+            goal = default;
+            if (!OnMesh || !NavMesh.SamplePosition(point, out var hit, 1.8f, Filter)) return false;
+            goal = hit.position;
+            return Flat(goal - transform.position).sqrMagnitude > .08f && agent.CalculatePath(goal, path) &&
+                path.status == NavMeshPathStatus.PathComplete;
+        }
+
+        private bool MoveTo(Schedule next, Vector3 point, float speed, float stop)
+        {
+            if (!TryPath(point, out var goal)) return false;
+            if (!moving || !agent.hasPath || (destination - goal).sqrMagnitude > .12f)
+            {
+                if (!agent.SetPath(path)) return false;
+                destination = goal;
+            }
+            agent.isStopped = false;
+            agent.stoppingDistance = stop;
+            agent.speed = speed;
+            schedule = next;
+            moving = true;
+            running = speed > WalkSpeed;
+            return true;
+        }
+
+        private bool EnRoute => moving && OnMesh && (agent.pathPending ||
+            agent.hasPath && agent.remainingDistance > agent.stoppingDistance + .1f);
 
         protected override void HandleStateChange()
         {
-            switch (currentState)
-            {
-                case ScientistState.Idle:
-                    PlayAnim("scientist_qc_skeleton_idle1");
-                    nextIdleSoundTime = Time.time + UnityEngine.Random.Range(5f, 20f);
-                    if (NeedleObject != null)
-                        NeedleObject.SetActive(false);
-                    break;
-
-                case ScientistState.Follow:
-                    PlayAnim(isMoving ? "scientist_walk" : "scientist_qc_skeleton_idle1");
-                    if (NeedleObject != null)
-                        NeedleObject.SetActive(false);
-                    break;
-
-                case ScientistState.Heal:
-                    PlayAnim("scientist_heal");
-                    PlaySound(healSounds);
-                    if (NeedleObject != null)
-                        NeedleObject.SetActive(true);
-                    lastHealTime = Time.time;
-                    break;
-
-                case ScientistState.Panic:
-                    panicAnimPlayed = false;
-                    isPanic = false;
-                    PlayAnim("scientist_panic");
-                    PlaySound(panicSounds);
-                    nextStateChangeTime = Time.time + panicDuration;
-                    if (NeedleObject != null)
-                        NeedleObject.SetActive(false);
-                    break;
-
-                case ScientistState.Hide:
-                    PlayAnim("scientist.qc_skeleton_crouch_idle");
-                    if (NeedleObject != null)
-                        NeedleObject.SetActive(false);
-                    break;
-
-                case ScientistState.Dead:
-                    PlayAnim("scientist_death");
-                    PlaySound(deathSounds);
-                    break;
-            }
+            moving = running = false;
+            turnUntil = 0f;
+            if (!OnMesh) return;
+            agent.isStopped = true;
+            agent.ResetPath();
         }
 
-        public bool lastIsMoving = false;
-
-        private void HandleCurrentState()
+        private void Begin(Schedule next, string clip, bool timed = false)
         {
-            switch (currentState)
-            {
-                case ScientistState.Idle:
-                    break;
-
-                case ScientistState.Follow:
-                    if (playerTransform != null && rb != null)
-                    {
-                        if (!isHealing)
-                        {
-                            //MoveTowards(playerTransform.position, walkSpeed);
-                            //ImprovedLookAt(playerTransform.position, turnSpeed);
-                            Vector3 targ = playerTransform.position;
-                            NavMesh.SamplePosition(targ, out NavMeshHit hit, 1f, NavMesh.AllAreas);
-                            navAgent.SetDestination(hit.position);
-                        }
-                        if (lastIsMoving != isMoving)
-                        {
-                            PlayAnim(isMoving ? "scientist_walk" : "scientist_qc_skeleton_idle1");
-                        }
-                    }
-                    break;
-
-                case ScientistState.Heal:
-                    if (playerTransform == null || rb == null) return;
-                    rb.velocity = Vector3.zero;
-                    ImprovedLookAt(playerTransform.position, turnSpeed);
-                    if (!isHealing && Time.time - lastHealTime > healDebounce)
-                        StartNamedCoroutine("HealPlayer", HealPlayerRoutine());
-                    break;
-
-                case ScientistState.Panic:
-                    if (!panicAnimPlayed)
-                    {
-                        PlayAnim("scientist_panic");
-                        PlaySound(panicSounds);
-                        rb.velocity = Vector3.zero;
-                        panicAnimPlayed = true;
-                        panicRunStartTime = Time.time + 1.2f;
-                        Vector3 awayDir;
-                        if (panicSourceNpc != null)
-                        {
-                            panicTargetPosition = FindBestEscapePosition(panicSourceNpc.transform.position);
-                        }
-                        else
-                        {
-                            // If no threat, just pick a random far position
-                            panicTargetPosition = FindBestEscapePosition(transform.position + UnityEngine.Random.onUnitSphere * 5f);
-                        }
-
-                        isPanic = false;
-                    }
-                    else if (Time.time >= panicRunStartTime && !isPanic)
-                    {
-                        PlayAnim("scientist_qc_skeleton_run");
-                        isPanic = true;
-                        //rb.velocity = (panicTargetPosition - transform.position).normalized * runSpeed;
-                        // use the navmesh instead
-                        Vector3 targ = panicTargetPosition;
-                        NavMesh.SamplePosition(targ, out NavMeshHit hit, 1f, NavMesh.AllAreas);
-                        navAgent.SetDestination(hit.position);
-                        navAgent.speed = runSpeed;
-                        nextStateChangeTime = Time.time + panicRunDuration;
-                    }
-                    else if (isPanic)
-                    {
-                        //rb.velocity = (panicTargetPosition - transform.position).normalized * runSpeed;
-                       // ImprovedLookAt(panicTargetPosition, turnSpeed);
-                       navAgent.speed = runSpeed;
-                        Vector3 targ = panicTargetPosition;
-                        NavMesh.SamplePosition(targ, out NavMeshHit hit, 1f, NavMesh.AllAreas);
-                        navAgent.SetDestination(hit.position);
-                        if (Time.time >= nextStateChangeTime)
-                        {
-                            rb.velocity = Vector3.zero;
-                            currentState = ScientistState.Idle;
-                            panicAnimPlayed = false;
-                            isPanic = false;
-                            panicSourceNpc = null;
-                            HandleStateChange();
-                        }
-                    }
-                    break;
-
-                case ScientistState.Hide:
-                    if (rb != null)
-                        rb.velocity = Vector3.zero;
-                    break;
-
-                case ScientistState.Dead:
-                    if (rb != null)
-                        rb.velocity = Vector3.zero;
-                    break;
-            }
+            schedule = next;
+            HandleStateChange();
+            if (!Healing) SetNeedle(false);
+            until = Time.time + (timed ? (lengths.TryGetValue(clip, out float length) ? length : .7f) : 0f);
+            Play(clip, true);
         }
 
-        private Vector3 FindBestEscapePosition(Vector3 threatPosition, float minDistance = 8f, float maxDistance = 18f, int samples = 16)
+        private void Play(string clip, bool restart = false)
         {
-            Vector3 bestPosition = transform.position;
-            float bestScore = float.MinValue;
-            Vector3 origin = transform.position;
-            Vector3 awayDir = (origin - threatPosition).normalized;
-            float baseY = origin.y;
+            if (!restart && sequence == clip) return;
+            if (animator == null || animator.runtimeAnimatorController == null) return;
+            int state = Animator.StringToHash("Base Layer." + clip);
+            if (!animator.HasState(0, state)) return;
+            sequence = clip;
+            animator.CrossFadeInFixedTime(state, .07f, 0, 0f);
+        }
 
-            for (int i = 0; i < samples; i++)
+        protected override void Update()
+        {
+            talk?.RestoreAnimatedJaw();
+            RestoreHeadPose();
+            base.Update();
+            if (canThink && !IsDead && !Seated && !InitialCorpse.HasValue) PollUse();
+        }
+
+        private static void PollUse()
+        {
+            if (useFrame == Time.frameCount) return;
+            useFrame = Time.frameCount;
+            bool pressed = ControllerInputPoller.instance != null && ControllerInputPoller.instance.rightControllerPrimaryButton;
+            bool use = pressed && !useHeld || Keyboard.current?.eKey.wasPressedThisFrame == true;
+            useHeld = pressed;
+            Transform player = GlobalGorillaTransform;
+            if (!use || player == null) return;
+            if (Physics.Raycast(player.position, player.forward, out var hit, UseRange, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+                hit.collider.GetComponentInParent<Scientist>()?.FollowCommand("follow", null);
+        }
+
+        public override void FixedUpdate()
+        {
+            base.FixedUpdate();
+            if (IsDead || Seated || InitialCorpse.HasValue) return;
+            if (!canThink)
             {
-                // Spread samples in a cone away from the threat, with some randomization
-                float angle = (i / (float)samples) * 120f - 60f; // -60 to +60 degrees
-                Quaternion rot = Quaternion.AngleAxis(angle, Vector3.up);
-                Vector3 dir = rot * awayDir;
-                float dist = UnityEngine.Random.Range(minDistance, maxDistance);
-
-                // Optionally try some elevation
-                float elevation = UnityEngine.Random.value > 0.7f ? UnityEngine.Random.Range(1.5f, 4f) : 0f;
-
-                Vector3 candidate = origin + dir * dist + Vector3.up * elevation;
-
-                // Check if candidate is on NavMesh
-                if (NavMesh.SamplePosition(candidate, out NavMeshHit hit, 2.0f, NavMesh.AllAreas))
+                if (moving) HandleStateChange();
+                return;
+            }
+            Vector3 direction = Vector3.zero;
+            if (moving && OnMesh)
+            {
+                direction = Flat(agent.desiredVelocity);
+                if (direction.sqrMagnitude < .04f && EnRoute)
+                    direction = Flat(agent.steeringTarget - transform.position);
+                if (direction.sqrMagnitude > .01f && Time.time >= turnUntil)
                 {
-                    float distFromThreat = Vector3.Distance(hit.position, threatPosition);
-                    float yDiff = hit.position.y - baseY;
-
-                    // Score: prefer farther, and (optionally) higher positions
-                    float score = distFromThreat + yDiff * 1.5f;
-
-                    // Optionally, penalize positions that are too close to the threat or too close to the NPC
-                    if (distFromThreat < minDistance) score -= 10f;
-                    if (Vector3.Distance(hit.position, origin) < 2f) score -= 5f;
-
-                    if (score > bestScore)
+                    float turn = Vector3.SignedAngle(transform.forward, direction, Vector3.up);
+                    if (Mathf.Abs(turn) > 80f)
                     {
-                        bestScore = score;
-                        bestPosition = hit.position;
+                        Play(turn > 0 ? "180_Right" : "180_Left", true);
+                        turnUntil = Time.time + .43f;
                     }
                 }
+                if (Time.time >= turnUntil)
+                {
+                    if (agent.velocity.sqrMagnitude < .03f)
+                        Play(schedule == Schedule.FollowScared ? "crouch_idle" : "idle1");
+                    else
+                        Play(running ? (schedule is Schedule.Flee or Schedule.FollowScared ? "run1" : "run") :
+                            schedule == Schedule.FollowScared ? "walk_scared" : "walk");
+                }
             }
+            else if (schedule is Schedule.Fear or Schedule.Startle)
+                direction = Flat(threatPosition - transform.position);
+            else if ((Healing || schedule is Schedule.Follow or Schedule.FollowScared) && Leader is Transform leader)
+                direction = Flat(leader.position - transform.position);
 
-            return bestPosition;
+            if (direction.sqrMagnitude > .01f)
+                transform.rotation = Quaternion.RotateTowards(transform.rotation, Quaternion.LookRotation(direction),
+                    (moving ? 390f : 230f) * Time.fixedDeltaTime);
         }
 
-
-        private void MoveTowards(Vector3 target, float speed)
+        private void LateUpdate()
         {
-            Vector3 dir = target - transform.position;
-            dir.y = 0;
-            float distSqr = dir.sqrMagnitude;
-            if (distSqr < 0.25f)
+            if (canThink && !IsDead && !InitialCorpse.HasValue)
             {
-                rb.velocity = Vector3.zero;
+                TurnHead();
+                talk?.ApplyAnimatedJaw();
+            }
+            if (!OnMesh || animator == null || animator.transform.parent == null || IsDead) return;
+            Vector3 position = transform.position;
+            float offset = 0f;
+            float best = float.PositiveInfinity;
+            int count = Physics.RaycastNonAlloc(position + Vector3.up * .26f, Vector3.down, groundHits,
+                .55f, groundLayer, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < count; i++)
+            {
+                var hit = groundHits[i];
+                if (hit.distance >= best || hit.normal.y < .55f || hit.transform.GetComponentInParent<GNPC>() != null) continue;
+                best = hit.distance;
+                offset = Mathf.Clamp(hit.point.y - position.y, -.18f, .11f);
+            }
+            groundOffset = Mathf.SmoothDamp(groundOffset, offset, ref groundVelocity, .055f);
+            animator.transform.localPosition = modelOrigin + animator.transform.parent.InverseTransformVector(Vector3.up * groundOffset);
+        }
+
+        internal void HandleAnimationEvent(AnimationEvent evt)
+        {
+            if (IsDead || !canThink || evt.isFiredByAnimator && ClipName(evt.animatorClipInfo.clip.name) != sequence) return;
+            if (evt.intParameter is 4 or 5)
+            {
+                if (moving && OnMesh && agent.velocity.sqrMagnitude > .03f)
+                    PlayFootstep(evt.intParameter - 4);
                 return;
             }
-            dir.Normalize();
-            rb.velocity = dir * speed;
-        }
-
-        private Quaternion _targetRotation;
-        private float _turnProgress;
-        private Quaternion _startRotation;
-        private float _rotationDuration = 0.5f;
-
-        private void ImprovedLookAt(Vector3 targetPosition, float turnSpeed)
-        {
-            Vector3 dir = targetPosition - transform.position;
-            dir.y = 0f;
-            if (dir.sqrMagnitude < 0.001f) return;
-            Quaternion targetRot = Quaternion.LookRotation(dir);
-            transform.rotation = Quaternion.RotateTowards(
-                transform.rotation,
-                targetRot,
-                turnSpeed * Time.deltaTime
-            );
-        }
-
-        private void StartRotation(Vector3 targetPosition, float duration)
-        {
-            Vector3 dir = targetPosition - transform.position;
-            dir.y = 0f;
-            if (dir.sqrMagnitude < 0.001f) return;
-            _startRotation = transform.rotation;
-            _targetRotation = Quaternion.LookRotation(dir);
-            _turnProgress = 0f;
-            _rotationDuration = duration;
-        }
-
-        private void UpdateSlerpTurn()
-        {
-            if (_turnProgress < 1f)
-            {
-                _turnProgress += Time.deltaTime / _rotationDuration;
-                transform.rotation = Quaternion.Slerp(
-                    _startRotation,
-                    _targetRotation,
-                    Mathf.Clamp01(_turnProgress)
-                );
-            }
-        }
-
-        private void PlayAnim(string animName)
-        {
-            if (animator != null && !string.IsNullOrEmpty(animName))
-            {
-                if (currentAnimation == animName) return;
-                animator.CrossFade(animName, 0.2f);
-                currentAnimation = animName;
-            }
-        }
-
-        private void PlaySound(AudioClip[] clips)
-        {
-            if (clips == null || clips.Length == 0 || audioSource == null) return;
-            int idx = clips.Length == 1 ? 0 : UnityEngine.Random.Range(0, clips.Length);
-            AudioClip clip = clips[idx];
-            if (clip != null)
-            {
-                audioSource.PlayOneShot(clip);
-                VRGUI.Instance.ShowCaptionsText(clip.name, Color.white, clip.length);
-            }
-        }
-
-        private bool CanHealPlayer()
-        {
-            if (playerTransform == null) return false;
-            if (Time.time - lastHealTime < healCooldown) return false;
-            float distSqr = Vector3.SqrMagnitude(transform.position - playerTransform.position);
-            return distSqr < healRange * healRange && GTHealth.Instance.GetHealthPercentage(0, 1) < 0.5f;
-        }
-
-        private System.Collections.IEnumerator HealPlayerRoutine()
-        {
-            isHealing = true;
-            rb.velocity = Vector3.zero;
-            yield return new WaitForSeconds(1.2f);
-            if (playerTransform != null && Vector3.SqrMagnitude(transform.position - playerTransform.position) < healRange * healRange)
-            {
-                GTHealth.Instance.Heal(healAmount);
-                PlaySound(healSounds);
-            }
-            yield return new WaitForSeconds(0.5f);
-            if (NeedleObject != null)
-                NeedleObject.SetActive(false);
-            isHealing = false;
-            lastHealTime = Time.time;
-            currentState = ScientistState.Follow;
-        }
-
-        protected override void OnDie()
-        {
-            currentState = ScientistState.Dead;
-            isDead = true;
-            PlayAnim("scientist_death");
-            AchievementsManager.Instance.AddProgress("ach_troublemaker", 1);
-            PlaySound(deathSounds);
-            if (rb != null) rb.isKinematic = true;
-            if (bodyCollider != null) bodyCollider.enabled = false;
-            Destroy(gameObject, 6f);
-        }
-
-        private void UpdateIdleSound()
-        {
-            if (currentState != ScientistState.Idle || audioSource == null || idleSounds == null || idleSounds.Length == 0)
-                return;
-
-            if (Time.time >= nextIdleSoundTime)
-            {
-                PlaySound(idleSounds);
-                nextIdleSoundTime = Time.time + UnityEngine.Random.Range(5f, 20f);
-            }
+            if (!Healing) return;
+            if (evt.intParameter == 1 && schedule == Schedule.Arm) SetNeedle(true);
+            if (evt.intParameter == 3 && schedule == Schedule.Disarm) SetNeedle(false);
+            if (evt.intParameter != 2 || schedule != Schedule.Inject || !CanHeal(Leader, HealReach)) return;
+            GTHealth.Instance.Heal(25f);
+            nextHeal = Time.time + 60f;
         }
 
         protected override void OnTakeDamage(float damage)
         {
-            if (Time.time - lastPainTime > 0.75f)
+            if (damage <= 0f || InitialCorpse.HasValue || CurrentHealth <= 0f) return;
+            ScentManager.CreateScent(ScentManager.ScentType.Position, ScentManager.Scents.HumanBlood, transform.position, damage * .5f, 15f, true);
+            if (GorillaTagger.Instance != null && lastAttacker == LocalNickname())
             {
-                lastPainTime = Time.time;
-                PlaySound(painSounds);
+                provoked = true;
+                if (GlobalGorillaTransform != null) threatPosition = GlobalGorillaTransform.position;
             }
-            ScentManager.CreateScent(ScentManager.ScentType.Position, ScentManager.Scents.HumanBlood, this.transform.position, damage * 0.5f, 15, true);
-            currentState = ScientistState.Panic;
+            LeaveSquad();
+            if (!provoked) threatPosition = threat != null ? threat.position : transform.position + transform.forward;
+            fearUntil = Time.time + 5f;
+            if (!Seated)
+            {
+                if (Healing) SetNeedle(false);
+                until = 0f;
+                schedule = Schedule.Flinch;
+                injured = true;
+            }
+            Pain();
         }
 
-        public override string GetCurrentState()
+        protected override void OnDie()
         {
-            return currentState.ToString();
+            LeaveSquad();
+            if (!InitialCorpse.HasValue) AchievementsManager.Instance?.AddProgress("ach_troublemaker", 1);
+            if (lastRagdoll == null)
+            {
+                Begin(Schedule.Dead, "diesimple");
+                Speak(deathSounds, true);
+            }
+            else
+            {
+                schedule = Schedule.Dead;
+                HandleStateChange();
+            }
+            if (agent != null) agent.enabled = false;
+            if (TryGetComponent<Collider>(out var hull)) hull.enabled = false;
+            Destroy(gameObject, lastRagdoll != null ? .05f : 5f);
+        }
+
+        protected override void OnDestroy()
+        {
+            LeaveSquad();
+            base.OnDestroy();
+        }
+
+        public override string GetCurrentState() => Healing ? "Heal" : schedule.ToString();
+
+        public override void HandleForceChangeState(string newState)
+        {
+            if (IsDead || InitialCorpse.HasValue || string.IsNullOrEmpty(newState)) return;
+            switch (newState.ToLowerInvariant())
+            {
+                case "idle": LeaveSquad(); Begin(Schedule.Idle, "idle1"); break;
+                case "follow": FollowCommand("follow", null); break;
+                case "panic": case "fear":
+                    threatPosition = transform.position + transform.forward;
+                    fearUntil = Time.time + 5f;
+                    Speak(panicSounds);
+                    Begin(Schedule.Fear, "panic", true);
+                    break;
+                case "hide":
+                    fearUntil = Mathf.Max(fearUntil, Time.time + 3f);
+                    Begin(Schedule.Hide, "crouch", true);
+                    break;
+                case "heal":
+                    if (CanHeal(Leader, HealApproach)) Begin(Schedule.Arm, "pull_needle", true);
+                    break;
+            }
+        }
+
+        private static string CorpseClip(CorpsePose pose) => pose switch
+        {
+            CorpsePose.Stomach => "lying_on_stomach", CorpsePose.Sitting => "dead_sitting",
+            CorpsePose.Hanging => "ceiling_dangle", CorpsePose.Table1 => "dead_table1",
+            CorpsePose.Table2 => "dead_table2", CorpsePose.Table3 => "dead_table3", _ => "lying_on_back"
+        };
+
+        private static string ClipName(string name) => name.Replace("scientist.qc_skeleton_", "").Replace("Action", "");
+        private static Vector3 Flat(Vector3 value) => new Vector3(value.x, 0f, value.z);
+
+        private const string AudioRoot = "assets/bundledassets/gphys/audio/scientist/";
+        private const string ModelRoot = "assets/bundledassets/gphys/models/betterscience/";
+        private static readonly string[] Heads = { "(NerdHead)", "(EinstienHead)", "(LutherHead)", "(SlickHead)" };
+        private const string FootstepAudio = "assets/bundledassets/gphys/audio/player/";
+        private enum Head { Glasses, Einstein, Luther, Slick }
+        private Head variant;
+        private Material darkHands, darkKnuckles;
+        private SkinnedMeshRenderer needle;
+        private AudioSource voice;
+        private TalkMonster talk;
+        private readonly AudioSource[] footSources = new AudioSource[2];
+        private AudioClip[] footstepClips;
+        private Transform talkTarget, idleLookTarget;
+        private Quaternion animatedHeadPose;
+        private float headYaw, headPitch, nextIdleLook;
+        private bool headTurnApplied;
+        private AudioClip[] greetings, questions, answers, fearSounds, smellSounds;
+        private float nextPain, nextTalk;
+        private bool greeted;
+        private GameObject lastRagdoll;
+
+        private void InitializeAppearanceAndVoice()
+        {
+            variant = (Head)Random.Range(0, Heads.Length);
+            if (variant == Head.Luther)
+            {
+                darkHands = Plugin.Instance.LoadAsset<Material>(ModelRoot + "sci2_hand1.bmp black.mat");
+                darkKnuckles = Plugin.Instance.LoadAsset<Material>(ModelRoot + "sci2_knuckles.bmp black.mat");
+                if (darkHands == null || darkKnuckles == null) variant = Head.Glasses;
+            }
+            head = GetComponentsInChildren<Transform>(true).FirstOrDefault(bone => bone.name == "Bip02 Head");
+            needle = GetComponentsInChildren<SkinnedMeshRenderer>(true).FirstOrDefault(renderer => renderer.name.Contains("(Needle_Hand)"));
+            ApplyAppearance(gameObject);
+            if (InitialCorpse.HasValue) return;
+
+            voice = GetComponent<AudioSource>();
+            if (voice == null) voice = gameObject.AddComponent<AudioSource>();
+            voice.spatialBlend = 1f;
+            voice.minDistance = 1.5f;
+            voice.pitch = VoicePitch;
+            InitializeFootsteps();
+            var jaw = head != null ? head.Find("Bone01") : null;
+            if (jaw != null)
+            {
+                talk = gameObject.AddComponent<TalkMonster>();
+                talk.audioSource = voice;
+                talk.jawBone = jaw;
+                talk.volumeScale = 5f;
+                talk.openScale = 6f;
+                talk.InitAnimatedJaw(jaw.InverseTransformDirection(transform.right));
+            }
+
+            idleSounds = Prefer(Clips("ipredictedthis", "chaostheory", "howinteresting", "neverseen", "nogrant", "lambdalab"), idleSounds);
+            greetings = Clips("hellothere", "freemanalive", "hello", "goodtoseeyou");
+            questions = Clips("everseen", "needsleep", "evergetout", "whatnext");
+            answers = Clips("notsure", "perhaps", "inconclusive", "absolutely");
+            staySounds = Prefer(Clips("illwaithere", "istay", "illwait", "reconsider"), staySounds);
+            followSounds = Prefer(Clips("excellentteam", "leadtheway", "letsgo", "yesletsgo"), followSounds);
+            healSounds = Prefer(Clips("heal1", "heal2", "heal3", "heal4", "heal5"), healSounds);
+            painSounds = Prefer(Clips("sci_pain1", "sci_pain2", "sci_pain3", "sci_pain4", "sci_pain5"), painSounds);
+            deathSounds = Prefer(painSounds, deathSounds);
+            fearSounds = Prefer(Clips("nooo", "noo", "whatyoudoing", "noplease"), panicSounds);
+            panicSounds = Prefer(Clips("scream1", "scream2", "scream3", "scream4", "scream5", "scream6"), panicSounds);
+            smellSounds = Clips("somethingfoul", "peculiarodor", "stench");
+            nextTalk = Time.time + Random.Range(2f, 4f);
+        }
+
+        private float VoicePitch => variant == Head.Glasses ? 1.05f : variant == Head.Luther ? .95f : 1f;
+
+        private static AudioClip[] Prefer(AudioClip[] clips, AudioClip[] fallback) =>
+            clips != null && clips.Length > 0 ? clips : fallback;
+
+        private static AudioClip[] Clips(params string[] names) =>
+            names.Select(name => Plugin.Instance.LoadAsset<AudioClip>(AudioRoot + name + ".wav")).Where(clip => clip != null).ToArray();
+
+        private void ApplyAppearance(GameObject instance)
+        {
+            foreach (var renderer in instance.GetComponentsInChildren<Renderer>(true))
+            {
+                if (renderer.name.Contains("(Needle_Hand)") || renderer.name == "Icosphere")
+                {
+                    renderer.enabled = false;
+                    if (renderer.name.Contains("(Needle_Hand)")) AdjustHands(renderer);
+                    continue;
+                }
+                if (Heads.Any(suffix => renderer.name.Contains(suffix)))
+                    renderer.enabled = renderer.name.Contains(Heads[(int)variant]);
+                if (renderer.name.Contains("Headless_Body")) AdjustHands(renderer);
+            }
+        }
+
+        private void AdjustHands(Renderer renderer)
+        {
+            if (variant != Head.Luther) return;
+            var materials = renderer.sharedMaterials;
+            for (int i = 0; i < materials.Length; i++)
+            {
+                string name = materials[i]?.name;
+                if (string.Equals(name, "Sci2_Hand1.bmp", StringComparison.OrdinalIgnoreCase)) materials[i] = darkHands;
+                if (string.Equals(name, "Sci2_Knuckles.bmp", StringComparison.OrdinalIgnoreCase)) materials[i] = darkKnuckles;
+            }
+            renderer.sharedMaterials = materials;
+        }
+
+        private void SetNeedle(bool visible)
+        {
+            if (needle != null) needle.enabled = visible;
+        }
+
+        private float Speak(AudioClip[] choices, bool urgent = false, Transform lookAt = null)
+        {
+            if (voice == null || !urgent && (voice.isPlaying || Time.time < TalkMonster.RoomVoiceReady)) return 0f;
+            var clip = Choose(choices);
+            if (clip == null) return 0f;
+            voice.clip = clip;
+            talkTarget = lookAt;
+            voice.Play();
+            float duration = clip.length / VoicePitch;
+            TalkMonster.RoomVoiceReady = Time.time + duration + .4f;
+            return duration;
+        }
+
+        private static AudioClip Choose(AudioClip[] choices)
+        {
+            if (choices == null || choices.Length == 0) return null;
+            int start = Random.Range(0, choices.Length);
+            for (int i = 0; i < choices.Length; i++)
+            {
+                var clip = choices[(start + i) % choices.Length];
+                if (clip != null) return clip;
+            }
+            return null;
+        }
+
+        private void IdleTalk(float now, Transform player)
+        {
+            if (now < nextTalk || now < TalkMonster.RoomVoiceReady || moving || now < fearUntil) return;
+            nextTalk = now + Random.Range(8f, 18f);
+            if (!greeted && player != null && (player.position - EyePosition()).sqrMagnitude < 16f && CanSee(player))
+            {
+                greeted = Speak(greetings, lookAt: player) > 0f;
+                if (greeted && Seated)
+                {
+                    string clip = Vector3.Dot(player.position - transform.position, transform.right) > 0f ? "sitlookright" : "sitlookleft";
+                    Begin(Schedule.Seated, clip, true);
+                }
+                return;
+            }
+            ScentManager.GetScentFromPosition(transform.position, 4f, out var scent);
+            if (scent != null && scent.ScentKind is ScentManager.Scents.Meat or ScentManager.Scents.Garbage or ScentManager.Scents.HumanBlood)
+            {
+                Speak(smellSounds);
+                return;
+            }
+            var friend = TalkMonster.FindChatPartner(this);
+            float duration = friend != null && Random.value < .5f ? Speak(questions, lookAt: friend.transform) : 0f;
+            if (duration > 0f) TalkMonster.ReserveReply(this, friend, duration);
+            else Speak(idleSounds, lookAt: idleLookTarget);
+        }
+
+        bool IAllyTalker.CanTradeLines => canThink && !IsDead && !InitialCorpse.HasValue && !moving && !Healing && Time.time >= fearUntil;
+        void IAllyTalker.AnswerAlly(Transform speaker) => Speak(answers, lookAt: speaker);
+
+        private void TurnHead()
+        {
+            if (head == null || head.parent == null) return;
+            Transform target = voice != null && voice.isPlaying ? talkTarget : null;
+            bool idle = !moving && (schedule is Schedule.Idle or Schedule.Seated or Schedule.Follow or Schedule.FollowScared);
+            if (target == null && idle)
+            {
+                if (Time.time >= nextIdleLook)
+                {
+                    nextIdleLook = Time.time + .2f;
+                    var player = GlobalGorillaTransform;
+                    idleLookTarget = player != null && (player.position - EyePosition()).sqrMagnitude <= 16f &&
+                        CanSee(player) ? player : null;
+                }
+                target = idleLookTarget;
+            }
+            if (sequence is "sitlookleft" or "sitlookright") target = null;
+            float yaw = 0f, pitch = 0f;
+            if (target != null)
+            {
+                Vector3 eyes = target.TryGetComponent<GNPC>(out var npc) ? npc.EyePosition() : target.position;
+                Vector3 gaze = eyes - EyePosition();
+                Vector3 bearing = Flat(gaze);
+                yaw = Mathf.Clamp(Vector3.SignedAngle(transform.forward, bearing, transform.up), -60f, 60f);
+                pitch = Mathf.Clamp(Mathf.Atan2(gaze.y, bearing.magnitude) * Mathf.Rad2Deg, -35f, 35f);
+            }
+            headYaw = Mathf.MoveTowardsAngle(headYaw, yaw, 180f * Time.deltaTime);
+            headPitch = Mathf.MoveTowards(headPitch, pitch, 120f * Time.deltaTime);
+            if (Mathf.Abs(headYaw) <= .01f && Mathf.Abs(headPitch) <= .01f) return;
+            animatedHeadPose = head.localRotation;
+            Quaternion turn = Quaternion.AngleAxis(headYaw, transform.up);
+            head.rotation = Quaternion.AngleAxis(-headPitch, turn * transform.right) * turn * head.rotation;
+            headTurnApplied = true;
+        }
+
+        private void RestoreHeadPose()
+        {
+            if (!headTurnApplied) return;
+            if (head != null) head.localRotation = animatedHeadPose;
+            headTurnApplied = false;
+        }
+
+        private void InitializeFootsteps()
+        {
+            if (Seated) return;
+            footstepClips = Enumerable.Range(1, 4).Select(i => Plugin.Instance.LoadAsset<AudioClip>(FootstepAudio + "pl_step" + i + ".wav"))
+                .Where(clip => clip != null).ToArray();
+            var bones = GetComponentsInChildren<Transform>(true);
+            for (int i = 0; i < footSources.Length; i++)
+            {
+                string name = i == 0 ? "Bip02 L Foot" : "Bip02 R Foot";
+                var foot = bones.FirstOrDefault(bone => bone.name == name);
+                if (foot == null) continue;
+                var source = foot.gameObject.AddComponent<AudioSource>();
+                source.playOnAwake = false;
+                source.spatialBlend = 1f;
+                source.minDistance = 1f;
+                source.maxDistance = 18f;
+                footSources[i] = source;
+            }
+        }
+
+        private void PlayFootstep(int foot)
+        {
+            var source = footSources[foot];
+            if (source == null) return;
+            int count = Physics.RaycastNonAlloc(source.transform.position + Vector3.up * .12f, Vector3.down, groundHits,
+                .45f, groundLayer, QueryTriggerInteraction.Ignore);
+            bool grounded = false;
+            for (int i = 0; i < count; i++)
+            {
+                var hit = groundHits[i];
+                if (hit.normal.y < .45f || hit.transform.GetComponentInParent<GNPC>() != null) continue;
+                grounded = true;
+                break;
+            }
+            if (!grounded) return;
+            var clip = Choose(footstepClips);
+            if (clip == null) return;
+            source.clip = clip;
+            source.volume = running ? .55f : .37f;
+            source.Play();
+        }
+
+        private void Pain()
+        {
+            if (Time.time < nextPain) return;
+            nextPain = Time.time + Random.Range(.5f, .75f);
+            Speak(painSounds, true);
+        }
+
+        private void MatchRagdoll(GameObject ragdoll)
+        {
+            lastRagdoll = ragdoll;
+            var liveModel = animator != null ? animator.transform : transform.Find("scientist");
+            var ragModel = ragdoll.transform.Find("scientist");
+            if (liveModel != null && ragModel != null) AnimatedRagdollHandoff.CopyPose(liveModel, ragModel);
+            ApplyAppearance(ragdoll);
+            foreach (var renderer in ragdoll.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+                renderer.updateWhenOffscreen = true;
+            foreach (var renderer in GetComponentsInChildren<Renderer>(true))
+                renderer.enabled = false;
+
+            var colliders = ragdoll.GetComponentsInChildren<Collider>();
+            var liveColliders = GetComponentsInChildren<Collider>();
+            for (int i = 0; i < colliders.Length; i++)
+            {
+                for (int j = i + 1; j < colliders.Length; j++)
+                    Physics.IgnoreCollision(colliders[i], colliders[j]);
+                foreach (var liveCollider in liveColliders)
+                    Physics.IgnoreCollision(colliders[i], liveCollider);
+            }
+            Vector3 motion = OnMesh ? agent.velocity : Vector3.zero;
+            foreach (var rigidBody in ragdoll.GetComponentsInChildren<Rigidbody>())
+            {
+                if (motion.sqrMagnitude > .01f) rigidBody.linearVelocity += motion;
+                rigidBody.WakeUp();
+            }
+            if (ragModel != null && animator != null && animator.runtimeAnimatorController != null &&
+                animator.isInitialized && !fizzleWhenDead)
+            {
+                var state = animator.GetCurrentAnimatorStateInfo(0);
+                if (state.fullPathHash != 0)
+                    ragdoll.AddComponent<AnimatedRagdollHandoff>().Sample(ragModel, animator.runtimeAnimatorController, state);
+            }
+
+            if (InitialCorpse.HasValue) return;
+            var clip = Choose(deathSounds);
+            if (clip == null) return;
+            var sound = ragdoll.AddComponent<AudioSource>();
+            sound.spatialBlend = 1f;
+            sound.pitch = VoicePitch;
+            sound.PlayOneShot(clip);
+        }
+    }
+
+    internal sealed class ScientistAnimationEvents : MonoBehaviour
+    {
+        internal Scientist Owner;
+        public void ScientistEvent(AnimationEvent evt) => Owner?.HandleAnimationEvent(evt);
+    }
+
+    internal sealed class AnimatedRagdollHandoff : MonoBehaviour
+    {
+        internal static void CopyPose(Transform live, Transform ragdoll)
+        {
+            ragdoll.SetLocalPositionAndRotation(live.localPosition, live.localRotation);
+            for (int i = 0; i < live.childCount; i++)
+            {
+                var source = live.GetChild(i);
+                var target = ragdoll.Find(source.name);
+                if (target != null) CopyPose(source, target);
+            }
+        }
+        internal void Sample(Transform model, RuntimeAnimatorController controller, AnimatorStateInfo state)
+        {
+            StartCoroutine(Release(model, controller, state));
+        }
+
+        private IEnumerator Release(Transform model, RuntimeAnimatorController controller, AnimatorStateInfo state)
+        {
+            var bones = model.GetComponentsInChildren<Transform>(true);
+            var pose = bones.Select(bone => (bone.localPosition, bone.localRotation)).ToArray();
+            var bodies = model.GetComponentsInChildren<Rigidbody>();
+            var velocities = bodies.Select(body => (body.linearVelocity, body.angularVelocity)).ToArray();
+            foreach (var body in bodies) body.isKinematic = true;
+
+            var animator = model.gameObject.AddComponent<Animator>();
+            animator.runtimeAnimatorController = controller;
+            animator.applyRootMotion = false;
+            animator.fireEvents = false;
+            animator.speed = 0f;
+            animator.Play(state.fullPathHash, 0, state.normalizedTime);
+            animator.Update(0f);
+            RestorePose();
+            yield return new WaitForSecondsRealtime(.012f);
+
+            animator.enabled = false;
+            RestorePose();
+            Destroy(animator);
+            for (int i = 0; i < bodies.Length; i++)
+            {
+                bodies[i].isKinematic = false;
+                bodies[i].linearVelocity = velocities[i].linearVelocity;
+                bodies[i].angularVelocity = velocities[i].angularVelocity;
+                bodies[i].WakeUp();
+            }
+            Destroy(this);
+
+            void RestorePose()
+            {
+                for (int i = 0; i < bones.Length; i++)
+                    bones[i].SetLocalPositionAndRotation(pose[i].localPosition, pose[i].localRotation);
+            }
         }
     }
 }

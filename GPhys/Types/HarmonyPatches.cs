@@ -13,6 +13,7 @@
 // THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND.
 // See the GPhys License for details.
 
+using GPhys.Types.Patches;
 using HarmonyLib;
 using System;
 using System.Collections.Generic;
@@ -23,6 +24,7 @@ namespace GPhys.Types
     public class HarmonyPatches
     {
         private static Harmony instance;
+        public static Harmony Instance => instance ??= new Harmony(InstanceId);
 
         public static bool IsPatched { get; private set; }
         public const string InstanceId = PluginInfo.GUID;
@@ -47,9 +49,11 @@ namespace GPhys.Types
                     if (DisabledPatchTypes.Contains(type.FullName) || DisabledPatchTypes.Contains(type.Name))
                         continue;
 
-                    var patchAttr = type.GetCustomAttribute<HarmonyPatch>();
-                    if (patchAttr != null)
+                    if (type.IsDefined(typeof(HarmonyPatch), inherit: false))
                     {
+                        // make sure the patch isnt DecalMeshUploadPatch, since its loaded earlier
+                        if (type == typeof(DecalMeshUploadPatch))
+                            continue;
                         try
                         {
                             instance.CreateClassProcessor(type).Patch();

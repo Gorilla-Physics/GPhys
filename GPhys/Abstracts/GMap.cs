@@ -14,16 +14,12 @@
 // See the GPhys License for details.
 
 using GorillaLocomotion;
-using GPhys;
-using GPhys.Abstracts;
-
-using GPhys.Abstracts;
-
 using GPhys.Types;
 using GPhys.Types.Maps;
 using GPhys.Types.Objects;
 using GPhys.Types.Patches;
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using UnityEngine;
@@ -47,19 +43,24 @@ namespace GPhys.Abstracts
         /// </summary>
         public abstract string RoomSceneNameTrimmed { get; }
 
+        public virtual string RoomDisplayName => System.Text.RegularExpressions.Regex.Replace(
+            GetType().Name.Replace('_', ' '), "(?<=[a-z])(?=[A-Z])", " ");
+
         /// <summary>
         /// The spawn position of the player when the room is loaded.
         /// </summary>
         public virtual Vector3 spawnPos { get; }
 
         private Scene? _loadedScene;
+        private object _roomLifetime;
+        private readonly List<Coroutine> _roomCoroutines = new List<Coroutine>();
 
         /// <summary>
         /// Called when the room is loaded. Used for tasks such as setting up entities, items, or other game elements specific to this room.
         /// </summary>
         protected abstract void OnRoomLoad();
 
-        private List<GameObject> _roomObjects = new List<GameObject>();
+        internal List<GameObject> _roomObjects = new List<GameObject>();
 
         /// <summary>
         /// Called when the room is unloaded. Used for cleanup tasks such as removing entities, items, or other game elements specific to this room.
@@ -84,87 +85,73 @@ namespace GPhys.Abstracts
         /// </summary>
         public async void LoadRoom()
         {
-            VRGUI.Instance.SetLoading(true);
+            try
+            {
+                VRGUI.Instance.SetLoading(true);
+                await LoadRoomAsync();
+            }
+            catch (Exception e)
+            {
+                Debug.LogError($"Error loading room: {e}");
+            }
+            finally
+            {
+                VRGUI.Instance.SetLoading(false);
+            }
+        }
 
+        internal async Task LoadRoomAsync(Action enterRoom = null)
+        {
+            var lifetime = _roomLifetime = new object();
             if (!_loadedScene.HasValue || !_loadedScene.Value.isLoaded)
             {
-                var loadOp = SceneManager.LoadSceneAsync(RoomSceneName, new LoadSceneParameters(LoadSceneMode.Additive, LocalPhysicsMode.None));
-                loadOp.completed += (op) =>
+                string scenePath = RoomSceneName;
+                var load = SceneManager.LoadSceneAsync(scenePath, LoadSceneMode.Additive);
+                if (load == null)
+                    throw new InvalidOperationException($"Could not start loading scene '{scenePath}'.");
+
+                await Awaitable.FromAsyncOperation(load);
+                var scene = SceneManager.GetSceneByPath(scenePath);
+                if (!scene.IsValid())
+                    scene = SceneManager.GetSceneByName(RoomSceneNameTrimmed);
+                if (!scene.IsValid() || !scene.isLoaded)
+                    throw new InvalidOperationException($"Scene '{scenePath}' was not loaded.");
+
+                _loadedScene = scene;
+                SceneManager.SetActiveScene(scene);
+
+                RenderSettings.skybox = FindSceneSkyboxMaterial(scene);
+                DynamicGI.UpdateEnvironment();
+                foreach (Camera cam in Camera.allCameras) { cam.clearFlags = CameraClearFlags.Skybox; }
+
+                sceneName = caseCheckedStringName = scene.name;
+                roomBounds = Vector3.zero;
+                foreach (var root in scene.GetRootGameObjects())
                 {
-                    for (int i = 0; i < SceneManager.sceneCount; i++)
-                    {
-                        var loadedScene = SceneManager.GetSceneAt(i);
-                        Debug.Log(loadedScene.name + " - " + loadedScene.isLoaded + " - " + loadedScene.IsValid() + " - " + loadedScene.buildIndex);
-                        if (string.Equals(loadedScene.name, RoomSceneNameTrimmed, StringComparison.Ordinal))
-                        {
-                            _loadedScene = loadedScene;
-
-                            Debug.Log($"Loaded Scene: {_loadedScene.Value.name}, Root Count: {_loadedScene.Value.GetRootGameObjects().Length}");
-
-                            if (!_loadedScene.Value.IsValid() || !_loadedScene.Value.isLoaded)
-                            {
-                                Debug.LogError($"Scene '{RoomSceneName}' is not valid or not loaded.");
-                                return;
-                            }
-                            // calculate room bounds
-                            roomBounds = Vector3.zero;
-                            var rootObjects = _loadedScene.Value.GetRootGameObjects();
-                            for (int i2 = 0; i2 < rootObjects.Length; i2++)
-                            {
-                                var renderers = rootObjects[i2].GetComponentsInChildren<Renderer>();
-                                for (int j = 0; j < renderers.Length; j++)
-                                {
-                                    var size = renderers[j].bounds.size;
-                                    if (size.x > roomBounds.x) roomBounds.x = size.x;
-                                    if (size.y > roomBounds.y) roomBounds.y = size.y;
-                                    if (size.z > roomBounds.z) roomBounds.z = size.z;
-                                }
-                            }
-
-                            sceneName = _loadedScene.Value.name;
-                            Debug.Log($"Setting active scene to: {_loadedScene.Value.name}");
-                            SceneManager.SetActiveScene(_loadedScene.Value);
-
-                            RenderSettings.skybox = FindSceneSkyboxMaterial(_loadedScene.Value);
-                            LightProbes.Tetrahedralize();
-                            DynamicGI.UpdateEnvironment();
-
-                            foreach (Camera cam in Camera.allCameras) { cam.clearFlags = CameraClearFlags.Skybox; }
-
-                            caseCheckedStringName = loadedScene.name;
-                            switch (loadedScene.name) // what music to play for each scene and what gravity to set.
-                            {
-                                case string name when name.Contains("camp_xenintro"):
-                                    _ = RunAfterDelay(4140, () => MusicPlayer.PlayMusic(6, true)); // wait for the nihalanth to say "FREEMAN"
-                                    GravityModif.SetGravity(4f);
-                                    foreach (Camera cam in Camera.allCameras) { cam.farClipPlane = 9000f; }
-                                    break;
-
-                                case string name when name.Contains("camp_xengonarchlair"):
-                                    MusicPlayer.StopMusic(); // the gonarch plays the music, so we stop it here to prevent weird layering.
-                                    GravityModif.SetGravity(4f);
-                                    foreach (Camera cam in Camera.allCameras) { cam.farClipPlane = 9000f; }
-                                    break;
-
-                                case string name when name.Contains("camp_xenmines"):
-                                    GravityModif.SetGravity(5f);
-                                    SuspenseManager.PlaySuspense(1);
-                                    foreach (Camera cam in Camera.allCameras) { cam.farClipPlane = 9000f; }
-                                    break;
-                            }
-
-                            ProcessSceneObjects(_loadedScene.Value);
-                            return;
-                        }
-                    }
-
-                    Debug.LogError($"Scene '{RoomSceneName}' not found in loaded scenes.");
-                };
-                while (!loadOp.isDone)
-                {
-                    await Task.Yield();
+                    foreach (var renderer in root.GetComponentsInChildren<Renderer>())
+                        roomBounds = Vector3.Max(roomBounds, renderer.bounds.size);
                 }
-                _loadedScene = SceneManager.GetSceneByName(RoomSceneName);
+
+                if (sceneName.Contains("camp_xenintro"))
+                {
+                    _ = RunAfterDelay(4140, () => MusicPlayer.PlayMusic(6, true)); // Wait for the Nihilanth's line.
+                    GravityModif.SetGravity(4f);
+                    foreach (Camera cam in Camera.allCameras) { cam.farClipPlane = 9000f; }
+                }
+                else if (sceneName.Contains("camp_xengonarchlair"))
+                {
+                    MusicPlayer.StopMusic(); // Gonarch controls the music in this room.
+                    GravityModif.SetGravity(4f);
+                    foreach (Camera cam in Camera.allCameras) { cam.farClipPlane = 9000f; }
+                }
+                else if (sceneName.Contains("camp_xenmines"))
+                {
+                    GravityModif.SetGravity(5f);
+                    SuspenseManager.PlaySuspense(1);
+                    foreach (Camera cam in Camera.allCameras) { cam.farClipPlane = 9000f; }
+                }
+
+                ProcessSceneObjects(scene);
             }
             else
             {
@@ -172,15 +159,14 @@ namespace GPhys.Abstracts
             }
 
             await Task.Delay(100);
+            if (_roomLifetime != lifetime) return;
             TeleportPatch.TeleportGTPlayer(spawnPos, true);
+            enterRoom?.Invoke();
 
             await Task.Delay(500);
-
+            if (_roomLifetime != lifetime) return;
             VRGUI.Instance.SetLoading(false);
-
             OnRoomLoad();
-
-            Debug.Log($"Loaded Scene: {_loadedScene.Value.name}, Root Count: {_loadedScene.Value.GetRootGameObjects().Length}");
         }
 
         /// <summary>
@@ -201,9 +187,9 @@ namespace GPhys.Abstracts
         public bool chopperAlrSpawned = false;
         private void ProcessSceneObjects(Scene scene)
         {
-            Plugin.Instance.createdObjects.ForEach(UnityEngine.Object.Destroy); // remove all objects created by the plugin, we are loading a new room so they should be gone.
-            _roomObjects = scene.GetRootGameObjects() != null ? new List<GameObject>(scene.GetRootGameObjects()) : new List<GameObject>();
-            foreach (GameObject rootObj in scene.GetRootGameObjects())
+            Plugin.Instance.createdObjects.ForEach(UnityEngine.Object.Destroy); // Remove plugin objects from the previous room.
+            _roomObjects = new List<GameObject>(scene.GetRootGameObjects());
+            foreach (GameObject rootObj in _roomObjects)
             {
                 foreach (Transform child in rootObj.GetComponentsInChildren<Transform>(false))
                 {
@@ -334,7 +320,6 @@ namespace GPhys.Abstracts
                                         ? Types.Util.VectorUtil.FromString(parts[2])
                                         : Vector3.zero;
                                 }
-                                UnityEngine.Object.DontDestroyOnLoad(teleporter.gameObject);
                                 break;
 
                             case "Manta":
@@ -468,8 +453,15 @@ namespace GPhys.Abstracts
 
         public async Task RunAfterDelay(int milliseconds, Action action)
         {
+            var lifetime = _roomLifetime;
             await Task.Delay(milliseconds);
-            action();
+            if (_roomLifetime == lifetime)
+                action();
+        }
+
+        protected void StartRoomCoroutine(IEnumerator routine)
+        {
+            _roomCoroutines.Add(MapManager.Instance.StartCoroutine(routine));
         }
 
         /// <summary>
@@ -478,11 +470,19 @@ namespace GPhys.Abstracts
         /// <param name="destroy">Deletes the room</param>
         public void UnloadRoom(PlayerPosition playerPosition, bool destroy = false)
         {
+            TeleportPatch.TeleportGTPlayer(playerPosition.position);
+            UnloadRoom(destroy);
+        }
+
+        /// <summary>
+        /// Unloads the room.
+        /// </summary>
+        /// <param name="destroy">Deletes the room</param>
+        public async void UnloadRoom(bool destroy = false)
+        {
             try
             {
-                TeleportPatch.TeleportGTPlayer(playerPosition.position);
-                MapObjectParent.SetActive(false);
-                OnRoomUnload();
+                await UnloadRoomAsync(destroy);
             }
             catch (Exception e)
             {
@@ -490,24 +490,42 @@ namespace GPhys.Abstracts
             }
         }
 
-        /// <summary>
-        /// Unloads the room.
-        /// </summary>
-        /// <param name="destroy">Deletes the room</param>
-        public void UnloadRoom(bool destroy = false)
+        internal async Task UnloadRoomAsync(bool destroy = true)
         {
             if (!_loadedScene.HasValue || !_loadedScene.Value.isLoaded) return;
-            OnRoomUnload();
-            if (destroy)
+
+            _roomLifetime = null;
+            foreach (var routine in _roomCoroutines)
+                MapManager.Instance.StopCoroutine(routine);
+            _roomCoroutines.Clear();
+
+            try
             {
-                SceneManager.UnloadSceneAsync(_loadedScene.Value);
-                //_loadedScene = null;
+                OnRoomUnload();
+            }
+            catch (Exception e)
+            {
+                Debug.LogError($"Error cleaning up room '{sceneName}': {e}");
+            }
+
+            if (!destroy)
+            {
+                foreach (GameObject rootObj in _roomObjects)
+                {
+                    if (rootObj != null) rootObj.SetActive(false);
+                }
                 return;
             }
-            foreach (GameObject rootObj in _roomObjects)
-            {
-                rootObj.SetActive(false);
-            }
+
+            var unload = SceneManager.UnloadSceneAsync(_loadedScene.Value, UnloadSceneOptions.UnloadAllEmbeddedSceneObjects);
+            if (unload == null)
+                throw new InvalidOperationException($"Could not start unloading scene '{sceneName}'.");
+
+            await Awaitable.FromAsyncOperation(unload);
+            Plugin.Instance.createdObjects.RemoveAll(obj => obj == null);
+            _loadedScene = null;
+            _roomObjects.Clear();
+            MapObjectParent = null;
         }
     }
 }

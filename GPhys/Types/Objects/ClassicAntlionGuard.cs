@@ -926,7 +926,7 @@ namespace GPhys.Types.Objects
             {
                 var npc = cachedNPCs[i];
                 if (npc == null || npc.IsDead) continue;
-                if (npc is Scientist sci && !sci.IsDead)
+                if (npc is ClassicScientist sci && !sci.IsDead)
                 {
                     sharedPotentialTargets.Add(sci.transform);
                 }
@@ -1042,9 +1042,9 @@ namespace GPhys.Types.Objects
                 knockback.y = 0.4f;
                 GTHealth.Instance.DoLaunch(knockback * 10f);
             }
-            else if (playerTransform.GetComponent<Scientist>() != null)
+            else if (playerTransform.GetComponent<ClassicScientist>() != null)
             {
-                var sci = playerTransform.GetComponent<Scientist>();
+                var sci = playerTransform.GetComponent<ClassicScientist>();
                 sci.TakeDamage(damage);
             }
         }

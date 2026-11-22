@@ -138,6 +138,7 @@ namespace GPhys.Types
         private Transform introStage2;
         private CanvasGroup introCanvasGroup;
         private Coroutine currentIntroCoroutine;
+        internal bool IsHEVIntroReady { get; private set; }
 
         public Transform CameraTarget;
         public bool matchCameraFOV = false;
@@ -211,50 +212,58 @@ namespace GPhys.Types
                 introRoot.gameObject.SetActive(false);
             }
         }
-        public IEnumerator ShowHEVIntroStage1()
+        internal void StartHEVIntro(bool fullIntro, float logonDuration)
         {
-            if (introStage1 == null) yield break;
+            if (introStage1 == null || introStage2 == null) return;
 
-            // Show intro root
-            Transform introRoot = findBone("Intro");
-            if (introRoot != null)
-            {
-                introRoot.gameObject.SetActive(true);
-                introCanvasGroup.alpha = 1f;
-            }
+            if (currentIntroCoroutine != null)
+                StopCoroutine(currentIntroCoroutine);
 
-            // Show Stage1 elements
             introStage1.gameObject.SetActive(true);
             introStage2.gameObject.SetActive(false);
+            introCanvasGroup.alpha = 1f;
+            introCanvasGroup.gameObject.SetActive(true);
 
             // Animate title, description, and standby text
             StartCoroutine(TypewriteEffect(findBone("TitleHEV")?.GetComponent<TextMeshProUGUI>(), 0.03f));
             StartCoroutine(TypewriteEffect(findBone("DescHEV")?.GetComponent<TextMeshProUGUI>(), 0.02f));
             StartCoroutine(TypewriteEffect(findBone("Standby")?.GetComponent<TextMeshProUGUI>(), 0.1f));
 
-            if (HEVSuit.Instance.soundEffects.TryGetValue("hev_logon", out AudioClip logon))
-            {
-                yield return new WaitForSeconds(logon.length);
-            }
-            else
-            {
-                yield return new WaitForSeconds(10f);
-            }
-
-            if (PlayerPrefs.GetInt("DidHEV", 0) == 0)
-            {
-                // Hide Stage1 and prepare for Stage2
-                introStage1.gameObject.SetActive(false);
-                introStage2.gameObject.SetActive(true);
-            }
-            else
-            {
-                // fade out our group and then disable after
-                yield return StartCoroutine(FadeCanvasGroup(introCanvasGroup, 0f, 1f));
-                introRoot.gameObject.SetActive(false);
-            }
+            currentIntroCoroutine = fullIntro ? null : StartCoroutine(HideShortIntro(logonDuration));
         }
 
+        private IEnumerator HideShortIntro(float logonDuration)
+        {
+            yield return new WaitForSeconds(logonDuration);
+            yield return FadeCanvasGroup(introCanvasGroup, 0f, 1f);
+            introCanvasGroup.gameObject.SetActive(false);
+            currentIntroCoroutine = null;
+        }
+
+        internal void CancelHEVIntro()
+        {
+            if (currentIntroCoroutine != null)
+            {
+                StopCoroutine(currentIntroCoroutine);
+                currentIntroCoroutine = null;
+            }
+
+            if (introCanvasGroup != null)
+                introCanvasGroup.gameObject.SetActive(false);
+        }
+
+        internal void ShowHEVIntroStage2()
+        {
+            if (introStage1 == null || introStage2 == null) return;
+
+            // The prefab has all four panels enabled. Reveal them as their voice cues play.
+            findBone("ReactiveArmorSys")?.gameObject.SetActive(false);
+            findBone("ACS")?.gameObject.SetActive(false);
+            findBone("AMSC")?.gameObject.SetActive(false);
+            findBone("HEVWidget")?.gameObject.SetActive(false);
+            introStage1.gameObject.SetActive(false);
+            introStage2.gameObject.SetActive(true);
+        }
 
         public IEnumerator ShowHEVWidget()
         {
@@ -813,6 +822,7 @@ namespace GPhys.Types
             ConsoleHoldPoint.gameObject.SetActive(false);
             captionsText.text = "";
             StartCoroutine(FadeCaptionsText(0f, 0.1f));
+            IsHEVIntroReady = true;
         }
 
         public void FixedUpdate()

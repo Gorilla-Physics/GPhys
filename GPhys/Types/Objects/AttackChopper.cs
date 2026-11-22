@@ -43,7 +43,7 @@ namespace GPhys.Types.Objects
         public class AttackChopper_TechDemoSequence : AttackChopperSequence
         {
             public GameObject firstTargetPoint;
-            public GameObject secondObjectPoint; // we bomb during this one
+            public GameObject secondObjectPoint;      
             public bool firstPointReached = false;
             public bool secondPointReached = false;
             public bool sequenceCompleted = false;
@@ -62,7 +62,6 @@ namespace GPhys.Types.Objects
 
             public async Task ManageThis()
             {
-                // wait until the distance to the first point is less than 10, then set firstPointReached to true
                 currentTarget = firstTargetPoint.transform;
                 while (!firstPointReached)
                 {
@@ -73,8 +72,6 @@ namespace GPhys.Types.Objects
                     await Task.Yield();
                 }
                 sequenceCompleted = true;
-                // stop it
-
             }
 
             public override void OnUpdate()
@@ -131,9 +128,7 @@ namespace GPhys.Types.Objects
 
             public void Start()
             {
-                // try get collider
                 Collider col = GetComponent<Collider>();
-                // try get bounds
                 if (col != null)
                 {
                     Bounds = col.bounds;
@@ -142,7 +137,6 @@ namespace GPhys.Types.Objects
                 {
                     Bounds = new Bounds(transform.position, Vector3.one * 5f);
                 }
-                // we're allowed to remove the collider if not null
                 if (col != null)
                 {
                     Destroy(col);
@@ -187,10 +181,10 @@ namespace GPhys.Types.Objects
         {
             public Vector3 pointInWorld;
             public float radius = 1f;
-            public bool ignoreBomb = false; // does the opposite where the chopper cant bomb no matter what 
-            public bool used = false; // if true, the chopper will ignore this area for bombing, but it will still try to go into it if it's the best position for attacking with guns
-            public bool comeBackAfterSeconds = false; // if true, the chopper will try to come back to this area after leaving it for bombing, even if it has a better position for guns, for a certain amount of seconds
-            public float comeBackTime = 10f; // how many seconds the chopper will try to come back to this area after leaving it for bombing
+            public bool ignoreBomb = false;             
+            public bool used = false;                             
+            public bool comeBackAfterSeconds = false;                                 
+            public float comeBackTime = 10f;                   
 
             public void Start()
             {
@@ -236,12 +230,18 @@ namespace GPhys.Types.Objects
 
         public State currentState = State.Patrol;
 
-        public const float CHOPPER_MAX_SPEED = 50f;
-        public const float CHOPPER_MAX_FIRING_SPEED = 30f;
-        public const float CHOPPER_ACCEL_RATE = 30f;
-        public const float HELICOPTER_GRAVITY = 20f;
-        public const float HELICOPTER_DT = 0.1f;
+        public const float UNIT = 0.048f;  // ~2.5x the original 0.019; scales Source velocity into Unity space
+        public const float CHOPPER_MAX_SPEED = 60f * 17.6f;       
+        public const float CHOPPER_MAX_FIRING_SPEED = 250f;           
+        public const float CHOPPER_ACCEL_RATE = 500f;
+        public const float HELICOPTER_GRAVITY = 384f;                
+        public const float HELICOPTER_DT = 0.1f;                    
         public const float HELICOPTER_FORCE_BLEND = 0.8f;
+
+        public Vector3 m_localAngularVelocity = Vector3.zero;
+        public Vector3 m_localAngles = Vector3.zero;
+        public bool m_bAnglesInitialized = false;
+        public float m_flFlightTickAccum = 0f;
 
         public float cruiseSpeed = 25f;
         public float maxSpeed = CHOPPER_MAX_SPEED;
@@ -316,15 +316,14 @@ namespace GPhys.Types.Objects
 
         public AttackChopper_BombArea currentBombAreaTarget;
 
-        // Path following variables
         public List<PathFinder.PathNode> currentPath;
         public int currentPathIndex = 0;
         public Vector3 currentPathTarget;
-        public float pathPointSmoothingDistance = 8f;
-        public float pathPointMinDistance = 3f;
+        public float pathPointSmoothingDistance = 15f;
+        public float pathNodeAdvanceRadius = 20f;   // how close to a node before we skip to the next
+        public float pathStaleTimeout = 15f;        // force a new path after this many seconds
         public bool isFollowingPath = false;
         public float lastPathUpdateTime = -100f;
-        public float pathUpdateInterval = 2f;
 
         public float lastGunTime;
         public float lastBombTime;
@@ -555,35 +554,16 @@ namespace GPhys.Types.Objects
             if (mindControlMovementInput.magnitude > 0.1f)
             {
                 Vector3 direction = (mindControlTargetPosition - transform.position).normalized;
-                //Vector3 force = direction * mindControlSpeed * rb.mass;
-                //rb.AddForce(force, ForceMode.Force);
                 m_vecTargetPosition = mindControlTargetPosition + direction * 12f;
-                //VisualDebug.Instance.DrawSphere("gay", m_vecTargetPosition, 1f, Color.cyan, 0.1f);
             }
             else
             {
                 m_vecTargetPosition = transform.position;
             }
 
-            float accelRate = acceleration * 0.7f;
-            Vector3 accel;
-
-            ComputeVelocity(m_vecTargetPosition, out accel);
-            ComputeAngularVelocity(accel, m_vecDesiredFaceDir);
-
-            // Make chopper face AWAY from camera (180 degrees opposite)
             if (mindControlCamera != null)
             {
-                float targetYaw = cameraYaw + 180f; // Add 180 degrees to face away from camera
-                float currentYaw = transform.eulerAngles.y;
-                float angleDifference = Mathf.DeltaAngle(currentYaw, targetYaw);
-
-                float rotationSpeed = Mathf.Clamp(angleDifference * 2f, -turnSpeed, turnSpeed);
-                Vector3 currentAngularVelocity = rb.angularVelocity;
-                currentAngularVelocity.y = rotationSpeed * Mathf.Deg2Rad;
-                rb.angularVelocity = currentAngularVelocity;
-
-                UpdateFacingDirection(this.transform.position + mindControlCamera.transform.forward * 6f, true);
+                UpdateFacingDirection(this.transform.position + mindControlCamera.transform.forward * 20f, true);
             }
 
             if (mindControlShooting && !chargeUpDebounce)
@@ -696,13 +676,8 @@ namespace GPhys.Types.Objects
         {
             if(debugMovement)
             {
-                // ui where you can set the target position, play with the pitch and bank stuff, etc.
-                // this is NOT a debbugger but rather an inspector
-                // 2 pages, 1 for values, and one for debug visualizations (like showing the target position, desired face dir, etc.)
-                // ai is normally disabled when this is open, so you can freely move the target position around and see how the chopper reacts to it without the ai trying to change it back
                 int w = 300;
                 int h = 25;
-                // make a gui window
                 GUILayout.BeginArea(new Rect(10, 10, w + 20, (h + 5) * 10 + 30));
                 switch(currentPage)
                 {
@@ -711,7 +686,6 @@ namespace GPhys.Types.Objects
                         hoverHeight = GUILayout.HorizontalSlider(hoverHeight, 0f, 50f);
                         GUILayout.Label($"Hover Height: {hoverHeight:F1}");
                         GUILayout.Space(10);
-                        // stablization 
                         allowUpdateStabilization = GUILayout.Toggle(allowUpdateStabilization, "Allow Stabilization");
                         if (!allowUpdateStabilization)
                         {
@@ -720,8 +694,6 @@ namespace GPhys.Types.Objects
                             GUILayout.Label($"Override Bank Angle: {overrideTargetBankAngle:F1}");
                             GUILayout.Label($"Override Pitch Angle: {overrideTargetPitchAngle:F1}");
                         }
-                        // m_vecTargetPosition
-                        // not implemented
                         break;
                 }
             }
@@ -739,53 +711,51 @@ namespace GPhys.Types.Objects
                 return;
             }
 
+            // Advance the patrol every frame, in every state — the chopper never stops moving.
+            AdvancePatrol();
+
             if (!debugMovement && !overrideTargetPosition)
             {
                 if (isBombing)
-                {
                     m_vecTargetPosition = bombingDestination;
-                }
                 else
-                {
-                    if (currentTarget != null)
-                    {
-                        m_vecTargetPosition = GetDesiredHoverPosition();
-                    }
-                    else
-                    {
-                        m_vecTargetPosition = patrolTarget;
-                    }
-                }
+                    m_vecTargetPosition = GetPatrolPosition();
             }
-            else
+            else if (overrideTargetPosition)
             {
-                if (overrideTargetPosition)
-                {
-                    m_vecTargetPosition = overridePosition;
-                }
+                m_vecTargetPosition = overridePosition;
             }
-            float MaxSpeed = maxSpeed;
-            float accelRate = acceleration * 0.7f;
 
-            Vector3 vecTargetPosition = ComputeActualTargetPosition(MaxSpeed, 1.2f, true);
-            Vector3 desiredFaceDir = !overrideFaceDirection ? isBombing ? ComputeActualTargetPosition(bombingDestination, MaxSpeed, 1.2f, true) : currentTarget != null
-                ? isCloseTo
-                    ? ComputeActualTargetPosition(currentTarget.transform.position, MaxSpeed, 1.2f, true)
-                    : vecTargetPosition
-                : vecTargetPosition : overrideFaceDir;
+            if (overrideFaceDirection)
+                UpdateFacingDirection(overrideFaceDir, true);
+            else if (isBombing)
+                UpdateFacingDirection(bombingDestination, true);
+            else if (currentTarget == null)
+                UpdateFacingDirection(m_vecTargetPosition, true);
+            else
+                UpdateFacingDirection(currentTarget.position, true);
 
-            Vector3 accel;
-            UpdateFacingDirection(desiredFaceDir, isCloseTo);
-            ComputeVelocity(vecTargetPosition, out accel);
-            ComputeAngularVelocity(accel, m_vecDesiredFaceDir);
             Flight();
+        }
+
+        /// Returns the world position the chopper should fly toward right now.
+        public Vector3 GetPatrolPosition()
+        {
+            return patrolTarget;
+        }
+
+        /// Fly toward the current random air node. When close, pick a new one.
+        public virtual void AdvancePatrol()
+        {
+            float dist = Vector3.Distance(transform.position, patrolTarget);
+            if (dist < pathNodeAdvanceRadius)
+                SetRandomPatrolTarget();
         }
 
         public virtual void FixedUpdate()
         {
             if (isDead || rb == null) return;
 
-            // Update camera position with smoothing in FixedUpdate
             if (mindControl && currentState == State.MindControlled && mindControlCamera != null)
             {
                 CalculateTargetCameraPosition();
@@ -813,44 +783,21 @@ namespace GPhys.Types.Objects
             if (rb == null)
                 return;
 
-            float dt = 1.0f;
-            Vector3 currentPosition = transform.position;
-            Vector3 currentVelocity = rb.velocity;
+            EnsureAnglesInitialized();
 
-            Vector3 deltaPos = m_vecTargetPosition - currentPosition;
+            m_localAngles += m_localAngularVelocity * Time.deltaTime;
+            m_localAngles.x = AngleNormalize(m_localAngles.x);
+            m_localAngles.y = AngleNormalize(m_localAngles.y);
+            m_localAngles.z = AngleNormalize(m_localAngles.z);
 
-            Vector3 accel;
-            accel.x = 2.0f * (deltaPos.x - currentVelocity.x * dt) / (dt * dt);
-            accel.z = 2.0f * (deltaPos.z - currentVelocity.z * dt) / (dt * dt);
-            accel.y = 2.0f * (deltaPos.y - currentVelocity.y * dt + 0.5f * (-Physics.gravity.y) * dt * dt) / (dt * dt);
-            accel.y = Mathf.Clamp(accel.y, (-Physics.gravity.y) * 0.2f, (-Physics.gravity.y) * 2.0f);
+            currentPitchAngle = m_localAngles.x;
+            currentBankAngle = m_localAngles.z;
 
-            Vector3 goalUp = accel.normalized;
+            transform.rotation = Quaternion.Euler(m_localAngles.x, m_localAngles.y, m_localAngles.z);
 
-            Vector3 forward = transform.forward;
-            Vector3 right = transform.right;
+            rb.angularVelocity = Vector3.zero;
 
-            float goalPitch = Mathf.Rad2Deg * Mathf.Asin(Mathf.Clamp(Vector3.Dot(forward, goalUp), -1f, 1f));
-            float goalRoll = Mathf.Rad2Deg * Mathf.Asin(Mathf.Clamp(Vector3.Dot(right, goalUp * 7f), -1f, 1f));
-            // flip goalRoll 
-            goalRoll = -goalRoll;
-
-            goalPitch = Mathf.Clamp(goalPitch, -maxPitchAngle, maxPitchAngle);
-            goalRoll = Mathf.Clamp(goalRoll, -maxBankAngle, maxBankAngle);
-
-            float goalYaw = Mathf.Atan2(m_vecDesiredFaceDir.x, m_vecDesiredFaceDir.z) * Mathf.Rad2Deg;
-
-            currentPitchAngle = Mathf.Lerp(currentPitchAngle, goalPitch, Time.deltaTime * stabilizationSpeed);
-            currentBankAngle = Mathf.Lerp(currentBankAngle, goalRoll, Time.deltaTime * stabilizationSpeed);
-
-            Quaternion yawRotation = Quaternion.Euler(0f, transform.eulerAngles.y, 0f);
-            Quaternion targetRotation = yawRotation * Quaternion.Euler(currentPitchAngle, 0f, currentBankAngle);
-            transform.rotation = Quaternion.Slerp(transform.rotation, targetRotation, Time.deltaTime * stabilizationSpeed);
-
-            Vector3 dampedAngularVelocity = rb.angularVelocity / (1f + rotationDamping * Time.deltaTime);
-            rb.angularVelocity = dampedAngularVelocity;
-
-            previousPosition = currentPosition;
+            previousPosition = transform.position;
         }
 
         public float GetMaxSpeed()
@@ -863,167 +810,214 @@ namespace GPhys.Types.Objects
             return maxSpeedFiring;
         }
 
-        public Vector3 ComputeActualTargetPosition(float flSpeed, float dt, bool bApplyNoise)
+        public Vector3 ComputeActualTargetPosition_Source(Vector3 desired_src, Vector3 origin_src, float flSpeed, float flTime, bool bApplyNoise)
         {
             if (bApplyNoise && Time.time >= m_flRandomOffsetTime)
             {
                 m_vecRandomOffset = new Vector3(
-                    UnityEngine.Random.Range(-8f, 8f),
-                    UnityEngine.Random.Range(-5f, 5f),
-                    UnityEngine.Random.Range(-8f, 8f)
+                    UnityEngine.Random.Range(-25.0f, 25.0f),
+                    UnityEngine.Random.Range(-25.0f, 25.0f),
+                    UnityEngine.Random.Range(-25.0f, 25.0f)
                 );
                 m_flRandomOffsetTime = Time.time + 1.0f;
             }
 
-            Vector3 dest = m_vecTargetPosition - transform.position;
+            Vector3 dest = desired_src - origin_src;
             float flDistToDesired = dest.magnitude;
-            if (flDistToDesired > flSpeed * dt)
+            if (flDistToDesired > flSpeed * flTime)
             {
-                float scale = (flSpeed * dt) / flDistToDesired;
+                float scale = (flSpeed * flTime) / flDistToDesired;
                 dest *= scale;
             }
-            dest += transform.position;
+            dest += origin_src;
 
             if (bApplyNoise)
                 dest += m_vecRandomOffset;
 
             return dest;
         }
-
-        public Vector3 ComputeActualTargetPosition(Vector3 targetBase, float flSpeed, float dt, bool bApplyNoise)
-        {
-            if (bApplyNoise && Time.time >= m_flRandomOffsetTime)
-            {
-                m_vecRandomOffset = new Vector3(
-                    UnityEngine.Random.Range(-8f, 8f),
-                    UnityEngine.Random.Range(-5f, 5f),
-                    UnityEngine.Random.Range(-8f, 8f)
-                );
-                m_flRandomOffsetTime = Time.time + 1.0f;
-            }
-            Vector3 dest = targetBase - transform.position;
-            float flDistToDesired = dest.magnitude;
-            if (flDistToDesired > flSpeed * dt)
-            {
-                float scale = (flSpeed * dt) / flDistToDesired;
-                dest *= scale;
-            }
-            dest += transform.position;
-            if (bApplyNoise)
-                dest += m_vecRandomOffset;
-            return dest;
-        }
-
 
         public virtual void UpdateFacingDirection(Vector3 vecActualDesiredPosition, bool forceDesiredDir = false)
         {
-            Vector3 targetDir = m_vecTargetPosition - transform.position;
             Vector3 desiredDir = vecActualDesiredPosition - transform.position;
-
-            targetDir.Normalize();
             desiredDir.Normalize();
+
             if (forceDesiredDir)
             {
                 m_vecDesiredFaceDir = desiredDir;
-                return;
             }
-
-            if (currentTarget != null)
+            else if (currentTarget != null && !isDead)
             {
-                m_vecDesiredFaceDir = targetDir;
+                m_vecDesiredFaceDir = (currentTarget.position - transform.position).normalized;
             }
             else
             {
                 m_vecDesiredFaceDir = desiredDir;
             }
+
+            if (m_vecDesiredFaceDir.sqrMagnitude < 1e-6f)
+                m_vecDesiredFaceDir = transform.forward;
         }
 
         public virtual void Flight()
         {
             if (rb == null) return;
 
-            if (m_flGoalSpeed < maxSpeed)
-                m_flGoalSpeed += acceleration * Time.fixedDeltaTime * 0.6f;
+            m_flFlightTickAccum += Time.deltaTime;
+            int guard = 0;
+            while (m_flFlightTickAccum >= HELICOPTER_DT && guard++ < 5)
+            {
+                m_flFlightTickAccum -= HELICOPTER_DT;
+                FlightTick();
+            }
+        }
+
+        public virtual void FlightTick()
+        {
+            if (rb == null) return;
+
+            EnsureAnglesInitialized();
+
+            // Always fly at the no-target speed, even while charging/firing/hunting.
+            float maxSpeed = CHOPPER_MAX_SPEED;
+            float accelRate = CHOPPER_ACCEL_RATE;
+
+            Vector3 origin_src = transform.position / UNIT;
+            Vector3 vel_src = rb.velocity / UNIT;
+            Vector3 desired_src = m_vecTargetPosition / UNIT;
+
+            float flCurrentSpeed = vel_src.magnitude;
+            float flDist = Mathf.Min(flCurrentSpeed + accelRate, maxSpeed);
+
+            Vector3 deltaPos = ComputeActualTargetPosition_Source(desired_src, origin_src, flDist, 1.0f, true);
+            deltaPos -= origin_src;
+
+            Vector3 accel;
+            accel.x = 2.0f * (deltaPos.x - vel_src.x);
+            accel.z = 2.0f * (deltaPos.z - vel_src.z);
+            accel.y = 2.0f * (deltaPos.y - vel_src.y) + HELICOPTER_GRAVITY;
+
+            accel.y = Mathf.Clamp(accel.y, HELICOPTER_GRAVITY * 0.2f, HELICOPTER_GRAVITY * 2.0f);
+
+            float flHorizLiftFactor = Mathf.Abs(accel.x) * 0.1f + Mathf.Abs(accel.z) * 0.1f;
+
+            const float MIN_DZ_DAMP = -500f;
+            const float MAX_DZ_DAMP = -1000f;
+            float flNewHorizLiftFactor = Mathf.Clamp(deltaPos.y, MAX_DZ_DAMP, MIN_DZ_DAMP);
+            flNewHorizLiftFactor = SimpleSplineRemapVal(flNewHorizLiftFactor, MIN_DZ_DAMP, MAX_DZ_DAMP, flHorizLiftFactor, 2.5f * (HELICOPTER_GRAVITY * 0.2f));
+            float flDampening = (flHorizLiftFactor != 0.0f) ? (flNewHorizLiftFactor / flHorizLiftFactor) : 1.0f;
+            if (flDampening < 1.0f)
+            {
+                accel.x *= flDampening;
+                accel.z *= flDampening;
+                flHorizLiftFactor = flNewHorizLiftFactor;
+            }
 
             Vector3 forward = transform.forward;
             Vector3 right = transform.right;
             Vector3 up = transform.up;
 
-            Vector3 angVel = rb.angularVelocity * Mathf.Rad2Deg;
-            float flSide = Vector3.Dot(m_vecDesiredFaceDir, right);
+            m_flForce *= HELICOPTER_FORCE_BLEND;
+            m_flForce += (accel.y + flHorizLiftFactor) * HELICOPTER_DT * (1.0f - HELICOPTER_FORCE_BLEND);
 
-            float yawForce = flSide * 55f;
-            angVel.y = Mathf.Lerp(angVel.y, yawForce, Time.fixedDeltaTime * 8f);
-            angVel.y *= 1.4f;
+            Vector3 vecImpulse = up * m_flForce;
 
-            float altitudeCorrection = 0f;
-            float desiredY = m_vecTargetPosition.y;
-            float altitudeError = desiredY - transform.position.y;
-            altitudeCorrection = Mathf.Clamp(altitudeError * 2f, -uprightForce, uprightForce);
+            ApplySidewaysDrag(right);
+            ApplyGeneralDrag();
 
-            float requiredUpwardForce = 0f; 
-            float totalUpwardForce = (uprightForce * 0.4f) + altitudeCorrection + requiredUpwardForce * 0.8f;
+            vecImpulse.y += -HELICOPTER_GRAVITY * HELICOPTER_DT;
 
-            Vector3 vecImpulse = up * totalUpwardForce;
-            rb.AddForce(vecImpulse, ForceMode.Force);
+            rb.velocity += vecImpulse * UNIT;
 
-            rb.angularVelocity = angVel * Mathf.Deg2Rad;
+            Vector3 goalUp = accel.normalized;
+
+            float goalPitch = Mathf.Rad2Deg * Mathf.Asin(Mathf.Clamp(Vector3.Dot(forward, goalUp), -1f, 1f)) * 0.75f;
+            float goalYaw = Mathf.Atan2(m_vecDesiredFaceDir.x, m_vecDesiredFaceDir.z) * Mathf.Rad2Deg;
+            float goalRoll = -(Mathf.Rad2Deg * Mathf.Asin(Mathf.Clamp(Vector3.Dot(right, goalUp), -1f, 1f)) + m_flGoalRollDmg);
+
+            goalPitch = Mathf.Clamp(goalPitch, -30f, 45f);
+            goalRoll = Mathf.Clamp(goalRoll, -45f, 45f);
+
+            float dt = 0.6f;
+            Vector3 goalAngAccel;
+            goalAngAccel.x = 2.0f * (Mathf.DeltaAngle(AngleNormalize(m_localAngles.x), goalPitch) - m_localAngularVelocity.x * dt) / (dt * dt);
+            goalAngAccel.y = 2.0f * (Mathf.DeltaAngle(AngleNormalize(m_localAngles.y), goalYaw) - m_localAngularVelocity.y * dt) / (dt * dt);
+            goalAngAccel.z = 2.0f * (Mathf.DeltaAngle(AngleNormalize(m_localAngles.z), goalRoll) - m_localAngularVelocity.z * dt) / (dt * dt);
+
+            goalAngAccel.x = Mathf.Clamp(goalAngAccel.x, -300f, 300f);
+            goalAngAccel.y = Mathf.Clamp(goalAngAccel.y, -120f, 120f);
+            goalAngAccel.z = Mathf.Clamp(goalAngAccel.z, -300f, 300f);
+
+            dt = 0.1f;
+            Vector3 angAccelAccel;
+            angAccelAccel.x = (goalAngAccel.x - m_vecAngAcceleration.x) / dt;
+            angAccelAccel.y = (goalAngAccel.y - m_vecAngAcceleration.y) / dt;
+            angAccelAccel.z = (goalAngAccel.z - m_vecAngAcceleration.z) / dt;
+
+            angAccelAccel.x = Mathf.Clamp(angAccelAccel.x, -1000f, 1000f);
+            angAccelAccel.y = Mathf.Clamp(angAccelAccel.y, -1000f, 1000f);
+            angAccelAccel.z = Mathf.Clamp(angAccelAccel.z, -1000f, 1000f);
+
+            m_vecAngAcceleration += angAccelAccel * 0.1f;
+
+            Vector3 angVel = m_localAngularVelocity;
+            angVel += m_vecAngAcceleration * 0.1f;
+            angVel.y = Mathf.Clamp(angVel.y, -120f, 120f);
+            m_localAngularVelocity = angVel;
         }
 
-        public virtual void ComputeVelocity(Vector3 vecTargetPosition, out Vector3 pVecAccel)
+        public void EnsureAnglesInitialized()
         {
-            Vector3 deltaPos = vecTargetPosition - transform.position;
-            float dt = 1.5f;
-            pVecAccel = new Vector3();
-            pVecAccel.x = (deltaPos.x - rb.velocity.x * dt) / (dt * dt);
-            pVecAccel.y = (deltaPos.y - rb.velocity.y * dt) / (dt * dt);
-            pVecAccel.z = (deltaPos.z - rb.velocity.z * dt) / (dt * dt);
-
-            pVecAccel.x = Mathf.Clamp(pVecAccel.x, -8f, 8f);
-            pVecAccel.y = Mathf.Clamp(pVecAccel.y, -8f, 8f);
-            pVecAccel.z = Mathf.Clamp(pVecAccel.z, -12f, 18f);
-
-            Vector3 force = pVecAccel * rb.mass * 1.0f;
-            rb.AddForce(force, ForceMode.Force);
-        }
-
-        public virtual void ComputeAngularVelocity(Vector3 vecGoalUp, Vector3 vecFacingDirection)
-        {
-            if (isDead) return;
-
-            if (m_vecDesiredFaceDir.magnitude > 0.1f)
-            {
-                Vector3 targetDirection = m_vecDesiredFaceDir;
-                targetDirection.y = 0;
-
-                if (targetDirection.magnitude > 0.1f)
-                {
-                    float currentYaw = transform.eulerAngles.y;
-                    float targetYaw = Quaternion.LookRotation(targetDirection).eulerAngles.y;
-
-                    float angleDifference = Mathf.DeltaAngle(currentYaw, targetYaw);
-
-                    float rotationSpeed = Mathf.Clamp(angleDifference * 0.5f, -turnSpeed, turnSpeed);
-
-                    Vector3 currentAngularVelocity = rb.angularVelocity;
-                    currentAngularVelocity.y = rotationSpeed * Mathf.Deg2Rad;
-                    rb.angularVelocity = currentAngularVelocity;
-                }
-            }
+            if (m_bAnglesInitialized) return;
+            Vector3 e = transform.eulerAngles;
+            m_localAngles = new Vector3(AngleNormalize(e.x), AngleNormalize(e.y), AngleNormalize(e.z));
+            m_localAngularVelocity = Vector3.zero;
+            m_vecAngAcceleration = Vector3.zero;
+            m_bAnglesInitialized = true;
         }
 
         public virtual void ApplySidewaysDrag(Vector3 right)
         {
-            Vector3 vecNewVelocity = rb.velocity;
-            vecNewVelocity.x *= 1.0f - Mathf.Abs(right.x) * 0.008f;
-            vecNewVelocity.y *= 1.0f - Mathf.Abs(right.y) * 0.008f;
-            vecNewVelocity.z *= 1.0f - Mathf.Abs(right.z) * 0.008f;
-            rb.velocity = vecNewVelocity;
+            Vector3 v = rb.velocity;
+            v.x *= 1.0f - Mathf.Abs(right.x) * 0.1f;
+            v.y *= 1.0f - Mathf.Abs(right.y) * 0.1f;
+            v.z *= 1.0f - Mathf.Abs(right.z) * 0.1f;
+            rb.velocity = v;
         }
 
         public virtual void ApplyGeneralDrag()
         {
-            rb.velocity *= 0.997f;
+            rb.velocity *= 0.995f;
+        }
+
+        public static float AngleNormalize(float angle)
+        {
+            angle = angle % 360f;
+            if (angle > 180f) angle -= 360f;
+            if (angle < -180f) angle += 360f;
+            return angle;
+        }
+
+        public static float UTIL_Approach(float target, float value, float speed)
+        {
+            float delta = target - value;
+            if (delta > speed) value += speed;
+            else if (delta < -speed) value -= speed;
+            else value = target;
+            return value;
+        }
+
+        public static float SimpleSpline(float value)
+        {
+            float valueSquared = value * value;
+            return (3f * valueSquared - 2f * valueSquared * value);
+        }
+
+        public static float SimpleSplineRemapVal(float val, float A, float B, float C, float D)
+        {
+            if (A == B) return val >= B ? D : C;
+            float cVal = (val - A) / (B - A);
+            return C + (D - C) * SimpleSpline(cVal);
         }
 
         public Vector3 GetDesiredPosition()
@@ -1063,7 +1057,7 @@ namespace GPhys.Types.Objects
             if (currentTarget == null)
                 return;
 
-            if(lastBombRunTime + 30f > Time.time) // we don't want to cosntatly start bombing runs if the player is just outside of range, so we add a cooldown to it. This also prevents us from starting multiple runs at once
+            if(lastBombRunTime + 30f > Time.time)                                  
                 return;
 
             lastBombRunTime = Time.time;
@@ -1085,19 +1079,22 @@ namespace GPhys.Types.Objects
 
             Vector3 startPosition = transform.position;
 
-            // Lock direction once. No corrections mid-run.
-            Vector3 chargeDirection = (currentBombAreaTarget != null ? currentBombAreaTarget.pointInWorld : currentTarget.position - startPosition).normalized;
+            Vector3 playerPosition = currentTarget.position;
+            Vector3 chargeDirection = Vector3.ProjectOnPlane(playerPosition - startPosition, Vector3.up).normalized;
+            if (chargeDirection == Vector3.zero)
+                chargeDirection = Vector3.ProjectOnPlane(transform.forward, Vector3.up).normalized;
 
-            // WAIT! before we do anything, we need to make sure there are no AttackChopper_BombArea's that have ignoreBomb true
-            for (int i = 0; AttackChopper_TargetArea.allTargetAreas.Count > 0; i++)
+            Vector3 crossEnd = new Vector3(playerPosition.x, playerPosition.y + bombAltitudeAboveTarget, playerPosition.z) + chargeDirection * bombCrossOverDistance;
+            bombingDestination = crossEnd;
+
+            for (int i = 0; i < AttackChopper_TargetArea.allTargetAreas.Count; i++)
             {
-                AttackChopper_TargetArea area = AttackChopper_TargetArea.allTargetAreas[i % AttackChopper_TargetArea.allTargetAreas.Count];
+                AttackChopper_TargetArea area = AttackChopper_TargetArea.allTargetAreas[i];
                 if(area.GetType() == typeof(AttackChopper_BombArea))
                 {
                     AttackChopper_BombArea bombArea = (AttackChopper_BombArea)area;
                     if (bombArea.ignoreBomb)
                     {
-                        // now lets calculate and check if inside from bombArea.IsPositionInside, check every 4 unity units, times the max distance we can travel during the charge (chargeDirection * maxSpeed * chargeDuration)
                         float checkDistance = 4f;
                         float maxTravelDistance = maxSpeed * chargeDuration;
                         if (checkDistance > maxTravelDistance)
@@ -1109,7 +1106,6 @@ namespace GPhys.Types.Objects
                             Vector3 checkPos = startPosition + chargeDirection * d;
                             if (bombArea.IsPositionInside(checkPos))
                             {
-                                // if we are inside, we need to abort the bombing run
                                 isBombing = false;
                                 yield break;
                             }
@@ -1120,7 +1116,6 @@ namespace GPhys.Types.Objects
 
             while (isBombing)
             {
-                // Stop after duration
                 if (Time.time - startTime >= chargeDuration)
                 {
                     break;
@@ -1137,7 +1132,11 @@ namespace GPhys.Types.Objects
                     break;
                 }
 
-                m_vecTargetPosition = transform.position + chargeDirection * 100f;
+                if (Vector3.Dot(transform.position - crossEnd, chargeDirection) > 0f)
+                    break;
+
+                bombingDestination = crossEnd;
+                m_vecTargetPosition = crossEnd;
 
                 if (Time.time - lastBombTime >= bombInterval)
                 {
@@ -1150,7 +1149,6 @@ namespace GPhys.Types.Objects
 
             isBombing = false;
 
-            // After charge, transition cleanly
             ChangeState(State.Evade);
         }
 
@@ -1169,7 +1167,6 @@ namespace GPhys.Types.Objects
             }
             else
             {
-                // Use path following for patrol
                 if (isFollowingPath && currentPath != null)
                 {
                     return currentPathTarget;
@@ -1228,7 +1225,6 @@ namespace GPhys.Types.Objects
 
             for(int i = 0; i < AttackChopper_TargetArea.allTargetAreas.Count; i++)
             {
-                // currentBombAreaTarget
                 AttackChopper_TargetArea area = AttackChopper_TargetArea.allTargetAreas[i];
                 if(area == null) continue;
                 if (area.GetType() == typeof(AttackChopper_BombArea))
@@ -1252,11 +1248,8 @@ namespace GPhys.Types.Objects
             {
                 var target = sharedPotentialTargets[i];
                 if (target == null) continue;
-
                 float distance = Vector3.Distance(transform.position, target.position);
-                if (distance > detectionRange) continue;
-
-                if (CanSeeTarget(target) && distance < closestDistance)
+                if (CanSee(target) && distance < closestDistance)
                 {
                     closestDistance = distance;
                     bestTarget = target;
@@ -1273,7 +1266,6 @@ namespace GPhys.Types.Objects
                     if (currentState == State.Idle || currentState == State.Patrol)
                     {
                         ChangeState(State.Hunt);
-                        PlaySound(alertSounds);
                     }
                 }
 
@@ -1282,20 +1274,10 @@ namespace GPhys.Types.Objects
             }
             else if (currentTarget != null)
             {
-                float distance = Vector3.Distance(transform.position, currentTarget.position);
-                if (distance > loseTargetRange)
-                {
-                    currentTarget = null;
-                    canSeeTarget = false;
-                    ChangeState(State.Patrol);
-                }
-                else
-                {
-                    canSeeTarget = false;
-                }
+                canSeeTarget = false;
             }
 
-            if (currentState != State.Bombing) // if we are already bombing, we dont want to change our target area until we are done
+            if (currentState != State.Bombing)                  
             {
                 if (bestBombTarget != null)
                 {
@@ -1319,14 +1301,12 @@ namespace GPhys.Types.Objects
 
         public virtual void UpdateState()
         {
-            // Prevent state changes while bombing
             if (currentState == State.Bombing)
                 return;
 
             if(currentBombAreaTarget != null)
             {
-                // we have a target!
-                if (currentState != State.Bombing && isAllowedToFireBomb && !currentBombAreaTarget.used) // we dont have a timer limit
+                if (currentState != State.Bombing && isAllowedToFireBomb && !currentBombAreaTarget.used)       
                 {
                     ChangeState(State.Bombing);
                     currentBombAreaTarget.Used();
@@ -1336,6 +1316,9 @@ namespace GPhys.Types.Objects
 
             State newState = currentState;
             float timeSinceStateChange = Time.time - lastStateChangeTime;
+
+            if (!isFollowingPath && Vector3.Distance(transform.position, patrolTarget) < 10f)
+                SetRandomPatrolTarget();
 
             switch (currentState)
             {
@@ -1351,19 +1334,15 @@ namespace GPhys.Types.Objects
                         newState = State.Hunt;
                     else 
                     {
-                        // Update path following during patrol
                         UpdatePathFollowing();
-                        
-                        // Check if we need to set a new patrol target (for non-path following)
-                        if (!isFollowingPath && Vector3.Distance(transform.position, patrolTarget) < 10f)
-                            SetRandomPatrolTarget();
+                       
                     }
                     break;
 
                 case State.Hunt:
                     if (currentTarget == null)
                         newState = State.Patrol;
-                    else if (Vector3.Distance(transform.position, currentTarget.position) <= attackRange && UnityEngine.Random.RandomRange(0, ChopperChanceBomb) != UnityEngine.Random.RandomRange(0, ChopperChanceBomb))
+                    else if (Time.time >= cooldownUntil && Vector3.Distance(transform.position, currentTarget.position) <= attackRange && UnityEngine.Random.RandomRange(0, ChopperChanceBomb) != UnityEngine.Random.RandomRange(0, ChopperChanceBomb))
                         newState = State.Charging;
                     else if (currentTarget != null && Vector3.Distance(transform.position, currentTarget.position) <= bombRange && isAllowedToFireBomb && !(lastBombRunTime + 30f > Time.time))
                         newState = State.Bombing;
@@ -1379,18 +1358,11 @@ namespace GPhys.Types.Objects
                 case State.Firing:
                     if (currentTarget == null)
                         newState = State.Hunt;
-                    else if (Vector3.Distance(transform.position, currentTarget.position) > attackRange + 20f)
-                        newState = State.Hunt;
                     else if (!isAttacking)
                     {
-                        if (UnityEngine.Random.RandomRange(0, ChopperChanceBomb) < UnityEngine.Random.RandomRange(0, ChopperChanceBomb - ((int)(UnityEngine.Random.RandomRange(0, ChopperChanceBomb) * 0.5f))) && !(lastBombRunTime + 50f > Time.time)) // 30% chance to go into bombing mode after firing
-                        {
-                            newState = State.Bombing;
-                        }
-                        else
-                        {
-                            newState = State.Hunt;
-                        }
+                        cooldownUntil = Time.time + UnityEngine.Random.Range(burstCooldownMin, burstCooldownMax);
+                        bool canBomb = isAllowedToFireBomb && lastBombRunTime + 30f <= Time.time;
+                        newState = canBomb && UnityEngine.Random.value < bombCrossChance ? State.Bombing : State.Hunt;
                     }
                     break;
 
@@ -1409,11 +1381,17 @@ namespace GPhys.Types.Objects
 
         public virtual void ChangeState(State newState)
         {
-            // Only allow leaving Bombing state if explicitly requested
             if (currentState == State.Bombing && newState != State.Hunt && newState != State.Evade)
                 return;
 
             StopNamedCoroutine("AttackSequence");
+
+            if (weaponAudioSource != null && weaponAudioSource.isPlaying && weaponAudioSource.loop)
+            {
+                weaponAudioSource.loop = false;
+                weaponAudioSource.Stop();
+            }
+            isAttacking = false;
 
             currentState = newState;
             lastStateChangeTime = Time.time;
@@ -1454,6 +1432,16 @@ namespace GPhys.Types.Objects
         {
         }
 
+        public float burstCooldownMin = 2f;
+        public float burstCooldownMax = 4f;
+        public float bombCrossChance = 0.5f;
+        public float bombCrossOverDistance = 60f;
+        public float bombAltitudeAboveTarget = 9f;
+
+        float cooldownUntil = -100f;
+
+        float GetFireDuration() => gunSound != null ? gunSound.length : 1.94f;
+
         public IEnumerator AttackSequence()
         {
             isAttacking = true;
@@ -1465,35 +1453,31 @@ namespace GPhys.Types.Objects
 
             yield return new WaitForSeconds(1.59f);
 
-            if (gunSound != null && weaponAudioSource != null)
+            float burstEndTime = Time.time + GetFireDuration() * 4f;
+
+            while (mindControl || (currentState == State.Firing && currentTarget != null && Time.time < burstEndTime))
             {
-                weaponAudioSource.PlayOneShot(gunSound);
-            }
-
-            float fireDuration = 1.94f;
-            float fireEndTime = Time.time + fireDuration;
-
-            while (Time.time < fireEndTime && ((currentState == State.Firing && currentTarget != null) || mindControl))
-            {
-                float distanceToTarget = !mindControl ? Vector3.Distance(transform.position, currentTarget.position) : 0f;
-
-                if ((canSeeTarget || mindControl))
+                if (gunSound != null && weaponAudioSource != null && !weaponAudioSource.isPlaying)
                 {
-                    FireGun();
+                    weaponAudioSource.clip = gunSound;
+                    weaponAudioSource.loop = true;
+                    weaponAudioSource.Play();
                 }
-
-                /*if (distanceToTarget <= bombRange && Time.time - lastBombTime >= bombCooldown)
-                {
-                    FireBomb();
-                }*/
+                FireGun();
 
                 yield return new WaitForSeconds(gunFireRate);
+            }
+
+            if (weaponAudioSource != null)
+            {
+                weaponAudioSource.loop = false;
+                weaponAudioSource.Stop();
             }
 
             isAttacking = false;
         }
 
-        public BulletType ammoType = BulletType.HunterChopper;
+        public BulletType ammoType = BulletType.AR2;
 
         public virtual void FireGun()
         {
@@ -1506,8 +1490,8 @@ namespace GPhys.Types.Objects
                 Vector3 gunPosition = gunMounts[0].position;
                 Vector3 toTarget = (targetPos - gunPosition).normalized;
 
-                int bulletsPerShot = 5;
-                float coneAngle = 18f;
+                int bulletsPerShot = 6;
+                float coneAngle = 4f;
 
                 for (int i = 0; i < bulletsPerShot; i++)
                 {
@@ -1597,48 +1581,27 @@ namespace GPhys.Types.Objects
 
         public virtual void SetRandomPatrolTarget()
         {
-            var startNode = PathFinder.GetClosestNode(transform.position, PathFinder.PathNode.NodeType.Air);
-            var endNode = PathFinder.GetRandomAirNode(transform.position.y);
-            
-            if (startNode != null && endNode != null)
-            {
-                var pathResult = PathFinder.FindBestPath(
-                    startNode.Position, 
-                    endNode.Position, 
-                    PathFinder.PathNode.NodeType.Air, 
-                    false
-                );
-                
-                if (pathResult != null && pathResult.Path.Count > 1)
-                {
-                    currentPath = pathResult.Path;
-                    currentPathIndex = 0;
-                    isFollowingPath = true;
-                    lastPathUpdateTime = Time.time;
-                    
-                    // Set initial target to first path point
-                    UpdateCurrentPathTarget();
-                    patrolTarget = endNode.Position; // Keep final destination for reference
-                }
-                else
-                {
-                    // Fallback to old behavior if pathfinding fails
-                    FallbackToSimplePatrol(endNode);
-                }
-            }
+            lastPathUpdateTime = Time.time;
+
+            // Just pick a random air node and fly straight to it. No pathfinding needed.
+            var node = PathFinder.GetRandomAirNode(transform.position.y);
+            if (node != null)
+                patrolTarget = node.Position;
             else
-            {
-                // Fallback to old behavior if nodes not found
-                Vector2 randomOffset = UnityEngine.Random.insideUnitCircle * 80f;
-                float randomHeight = UnityEngine.Random.Range(20f, 40f);
-                patrolTarget = transform.position + new Vector3(randomOffset.x, randomHeight - transform.position.y, randomOffset.y);
-                isFollowingPath = false;
-            }
+                patrolTarget = transform.position + new Vector3(0f, hoverHeight, 60f);
+
+            isFollowingPath = false;
+            currentPath = null;
+            currentPathIndex = 0;
         }
 
         public virtual void FallbackToSimplePatrol(PathFinder.PathNode endNode)
         {
-            patrolTarget = endNode.Position;
+            if (endNode != null)
+                patrolTarget = endNode.Position;
+            else
+                SetRandomPatrolTarget();
+
             isFollowingPath = false;
             currentPath = null;
             currentPathIndex = 0;
@@ -1651,48 +1614,13 @@ namespace GPhys.Types.Objects
                 isFollowingPath = false;
                 return;
             }
-            
             currentPathTarget = currentPath[currentPathIndex].Position;
         }
 
+        // Legacy — kept so nothing breaks, but AdvancePatrol() is the real driver now.
         public virtual void UpdatePathFollowing()
         {
-            if (!isFollowingPath || currentPath == null)
-                return;
-                
-            // Check if we're close enough to current path point to move to next
-            float distanceToCurrentTarget = Vector3.Distance(transform.position, currentPathTarget);
-            
-            if (distanceToCurrentTarget <= pathPointMinDistance)
-            {
-                // Move to next path point
-                currentPathIndex++;
-                
-                if (currentPathIndex >= currentPath.Count)
-                {
-                    // Reached end of path, generate new one
-                    SetRandomPatrolTarget();
-                    return;
-                }
-                
-                UpdateCurrentPathTarget();
-            }
-            else if (distanceToCurrentTarget <= pathPointSmoothingDistance && currentPathIndex < currentPath.Count - 1)
-            {
-                // Start smoothing towards next point when close enough
-                Vector3 nextPathTarget = currentPath[currentPathIndex + 1].Position;
-                float smoothFactor = (pathPointSmoothingDistance - distanceToCurrentTarget) / (pathPointSmoothingDistance - pathPointMinDistance);
-                smoothFactor = Mathf.Clamp01(smoothFactor);
-                
-                // Smooth interpolation between current and next path point
-                currentPathTarget = Vector3.Lerp(currentPath[currentPathIndex].Position, nextPathTarget, smoothFactor);
-            }
-            
-            // Regenerate path if too old
-            if (Time.time - lastPathUpdateTime > pathUpdateInterval)
-            {
-                SetRandomPatrolTarget();
-            }
+            AdvancePatrol();
         }
 
         public virtual void PlaySound(AudioClip[] clips)
@@ -1735,7 +1663,6 @@ namespace GPhys.Types.Objects
             {
                 PlaySound(alertSounds);
             }
-            // check if the health is below certain thresholds and spawn explosions on the body if so
             if (GetHealthPercentage() < 0.75f)
             {
                 int explosionCount = Mathf.Clamp(Mathf.CeilToInt((1f - GetHealthPercentage()) * 3f), 1, 3);
@@ -1861,7 +1788,7 @@ namespace GPhys.Types.Objects
 
         public class CBaseHeliBomb : MonoBehaviour
         {
-            public const float BOMB_RAMP_SOUND_TIME = 2.5f;
+            public const float BOMB_RAMP_SOUND_TIME = 5.5f;
             public AudioSource audioSource;
             public float BOMB_SPAWN_TIME = 0f;
             public float BOMB_LIFETIME = 3f;
@@ -1886,6 +1813,35 @@ namespace GPhys.Types.Objects
                         return sources[i];
                 }
                 return null;
+            }
+
+            // if we touch the player or an NPC just blow up instantly
+            public virtual void OnTriggerEnter(Collider other)
+            {
+                // lets make sure we arent a chopper
+                if (other.GetComponent<AttackChopper>() != null)
+                {
+                    return;
+                }
+                if (other.GetComponent<GNPC>() != null || other.transform.root == GorillaTagger.Instance.transform.root)
+                {
+                    GetComponent<ExplosiveObject>()?.Explode();
+                    Destroy(gameObject);
+                }
+            }
+
+            public virtual void OnCollisionEnter(Collision collision)
+            {
+                // lets make sure we arent a chopper
+                if(collision.gameObject.GetComponent<AttackChopper>() != null)
+                {
+                    return;
+                }
+                if (collision.gameObject.GetComponent<GNPC>() != null || collision.gameObject.transform.root == GorillaTagger.Instance.transform.root)
+                {
+                    GetComponent<ExplosiveObject>()?.Explode();
+                    Destroy(gameObject);
+                }
             }
 
             public IEnumerator BombLifecycle()
@@ -1918,6 +1874,7 @@ namespace GPhys.Types.Objects
 
             public IEnumerator FlickerMaterial_IE()
             {
+                yield return new WaitForSeconds(BOMB_RAMP_SOUND_TIME);
                 float endTime = BOMB_SPAWN_TIME + Mathf.Max(0.0f, BOMB_LIFETIME);
                 float blinkStart = endTime - 2.0f;
                 float fastBlinkStart = endTime - 1.0f;

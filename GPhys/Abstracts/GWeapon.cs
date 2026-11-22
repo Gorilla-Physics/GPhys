@@ -1,4 +1,19 @@
-﻿using GPhys.Types.Objects.RaceX.StandFamily;
+﻿// GPhys - Gorilla Physics
+// Basically Garry's Mod in Gorilla Tag
+//
+// Copyright (C) 2024-2026  Rhosyn Celyn
+// Lambda Reclamation / GPhys Team
+// https://github.com/Gorilla-Physics
+//
+// This file is part of GPhys and is licensed under the GPhys License.
+//
+// You must provide full credit to "Rhosyn Celyn" and the "Lambda Reclamation / GPhys Team"
+// wherever this code or assets are used, distributed, or modified.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND.
+// See the GPhys License for details.
+
+using GPhys.Types.Objects.RaceX.StandFamily;
 using GPhys.Types.Objects;
 using GPhys.Types;
 using System;
@@ -216,45 +231,8 @@ namespace GPhys.Abstracts
             }
         }
 
-        protected void CreateBulletHole(RaycastHit hit, bool isBlood = false)
-        {
-            GameObject prefab = isBlood ? bulletHoleBloodPrefab : bulletHolePrefab;
-            Debug.Log($"Creating bullet hole at {hit.point} with normal {hit.normal}");
-            if (prefab == null)
-            {
-                Debug.LogWarning("Bullet hole prefab is not set.");
-                return;
-            }
-
-            GameObject hole = null;
-
-            try
-            {
-                Quaternion bulletRotation = Quaternion.FromToRotation(Vector3.forward, hit.normal);
-                Vector3 position = hit.point + hit.normal * 0.001f;
-
-                hole = Instantiate(prefab, position, bulletRotation);
-                hole.transform.SetParent(hit.collider.transform, true);
-
-                Vector3 worldScale = Vector3.one;
-                if (hole.transform.parent != null)
-                {
-                    Vector3 parentLossyScale = hole.transform.parent.lossyScale;
-                    worldScale = new Vector3(
-                        parentLossyScale.x != 0 ? 1f / parentLossyScale.x : 1f,
-                        parentLossyScale.y != 0 ? 1f / parentLossyScale.y : 1f,
-                        parentLossyScale.z != 0 ? 1f / parentLossyScale.z : 1f
-                    );
-                }
-                hole.transform.localScale = worldScale;
-            }
-            catch (Exception e)
-            {
-                Debug.LogError($"Error creating bullet hole: {e.Message}");
-                return;
-            }
-
-            Destroy(hole, bulletHoleLifetime);
-        }
+        protected void CreateBulletHole(RaycastHit hit, bool isBlood = false) =>
+            DecalSystem.CreateImpact(hit.collider, hit.point, hit.normal,
+                isBlood ? bulletHoleBloodPrefab : bulletHolePrefab, isBlood, bulletHoleLifetime);
     }
 }

@@ -28,6 +28,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
 {
     public class ClassicCityScanner : GNPC
     {
+        public override bool CanBleed => false;
         public override string NpcClass => "Combine";
 
         public enum State
@@ -480,7 +481,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
             {
                 var npc = cachedNPCs[i];
                 if (npc == null || npc.IsDead) continue;
-                if (npc is Scientist sci && !sci.IsDead)
+                if (npc is ClassicScientist sci && !sci.IsDead)
                     sharedPotentialTargets.Add(sci.transform);
             }
 

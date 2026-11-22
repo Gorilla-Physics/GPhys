@@ -25,6 +25,7 @@ namespace GPhys.Types.Objects
     public class Osprey : GNPC
     {
         public override string NpcClass => "United States";
+        public override bool CanBleed => false;
 
         private enum State
         {
@@ -227,9 +228,9 @@ namespace GPhys.Types.Objects
                 var npc = cachedNPCs[i];
                 if (npc == null || npc.IsDead || npc.IsCombine) continue;
 
-                if (npc is Scientist sci && !sci.IsDead)
+                if (npc is ClassicScientist sci && !sci.IsDead)
                     sharedPotentialTargets.Add(sci.transform);
-                else if (npc is BarneyCalhoun barney && !barney.IsDead)
+                else if (npc is ClassicBarneyCalhoun barney && !barney.IsDead)
                     sharedPotentialTargets.Add(barney.transform);
             }
 
@@ -561,8 +562,15 @@ namespace GPhys.Types.Objects
                         spawnPos = hit.point + Vector3.up * 0.5f;
                     }
 
-                    HumanGrunt g = (HumanGrunt)Plugin.Instance.SpawnHumanGrunt(spawnPos, troopSpawnPoints[i].rotation);
-                    g.isRepellingFromRope = true;
+                    var grunt = Plugin.Instance.SpawnHumanGrunt(troopSpawnPoints[i].position, troopSpawnPoints[i].rotation);
+                    if (grunt is HGrunt replacement)
+                        replacement.BeginRepel(hit.collider != null ? hit.point : spawnPos - Vector3.up * 10f);
+                    else if (grunt is HumanGrunt classic)
+                    {
+                        classic.transform.position = spawnPos;
+                        classic.isRepellingFromRope = true;
+                    }
+                    if (grunt == null) continue;
 
                     deployedTroops++;
                     yield return new WaitForSeconds(1f);

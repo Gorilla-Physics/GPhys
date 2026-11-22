@@ -233,9 +233,7 @@ namespace GPhys.Types.Objects
                 if (npc == null || npc.IsDead)
                     continue;
 
-                //if(npc.isNPCTypeThis())
-
-                if (npc is Scientist || npc is BarneyCalhoun || npc is Headcrab)
+                if(npc.isNPCTypeThis("test"))
                 {
                     sharedPotentialTargets.Add(npc.transform);
                     continue;
@@ -257,7 +255,7 @@ namespace GPhys.Types.Objects
             for (int i = 0; i < sharedPotentialTargets.Count; i++)
             {
                 var target = sharedPotentialTargets[i];
-                if (target == null)
+                if (target == null || Gargantua.IsGargantua(target.GetComponent<GNPC>()))
                     continue;
 
                 float distSqr = (transform.position - target.position).sqrMagnitude;
@@ -303,7 +301,7 @@ namespace GPhys.Types.Objects
 
         public void Alert(Transform target)
         {
-            if (target == null)
+            if (target == null || Gargantua.IsGargantua(target.GetComponentInParent<GNPC>()))
                 return;
             currentTarget = target;
             lastKnownTargetPosition = target.position;

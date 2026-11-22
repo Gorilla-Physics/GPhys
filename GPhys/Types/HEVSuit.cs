@@ -39,6 +39,7 @@ namespace GPhys.Types
             public bool IsGrounded { get; private set; }
             public float GroundDistance { get; private set; }
             public Vector3 GroundNormal { get; private set; }
+            internal RaycastHit GroundHit { get; private set; }
 
             public float groundCheckDistance = 0.5f;
             public float raycastOffset = 0.2f;
@@ -114,6 +115,7 @@ namespace GPhys.Types
                     }
                 }
 
+                GroundHit = hitSomething ? hit : default;
                 if (!hitSomething)
                 {
                     if (Time.time - lastGroundedTime <= coyoteTime)
@@ -999,6 +1001,8 @@ namespace GPhys.Types
             bool moveRightHand = keyboard.eKey.isPressed;
             bool lookLeft = keyboard.leftArrowKey.isPressed;
             bool lookRight = keyboard.rightArrowKey.isPressed;
+            bool lookUp = keyboard.upArrowKey.isPressed;
+            bool lookDown = keyboard.downArrowKey.isPressed;
             bool zoomIn = keyboard.bKey.isPressed;
             bool noclip = this.noclip.GetInt() == 1;
 
@@ -1067,8 +1071,10 @@ namespace GPhys.Types
                 }
             }*/
 
-            HandleMovement(moveForward, moveBackward, moveLeft, moveRight, moveUp, moveDown, increaseSpeed, lookLeft, lookRight, noclip);
-            HandleMouseLook(mouse);
+            HandleMovement(moveForward, moveBackward, moveLeft, moveRight, moveUp, moveDown, increaseSpeed, noclip);
+            Vector2 arrowLook = new Vector2((lookRight ? 1f : 0f) - (lookLeft ? 1f : 0f),
+                (lookUp ? 1f : 0f) - (lookDown ? 1f : 0f));
+            HandleMouseLook(mouse, arrowLook);
 
             // smoothed zoom with every camera in the scene
             if (zoomIn)
@@ -1123,12 +1129,12 @@ namespace GPhys.Types
             gorillaTagger.rigidbody.velocity = Vector3.zero;
         }
 
-        private void HandleMovement(bool moveForward, bool moveBackward, bool moveLeft, bool moveRight, bool moveUp, bool moveDown, bool increaseSpeed, bool strafeLeft, bool strafeRight, bool noclip)
+        private void HandleMovement(bool moveForward, bool moveBackward, bool moveLeft, bool moveRight, bool moveUp, bool moveDown, bool increaseSpeed, bool noclip)
         {
             var gorillaTagger = GorillaTagger.Instance;
             bool isGrounded = groundDetector != null ? groundDetector.IsGrounded : true;
 
-            HandleFootsteps();
+            HandleFootsteps(moveDown, noclip);
 
             if (!_isCrouching)
                 _speed = increaseSpeed ? 4.5f : 3.0f;
@@ -1151,8 +1157,8 @@ namespace GPhys.Types
                 Vector3 wishDir = Vector3.zero;
                 if (moveForward) wishDir += forward;
                 if (moveBackward) wishDir -= forward;
-                if (moveLeft || strafeLeft) wishDir -= right;
-                if (moveRight || strafeRight) wishDir += right;
+                if (moveLeft) wishDir -= right;
+                if (moveRight) wishDir += right;
                 if (moveUp) wishDir += up;
                 if (moveDown) wishDir -= up;
 
@@ -1205,15 +1211,13 @@ namespace GPhys.Types
 
                 if (_strafingEnabled)
                 {
-                    if (moveLeft || strafeLeft) wishDir -= right;
-                    if (moveRight || strafeRight) wishDir += right;
+                    if (moveLeft) wishDir -= right;
+                    if (moveRight) wishDir += right;
                 }
                 else
                 {
                     if (moveLeft) GTPlayer.Instance.Turn(-2f);
                     if (moveRight) GTPlayer.Instance.Turn(2f);
-                    if (strafeLeft) wishDir -= right;
-                    if (strafeRight) wishDir += right;
                 }
 
                 float wishSpeed = 0f;
@@ -1292,14 +1296,13 @@ namespace GPhys.Types
 
         public AudioClip lastClip;
 
-        private void HandleFootsteps()
+        private void HandleFootsteps(bool isCrouching, bool noclip)
         {
             if (groundDetector == null || !groundDetector.IsGrounded)
                 return;
 
             float speed = currentVelocity.magnitude;
             bool isMoving = speed > 0.2f;
-            bool isCrouching = _isCrouching;
 
             if (isCrouching && isMoving)
                 footstepDelay = 0.45f;
@@ -1313,22 +1316,25 @@ namespace GPhys.Types
             if (Time.time - lastFootstepTime < footstepDelay)
                 return;
 
-            Vector3 origin = GTPlayer.Instance.transform.position + Vector3.up * 0.1f;
-            if (Physics.Raycast(origin, Vector3.down, out RaycastHit hit, 1.5f, groundDetector.groundLayers))
-            {
-                var surfaceType = ImpactSoundManager.Instance.GTagSurfaceTypeToGPhysSurfaceType(hit.GetSurfaceOverrideIndex());
-                AudioClip[] sounds = GetFootstepSoundsForSurface(surfaceType, hit.GetSurfaceOverrideIndex());
+            RaycastHit hit = groundDetector.GroundHit;
+            if (hit.collider == null) return;
 
-                if (sounds != null && sounds.Length > 0)
-                {
-                    // make a new list of sounds that exludes the last one
-                    AudioClip[] filteredSounds = Array.FindAll(sounds, clip => clip != lastClip);
-                    var clip = filteredSounds[UnityEngine.Random.Range(0, sounds.Length)];
-                    soundPlayer.PlayOneShot(clip, 0.7f);
-                    lastClip = clip;
-                    lastFootstepTime = Time.time;
-                }
-            }
+            lastFootstepTime = Time.time;
+            if (isPCOrConsoleMode && !isCrouching && !noclip)
+                ASOPM.Instance?.NotifyLocalFootstep(hit.point);
+
+            int surfaceIndex = hit.GetSurfaceOverrideIndex();
+            var surfaceType = ImpactSoundManager.Instance.GTagSurfaceTypeToGPhysSurfaceType(surfaceIndex);
+            AudioClip[] sounds = GetFootstepSoundsForSurface(surfaceType, surfaceIndex);
+            if (sounds == null || sounds.Length == 0) return;
+
+            AudioClip[] alternatives = Array.FindAll(sounds, clip => clip != null && clip != lastClip);
+            AudioClip clip = alternatives.Length > 0
+                ? alternatives[UnityEngine.Random.Range(0, alternatives.Length)]
+                : Array.Find(sounds, candidate => candidate != null);
+            if (clip == null) return;
+            soundPlayer.PlayOneShot(clip, 0.7f);
+            lastClip = clip;
         }
 
         private AudioClip[] GetFootstepSoundsForSurface(ImpactSoundManager.SurfaceType surfaceType, int surfaceIndex)
@@ -1403,7 +1409,7 @@ namespace GPhys.Types
             return ~mask;
         }
         public static float FollowYawOffset = 0f;
-        private void HandleMouseLook(Mouse mouse)
+        private void HandleMouseLook(Mouse mouse, Vector2 arrowLook)
         {
             var cameraTransform = GorillaTagger.Instance.mainCamera.transform;
 
@@ -1425,15 +1431,17 @@ namespace GPhys.Types
                 lookDelta += gamepad.rightStick.ReadValue() * gamepadLookSensitivity;
             }
 
+            Vector2 lookAngle = lookDelta / 10f + arrowLook * (120f * Time.deltaTime);
+
             if (mouse == null || !mouse.rightButton.isPressed)
             {
                 if (!GPhys.Types.GlobalEffects.ScreenEffects.Instance.isFollowingObject)
                 {
-                    GTPlayer.Instance.Turn(lookDelta.x / 10f);
+                    GTPlayer.Instance.Turn(lookAngle.x);
                 }
-                HEVSuit.FollowYawOffset += lookDelta.x / 10f;
+                HEVSuit.FollowYawOffset += lookAngle.x;
                 Vector3 headRotation = GorillaTagger.Instance.offlineVRRig.headConstraint.eulerAngles;
-                headRotation.x -= lookDelta.y / 10f;
+                headRotation.x -= lookAngle.y;
 
                 if (headRotation.x > 180f)
                 {
@@ -1454,7 +1462,7 @@ namespace GPhys.Types
                 }
                 else
                 {
-                    GTPlayer.Instance.headCollider.transform.localEulerAngles = new Vector3(GTPlayer.Instance.headCollider.transform.localEulerAngles.x - lookDelta.y / 10f, 0f, 0f);
+                    GTPlayer.Instance.headCollider.transform.localEulerAngles = new Vector3(GTPlayer.Instance.headCollider.transform.localEulerAngles.x - lookAngle.y, 0f, 0f);
                 }
                 LockMouseToCenter();
 
@@ -1529,8 +1537,7 @@ namespace GPhys.Types
         {
             if (important)
             {
-                StopAllCoroutines();
-                scheduledSequences.Clear();
+                InterruptSequence();
                 sequencePlaying = true;
                 StartCoroutine(PlaySequence(sequence, true, showCaption));
             }
@@ -1539,6 +1546,18 @@ namespace GPhys.Types
                 scheduledSequences.Enqueue(sequence);
                 if (!sequencePlaying)
                     StartCoroutine(ProcessSequenceQueue());
+            }
+        }
+
+        private void InterruptSequence()
+        {
+            StopAllCoroutines();
+            scheduledSequences.Clear();
+            sequencePlaying = false;
+            if (currentIntroStage != SuitIntroStage.None)
+            {
+                currentIntroStage = SuitIntroStage.None;
+                VRGUI.Instance.CancelHEVIntro();
             }
         }
 
@@ -1558,6 +1577,16 @@ namespace GPhys.Types
 
         public IEnumerator PlaySequence(HEVSuitSequence sequence, bool important = false, bool showCaption = true)
         {
+            bool fullIntro = predefinedSequences.TryGetValue("logon", out var logon) && sequence == logon;
+            bool shortIntro = predefinedSequences.TryGetValue("logon_short", out var shortLogon) && sequence == shortLogon;
+            if (fullIntro || shortIntro)
+            {
+                if (fullIntro)
+                    currentIntroStage = SuitIntroStage.Logon;
+                while (!VRGUI.Instance.IsHEVIntroReady)
+                    yield return null;
+            }
+
             foreach (var step in sequence.steps)
             {
                 if (!string.IsNullOrEmpty(step.soundName))
@@ -1565,7 +1594,10 @@ namespace GPhys.Types
                 else if (step.soundClip != null)
                     PlaySound(step.soundClip, step.pitch);
 
-                ManageSequenceClip(step.soundName);
+                if (step.soundName == "hev_logon" && (fullIntro || shortIntro))
+                    VRGUI.Instance.StartHEVIntro(fullIntro, step.delay);
+                else if (fullIntro || step.soundName == "power_level_is")
+                    ManageSequenceClip(step.soundName);
 
                 yield return new WaitForSeconds(step.delay);
             }
@@ -1579,20 +1611,9 @@ namespace GPhys.Types
         {
             switch (clipName)
             {
-                case "hev_logon":
-                    if (PlayerPrefs.GetInt("DidHEV", 0) == 0)
-                    {
-                        currentIntroStage = SuitIntroStage.Logon;
-                        VRGUI.Instance.StartCoroutine(VRGUI.Instance.ShowHEVIntroStage1());
-                    }
-                    else
-                    {
-                        VRGUI.Instance.StartCoroutine(VRGUI.Instance.ShowHEVIntroStage1());
-                    }
-                    break;
-
                 case "powerarmor_on":
                     currentIntroStage = SuitIntroStage.HighImpactReactiveArmor;
+                    VRGUI.Instance.ShowHEVIntroStage2();
                     VRGUI.Instance.StartCoroutine(VRGUI.Instance.ShowReactiveArmorSystem());
                     VRGUI.Instance.StartCoroutine(VRGUI.Instance.ShowHEVWidget());
                     break;
@@ -1629,9 +1650,7 @@ namespace GPhys.Types
             if (deathSoundType == DeathSoundType.Combine)
             {
                 // stop all sequences and sounds
-                StopAllCoroutines();
-                scheduledSequences.Clear();
-                sequencePlaying = false;
+                InterruptSequence();
                 if (soundPlayer != null)
                 {
                     soundPlayer.Stop();

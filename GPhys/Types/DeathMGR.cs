@@ -160,25 +160,13 @@ namespace GPhys.Types
                 deathCameraRb = null;
             }
 
-            if (!MapManager.Instance.isInAMap)
-            {
-                if (ZoneManagement.instance.activeZones[0] == GTZone.forest)
-                {
-                    TeleportPatch.TeleportGTPlayer(new Vector3(-68.59f, 12.09f, -83.96f), true);
-                    Debug.Log("DeathMGR: Teleported player to Forest spawn point.");
-                }
-                else
-                {
-                    var currentJoinRoom = NetworkUtils.GetActiveJoinTrigger();
-                    TeleportPatch.TeleportGTPlayer(currentJoinRoom.transform.position, true);
-                    Debug.Log("DeathMGR: Teleported player to current join room position.");
-                    Debug.Log($"DeathMGR: Current join room position: {currentJoinRoom.transform.position}");
-                }
-            }
+            var map = MapManager.Instance?.CurrentMap;
+            if (map != null)
+                TeleportPatch.TeleportGTPlayer(map.spawnPos);
+            else if (GetNormalSpawnPosition() is Vector3 spawnPosition)
+                TeleportPatch.TeleportGTPlayer(spawnPosition, true);
             else
-            {
-                TeleportPatch.TeleportGTPlayer(MapManager.Instance.CurrentMap.spawnPos);
-            }
+                Debug.LogWarning("DeathMGR: Could not find the normal spawn point.");
 
             GTHealth.LastPlayerSpawnTime = Time.time;
 
@@ -187,6 +175,17 @@ namespace GPhys.Types
             VRGUI.Instance.UpdateHealth(GTHealth.Instance.currentHealth);
             VRGUI.Instance.UpdateShield(GTHealth.Instance.currentShield);
             alreadyDed = false;
+        }
+
+        internal static Vector3? GetNormalSpawnPosition()
+        {
+            var zoneManager = ZoneManagement.instance;
+            if (zoneManager == null || zoneManager.activeZones.Count == 0) return null;
+            if (zoneManager.activeZones[0] == GTZone.forest)
+                return new Vector3(-68.59f, 12.09f, -83.96f);
+
+            var joinTrigger = NetworkUtils.GetActiveJoinTrigger();
+            return joinTrigger != null ? joinTrigger.transform.position : (Vector3?)null;
         }
     }
 

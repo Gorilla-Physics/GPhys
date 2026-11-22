@@ -96,8 +96,6 @@ namespace GPhys.Types.Objects.FlyingNPCs
         public float lookAtSmoothSpeed = 15f;
         public float minForwardDot = -0.6f;
 
-        //        public Transform LookAtTransform;
-
         public float propellerSpeed = 720f;
         public float armTrackingSpeed = 6f;
         public float middleBodyTrackingSpeed = 3f;
@@ -163,7 +161,6 @@ namespace GPhys.Types.Objects.FlyingNPCs
         public float maxFlightHeight = 250f;
         public float flightVerticalOscillation = 20f;
 
-        // these move the tail (the back rotor), for aesthetic purposes
         public MultiRotationConstraint Forward;
         public MultiRotationConstraint Backward;
         public MultiRotationConstraint Left;
@@ -172,9 +169,9 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
         private float desiredPitch = 0f;
         private float desiredRoll = 0f;
-        private float tiltResponse = 6f; // How quickly the ship tilts
-        private float maxPitch = 4f;     // Maximum up/down tilt in degrees
-        private float maxRoll = 8f;      // Maximum roll in degrees
+        private float tiltResponse = 6f;      
+        private float maxPitch = 4f;          
+        private float maxRoll = 8f;          
 
         private Vector3 mindControlMovementInput = Vector3.zero;
         private float mindControlSpeed = 20f;
@@ -206,13 +203,19 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
         public float hoverHeight = 30f;
 
-        private const float GUNSHIP_MAX_SPEED = 50f;
-        private const float GUNSHIP_ACCEL_RATE = 30f;
-        private const float GUNSHIP_GRAVITY = 0f;
-        private const float GUNSHIP_FORCE = 40f;
-        private const float GUNSHIP_TURN_SPEED = 220f;
-        private const float GUNSHIP_UPRIGHT_FORCE = 20f;
-        private const float GUNSHIP_STABILIZATION_FORCE = 15f;
+        private const float UNIT = 0.019f;                           
+        private const float GUNSHIP_MAX_SPEED = 1056.0f;         
+        private const float GUNSHIP_ACCEL_RATE = 500f;           
+        private const float GUNSHIP_GRAVITY = 384f;                 
+        private const float HELICOPTER_THINK_INTERVAL = 0.1f;      
+
+        private Vector3 m_vecAngAcceleration = Vector3.zero;      
+        private Vector3 m_localAngularVelocity = Vector3.zero;    
+        private Vector3 m_localAngles = Vector3.zero;             
+        private bool m_bAnglesInitialized = false;
+        private float m_flFlightTickAccum = 0f;
+        private float m_finAccelTarget = 0f;                         
+        private float m_finSwayTarget = 0f;                          
 
         public float maxBankAngle = 21f;
         public float maxPitchAngle = 60.18f;
@@ -232,7 +235,6 @@ namespace GPhys.Types.Objects.FlyingNPCs
         private float storedYaw = 0f;
 
         public const string m_poseFin_Sway = "Sway";
-        // public const string m_poseFin_TailSway = "TailSway";
         public const string m_poseFin_Accel = "Accel";
         public const string m_poseNeck_Up = "Up";
         public const string m_poseNeck_Right = "Right";
@@ -315,7 +317,6 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
             if (!dontPlayMusic)
             {
-                // MusicPlayer.PlayMusic(121, true);
             }
 
             rotor = findBone("Whine").GetComponent<AudioSource>();
@@ -341,7 +342,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
             rb.angularDamping = 0.2f;
             rb.mass = 100;
 
-            bellyCannon = findBone("Ilovevore123"); // yo who the FUCK named this (hint: its ME)
+            bellyCannon = findBone("Ilovevore123");          
             bellyCannonEffect = bellyCannon.GetComponentInChildren<ParticleSystem>();
 
             rb.collisionDetectionMode = CollisionDetectionMode.Continuous;
@@ -371,13 +372,6 @@ namespace GPhys.Types.Objects.FlyingNPCs
             targetRotation = transform.rotation;
             cachedPosition = transform.position;
 
-            // find MultiAimConstraints (Normally named "Forward", "Backward", "Left", "Right")
-            // Forward = findBone("Forward")?.GetComponent<MultiRotationConstraint>();
-            // Backward = findBone("Down")?.GetComponent<MultiRotationConstraint>();
-            //Left = findBone("Left")?.GetComponent<MultiRotationConstraint>();
-            // Right = findBone("Right")?.GetComponent<MultiRotationConstraint>();
-            // rotationConstraintObj = findBone("gunship.qc_skeleton");
-
             Animator = GetComponentInChildren<Animator>();
 
             if (searchLight != null)
@@ -388,15 +382,12 @@ namespace GPhys.Types.Objects.FlyingNPCs
             if (ActiveTargets == null)
                 ActiveTargets = new List<GameObject>();
 
-            // Set mind control camera parameters
             cameraDistance = 25f;
             cameraHeight = 3f;
 
-            // Create fallback target for mind control
             fallbackTarget = new GameObject("GunShipFallbackTarget").transform;
             fallbackTarget.position = new Vector3(9999f, -999f, 9999f);
 
-            //StartNamedCoroutine("EngineSound", PlayEngineSounds());
             StartNamedCoroutine("UpdatePersTargets", UpdateActiveTargets());
 
             RotorWash = Instantiate(Plugin.Instance.RotorWash);
@@ -415,14 +406,10 @@ namespace GPhys.Types.Objects.FlyingNPCs
             rb.linearDamping = 0f;
             rb.angularDamping = 0.05f;
             rb.maxAngularVelocity = 999f;
+            rb.useGravity = false;
             maxSpeed = 900;
 
             Animator.SetLayerWeight(2, 1);
-
-            /*NearFarSourceManager whineNS = findBone("Whine").AddComponent<NearFarSourceManager>();
-            whineNS.autoSetupSource = true;
-            whineNS.nearDistance = 0f;
-            whineNS.farDistance = 40f;*/
 
             Transform smokeOwner = findBone("Steam");
             if (smokeOwner != null)
@@ -438,8 +425,6 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
             if (Camera.main.transform != null)
             {
-                // recalculate doppler effect based on distance to camera, but only if the camera is not null
-                // basic version though
                 Vector3 velocity = rb?.linearVelocity ?? Vector3.zero;
                 float dopplerFactor = 1f + Vector3.Dot(velocity, (Camera.main.transform.position - transform.position).normalized) / 343f;
                 float pitch = Mathf.Clamp(iPitch / 100f * dopplerFactor, 0.5f, 2.5f);
@@ -451,7 +436,6 @@ namespace GPhys.Types.Objects.FlyingNPCs
                 float flVolume = Mathf.Clamp01(Mathf.InverseLerp(900f * 0.019f, 1800f * 0.019f, dist));
                 exhaust.volume = Mathf.Lerp(exhaust.volume, flVolume * 0.8f, 1f - Mathf.Exp(-10f * Time.deltaTime));
 
-                // Fade in the blast when it's close to the player (in 2D)
                 flVolume = Mathf.Clamp01(Mathf.InverseLerp(600f * 0.019f, 700f * 0.019f, dist));
                 rotor.volume = Mathf.Lerp(rotor.volume, flVolume * 0.8f, 1f - Mathf.Exp(-10f * Time.deltaTime));
             }
@@ -462,9 +446,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
             if (isDead) return;
             if (bellyCannon != null)
             {
-                // set rotation to down 359.993, 0.002732762, -0.001194001 (not local)
                 bellyCannon.rotation = Quaternion.Euler(359.993f, 0.002732762f, -0.001194001f);
-                // this is so it points straight down.
             }
 
             Transform cam = Camera.main.transform;
@@ -547,13 +529,11 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
             mindControlMovementInput = movementInput.normalized;
 
-            // Handle speed boost
             bool isShiftHeld = keyboard.leftShiftKey.isPressed || keyboard.rightShiftKey.isPressed;
             float currentMaxSpeed = isShiftHeld ? mindControlMaxSpeed * mindControlBoostMultiplier : mindControlMaxSpeed;
 
             isBellyControlMind = Mouse.current.middleButton.wasPressedThisFrame;
 
-            // Update speed based on input
             if (mindControlMovementInput.magnitude > 0.1f)
             {
                 mindControlSpeed = currentMaxSpeed;
@@ -610,10 +590,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
             if (mindControlMovementInput.magnitude > 0.1f)
             {
                 Vector3 direction = (mindControlTargetPosition - transform.position).normalized;
-                //Vector3 force = direction * mindControlSpeed * rb.mass;
-                //rb.AddForce(force, ForceMode.Force);
                 m_vecTargetPosition = mindControlTargetPosition + direction * 12f;
-                //VisualDebug.Instance.DrawSphere("gay", m_vecTargetPosition, 1f, Color.cyan, 0.1f);
             }
             else
             {
@@ -645,10 +622,8 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
                 UpdateFacingDirection(this.transform.position + mindControlCamera.transform.forward * 6f, true);
 
-                //    VisualDebug.Instance.DrawLine("key_sixseven", transform.position, transform.position + mindControlCamera.transform.forward * 6f, Color.magenta, 0.1f);
             }
 
-            // Velocity logic unchanged
             if (targetVelocity.magnitude > 0.1f)
             {
                 mindControlVelocity = Vector3.MoveTowards(mindControlVelocity, targetVelocity,
@@ -698,7 +673,6 @@ namespace GPhys.Types.Objects.FlyingNPCs
             Destroy(RotorWash);
             if (!dontPlayMusic)
             {
-                //   MusicPlayer.StopMusic();
             }
             GameObject.Destroy(findBone("deathAndPain"));
             base.OnDestroy();
@@ -728,10 +702,6 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
                 currentTailSway = Mathf.Clamp(currentTailSway, -1f, 1f);
 
-                // Debug.Log("Raw Yaw Delta: " + rawYawDelta + ", Spline Mapped: " + splineMappedDelta + ", Current Tail Sway: " + currentTailSway);
-                //   VisualDebug.Instance.DrawLine("tailsway", transform.position, transform.position + Quaternion.Euler(0, transform.eulerAngles.y, 0) * Vector3.right * currentTailSway * 2f, Color.yellow, 0.1f);
-
-                // SetPoseParameter(m_poseFin_TailSway, currentTailSway);
                 lastRotation = transform.rotation;
             }
         }
@@ -777,7 +747,6 @@ namespace GPhys.Types.Objects.FlyingNPCs
             Transform currentTarget = overrideTarget ?? this.currentTarget;
             if (currentState == State.BellyCannonAttack || currentState == State.BellyCannonAttack2)
             {
-                // Hover above target position if available, else stay in place
                 if (currentTarget != null)
                     return currentTarget.position + Vector3.up * hoverHeight;
                 else if (bellyCannonTargets.Count > 0)
@@ -862,7 +831,6 @@ namespace GPhys.Types.Objects.FlyingNPCs
                 PlaySound(new[] { attack_belly });
             }
 
-            // Raycast down from bellyCannon
             if (bellyCannon != null)
             {
                 if (Physics.Raycast(bellyCannon.position, Vector3.down, out RaycastHit hit, int.MaxValue, groundLayer))
@@ -873,10 +841,9 @@ namespace GPhys.Types.Objects.FlyingNPCs
                     }
                     else
                     {
-                        // Supersplode effect
                         ExplosionLibrary.Instance.Explode("PlasmaBelly_Supersplode", hit.point);
                     }
-                    rb.AddForce(Vector3.up * (isSupersplode ? 1200f : 900f), ForceMode.Impulse); // recoil
+                    rb.AddForce(Vector3.up * (isSupersplode ? 1200f : 900f), ForceMode.Impulse);  
                 }
             }
 
@@ -921,18 +888,6 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
         private void SetupBones()
         {
-            /*leftArmBone = findBone("Gunship.humerus_L");
-            rightArmBone = findBone("Gunship.humerus_R");
-            middleBodyTransform = findBone("Gunship.Spine");
-
-            if (leftArmBone != null)
-                initialLeftArmRotation = leftArmBone.localRotation;
-
-            if (rightArmBone != null)
-                initialRightArmRotation = rightArmBone.localRotation;
-
-            if (middleBodyTransform != null)
-                initialMiddleBodyRotation = middleBodyTransform.localRotation;*/
             }
 
         private void InitializeLineRenderer()
@@ -1033,7 +988,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
             if(currentTarget == null && allLastTargets.Count > 0)
             {
-                UpdatePing(); // search ping
+                UpdatePing();   
             }
 
             if (CanDoGroundAttack())
@@ -1102,7 +1057,6 @@ namespace GPhys.Types.Objects.FlyingNPCs
             {
                 HandleMindControlMovement();
 
-                // Set fallback target for mind control
                 if (mindControlCamera != null)
                 {
                     Vector3 forwardPosition = transform.position + transform.forward * 8f;
@@ -1113,7 +1067,6 @@ namespace GPhys.Types.Objects.FlyingNPCs
                     }
                 }
 
-                // Handle mind control attack targeting
                 if (mindControlAttacking)
                 {
                     var nearestGNPC = FindNearestGNPCForAttack();
@@ -1124,20 +1077,16 @@ namespace GPhys.Types.Objects.FlyingNPCs
                 }
             }
 
-            /*UpdateArmTracking();
-            UpdatePropeller();*/
             if (!disableThinking)
             {
                 GunShipHuntMovement();
             }
             else
             {
-                // set all velocity to zero and stuff
                 rb.velocity = Vector3.zero;
                 rb.angularVelocity = Vector3.zero; 
             }
 
-            // Rocket avoidance logic
             if (currentRocketTarget != null && currentRocketTarget.isActiveAndEnabled)
             {
                 if (currentRocketTarget.isAuger)
@@ -1150,10 +1099,8 @@ namespace GPhys.Types.Objects.FlyingNPCs
                 }
                 else
                 {
-                    // MAKE SURE THE STATE IS ATTACK!!!
                     if (currentState != State.Attack)
                     {
-                        // change the state
                         currentState = State.Attack;
                         HandleStateChange();
                     }
@@ -1169,7 +1116,6 @@ namespace GPhys.Types.Objects.FlyingNPCs
             UpdateStabilization();
             UpdateTailAimConstraints();
             NewNeckTracking();
-            //UpdateVisualRotation();
         }
 
         public Vector3 overrideTargetPosition = Vector3.zero;
@@ -1203,7 +1149,6 @@ namespace GPhys.Types.Objects.FlyingNPCs
             }
             if (positions.Count == 0)
             {
-                // get the closest ground node, no matter how far away it is. and if we still dont find one, return 0, 0, 0
                 var groundNode = GPhys.Types.PathFinder.GetClosestNode(transform.position, PathFinder.PathNode.NodeType.Ground);
                 if (groundNode != null)
                 {
@@ -1233,13 +1178,6 @@ namespace GPhys.Types.Objects.FlyingNPCs
                     TryFindDeathPosition(100f, out bestDeathPos);
                 }
                 m_vecTargetPosition = bestDeathPos;
-
-                float deathSpeed = GUNSHIP_MAX_SPEED * 2.5f; 
-                float deathAccel = GUNSHIP_ACCEL_RATE * 2.5f;
-                m_flGoalSpeed = deathSpeed;
-
-                ComputeVelocity(bestDeathPos, out Vector3 accel2);
-                ComputeAngularVelocity(accel2, m_vecDesiredFaceDir);
                 UpdateFacingDirection(bestDeathPos, true);
 
                 Flight();
@@ -1302,41 +1240,8 @@ namespace GPhys.Types.Objects.FlyingNPCs
                 VisualDebug.Instance.DrawSphere(m_vecTargetPosition, 0.5f, Color.blue);
             }
 
-            float maxSpeed = GUNSHIP_MAX_SPEED;
-            float accelRate = GUNSHIP_ACCEL_RATE * 0.7f;
+            UpdateFacingDirection(m_vecTargetPosition, currentTarget == null);
 
-            Vector3 vecTargetPosition = ComputeActualTargetPosition(maxSpeed, 1.2f, true);
-
-            if (currentState != State.Patrol)
-            {
-                if ((huntAirNodeTarget.HasValue || pathTrack != null) && currentTarget != null)
-                {
-                    // Always face the current target
-                    UpdateFacingDirection(currentTarget.position, true);
-                }
-                else
-                {
-                    Vector3 desiredFaceDir = !useOverrideTargetRotation
-                                   ? (currentTarget != null
-                                       ? (!huntAirNodeTarget.HasValue
-                                           ? (isCloseTo
-                                               ? ComputeActualTargetPosition(currentTarget.transform.position, maxSpeed, 1.2f, true)
-                                               : ComputeActualTargetPosition(currentTarget.transform.position, maxSpeed, 1.2f, false))
-                                           : vecTargetPosition)
-                                       : ComputeActualTargetPosition(overrideTargetRotation, maxSpeed, 1.2f, true))
-                                   : ComputeActualTargetPosition(currentTarget.transform.position, maxSpeed, 1.2f, false);
-
-                    UpdateFacingDirection(desiredFaceDir, isCloseTo);
-                }
-            }
-            else
-            {
-                UpdateFacingDirection(patrolTarget, true);
-            }
-
-            Vector3 accel;
-            ComputeVelocity(vecTargetPosition, out accel);
-            ComputeAngularVelocity(accel, m_vecDesiredFaceDir);
             Flight();
         }
 
@@ -1346,177 +1251,264 @@ namespace GPhys.Types.Objects.FlyingNPCs
             if (Time.time < m_flNextGroundAttack) return false;
             if (currentRocketTarget != null) return false;
             if (currentTarget == null) return false;
-            if(RandomInt(0, 5) != RandomInt(0, 5)) return false; // 5 to 1 chance to attack
+            if(RandomInt(0, 5) != RandomInt(0, 5)) return false;       
             if (Physics.Raycast(bellyCannon.position, Vector3.down, out RaycastHit hit, int.MaxValue, groundLayer))
             {
                 float distToGround = hit.distance;
-                if(distToGround < 20) return false; // we wouldn't wanna blow ourselves up, would we?
+                if(distToGround < 20) return false;         
             }
             else
             {
-                return false; // we have no reason to attack if we can't find the ground below us
+                return false;               
             }
 
             return true;
         }
 
-        private Vector3 ComputeActualTargetPosition(float flSpeed, float dt, bool bApplyNoise)
+        private Vector3 ComputeActualTargetPosition_Source(Vector3 desired_src, Vector3 origin_src, float flSpeed, float flTime, bool bApplyNoise)
         {
             if (bApplyNoise && Time.time >= m_flRandomOffsetTime)
             {
                 m_vecRandomOffset = new Vector3(
-                    UnityEngine.Random.Range(-8f, 8f),
-                    UnityEngine.Random.Range(-5f, 5f),
-                    UnityEngine.Random.Range(-8f, 8f)
+                    UnityEngine.Random.Range(-25.0f, 25.0f),
+                    UnityEngine.Random.Range(-25.0f, 25.0f),
+                    UnityEngine.Random.Range(-25.0f, 25.0f)
                 );
                 m_flRandomOffsetTime = Time.time + 1.0f;
             }
 
-            Vector3 dest = m_vecTargetPosition - transform.position;
+            Vector3 dest = desired_src - origin_src;
             float flDistToDesired = dest.magnitude;
-            if (flDistToDesired > flSpeed * dt)
+            if (flDistToDesired > flSpeed * flTime)
             {
-                float scale = (flSpeed * dt) / flDistToDesired;
+                float scale = (flSpeed * flTime) / flDistToDesired;
                 dest *= scale;
             }
-            dest += transform.position;
+            dest += origin_src;
 
             if (bApplyNoise)
                 dest += m_vecRandomOffset;
 
-            return dest;
-        }
-
-        public Vector3 ComputeActualTargetPosition(Vector3 targetBase, float flSpeed, float dt, bool bApplyNoise)
-        {
-            if (bApplyNoise && Time.time >= m_flRandomOffsetTime)
-            {
-                m_vecRandomOffset = new Vector3(
-                    UnityEngine.Random.Range(-8f, 8f),
-                    UnityEngine.Random.Range(-5f, 5f),
-                    UnityEngine.Random.Range(-8f, 8f)
-                );
-                m_flRandomOffsetTime = Time.time + 1.0f;
-            }
-            Vector3 dest = targetBase - transform.position;
-            float flDistToDesired = dest.magnitude;
-            if (flDistToDesired > flSpeed * dt)
-            {
-                float scale = (flSpeed * dt) / flDistToDesired;
-                dest *= scale;
-            }
-            dest += transform.position;
-            if (bApplyNoise)
-                dest += m_vecRandomOffset;
             return dest;
         }
 
         private void UpdateFacingDirection(Vector3 vecActualDesiredPosition, bool forceDesiredDir = false)
         {
-            Vector3 targetDir = m_vecTargetPosition - transform.position;
             Vector3 desiredDir = vecActualDesiredPosition - transform.position;
-
-            targetDir.Normalize();
             desiredDir.Normalize();
+
             if (forceDesiredDir)
             {
                 m_vecDesiredFaceDir = desiredDir;
                 return;
             }
 
-            if (currentTarget != null)
+            if (currentTarget != null && !isDead)
             {
-                m_vecDesiredFaceDir = targetDir;
+                m_vecDesiredFaceDir = (currentTarget.position - transform.position).normalized;
             }
             else
             {
                 m_vecDesiredFaceDir = desiredDir;
             }
+
+            if (m_vecDesiredFaceDir.sqrMagnitude < 1e-6f)
+                m_vecDesiredFaceDir = transform.forward;
         }
 
         public Vector3 lastVel = Vector3.zero;
 
-        private void ComputeVelocity(Vector3 vecTargetPosition, out Vector3 pVecAccel)
+        private void FlightTick()
         {
-            Vector3 deltaPos = vecTargetPosition - transform.position;
-            float dt = 1.5f;
-            pVecAccel = new Vector3();
-            pVecAccel.x = (deltaPos.x - rb.velocity.x * dt) / (dt * dt);
-            pVecAccel.y = (deltaPos.y - rb.velocity.y * dt) / (dt * dt);
-            pVecAccel.z = (deltaPos.z - rb.velocity.z * dt) / (dt * dt) + GUNSHIP_GRAVITY;
+            if (rb == null) return;
 
-            pVecAccel.x = Mathf.Clamp(pVecAccel.x, -8f, 8f);
-            pVecAccel.y = Mathf.Clamp(pVecAccel.y, -8f, 8f);
-            pVecAccel.z = Mathf.Clamp(pVecAccel.z, -12f, 18f);
+            EnsureAnglesInitialized();
 
-            if(currentState == State.BellyCannonAttack || currentState == State.BellyCannonAttack2)
-            {
-                // slow down by 0.2f
-                pVecAccel *= 0.2f;
-            }
-
-            Vector3 force = pVecAccel * rb.mass * 1.0f;
-            if (isDead)
-            {
-                force *= 8f;
-            }
             lastVel = rb.velocity;
-            rb.AddForce(force, ForceMode.Force);
-        }
 
-        private void ComputeAngularVelocity(Vector3 vecGoalUp, Vector3 vecFacingDirection)
-        {
-            if (m_vecDesiredFaceDir.magnitude > 0.1f)
+            bool dying = isDead;
+            bool hasCrashTarget = dying && bestDeathPos != Vector3.zero;
+
+            float accelRate = GUNSHIP_ACCEL_RATE;
+            float maxSpeed = GUNSHIP_MAX_SPEED;
+            if (dying && hasCrashTarget)
             {
-                Vector3 targetDirection = m_vecDesiredFaceDir;
-                targetDirection.y = 0;
+                accelRate *= 2.0f;
+                maxSpeed *= 4.0f;
+            }
 
-                if (targetDirection.magnitude > 0.1f && currentTarget == null)
-                {
-                    float currentYaw = transform.eulerAngles.y;
-                    float targetYaw = Quaternion.LookRotation(targetDirection).eulerAngles.y;
+            Vector3 origin_src = transform.position / UNIT;
+            Vector3 vel_src = rb.velocity / UNIT;
+            Vector3 desired_src = m_vecTargetPosition / UNIT;
 
-                    float angleDifference = Mathf.DeltaAngle(currentYaw, targetYaw);
+            float flCurrentSpeed = vel_src.magnitude;
+            float flDist = Mathf.Min(flCurrentSpeed + accelRate, maxSpeed);
 
-                    float rotationIntensity = Mathf.Abs(angleDifference) / 180f;
-                    float baseRotationSpeed = angleDifference * 0.8f;
-
-                    float smoothedSpeed = baseRotationSpeed * (1f + rotationIntensity * 0.5f);
-
-                    float maxRotationSpeed = 9999 * (1f + rotationIntensity);
-                    float rotationSpeed = Mathf.Clamp(smoothedSpeed, -maxRotationSpeed, maxRotationSpeed);
-
-                    // get from angle difference
-                    float lerpFactorMultiplier = Mathf.Lerp(5f, 8f, rotationIntensity);
-
-                    Vector3 currentAngularVelocity = rb.angularVelocity;
-                    float targetAngularVelocity = rotationSpeed * Mathf.Deg2Rad;
-
-                    float lerpFactor = Mathf.Clamp01(Time.fixedDeltaTime * lerpFactorMultiplier);
-                    currentAngularVelocity.y = Mathf.Lerp(currentAngularVelocity.y, targetAngularVelocity, lerpFactor);
-
-                    rb.angularVelocity = currentAngularVelocity;
-                }
-                else if (targetDirection.magnitude > 0.1f)
-                {
-                    float currentYaw = transform.eulerAngles.y;
-                    float targetYaw = Quaternion.LookRotation(targetDirection).eulerAngles.y;
-
-                    float angleDifference = Mathf.DeltaAngle(currentYaw, targetYaw);
-
-                    float rotationSpeed = Mathf.Clamp(angleDifference * 0.5f, -GUNSHIP_TURN_SPEED, GUNSHIP_TURN_SPEED);
-
-                    Vector3 currentAngularVelocity = rb.angularVelocity;
-                    currentAngularVelocity.y = rotationSpeed * Mathf.Deg2Rad;
-                    rb.angularVelocity = currentAngularVelocity;
-                }
+            Vector3 deltaPos;
+            if (dying || useOverrideTargetPosition)
+            {
+                deltaPos = desired_src;
             }
             else
             {
-                Vector3 currentAngularVelocity = rb.angularVelocity;
-                currentAngularVelocity.y = Mathf.Lerp(currentAngularVelocity.y, 0f, Time.fixedDeltaTime * 4f);
-                rb.angularVelocity = currentAngularVelocity;
+                deltaPos = ComputeActualTargetPosition_Source(desired_src, origin_src, flDist, 1.0f, true);
             }
+            deltaPos -= origin_src;
+
+            float dt = 1.0f;
+            Vector3 accel;
+            accel.x = 2.0f * (deltaPos.x - vel_src.x * dt) / (dt * dt);
+            accel.z = 2.0f * (deltaPos.z - vel_src.z * dt) / (dt * dt);
+            accel.y = 2.0f * (deltaPos.y - vel_src.y * dt + 0.5f * GUNSHIP_GRAVITY * dt * dt) / (dt * dt);
+
+            if (!dying)
+            {
+                accel.y = Mathf.Clamp(accel.y, GUNSHIP_GRAVITY * 0.2f, GUNSHIP_GRAVITY * 2.0f);
+            }
+
+            Vector3 forward = transform.forward;
+            Vector3 right = transform.right;
+            Vector3 up = transform.up;
+
+            Vector3 goalUp = accel.normalized;
+
+            float goalPitch = Mathf.Rad2Deg * Mathf.Asin(Mathf.Clamp(Vector3.Dot(forward, goalUp), -1f, 1f));
+            float goalYaw = Mathf.Atan2(m_vecDesiredFaceDir.x, m_vecDesiredFaceDir.z) * Mathf.Rad2Deg;
+            float goalRoll = -Mathf.Rad2Deg * Mathf.Asin(Mathf.Clamp(Vector3.Dot(right, goalUp), -1f, 1f));
+
+            goalPitch = Mathf.Clamp(goalPitch, -45f, 60f);
+            goalRoll = Mathf.Clamp(goalRoll, -45f, 45f);
+
+            dt = 0.6f;
+            Vector3 goalAngAccel;
+            goalAngAccel.x = 2.0f * (Mathf.DeltaAngle(AngleNormalize(m_localAngles.x), goalPitch) - m_localAngularVelocity.x * dt) / (dt * dt);
+            goalAngAccel.y = 2.0f * (Mathf.DeltaAngle(AngleNormalize(m_localAngles.y), goalYaw) - m_localAngularVelocity.y * dt) / (dt * dt);
+            goalAngAccel.z = 2.0f * (Mathf.DeltaAngle(AngleNormalize(m_localAngles.z), goalRoll) - m_localAngularVelocity.z * dt) / (dt * dt);
+
+            goalAngAccel.x = Mathf.Clamp(goalAngAccel.x, -300f, 300f);
+            goalAngAccel.y = Mathf.Clamp(goalAngAccel.y, -120f, 120f);
+            goalAngAccel.z = Mathf.Clamp(goalAngAccel.z, -300f, 300f);
+
+            dt = 0.1f;
+            Vector3 angAccelAccel;
+            angAccelAccel.x = (goalAngAccel.x - m_vecAngAcceleration.x) / dt;
+            angAccelAccel.y = (goalAngAccel.y - m_vecAngAcceleration.y) / dt;
+            angAccelAccel.z = (goalAngAccel.z - m_vecAngAcceleration.z) / dt;
+
+            angAccelAccel.x = Mathf.Clamp(angAccelAccel.x, -1000f, 1000f);
+            angAccelAccel.y = Mathf.Clamp(angAccelAccel.y, -1000f, 1000f);
+            angAccelAccel.z = Mathf.Clamp(angAccelAccel.z, -1000f, 1000f);
+
+            m_vecAngAcceleration += angAccelAccel * 0.1f;
+
+            ApplySidewaysDrag(right, dying);
+            ApplyGeneralDrag();
+
+            Vector3 angVel = m_localAngularVelocity;
+            angVel += m_vecAngAcceleration * 0.1f;
+            angVel.y = Mathf.Clamp(angVel.y, -120f, 120f);
+            m_localAngularVelocity = angVel;
+
+            m_flForce = m_flForce * 0.8f + (accel.y + Mathf.Abs(accel.x) * 0.1f + Mathf.Abs(accel.z) * 0.1f) * 0.1f * 0.2f;
+
+            Vector3 vecImpulse = m_flForce * up;
+            vecImpulse.y -= 38.4f;         
+
+            LastVecImpulse = vecImpulse;
+
+            {
+                Vector3 vecVelDir = rb.velocity.normalized;    
+                Vector3 vecAccelDir = vecImpulse.normalized;
+
+                vecAccelDir.y = 0f;
+                vecVelDir.y = 0f;
+                Vector3 rightFlat = right; rightFlat.y = 0f;
+
+                float speed = m_flForce * Vector3.Dot(vecVelDir, vecAccelDir);
+                m_finAccelTarget = SimpleSplineRemapVal(speed, -60f, 60f, -1f, 1f);
+
+                speed = m_flForce * Vector3.Dot(vecVelDir, rightFlat);
+                m_finSwayTarget = SimpleSplineRemapVal(speed, -60f, 60f, -1f, 1f);
+            }
+
+            rb.velocity += vecImpulse * UNIT;
+        }
+
+        private void UpdateFins()
+        {
+            if (Animator == null) return;
+
+            const float finRatePerSecond = 0.5f / HELICOPTER_THINK_INTERVAL;
+            float step = finRatePerSecond * Time.deltaTime;
+
+            float curFinAccel = Mathf.MoveTowards(Animator.GetFloat(m_poseFin_Accel), m_finAccelTarget, step);
+            Animator.SetFloat(m_poseFin_Accel, curFinAccel, 0.15f, Time.deltaTime);
+
+            float curFinSway = Mathf.MoveTowards(Animator.GetFloat(m_poseFin_Sway), m_finSwayTarget, step);
+            Animator.SetFloat(m_poseFin_Sway, curFinSway, 0.15f, Time.deltaTime);
+        }
+
+        private void EnsureAnglesInitialized()
+        {
+            if (m_bAnglesInitialized) return;
+            Vector3 e = transform.eulerAngles;
+            m_localAngles = new Vector3(AngleNormalize(e.x), AngleNormalize(e.y), AngleNormalize(e.z));
+            m_localAngularVelocity = Vector3.zero;
+            m_vecAngAcceleration = Vector3.zero;
+            m_bAnglesInitialized = true;
+        }
+
+        private void ApplySidewaysDrag(Vector3 vecRight, bool dying)
+        {
+            Vector3 v = rb.velocity;
+            if (!dying)
+            {
+                v.x *= (1.0f - Mathf.Abs(vecRight.x) * 0.04f);
+                v.y *= (1.0f - Mathf.Abs(vecRight.y) * 0.04f);
+                v.z *= (1.0f - Mathf.Abs(vecRight.z) * 0.04f);
+            }
+            else
+            {
+                v.x *= (1.0f - Mathf.Abs(vecRight.x) * 0.03f);
+                v.z *= (1.0f - Mathf.Abs(vecRight.z) * 0.03f);
+                v.y *= (1.0f - Mathf.Abs(vecRight.y) * 0.09f);
+            }
+            rb.velocity = v;
+        }
+
+        private void ApplyGeneralDrag()
+        {
+            rb.velocity *= 0.995f;
+        }
+
+        private static float AngleNormalize(float angle)
+        {
+            angle = angle % 360f;
+            if (angle > 180f) angle -= 360f;
+            if (angle < -180f) angle += 360f;
+            return angle;
+        }
+
+        private static float UTIL_Approach(float target, float value, float speed)
+        {
+            float delta = target - value;
+            if (delta > speed) value += speed;
+            else if (delta < -speed) value -= speed;
+            else value = target;
+            return value;
+        }
+
+        private static float SimpleSpline(float value)
+        {
+            float valueSquared = value * value;
+            return (3f * valueSquared - 2f * valueSquared * value);
+        }
+
+        private static float SimpleSplineRemapVal(float val, float A, float B, float C, float D)
+        {
+            if (A == B) return val >= B ? D : C;
+            float cVal = (val - A) / (B - A);
+            return C + (D - C) * SimpleSpline(cVal);
         }
 
         public Vector3 LastVecImpulse;
@@ -1524,67 +1516,21 @@ namespace GPhys.Types.Objects.FlyingNPCs
         private void Flight()
         {
             if (rb == null) return;
-            float MaxSpeed = isDead ? GUNSHIP_MAX_SPEED * 2.5f : GUNSHIP_MAX_SPEED;
-            float AccelRate = isDead ? GUNSHIP_ACCEL_RATE * 2.5f : GUNSHIP_ACCEL_RATE;
 
-            if (m_flGoalSpeed < MaxSpeed)
-                m_flGoalSpeed += AccelRate * Time.fixedDeltaTime * 0.6f;
-
-            Vector3 forward = transform.forward;
-            Vector3 right = transform.right;
-            Vector3 up = transform.up;
-            Vector3 angVel = rb.angularVelocity * Mathf.Rad2Deg;
-
-            float flSide = Vector3.Dot(m_vecDesiredFaceDir, right);
-
-            float absSide = Mathf.Abs(flSide);
-            float sign = Mathf.Sign(flSide);
-            float sharpened = Mathf.Pow(absSide, 1.6f) * sign;
-            float yawForce = sharpened * 180f; 
-
-            float overshootAmount = Mathf.Clamp01(absSide);
-            float overshootCurve = SplineOvershoot(overshootAmount); 
-            float overshootTarget = yawForce * overshootCurve;
-
-            angVel.y = Mathf.Lerp(angVel.y, overshootTarget, Time.fixedDeltaTime * 8f);
-            angVel.y *= 1.05f;
-
-            float altitudeCorrection = 0f;
-            float desiredY = m_vecTargetPosition.y;
-            float altitudeError = desiredY - transform.position.y;
-            altitudeCorrection = Mathf.Clamp(altitudeError * 2f, -GUNSHIP_FORCE, GUNSHIP_FORCE);
-
-            float requiredUpwardForce = GUNSHIP_GRAVITY * rb.mass;
-            float totalUpwardForce = (GUNSHIP_FORCE * 0.4f) + altitudeCorrection + requiredUpwardForce * 0.8f;
-            Vector3 vecImpulse = up * totalUpwardForce;
-
-            if (isDead)
+            if (exp != null && bestDeathPos != Vector3.zero &&
+                Vector3.Distance(transform.position, bestDeathPos) < 5f)
             {
-                vecImpulse *= 3.5f; 
+                exp.Explode();
             }
 
-            LastVecImpulse = vecImpulse;
+            m_flFlightTickAccum += Time.deltaTime;
 
-            if (exp != null)
+            int guard = 0;
+            while (m_flFlightTickAccum >= HELICOPTER_THINK_INTERVAL && guard++ < 5)
             {
-                // if we're 5 units away from the death target, explode
-                if (bestDeathPos != Vector3.zero && Vector3.Distance(transform.position, bestDeathPos) < 5f)
-                {
-                    exp.Explode();
-                }
+                m_flFlightTickAccum -= HELICOPTER_THINK_INTERVAL;
+                FlightTick();
             }
-
-            rb.AddForce(vecImpulse, ForceMode.Force);
-
-            rb.angularVelocity = angVel * Mathf.Deg2Rad;
-        }
-
-        private float SplineOvershoot(float t)
-        {
-            t = Mathf.Clamp01(t);
-            float smooth = t * t * (3f - 2f * t); 
-            float bump = Mathf.Sin(t * Mathf.PI) * 0.35f; 
-            return smooth + bump;
         }
 
         public AnimationCurve m_poseFin_Accel_Curve = new AnimationCurve(
@@ -1609,85 +1555,29 @@ namespace GPhys.Types.Objects.FlyingNPCs
             if (rb == null)
                 return;
 
-            float dt = 1.0f;
-            Vector3 currentPosition = transform.position;
-            Vector3 currentVelocity = rb.velocity;
+            EnsureAnglesInitialized();
 
-            Vector3 deltaPos = m_vecTargetPosition - currentPosition;
+            m_localAngles += m_localAngularVelocity * Time.deltaTime;
+            m_localAngles.x = AngleNormalize(m_localAngles.x);
+            m_localAngles.y = AngleNormalize(m_localAngles.y);
+            m_localAngles.z = AngleNormalize(m_localAngles.z);
 
-            Vector3 accel;
-            accel.x = 2.0f * (deltaPos.x - currentVelocity.x * dt) / (dt * dt);
-            accel.z = 2.0f * (deltaPos.z - currentVelocity.z * dt) / (dt * dt);
-            accel.y = 2.0f * (deltaPos.y - currentVelocity.y * dt + 0.5f * (-Physics.gravity.y) * dt * dt) / (dt * dt);
-            accel.y = Mathf.Clamp(accel.y, (-Physics.gravity.y) * 0.2f, (-Physics.gravity.y) * 2.0f);
+            UpdateFins();
 
-            Vector3 goalUp = accel.normalized;
+            currentPitchAngle = m_localAngles.x;
+            currentBankAngle = m_localAngles.z;
 
-            Vector3 forward = transform.forward;
-            Vector3 right = transform.right;
+            transform.rotation = Quaternion.Euler(m_localAngles.x, m_localAngles.y, m_localAngles.z);
 
-            float goalPitch = Mathf.Rad2Deg * Mathf.Asin(Mathf.Clamp(Vector3.Dot(forward, goalUp), -1f, 1f));
-            float goalRoll = Mathf.Rad2Deg * Mathf.Asin(Mathf.Clamp(Vector3.Dot(right, goalUp * 7f), -1f, 1f));
-            goalRoll = -goalRoll;
+            rb.angularVelocity = Vector3.zero;
 
-            goalRoll *= 3f;
-            goalRoll = Mathf.Clamp(goalRoll, -maxBankAngle * 2.5f, maxBankAngle * 2.5f);
-
-            goalPitch = Mathf.Clamp(goalPitch, -maxPitchAngle, maxPitchAngle);
-
-            float currentYaw = transform.eulerAngles.y;
-            float goalYaw = Mathf.Atan2(m_vecDesiredFaceDir.x, m_vecDesiredFaceDir.z) * Mathf.Rad2Deg;
-
-            currentPitchAngle = Mathf.Lerp(currentPitchAngle, goalPitch, Time.deltaTime * stabilizationSpeed);
-            currentBankAngle = Mathf.Lerp(currentBankAngle, goalRoll, Time.deltaTime * stabilizationSpeed);
-
-            Quaternion yawRotation = Quaternion.Euler(0f, goalYaw, 0f);
-            Quaternion targetRotation = yawRotation * Quaternion.Euler(currentPitchAngle, 0f, currentBankAngle);
-            transform.rotation = Quaternion.Slerp(transform.rotation, targetRotation, Time.deltaTime * stabilizationSpeed);
-
-            Vector3 dampedAngularVelocity = rb.angularVelocity / (1f + rotationDamping * Time.deltaTime);
-            rb.angularVelocity = dampedAngularVelocity;
-
-            previousPosition = currentPosition;
-
-            if (Animator != null)
-            {
-                /*Vector3 vecAccelDir = LastVecImpulse;
-                Vector3 vecVelDir = GetAbsVelocity();
-                Vector3 Nforward = transform.forward;
-                Vector3 Nright = transform.right;
-                VectorNormalize(ref vecAccelDir);
-                VectorNormalize(ref vecVelDir);
-                vecAccelDir.z = 0f;
-                vecVelDir.z = 0f;
-                Nforward.z = 0f;
-                Nright.z = 0f;
-
-                float speed = m_flForce * Vector3.Dot(vecVelDir, accel.normalized);
-                float finAccelBlend = m_poseFin_Accel_Curve.Evaluate(speed);
-                float curFinAccel = GetPoseParameter(m_poseFin_Accel);
-                curFinAccel = Mathf.Lerp(curFinAccel, finAccelBlend, Time.deltaTime * 0.5f);
-
-                speed = m_flForce * Vector3.Dot(vecVelDir, right);
-
-                float finSwayBlend = m_poseFin_Sway_Curve.Evaluate(speed);
-                float curFinSway = GetPoseParameter(m_poseFin_Sway);
-                curFinSway = Mathf.Lerp(curFinSway, finSwayBlend, Time.deltaTime * 0.5f);
-
-                SetPoseParameter(m_poseFin_Accel, curFinAccel);
-                SetPoseParameter(m_poseFin_Sway, curFinSway);*/
-
-                float a = Vector3.Dot(rb.velocity, transform.forward) * 2.5f;
-                float s = Vector3.Dot(rb.velocity, transform.right) * 2.5f;
-                Animator.SetFloat(m_poseFin_Accel, a);
-                Animator.SetFloat(m_poseFin_Sway, s);
-            }
+            previousPosition = transform.position;
 
             if (g_debug_gunship.GetInt() == 1)
             {
-                VisualDebug.Instance.DrawLine(currentPosition, currentPosition + accel, Color.red);
-                VisualDebug.Instance.DrawLine(currentPosition, currentPosition + forward * 5f, Color.blue);
-                VisualDebug.Instance.DrawLine(currentPosition, currentPosition + right * 5f, Color.yellow);
+                VisualDebug.Instance.DrawLine(transform.position, transform.position + LastVecImpulse, Color.red);
+                VisualDebug.Instance.DrawLine(transform.position, transform.position + transform.forward * 5f, Color.blue);
+                VisualDebug.Instance.DrawLine(transform.position, transform.position + transform.right * 5f, Color.yellow);
             }
         }
 
@@ -1707,8 +1597,6 @@ namespace GPhys.Types.Objects.FlyingNPCs
             transform.GetChild(0).localPosition = Vector3.zero;
             transform.GetChild(0).localRotation = Quaternion.identity;
             if (!isInitialized || rb == null) return;
-
-            //  FinMovement();
 
             if (mindControl && mindControlCamera != null)
             {
@@ -1733,8 +1621,6 @@ namespace GPhys.Types.Objects.FlyingNPCs
                 VisualDebug.Instance.DrawText($"State: {currentState}\nTarget: {(currentTarget != null ? currentTarget.name : "None")}\nVel: {rb.velocity.magnitude:F2}\nAccel: {LastVecImpulse.magnitude:F2}\nPitch: {currentPitchAngle:F2}\nBank: {currentBankAngle:F2}", transform.position + Vector3.up * 2f);
             }
 
-            //ApplyMovementForces();
-            // ApplyStabilizationForces();
         }
 
         Quaternion startRotation = Quaternion.identity;
@@ -1865,30 +1751,12 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
             float smoothSpeed = mindControl ? lookAtSmoothSpeed * 1.5f : lookAtSmoothSpeed;
 
-            // Update tracking state
             if (shouldTrack)
             {
                 previousLookAtPosition = targetLookAtPosition;
                 hasValidLookAtTarget = true;
             }
 
-            /*			
-            if ( flDot > 0.3f )
-			{
-				float flDiff;
-
-				float flDesiredYaw = VecToYaw(vTargetPos - vGunPosition);
-				flDiff = UTIL_AngleDiff( flDesiredYaw, vGunAngles.y ) * 0.90;
-				flYaw = UTIL_Approach( flYaw + flDiff, flYaw, 5.0 );	
-
-				float flDesiredPitch = UTIL_VecToPitch(vTargetPos - vGunPosition);
-				flDiff = UTIL_AngleDiff( flDesiredPitch, vGunAngles.x ) * 0.90;
-				flPitch = UTIL_Approach( flPitch + flDiff, flPitch, 5.0 );	
-
-				break;
-			}*/
-
-                // we use 2 animator floats, Vert and Horz to control the nose / neck.
                 float maxYaw = 90f;
             float maxPitch = 90f;
 
@@ -1912,7 +1780,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
         private void UpdateTargetDetectionThrottled()
         {
-            if (mindControl) return; // Skip target detection during mind control
+            if (mindControl) return;       
 
             if (Time.time - lastTargetDetectionTime < targetDetectionInterval)
                 return;
@@ -1957,12 +1825,6 @@ namespace GPhys.Types.Objects.FlyingNPCs
                 MusicPlayer.StopMusic();
             }
 
-            /*Transform fallBone = findBone("Falling");
-            if (fallBone != null)
-            {
-                fallBone.gameObject.GetComponent<ParticleSystem>()?.Play();
-            }*/
-
             StartCoroutine(DeathStuff());
 
             this.DelayedAction(0.02f, () => {
@@ -1979,16 +1841,13 @@ namespace GPhys.Types.Objects.FlyingNPCs
                     isDeadFully = true;
 
                     smokeEffect.transform.SetParent(null);
-                    // dont stop it immediately but dont allow any new particles
                     smokeEffect.Stop(true, ParticleSystemStopBehavior.StopEmitting);
 
-                    // stop the timed smoke effect if its running so that it doesnt try to play more smoke after we stop the main smoke effect
                     if (IsCoroutineRunning("TimedSmokeEffect"))
                     {
                         StopCoroutine("TimedSmokeEffect");
                     }
 
-                    // destroy all colliders in this gameobject (not children)
                     foreach (var col in this.GetComponents<Collider>())
                     {
                         Destroy(col);
@@ -1999,7 +1858,6 @@ namespace GPhys.Types.Objects.FlyingNPCs
                         Transform ragdoll = this.FindBone("ragdoll");
                         ragdoll.gameObject.SetActive(true);
                         ragdoll.AddComponent<Ragdoll>();
-                        // copy floats from our animator to the ragdoll animator so that the death pose is the same as the pose we died in
                         ragdoll.gameObject.GetComponent<Animator>().SetFloat("Horz", Animator.GetFloat("Horz"));
                         ragdoll.gameObject.GetComponent<Animator>().SetFloat("Vert", Animator.GetFloat("Vert"));
                         ragdoll.gameObject.GetComponent<Animator>().SetFloat("TailSway", Animator.GetFloat("TailSway"));
@@ -2012,25 +1870,21 @@ namespace GPhys.Types.Objects.FlyingNPCs
                             foreach (var rb in ragdoll.GetComponentsInChildren<Rigidbody>())
                             {
                                 rb.isKinematic = false;
-                                // add a bit of direction force so it explodes where the gunship is moving towards instead of just exploding in place
                                 rb.AddForce(lastVel, ForceMode.VelocityChange);
                                 rb.includeLayers = groundLayer;
                             }
-                        }); // 5 frames before disabling animator and doing physics
+                        });         
                         Plugin.Instance.createdObjects.Add(ragdoll.gameObject);
                     }
                     else
                     {
                         this.findBone("gibs").gameObject.SetActive(true);
-                        // get all gib rigidbodies and add explosion force to them
                         foreach (var rb in this.findBone("gibs").GetComponentsInChildren<Rigidbody>())
                         {
                             rb.AddExplosionForce(20000f, explosive.transform.position, 15f);
-                            // add a bit of direction force so it explodes where the gunship is moving towards instead of just exploding in place
                             rb.AddForce(rb.velocity.normalized * 500f, ForceMode.Force);
                             rb.includeLayers = groundLayer;
                         }
-                        // get all colliders in gibs and set them to be on the ground layer so they interact with the environment
                         foreach (var col in this.findBone("gibs").GetComponentsInChildren<Collider>())
                         {
                             col.includeLayers = groundLayer;
@@ -2052,7 +1906,6 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
         public IEnumerator DeathStuff()
         {
-            // explode every 0.05f-0.12f seconds til the ship has fully fallen
             float timer = 0f;
             while (true)
             {
@@ -2138,8 +1991,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
                 if (damage > 50)
                 {
                     PlaySound(new AudioClip[] { PrecacheAsset<AudioClip>("gunship_pain") });
-                    // lets play the smoke effect for a little bit
-                    SmokeEffect(true, 5f * damage / 70f); // so if the damage was 130, the multiplier would be 1.85
+                    SmokeEffect(true, 5f * damage / 70f);            
                 }
             }
             else
@@ -2156,11 +2008,9 @@ namespace GPhys.Types.Objects.FlyingNPCs
                 if (damage > 50)
                 {
                     PlaySound(new AudioClip[] { PrecacheAsset<AudioClip>("gunship_pain") });
-                    // lets play the smoke effect for a little bit
-                    SmokeEffect(true, 5f * damage / 70f); // so if the damage was 130, the multiplier would be 1.85
+                    SmokeEffect(true, 5f * damage / 70f);            
                 }
-                Quaternion ricRotation = Quaternion.LookRotation(normalHit); // make the ricochet face away from the hit surface
-                // spawn ric
+                Quaternion ricRotation = Quaternion.LookRotation(normalHit);          
                 SpawnRic(hitPoint, ricRotation);
             }
             else
@@ -2170,12 +2020,11 @@ namespace GPhys.Types.Objects.FlyingNPCs
         }
 
 
-        public void SmokeEffect(bool on, float length = 0f) // length only applies if on and if above zero
+        public void SmokeEffect(bool on, float length = 0f)          
         {
             if (smokeEffect == null) return;
             if (on)
             {
-                // if the timedsmokeeffect is running then stop it so that the new smoke effect can play for the full length
                 if (IsCoroutineRunning("TimedSmokeEffect"))
                 {
                     StopCoroutine("TimedSmokeEffect");
@@ -2192,7 +2041,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
             }
         }
 
-        public IEnumerator TimedSmokeEffect(float duration) // ienumerator so it can be canceled if needed
+        public IEnumerator TimedSmokeEffect(float duration)         
         {
             smokeEffect.Play();
             yield return new WaitForSeconds(duration);
@@ -2254,8 +2103,8 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
         private void UpdateTargetDetection()
         {
-            if (mindControl) return; // Skip during mind control
-            if (noTargeting) return; // Skip if targeting is disabled
+            if (mindControl) return;     
+            if (noTargeting) return;      
 
             Transform bestTarget = null;
             float closestDistanceSqr = float.MaxValue;
@@ -2278,7 +2127,6 @@ namespace GPhys.Types.Objects.FlyingNPCs
                     var npcTransform = npc.transform;
                     if (npcTransform == null) continue;
 
-                    // Check for Rocket
                     if (npc.TryGetComponent<Rocket>(out Rocket rocket))
                     {
                         float rocketDistSqr = (cachedPosition - npcTransform.position).sqrMagnitude;
@@ -2287,7 +2135,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
                             nearestRocket = rocket;
                             nearestRocketDistSqr = rocketDistSqr;
                         }
-                        continue; // Don't treat Rocket as a normal target
+                        continue;        
                     }
 
                     float distanceSqr = (cachedPosition - npcTransform.position).sqrMagnitude;
@@ -2307,13 +2155,11 @@ namespace GPhys.Types.Objects.FlyingNPCs
                 }
             }
 
-            // If a Rocket is close, target it for avoidance
             if (nearestRocket != null)
             {
                 Debug.Log("GunShip detected rocket for avoidance!");
                 currentRocketTarget = nearestRocket;
                 currentTarget = nearestRocket.transform;
-                // Save last non-rocket target
                 if (lastNonRocketTarget == null || lastNonRocketTarget != currentTarget)
                     lastNonRocketTarget = bestTarget;
                 lastKnownTargetPosition = currentTarget.position;
@@ -2325,7 +2171,6 @@ namespace GPhys.Types.Objects.FlyingNPCs
                 currentRocketTarget = null;
             }
 
-            // Normal target selection
             if (bestTarget == null)
             {
                 var npcs = Plugin.SpawnedGNPCs_GNPCType;
@@ -2431,7 +2276,6 @@ namespace GPhys.Types.Objects.FlyingNPCs
         {
             if (mindControl)
             {
-                // Movement handled by HandleMindControlMovement
                 return;
             }
 
@@ -2499,10 +2343,8 @@ namespace GPhys.Types.Objects.FlyingNPCs
                 return;
             }
 
-            // During mind control, don't move automatically during attack
             if (mindControl)
             {
-                // Let mind control movement handle positioning
                 float min2 = sk_gunship_burst_rate_min.GetInt();
                 float max2 = sk_gunship_burst_rate_max.GetInt();
                 float rate2 = UnityEngine.Random.Range(min2, max2);
@@ -2516,7 +2358,6 @@ namespace GPhys.Types.Objects.FlyingNPCs
                 return;
             }
 
-            // Set desiredAttackY when entering Attack state
             if (desiredAttackY == 0f)
                 desiredAttackY = transform.position.y;
 
@@ -2525,7 +2366,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
             if (distanceToTarget > attackRange + 15f)
             {
                 currentState = State.Hunt;
-                desiredAttackY = 0f; // Reset when leaving attack
+                desiredAttackY = 0f;     
                 return;
             }
 
@@ -2540,14 +2381,12 @@ namespace GPhys.Types.Objects.FlyingNPCs
                                    (cachedPosition - currentTarget.position).normalized * circleRadius +
                                    strafeDirection * strafeOffset;
             idealPosition.y = targetY;
-            // Obstacle avoidance
             Vector3 avoidance = AvoidObstacles();
             if (avoidance != Vector3.zero)
                 idealPosition += avoidance;
 
             SetTargetMovement(idealPosition, maxSpeed * 0.7f);
 
-            // Set target direction: left/right = player, up/down = velocity
             Vector3 lookDirection = new Vector3(
                 currentTarget.position.x - cachedPosition.x,
                 rb != null ? rb.velocity.y : 0f,
@@ -2828,85 +2667,15 @@ namespace GPhys.Types.Objects.FlyingNPCs
         [ExtremelyDeprecated]
         private void UpdateArmTracking()
         {
-            /*Vector3 forwardDirection = transform.forward;
-            Vector3 upDirection = transform.up;
-
-            Vector3 aimDirection = currentTarget != null
-                ? (currentTarget.position - cachedPosition).normalized
-                : forwardDirection;
-
-            if (middleBodyTransform != null)
-            {
-                Vector3 localAimDir = transform.InverseTransformDirection(aimDirection);
-                float yaw = Mathf.Clamp(Mathf.Atan2(localAimDir.x, localAimDir.z) * Mathf.Rad2Deg, -maxBodyRotationAngle, maxBodyRotationAngle);
-                float pitch = Mathf.Clamp(Mathf.Asin(-localAimDir.y) * Mathf.Rad2Deg, -maxBodyRotationAngle * 0.5f, maxBodyRotationAngle * 0.5f);
-
-                Quaternion targetRot = initialMiddleBodyRotation * Quaternion.Euler(pitch, yaw, 0);
-                middleBodyTransform.localRotation = Quaternion.Slerp(middleBodyTransform.localRotation, targetRot, middleBodyTrackingSpeed * Time.deltaTime);
-            }
-
-            if (leftArmBone != null && rightArmBone != null && gunMounts != null)
-            {
-                foreach (var mount in gunMounts)
-                {
-                    if (mount == null) continue;
-
-                    Vector3 mountForward = mount.forward;
-                    Vector3 mountAimDir = currentTarget != null
-                        ? (currentTarget.position - mount.position).normalized
-                        : mountForward;
-
-                    Vector3 localMountDir = mount.InverseTransformDirection(mountAimDir).normalized;
-
-                    float yaw = Mathf.Clamp(Mathf.Atan2(localMountDir.x, localMountDir.z) * Mathf.Rad2Deg, -maxArmRotationAngle, maxArmRotationAngle);
-                    float pitch = Mathf.Clamp(Mathf.Asin(-localMountDir.y) * Mathf.Rad2Deg, -maxArmRotationAngle, maxArmRotationAngle);
-
-                    Quaternion leftTargetRot = initialLeftArmRotation * Quaternion.Euler(pitch * 0.8f, yaw, 0);
-                    leftArmBone.localRotation = Quaternion.Slerp(leftArmBone.localRotation, leftTargetRot, armTrackingSpeed * Time.deltaTime);
-
-                    Quaternion rightTargetRot = initialRightArmRotation * Quaternion.Euler(pitch * 0.8f, -yaw, 0);
-                    rightArmBone.localRotation = Quaternion.Slerp(rightArmBone.localRotation, rightTargetRot, armTrackingSpeed * Time.deltaTime);
-
-                    break;
-                }
-            }*/
         }
 
         [ExtremelyDeprecated]
         private void UpdatePropeller()
         {
-            /*if (propellerRotator != null)
-            {
-                float spinSpeedScaled = propellerSpeed * (1f + rb.velocity.magnitude / maxSpeed);
-                propellerRotator.Rotate(Vector3.forward, spinSpeedScaled * Time.deltaTime);
-            }*/
         }
 
         private void ResetBoneRotations()
         {
-            /*if (middleBodyTransform != null)
-            {
-                middleBodyTransform.localRotation = Quaternion.Slerp(
-                    middleBodyTransform.localRotation,
-                    initialMiddleBodyRotation,
-                    middleBodyTrackingSpeed * 0.5f * Time.deltaTime);
-            }
-
-            if (leftArmBone != null)
-            {
-                leftArmBone.localRotation = Quaternion.Slerp(
-                    leftArmBone.localRotation,
-                    initialLeftArmRotation,
-                    armTrackingSpeed * 0.5f * Time.deltaTime);
-            }
-
-            if (rightArmBone != null)
-            {
-                rightArmBone.localRotation = Quaternion.Slerp(
-                    rightArmBone.localRotation,
-                    initialRightArmRotation,
-                    armTrackingSpeed * 0.5f * Time.deltaTime);
-            }*/
         }
 
         private void SetRandomPatrolTarget()
@@ -2926,7 +2695,6 @@ namespace GPhys.Types.Objects.FlyingNPCs
         protected override void OnTakeDamage(float damage)
         {
             base.OnTakeDamage(damage);
-            // PlayAnimation("hurt", 0.1f, 0);
         }
 
         public Vector3 currentInaccurateShootPoint;
@@ -3074,7 +2842,6 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
         public override void HandleForceChangeState(string newState)
         {
-            // find the state enum value
             if (Enum.TryParse<State>(newState, out State parsedState))
             {
                 currentState = parsedState;

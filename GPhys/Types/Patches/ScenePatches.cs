@@ -26,6 +26,7 @@ namespace GPhys.Types.Patches
     {
         public static void OnSceneStartLoading()
         {
+            if (GPhys.Types.Maps.LoadingRoom.IsPresenting) return;
             VRGUI.Instance.SetLoading(true);
         }
 

@@ -625,6 +625,8 @@ namespace GPhys.Abstracts
             pathCorner = null;
         }
 
+        public virtual bool CanBleed => true;
+
         public virtual void OnBleedEffect(Vector3 hit, float size = 1f) // mainly just when projectiles hit
         {
             BloodSystem.SplashBlood(hit, size * GetBleedEffectSize(), GetBloodColor() == Color.clear ? null : new float[] { GetBloodColor().r, GetBloodColor().g, GetBloodColor().b }, GetBloodAlpha());

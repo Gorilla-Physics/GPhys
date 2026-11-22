@@ -26,7 +26,7 @@ using UnityEngine;
 using UnityEngine.AI;
 using UnityEngine.Animations.Rigging;
 using UnityEngine.Events;
-using static GPhys.Types.Objects.Scientist;
+using static GPhys.Types.Objects.ClassicScientist;
 using Random = UnityEngine.Random;
 using Vector3 = UnityEngine.Vector3;
 
@@ -37,10 +37,23 @@ namespace GPhys.Types.Objects
         public class DropShipStriderContainer : DropShip.Container
         {
             public Strider strider;
+
+            public override void Start()
+            {
+                // The strider manages its own body and colliders, so skip the generic container
+                // setup (which captures a Rigidbody and disables crate colliders). The strider
+                // plays its own deploy animation once set down, so no pre-drop hover delay either.
+                usePreDropDelay = false;
+            }
+
+            public override void Start_Drop() { }
+
+            public override void OnPickup() { }
+
             public override void OnDrop()
             {
-                strider.DroppedByShip();
-                base.OnDrop();
+                if (strider != null)
+                    strider.DroppedByShip();
             }
         }
         public override string NpcClass => "Combine";
@@ -359,7 +372,7 @@ namespace GPhys.Types.Objects
 
             if (carriedByDropShip)
             {
-                transform.localPosition = new Vector3(0, -5.27f / 0.02557858f, 0);
+                transform.localPosition = new Vector3(0, -1, 0);
                 transform.localRotation = Quaternion.identity;
             }
 
@@ -1665,12 +1678,20 @@ namespace GPhys.Types.Objects
         public bool carriedByDropShip = false;
         private void DroppedByShip()
         {
+            // We've been un-parented and set on the ground, so stop the carried-offset clamp
+            // right away; otherwise FixedUpdate would teleport us back to the hang offset.
+            carriedByDropShip = false;
+            if (agent != null)
+                agent.enabled = false;
+
             animator.Play("Deploy");
+            transform.position = new Vector3(transform.position.x, transform.position.y + 1f, transform.position.z);
             this.DelayedAction(6.05f, () =>
             {
+                if (agent != null)
+                    agent.enabled = true;
                 ChangeState(State.Patrol);
                 animator.CrossFade("DefaultMovement", 0.2f);
-                carriedByDropShip = false;
                 ourDropship = null;
             });
         }

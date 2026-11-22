@@ -23,10 +23,10 @@ using GPhys.PhysNetwork;
 using GPhys.Types;
 using GPhys.Types.Achievements;
 using GPhys.Types.Blobby;
-using GPhys.Types.Maps;
-using GPhys.Types.Maps.Xen;
 using GPhys.Types.GameModes;
 using GPhys.Types.HEVModules;
+using GPhys.Types.Maps;
+using GPhys.Types.Maps.Xen;
 using GPhys.Types.Networking;
 using GPhys.Types.Objects;
 using GPhys.Types.Objects.BossNPCs;
@@ -43,6 +43,7 @@ using GPhys.Types.Objects.RaceX.ShockFamily.Heavy;
 using GPhys.Types.Objects.RaceX.StandFamily;
 using GPhys.Types.Objects.SCPs;
 using GPhys.Types.Objects.Vehicles;
+using GPhys.Types.Patches;
 using GPhys.Types.PSVR2;
 using GPhys.Types.Shake;
 using HarmonyLib;
@@ -58,10 +59,12 @@ using System.IO;
 using System.Linq;
 using System.Net;
 using System.Net.Http;
+using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 using TMPro;
+using Unity.Burst.Intrinsics;
 using UnityEngine;
 using UnityEngine.Audio;
 using UnityEngine.InputSystem;
@@ -72,6 +75,7 @@ using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
+using UnityEngine.Video;
 using UnityEngine.XR;
 using Valve.VR;
 using static GPhys.Types.HEVSuit;
@@ -82,9 +86,6 @@ using Hashtable = ExitGames.Client.Photon.Hashtable;
 using OpenVR = Valve.VR.OpenVR;
 using Plane = GPhys.Types.Objects.Vehicles.Plane;
 using Sprite = GPhys.Types.Objects.RaceX.ShockFamily.Sprite;
-using Unity.Burst.Intrinsics;
-using UnityEngine.Video;
-using System.Reflection;
 
 namespace GPhys
 {
@@ -400,6 +401,8 @@ namespace GPhys
         public GameObject bloodPrefab;
 
         public GameObject TurretPrefab;
+        public GameObject MiniTurretPrefab;
+        public GameObject SentryPrefab;
         public AudioClip[] TurretfireSounds;
         public AudioClip[] TurretpingSounds;
         public AudioClip[] TurretactiveSounds;
@@ -492,6 +495,7 @@ namespace GPhys
 
         public GameObject HornetPrefab;
         public GameObject AlienGruntPrefab;
+        private GameObject aGruntPrefab;
         public AudioClip[] AlienGruntidleSounds;
         public AudioClip[] AlienGruntalertSounds;
         public AudioClip[] AlienGruntattackSounds;
@@ -503,6 +507,7 @@ namespace GPhys
         public AudioClip[] AlienGruntfootstepSounds;
 
         public GameObject AlienControllerprefab;
+        private GameObject controllerPrefab;
         public AudioClip[] AlienControllerattackSounds;
         public AudioClip[] AlienControlleridleSounds;
         public AudioClip[] AlienControlleralertSounds;
@@ -578,6 +583,8 @@ namespace GPhys
         public AudioClip[] hevFailureSounds;                                                 // zombie HEV sounds
 
         public GameObject humanGruntPrefab;
+        private GameObject hGruntPrefab;
+        private GameObject hassasinPrefab;
         public AudioClip[] humanGruntidleQuestions;
         public AudioClip[] humanGruntidleAnswers;
         public AudioClip[] humanGruntcheckInSounds;
@@ -929,6 +936,7 @@ namespace GPhys
         public GameObject ScientistCounterpart;
         public GameObject SlowHeadcrabCounterpart;
         public GameObject BarneyCalhounCounterpart;
+        public GameObject HassasinCounterpart;
         public GameObject HeadcrabCounterpart;
         public GameObject PoisonHeadcrabCounterpart;
         public GameObject BabyHeadcrabCounterpart;
@@ -956,7 +964,9 @@ namespace GPhys
         #region Campaign Assets & Prefabs
 
         public AssetBundle ScenesBundle { get; private set; } = null;
+        public AssetBundle ImpressionBundle { get; private set; } = null;
         public string[] scenePaths;
+        public string[] impressionScenePaths;
 
         #endregion Campaign Assets & Prefabs
 
@@ -999,8 +1009,26 @@ namespace GPhys
 
         public List<IGPhysPlugin> customPlugins = new List<IGPhysPlugin>();
 
-        public Dictionary<string, Func<Vector3, Quaternion, GameObject>> customSpawnables =
-            new Dictionary<string, Func<Vector3, Quaternion, GameObject>>();
+        public class CustomSpawnable
+        {
+            public string name;
+            public Func<Vector3, Quaternion, GameObject> spawnFunction;
+            public Texture2D icon;
+            public CustomSpawnable(string name, Func<Vector3, Quaternion, GameObject> spawnFunction)
+            {
+                this.name = name;
+                this.spawnFunction = spawnFunction;
+            }
+            public CustomSpawnable(string name, Func<Vector3, Quaternion, GameObject> spawnFunction, Texture2D icon)
+            {
+                this.name = name;
+                this.spawnFunction = spawnFunction;
+                this.icon = icon;
+            }
+        }
+
+        public Dictionary<string, CustomSpawnable> customSpawnables =
+            new Dictionary<string, CustomSpawnable>();
 
         #endregion Addons
 
@@ -1013,7 +1041,7 @@ namespace GPhys
         //public static ConfigEntry<bool> CityScannerTakePhoto { get; private set; }         // If enabled, when the city scanner takes a photo, it will actually save it to the player's CityScanner folder in the bepinex folder.
         public static ConfigEntry<string> CityScannerWebhook { get; private set; }           // If set, the city scanner will send a webhook to the specified URL when it takes a photo. (discord normally)
 
-       // public static ConfigEntry<RocketDirType> RocketLauncherDirType { get; private set; } // If the rocket launcher should follow the rotation of the head or the hand
+        // public static ConfigEntry<RocketDirType> RocketLauncherDirType { get; private set; } // If the rocket launcher should follow the rotation of the head or the hand
         public static ConfigEntry<bool> ShouldUseCaptions { get; private set; }              // pretty obvious, innit
         public static ConfigEntry<bool> ToolgunVoiceCommands { get; private set; }           // if true, you can use voice commands with the toolgun
         public static ConfigEntry<bool> VehicleHeadRotation { get; private set; }            // if false, the player will not rotate with vehicles
@@ -1154,6 +1182,10 @@ namespace GPhys
                 SteamVREvents events = new GameObject("SteamVREvents").AddComponent<SteamVREvents>();
                 events.OnInitialized += OnSteamVRInit;
             }
+
+            // patch DecalMeshUploadPatch
+            HarmonyPatches.Instance.CreateClassProcessor(typeof(DecalMeshUploadPatch)).Patch();
+
             GorillaTagger.OnPlayerSpawned(Init);
             LoadTextureGPhys();
         }
@@ -1232,7 +1264,7 @@ namespace GPhys
             }
             else
             {
-                LoadingScreen.UpdateLoadingText($"Failed to load AssetBundle.\nRunning Linux: { IsRunningProton()}\nLoaded XR Device: {XRSettings.loadedDeviceName ?? "None (PC)"}");
+                LoadingScreen.UpdateLoadingText($"Failed to load AssetBundle.\nRunning Linux: {IsRunningProton()}\nLoaded XR Device: {XRSettings.loadedDeviceName ?? "None (PC)"}");
             }
 
             await Task.Delay(1000);
@@ -1474,7 +1506,7 @@ namespace GPhys
                 ExplosionRadius = 20f,
                 ExplosionForce = 29942f,
                 earRing = false,
-            });            
+            });
             ExplosionLibrary.Instance.RegisterExplosionType("PlasmaBelly_Supersplode", new ExplosionLibrary.ExplosionData()
             {
                 BoomSFX = new AudioClip[] {
@@ -1798,9 +1830,7 @@ namespace GPhys
 
         private async Task SetupCampaignSystem()
         {
-            MapManager managerCamp = new GameObject("CampaignManager").AddComponent<MapManager>();
-            managerCamp.Init();
-
+            _ = MapManager.Instance;
             await LoadSceneBundle();
         }
 
@@ -1824,6 +1854,26 @@ namespace GPhys
             else
             {
                 LoadingScreen.UpdateLoadingText("Failed to load TestRoom1Bundle.");
+            }
+
+            var result2 = await ABUtilsServer_Memory.LoadAssetBundleFromServerAsync(
+                buildType.bundleURL + "firstimpression",
+                (progress, estimatedSeconds) =>
+                {
+                    LoadingScreen.UpdateLoadingProgress(progress, estimatedSeconds);
+                }
+            );
+
+            ImpressionBundle = result2.bundle;
+
+            if (ImpressionBundle != null)
+            {
+                LoadingScreen.UpdateLoadingText($"FirstImpressionBundle loaded in {result2.estimatedSeconds:F2}s.");
+                impressionScenePaths = ImpressionBundle.GetAllScenePaths();
+            }
+            else
+            {
+                LoadingScreen.UpdateLoadingText("Failed to load FirstImpressionBundle.");
             }
         }
 
@@ -2111,7 +2161,7 @@ namespace GPhys
             Run(() => LoadAudioSettings(), "Failed to load audio settings");
             Run(() => SetupGLua(), "Failed to setup GLua");
 
-            LoadingScreen.StopLoadingScreen();
+            await LoadingScreen.StopLoadingScreen();
             if (!IsRunningProton())
             {
                 SetupWindow();
@@ -2120,7 +2170,7 @@ namespace GPhys
 
         public void SetupGLua()
         {
-           // GLua.Instance.Init();
+            // GLua.Instance.Init();
         }
 
         public void TestGLua()
@@ -2392,10 +2442,12 @@ namespace GPhys
                 LoadAsset<Material>("antlion_high_alt 7"),
             };
             AntlionGuardPrefab = LoadAsset<GameObject>("AntlionGuard_P");
-            BarneyCalhounPrefab = LoadAsset<GameObject>("BarneyCalhoun_P");
+            BarneyCalhounPrefab = LoadAsset<GameObject>("Barney_P");
             bloodPrefab = LoadAsset<GameObject>("BloodShot_P");
             BulletHoleBloodPrefab = bloodPrefab;
             TurretPrefab = LoadAsset<GameObject>("Turret_P");
+            MiniTurretPrefab = LoadAsset<GameObject>("MiniTurret_P");
+            SentryPrefab = LoadAsset<GameObject>("Sentry_P");
             MantaPrefab = LoadAsset<GameObject>("Manta_P");
             BoidPrefab = LoadAsset<GameObject>("Boid_P");
             XenTreePrefab = LoadAsset<GameObject>("XenTree_P");
@@ -2413,8 +2465,10 @@ namespace GPhys
             VortiGauntZapEffect = LoadAsset<GameObject>("ZapEffectVorti_P");
             TauCannonPrefab = LoadAsset<GameObject>("TauCannon_P");
             AlienGruntPrefab = LoadAsset<GameObject>("AlienGrunt_P");
+            aGruntPrefab = LoadAsset<Material>("agrunt_muzzleflash") != null ? LoadAsset<GameObject>("AGrunt_P") : null;
             HornetPrefab = LoadAsset<GameObject>("Hornet_P");
             AlienControllerprefab = LoadAsset<GameObject>("AlienController_P");
+            controllerPrefab = LoadAsset<Material>("Controller Energy Sprite") != null ? LoadAsset<GameObject>("Controller_P") : null;
             ACenergyBallPrefab = LoadAsset<GameObject>("EnergyOrb_P");
             ACheadBallPrefab = LoadAsset<GameObject>("EnergyHeadOrb_P");
             LongJumpModel = LoadAsset<GameObject>("HEVLongJump_P");
@@ -2431,6 +2485,8 @@ namespace GPhys
             HairPrefab = LoadAsset<GameObject>("Hair_P");
             BatteryPrefab = LoadAsset<GameObject>("Battery_P");
             humanGruntPrefab = LoadAsset<GameObject>("HumanGrunt_P");
+            hGruntPrefab = LoadAsset<GameObject>("HGrunt_P");
+            hassasinPrefab = LoadAsset<GameObject>("Hassasin_P");
             GrenadePrefab = LoadAsset<GameObject>("Grenade_P");
             SMGGrenadePrefab = LoadAsset<GameObject>("AR2Grenade_P");
             PitdronePrefab = LoadAsset<GameObject>("PitDrone_P");
@@ -2461,7 +2517,7 @@ namespace GPhys
             SmokeSteam = LoadAsset<GameObject>("Smoking_P");
             ArcherPrefab = LoadAsset<GameObject>("Archer_P");
             ApacheClassicPrefab = LoadAsset<GameObject>("ClassicApache_P");
-            ApachePrefab= LoadAsset<GameObject>("Apache_P");
+            ApachePrefab = LoadAsset<GameObject>("Apache_P");
             ApacheRocketPrefab = LoadAsset<GameObject>("ApacheMissile_P");
             ClassicApache.RocketPrefab = ApacheRocketPrefab;
             Types.Objects.Vehicles.Apache.RocketPrefab = ApacheRocketPrefab;
@@ -2517,6 +2573,7 @@ namespace GPhys
             ScientistCounterpart = LoadAsset<GameObject>("ScientistRagdoll_P");
             SlowHeadcrabCounterpart = LoadAsset<GameObject>("SlowHeadcrabRagdoll_P");
             BarneyCalhounCounterpart = LoadAsset<GameObject>("BarneyCalhounRagdoll_P");
+            HassasinCounterpart = LoadAsset<GameObject>("HassasinRagdoll_P");
             HeadcrabCounterpart = LoadAsset<GameObject>("HeadcrabRagdoll_P");
             PoisonHeadcrabCounterpart = LoadAsset<GameObject>("PoisonHeadcrabRagdoll_P");
             BabyHeadcrabCounterpart = LoadAsset<GameObject>("BabyHeadcrabRagdoll_P");
@@ -2550,75 +2607,53 @@ namespace GPhys
 
             SnarkNest.explosionEffect = LoadAsset<ParticleSystem>("Snark GutSplash");
         }
-        IEnumerator DownloadImage(string url, Action<Texture2D> callback, int maxRetries = 3)
-        {
-            for (int attempt = 0; attempt <= maxRetries; attempt++)
-            {
-                using (UnityWebRequest request = UnityWebRequestTexture.GetTexture(url))
-                {
-                    request.timeout = 15;
-                    yield return request.SendWebRequest();
+        private readonly ImageDownloadQueue imageDownloads = new();
 
-                    if (request.result == UnityWebRequest.Result.Success)
-                    {
-                        callback?.Invoke(DownloadHandlerTexture.GetContent(request));
-                        yield break;
-                    }
-
-                    Debug.LogWarning($"Attempt {attempt + 1} failed for {url}: {request.error} (HTTP {request.responseCode})");
-
-                    if (request.responseCode == 404 || request.responseCode == 403) break;
-                }
-
-                yield return new WaitForSeconds(Mathf.Pow(2, attempt) * 5f); 
-            }
-
-            callback?.Invoke(null);
-        }
+        public void EnqueueImageDownload(string url, Action<Texture2D> callback, int maxRetries = int.MaxValue) =>
+            imageDownloads.Enqueue(this, url, callback, maxRetries);
 
         public void AssignGPhysObjects()
         {
-            // porting over to GPhysObject so its cleaner
             GPhysObject CreateGPhysObject(GameObject prefab, Action<Vector3, Quaternion> onSpawn, GPhysObject.Data data, Func<Vector3, Quaternion, GameObject> spawnFunc, Action<Vector3> raycastedSpawn = null, string textureURL = null)
             {
                 var gphysObj = new GPhysObject();
                 gphysObj.Prefab = prefab;
                 gphysObj.SpawnAction = onSpawn;
                 gphysObj.RaycastedSpawnAction = raycastedSpawn;
+                gphysObj.SpawnFunc = spawnFunc;
                 gphysObj.Info = data;
                 if (textureURL != null)
                 {
-                    StartCoroutine(DownloadImage(textureURL, (texture) =>
+                    imageDownloads.Enqueue(this, textureURL, texture =>
                     {
+                        if (gphysObj.Icon == null && texture != null) gphysObj.Icon = texture;
                         gphysObj.Icon = texture;
-                    }));
-                    gphysObj.ReloadIconFunc = (onComplete) =>
-                    {
-                        StartCoroutine(DownloadImage(textureURL, (texture) =>
+                    }, maxRetries: 256, maxDimension: 256);
+                    gphysObj.ReloadIconFunc = onComplete =>
+                        imageDownloads.Enqueue(this, textureURL, texture =>
                         {
-                            gphysObj.Icon = texture;
-                            onComplete?.Invoke(texture); 
-                        }));
-                    };
+                            if (gphysObj.Icon == null && texture != null) gphysObj.Icon = texture;
+                            onComplete?.Invoke(gphysObj.Icon);
+                        }, maxRetries: 256, maxDimension: 256);
                 }
                 return gphysObj;
             }
 
             // all actions are something like Spawn* (* is the name of the thing)
             allPrefabs.AddRange(
-                PhysicPrefabs.Select(p =>
-                    CreateGPhysObject(
-                        p,
-                        (pos, rot) => SpawnPhysicObject(p, pos, rot),
-                        new GPhysObject.Data
-                        {
-                            NickName = spawnableNames.TryGetValue(p.name, out var n) ? n : p.name,
-                            ObjectType = "Props"
-                        },
-                        (pos, rot) => SpawnPhysicObject(p, pos, rot)
+                    PhysicPrefabs.Select(p =>
+                        CreateGPhysObject(
+                            p,
+                            (pos, rot) => SpawnPhysicObject(p, pos, rot),
+                            new GPhysObject.Data
+                            {
+                                NickName = spawnableNames.TryGetValue(p.name, out var n) ? n : p.name,
+                                ObjectType = "Props"
+                            },
+                            (pos, rot) => SpawnPhysicObject(p, pos, rot)
+                        )
                     )
-                )
-            );
+                );
 
             allPrefabs.Add(CreateGPhysObject(
                 BatteryPrefab,
@@ -2700,7 +2735,9 @@ namespace GPhys
             allPrefabs.Add(CreateGPhysObject(AntlionPrefab, (pos, rot) => SpawnAntlion(pos + new Vector3(0, 2, 0), rot), new GPhysObject.Data { NickName = "Antlion", ObjectType = "Alien" }, (pos, rot) => SpawnAntlion(pos + new Vector3(0, 2, 0), rot).gameObject, null, "https://quantumleapstudios.org/gt_bundles/spawnable/Antlion.png"));
             allPrefabs.Add(CreateGPhysObject(AntlionPrefab, (pos, rot) => SpawnAntlionWorker(pos + new Vector3(0, 2, 0), rot), new GPhysObject.Data { NickName = "Antlion Worker", ObjectType = "Alien" }, (pos, rot) => SpawnAntlionWorker(pos + new Vector3(0, 2, 0), rot).gameObject, null, "https://quantumleapstudios.org/gt_bundles/spawnable/Antlion%20Worker.png"));
             allPrefabs.Add(CreateGPhysObject(AntlionGuardPrefab, (pos, rot) => SpawnAntlionGuard(pos + new Vector3(0, 2, 0), rot), new GPhysObject.Data { NickName = "Antlion Guard", ObjectType = "Alien" }, (pos, rot) => SpawnAntlionGuard(pos + new Vector3(0, 2, 0), rot).gameObject, null, "https://quantumleapstudios.org/gt_bundles/spawnable/Antlion%20Guard.png"));
-            allPrefabs.Add(CreateGPhysObject(TurretPrefab, (pos, rot) => SpawnTurret(pos, rot), new GPhysObject.Data { NickName = "Turret", ObjectType = "Combine" }, (pos, rot) => SpawnTurret(pos, rot).gameObject, (pos) => TrySpawnTurret(pos), "https://quantumleapstudios.org/gt_bundles/spawnable/Turret.png"));
+            allPrefabs.Add(CreateGPhysObject(TurretPrefab, (pos, rot) => SpawnTurret(pos, rot), new GPhysObject.Data { NickName = "Turret", ObjectType = "HECU" }, (pos, rot) => SpawnTurret(pos, rot).gameObject, (pos) => TrySpawnTurret(pos), "https://quantumleapstudios.org/gt_bundles/spawnable/Turret.png"));
+            allPrefabs.Add(CreateGPhysObject(MiniTurretPrefab, (pos, rot) => SpawnMiniTurret(pos, rot), new GPhysObject.Data { NickName = "Mini Turret", ObjectType = "HECU" }, (pos, rot) => SpawnMiniTurret(pos, rot).gameObject, pos => TrySpawnTurret(pos, Turret.TurretKind.Mini), "https://quantumleapstudios.org/gt_bundles/spawnable/Mini%20Turret.png"));
+            allPrefabs.Add(CreateGPhysObject(SentryPrefab, (pos, rot) => SpawnSentry(pos, rot), new GPhysObject.Data { NickName = "Sentry", ObjectType = "HECU" }, (pos, rot) => SpawnSentry(pos, rot).gameObject, textureURL: "https://quantumleapstudios.org/gt_bundles/spawnable/Sentry.png"));
             allPrefabs.Add(CreateGPhysObject(MantaPrefab, (pos, rot) => SpawnManta(pos + new Vector3(0, 10, 0), rot), new GPhysObject.Data { NickName = "Manta", ObjectType = "Xen" }, (pos, rot) => SpawnManta(pos + new Vector3(0, 10, 0), rot).gameObject, null, "https://quantumleapstudios.org/gt_bundles/spawnable/Manta.png"));
             allPrefabs.Add(CreateGPhysObject(XenTreePrefab, (pos, rot) => SpawnXenTree(pos, rot), new GPhysObject.Data { NickName = "Xen Tree", ObjectType = "Xen" }, (pos, rot) => SpawnXenTree(pos, rot).gameObject, (pos) => TrySpawnXenTree(pos), "https://quantumleapstudios.org/gt_bundles/spawnable/Xen%20Tree.png"));
             allPrefabs.Add(CreateGPhysObject(GargauntuaPrefab, (pos, rot) => SpawnGargauntua(pos + new Vector3(0, 0, 3), rot), new GPhysObject.Data { NickName = "Gargantua", ObjectType = "Xen" }, (pos, rot) => SpawnGargauntua(pos + new Vector3(0, 0, 3), rot).gameObject, null, "https://quantumleapstudios.org/gt_bundles/spawnable/Gargantua.png"));
@@ -2709,17 +2746,24 @@ namespace GPhys
             allPrefabs.Add(CreateGPhysObject(XenSporeMediumPrefab, (pos, rot) => SpawnXenSpore(pos, rot, XenSpore.SporeSize.Medium), new GPhysObject.Data { NickName = "Xen Spore (Medium)", ObjectType = "Xen" }, (pos, rot) => SpawnXenSpore(pos, rot, XenSpore.SporeSize.Medium).gameObject, (pos) => TrySpawnXenSpore(pos, XenSpore.SporeSize.Medium), "https://quantumleapstudios.org/gt_bundles/spawnable/Spores.png"));
             allPrefabs.Add(CreateGPhysObject(XenSporeSmallPrefab, (pos, rot) => SpawnXenSpore(pos, rot, XenSpore.SporeSize.Small), new GPhysObject.Data { NickName = "Xen Spore (Small)", ObjectType = "Xen" }, (pos, rot) => SpawnXenSpore(pos, rot, XenSpore.SporeSize.Small).gameObject, (pos) => TrySpawnXenSpore(pos, XenSpore.SporeSize.Small), "https://quantumleapstudios.org/gt_bundles/spawnable/Spores.png"));
             allPrefabs.Add(CreateGPhysObject(VortigauntPrefab, (pos, rot) => SpawnVortigaunt(pos + new Vector3(0, 2, 0), rot), new GPhysObject.Data { NickName = "Vortigaunt", ObjectType = "Xen" }, (pos, rot) => SpawnVortigaunt(pos + new Vector3(0, 2, 0), rot).gameObject, null, "https://quantumleapstudios.org/gt_bundles/spawnable/Vortigaunt.png"));
-            allPrefabs.Add(CreateGPhysObject(AlienGruntPrefab, (pos, rot) => SpawnAlienGrunt(pos + new Vector3(0, 2, 0), rot), new GPhysObject.Data { NickName = "Alien Grunt", ObjectType = "Xen" }, (pos, rot) => SpawnAlienGrunt(pos + new Vector3(0, 2, 0), rot).gameObject, null, "https://quantumleapstudios.org/gt_bundles/spawnable/Alien%20Grunt.png"));
+            Vector3 gruntSpawnOffset = aGruntPrefab != null ? Vector3.zero : Vector3.up * 2f;
+            allPrefabs.Add(CreateGPhysObject(aGruntPrefab != null ? aGruntPrefab : AlienGruntPrefab, (pos, rot) => SpawnAlienGrunt(pos + gruntSpawnOffset, rot), new GPhysObject.Data { NickName = "Alien Grunt", ObjectType = "Xen" }, (pos, rot) => SpawnAlienGrunt(pos + gruntSpawnOffset, rot)?.gameObject, null, "https://quantumleapstudios.org/gt_bundles/spawnable/Alien%20Grunt.png"));
             allPrefabs.Add(CreateGPhysObject(HornetPrefab, (pos, rot) => SpawnHornet(pos + new Vector3(0, 2, 0), rot), new GPhysObject.Data { NickName = "Hornet", ObjectType = "Xen" }, (pos, rot) => SpawnHornet(pos + new Vector3(0, 2, 0), rot).gameObject, null, "https://quantumleapstudios.org/gt_bundles/spawnable/Hornet.png"));
-            allPrefabs.Add(CreateGPhysObject(AlienControllerprefab, (pos, rot) => SpawnAlienController(pos + new Vector3(0, 2, 0), rot), new GPhysObject.Data { NickName = "Alien Controller", ObjectType = "Xen" }, (pos, rot) => SpawnAlienController(pos + new Vector3(0, 2, 0), rot).gameObject, null, "https://quantumleapstudios.org/gt_bundles/spawnable/Alien%20Controller.png"));
+            allPrefabs.Add(CreateGPhysObject(controllerPrefab != null ? controllerPrefab : AlienControllerprefab, (pos, rot) => SpawnAlienController(pos + Vector3.up * 2f, rot), new GPhysObject.Data { NickName = "Alien Controller", ObjectType = "Xen" }, (pos, rot) => SpawnAlienController(pos + Vector3.up * 2f, rot)?.gameObject, null, "https://quantumleapstudios.org/gt_bundles/spawnable/Alien%20Controller.png"));
             allPrefabs.Add(CreateGPhysObject(ZombiePrefab, (pos, rot) => SpawnZombie(pos + new Vector3(0, 2, 0), rot), new GPhysObject.Data { NickName = "Zombie", ObjectType = "Human" }, (pos, rot) => SpawnZombie(pos + new Vector3(0, 2, 0), rot).gameObject, null, "https://quantumleapstudios.org/gt_bundles/spawnable/Zombie.png"));
             allPrefabs.Add(CreateGPhysObject(ZombieHEVPrefab, (pos, rot) => SpawnZombie(pos + new Vector3(0, 2, 0), rot, ZombieType.HEV), new GPhysObject.Data { NickName = "HEV Zombie", ObjectType = "Human" }, (pos, rot) => SpawnZombie(pos + new Vector3(0, 2, 0), rot, ZombieType.HEV).gameObject, null, "https://quantumleapstudios.org/gt_bundles/spawnable/HEV%20Zombie.png"));
             allPrefabs.Add(CreateGPhysObject(IchthyosaurPrefab, (pos, rot) => SpawnIchthyosaur(pos + new Vector3(0, 5, 0), rot), new GPhysObject.Data { NickName = "Ichthyosaur", ObjectType = "Xen" }, (pos, rot) => SpawnIchthyosaur(pos + new Vector3(0, 5, 0), rot).gameObject, null, "https://quantumleapstudios.org/gt_bundles/spawnable/Ichy.png"));
             allPrefabs.Add(CreateGPhysObject(LeechPrefab, (pos, rot) => SpawnLeech(pos + new Vector3(0, 2, 0), rot), new GPhysObject.Data { NickName = "Leech", ObjectType = "Xen" }, (pos, rot) => SpawnLeech(pos + new Vector3(0, 2, 0), rot).gameObject));
-            allPrefabs.Add(CreateGPhysObject(TentaclePrefab, (pos, rot) => SpawnTentacle(pos + new Vector3(0, 0, 6), rot), new GPhysObject.Data { NickName = "Tentacle", ObjectType = "Xen" }, (pos, rot) => SpawnTentacle(pos + new Vector3(0, 0, 6), rot).gameObject, null, "https://quantumleapstudios.org/gt_bundles/spawnable/Tentacle.png"));
+            allPrefabs.Add(CreateGPhysObject(TentaclePrefab, (pos, rot) => SpawnTentacle(pos, rot), new GPhysObject.Data { NickName = "Tentacle", ObjectType = "Xen" }, (pos, rot) => SpawnTentacle(pos, rot)?.gameObject, null, "https://quantumleapstudios.org/gt_bundles/spawnable/Tentacle.png"));
             allPrefabs.Add(CreateGPhysObject(SnarkPrefab, (pos, rot) => SpawnSnark(pos + new Vector3(0, 2, 0), rot, null), new GPhysObject.Data { NickName = "Snark", ObjectType = "Xen" }, (pos, rot) => SpawnSnark(pos + new Vector3(0, 2, 0), rot, null).gameObject, null, "https://quantumleapstudios.org/gt_bundles/spawnable/Snark.png"));
             allPrefabs.Add(CreateGPhysObject(SnarkNestPrefab, (pos, rot) => SpawnSnarkNest(pos + new Vector3(0, 0, 3), rot), new GPhysObject.Data { NickName = "Snark Nest", ObjectType = "Xen" }, (pos, rot) => SpawnSnarkNest(pos + new Vector3(0, 0, 3), rot).gameObject, null, "https://quantumleapstudios.org/gt_bundles/spawnable/Snark%20Nest.png"));
-            allPrefabs.Add(CreateGPhysObject(humanGruntPrefab, (pos, rot) => SpawnHumanGrunt(pos + new Vector3(0, 2, 0), rot), new GPhysObject.Data { NickName = "Human Grunt", ObjectType = "Human" }, (pos, rot) => SpawnHumanGrunt(pos + new Vector3(0, 2, 0), rot).gameObject, null, "https://quantumleapstudios.org/gt_bundles/spawnable/Human%20Grunt.png"));
+            allPrefabs.Add(CreateGPhysObject(hassasinPrefab, (pos, rot) => SpawnHassasin(pos, rot),
+                new GPhysObject.Data { NickName = "Assassin", ObjectType = "Black Ops" },
+                (pos, rot) => SpawnHassasin(pos, rot)?.gameObject, textureURL: "https://quantumleapstudios.org/gt_bundles/spawnable/Assasin.png"));
+            allPrefabs.Add(CreateGPhysObject(hGruntPrefab != null ? hGruntPrefab : humanGruntPrefab,
+                (pos, rot) => SpawnHumanGrunt(pos, rot),
+                new GPhysObject.Data { NickName = "Human Grunt", ObjectType = "HECU" },
+                (pos, rot) => SpawnHumanGrunt(pos, rot)?.gameObject, null, "https://quantumleapstudios.org/gt_bundles/spawnable/Human%20Grunt.png"));
             allPrefabs.Add(CreateGPhysObject(PitdronePrefab, (pos, rot) => SpawnPitdrone(pos + new Vector3(0, 2, 0), rot), new GPhysObject.Data { NickName = "Pitdrone", ObjectType = "Race-X" }, (pos, rot) => SpawnPitdrone(pos + new Vector3(0, 2, 0), rot).gameObject, null, "https://quantumleapstudios.org/gt_bundles/spawnable/Pit%20Drone.png"));
             allPrefabs.Add(CreateGPhysObject(ShockRoachPrefab, (pos, rot) => SpawnShockRoach(pos + new Vector3(0, 2, 0), rot), new GPhysObject.Data { NickName = "Shock Roach", ObjectType = "Race-X" }, (pos, rot) => SpawnShockRoach(pos + new Vector3(0, 2, 0), rot).gameObject, null, "https://quantumleapstudios.org/gt_bundles/spawnable/Shock%20Roach.png"));
             allPrefabs.Add(CreateGPhysObject(VortigorePrefab, (pos, rot) => SpawnVortigore(pos + new Vector3(0, 2, 0), rot, Vortigore.VortigoreType.Adult), new GPhysObject.Data { NickName = "Vortigore", ObjectType = "Race-X" }, (pos, rot) => SpawnVortigore(pos + new Vector3(0, 2, 0), rot, Vortigore.VortigoreType.Adult).gameObject, null, "https://quantumleapstudios.org/gt_bundles/spawnable/Vortigore.png"));
@@ -2757,7 +2801,7 @@ namespace GPhys
 
             // Allies
             allPrefabs.Add(CreateGPhysObject(ScientistPrefab, (pos, rot) => SpawnScientist(pos + new Vector3(0, 2, 0), rot), new GPhysObject.Data { NickName = "Scientist", ObjectType = "Allies" }, (pos, rot) => SpawnScientist(pos + new Vector3(0, 2, 0), rot).gameObject, null, "https://quantumleapstudios.org/gt_bundles/spawnable/Scientist.png"));
-            allPrefabs.Add(CreateGPhysObject(BarneyCalhounPrefab, (pos, rot) => SpawnBarneyCalhoun(pos + new Vector3(0, 2, 0), rot), new GPhysObject.Data { NickName = "Barney Calhoun", ObjectType = "Allies" }, (pos, rot) => SpawnBarneyCalhoun(pos + new Vector3(0, 2, 0), rot).gameObject, null, "https://quantumleapstudios.org/gt_bundles/spawnable/Barney%20Calhoun.png"));
+            allPrefabs.Add(CreateGPhysObject(BarneyCalhounPrefab, (pos, rot) => SpawnBarney(pos + new Vector3(0, 2, 0), rot), new GPhysObject.Data { NickName = "Barney", ObjectType = "Allies" }, (pos, rot) => SpawnBarney(pos + new Vector3(0, 2, 0), rot)?.gameObject, null, "https://quantumleapstudios.org/gt_bundles/spawnable/Barney%20Calhoun.png"));
             allPrefabs.Add(CreateGPhysObject(MantaPrefab, (pos, rot) => SpawnManta(pos + new Vector3(0, 10, 0), rot, true), new GPhysObject.Data { NickName = "Manta (Passive)", ObjectType = "Allies" }, (pos, rot) => SpawnManta(pos + new Vector3(0, 10, 0), rot, true).gameObject, null, "https://quantumleapstudios.org/gt_bundles/spawnable/Friendly%20Manta.png"));
             allPrefabs.Add(CreateGPhysObject(BoidPrefab, (pos, rot) => SpawnBoid(pos + new Vector3(0, 4, 0), rot), new GPhysObject.Data { NickName = "Boid", ObjectType = "Allies" }, (pos, rot) => SpawnBoid(pos + new Vector3(0, 4, 0), rot).gameObject, null, "https://quantumleapstudios.org/gt_bundles/spawnable/Boid.png"));
             allPrefabs.Add(CreateGPhysObject(XenPlantLightPrefab, (pos, rot) => SpawnXenPlantLight(pos, rot), new GPhysObject.Data { NickName = "Xen Plant Light", ObjectType = "Allies" }, (pos, rot) => SpawnXenPlantLight(pos, rot).gameObject, (pos) => TrySpawnXenPlantLight(pos), "https://quantumleapstudios.org/gt_bundles/spawnable/Xen%20Lights.png"));
@@ -3378,7 +3422,7 @@ namespace GPhys
             AttackChoppergunSound = LoadAsset<AudioClip>("aheli_weapon_fire_loop3");
 
             Ka12Charge = LoadAsset<AudioClip>("attackchoppicharge");
-            Ka12GunSound = LoadAsset<AudioClip>("aheli_weapon_fire");
+            Ka12GunSound = LoadAsset<AudioClip>("aheli_weapon_fire_loop4");
 
             Ka12AlertAndDeath = new AudioClip[]
             {
@@ -3704,6 +3748,7 @@ LoadAsset<AudioClip>("Ticking TimeBomb"), // 178
 LoadAsset<AudioClip>("Traveling To Limbo"), // 179
 LoadAsset<AudioClip>("Wastes Of Limbo"), // 180
 LoadAsset<AudioClip>("Welcome To City 17"), // 181
+LoadAsset<AudioClip>("Striderization") // 182
             };
 
 
@@ -4202,47 +4247,49 @@ LoadAsset<AudioClip>("Welcome To City 17"), // 181
 
             GargauntuaidleSounds = new AudioClip[]
             {
-                    LoadAsset<AudioClip>("garg_idle1"),
-                    LoadAsset<AudioClip>("garg_idle2"),
-                    LoadAsset<AudioClip>("garg_breathe"),
+                    LoadAsset<AudioClip>("gar_idle1"),
+                    LoadAsset<AudioClip>("gar_idle2"),
+                    LoadAsset<AudioClip>("gar_idle3"),
+                    LoadAsset<AudioClip>("gar_idle4"),
+                    LoadAsset<AudioClip>("gar_idle5"),
             };
             GargauntuaalertSounds = new AudioClip[]
             {
-                    LoadAsset<AudioClip>("garg_roar1"),
-                    LoadAsset<AudioClip>("garg_roar1_short"),
-                    LoadAsset<AudioClip>("garg_roar2"),
-                    LoadAsset<AudioClip>("garg_roar2_short"),
-                    LoadAsset<AudioClip>("garg_roar3"),
-                    LoadAsset<AudioClip>("garg_roar3_short"),
+                    LoadAsset<AudioClip>("gar_alert1"),
+                    LoadAsset<AudioClip>("gar_alert2"),
+                    LoadAsset<AudioClip>("gar_alert3"),
             };
             GargauntuaattackSounds = new AudioClip[]
             {
-                    LoadAsset<AudioClip>("garg_attack1"),
+                    LoadAsset<AudioClip>("gar_attack1"),
+                    LoadAsset<AudioClip>("gar_attack2"),
+                    LoadAsset<AudioClip>("gar_attack3"),
             };
             GargauntuapainSounds = new AudioClip[]
             {
-                    LoadAsset<AudioClip>("garg_pain1"),
-                    LoadAsset<AudioClip>("garg_pain2"),
-                    LoadAsset<AudioClip>("garg_pain3"),
+                    LoadAsset<AudioClip>("gar_pain1"),
+                    LoadAsset<AudioClip>("gar_pain2"),
+                    LoadAsset<AudioClip>("gar_pain3"),
             };
             GargauntuaflameSounds = new AudioClip[]
             {
-                    LoadAsset<AudioClip>("garg_beam_start"),
+                    LoadAsset<AudioClip>("gar_flameon1"),
+                    LoadAsset<AudioClip>("gar_flamerun1"),
+                    LoadAsset<AudioClip>("gar_flameoff1"),
             };
             GargauntuafootstepSounds = new AudioClip[]
             {
-                    LoadAsset<AudioClip>("garg_closestep1"),
-                    LoadAsset<AudioClip>("garg_closestep2"),
-                    LoadAsset<AudioClip>("garg_closestep3"),
+                    LoadAsset<AudioClip>("gar_step1"),
+                    LoadAsset<AudioClip>("gar_step2"),
             };
             GargauntuastompSounds = new AudioClip[]
             {
-                    LoadAsset<AudioClip>("garg_hit1"),
-                    LoadAsset<AudioClip>("garg_hit2"),
+                    LoadAsset<AudioClip>("gar_stomp1"),
             };
             GargauntuadeathSounds = new AudioClip[]
             {
-                    LoadAsset<AudioClip>("garg_growl2"),
+                    LoadAsset<AudioClip>("gar_die1"),
+                    LoadAsset<AudioClip>("gar_die2"),
             };
 
             XenSporeambientSounds = new AudioClip[]
@@ -6701,7 +6748,7 @@ LoadAsset<AudioClip>("Welcome To City 17"), // 181
 
             // for every collider, make it include all layers
             Collider[] colliders = physicObject.GetComponentsInChildren<Collider>();
-            for(int i = 0; i < colliders.Length; i++)
+            for (int i = 0; i < colliders.Length; i++)
             {
                 colliders[i].includeLayers = ~0;
             }
@@ -6728,7 +6775,7 @@ LoadAsset<AudioClip>("Welcome To City 17"), // 181
                 ExplosiveObject obj = physicObject.AddComponent<ExplosiveObject>();
                 obj.manualDetonation = true;
             }
-            if(prefab.name.Contains("Chair"))
+            if (prefab.name.Contains("Chair"))
             {
                 Seat s = physicObject.transform.FindBone("Seat")?.AddComponent<Seat>();
                 s.seatTransform = s.transform;
@@ -6944,7 +6991,7 @@ LoadAsset<AudioClip>("Welcome To City 17"), // 181
             }, parent);
 
             return stasisCann;
-        }        
+        }
 
         public GameObject SpawnBugbait(Transform parent = null)
         {
@@ -7003,7 +7050,7 @@ LoadAsset<AudioClip>("Welcome To City 17"), // 181
             rocketLauncher.GetComponent<RocketLauncher>().launchParticles = rocketLauncher
                 .transform.FindBone("LaunchPoint")
                 .GetChild(0)
-                .GetComponent<ParticleSystem>();                    
+                .GetComponent<ParticleSystem>();
             rocketLauncher.GetComponent<RocketLauncher>().launchFireClip =
                         RocketLauncherSounds[0];
             rocketLauncher.GetComponent<RocketLauncher>().rocketExplode = RocketLauncherSounds[1];
@@ -7122,10 +7169,10 @@ LoadAsset<AudioClip>("Welcome To City 17"), // 181
             Debug.Log("Spawned Tool Gun");
 
             toolGun.GetComponent<GPhysHoldable>().Setup(new GPhysHoldable.HoldPoint[] {
-                new GPhysHoldable.HoldPoint() { 
+                new GPhysHoldable.HoldPoint() {
                     point = toolGun.transform.FindBone("HoldPoint")
                 }
-            }, parent); 
+            }, parent);
 
             return toolGun.GetComponent<ToolGun>();
         }
@@ -7457,7 +7504,7 @@ LoadAsset<AudioClip>("Welcome To City 17"), // 181
 
         public Thumper SpawnThumper(Vector3 positon, Quaternion rotation)
         {
-            if(ThumperPrefab == null)
+            if (ThumperPrefab == null)
             {
                 Debug.LogError("Thumper prefab is null. Cannot spawn Thumper.");
                 return null;
@@ -7648,7 +7695,7 @@ LoadAsset<AudioClip>("Welcome To City 17"), // 181
                 return null;
             }
             var bombController = bomb.AddComponent<ExplosiveObject>();
-            bombController.explosionDelay = 3f;
+            bombController.explosionDelay = 3f + 5.5f;
             bombController.manualDetonation = false;
             bombController.destructOnTouch = false;
             var cbase = bomb.AddComponent<AttackChopper.CBaseHeliBomb>();
@@ -8243,7 +8290,7 @@ LoadAsset<AudioClip>("Welcome To City 17"), // 181
             }
 
             var jalopyController = jalopy.AddComponent<Types.Objects.Vehicles.Apache>();
-        
+
             jalopy.layer = 18;
 
             jalopy.GetComponents<Collider>().ForEach((s) => s.includeLayers = LayerMask.GetMask(
@@ -8672,6 +8719,21 @@ LoadAsset<AudioClip>("Welcome To City 17"), // 181
 
         public void RegisterCustomSpawnable(
             string name,
+            Func<Vector3, Quaternion, GameObject> spawnFunction, Texture2D texture = null
+        )
+        {
+            if (string.IsNullOrEmpty(name) || spawnFunction == null)
+            {
+                Debug.LogError("Invalid spawnable registration");
+                return;
+            }
+
+            customSpawnables[name] = new CustomSpawnable(name, spawnFunction, texture);
+            Debug.Log($"Registered custom spawnable: {name}");
+        }
+
+        public void RegisterCustomSpawnable(
+            string name,
             Func<Vector3, Quaternion, GameObject> spawnFunction
         )
         {
@@ -8681,15 +8743,16 @@ LoadAsset<AudioClip>("Welcome To City 17"), // 181
                 return;
             }
 
-            customSpawnables[name] = spawnFunction;
+            customSpawnables[name] = new CustomSpawnable(name, spawnFunction);
             Debug.Log($"Registered custom spawnable: {name}");
         }
+
 
         public GameObject SpawnCustomObject(string name, Vector3 position, Quaternion rotation)
         {
             if (customSpawnables.TryGetValue(name, out var spawnFunction))
             {
-                GameObject obj = spawnFunction(position, rotation);
+                GameObject obj = spawnFunction.spawnFunction(position, rotation);
                 if (obj != null)
                 {
                     createdObjects.Add(obj);
@@ -9035,8 +9098,46 @@ LoadAsset<AudioClip>("Welcome To City 17"), // 181
             return boidAI;
         }
 
+        public Hassasin SpawnHassasin(Vector3 position, Quaternion rotation)
+        {
+            if (hassasinPrefab == null) return null;
+            var instance = Instantiate(hassasinPrefab, position, rotation);
+            var assassin = instance.AddComponent<Hassasin>();
+            createdObjects.Add(instance);
+            return assassin;
+        }
+
         public GNPC SpawnHumanGrunt(Vector3 position, Quaternion rotation)
         {
+            float roll = UnityEngine.Random.value;
+            var weapons = roll < .2f ? HGrunt.Loadout.Shotgun :
+                roll < .32f ? HGrunt.Loadout.GrenadeLauncher : HGrunt.Loadout.Mp5;
+            return SpawnHumanGrunt(position, rotation, weapons);
+        }
+
+        public HGrunt SpawnDeadHumanGrunt(Vector3 position, Quaternion rotation, HGrunt.CorpsePose pose,
+            bool commander = false, bool hasWeapon = true)
+        {
+            if (hGruntPrefab == null) return null;
+            var corpse = Instantiate(hGruntPrefab, position, rotation);
+            var grunt = corpse.AddComponent<HGrunt>();
+            grunt.InitialCorpse = pose;
+            grunt.Commander = commander;
+            grunt.CorpseHasWeapon = hasWeapon;
+            createdObjects.Add(corpse);
+            return grunt;
+        }
+
+        public GNPC SpawnHumanGrunt(Vector3 position, Quaternion rotation, HGrunt.Loadout weapons)
+        {
+            if (hGruntPrefab != null)
+            {
+                var grunt = Instantiate(hGruntPrefab, position, rotation);
+                var ai = grunt.AddComponent<HGrunt>();
+                ai.Weapons = weapons;
+                createdObjects.Add(grunt);
+                return ai;
+            }
             if (humanGruntPrefab == null)
             {
                 Debug.LogError("Human Grunt prefab is null. Cannot spawn Human Grunt.");
@@ -9638,7 +9739,8 @@ LoadAsset<AudioClip>("Welcome To City 17"), // 181
             rope.EnableWindForces = true;
             rope.Wind = Vector3.zero;
 
-            this.DelayedActionFrames(2, () => {
+            this.DelayedActionFrames(2, () =>
+            {
                 rope._ropeLength = Vector3.Distance(
                 balloon.transform != null ? balloon.transform.transform.position : Vector3.zero,
                 parent != null ? parent.position : Vector3.zero);
@@ -9653,8 +9755,8 @@ LoadAsset<AudioClip>("Welcome To City 17"), // 181
                 springJoint.connectedAnchor = Vector3.zero;
                 springJoint.spring = 10f;
                 springJoint.damper = 1f;
-                springJoint.minDistance = 0.1f; 
-                springJoint.maxDistance = 0.5f; 
+                springJoint.minDistance = 0.1f;
+                springJoint.maxDistance = 0.5f;
             }
             else
             {
@@ -10300,36 +10402,7 @@ public AudioClip[] FloorTurretshootSounds;
                 Debug.LogError("Failed to instantiate Tentacle.");
                 return null;
             }
-            Tentacle tentacleAI = tentacle.AddComponent<Tentacle>();
-            tentacleAI.alertSounds =
-                TentaclealertSounds != null
-                    ? (AudioClip[])TentaclealertSounds.Clone()
-                    : new AudioClip[0];
-
-            tentacleAI.strikeSounds =
-                TentaclestrikeSounds != null
-                    ? (AudioClip[])TentaclestrikeSounds.Clone()
-                    : new AudioClip[0];
-            tentacleAI.tapSounds =
-                TentacletapSounds != null
-                    ? (AudioClip[])TentacletapSounds.Clone()
-                    : new AudioClip[0];
-            tentacleAI.roarSounds =
-                TentacleroarSounds != null
-                    ? (AudioClip[])TentacleroarSounds.Clone()
-                    : new AudioClip[0];
-            tentacleAI.searchSounds =
-                TentaclesearchSounds != null
-                    ? (AudioClip[])TentaclesearchSounds.Clone()
-                    : new AudioClip[0];
-            tentacleAI.moveSounds =
-                TentaclemoveSounds != null
-                    ? (AudioClip[])TentaclemoveSounds.Clone()
-                    : new AudioClip[0];
-            tentacleAI.ambientSounds =
-                TentacleambientSounds != null
-                    ? (AudioClip[])TentacleambientSounds.Clone()
-                    : new AudioClip[0];
+            var tentacleAI = tentacle.AddComponent<Tentacle>();
             createdObjects.Add(tentacle);
             return tentacleAI;
         }
@@ -10565,6 +10638,11 @@ public AudioClip[] FloorTurretshootSounds;
 
         public GNPC SpawnScientist(Vector3 position, Quaternion rotation)
         {
+            return SpawnScientist(position, rotation, false);
+        }
+
+        public Scientist SpawnScientist(Vector3 position, Quaternion rotation, bool seated, Scientist.CorpsePose? corpse = null)
+        {
             if (ScientistPrefab == null)
             {
                 Debug.LogError("Scientist prefab is null. Cannot spawn Scientist.");
@@ -10577,6 +10655,8 @@ public AudioClip[] FloorTurretshootSounds;
                 return null;
             }
             Scientist ai = scientist.AddComponent<Scientist>();
+            ai.Seated = seated;
+            ai.InitialCorpse = corpse;
             ai.idleSounds = ScientistidleSounds;
             ai.painSounds = ScientistpainSounds;
             ai.deathSounds = ScientistdeathSounds;
@@ -10652,6 +10732,16 @@ public AudioClip[] FloorTurretshootSounds;
         }
 
         public GNPC SpawnAlienController(Vector3 position, Quaternion rotation)
+        {
+            if (controllerPrefab == null)
+                return SpawnClassicAlienController(position, rotation);
+            var instance = Instantiate(controllerPrefab, position, rotation);
+            var controller = instance.AddComponent<Controller>();
+            createdObjects.Add(instance);
+            return controller;
+        }
+
+        internal GNPC SpawnClassicAlienController(Vector3 position, Quaternion rotation)
         {
             if (AlienControllerprefab == null)
             {
@@ -10759,7 +10849,9 @@ public AudioClip[] FloorTurretshootSounds;
             return barnacleAI;
         }
 
-        public GNPC SpawnBarneyCalhoun(Vector3 position, Quaternion rotation)
+        public GNPC SpawnBarneyCalhoun(Vector3 position, Quaternion rotation) => SpawnBarney(position, rotation);
+
+        public Barney SpawnBarney(Vector3 position, Quaternion rotation, Barney.CorpsePose? pose = null)
         {
             if (BarneyCalhounPrefab == null)
             {
@@ -10772,27 +10864,8 @@ public AudioClip[] FloorTurretshootSounds;
                 Debug.LogError("Failed to instantiate Barney Calhoun.");
                 return null;
             }
-            BarneyCalhoun ai = barney.AddComponent<BarneyCalhoun>();
-            ai.greetingSounds =
-                BC_greetingSounds != null
-                    ? (AudioClip[])BC_greetingSounds.Clone()
-                    : new AudioClip[0];
-            ai.idleTalkSounds =
-                BC_idleTalkSounds != null
-                    ? (AudioClip[])BC_idleTalkSounds.Clone()
-                    : new AudioClip[0];
-            ai.followSounds =
-                BC_followSounds != null ? (AudioClip[])BC_followSounds.Clone() : new AudioClip[0];
-            ai.attackSounds =
-                BC_attackSounds != null ? (AudioClip[])BC_attackSounds.Clone() : new AudioClip[0];
-            ai.painSounds =
-                BC_painSounds != null ? (AudioClip[])BC_painSounds.Clone() : new AudioClip[0];
-            ai.deathSounds =
-                BC_deathSounds != null ? (AudioClip[])BC_deathSounds.Clone() : new AudioClip[0];
-            ai.shootSounds =
-                BC_shootSounds != null ? (AudioClip[])BC_shootSounds.Clone() : new AudioClip[0];
-            ai.angrySounds =
-                BC_angrySounds != null ? (AudioClip[])BC_angrySounds.Clone() : new AudioClip[0];
+            Barney ai = barney.AddComponent<Barney>();
+            ai.InitialCorpse = pose;
 
             createdObjects.Add(barney);
             return ai;
@@ -10855,14 +10928,23 @@ public AudioClip[] FloorTurretshootSounds;
         }
 
         public GNPC SpawnTurret(Vector3 position, Quaternion rotation)
+            => SpawnTurretVariant(TurretPrefab, Turret.TurretKind.Large, position, rotation);
+
+        public GNPC SpawnMiniTurret(Vector3 position, Quaternion rotation)
+            => SpawnTurretVariant(MiniTurretPrefab, Turret.TurretKind.Mini, position, rotation);
+
+        public GNPC SpawnSentry(Vector3 position, Quaternion rotation)
+            => SpawnTurretVariant(SentryPrefab, Turret.TurretKind.Sentry, position, rotation);
+
+        private GNPC SpawnTurretVariant(GameObject prefab, Turret.TurretKind kind, Vector3 position, Quaternion rotation)
         {
-            if (TurretPrefab == null)
+            if (prefab == null)
             {
                 Debug.LogError("Turret prefab is null. Cannot spawn Turret.");
                 return null;
             }
 
-            GameObject turret = Instantiate(TurretPrefab, position, rotation);
+            GameObject turret = Instantiate(prefab, position, rotation);
             if (turret == null)
             {
                 Debug.LogError("Failed to instantiate Turret.");
@@ -10870,47 +10952,8 @@ public AudioClip[] FloorTurretshootSounds;
             }
 
             Turret ai = turret.AddComponent<Turret>();
-            ai.fireSounds =
-                TurretfireSounds != null ? (AudioClip[])TurretfireSounds.Clone() : new AudioClip[0];
-            ai.pingSounds =
-                TurretpingSounds != null ? (AudioClip[])TurretpingSounds.Clone() : new AudioClip[0];
-            ai.activeSounds =
-                TurretactiveSounds != null
-                    ? (AudioClip[])TurretactiveSounds.Clone()
-                    : new AudioClip[0];
-            ai.deathSounds =
-                TurretdeathSounds != null
-                    ? (AudioClip[])TurretdeathSounds.Clone()
-                    : new AudioClip[0];
-            ai.deploySounds =
-                TurretdeploySounds != null
-                    ? (AudioClip[])TurretdeploySounds.Clone()
-                    : new AudioClip[0];
-            ai.spinUpSounds =
-                TurretspinUpSounds != null
-                    ? (AudioClip[])TurretspinUpSounds.Clone()
-                    : new AudioClip[0];
-            ai.spinDownSounds =
-                TurretspinDownSounds != null
-                    ? (AudioClip[])TurretspinDownSounds.Clone()
-                    : new AudioClip[0];
-            ai.searchSounds =
-                TurretsearchSounds != null
-                    ? (AudioClip[])TurretsearchSounds.Clone()
-                    : new AudioClip[0];
-            ai.alertSounds =
-                TurretalertSounds != null
-                    ? (AudioClip[])TurretalertSounds.Clone()
-                    : new AudioClip[0];
-
-            if (Vector3.Dot(transform.up, Vector3.down) > 0.5f)
-            {
-                ai.ceilingMounted = true;
-            }
-            else
-            {
-                ai.ceilingMounted = false;
-            }
+            ai.Kind = kind;
+            ai.ceilingMounted = Vector3.Dot(rotation * Vector3.up, Vector3.down) > .5f;
 
             createdObjects.Add(turret);
             return ai;
@@ -11122,6 +11165,17 @@ public AudioClip[] FloorTurretshootSounds;
 
         public GNPC SpawnAlienGrunt(Vector3 position, Quaternion rotation)
         {
+            if (aGruntPrefab == null)
+                return SpawnClassicAlienGrunt(position, rotation);
+
+            GameObject grunt = Instantiate(aGruntPrefab, position, rotation);
+            var ai = grunt.AddComponent<AGrunt>();
+            createdObjects.Add(grunt);
+            return ai;
+        }
+
+        internal GNPC SpawnClassicAlienGrunt(Vector3 position, Quaternion rotation)
+        {
             if (AlienGruntPrefab == null)
             {
                 Debug.LogError("Alien Grunt prefab is null. Cannot spawn Alien Grunt.");
@@ -11281,7 +11335,15 @@ public AudioClip[] FloorTurretshootSounds;
                 Debug.LogError("Failed to instantiate Nihilanth.");
                 return null;
             }
-            Nihilanth ai = nihilanth.AddComponent<Nihilanth>();
+            var animator = nihilanth.GetComponentInChildren<Animator>();
+            if (animator != null && animator.runtimeAnimatorController != null &&
+                animator.runtimeAnimatorController.name == "Nihilanth")
+            {
+                var boss = nihilanth.AddComponent<Nihilanth>();
+                createdObjects.Add(nihilanth);
+                return boss;
+            }
+            ClassicNihilanth ai = nihilanth.AddComponent<ClassicNihilanth>();
             ai.deathSounds =
                 NihilanthdeathSounds != null
                     ? (AudioClip[])NihilanthdeathSounds.Clone()
@@ -13419,6 +13481,9 @@ public AudioClip[] FloorTurretshootSounds;
         }
 
         public void TrySpawnTurret(Vector3 basePos)
+            => TrySpawnTurret(basePos, Turret.TurretKind.Large);
+
+        private void TrySpawnTurret(Vector3 basePos, Turret.TurretKind kind)
         {
             float maxDistance = 100f;
             int mask = LayerMask.GetMask("Gorilla Object", "Default", "NoMirror");
@@ -13446,7 +13511,8 @@ public AudioClip[] FloorTurretshootSounds;
                 forward = Vector3.ProjectOnPlane(Vector3.right, chosen.normal).normalized;
 
             Quaternion rot = Quaternion.LookRotation(forward, chosen.normal);
-            SpawnTurret(chosen.point, rot);
+            if (kind == Turret.TurretKind.Mini) SpawnMiniTurret(chosen.point, rot);
+            else SpawnTurret(chosen.point, rot);
         }
 
         public Dictionary<string, Action> utilityButtons = new Dictionary<string, Action>(8)
@@ -13474,6 +13540,7 @@ public AudioClip[] FloorTurretshootSounds;
             },
             { "Test Campaign", () => MapManager.EnterMap(typeof(XenPart1)) },
             { "Tech Demo", () => MapManager.EnterMap(typeof(TechDemoRoom)) },
+            { "Unload Map", MapManager.ExitMap },
             {
                 "Spawn Fire",
                 () =>
@@ -13584,6 +13651,12 @@ public AudioClip[] FloorTurretshootSounds;
 
         public GameObject SpawnObjectWithName(string name, Vector3 position, Quaternion rotation)
         {
+            // log every prefab name first
+            allPrefabs.ForEach(obj =>
+            {
+                if (obj.Prefab != null)
+                    Debug.Log($"Available prefab: {obj.Prefab.name}");
+            });
             Debug.Log($"SpawnObjectWithName: Attempting to spawn '{name}' at {position} with rotation {rotation}.");
             var exact = allPrefabs.FirstOrDefault(obj =>
                 obj.Prefab != null &&
@@ -13618,7 +13691,7 @@ public AudioClip[] FloorTurretshootSounds;
                 return fuzzy.Obj.SpawnFunc(position, rotation);
 
             if (customSpawnables.TryGetValue(name, out var spawnFunc))
-                return spawnFunc(position, rotation);
+                return spawnFunc.spawnFunction(position, rotation);
 
             Debug.LogWarning($"SpawnObjectWithName: No prefab or custom spawnable found for '{name}'.");
             return null;
@@ -13923,7 +13996,7 @@ public AudioClip[] FloorTurretshootSounds;
             return isPressed;
         }
 
-#endregion GUI
+        #endregion GUI
         #region Callbacks
 
         public Dictionary<Collider, Vector3> lastHitPositions = new Dictionary<Collider, Vector3>();
@@ -13932,7 +14005,8 @@ public AudioClip[] FloorTurretshootSounds;
 
         public void OnSceneLoaded(Scene scene, LoadSceneMode mode)
         {
-            VRGUI.Instance.SetLoading(true);
+            if (LoadingRoom.IsLoadingScene(scene)) return;
+            if (!LoadingRoom.IsPresenting) VRGUI.Instance.SetLoading(true);
             UpdateWaterVols();
 
             LastLoadedScene = scene;
@@ -13941,34 +14015,35 @@ public AudioClip[] FloorTurretshootSounds;
             PathFinder.BakeOrLoadNavmesh(false);
 
             // cool little hunter easter egg sighting sound
-            if(scene.name.ToLower().Contains("city"))
+            if (scene.name.ToLower().Contains("city"))
             {
                 // play sighting sound
-                this.DelayedAction(RandomFloat(3, 12), () => {
-                    EmitSound(GTPlayer.Instance.transform.position + new Vector3(5, 12, 16), $"ol01_huntersighting0{RandomInt(1,3)}", RandomFloat(0.4f, 1.3f));
+                this.DelayedAction(RandomFloat(3, 12), () =>
+                {
+                    EmitSound(GTPlayer.Instance.transform.position + new Vector3(5, 12, 16), $"ol01_huntersighting0{RandomInt(1, 3)}", RandomFloat(0.4f, 1.3f));
                 });
             }
 
-/*            VODTarget[] targets = FindObjectsOfType<VODTarget>();
-            for(int i = 0, len = targets.Length; i < len; i++)
-            {
-                var t = targets[i];
-              //  Destroy(t.gameObject, 0.001f);
-            }
-            VODPlayer[] players = FindObjectsOfType<VODPlayer>();
-            for(int i = 0, len = players.Length; i < len; i++)
-            {
-                var p = players[i];
+            /*            VODTarget[] targets = FindObjectsOfType<VODTarget>();
+                        for(int i = 0, len = targets.Length; i < len; i++)
+                        {
+                            var t = targets[i];
+                          //  Destroy(t.gameObject, 0.001f);
+                        }
+                        VODPlayer[] players = FindObjectsOfType<VODPlayer>();
+                        for(int i = 0, len = players.Length; i < len; i++)
+                        {
+                            var p = players[i];
 
-                // the "player" varible is private, so we'll use reflection to get it
-                VideoPlayer player = typeof(VODPlayer).GetField("player", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(p) as VideoPlayer;
-                // then, add the new GPhysVODPlayer
-                GPhysVODPlayer gphysPlayer = player.gameObject.AddComponent<GPhysVODPlayer>();
-                gphysPlayer.videoPlayer = player;
-                gphysPlayer.videoPlayer.aspectRatio = VideoAspectRatio.FitOutside;
+                            // the "player" varible is private, so we'll use reflection to get it
+                            VideoPlayer player = typeof(VODPlayer).GetField("player", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(p) as VideoPlayer;
+                            // then, add the new GPhysVODPlayer
+                            GPhysVODPlayer gphysPlayer = player.gameObject.AddComponent<GPhysVODPlayer>();
+                            gphysPlayer.videoPlayer = player;
+                            gphysPlayer.videoPlayer.aspectRatio = VideoAspectRatio.FitOutside;
 
-                //Destroy(p.gameObject, 0.001f);
-            }*/
+                            //Destroy(p.gameObject, 0.001f);
+                        }*/
 
             if (AngryAntlions.Value)
             {
@@ -14030,12 +14105,13 @@ public AudioClip[] FloorTurretshootSounds;
             if (scene.name == "d2coast10")
             {
                 foreach (Camera cam in Camera.allCameras) { cam.farClipPlane = 12000f; }
-               // this.DelayedAction(23f, () => MusicPlayer.PlayMusic(121));
-                this.DelayedAction(25f, () => {
+                // this.DelayedAction(23f, () => MusicPlayer.PlayMusic(121));
+                this.DelayedAction(25f, () =>
+                {
                     if (GameObject.Find("GunshipSpawnPoint") != null)
                     {
-                       // GunShip.Omniscient.SetFloat(1);
-                      //  Plugin.Instance.SpawnGunship(GameObject.Find("GunshipSpawnPoint").transform.position + new Vector3(0, 45f, 0), Quaternion.identity);
+                        // GunShip.Omniscient.SetFloat(1);
+                        //  Plugin.Instance.SpawnGunship(GameObject.Find("GunshipSpawnPoint").transform.position + new Vector3(0, 45f, 0), Quaternion.identity);
                     }
                     else
                     {
@@ -14049,12 +14125,12 @@ public AudioClip[] FloorTurretshootSounds;
             {
                 foreach (Transform child in rootObj.GetComponentsInChildren<Transform>(false))
                 {
-                    if(child.name == "WaterPlane")
+                    if (child.name == "WaterPlane")
                     {
                         WaterReflection refl = child.AddComponent<WaterReflection>();
                         refl.projectionDirection = new Vector3(0, 1, 0);
                     }
-                    if(child.name == "gayhomosex")
+                    if (child.name == "gayhomosex")
                     {
                         // find the children (CurvePoint_0 - CurvePoint_10) and then make an array of positions then generate a path track
                         Transform[] points = child.GetComponentsInChildren<Transform>(true)

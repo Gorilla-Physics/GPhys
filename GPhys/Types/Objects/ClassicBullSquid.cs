@@ -966,11 +966,11 @@ namespace GPhys.Types.Objects
             if (headcrab != null)
                 return 800;
 
-            var scientist = target.GetComponent<Scientist>();
+            var scientist = target.GetComponent<ClassicScientist>();
             if (scientist != null)
                 return 600;
 
-            var barney = target.GetComponent<BarneyCalhoun>();
+            var barney = target.GetComponent<ClassicBarneyCalhoun>();
             if (barney != null)
                 return 600;
 

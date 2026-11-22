@@ -214,9 +214,9 @@ namespace GPhys.Types.Objects.FlyingNPCs
                 if (npc is AlienController)
                     continue;
 
-                if (npc is Scientist sci && !sci.IsDead)
+                if (npc is ClassicScientist sci && !sci.IsDead)
                     sharedPotentialTargets.Add(sci.transform);
-                else if (npc is BarneyCalhoun barney && !barney.IsDead)
+                else if (npc is ClassicBarneyCalhoun barney && !barney.IsDead)
                     sharedPotentialTargets.Add(barney.transform);
             }
 

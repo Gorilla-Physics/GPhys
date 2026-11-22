@@ -125,6 +125,7 @@ namespace GPhys.Types
             public Action onClick;
             public Plugin.GPhysObject gphysObject;
             public bool isAddon;
+            internal SpawnMenuIcon icon;
 
             public Button(GameObject button)
             {
@@ -229,6 +230,7 @@ namespace GPhys.Types
             },
             { "Test Campaign", () => MapManager.EnterMap(typeof(XenPart1)) },
             { "Tech Demo", () => MapManager.EnterMap(typeof(TechDemoRoom)) },
+            { "Unload Map", MapManager.ExitMap },
             {
                 "Spawn Fire",
                 () => FlameManager.SpawnFlame(
@@ -551,6 +553,8 @@ SentencesSystem.Instance.LoadSentences(sentencePath);
         public List<Button> Buttons = new List<Button>();
         public Dictionary<Selection, Category> SelectionsToCategories = new Dictionary<Selection, Category>();
         public Dictionary<Category, List<Button>> CategoryButtons = new Dictionary<Category, List<Button>>();
+        private List<Button> selectedCategoryButtons;
+        private float nextIconRefresh;
         #endregion
         #region addons
         public List<Addon> Addons = new List<Addon>();
@@ -613,17 +617,22 @@ SentencesSystem.Instance.LoadSentences(sentencePath);
             Button_Prefab = Category_Prefab.transform.FindBone("Button_Prefab").gameObject;
             List<Plugin.GPhysObject> gphysObjs = Plugin.Instance.allPrefabs;
 
-            Plugin.GPhysObject ConvertCustomToGPhys(Func<Vector3, Quaternion, GameObject> custom, string name)
+            Plugin.GPhysObject ConvertCustomToGPhys(Func<Vector3, Quaternion, GameObject> custom, string name, Texture2D icon = null)
             {
-                return new Plugin.GPhysObject
+                Plugin.GPhysObject ob = new Plugin.GPhysObject
                 {
                     Info = new Plugin.GPhysObject.Data
                     {
                         NickName = name,
-                        ObjectType = "Custom"
+                        ObjectType = "Custom",
                     },
                     SpawnAction = (position, rotation) => custom(position, rotation)
                 };
+                if (icon != null)
+                {
+                    ob.Icon = icon;
+                }
+                return ob;
             }
 
             Button convertSpawnableToButton(Plugin.GPhysObject objec, Category category)
@@ -713,18 +722,9 @@ SentencesSystem.Instance.LoadSentences(sentencePath);
 
                 var buttonImage = buttonTexture.GetComponent<RawImage>();
                 if (buttonImage == null)
-                {
                     Debug.LogWarning("convertSpawnableToButton: RawImage component not found.");
-                }
-                if (objec.Icon != null)
-                {
-                    buttonImage.texture = objec.Icon;
-                }
                 else
-                {
-                    if (objec.ReloadIconFunc != null)
-                        objec.ReloadIconFunc.Invoke((t) => { if (t == null) { buttonImage.texture = t; } });
-                }
+                    btn.icon = new SpawnMenuIcon(objec, buttonImage);
 
                 var hoverHandler = uiButton.gameObject.AddComponent<ButtonHoverHandler>();
                 hoverHandler.onHoverEnter = () =>
@@ -804,12 +804,12 @@ SentencesSystem.Instance.LoadSentences(sentencePath);
                 convertSpawnableToButton(obj, cat);
             }
 
-            Dictionary<string, Func<Vector3, Quaternion, GameObject>> customSpawnables = Plugin.Instance.customSpawnables;
+            Dictionary<string, Plugin.CustomSpawnable> customSpawnables = Plugin.Instance.customSpawnables;
             for (int i = 0; i < customSpawnables.Count; i++)
             {
                 var kvp = customSpawnables.ElementAt(i);
                 string name = kvp.Key;
-                Func<Vector3, Quaternion, GameObject> customFunc = kvp.Value;
+                Plugin.CustomSpawnable customFunc = kvp.Value;
                 string type = "Custom";
                 if (!categoriesByType.TryGetValue(type, out Category cat))
                 {
@@ -818,7 +818,11 @@ SentencesSystem.Instance.LoadSentences(sentencePath);
                     categoriesByType[type] = cat;
                     CategoryButtons[cat] = new List<Button>();
                 }
-                Plugin.GPhysObject customObj = ConvertCustomToGPhys(customFunc, name);
+                Plugin.GPhysObject customObj = ConvertCustomToGPhys(customFunc.spawnFunction, name);
+                if (customFunc.icon != null)
+                {
+                    customObj.Icon = customFunc.icon;
+                }
                 Button butt = convertSpawnableToButton(customObj, cat);
                 butt.isAddon = true;
             }
@@ -1008,6 +1012,9 @@ SentencesSystem.Instance.LoadSentences(sentencePath);
                 }
             }
             category.category.SetActive(true);
+            CategoryButtons.TryGetValue(category, out selectedCategoryButtons);
+            if (canvas != null && canvas.enabled && currentPage == Page.Spawnlists)
+                RefreshSpawnIcons();
         }
 
         #endregion
@@ -1018,7 +1025,19 @@ SentencesSystem.Instance.LoadSentences(sentencePath);
             AddonsPage.SetActive(currentPage == Page.Addons);
             MusicPage.SetActive(currentPage == Page.Music);
             UtilPage.SetActive(currentPage == Page.Util);
-            SettingsPage.SetActive(currentPage == Page.Settings);
+            if (SettingsPage != null)
+                SettingsPage.SetActive(currentPage == Page.Settings);
+
+            if (canvas != null && canvas.enabled && currentPage == Page.Spawnlists)
+                RefreshSpawnIcons();
+        }
+
+        private void RefreshSpawnIcons()
+        {
+            nextIconRefresh = Time.unscaledTime + 1f;
+            if (selectedCategoryButtons == null) return;
+            foreach (var button in selectedCategoryButtons)
+                button.icon?.Refresh();
         }
 
         private void InitXR()
@@ -1355,23 +1374,7 @@ SentencesSystem.Instance.LoadSentences(sentencePath);
             if (canvas == null)
                 return;
 
-            if (Plugin.Instance.menuEnabled && !canvas.enabled)
-            {
-                // check all buttons and if their icons are null and we have a reload function, call it to reload the icon
-                // or if the icon isnt null but the texture is null, set the texture
-                for (int i = 0; i < Buttons.Count; i++)
-                {
-                    Button btn = Buttons[i];
-                    if (btn.gphysObject != null && btn.gphysObject.Icon == null && btn.gphysObject.ReloadIconFunc != null)
-                    {
-                        btn.gphysObject.ReloadIconFunc.Invoke((t) => { if (t != null) { btn.button.transform.Find("ButtonTexture").GetComponent<RawImage>().texture = t; } });
-                    }
-                    else if (btn.gphysObject != null && btn.gphysObject.Icon != null && btn.button.transform.Find("ButtonTexture").GetComponent<RawImage>().texture == null)
-                    {
-                        btn.button.transform.Find("ButtonTexture").GetComponent<RawImage>().texture = btn.gphysObject.Icon;
-                    }
-                }
-            }
+            bool wasOpen = canvas.enabled;
 
             if (!XRSettings.isDeviceActive)
             {
@@ -1402,6 +1405,9 @@ SentencesSystem.Instance.LoadSentences(sentencePath);
                     SetXRInteractionActive(false);
                 }
             }
+            if (canvas.enabled && currentPage == Page.Spawnlists && (!wasOpen || Time.unscaledTime >= nextIconRefresh))
+                RefreshSpawnIcons();
+
             if (XRSettings.isDeviceActive)
             {
                 if (rightHand == null) return;

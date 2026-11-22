@@ -79,6 +79,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
         public const float SCANNER_SPOTLIGHT_FLY_HEIGHT = 72;
         public const float SCANNER_NOSPOTLIGHT_FLY_HEIGHT = 72;
 
+        public override bool CanBleed => false;
         public override string NpcClass => "Combine";
 
         public static List<Transform> sharedPotentialTargets = new List<Transform>(32);

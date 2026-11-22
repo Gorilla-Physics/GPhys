@@ -1,4 +1,4 @@
-﻿// GPhys - Gorilla Physics
+// GPhys - Gorilla Physics
 // Basically Garry's Mod in Gorilla Tag
 //
 // Copyright (C) 2024-2026  Rhosyn Celyn
@@ -13,63 +13,34 @@
 // THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND.
 // See the GPhys License for details.
 
+using System;
+using System.Collections.Generic;
 using GorillaLocomotion;
 using GPhys.Abstracts;
-
-using GPhys.Abstracts;
-
-using System;
-using System.Collections;
-using System.Collections.Generic;
+using GPhys.PhysNetwork;
 using UnityEngine;
+using UnityEngine.AI;
+using Random = UnityEngine.Random;
+using DamageType = GPhys.Types.GTHealth.DamageType;
+using System.Collections;
+using UnityEngine.Rendering;
 
 namespace GPhys.Types.Objects
 {
     public class Gargantua : GNPC
     {
-        public override string NpcClass => "Xen-DangerousAll";
+        internal const float Unit = .016f;
+        private const float AttackDistance = 140f * Unit;
+        private const float FlameDistance = 330f * Unit;
+        private const float SightDistance = 1024f * Unit;
+        private const float ThinkStep = .1f;
+        private const float SlashDamage = 30f;
+        private const float FlameDamage = 5f;
+        private const float StompDamage = 100f;
+        private const string Attacker = "Gargantua";
 
-        private enum State
-        {
-            Idle,
-            Patrol,
-            Alert,
-            Chasing,
-            MeleeAttack,
-            FlameAttack,
-            StompAttack,
-            Dead,
-        }
-
-        private State currentState = State.Idle;
-
-        public float detectRange = 25f;
-        public float loseTargetRange = 35f;
-        public float seeTime = 5f;
-
-        public float walkSpeed = 3f;
-        public float turnSpeed = 60f;
-
-        public float meleeAttackRange = 4f;
-        public float meleeAttackDamage = 30f;
-        public float flameAttackRange = 25f;
-        public float flameAttackDamage = 40f;
-        public float stompAttackRange = 3f;
-        public float stompAttackDamage = 50f;
-        public float attackCooldown = 2f;
-
-        public float flameDuration = 4.5f;
-        public float flameWidth = 9f;
-        public int flameBeamCount = 4;
-
-        public Animator animator;
-        public AudioSource audioSource;
-        public Rigidbody rb;
-        public Collider bodyCollider;
-
-        public Light eyeGlow;
-        public ParticleSystem leftFlameEffect;
-        public ParticleSystem rightFlameEffect;
+        public override string NpcClass => "Xen-AlienForces";
+        internal static bool IsGargantua(GNPC npc) => npc is Gargantua or ClassicGargantua;
 
         public AudioClip[] idleSounds;
         public AudioClip[] alertSounds;
@@ -79,752 +50,1352 @@ namespace GPhys.Types.Objects
         public AudioClip[] flameSounds;
         public AudioClip[] stompSounds;
         public AudioClip[] deathSounds;
-        public AudioSource flameSource;
 
-        private Transform currentTarget;
-        private Vector3 patrolDestination;
-        private float lastAttackTime = -100f;
-        private float lastSoundTime = -100f;
-        private float lastStateChangeTime = 0f;
-        private float nextSeeTime = 0f;
-        private bool canAttack = true;
-        private bool isFlameActive = false;
-        private float flameStartTime = 0f;
+        public event Action<string, int> ScriptEvent;
 
-        public static List<Transform> sharedPotentialTargets = new List<Transform>(32);
-        private static float lastGlobalTargetScanTime = -100f;
-        private static readonly float globalTargetScanInterval = 0.3f;
-        private static readonly List<GNPC> cachedNPCs = new List<GNPC>(64);
-        private static float lastNPCCacheTime = -100f;
-        private static readonly float npcCacheInterval = 0.5f;
+        private enum State { Idle, Chase, Swipe, Flame, Stomp, Flinch, Scripted, Dead }
 
-        private float individualTargetCheckTime;
-        private readonly float individualTargetCheckInterval = 0.8f;
+        private static readonly string[] IdleClips = { "idle1", "idle1", "idle1", "idle2", "idle3", "idle4" };
+        private static readonly float[] BloodColor = { .56f, .8f, .12f };
+        private readonly Dictionary<string, float> clipLengths = new Dictionary<string, float>(StringComparer.OrdinalIgnoreCase);
+        private NavMeshAgent agent;
+        private CapsuleCollider hull;
+        private Animator animator;
+        private Transform enemy;
+        private Vector3 lastSeenPosition;
+        private float lastSeenUntil;
+        private Vector3 moveTarget;
+        private float moveSpeed;
+        private float turnAnimationUntil;
+        private State state;
+        private string animationName;
+        private float stateEnds;
+        private float nextIdle;
+        private float seeTime;
+        private float flameTime;
+        private float painTime;
+        private float nextRicochet;
+        private bool attackEventFired;
+        private bool blastFlinch;
+        private float flamePitch;
+        private float flameYaw;
+        private AudioClip[] breatheSounds;
+        private AudioClip[] slashHitSounds;
+        private AudioClip[] slashMissSounds;
+        private AudioClip[] ricochetSounds;
 
-        private float detectRangeSqr;
-        private float loseTargetRangeSqr;
-        private float meleeAttackRangeSqr;
-        private float flameAttackRangeSqr;
-        private float stompAttackRangeSqr;
-
-        public Collider flameCollider;
-
-        protected override void Start()
+        protected override void InitializeGNPC()
         {
             maxHealth = 800f;
-            isDangerous = true;
             isMachineryOrPowerful = true;
-            base.Start();
-
-            Initialize();
-        }
-
-        private void Initialize()
-        {
-            detectRangeSqr = detectRange * detectRange;
-            loseTargetRangeSqr = loseTargetRange * loseTargetRange;
-            meleeAttackRangeSqr = meleeAttackRange * meleeAttackRange;
-            flameAttackRangeSqr = flameAttackRange * flameAttackRange;
-            stompAttackRangeSqr = stompAttackRange * stompAttackRange;
-
-            rb = GetComponent<Rigidbody>();
-            if (rb == null)
-                rb = gameObject.AddComponent<Rigidbody>();
-
-            audioSource = GetComponent<AudioSource>();
-            if (audioSource == null)
-                audioSource = gameObject.AddComponent<AudioSource>();
+            deathCreatesRagdoll = false;
+            agent = GetComponent<NavMeshAgent>();
+            hull = GetComponent<CapsuleCollider>();
+            if (hull == null)
+            {
+                hull = gameObject.AddComponent<CapsuleCollider>();
+                hull.radius = 1.23f;
+                hull.height = 4.49f;
+                hull.center = Vector3.up * (hull.height * .5f);
+            }
 
             animator = GetComponentInChildren<Animator>();
+            if (animator != null && animator.runtimeAnimatorController != null)
+            {
+                foreach (var clip in animator.runtimeAnimatorController.animationClips)
+                {
+                    string name = clip.name.Replace("garg.qc_skeleton_", "").Replace("Action", "");
+                    clipLengths[name] = clip.length;
+                }
+                animator.gameObject.AddComponent<GargantuaAnimationEvents>().Owner = this;
+            }
+            else
+            {
+                Debug.LogWarning("Gargantua prefab is missing its Animator Controller.");
+            }
 
-            rb.mass = 200f;
-            rb.drag = 2f;
-            rb.angularDrag = 10f;
-            rb.freezeRotation = true;
+            InitializeEffects();
+            breatheSounds = LoadClips("gar_breathe1", "gar_breathe2", "gar_breathe3");
+            slashHitSounds = LoadClips("zombie_claw_strike1", "zombie_claw_strike2", "zombie_claw_strike3");
+            slashMissSounds = LoadClips("zombie_claw_miss1", "zombie_claw_miss2");
+            ricochetSounds = LoadClips("garg_ric_metal4", "garg_ric_metal6", "ric4", "ric5");
 
-            flameSource = gameObject.transform.GetChild(0).AddComponent<AudioSource>();
-            flameSource.clip = flameSounds[0];
-            flameSource.loop = true;
-            flameSource.spatialBlend = 1f;
-            flameSource.rolloffMode = AudioRolloffMode.Linear;
-            flameSource.maxDistance = 50f;
-            flameSource.volume = 2f;
+            if (agent != null)
+            {
+                agent.updatePosition = false;
+                agent.updateRotation = false;
+                agent.angularSpeed = 60f;
+                if (!agent.isOnNavMesh && NavMesh.SamplePosition(transform.position, out var hit, 1.25f, agent.areaMask))
+                {
+                    transform.position = hit.position;
+                    agent.enabled = true;
+                }
+            }
+            seeTime = Time.time + 5f;
+            flameTime = Time.time + 2f;
+            nextIdle = Time.time + Random.Range(3f, 7f);
+            Play("idle1");
+            base.InitializeGNPC();
+        }
 
-            audioSource.spatialBlend = 1f;
-            audioSource.rolloffMode = AudioRolloffMode.Linear;
-            audioSource.maxDistance = 50f;
-            audioSource.volume = 1f;
+        private void SyncAgentTransform()
+        {
+            if (isDead || agent == null || !agent.enabled || !agent.isOnNavMesh)
+                return;
 
-            flameCollider = findBone("FireCollider").GetComponent<Collider>();
-            Plugin.Instance.IgnoreAllPlayerColliders(GTPlayer.Instance.gameObject, flameCollider);
-            flameCollider.gameObject.layer = 18;
+            if (state != State.Chase)
+            {
+                agent.isStopped = true;
+                agent.nextPosition = transform.position;
+                return;
+            }
 
-            leftFlameEffect = findBone("FireRealistic_P").GetComponentInChildren<ParticleSystem>();
-            rightFlameEffect = findBone("FireRealistic_P_2")
-                .GetComponentInChildren<ParticleSystem>();
+            if (agent.isStopped || agent.pathPending || agent.velocity.sqrMagnitude < .0001f)
+                return;
 
-            SetRandomPatrolDestination();
-            nextSeeTime = Time.time + seeTime;
-            individualTargetCheckTime =
-                Time.time + UnityEngine.Random.Range(0f, individualTargetCheckInterval);
+            Vector3 agentPosition = agent.nextPosition;
+            float drift = Vector3.Distance(transform.position, agentPosition);
+            if (drift < .01f)
+                return;
 
-            StartNamedCoroutine("IdleSounds", IdleSoundRoutine());
-            StartNamedCoroutine("EyeGlow", EyeGlowRoutine());
+            float followSpeed = drift > .25f ? 18f : 10f;
+            float blend = 1f - Mathf.Exp(-followSpeed * Time.deltaTime);
+            transform.position = Vector3.Lerp(transform.position, agentPosition, blend);
+        }
+
+        public override Vector3 EyePosition() => eyeAttachment != null
+            ? eyeAttachment.position
+            : transform.position + Vector3.up * 2.5f;
+
+        public override Transform Look()
+        {
+            Transform nearest = null;
+            float nearestDistance = SightDistance * SightDistance;
+            foreach (Transform candidate in Targets())
+            {
+                GNPC npc = candidate.GetComponentInParent<GNPC>();
+                if (npc != null && npc.NpcClass == NpcClass)
+                    continue;
+
+                Vector3 direction = TargetFootPosition(candidate) - transform.position;
+                Vector3 horizontal = Vector3.ProjectOnPlane(direction, Vector3.up);
+                if (direction.sqrMagnitude >= nearestDistance ||
+                    Vector3.Dot(transform.forward, horizontal.normalized) < -.2f || !CanSee(candidate))
+                    continue;
+
+                nearest = candidate;
+                nearestDistance = direction.sqrMagnitude;
+            }
+            return nearest;
+        }
+
+        public override bool CanSee(Transform target)
+        {
+            Vector3 point = AimPoint(target);
+            return !Trace(EyePosition(), point, 0f, out var hit) || BelongsTo(hit.transform, target);
         }
 
         protected override void Think()
         {
-            if (isDead)
+            Vector3 offset = IsLivingTarget(enemy) ? AimPoint(enemy) - transform.position : Vector3.zero;
+            bool seesEnemy = offset != Vector3.zero && offset.sqrMagnitude <= SightDistance * SightDistance &&
+                Vector3.Dot(transform.forward, offset.normalized) >= -.2f && CanSee(enemy);
+
+            if (!seesEnemy && state != State.Flame)
+            {
+                Transform visible = Look();
+                if (visible != null)
+                {
+                    if (enemy != visible)
+                    {
+                        enemy = visible;
+                        PlaySound(voiceSource, alertSounds, .9f);
+                    }
+                    seesEnemy = true;
+                }
+            }
+
+            UpdateEye(seesEnemy);
+            if (seesEnemy)
+            {
+                lastSeenPosition = TargetFootPosition(enemy);
+                lastSeenUntil = Time.time + 5f;
+            }
+            else
+            {
+                seeTime = Time.time + 5f;
+            }
+
+            if (state == State.Flame)
+            {
+                RunFlameTask();
+                return;
+            }
+            if (state == State.Swipe || state == State.Stomp || state == State.Flinch || state == State.Scripted)
+            {
+                if (Time.time < stateEnds)
+                    return;
+                SetState(State.Idle);
+            }
+            if (blastFlinch)
+            {
+                blastFlinch = false;
+                SetState(State.Flinch);
+                return;
+            }
+
+            if (seesEnemy)
+            {
+                Vector3 horizontal = Vector3.ProjectOnPlane(AimPoint(enemy) - transform.position, Vector3.up);
+                float distance = horizontal.magnitude;
+                FaceAgentPath();
+                float facing = Vector3.Dot(transform.forward, horizontal.normalized);
+                if (distance <= AttackDistance && facing >= .7f)
+                    SetState(State.Swipe);
+                else if (distance > AttackDistance && distance <= FlameDistance && facing >= .8f && Time.time >= flameTime)
+                    SetState(State.Flame);
+                else if (distance > AttackDistance && facing >= .7f && Time.time >= seeTime)
+                    SetState(State.Stomp);
+                else
+                    Chase(lastSeenPosition, distance > FlameDistance);
+                return;
+            }
+            if (Time.time < lastSeenUntil && Vector3.Distance(transform.position, lastSeenPosition) > .7f)
+            {
+                Chase(lastSeenPosition, false);
+                return;
+            }
+
+            enemy = null;
+            SetState(State.Idle);
+            if (Time.time >= nextIdle)
+            {
+                Play(IdleClips[Random.Range(0, IdleClips.Length)], true);
+                PlaySound(voiceSource, idleSounds, .9f);
+                nextIdle = Time.time + Random.Range(3f, 7f);
+            }
+        }
+
+        private void Chase(Vector3 position, bool run)
+        {
+            SetState(State.Chase);
+            moveTarget = position;
+            moveSpeed = run ? 9f : 2.08f;
+            if (agent != null && agent.isOnNavMesh)
+            {
+                agent.isStopped = false;
+                agent.speed = moveSpeed;
+                agent.stoppingDistance = AttackDistance * .8f;
+                if (NavMesh.SamplePosition(position, out var hit, 1.5f, agent.areaMask))
+                    agent.SetDestination(hit.position);
+                else
+                    agent.ResetPath();
+                FaceAgentPath();
+            }
+            if (Time.time >= turnAnimationUntil)
+                Play(run ? "run" : "walk");
+        }
+
+        private void FaceAgentPath()
+        {
+            if (agent == null || !agent.enabled || !agent.isOnNavMesh)
                 return;
 
-            UpdateGlobalTargetCache();
-            UpdateTargetDetection();
-            UpdateState();
-            HandleCurrentState();
-            UpdateFlameAttack();
+            Vector3 direction = agent.desiredVelocity;
+            if (direction.sqrMagnitude <= .0001f && agent.hasPath)
+                direction = agent.steeringTarget - transform.position;
+            direction.y = 0f;
+            if (direction.sqrMagnitude <= .0001f)
+                return;
+
+            Quaternion target = Quaternion.LookRotation(direction);
+            float signedAngle = Vector3.SignedAngle(transform.forward, direction.normalized, Vector3.up);
+            float angle = Mathf.Abs(signedAngle);
+
+            if (angle >= 75f && Time.time >= turnAnimationUntil)
+            {
+                string turnClip = signedAngle < 0f ? "180left" : "180right";
+                turnAnimationUntil = Time.time + ClipLength(turnClip, .85f) * .8f;
+                Play(turnClip, true);
+            }
+
+            transform.rotation = Quaternion.RotateTowards(transform.rotation, target, 120f * ThinkStep);
         }
+
+        public override void FixedUpdate()
+        {
+            base.FixedUpdate();
+            bool onNavMesh = agent != null && agent.isOnNavMesh;
+            if (!canThink && onNavMesh && !agent.isStopped)
+                agent.isStopped = true;
+            if (isDead || !canThink || state != State.Chase)
+                return;
+            if (onNavMesh)
+            {
+                FaceAgentPath();
+                return;
+            }
+            Vector3 delta = Vector3.ProjectOnPlane(moveTarget - transform.position, Vector3.up);
+            if (delta.magnitude <= AttackDistance * .8f || Vector3.Dot(transform.forward, delta.normalized) < .7f)
+                return;
+
+            Vector3 next = transform.position + transform.forward * (moveSpeed * Time.fixedDeltaTime);
+            if (!Physics.Raycast(next + Vector3.up * .6f, Vector3.down, out var ground, 1.4f, groundLayer, QueryTriggerInteraction.Ignore) ||
+                ground.transform.IsChildOf(transform) || ground.normal.y < .6f)
+                return;
+            Vector3 center = transform.position + Vector3.up * (hull.height * .5f);
+            if (!Trace(center, center + next - transform.position, hull.radius * .8f, out _))
+                transform.position = ground.point;
+        }
+
+        public override string GetCurrentState() => state.ToString();
 
         public override void HandleForceChangeState(string newState)
         {
-            // find the state enum value
-            if (Enum.TryParse<State>(newState, out State parsedState))
+            if (isDead || string.IsNullOrEmpty(newState))
+                return;
+            if (!Enum.TryParse(newState, true, out State requested) || !Enum.IsDefined(typeof(State), requested))
+                PlaySequence(newState);
+            else if (requested == State.Dead)
+                ForceKill();
+            else if (requested != State.Scripted)
+                SetState(requested);
+        }
+
+        public bool PlaySequence(string sequence)
+        {
+            if (isDead || animator == null || !animator.HasState(0, StateHash(sequence)))
+                return false;
+            SetState(State.Scripted);
+            Play(sequence, true);
+            attackEventFired = false;
+            stateEnds = Time.time + ClipLength(sequence, 1f) + .08f;
+            return true;
+        }
+
+        private void SetState(State next)
+        {
+            if (state == next)
+                return;
+            if (state == State.Flame)
+                StopFlames();
+            state = next;
+            HandleStateChange();
+        }
+
+        protected override void HandleStateChange()
+        {
+            if (state != State.Chase && agent != null && agent.isOnNavMesh)
             {
-                ChangeState(parsedState);
+                agent.ResetPath();
+                agent.isStopped = true;
+                agent.Warp(transform.position);
+            }
+            attackEventFired = false;
+
+            switch (state)
+            {
+                case State.Idle:
+                    Play("idle1");
+                    break;
+                case State.Swipe:
+                    StartAttack("Attack", 2.25f);
+                    break;
+                case State.Stomp:
+                    StartAttack("stomp", .833f);
+                    break;
+                case State.Flame:
+                    StartAttack("shootflames1", .667f);
+                    break;
+                case State.Flinch:
+                    Play("Flinchheavy", true);
+                    stateEnds = Time.time + ClipLength("Flinchheavy", 1.04f);
+                    break;
+                case State.Dead:
+                    Play("die", true);
+                    break;
             }
         }
 
-        protected override void Update()
+        private void StartAttack(string clip, float duration)
+        {
+            Play(clip, true);
+            stateEnds = Time.time + ClipLength(clip, duration) + .08f;
+            if (Random.value < .3f)
+                PlaySound(voiceSource, attackSounds, .9f);
+        }
+
+        private void Play(string clip, bool restart = false)
+        {
+            if (!restart && animationName == clip)
+                return;
+            animationName = clip;
+            int hash = StateHash(clip);
+            if (animator != null && animator.HasState(0, hash))
+                animator.CrossFadeInFixedTime(hash, .08f, 0, 0f);
+        }
+
+        private static int StateHash(string clip) => Animator.StringToHash("Base Layer." + clip);
+        private float ClipLength(string clip, float fallback) => clipLengths.TryGetValue(clip, out float length) ? length : fallback;
+
+        internal void HandleAnimationEvent(AnimationEvent evt)
+        {
+            if (isDead || (!canThink && state != State.Scripted))
+                return;
+
+            switch (evt.intParameter)
+            {
+                case 1 when !attackEventFired && (state == State.Swipe || state == State.Scripted):
+                    attackEventFired = true;
+                    Swipe();
+                    break;
+                case 5 when !attackEventFired && (state == State.Stomp || state == State.Scripted):
+                    attackEventFired = true;
+                    StompAttack();
+                    seeTime = Time.time + 12f;
+                    break;
+                case 3:
+                case 4:
+                    Shake(transform.position, 4f, 3f, 1f, 750f * Unit);
+                    PlaySound(bodySource, footstepSounds);
+                    break;
+                case 6:
+                    PlaySound(voiceSource, breatheSounds);
+                    break;
+                case 1008:
+                    PlaySound(voiceSource, idleSounds);
+                    break;
+                case 1003:
+                    if (int.TryParse(evt.stringParameter, out int output))
+                        ScriptEvent?.Invoke(animationName, output);
+                    break;
+            }
+        }
+
+        private void Swipe()
+        {
+            Vector3 start = transform.position + Vector3.up * (64f * Unit);
+            Vector3 end = start + (transform.forward - transform.up * .3f) * (90f * Unit);
+            Transform victim = null;
+            if (Trace(start, end, 16f * Unit, out var hit))
+            {
+                end = start + (end - start).normalized * hit.distance;
+                victim = ResolveTarget(hit.transform);
+            }
+            if (!IsLivingTarget(victim))
+                victim = TargetAlongSegment(start, end, 16f * Unit);
+
+            bool connected = victim != null;
+            if (connected)
+            {
+                Hurt(victim, SlashDamage, DamageType.Slash);
+                Vector3 impulse = -transform.right * (100f * Unit);
+                if (victim == GlobalGorillaTransform)
+                    GTHealth.Instance.DoLaunch(impulse);
+                else if (victim.GetComponentInParent<Rigidbody>() is Rigidbody body)
+                    body.AddForce(impulse, ForceMode.VelocityChange);
+            }
+            PlaySound(weaponSource, connected ? slashHitSounds : slashMissSounds, .57f, .07f);
+        }
+
+        private void RunFlameTask()
+        {
+            if (!flamesActive)
+            {
+                if (Time.time < stateEnds)
+                    return;
+                Play("shootflames2", true);
+                StartFlames();
+                flameTime = Time.time + 6f;
+                stateEnds = Time.time + 4.5f;
+            }
+            if (Time.time >= stateEnds)
+            {
+                SetState(State.Idle);
+                return;
+            }
+
+            Vector3 direction = IsLivingTarget(enemy)
+                ? transform.InverseTransformDirection(AimPoint(enemy) - (transform.position + Vector3.up * (64f * Unit)))
+                : Vector3.forward;
+            float yaw = Mathf.Atan2(direction.x, direction.z) * Mathf.Rad2Deg;
+            float pitch = -Mathf.Atan2(direction.y, new Vector2(direction.x, direction.z).magnitude) * Mathf.Rad2Deg;
+            if (direction.magnitude > 400f * Unit || Mathf.Abs(yaw) > 60f)
+            {
+                stateEnds -= .5f;
+                flameTime -= .5f;
+            }
+
+            UpdateFlames();
+            flameYaw = Mathf.MoveTowardsAngle(flameYaw, Mathf.Clamp(yaw, -45f, 45f), 8f);
+            flamePitch = Mathf.MoveTowardsAngle(flamePitch, pitch, 4f);
+        }
+
+        private void ApplyFlameDamage(Vector3 start, Vector3 end, Transform directHit)
+        {
+            float radius = Vector3.Distance(start, end) * .5f;
+            Vector3 midpoint = (start + end) * .5f;
+            foreach (Transform target in Targets())
+            {
+                GNPC npc = target.GetComponentInParent<GNPC>();
+                if (npc != null && npc.NpcClass == NpcClass)
+                    continue;
+                if (target == directHit)
+                {
+                    Hurt(target, FlameDamage, DamageType.Burn);
+                    continue;
+                }
+                Vector3 point = AimPoint(target);
+                if ((point - midpoint).sqrMagnitude > radius * radius)
+                    continue;
+
+                Vector3 nearest = ClosestPoint(start, end, point);
+                if (Trace(nearest, point, 0f, out var hit))
+                {
+                    if (!BelongsTo(hit.transform, target))
+                        continue;
+                    point = hit.point;
+                }
+                float damage = FlameDamage - Mathf.Max(0f, Vector3.Distance(nearest, point) / Unit - 64f) * .4f;
+                if (damage > 0f)
+                    Hurt(target, damage, DamageType.Burn);
+            }
+        }
+
+        private void StompAttack()
+        {
+            Vector3 start = transform.position + Vector3.up * (60f * Unit) + transform.forward * (35f * Unit);
+            Vector3 aim = IsLivingTarget(enemy)
+                ? Vector3.ProjectOnPlane(AimPoint(enemy) - start, Vector3.up).normalized
+                : transform.forward;
+            if (aim == Vector3.zero)
+                aim = transform.forward;
+            Vector3 end = start + aim * SightDistance;
+            if (Trace(start, end, 0f, out var hit, worldOnly: true))
+                end = hit.point;
+            StartCoroutine(RunStomp(start, end));
+            Vector3 feet = transform.position;
+            if (Trace(feet + Vector3.up * .08f, feet - Vector3.up * (20f * Unit),
+                0f, out var floor, worldOnly: true))
+                PlaceDecal(floor, stompDecal, 64f * Unit);
+            Shake(transform.position, 12f, 100f, 2f, 1000f * Unit);
+            PlaySound(weaponSource, stompSounds);
+        }
+
+        private System.Collections.IEnumerator RunStomp(Vector3 start, Vector3 end)
+        {
+            Vector3 direction = (end - start).normalized;
+            float remaining = Vector3.Distance(start, end);
+            float speed = 0f;
+            float acceleration = 30f * Unit;
+            Vector3 position = start;
+            var struck = new HashSet<Transform>();
+            var wave = new GameObject("Gargantua stomp");
+            wave.transform.position = start;
+            Destroy(wave, 5f);
+            AudioSource buzz = AddSoundSource(wave, bodySource);
+            buzz.clip = stompBuzz;
+            buzz.loop = true;
+            buzz.pitch = .55f;
+            if (buzz.clip != null)
+                buzz.Play();
+            float nextTrail = 0f;
+            var step = new WaitForFixedUpdate();
+            while (remaining > .001f && wave != null)
+            {
+                yield return step;
+                if (wave == null)
+                    yield break;
+                float dt = Time.fixedDeltaTime;
+                acceleration += 1500f * Unit * dt;
+                speed += acceleration * dt;
+                float distance = Mathf.Min(remaining, speed * dt);
+                Vector3 next = position + direction * distance;
+                Vector3 from = GroundPosition(position) + Vector3.up * .45f;
+                Vector3 to = GroundPosition(next) + Vector3.up * .45f;
+                foreach (Transform target in Targets())
+                {
+                    Vector3 point = TargetFootPosition(target) + Vector3.up * .45f;
+                    Vector3 nearest = ClosestPoint(from, to, point);
+                    if ((point - nearest).sqrMagnitude <= .55f * .55f &&
+                        !Trace(nearest, point, 0f, out _, worldOnly: true) && struck.Add(target))
+                        Hurt(target, StompDamage, DamageType.Sonic);
+                }
+                remaining -= distance;
+                position = next;
+                wave.transform.position = GroundPosition(position);
+                if (Time.time >= nextTrail)
+                {
+                    nextTrail = Time.time + .025f;
+                    EmitStompTrail(wave.transform.position);
+                }
+            }
+            Destroy(wave);
+        }
+
+        private Vector3 GroundPosition(Vector3 point)
+        {
+            return Trace(point + Vector3.up * .4f, point - Vector3.up * 8f, 0f, out var hit, worldOnly: true)
+                ? hit.point
+                : point;
+        }
+
+        private bool Trace(Vector3 start, Vector3 end, float radius, out RaycastHit nearest, bool worldOnly = false)
+        {
+            Vector3 delta = end - start;
+            float length = delta.magnitude;
+            nearest = default;
+            if (length < .0001f)
+                return false;
+
+            int mask = worldOnly ? (int)groundLayer : Physics.DefaultRaycastLayers;
+            var hits = radius > 0f
+                ? Physics.SphereCastAll(start, radius, delta / length, length, mask, QueryTriggerInteraction.Ignore)
+                : Physics.RaycastAll(start, delta / length, length, mask, QueryTriggerInteraction.Ignore);
+            float distance = float.PositiveInfinity;
+            foreach (var hit in hits)
+            {
+                if (hit.distance >= distance || hit.transform.IsChildOf(transform))
+                    continue;
+                if (worldOnly && ResolveTarget(hit.transform) != null)
+                    continue;
+                nearest = hit;
+                distance = hit.distance;
+            }
+            return nearest.collider != null;
+        }
+
+        private static IEnumerable<Transform> Targets()
+        {
+            foreach (GNPC npc in Plugin.SpawnedGNPCs_GNPCType)
+                if (npc != null && !npc.IsDead && npc.gameObject.activeInHierarchy && !AGrunt.IsAlienGrunt(npc))
+                    yield return npc.transform;
+
+            Transform player = GlobalGorillaTransform;
+            if (player != null && GTHealth.Instance != null && GTHealth.Instance.currentHealth > 0f)
+                yield return player;
+
+            if (GlobalPlayerManager.Instance == null)
+                yield break;
+            foreach (VRRig rig in GlobalPlayerManager.Instance.ActiveRigs)
+                if (rig != null && !rig.isLocal && rig.headMesh != null)
+                    yield return rig.headMesh.transform;
+        }
+
+        private bool IsLivingTarget(Transform target)
+        {
+            if (target == null || !target.gameObject.activeInHierarchy)
+                return false;
+            if (target.TryGetComponent(out GNPC npc))
+                return !npc.IsDead && !AGrunt.IsAlienGrunt(npc);
+            Camera camera = Camera.main;
+            return camera == null || target != camera.transform ||
+                (target == GlobalGorillaTransform && GTHealth.Instance != null && GTHealth.Instance.currentHealth > 0f);
+        }
+
+        private static Vector3 AimPoint(Transform target)
+        {
+            if (target.TryGetComponent(out GNPC npc))
+            {
+                Collider collider = npc.GetComponent<Collider>();
+                if (collider != null && collider.enabled)
+                    return collider.bounds.center;
+                return target.position + Vector3.up * .55f;
+            }
+            if (target == GlobalGorillaTransform && GTPlayer.Instance != null && GTPlayer.Instance.bodyCollider != null)
+                return GTPlayer.Instance.bodyCollider.bounds.center;
+            return target.position - Vector3.up * .25f;
+        }
+
+        private static Vector3 TargetFootPosition(Transform target)
+        {
+            return target.TryGetComponent(out GNPC _) ? target.position : target.position - Vector3.up * 1.1f;
+        }
+
+        private static bool BelongsTo(Transform hit, Transform target)
+        {
+            if (target.TryGetComponent(out GNPC npc))
+                return hit.GetComponentInParent<GNPC>() == npc;
+            if (target == GlobalGorillaTransform)
+                return GTPlayer.Instance != null && hit.IsChildOf(GTPlayer.Instance.transform);
+            VRRig rig = target.GetComponentInParent<VRRig>();
+            return rig != null && hit.IsChildOf(rig.transform);
+        }
+
+        private Transform ResolveTarget(Transform hit)
+        {
+            GNPC npc = hit.GetComponentInParent<GNPC>();
+            if (npc != null)
+                return npc != this && !npc.IsDead ? npc.transform : null;
+            Transform player = GlobalGorillaTransform;
+            if (player != null && BelongsTo(hit, player))
+                return player;
+            VRRig rig = hit.GetComponentInParent<VRRig>();
+            return rig != null && !rig.isLocal && rig.headMesh != null ? rig.headMesh.transform : null;
+        }
+
+        private Transform TargetAlongSegment(Vector3 start, Vector3 end, float radius)
+        {
+            Transform result = null;
+            float closest = float.PositiveInfinity;
+            foreach (Transform target in Targets())
+            {
+                if (target == transform)
+                    continue;
+                Vector3 point = AimPoint(target);
+                Vector3 nearest = ClosestPoint(start, end, point);
+                float distance = (point - start).sqrMagnitude;
+                if ((nearest - point).sqrMagnitude <= radius * radius && distance < closest && CanSee(target))
+                {
+                    result = target;
+                    closest = distance;
+                }
+            }
+            return result;
+        }
+
+        internal static Vector3 ClosestPoint(Vector3 start, Vector3 end, Vector3 point)
+        {
+            Vector3 direction = end - start;
+            float lengthSquared = direction.sqrMagnitude;
+            return lengthSquared > 0f
+                ? start + direction * Mathf.Clamp01(Vector3.Dot(point - start, direction) / lengthSquared)
+                : start;
+        }
+
+        private void Hurt(Transform victim, float damage, DamageType type)
+        {
+            if (victim == transform)
+                return;
+            if (victim.TryGetComponent(out GNPC npc))
+                npc.TakeDamage(damage, type, Attacker);
+            else if (victim == GlobalGorillaTransform)
+                GTHealth.Instance.Damage(damage, type, Attacker);
+            else if (victim.GetComponentInParent<VRRig>() is VRRig rig && rig.Creator != null)
+                PhysNetworking.SendNetwEvent("harmplayer", rig.Creator.UserId, damage.ToString(), Attacker);
+        }
+
+        public override bool DeflectProjectiles() => !isDead;
+
+        internal static bool TakesFullDamage(DamageType type) =>
+            type == DamageType.Blast || type == DamageType.Crush || type == DamageType.EnergyBeam;
+
+        public override bool CanTakeDamageOfType(DamageType type) => TakesFullDamage(type);
+
+        public override void TakeDamage(float damage) => base.TakeDamage(damage * .01f);
+
+        internal void ApplyReplicatedDamage(float damage, string attacker)
+        {
+            lastAttacker = attacker;
+            base.TakeDamage(damage);
+        }
+
+        public override void TakeDamage(float damage, DamageType type)
+        {
+            if (type == DamageType.Blast && !isDead)
+                blastFlinch = true;
+            if (TakesFullDamage(type))
+                base.TakeDamage(damage, type);
+            else
+                base.TakeDamage(damage * .01f);
+        }
+
+        public override void TakeDamage(float damage, DamageType type, Vector3 point, Vector3 normal)
         {
             if (isDead)
                 return;
-            base.Update();
-        }
-
-        private static void UpdateGlobalTargetCache()
-        {
-            if (Time.time - lastGlobalTargetScanTime < globalTargetScanInterval)
-                return;
-
-            sharedPotentialTargets.Clear();
-
-            if (GTPlayer.Instance != null && GlobalGorillaTransform != null)
+            if (TakesFullDamage(type))
             {
-                sharedPotentialTargets.Add(GlobalGorillaTransform);
+                OnBleedEffect(point);
+                TakeDamage(damage, type);
             }
-
-            if (Time.time - lastNPCCacheTime > npcCacheInterval)
+            else if (Time.time >= nextRicochet)
             {
-                cachedNPCs.Clear();
-                var npcs = Plugin.EmulateFindGNPC();
-                cachedNPCs.AddRange(npcs);
-                lastNPCCacheTime = Time.time;
-            }
-
-            for (int i = 0; i < cachedNPCs.Count; i++)
-            {
-                var npc = cachedNPCs[i];
-                if (npc == null || npc.IsDead)
-                    continue;
-                if (npc is Scientist || npc is BarneyCalhoun)
-                {
-                    sharedPotentialTargets.Add(npc.transform);
-                }
-            }
-
-            lastGlobalTargetScanTime = Time.time;
-        }
-
-        private Transform findBone(string name)
-        {
-            var stack = new Stack<Transform>();
-            stack.Push(transform);
-
-            while (stack.Count > 0)
-            {
-                var current = stack.Pop();
-                if (current.name == name)
-                    return current;
-
-                for (int i = 0; i < current.childCount; i++)
-                {
-                    stack.Push(current.GetChild(i));
-                }
-            }
-            return null;
-        }
-
-        private void UpdateTargetDetection()
-        {
-            if (Time.time < individualTargetCheckTime)
-                return;
-            individualTargetCheckTime = Time.time + individualTargetCheckInterval;
-
-            Transform bestTarget = null;
-            float closestDistance = float.MaxValue;
-
-            for (int i = 0; i < sharedPotentialTargets.Count; i++)
-            {
-                var target = sharedPotentialTargets[i];
-                if (target == null)
-                    continue;
-
-                float distSqr = (transform.position - target.position).sqrMagnitude;
-                if (distSqr < detectRangeSqr && distSqr < closestDistance)
-                {
-                    closestDistance = distSqr;
-                    bestTarget = target;
-                }
-            }
-
-            if (bestTarget != null && currentTarget != bestTarget)
-            {
-                currentTarget = bestTarget;
-                nextSeeTime = Time.time + seeTime;
-
-                if (currentState == State.Idle || currentState == State.Patrol)
-                {
-                    ChangeState(State.Alert);
-                }
-            }
-            else if (currentTarget != null)
-            {
-                float distSqr = (transform.position - currentTarget.position).sqrMagnitude;
-                if (distSqr > loseTargetRangeSqr || Time.time > nextSeeTime)
-                {
-                    currentTarget = null;
-                    ChangeState(State.Patrol);
-                }
+                nextRicochet = Time.time + .1f;
+                SpawnRic(point, normal.sqrMagnitude > .001f ? Quaternion.LookRotation(normal) : Quaternion.identity, false);
+                PlaySound(bodySource, ricochetSounds, 1f, .05f);
             }
         }
 
-        private void UpdateState()
-        {
-            State newState = currentState;
-            float timeSinceStateChange = Time.time - lastStateChangeTime;
-
-            switch (currentState)
-            {
-                case State.Idle:
-                    if (timeSinceStateChange > 5f)
-                    {
-                        newState = State.Patrol;
-                    }
-                    break;
-
-                case State.Patrol:
-                    if (Vector3.Distance(transform.position, patrolDestination) < 3f)
-                    {
-                        SetRandomPatrolDestination();
-                    }
-                    if (timeSinceStateChange > 10f && UnityEngine.Random.value < 0.3f)
-                    {
-                        newState = State.Idle;
-                    }
-                    break;
-
-                case State.Alert:
-                    if (currentTarget != null && timeSinceStateChange > 2f)
-                    {
-                        newState = State.Chasing;
-                    }
-                    else if (currentTarget == null)
-                    {
-                        newState = State.Patrol;
-                    }
-                    break;
-
-                case State.Chasing:
-                    if (currentTarget == null)
-                    {
-                        newState = State.Patrol;
-                    }
-                    else if (canAttack && Time.time - lastAttackTime >= attackCooldown)
-                    {
-                        float distSqr = (transform.position - currentTarget.position).sqrMagnitude;
-
-                        if (distSqr <= meleeAttackRangeSqr)
-                        {
-                            newState = State.MeleeAttack;
-                        }
-                        else if (distSqr <= flameAttackRangeSqr && UnityEngine.Random.value < 0.6f)
-                        {
-                            newState = State.FlameAttack;
-                        }
-                        else if (distSqr <= stompAttackRangeSqr && UnityEngine.Random.value < 0.4f)
-                        {
-                            newState = State.StompAttack;
-                        }
-                    }
-                    break;
-
-                case State.MeleeAttack:
-                case State.FlameAttack:
-                case State.StompAttack:
-                    if (timeSinceStateChange > 3f)
-                    {
-                        newState = currentTarget != null ? State.Chasing : State.Patrol;
-                    }
-                    break;
-            }
-
-            if (newState != currentState)
-            {
-                ChangeState(newState);
-            }
-        }
-
-        private void ChangeState(State newState)
-        {
-            currentState = newState;
-            lastStateChangeTime = Time.time;
-
-            switch (newState)
-            {
-                case State.Idle:
-                    PlayAnimation("garg_idle");
-                    break;
-
-                case State.Alert:
-                    PlaySound(alertSounds);
-                    break;
-
-                case State.MeleeAttack:
-                    StartNamedCoroutine("MeleeAttack", PerformMeleeAttack());
-                    break;
-
-                case State.FlameAttack:
-                    StartNamedCoroutine("FlameAttack", PerformFlameAttack());
-                    break;
-
-                case State.StompAttack:
-                    StartNamedCoroutine("StompAttack", PerformStompAttack());
-                    break;
-
-                case State.Patrol:
-                    PlayAnimation("garg_walk");
-                    if (Vector3.Distance(transform.position, patrolDestination) < 3f)
-                    {
-                        SetRandomPatrolDestination();
-                    }
-                    break;
-            }
-        }
-
-        private void HandleCurrentState()
-        {
-            switch (currentState)
-            {
-                case State.Idle:
-                    HandleIdle();
-                    break;
-
-                case State.Patrol:
-                    HandlePatrol();
-                    break;
-
-                case State.Alert:
-                    HandleAlert();
-                    break;
-
-                case State.Chasing:
-                    HandleChasing();
-                    break;
-            }
-        }
-
-        private void HandleIdle()
-        {
-            if (rb != null)
-                rb.velocity = new Vector3(0, rb.velocity.y, 0);
-        }
-
-        private void HandlePatrol()
-        {
-            Vector3 direction = (patrolDestination - transform.position).normalized;
-            direction.y = 0;
-
-            if (rb != null)
-            {
-                Vector3 movement = direction * walkSpeed;
-                movement.y = rb.velocity.y;
-                rb.velocity = movement;
-            }
-
-            if (direction != Vector3.zero)
-            {
-                LookAt(patrolDestination, turnSpeed * 0.5f);
-            }
-        }
-
-        private void HandleAlert()
-        {
-            PlayAnimation("garg_idle");
-            if (rb != null)
-                rb.velocity = new Vector3(0, rb.velocity.y, 0);
-
-            if (currentTarget != null)
-            {
-                LookAt(currentTarget.position, turnSpeed);
-            }
-        }
-
-        private void HandleChasing()
-        {
-            if (currentTarget == null)
-                return;
-
-            PlayAnimation("garg_walk");
-
-            Vector3 direction = (currentTarget.position - transform.position).normalized;
-            direction.y = 0;
-
-            if (rb != null)
-            {
-                Vector3 movement = direction * walkSpeed;
-                movement.y = rb.velocity.y;
-                rb.velocity = movement;
-            }
-
-            LookAt(currentTarget.position, turnSpeed);
-        }
-
-        private IEnumerator PerformMeleeAttack()
-        {
-            canAttack = false;
-            lastAttackTime = Time.time;
-
-            PlayAnimation("garg_otherattack");
-            PlaySound(attackSounds);
-
-            if (rb != null)
-                rb.velocity = new Vector3(0, rb.velocity.y, 0);
-
-            yield return new WaitForSeconds(0.8f);
-
-            if (currentTarget != null)
-            {
-                float distSqr = (transform.position - currentTarget.position).sqrMagnitude;
-                if (distSqr <= meleeAttackRangeSqr)
-                {
-                    DealDamageToTarget(currentTarget, meleeAttackDamage);
-                    ApplyKnockback(currentTarget, transform.forward * 15f);
-                }
-            }
-
-            yield return new WaitForSeconds(1.2f);
-            canAttack = true;
-        }
-
-        private IEnumerator PerformFlameAttack()
-        {
-            canAttack = false;
-            lastAttackTime = Time.time;
-            isFlameActive = true;
-            flameStartTime = Time.time;
-
-            PlayAnimation("garg_attack_flame");
-            if (rb != null)
-                rb.velocity = new Vector3(0, rb.velocity.y, 0);
-
-            if (leftFlameEffect != null)
-                leftFlameEffect.Play();
-            if (rightFlameEffect != null)
-                rightFlameEffect.Play();
-
-            yield return new WaitForSeconds(flameDuration);
-
-            if (leftFlameEffect != null)
-                leftFlameEffect.Stop();
-            if (rightFlameEffect != null)
-                rightFlameEffect.Stop();
-
-            isFlameActive = false;
-            canAttack = true;
-        }
-
-        private IEnumerator PerformStompAttack()
-        {
-            canAttack = false;
-            lastAttackTime = Time.time;
-
-            PlayAnimation("garg_otherattack");
-            PlaySound(stompSounds);
-
-            if (rb != null)
-                rb.velocity = new Vector3(0, rb.velocity.y, 0);
-
-            yield return new WaitForSeconds(1.2f);
-
-            PerformStompDamage();
-            CreateGroundShake();
-
-            yield return new WaitForSeconds(1.0f);
-            canAttack = true;
-        }
-
-        private void UpdateFlameAttack()
-        {
-            if (flameSource == null)
-                return;
-            if (!isFlameActive)
-            {
-                if (flameSource.isPlaying)
-                    flameSource.Stop();
-                return;
-            }
-
-            if (!flameSource.isPlaying)
-                flameSource.Play();
-
-            DealFlameDamage();
-        }
-
-        // now deals damage with a collider, instead of using a funky raycast system
-        private void DealFlameDamage()
-        {
-            // get all npcs and the player and check if they are in bounds of fireCollider
-            Collider[] colliders = Physics.OverlapBox(
-                flameCollider.bounds.center,
-                flameCollider.bounds.extents,
-                flameCollider.transform.rotation
-            );
-            for (int i = 0; i < colliders.Length; i++)
-            {
-                var collider = colliders[i];
-                if (collider.transform.root == GorillaTagger.Instance.transform.root)
-                {
-                    GTHealth.Instance.Damage(flameAttackDamage, GTHealth.DamageType.Burn);
-                    FlameManager.IgniteEntity(GTPlayer.Instance.gameObject, true);
-                }
-                else if (collider.GetComponent<GNPC>() != null)
-                {
-                    var npc = collider.GetComponent<GNPC>();
-                    if (npc != this)
-                    {
-                        npc.TakeDamage(flameAttackDamage);
-                        FlameManager.IgniteEntity(npc.gameObject, false);
-                    }
-                }
-            }
-        }
-
-        private void PerformStompDamage()
-        {
-            Collider[] colliders = Physics.OverlapSphere(transform.position, stompAttackRange);
-
-            foreach (var collider in colliders)
-            {
-                if (collider.transform.root == GorillaTagger.Instance.transform.root)
-                {
-                    GTHealth.Instance.Damage(stompAttackDamage, "Gargantua");
-                    Vector3 knockback = (
-                        collider.transform.position - transform.position
-                    ).normalized;
-                    knockback.y = 0.5f;
-                    GTHealth.Instance.DoLaunch(knockback * 20f);
-                }
-                else if (collider.GetComponent<GNPC>() != null)
-                {
-                    var npc = collider.GetComponent<GNPC>();
-                    if (npc != this)
-                    {
-                        npc.TakeDamage(stompAttackDamage, "Gargantua");
-                        if (npc.GetComponent<Rigidbody>() != null)
-                        {
-                            Vector3 knockback = (
-                                npc.transform.position - transform.position
-                            ).normalized;
-                            npc.GetComponent<Rigidbody>()
-                                .AddForce(knockback * 15f, ForceMode.Impulse);
-                        }
-                    }
-                }
-            }
-        }
-
-        private void CreateGroundShake()
-        {
-            if (
-                Vector3.Distance(transform.position, GorillaTagger.Instance.transform.position)
-                < 30f
-            ) { }
-        }
-
-        private void DealDamageToTarget(Transform target, float damage)
-        {
-            if (target.root == GorillaTagger.Instance.transform.root)
-            {
-                GTHealth.Instance.Damage(damage, "Gargantua");
-            }
-            else if (target.GetComponent<GNPC>() != null)
-            {
-                var npc = target.GetComponent<GNPC>();
-                npc.TakeDamage(damage, "Gargantua");
-            }
-        }
-
-        private void ApplyKnockback(Transform target, Vector3 force)
-        {
-            if (target.root == GorillaTagger.Instance.transform.root)
-            {
-                GTHealth.Instance.DoLaunch(force);
-            }
-            else if (target.GetComponent<Rigidbody>() != null)
-            {
-                target.GetComponent<Rigidbody>().AddForce(force, ForceMode.Impulse);
-            }
-        }
-
-        private void SetRandomPatrolDestination()
-        {
-            Vector3 randomOffset = UnityEngine.Random.insideUnitSphere * 25f;
-            randomOffset.y = 0f;
-            patrolDestination = transform.position + randomOffset;
-        }
-
-        public string lastPlayedAnim = "";
-
-        private void PlayAnimation(string animName)
-        {
-            if (lastPlayedAnim == animName)
-                return;
-
-            if (animator != null)
-            {
-                animator.CrossFade(animName, 0.2f);
-                lastPlayedAnim = animName;
-            }
-        }
-
-        private void PlaySound(AudioClip[] clips)
-        {
-            if (clips == null || clips.Length == 0 || audioSource == null)
-                return;
-
-            if (
-                Vector3.Distance(
-                    transform.position,
-                    GorillaTagger.Instance.bodyCollider.transform.position
-                ) > 30f
-            )
-                return;
-
-            AudioClip clip = clips[UnityEngine.Random.Range(0, clips.Length)];
-            if (clip != null)
-            {
-                audioSource.PlayOneShot(clip);
-            }
-        }
-
-        private IEnumerator IdleSoundRoutine()
-        {
-            while (!isDead)
-            {
-                yield return new WaitForSeconds(UnityEngine.Random.Range(10f, 20f));
-
-                if (currentState == State.Idle || currentState == State.Patrol)
-                {
-                    PlaySound(idleSounds);
-                }
-            }
-        }
-
-        private IEnumerator EyeGlowRoutine()
-        {
-            while (!isDead)
-            {
-                if (eyeGlow != null)
-                {
-                    if (currentTarget != null)
-                    {
-                        eyeGlow.intensity = Mathf.Lerp(eyeGlow.intensity, 2f, Time.deltaTime * 2f);
-                        eyeGlow.enabled = true;
-                    }
-                    else
-                    {
-                        eyeGlow.intensity = Mathf.Lerp(eyeGlow.intensity, 0f, Time.deltaTime);
-                        if (eyeGlow.intensity < 0.1f)
-                            eyeGlow.enabled = false;
-                    }
-                }
-                yield return null;
-            }
-        }
-
-        public override void TakeDamage(float damage)
-        {
-            float reducedDamage = damage * 0.1f;
-
-            if (Time.time - lastSoundTime > 3f)
-            {
-                PlaySound(painSounds);
-                lastSoundTime = Time.time;
-            }
-
-            base.TakeDamage(reducedDamage);
-        }
+        public override void OnBleedEffect(Vector3 hit, float size = 1f) => BloodSystem.SplashBlood(hit, size, BloodColor);
 
         protected override void OnTakeDamage(float damage)
         {
-            if (currentState == State.Idle || currentState == State.Patrol)
-            {
-                if (currentTarget == null)
-                {
-                    UpdateTargetDetection();
-                }
-            }
+            if (damage <= 0f || Time.time < painTime || currentHealth <= 0f)
+                return;
+            PlaySound(voiceSource, painSounds, .9f);
+            painTime = Time.time + Random.Range(2.5f, 4f);
         }
 
         protected override void OnDie()
         {
-            currentState = State.Dead;
-            PlaySound(deathSounds);
-
-            isFlameActive = false;
-
-            if (leftFlameEffect != null)
-                leftFlameEffect.Stop();
-            if (rightFlameEffect != null)
-                rightFlameEffect.Stop();
-
-            if (eyeGlow != null)
-                eyeGlow.enabled = false;
-
-            if (rb != null)
-            {
-                rb.isKinematic = true;
-            }
-
-            if (bodyCollider != null)
-            {
-                bodyCollider.enabled = false;
-            }
-
-            StopNamedCoroutine("IdleSounds");
-            StopNamedCoroutine("EyeGlow");
-
-            PlayAnimation("garg_death");
-
-            StartNamedCoroutine("DeathSequence", DeathSequence());
+            SetState(State.Dead);
+            if (agent != null)
+                agent.enabled = false;
+            if (eye != null)
+                eye.enabled = false;
+            PlaySound(voiceSource, deathSounds, .9f);
+            StartCoroutine(DeathEffect());
         }
 
-        private IEnumerator DeathSequence()
+        private const string EffectsPath = "assets/bundledassets/gphys/models/bettergarg/effects/";
+        private static readonly int Tint = Shader.PropertyToID("_Tint");
+        private static readonly int SpriteTexture = Shader.PropertyToID("_Sprite");
+        private static readonly Color OuterFlame = new Color(1f, .51f, .25f, .75f);
+        private static readonly Color InnerFlame = new Color(.13f, .48f, 1f, .72f);
+        private static Mesh quad;
+        private static Mesh[] fragmentMeshes;
+        private readonly Transform[] flameAttachments = new Transform[2];
+        private readonly LineRenderer[] beams = new LineRenderer[4];
+        private readonly Light[] flameLights = new Light[2];
+        private MaterialPropertyBlock properties;
+        private Transform eyeAttachment;
+        private Transform spine;
+        private Quaternion animatedSpineRotation;
+        private Quaternion aimedSpineRotation;
+        private Renderer eye;
+        private float eyeBrightness;
+        private AudioSource voiceSource;
+        private AudioSource bodySource;
+        private AudioSource weaponSource;
+        private AudioSource flameSource;
+        private AudioClip stompBuzz;
+        private Material glowMaterial;
+        private Material steamMaterial;
+        private Material scorchMaterial;
+        private Texture2D[] scorchTextures;
+        private Texture2D stompDecal;
+        private GameObject metalGibs;
+        private ParticleSystem streaks;
+        private ParticleSystem stompTrail;
+        private bool flamesActive;
+        private float nextFlameImpact;
+
+        private void InitializeEffects()
         {
-            yield return new WaitForSeconds(3f);
+            properties = new MaterialPropertyBlock();
+            foreach (Transform bone in GetComponentsInChildren<Transform>(true))
+            {
+                switch (bone.name)
+                {
+                    case "EyeGlow": eyeAttachment = bone; break;
+                    case "RightFlame": flameAttachments[0] = bone; break;
+                    case "LeftFlame": flameAttachments[1] = bone; break;
+                    case "Bip01 Spine": spine = bone; break;
+                }
+            }
 
-            CreateGroundShake();
+            voiceSource = GetComponent<AudioSource>();
+            if (voiceSource == null)
+                voiceSource = gameObject.AddComponent<AudioSource>();
+            voiceSource.spatialBlend = 1f;
+            voiceSource.minDistance = 2f;
+            voiceSource.maxDistance = 40f;
+            voiceSource.playOnAwake = false;
+            bodySource = AddSoundSource(gameObject, voiceSource);
+            weaponSource = AddSoundSource(gameObject, voiceSource);
+            flameSource = AddSoundSource(gameObject, voiceSource);
+            stompBuzz = PrecacheAsset<AudioClip>("mine_charge");
 
-            yield return new WaitForSeconds(2f);
+            glowMaterial = PrecacheAsset<Material>(EffectsPath + "gargantua eye.mat");
+            steamMaterial = PrecacheAsset<Material>(EffectsPath + "gargantua steam.mat");
+            scorchMaterial = PrecacheAsset<Material>(EffectsPath + "gargantua scorch.mat");
+            stompDecal = PrecacheAsset<Texture2D>(EffectsPath + "gargstomp.png");
+            scorchTextures = new Texture2D[3];
+            for (int i = 0; i < scorchTextures.Length; i++)
+                scorchTextures[i] = PrecacheAsset<Texture2D>("assets/bundledassets/gphys/icons/decals/smscorch" + (i + 1) + ".png");
+            metalGibs = PrecacheAsset<GameObject>(EffectsPath + "gargantuagibs_p.prefab");
 
-            Destroy(gameObject);
+            if (glowMaterial != null && eyeAttachment != null)
+            {
+                eye = AddQuad("Gargantua eye", glowMaterial, eyeAttachment.position,
+                    eyeAttachment.rotation, .78f);
+                eye.transform.SetParent(eyeAttachment, true);
+                eye.enabled = false;
+            }
+
+            Material flame = PrecacheAsset<Material>(EffectsPath + "gargantua flame.mat");
+            if (flame == null)
+                return;
+
+            for (int i = 0; i < beams.Length; i++)
+            {
+                var obj = new GameObject(i < 2 ? "Gargantua outer flame" : "Gargantua inner flame");
+                obj.transform.SetParent(transform, false);
+                var line = obj.AddComponent<LineRenderer>();
+                line.useWorldSpace = true;
+                line.positionCount = 2;
+                float width = (i < 2 ? 240f : 140f) * .1f * Unit;
+                line.startWidth = width;
+                line.endWidth = width;
+                line.textureMode = LineTextureMode.Tile;
+                line.textureScale = new Vector2(.8f, 1f);
+                line.startColor = i < 2 ? OuterFlame : InnerFlame;
+                line.endColor = line.startColor;
+                line.alignment = LineAlignment.View;
+                line.shadowCastingMode = ShadowCastingMode.Off;
+                line.receiveShadows = false;
+                line.sharedMaterial = flame;
+                line.enabled = false;
+                beams[i] = line;
+            }
+
+            for (int i = 0; i < flameLights.Length; i++)
+            {
+                var obj = new GameObject("Gargantua flame light");
+                obj.transform.SetParent(flameAttachments[i] != null ? flameAttachments[i] : transform, false);
+                var light = obj.AddComponent<Light>();
+                light.type = LightType.Point;
+                light.shadows = LightShadows.None;
+                light.range = 1f;
+                light.intensity = 1.5f;
+                light.color = new Color(1f, .8f, .6f);
+                light.enabled = false;
+                flameLights[i] = light;
+            }
         }
 
-        protected override void HandleStateChange()
-        { }
-
-        public override string GetCurrentState()
+        private void LateUpdate()
         {
-            return currentState.ToString();
+            SyncAgentTransform();
+
+            if (!canThink && state == State.Flame)
+                SetState(State.Idle);
+
+            if (spine != null && flamesActive)
+            {
+                if (spine.localRotation != aimedSpineRotation)
+                    animatedSpineRotation = spine.localRotation;
+                Quaternion aim = Quaternion.AngleAxis(flameYaw, transform.up) *
+                    Quaternion.AngleAxis(Mathf.Clamp(flamePitch, -35f, 35f), transform.right);
+                Quaternion parentRotation = spine.parent.rotation;
+                aimedSpineRotation = Quaternion.Inverse(parentRotation) * aim * parentRotation * animatedSpineRotation;
+                spine.localRotation = aimedSpineRotation;
+            }
+
+            if (eye != null && eye.enabled && Camera.main != null)
+                eye.transform.rotation = Camera.main.transform.rotation;
+
+            if (!flamesActive)
+                return;
+            for (int i = 0; i < flameAttachments.Length; i++)
+            {
+                if (beams[i] == null)
+                    continue;
+                Vector3 start = FlameOrigin(i);
+                beams[i].SetPosition(0, start);
+                beams[i + 2].SetPosition(0, start);
+                beams[i + 2].SetPosition(1, Vector3.Lerp(start, beams[i].GetPosition(1), .4f));
+            }
+        }
+
+        private static AudioSource AddSoundSource(GameObject obj, AudioSource template)
+        {
+            var source = obj.AddComponent<AudioSource>();
+            source.playOnAwake = false;
+            source.spatialBlend = 1f;
+            source.rolloffMode = AudioRolloffMode.Logarithmic;
+            source.minDistance = template.minDistance;
+            source.maxDistance = template.maxDistance;
+            source.outputAudioMixerGroup = template.outputAudioMixerGroup;
+            return source;
+        }
+
+        private static AudioClip[] LoadClips(params string[] names)
+        {
+            var clips = new AudioClip[names.Length];
+            for (int i = 0; i < names.Length; i++)
+                clips[i] = PrecacheAsset<AudioClip>(names[i]);
+            return clips;
+        }
+
+        private static void PlaySound(AudioSource source, AudioClip[] clips, float pitch = 1f, float variation = .1f)
+        {
+            if (source == null || clips == null || clips.Length == 0)
+                return;
+            int start = Random.Range(0, clips.Length);
+            for (int i = 0; i < clips.Length; i++)
+            {
+                AudioClip clip = clips[(start + i) % clips.Length];
+                if (clip == null)
+                    continue;
+                source.pitch = pitch + Random.Range(-variation, variation);
+                source.PlayOneShot(clip);
+                return;
+            }
+        }
+
+        private static void Shake(Vector3 point, float strength, float frequency, float duration, float range)
+        {
+            if (GlobalEffects.ScreenEffects.Instance != null)
+                GlobalEffects.ScreenEffects.Instance.INTERN_SCREENSHAKE(point, strength, frequency, duration, range, false);
+        }
+
+        private void UpdateEye(bool seesEnemy)
+        {
+            eyeBrightness = Mathf.MoveTowards(eyeBrightness, seesEnemy ? 200f / 255f : 0f, 26f / 255f);
+            if (eye == null)
+                return;
+            eye.enabled = eyeBrightness > 0f;
+            properties.Clear();
+            properties.SetColor(Tint, new Color(1f, 1f, 1f, eyeBrightness));
+            eye.SetPropertyBlock(properties);
+        }
+
+        private Vector3 FlameOrigin(int gun)
+        {
+            Transform attachment = flameAttachments[gun];
+            return attachment != null
+                ? attachment.position
+                : transform.TransformPoint(new Vector3(gun == 0 ? 1.25f : -1.25f, 1.7f, .9f));
+        }
+
+        private void StartFlames()
+        {
+            flamesActive = true;
+            nextFlameImpact = 0f;
+            foreach (var beam in beams)
+                if (beam != null)
+                    beam.enabled = true;
+            foreach (var light in flameLights)
+                if (light != null)
+                    light.enabled = true;
+            if (flameSounds == null || flameSounds.Length == 0)
+                return;
+            if (flameSounds[0] != null)
+                weaponSource.PlayOneShot(flameSounds[0]);
+            if (flameSounds.Length > 1 && flameSounds[1] != null)
+            {
+                flameSource.clip = flameSounds[1];
+                flameSource.loop = true;
+                flameSource.Play();
+            }
+        }
+
+        private void StopFlames()
+        {
+            if (flamesActive)
+            {
+                foreach (var beam in beams)
+                    if (beam != null)
+                        beam.enabled = false;
+                foreach (var light in flameLights)
+                    if (light != null)
+                        light.enabled = false;
+                flameSource.Stop();
+                if (flameSounds != null && flameSounds.Length > 2 && flameSounds[2] != null)
+                    weaponSource.PlayOneShot(flameSounds[2]);
+                if (spine != null && spine.localRotation == aimedSpineRotation)
+                    spine.localRotation = animatedSpineRotation;
+            }
+            flamesActive = false;
+            flameYaw = 0f;
+            flamePitch = 0f;
+        }
+
+        private void UpdateFlames()
+        {
+            Vector3 direction = transform.rotation * Quaternion.Euler(flamePitch, flameYaw, 0f) * Vector3.forward;
+            bool playImpact = Time.time >= nextFlameImpact;
+            bool hitSurface = false;
+            for (int i = 0; i < flameAttachments.Length; i++)
+            {
+                Vector3 start = FlameOrigin(i);
+                Vector3 end = start + direction * FlameDistance;
+                Transform directHit = null;
+                if (Trace(start, end, 0f, out var impact))
+                {
+                    end = impact.point;
+                    directHit = ResolveTarget(impact.transform);
+                    if (directHit == null && playImpact)
+                    {
+                        hitSurface = true;
+                        EmitStreaks(impact.point, impact.normal, 20);
+                        PlaceDecal(impact, scorchTextures[Random.Range(0, scorchTextures.Length)], .46f);
+                    }
+                }
+                PositionBeam(beams[i], start, end);
+                PositionBeam(beams[i + 2], start, Vector3.Lerp(start, end, .4f));
+                if (flameLights[i] != null)
+                    flameLights[i].range = Random.Range(32f, 48f) * Unit;
+                ApplyFlameDamage(start, end, directHit);
+            }
+            if (hitSurface)
+                nextFlameImpact = Time.time + .16f;
+        }
+
+        private static void PositionBeam(LineRenderer beam, Vector3 start, Vector3 end)
+        {
+            if (beam != null)
+            {
+                beam.SetPosition(0, start);
+                beam.SetPosition(1, end);
+            }
+        }
+
+        private void PlaceDecal(RaycastHit hit, Texture2D texture, float size)
+        {
+            if (scorchMaterial == null || texture == null)
+                return;
+            var mark = AddQuad("Gargantua decal", scorchMaterial, hit.point + hit.normal * .004f,
+                Quaternion.LookRotation(-hit.normal) * Quaternion.AngleAxis(Random.Range(0f, 360f), Vector3.forward), size);
+            mark.transform.SetParent(hit.transform, true);
+            properties.Clear();
+            properties.SetTexture(SpriteTexture, texture);
+            mark.SetPropertyBlock(properties);
+            Destroy(mark.gameObject, 12f);
+        }
+
+        private static MeshRenderer AddQuad(string name, Material material, Vector3 position, Quaternion rotation, float size)
+        {
+            if (quad == null)
+            {
+                quad = new Mesh { name = "Gargantua effect quad" };
+                quad.vertices = new[] { new Vector3(-.5f, -.5f), new Vector3(-.5f, .5f), new Vector3(.5f, .5f), new Vector3(.5f, -.5f) };
+                quad.uv = new[] { Vector2.zero, Vector2.up, Vector2.one, Vector2.right };
+                quad.colors = new[] { Color.white, Color.white, Color.white, Color.white };
+                quad.triangles = new[] { 0, 1, 2, 0, 2, 3 };
+                quad.RecalculateNormals();
+                quad.UploadMeshData(true);
+            }
+            var obj = new GameObject(name);
+            obj.transform.SetPositionAndRotation(position, rotation);
+            obj.transform.localScale = Vector3.one * size;
+            obj.AddComponent<MeshFilter>().sharedMesh = quad;
+            var renderer = obj.AddComponent<MeshRenderer>();
+            renderer.sharedMaterial = material;
+            renderer.shadowCastingMode = ShadowCastingMode.Off;
+            renderer.receiveShadows = false;
+            return renderer;
+        }
+
+        private static ParticleSystem AddParticles(string name, Material material, Vector3 position, int capacity, float lifetime)
+        {
+            var obj = new GameObject(name);
+            obj.transform.position = position;
+            var particles = obj.AddComponent<ParticleSystem>();
+            particles.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            var main = particles.main;
+            main.playOnAwake = false;
+            main.loop = true;
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+            main.cullingMode = ParticleSystemCullingMode.AlwaysSimulate;
+            main.maxParticles = capacity;
+            main.startLifetime = lifetime;
+            var emission = particles.emission;
+            emission.enabled = false;
+            var shape = particles.shape;
+            shape.enabled = false;
+            var renderer = obj.GetComponent<ParticleSystemRenderer>();
+            renderer.sharedMaterial = material;
+            renderer.shadowCastingMode = ShadowCastingMode.Off;
+            renderer.receiveShadows = false;
+            particles.Play();
+            return particles;
+        }
+
+        private static void FadeParticles(ParticleSystem particles)
+        {
+            var fade = particles.colorOverLifetime;
+            fade.enabled = true;
+            var gradient = new Gradient();
+            gradient.SetKeys(new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
+                new[] { new GradientAlphaKey(1f, 0f), new GradientAlphaKey(0f, 1f) });
+            fade.color = new ParticleSystem.MinMaxGradient(gradient);
+        }
+
+        private void EmitStreaks(Vector3 position, Vector3 direction, int count)
+        {
+            if (glowMaterial == null)
+                return;
+            if (streaks == null)
+            {
+                streaks = AddParticles("Gargantua sparks", glowMaterial, transform.position, 192, .4f);
+                streaks.transform.SetParent(transform, true);
+                var renderer = streaks.GetComponent<ParticleSystemRenderer>();
+                renderer.renderMode = ParticleSystemRenderMode.Stretch;
+                renderer.velocityScale = .22f;
+                renderer.lengthScale = 2f;
+                var main = streaks.main;
+                main.gravityModifier = .45f;
+                FadeParticles(streaks);
+            }
+
+            for (int i = 0; i < count; i++)
+            {
+                streaks.Emit(new ParticleSystem.EmitParams
+                {
+                    position = position,
+                    velocity = (direction + Random.insideUnitSphere * .7f) * Random.Range(.8f, 6.4f),
+                    startSize = .08f,
+                    startColor = new Color32(255, 155, 53, 255)
+                }, 1);
+            }
+        }
+
+        private void EmitStompTrail(Vector3 position)
+        {
+            if (glowMaterial == null)
+                return;
+            if (stompTrail == null)
+            {
+                stompTrail = AddParticles("Gargantua stomp trail", glowMaterial, transform.position, 120, .3f);
+                stompTrail.transform.SetParent(transform, true);
+                FadeParticles(stompTrail);
+            }
+            for (int i = 0; i < 2; i++)
+            {
+                Vector2 spread = Random.insideUnitCircle * (200f * Unit);
+                stompTrail.Emit(new ParticleSystem.EmitParams
+                {
+                    position = position + Vector3.up * .05f,
+                    velocity = new Vector3(spread.x, 175f * Unit, spread.y),
+                    startSize = Random.Range(.36f, .63f),
+                    startColor = Color.white
+                }, 1);
+            }
+        }
+
+        private IEnumerator DeathEffect()
+        {
+            Vector3 floor = transform.position;
+            Vector3 spiralCenter = floor + transform.forward * (100f * Unit);
+            var wait = new WaitForSeconds(.025f);
+            float started = Time.time;
+            int explosion = 0;
+            while (Time.time - started < 1.6f)
+            {
+                float elapsed = Time.time - started;
+                if (elapsed < 1.5f)
+                {
+                    float t = elapsed / 1.5f;
+                    float angle = t * Mathf.PI * 16f;
+                    Vector3 direction = new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle));
+                    Vector3 point = spiralCenter + direction * (125f * Unit * t) + Vector3.up * (hull.height * .6f * t);
+                    EmitStreaks(point, direction, 5);
+                }
+                if (explosion < 3 && elapsed >= explosion * .6f)
+                    DeathExplosion(floor, explosion++);
+                yield return wait;
+            }
+
+            foreach (var renderer in GetComponentsInChildren<SkinnedMeshRenderer>())
+                renderer.enabled = false;
+            foreach (var collider in GetComponentsInChildren<Collider>())
+                collider.enabled = false;
+            BreakApart(floor);
+            yield return new WaitForSeconds(Mathf.Max(0f, started + 1.8f - Time.time));
+            DeathExplosion(floor, 3);
+            yield return new WaitForSeconds(Mathf.Max(0f, started + 2.5f - Time.time));
+            SpawnSteam(floor);
+            Destroy(gameObject, .3f);
+        }
+
+        private static void DeathExplosion(Vector3 floor, int number)
+        {
+            var library = ExplosionLibrary.Instance;
+            var visual = library != null ? library.GetExplosionData("VisualDefault") : null;
+            if (visual == null)
+                return;
+            library.Explode(new ExplosionLibrary.ExplosionData
+            {
+                ParticlePrefab = visual.ParticlePrefab,
+                BoomSFX = visual.BoomSFX,
+                EffectScale = .65f + number * .16f,
+                DamageAmount = 0f,
+                DamagePlayer = false,
+                IsLethal = false,
+                doWeDamageAtAllOrAreWeVisible = false,
+                earRing = false
+            }, floor + Vector3.up * ((32f + 15f * number) * Unit));
+        }
+
+        private void BreakApart(Vector3 floor)
+        {
+            if (metalGibs == null)
+                return;
+            var pieces = metalGibs.GetComponentsInChildren<MeshRenderer>();
+            if (pieces.Length == 0)
+                return;
+
+            for (int i = 0; i < 10; i++)
+            {
+                var prefab = pieces[Random.Range(0, pieces.Length)];
+                var piece = Instantiate(prefab.gameObject, floor + Vector3.up * .45f, Random.rotationUniform);
+                piece.name = "Gargantua metal gib";
+                piece.transform.localScale *= Random.Range(1f, 2.4f);
+                var mesh = piece.GetComponent<MeshFilter>().sharedMesh;
+                var box = piece.AddComponent<BoxCollider>();
+                box.center = mesh.bounds.center;
+                box.size = mesh.bounds.size;
+                var body = piece.AddComponent<Rigidbody>();
+                body.mass = .25f;
+                body.linearVelocity = (Random.insideUnitSphere + Vector3.up) * Random.Range(300f, 500f) * Unit;
+                body.angularVelocity = Random.insideUnitSphere * 8f;
+                Destroy(piece, 3f);
+            }
+
+            if (fragmentMeshes == null)
+            {
+                fragmentMeshes = new Mesh[Mathf.Min(pieces.Length, 4)];
+                for (int i = 0; i < fragmentMeshes.Length; i++)
+                {
+                    var piece = pieces[i * pieces.Length / fragmentMeshes.Length];
+                    var mesh = Instantiate(piece.GetComponent<MeshFilter>().sharedMesh);
+                    mesh.subMeshCount = 1;
+                    fragmentMeshes[i] = mesh;
+                }
+            }
+            var shards = AddParticles("Gargantua metal fragments", pieces[0].sharedMaterial, floor, 50, 2f);
+            var shardRenderer = shards.GetComponent<ParticleSystemRenderer>();
+            shardRenderer.renderMode = ParticleSystemRenderMode.Mesh;
+            shardRenderer.SetMeshes(fragmentMeshes);
+            var main = shards.main;
+            main.gravityModifier = 1f;
+            for (int i = 0; i < 50; i++)
+            {
+                Vector3 spread = Vector3.Scale(Random.insideUnitSphere, new Vector3(1.6f, 1.02f, 1.6f));
+                shards.Emit(new ParticleSystem.EmitParams
+                {
+                    position = floor + Vector3.up * 1.02f + spread,
+                    velocity = Random.insideUnitSphere * (200f * Unit) + Vector3.up * 2f,
+                    startSize = Random.Range(.28f, .85f),
+                    rotation3D = Random.rotation.eulerAngles
+                }, 1);
+            }
+            Destroy(shards.gameObject, 2.1f);
+        }
+
+        private void SpawnSteam(Vector3 floor)
+        {
+            if (steamMaterial == null)
+                return;
+            var steam = AddParticles("Gargantua death smoke", steamMaterial, floor, 1, 1.5f);
+            var atlas = steam.textureSheetAnimation;
+            atlas.enabled = true;
+            atlas.numTilesX = 4;
+            atlas.numTilesY = 4;
+            atlas.frameOverTime = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.Linear(0f, 0f, 1f, .999f));
+            FadeParticles(steam);
+            steam.Emit(new ParticleSystem.EmitParams
+            {
+                position = floor + Vector3.up * .6f,
+                velocity = Vector3.up * .65f,
+                startSize = 2.2f,
+                startColor = new Color(.29f, .29f, .29f, .8f)
+            }, 1);
+            Destroy(steam.gameObject, 1.6f);
+        }
+    }
+
+    public sealed class GargantuaAnimationEvents : MonoBehaviour
+    {
+        public Gargantua Owner { get; set; }
+
+        public void GargantuaEvent(AnimationEvent evt)
+        {
+            if (Owner != null)
+                Owner.HandleAnimationEvent(evt);
         }
     }
 }

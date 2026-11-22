@@ -211,11 +211,11 @@ namespace GPhys.Types.Objects
             {
                 var npc = cachedNPCs[i];
                 if (npc == null || npc.IsDead) continue;
-                if (npc is Scientist sci && !sci.IsDead)
+                if (npc is ClassicScientist sci && !sci.IsDead)
                 {
                     sharedPotentialTargets.Add(sci.transform);
                 }
-                else if (npc is BarneyCalhoun barney && !barney.IsDead)
+                else if (npc is ClassicBarneyCalhoun barney && !barney.IsDead)
                 {
                     sharedPotentialTargets.Add(barney.transform);
                 }
@@ -1641,9 +1641,9 @@ namespace GPhys.Types.Objects
                     GTHealth.Instance.Damage(attackDamage, "Headcrab");
                 }
             }
-            else if (player.GetComponent<Scientist>() != null)
+            else if (player.GetComponent<ClassicScientist>() != null)
             {
-                var sci = player.GetComponent<Scientist>();
+                var sci = player.GetComponent<ClassicScientist>();
                 if (headcrabType == HeadcrabType.Poison)
                 {
                     Debug.Log($"Poison Headcrab [{name}] poisoning Scientist [{sci.name}].");
@@ -1655,9 +1655,9 @@ namespace GPhys.Types.Objects
                     sci.TakeDamage(attackDamage, "Headcrab");
                 }
             }
-            else if (player.GetComponent<BarneyCalhoun>() != null)
+            else if (player.GetComponent<ClassicBarneyCalhoun>() != null)
             {
-                var barney = player.GetComponent<BarneyCalhoun>();
+                var barney = player.GetComponent<ClassicBarneyCalhoun>();
                 if (headcrabType == HeadcrabType.Poison)
                 {
                     Debug.Log($"Poison Headcrab [{name}] poisoning Barney [{barney.name}].");

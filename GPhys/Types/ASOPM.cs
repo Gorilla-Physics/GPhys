@@ -24,31 +24,43 @@ namespace GPhys.Types
     {
         public event Action<AudioSource> OnAudioSourcePlay;
         public event Func<AudioSource, AudioClip, float, bool> OnAudioSourcePlayOneShot;
+        public event Action<Vector3> OnLocalHandTap;
+        public event Action<Vector3> OnLocalFootstep;
 
         private readonly HashSet<int> m_processedPlayCalls = new HashSet<int>();
         private int m_frameCount = -1;
+        private GorillaTagger handTapSource;
 
         private void Update()
         {
+            var tagger = GorillaTagger.Instance;
+            if (handTapSource == tagger) return;
+            if (handTapSource != null) handTapSource.OnHandTap -= ForwardHandTap;
+            handTapSource = tagger;
+            if (handTapSource != null) handTapSource.OnHandTap += ForwardHandTap;
+        }
+
+        private void OnDestroy()
+        {
+            if (handTapSource != null) handTapSource.OnHandTap -= ForwardHandTap;
+        }
+
+        private void ForwardHandTap(bool isLeft, Vector3 position, Vector3 normal) =>
+            OnLocalHandTap?.Invoke(position);
+
+        internal void NotifyLocalFootstep(Vector3 position) => OnLocalFootstep?.Invoke(position);
+
+        internal void NotifyAudioSourcePlay(AudioSource source, AudioClip oneShot = null, float volume = 1f)
+        {
+            if (source == null) return;
             if (Time.frameCount != m_frameCount)
             {
                 m_frameCount = Time.frameCount;
                 m_processedPlayCalls.Clear();
             }
-        }
 
-        internal void NotifyAudioSourcePlay(AudioSource source, AudioClip oneShot = null, float volume = 1f)
-        {
-            if (source == null) return;
-
-            int callId = source.GetInstanceID() ^ (oneShot?.GetInstanceID() ?? 0) ^ Time.frameCount;
-
-            if (m_processedPlayCalls.Contains(callId))
-                return;
-
-            m_processedPlayCalls.Add(callId);
-
-            Debug.Log($"ASOPM: Detected play on {source.gameObject.name}");
+            int callId = source.GetInstanceID() ^ (oneShot != null ? oneShot.GetInstanceID() : 0);
+            if (!m_processedPlayCalls.Add(callId)) return;
 
             if (oneShot != null)
             {

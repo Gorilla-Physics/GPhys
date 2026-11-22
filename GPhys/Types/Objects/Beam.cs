@@ -139,7 +139,10 @@ namespace GPhys.Types.Objects
         private const int BasePositionCount = 2;
         private const int NoisySegments = 20;
 
+        private const string MainTexture = "_Texture";
+        private const string SpriteTexture = "_Sprite";
         private static readonly int MainTex_ST = Shader.PropertyToID("_Texture_ST");
+        private static readonly int SpriteTex_ST = Shader.PropertyToID("_Sprite_ST");
 
         private void Awake()
         {
@@ -413,15 +416,29 @@ namespace GPhys.Types.Objects
             float scroll = beamInfo.m_flSpeed * age;
             Vector2 scale = new Vector2(Mathf.Max(0.0001f, beamInfo.m_flScale <= 0f ? 1f : beamInfo.m_flScale), 1f);
             Vector2 offset = new Vector2(scroll + beamInfo.m_flRotationX, beamInfo.m_flRotationY);
+            Material material = _lr.material;
+            string textureProperty;
+            int textureScaleOffsetProperty;
+            if (material.HasProperty(MainTexture))
+            {
+                textureProperty = MainTexture;
+                textureScaleOffsetProperty = MainTex_ST;
+            }
+            else if (material.HasProperty(SpriteTexture))
+            {
+                textureProperty = SpriteTexture;
+                textureScaleOffsetProperty = SpriteTex_ST;
+            }
+            else return;
 
             _lr.textureMode = LineTextureMode.Tile;
-            _lr.material.SetTextureScale("_Texture", scale);
-            _lr.material.SetTextureOffset("_Texture", offset);
+            material.SetTextureScale(textureProperty, scale);
+            material.SetTextureOffset(textureProperty, offset);
 
-            if (_lr.material.HasProperty(MainTex_ST))
+            if (material.HasProperty(textureScaleOffsetProperty))
             {
                 Vector4 st = new Vector4(scale.x, scale.y, offset.x, offset.y);
-                _lr.material.SetVector(MainTex_ST, st);
+                material.SetVector(textureScaleOffsetProperty, st);
             }
         }
 

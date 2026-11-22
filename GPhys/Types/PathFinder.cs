@@ -1,4 +1,19 @@
-﻿using GorillaLocomotion;
+﻿// GPhys - Gorilla Physics
+// Basically Garry's Mod in Gorilla Tag
+//
+// Copyright (C) 2024-2026  Rhosyn Celyn
+// Lambda Reclamation / GPhys Team
+// https://github.com/Gorilla-Physics
+//
+// This file is part of GPhys and is licensed under the GPhys License.
+//
+// You must provide full credit to "Rhosyn Celyn" and the "Lambda Reclamation / GPhys Team"
+// wherever this code or assets are used, distributed, or modified.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND.
+// See the GPhys License for details.
+
+using GorillaLocomotion;
 using GorillaTag;
 using GPhys.Types.Maps;
 using GPhys.Types.Priority_Queue;
@@ -112,6 +127,7 @@ namespace GPhys.Types
         private const float NeighborCellSize = 8f; 
         private static Dictionary<Vector3Int, List<PathNode>> _nodeGrid;
         private static int _nodeGridCount = -1;
+        private static List<PathNode> _nodeGridSource;
 
         public static List<PathNode> Nodes { get; private set; } = new List<PathNode>();
 
@@ -180,7 +196,7 @@ namespace GPhys.Types
             agent.avoidancePriority = 99;
             agent.agentTypeID = 0;
 
-            surface.BuildNavMesh();
+            Maps.LoadingRoom.BuildWithoutLoadingRoomColliders(surface.BuildNavMesh);
 
             UnityEngine.AI.NavMeshData navMeshData = surface.navMeshData;
             NavMeshTriangulation triangulation = NavMesh.CalculateTriangulation();
@@ -512,6 +528,7 @@ namespace GPhys.Types
         public static void GenerateNodesFromMesh()
         {
             Nodes.Clear();
+            _nodeGridCount = -1;
 
             if (MeshVerts == null || MeshIndecies == null || MeshVerts.Length == 0 || MeshIndecies.Length == 0)
             {
@@ -569,8 +586,19 @@ namespace GPhys.Types
                 if (node.Type != PathNode.NodeType.Ground)
                     continue;
 
-                if (!Physics.Raycast(node.Position, Vector3.up, out RaycastHit hit, Mathf.Infinity,
-                        LayerMask.GetMask("Gorilla Object", "Default", "NoMirror")))
+                bool hasCeiling = Physics.Raycast(node.Position + Vector3.up * .05f, Vector3.up, out RaycastHit hit, Mathf.Infinity,
+                    LayerMask.GetMask("Gorilla Object", "Default", "NoMirror"), QueryTriggerInteraction.Ignore);
+                float clearance = hasCeiling ? hit.point.y - node.Position.y : float.PositiveInfinity;
+                if (clearance >= 2.4f)
+                {
+                    airNodes.Add(new PathNode
+                    {
+                        Position = node.Position + Vector3.up * Mathf.Min(2.5f, clearance * .5f),
+                        Type = PathNode.NodeType.Air
+                    });
+                    airNodesAdded++;
+                }
+                if (!hasCeiling)
                 {
                     airNodes.Add(new PathNode
                     {
@@ -651,7 +679,7 @@ namespace GPhys.Types
 
         private static void EnsureNodeGrid()
         {
-            if (_nodeGrid != null && _nodeGridCount == Nodes.Count) return;
+            if (_nodeGrid != null && _nodeGridSource == Nodes && _nodeGridCount == Nodes.Count) return;
 
             _nodeGrid = new Dictionary<Vector3Int, List<PathNode>>(Nodes.Count);
             foreach (var node in Nodes)
@@ -665,6 +693,7 @@ namespace GPhys.Types
                 bucket.Add(node);
             }
             _nodeGridCount = Nodes.Count;
+            _nodeGridSource = Nodes;
         }
 
         private static IEnumerable<PathNode> GetNearbyNodes(Vector3 position, float radius)
@@ -707,20 +736,26 @@ namespace GPhys.Types
 
         public static BestPathResult FindBestPath(Vector3 start, Vector3 end,
                 PathNode.NodeType? typeFilter = null, bool visualize = false)
+            => FindBestPath(start, end, typeFilter, visualize, null);
+
+        internal static BestPathResult FindAirRoute(Vector3 start, Vector3 end, Func<Vector3, Vector3, bool> canFlyBetween)
+            => FindBestPath(start, end, PathNode.NodeType.Air, false, canFlyBetween);
+
+        private static BestPathResult FindBestPath(Vector3 start, Vector3 end,
+                PathNode.NodeType? typeFilter, bool visualize, Func<Vector3, Vector3, bool> canTraverse)
         {
-            const float stepDistance = 6f;
-            const float agentHeight = 1.6f;
+            float stepDistance = canTraverse == null ? 6f : 24f;
+            float agentHeight = canTraverse == null ? 1.6f : stepDistance;
             const int maxSteps = 512;
-            const float raycastHeight = 1.2f;
-            const float sphereRadius = 0.8f;
 
-            int groundLayer = LayerMask.GetMask("Gorilla Object", "Default", "NoMirror");
-
-            PathNode startNode = GetClosestNode(start, typeFilter);
-            PathNode endNode = GetClosestNode(end, typeFilter);
+            PathNode startNode = canTraverse == null ? GetClosestNode(start, typeFilter) : ClosestReachableAirNode(start, canTraverse);
+            PathNode endNode = canTraverse == null ? GetClosestNode(end, typeFilter) :
+                ClosestReachableAirNode(end, (goal, node) => canTraverse(node, goal));
 
             if (startNode == null || endNode == null)
                 return null;
+            if (startNode == endNode && canTraverse != null)
+                return new BestPathResult { Path = new List<PathNode> { startNode } };
 
             var open = new FastPriorityQueue<PathNodeRecord>(Nodes.Count);
             var nodeRecords = new Dictionary<PathNode, PathNodeRecord>();
@@ -772,6 +807,8 @@ namespace GPhys.Types
 
                     float dist = Vector3.Distance(current.Position, neighbor.Position);
                     if (dist > stepDistance)
+                        continue;
+                    if (canTraverse != null && !canTraverse(current.Position, neighbor.Position))
                         continue;
 
                     Vector3 dir = (neighbor.Position - current.Position).normalized;
@@ -867,6 +904,21 @@ namespace GPhys.Types
                 Path = path,
                 TotalCost = totalCost
             };
+        }
+
+        private static PathNode ClosestReachableAirNode(Vector3 position, Func<Vector3, Vector3, bool> canTraverse)
+        {
+            PathNode closest = null;
+            float best = 32f * 32f;
+            foreach (var node in GetNearbyNodes(position, 32f))
+            {
+                float distance = (node.Position - position).sqrMagnitude;
+                if (node.Type != PathNode.NodeType.Air || distance >= best || !canTraverse(position, node.Position))
+                    continue;
+                closest = node;
+                best = distance;
+            }
+            return closest;
         }
         public static JumpArch GenerateJumpArch(PathNode startNode, PathNode endNode, float sphereRadius = 1.0f, float heightOffset = 10.0f)
         {

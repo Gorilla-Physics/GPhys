@@ -14,12 +14,13 @@
 // See the GPhys License for details.
 
 using GPhys.Abstracts;
-
-using GPhys.Abstracts;
 using GPhys.Types.Objects;
+using GPhys.Types.Patches;
 using System;
 using System.Collections.Generic;
+using System.Threading.Tasks;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 namespace GPhys.Types.Maps
 {
@@ -32,12 +33,35 @@ namespace GPhys.Types.Maps
 
         public static bool IsInAMap() => Instance != null && Instance.isInAMap;
 
-        private PlayerPosition playerPosition { get; set; } = PlayerPosition.Zero;
+        private MapEnvironment _originalEnvironment;
+        private bool _changingMap;
+        private bool _exitRequested;
+        private bool _lightProbesDirty;
 
-        public GameObject[] zones = {
-            GameObject.Find("Environment Objects/LocalObjects_Prefab"),
-            GameObject.Find("Environment Objects/TriggerZones_Prefab")
-        };
+        public GameObject[] zones = Array.Empty<GameObject>();
+
+        protected override void Awake()
+        {
+            base.Awake();
+            zones = new[]
+            {
+                GameObject.Find("Environment Objects/LocalObjects_Prefab"),
+                GameObject.Find("Environment Objects/TriggerZones_Prefab")
+            };
+        }
+
+        private void OnEnable() => LightProbes.needsRetetrahedralization += OnLightProbesChanged;
+
+        private void OnDisable() => LightProbes.needsRetetrahedralization -= OnLightProbesChanged;
+
+        private void OnLightProbesChanged() => _lightProbesDirty = true;
+
+        private void LateUpdate()
+        {
+            if (!_lightProbesDirty) return;
+            _lightProbesDirty = false;
+            LightProbes.Tetrahedralize();
+        }
 
         public void Init()
         {
@@ -180,21 +204,9 @@ namespace GPhys.Types.Maps
 
         public Transform findGonarchCamera() => GameObject.Find("TelleCameraPoint").transform; // this sucks :3
 
-        private static void ToggleZones()
-        {
-            foreach (var zone in Instance.zones)
-            {
-                if (zone != null)
-                {
-                    zone.SetActive(!zone.activeSelf);
-                }
-            }
-        }
-
         public void Update()
         {
-            if (!isInAMap) return;
-            // Update current room
+            if (!isInAMap || _changingMap) return;
             CurrentMap?.UpdateRoom();
         }
 
@@ -212,56 +224,50 @@ namespace GPhys.Types.Maps
 
         public static void EnterMap(Type beginChapter)
         {
-            if (Instance == null)
+            var manager = Instance;
+            if (manager == null)
             {
                 Debug.LogError("[MapManager] MapManager instance is not initialized.");
                 return;
             }
-            if (Instance.isInAMap)
+            if (manager.isInAMap || manager._changingMap || LoadingRoom.IsPresenting)
             {
                 Debug.LogWarning("[MapManager] Already in campaign mode.");
                 return;
             }
-            Debug.Log("[MapManager] Entering Campaign Mode...");
-
-            Instance.playerPosition = PlayerPosition.GetPlayerPos();
-
-            if (!typeof(GMap).IsAssignableFrom(beginChapter))
+            if (beginChapter == null || !typeof(GMap).IsAssignableFrom(beginChapter) || beginChapter.IsAbstract)
             {
-                Debug.LogError("[MapManager] beginChapter must inherit from Chapter.");
+                Debug.LogError("[MapManager] beginChapter must be a concrete GMap type.");
                 return;
             }
 
-            Instance.CurrentMap = (GMap)Activator.CreateInstance(beginChapter);
-            Instance.CurrentMap.LoadRoom();
-
-            LambdaCacheSpawner.Instance.ClearAllCaches();
-
-            GameObject.Find("Environment Objects/").SetActive(false);
-            Plugin.Instance.PipeToolGun.SetActive(false);
-
-            Instance.isInAMap = true;
-
-            ToggleZones();
+            try
+            {
+                var map = (GMap)Activator.CreateInstance(beginChapter);
+                manager.ChangeMap(map);
+            }
+            catch (Exception e)
+            {
+                Debug.LogError($"[MapManager] Could not create map '{beginChapter.FullName}': {e}");
+            }
         }
+
         public static void LoadNewMap(GMap newRoom)
         {
-            if (!Instance.isInAMap)
+            var manager = Instance;
+            if (manager == null || !manager.isInAMap)
             {
                 Debug.LogError("[MapManager] Not in campaign mode, cannot load new room.");
                 return;
             }
+            if (manager._changingMap) return;
             if (newRoom == null)
             {
                 Debug.LogError("[MapManager] New room is null, cannot load.");
                 return;
             }
-            if (Instance.CurrentMap != null)
-            {
-                Instance.CurrentMap.UnloadRoom(Instance.playerPosition, false);
-            }
-            Instance.CurrentMap = newRoom;
-            Instance.CurrentMap.LoadRoom();
+
+            manager.ChangeMap(newRoom);
         }
 
         /// <summary>
@@ -269,15 +275,210 @@ namespace GPhys.Types.Maps
         /// </summary>
         public static void ExitMap()
         {
-            if (!Instance.isInAMap) return;
+            var manager = Instance;
+            if (manager == null) return;
+            if (manager._changingMap)
+            {
+                manager._exitRequested = true;
+                return;
+            }
 
-            Debug.Log("[MapManager] Exiting Campaign Mode...");
+            if (!manager.isInAMap) return;
+            manager.ChangeMap(null);
+        }
 
-            ToggleZones();
+        private async void ChangeMap(GMap nextMap)
+        {
+            _changingMap = true;
+            LoadingRoom loadingRoom = null;
+            GMap loadingMap = null;
+            GMap previousMap = CurrentMap;
+            try
+            {
+                bool enteringCampaign = _originalEnvironment == null;
+                if (enteringCampaign && nextMap != null)
+                    _originalEnvironment = new MapEnvironment(this);
 
-            Instance.CurrentMap.UnloadRoom(Instance.playerPosition, true); // we are completely exiting the campaign, of course we want to deload the entire scene.
-            Instance.CurrentMap = null;
-            Instance.isInAMap = false;
+                CurrentMap = null;
+                isInAMap = false;
+
+                loadingRoom = await LoadingRoom.OpenAsync(nextMap?.RoomDisplayName ?? "Gorilla Tag",
+                    nextMap == null ? "Returning to lobby" : "Loading scene");
+                if (loadingRoom == null) VRGUI.Instance.SetLoading(true);
+
+                if (enteringCampaign && nextMap != null)
+                {
+                    _originalEnvironment.HideGameObjects();
+                    LambdaCacheSpawner.Instance.ClearAllCaches();
+                }
+
+                await UnloadRoomAsync(previousMap);
+                if (nextMap == null)
+                {
+                    await RestoreOriginalMapAsync(loadingRoom);
+                }
+                else
+                {
+                    loadingMap = nextMap;
+                    await nextMap.LoadRoomAsync(() =>
+                    {
+                        if (loadingRoom != null) loadingRoom.RestoreView(keepClearFlags: true);
+                        CurrentMap = nextMap;
+                        isInAMap = true;
+                    });
+                }
+            }
+            catch (Exception e)
+            {
+                Debug.LogError($"[MapManager] Map transition failed: {e}");
+                if (_originalEnvironment != null)
+                {
+                    try
+                    {
+                        CurrentMap = null;
+                        isInAMap = false;
+                        await UnloadRoomAsync(previousMap);
+                        await UnloadRoomAsync(loadingMap);
+                        await RestoreOriginalMapAsync(loadingRoom);
+                    }
+                    catch (Exception restoreError)
+                    {
+                        Debug.LogError($"[MapManager] Could not restore the original map: {restoreError}");
+                    }
+                }
+            }
+            finally
+            {
+                try
+                {
+                    if (loadingRoom != null)
+                        await loadingRoom.CloseAsync(returnToStart: true);
+                }
+                catch (Exception closeError)
+                {
+                    Debug.LogError($"[MapManager] Could not unload the loading room: {closeError}");
+                }
+                finally
+                {
+                    VRGUI.Instance?.SetLoading(false);
+                    _changingMap = false;
+                    if (_exitRequested)
+                    {
+                        _exitRequested = false;
+                        if (nextMap != null) ExitMap();
+                    }
+                }
+            }
+        }
+
+        private async Task RestoreOriginalMapAsync(LoadingRoom loadingRoom)
+        {
+            var original = _originalEnvironment;
+
+            if (loadingRoom != null)
+            {
+                loadingRoom.RestoreView();
+                await loadingRoom.CloseAsync();
+            }
+            original.Restore();
+            DynamicGI.UpdateEnvironment();
+            _lightProbesDirty = true;
+
+            isInAMap = false;
+            _originalEnvironment = null;
+            TeleportPatch.TeleportGTPlayer(DeathMGR.GetNormalSpawnPosition() ?? original.SpawnPosition, true);
+            GTHealth.LastPlayerSpawnTime = Time.time;
+            await Awaitable.FromAsyncOperation(Resources.UnloadUnusedAssets());
+        }
+
+        private async Task UnloadRoomAsync(GMap room)
+        {
+            if (room == null || _originalEnvironment == null) return;
+
+            // Activate the original scene before unloading so Unity restores its ambient and reflection settings.
+            if (_originalEnvironment.Scene.IsValid() && _originalEnvironment.Scene.isLoaded)
+                SceneManager.SetActiveScene(_originalEnvironment.Scene);
+
+            await room.UnloadRoomAsync();
+        }
+
+        private sealed class MapEnvironment
+        {
+            public readonly Scene Scene = SceneManager.GetActiveScene();
+            public readonly Vector3 SpawnPosition = DeathMGR.GetNormalSpawnPosition() ?? PlayerPosition.GetPlayerPos().position;
+
+            private readonly Material _skybox = RenderSettings.skybox;
+            private readonly LightmapsMode _lightmapsMode = LightmapSettings.lightmapsMode;
+            private readonly LightmapData[] _lightmaps = LightmapSettings.lightmaps;
+            private readonly HashSet<Scene> _scenes = new HashSet<Scene>();
+            private readonly Vector3 _gravity = Physics.gravity;
+            private readonly int _musicIndex = MusicPlayer.CurrentIndex;
+            private readonly Dictionary<GameObject, bool> _gameObjects = new Dictionary<GameObject, bool>();
+            private readonly Dictionary<Camera, (CameraClearFlags clearFlags, float farClipPlane)> _cameras =
+                new Dictionary<Camera, (CameraClearFlags, float)>();
+
+            public MapEnvironment(MapManager manager)
+            {
+                for (int i = 0; i < SceneManager.sceneCount; i++)
+                {
+                    var scene = SceneManager.GetSceneAt(i);
+                    if (scene.isLoaded) _scenes.Add(scene);
+                }
+
+                CacheGameObject(GameObject.Find("Environment Objects"));
+                CacheGameObject(Plugin.Instance.PipeToolGun);
+                foreach (var zone in manager.zones)
+                    CacheGameObject(zone);
+
+                foreach (var camera in FindObjectsByType<Camera>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+                    _cameras.Add(camera, (camera.clearFlags, camera.farClipPlane));
+            }
+
+            private void CacheGameObject(GameObject gameObject)
+            {
+                if (gameObject != null) _gameObjects[gameObject] = gameObject.activeSelf;
+            }
+
+            public void HideGameObjects()
+            {
+                foreach (var gameObject in _gameObjects.Keys)
+                    gameObject.SetActive(false);
+            }
+
+            public void Restore()
+            {
+                // Probe data stays with Unity's loaded scenes. The lightmap table is also
+                // scene-dependent, so only restore the snapshot when its scenes still match.
+                var loadedScenes = new HashSet<Scene>();
+                for (int i = 0; i < SceneManager.sceneCount; i++)
+                {
+                    var scene = SceneManager.GetSceneAt(i);
+                    if (scene.isLoaded) loadedScenes.Add(scene);
+                }
+                if (_scenes.SetEquals(loadedScenes))
+                {
+                    LightmapSettings.lightmaps = _lightmaps;
+                    LightmapSettings.lightmapsMode = _lightmapsMode;
+                }
+                if (Scene == SceneManager.GetActiveScene())
+                    RenderSettings.skybox = _skybox;
+
+                Physics.gravity = _gravity;
+                if (MusicPlayer.CurrentIndex != _musicIndex)
+                    MusicPlayer.StopMusic();
+
+                foreach (var entry in _cameras)
+                {
+                    if (entry.Key == null) continue;
+                    entry.Key.clearFlags = entry.Value.clearFlags;
+                    entry.Key.farClipPlane = entry.Value.farClipPlane;
+                }
+
+                foreach (var entry in _gameObjects)
+                {
+                    if (entry.Key != null) entry.Key.SetActive(entry.Value);
+                }
+            }
         }
     }
 

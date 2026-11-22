@@ -25,6 +25,7 @@ namespace GPhys.Types.Objects
     public class ClassicApache : GNPC
     {
         public override string NpcClass => "United States";
+        public override bool CanBleed => false;
 
         private enum State
         {
@@ -262,9 +263,9 @@ namespace GPhys.Types.Objects
                 if (npc == null || npc.IsDead) continue;
                 if (npc is ClassicApache) continue;
 
-                if (npc is Scientist sci && !sci.IsDead)
+                if (npc is ClassicScientist sci && !sci.IsDead)
                     sharedPotentialTargets.Add(sci.transform);
-                else if (npc is BarneyCalhoun barney && !barney.IsDead)
+                else if (npc is ClassicBarneyCalhoun barney && !barney.IsDead)
                     sharedPotentialTargets.Add(barney.transform);
             }
 

@@ -23,6 +23,7 @@ namespace GPhys.Types.Objects
 {
     public class FloorTurret : GNPC
     {
+        public override bool CanBleed => false;
         public override string NpcClass => "Combine";
         public enum TurretState
         {

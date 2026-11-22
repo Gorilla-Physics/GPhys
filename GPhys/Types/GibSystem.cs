@@ -22,6 +22,17 @@ namespace GPhys.Types
 {
     public static class GibSystem
     {
+        public class GibCollider : MonoBehaviour
+        {
+            private void OnCollisionEnter(Collision collision)
+            {
+                // blood decals on collision with surfaces
+                if(Physics.Raycast(collision.contacts[0].point + collision.contacts[0].normal * 0.01f, -collision.contacts[0].normal, out RaycastHit hit, 0.1f))
+                {
+                    DecalSystem.Project(hit, $"blood{Random.Range(1, 9)}", true, .45f);
+                }
+            }
+        }
         private static float defaultGibLifetime = 5f;
         private static int maxActiveGibs = 100;
         private static bool initialized;
@@ -94,6 +105,13 @@ namespace GPhys.Types
             GameObject selectedPrefab = gibPrefabs[gibType][prefabIndex];
 
             GameObject gibObj = Object.Instantiate(selectedPrefab, position, rotation, containerTransform);
+            gibObj.transform.localScale *= 2.5f;
+            gibObj.AddComponent<GibCollider>();
+            gibObj.AddComponent<GPhys.Types.Objects.PhysicObject>().surfaceType = ImpactSoundManager.SurfaceType.Flesh;
+            gibObj.AddComponent<AudioSource>().maxDistance = 15f;
+            gibObj.GetComponent<AudioSource>().spatialBlend = 1f;
+            gibObj.GetComponent<AudioSource>().rolloffMode = AudioRolloffMode.Linear;
+            gibObj.GetComponent<GPhys.Types.Objects.PhysicObject>().source = gibObj.GetComponent<AudioSource>();
 
             GibData data = new GibData
             {

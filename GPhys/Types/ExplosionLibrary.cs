@@ -1,4 +1,19 @@
-﻿using GorillaLocomotion;
+﻿// GPhys - Gorilla Physics
+// Basically Garry's Mod in Gorilla Tag
+//
+// Copyright (C) 2024-2026  Rhosyn Celyn
+// Lambda Reclamation / GPhys Team
+// https://github.com/Gorilla-Physics
+//
+// This file is part of GPhys and is licensed under the GPhys License.
+//
+// You must provide full credit to "Rhosyn Celyn" and the "Lambda Reclamation / GPhys Team"
+// wherever this code or assets are used, distributed, or modified.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND.
+// See the GPhys License for details.
+
+using GorillaLocomotion;
 using GPhys.Abstracts;
 using GPhys.Types.Achievements;
 using GPhys.Types.Objects;
@@ -124,14 +139,33 @@ namespace GPhys.Types
 
         private void ExplodeInternal(ExplosionData data, Vector3 pos)
         {
+            // explosion decal down
+            if(Physics.Raycast(pos, Vector3.down, out RaycastHit casthitt, int.MaxValue))
+            {
+                DecalSystem.Project(casthitt, "scorch" + RandomInt(1, 3), (data.ExplosionRadius / 12) * 3f);
+            }
+
             var chain = new List<ExplosiveObject>();
             if (data.doWeDamageAtAllOrAreWeVisible)
             {
                 Collider[] hits = Physics.OverlapSphere(pos, data.ExplosionRadius * 0.6f);
+                var damagedTentacles = new HashSet<Tentacle>();
 
                 for(int i = 0; i < hits.Length; i++)
                 {
                     Collider hit = hits[i];
+                    var tentacle = hit.GetComponentInParent<Tentacle>();
+                    if (tentacle != null)
+                    {
+                        if ((data.IgnoreColliders == null || !data.IgnoreColliders.Contains(hit)) &&
+                            !damagedTentacles.Contains(tentacle) &&
+                            CanExplosionAffectTarget(pos, hit.ClosestPoint(pos), new[] { hit.transform }))
+                        {
+                            damagedTentacles.Add(tentacle);
+                            tentacle.TakeDamage(data.IsLethal ? 120f : data.DamageAmount, GTHealth.DamageType.Blast, "Explosion");
+                        }
+                        continue;
+                    }
 
                     // if we can see
                     if (CanExplosionAffectTarget(pos, hit.transform.position, new Transform[] { hit.transform }))
@@ -148,7 +182,7 @@ namespace GPhys.Types
                                 }
                                 else
                                 {
-                                    if (npc.GetType() == typeof(Scientist))
+                                    if (npc.GetType() == typeof(ClassicScientist))
                                         AchievementsManager.Instance.AddProgress("ach_troublemaker", 1);
                                     npc.Gib();
                                 }

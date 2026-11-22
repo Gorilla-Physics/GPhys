@@ -367,3 +367,6 @@ FodyWeavers.xsd
 *.dat
 /Powershell/commitgen.ps1
 /Powershell/run-aicommits.ps1
+
+# If I ever buy a claude subsciption and I want to try it
+.claude/"

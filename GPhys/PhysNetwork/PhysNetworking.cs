@@ -1010,6 +1010,9 @@ namespace GPhys.PhysNetwork
                                         break;
 
                                     case "AlienGrunt_P(Clone)":
+                                        gpInst.SpawnClassicAlienGrunt(pos, rot);
+                                        break;
+                                    case "AGrunt_P(Clone)":
                                         gpInst.SpawnAlienGrunt(pos, rot);
                                         break;
 
@@ -1018,6 +1021,9 @@ namespace GPhys.PhysNetwork
                                         break;
 
                                     case "AlienController_P(Clone)":
+                                        gpInst.SpawnClassicAlienController(pos, rot);
+                                        break;
+                                    case "Controller_P(Clone)":
                                         gpInst.SpawnAlienController(pos, rot);
                                         break;
 
@@ -1070,6 +1076,7 @@ namespace GPhys.PhysNetwork
                                         break;
 
                                     case "BarneyCalhoun_P(Clone)":
+                                    case "Barney_P(Clone)":
                                         gpInst.SpawnBarneyCalhoun(pos, rot);
                                         break;
 
@@ -1327,7 +1334,14 @@ namespace GPhys.PhysNetwork
                                 {
                                     if (thingToDamage.IsDead)
                                         continue;
-                                    thingToDamage.TakeDamage(damage, damager);
+                                    if (thingToDamage is Gargantua gargantua)
+                                        gargantua.ApplyReplicatedDamage(damage, damager);
+                                    else if (thingToDamage is Tentacle tentacle)
+                                        tentacle.ApplyReplicatedDamage(damage, damager);
+                                    else if (thingToDamage is GPhys.Types.Objects.BossNPCs.Nihilanth nihilanth)
+                                        nihilanth.ApplyReplicatedDamage(damage, damager);
+                                    else
+                                        thingToDamage.TakeDamage(damage, damager);
                                     break;
                                 }
                             }

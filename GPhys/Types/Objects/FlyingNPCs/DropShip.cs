@@ -33,8 +33,6 @@ namespace GPhys.Types.Objects.FlyingNPCs
             public DropShip dropshipThatSawUs;
             public bool openContainer = false;
 
-            // basically, we can use this as a tool, the dropship will have a function that lets us set the dropship target to our point
-            // we will also ignore targets, this can be used as a way to "ride dropships"
         }
 
         private enum State
@@ -53,20 +51,45 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
         private State currentState = State.Patrol;
 
-        private const float DROPSHIP_MAX_SPEED = 900f;
-        private const float DROPSHIP_ACCEL_RATE = 30f;
-        private const float DROPSHIP_GRAVITY = 0f;
-        private const float DROPSHIP_FORCE = 220f;
-        private const float DROPSHIP_TURN_SPEED = 45f;
-        private const float DROPSHIP_UPRIGHT_FORCE = 20f;
-        private const float DROPSHIP_STABILIZATION_FORCE = 15f;
+        private const float UNIT = 0.019f;                           
+        private const float DROPSHIP_MAX_SPEED = 1056.0f;           
+        private const float DROPSHIP_ACCEL_RATE = 300f;          
+        private const float DROPSHIP_GRAVITY = 384f;                
+        private const float HELICOPTER_THINK_INTERVAL = 0.1f;      
+        private const float DROPSHIP_MAX_LAND_TILT = 2.5f;         
+
+        private Vector3 m_vecAngAcceleration = Vector3.zero;      
+        private Vector3 m_localAngularVelocity = Vector3.zero;    
+        private Vector3 m_localAngles = Vector3.zero;             
+        private bool m_bAnglesInitialized = false;
+        private float m_flFlightTickAccum = 0f;
+        private float m_flForce = 0f;
+
+        private enum LandingState { None, LevelOut, Descend, Touchdown, Unloading, Liftoff }
+        private LandingState m_landState = LandingState.None;
+        private float m_flLandingSpeed = 0f;
+        private float m_existPitch = 0f;
+        private float m_existRoll = 0f;
+        private float m_flTimeTakeOff = 0f;
+        private bool m_bDropReleased = false;
+        private bool m_deployingStrider = false;
+        private Strider m_droppedStrider;
+        private Vector3 m_striderDropPoint;
+
+        public float dropApproachHeight = 12f;
+        public float dropTouchdownAltitude = 2.0f;
+        public float dropStriderHoverHeight = 9f;          // hold this far above the strider's drop point while it deploys
+        private const float STRIDER_DEPLOY_TIME = 6.05f;      // matches Strider's "Deploy" animation length
+        private const float STRIDER_LOOK_DISTANCE = 40f;      // face the strider's forward * this while holding
+        public float dropLiftoffHeight = 10f;
+        public float dropLandYawSpeed = 60f;
 
         public float cruiseSpeed = DROPSHIP_MAX_SPEED;
-        public float maxSpeed = DROPSHIP_MAX_SPEED;
+        public float maxSpeed = 900f;
         public float acceleration = DROPSHIP_ACCEL_RATE;
         public float turnSpeed = 45f;
-        public float uprightForce = DROPSHIP_UPRIGHT_FORCE;
-        public float stabilizationForce = DROPSHIP_STABILIZATION_FORCE;
+        public float uprightForce = 20f;
+        public float stabilizationForce = 15f;
         public float hoverHeight = 35f;
 
         public float maxBankAngle = 15f;
@@ -177,7 +200,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
         private const float AVOIDANCE_PREDICT_TIME = 1.8f;
         private const float PATHTRACK_REACH_DISTANCE = 22f;
 
-        public bool canBeSpawnedWithStrider = false;
+        public bool canBeSpawnedWithStrider = true; // ~1 in 5 dropships carry a strider container
         public bool forceStriderSpawn = false;
         public bool isCarriedStrider = false;
 
@@ -226,7 +249,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
             if (OralDropship)
             {
                 oralDeployTransform = transform.FindBone("Deploy") ?? this.transform;
-                cruiseSpeed *= 1.6f; // we're faster 
+                cruiseSpeed *= 1.6f;    
                 maxSpeed *= 1.6f;
                 turnSpeed *= 1.3f;
             }
@@ -234,6 +257,8 @@ namespace GPhys.Types.Objects.FlyingNPCs
             rb = GetComponent<Rigidbody>();
             if (rb == null)
                 rb = gameObject.AddComponent<Rigidbody>();
+
+            rb.useGravity = false;
 
             animator = GetComponentInChildren<Animator>();
 
@@ -254,16 +279,21 @@ namespace GPhys.Types.Objects.FlyingNPCs
             if (containerAttachment == null)
                 containerAttachment = FindBone("D_ship.cargo_attachment") ?? transform;
 
-            if (canBeSpawnedWithStrider && Random.Range(0, 5) == Random.Range(0, 5) || forceStriderSpawn)
+            if (!OralDropship && (forceStriderSpawn || (canBeSpawnedWithStrider && Random.Range(0, 5) == 0)))
             {
-                Strider stri = Plugin.Instance.SpawnStrider(Vector3.zero, Quaternion.identity) as Strider;
-                stri.StartCarried = true;
-                Strider.DropShipStriderContainer container = stri.gameObject.AddComponent<Strider.DropShipStriderContainer>();
-                stri.transform.SetParent(transform, true); // FixedUpdate in strider sets local pos and local rot
-                isCarriedStrider = true;
-                // finally, carry it.
+                Strider stri = Plugin.Instance.SpawnStrider(transform.position, transform.rotation) as Strider;
+                if (stri != null)
+                {
+                    stri.StartCarried = true;
+                    stri.ourDropship = this;
 
-                GrabContainer(container);
+                    Strider.DropShipStriderContainer container = stri.gameObject.AddComponent<Strider.DropShipStriderContainer>();
+                    container.strider = stri; // required so the container can deploy the strider on drop
+
+                    isCarriedStrider = true;
+                    // GrabContainer parents it under us; Strider.FixedUpdate applies the hang offset.
+                    GrabContainer(container);
+                }
             }
             if (startWithContainer)
             {
@@ -275,11 +305,23 @@ namespace GPhys.Types.Objects.FlyingNPCs
         {
             if (activeDropShipContainer == null)
             {
+                // Strider cargo is special: the Strider itself is the container. Parent it under the
+                // dropship root (Strider.FixedUpdate keeps it at the correct hang offset) and skip the
+                // normal container setup, which would strip the Strider's own body and colliders.
+                if (container is Strider.DropShipStriderContainer striderContainer)
+                {
+                    GameObject striderObj = striderContainer.gameObject;
+                    striderObj.transform.SetParent(transform, true);
+                    activeDropShipContainer = striderContainer;
+                    activeContainer = striderObj;
+                    isCarriedStrider = true;
+                    return;
+                }
+
                 GameObject containerObj = null;
 
                 if (OralDropship)
                 {
-                    // Create an empty GameObject for the oral dropship container
                     containerObj = new GameObject("OralDropshipContainer");
                     containerObj.transform.SetParent(containerAttachment, true);
                     containerObj.transform.localPosition = Vector3.zero;
@@ -489,7 +531,6 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
                     if (!oralHasDeployed)
                     {
-                        // if we're close enough to the deploy point
                         bool ShouldDeploy = transform.position.isCloseTo(cachedDropSpot, 4f);
                         float vel = ShouldDeploy ? rb != null ? rb.velocity.magnitude : 0f : 0f;
                         if (ShouldDeploy)
@@ -662,21 +703,42 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
         private void ActuallyDropContainer()
         {
-            if (OralDropship) return; // the container is apart of us
-            var containerTransform = activeDropShipContainer.transform;
-            var containerRigidbody = activeDropShipContainer.AddComponent<Rigidbody>();
-            var collidersBone = activeDropShipContainer.transform.FindBone("Colliders");
-            Container cont = activeDropShipContainer;
+            if (OralDropship) return; // the container is a part of us
 
-            if (activeDropShipContainer.GetType() == typeof(Strider.DropShipStriderContainer))
+            // Strider cargo: detach it, set it down on the ground at the drop spot, and let it
+            // deploy itself. Handled before the generic rigidbody/collider setup below so we never
+            // bolt a stray Rigidbody onto the Strider.
+            if (activeDropShipContainer is Strider.DropShipStriderContainer striderCont)
             {
-                activeDropShipContainer.OnDrop();
-                Destroy(activeDropShipContainer, 0.01f);
+                Transform striderTransform = striderCont.transform;
+                striderTransform.SetParent(null, true);
+
+                // Find the floor under the strider, ignoring the strider itself and this ship.
+                Vector3 groundPos = striderTransform.position;
+                Vector3 probe = new Vector3(striderTransform.position.x, transform.position.y, striderTransform.position.z);
+                if (TryGetGroundBelow(probe, 400f, striderTransform, out Vector3 floor))
+                    groundPos = floor;
+
+                striderTransform.rotation = Quaternion.Euler(0f, striderTransform.eulerAngles.y, 0f);
+
+                m_droppedStrider = striderCont.strider;
+                m_striderDropPoint = groundPos;
+                m_deployingStrider = m_droppedStrider != null;
+                m_flTimeTakeOff = Time.time + STRIDER_DEPLOY_TIME; // leave once the Deploy animation finishes
+
+                striderCont.OnDrop(); // plays the Strider's deploy, then hands it back to its AI
+                Destroy(striderCont, 0.01f);
+
                 activeDropShipContainer = null;
                 activeContainer = null;
                 isCarriedStrider = false;
                 return;
             }
+
+            var containerTransform = activeDropShipContainer.transform;
+            var containerRigidbody = activeDropShipContainer.AddComponent<Rigidbody>();
+            var collidersBone = activeDropShipContainer.transform.FindBone("Colliders");
+            Container cont = activeDropShipContainer;
 
             containerTransform.SetParent(null, true);
 
@@ -842,8 +904,6 @@ namespace GPhys.Types.Objects.FlyingNPCs
                 animator.CrossFade("Movement Blend Tree", 0.2f);
             }
 
-            // Debug.Log($"Anim Update - Local Vel: {localVelocity}, Smoothed: ({smoothedVelX:F2}, {smoothedVelZ:F2}), CurrentMove: ({currentMoveX:F2}, {currentMoveZ:F2}), ShouldHover: {shouldHover}");
-
             animator.SetFloat(moveXParam, currentMoveX);
             animator.SetFloat(moveZParam, currentMoveZ);
 
@@ -893,9 +953,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
         {
             if (!mindControl) return;
 
-            Vector3 accel;
-            ComputeVelocity(m_vecTargetPosition, out accel);
-            ComputeAngularVelocity(accel, m_vecDesiredFaceDir);
+            UpdateFacingDirection(m_vecTargetPosition, true);
             Flight();
         }
         private void PrepareContainerForPickup(Container container)
@@ -927,7 +985,6 @@ namespace GPhys.Types.Objects.FlyingNPCs
         }
         private void SetOralDropshipFarthestAirNode()
         {
-            // Find all air nodes above current Y
             var airNodes = PathFinder.Nodes
                 .Where(n => n.Type == PathFinder.PathNode.NodeType.Air && n.Position.y > transform.position.y - 10f)
                 .ToList();
@@ -994,8 +1051,6 @@ namespace GPhys.Types.Objects.FlyingNPCs
         private void HandleFlightMovement()
         {
             Vector3 targetPos = m_vecTargetPosition;
-            float maxSpeed = DROPSHIP_MAX_SPEED;
-            float accelRate = DROPSHIP_ACCEL_RATE * 0.8f;
 
             switch (currentState)
             {
@@ -1032,6 +1087,11 @@ namespace GPhys.Types.Objects.FlyingNPCs
                 case State.DroppingContainer:
                     targetPos = cachedDropSpot;
                     m_vecTargetPosition = targetPos;
+                    if (!OralDropship)
+                    {
+                        UpdateDropLanding();
+                        return;
+                    }
                     MoveAboveThenDescend(targetPos, false);
                     break;
 
@@ -1046,7 +1106,6 @@ namespace GPhys.Types.Objects.FlyingNPCs
                     if (currentTarget != null)
                         targetPos = GetOptimalDeploymentPosition();
                     m_vecTargetPosition = targetPos;
-                    // look at velocity and the closer we get lerp to just (m_vecTargetPosition - transform.position).normalized * 500f
                     m_vecDesiredFaceDir = Vector3.Lerp(m_vecDesiredFaceDir, (m_vecTargetPosition - transform.position).normalized * 500f, Vector3.Distance(transform.position, m_vecTargetPosition) / 100f);
                     break;
 
@@ -1075,25 +1134,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
                     break;
             }
 
-            Vector3 vecTargetPosition = ComputeActualTargetPosition(maxSpeed, 1.2f, true);
-            Vector3 desiredFaceDir = Vector3.zero;
-            if (currentState == State.DroppingContainer || currentState == State.PickingUpContainer)
-            {
-                desiredFaceDir = vecTargetPosition;
-            }
-            else if (currentTarget != null && currentState != State.Patrol && currentState != State.Idle)
-            {
-                desiredFaceDir = ComputeActualTargetPosition(currentTarget.position, maxSpeed, 1.2f, true);
-            }
-            else
-            {
-                desiredFaceDir = ComputeActualTargetPosition(patrolTarget, maxSpeed, 1.2f, true);
-            }
-
-            Vector3 accel;
-            UpdateFacingDirection(desiredFaceDir, currentTarget != null);
-            ComputeVelocity(vecTargetPosition, out accel);
-            ComputeAngularVelocity(accel, m_vecDesiredFaceDir);
+            UpdateFacingDirection(m_vecTargetPosition, currentTarget == null);
             Flight();
         }
 
@@ -1120,53 +1161,26 @@ namespace GPhys.Types.Objects.FlyingNPCs
             }
         }
 
-        private Vector3 ComputeActualTargetPosition(float flSpeed, float dt, bool bApplyNoise)
+        private Vector3 ComputeActualTargetPosition_Source(Vector3 desired_src, Vector3 origin_src, float flSpeed, float flTime, bool bApplyNoise)
         {
             if (bApplyNoise && Time.time >= m_flRandomOffsetTime)
             {
                 m_vecRandomOffset = new Vector3(
-                    UnityEngine.Random.Range(-5f, 5f),
-                    UnityEngine.Random.Range(-3f, 3f),
-                    UnityEngine.Random.Range(-5f, 5f)
+                    UnityEngine.Random.Range(-25.0f, 25.0f),
+                    UnityEngine.Random.Range(-25.0f, 25.0f),
+                    UnityEngine.Random.Range(-25.0f, 25.0f)
                 );
                 m_flRandomOffsetTime = Time.time + 1.0f;
             }
 
-            Vector3 dest = m_vecTargetPosition - transform.position;
+            Vector3 dest = desired_src - origin_src;
             float flDistToDesired = dest.magnitude;
-            if (flDistToDesired > flSpeed * dt)
+            if (flDistToDesired > flSpeed * flTime)
             {
-                float scale = (flSpeed * dt) / flDistToDesired;
+                float scale = (flSpeed * flTime) / flDistToDesired;
                 dest *= scale;
             }
-            dest += transform.position;
-
-            if (bApplyNoise)
-                dest += m_vecRandomOffset;
-
-            return dest;
-        }
-
-        public Vector3 ComputeActualTargetPosition(Vector3 targetBase, float flSpeed, float dt, bool bApplyNoise)
-        {
-            if (bApplyNoise && Time.time >= m_flRandomOffsetTime)
-            {
-                m_vecRandomOffset = new Vector3(
-                    UnityEngine.Random.Range(-5f, 5f),
-                    UnityEngine.Random.Range(-3f, 3f),
-                    UnityEngine.Random.Range(-5f, 5f)
-                );
-                m_flRandomOffsetTime = Time.time + 1.0f;
-            }
-
-            Vector3 dest = targetBase - transform.position;
-            float flDistToDesired = dest.magnitude;
-            if (flDistToDesired > flSpeed * dt)
-            {
-                float scale = (flSpeed * dt) / flDistToDesired;
-                dest *= scale;
-            }
-            dest += transform.position;
+            dest += origin_src;
 
             if (bApplyNoise)
                 dest += m_vecRandomOffset;
@@ -1176,121 +1190,411 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
         private void UpdateFacingDirection(Vector3 vecActualDesiredPosition, bool forceDesiredDir = false)
         {
-            Vector3 targetDir = m_vecTargetPosition - transform.position;
             Vector3 desiredDir = vecActualDesiredPosition - transform.position;
-
-            targetDir.Normalize();
             desiredDir.Normalize();
 
             if (forceDesiredDir)
             {
                 m_vecDesiredFaceDir = desiredDir;
-                return;
             }
-
-            if (currentTarget != null)
+            else if (currentTarget != null && !isDead)
             {
-                m_vecDesiredFaceDir = targetDir;
+                m_vecDesiredFaceDir = (currentTarget.position - transform.position).normalized;
             }
             else
             {
                 m_vecDesiredFaceDir = desiredDir;
             }
-        }
 
-        private void ComputeVelocity(Vector3 vecTargetPosition, out Vector3 pVecAccel)
-        {
-            Vector3 deltaPos = vecTargetPosition - transform.position;
-            float dt = 1.5f;
-            pVecAccel = new Vector3();
-            pVecAccel.x = (deltaPos.x - rb.velocity.x * dt) / (dt * dt);
-            pVecAccel.y = (deltaPos.y - rb.velocity.y * dt) / (dt * dt);
-            pVecAccel.z = (deltaPos.z - rb.velocity.z * dt) / (dt * dt) + DROPSHIP_GRAVITY;
-
-            pVecAccel.x = Mathf.Clamp(pVecAccel.x, -6f, 6f);
-            pVecAccel.y = Mathf.Clamp(pVecAccel.y, -6f, 6f);
-            pVecAccel.z = Mathf.Clamp(pVecAccel.z, -8f, 12f);
-
-            Vector3 force = pVecAccel * rb.mass * 1.0f;
-            rb.AddForce(force, ForceMode.Force);
-        }
-
-        private void ComputeAngularVelocity(Vector3 vecGoalUp, Vector3 vecFacingDirection)
-        {
-            if (isDead) return;
-
-            if (m_vecDesiredFaceDir.magnitude > 0.1f)
-            {
-                Vector3 targetDirection = m_vecDesiredFaceDir;
-                targetDirection.y = 0;
-
-                if (targetDirection.magnitude > 0.1f)
-                {
-                    float currentYaw = transform.eulerAngles.y;
-                    float targetYaw = Quaternion.LookRotation(targetDirection).eulerAngles.y;
-
-                    float angleDifference = Mathf.DeltaAngle(currentYaw, targetYaw);
-                    float rotationSpeed = Mathf.Clamp(angleDifference * 0.5f, -DROPSHIP_TURN_SPEED, DROPSHIP_TURN_SPEED);
-
-                    Vector3 currentAngularVelocity = rb.angularVelocity;
-                    currentAngularVelocity.y = rotationSpeed * Mathf.Deg2Rad;
-                    rb.angularVelocity = currentAngularVelocity;
-                }
-            }
+            if (m_vecDesiredFaceDir.sqrMagnitude < 1e-6f)
+                m_vecDesiredFaceDir = transform.forward;
         }
 
         private void Flight()
         {
             if (rb == null) return;
-            float MaxSpeed = isDead ? DROPSHIP_MAX_SPEED * 2.5f : DROPSHIP_MAX_SPEED;
-            float AccelRate = isDead ? DROPSHIP_ACCEL_RATE * 2.5f : DROPSHIP_ACCEL_RATE;
 
-            if (m_flGoalSpeed < MaxSpeed)
-                m_flGoalSpeed += AccelRate * Time.fixedDeltaTime * 0.6f;
+            m_flFlightTickAccum += Time.deltaTime;
+
+            int guard = 0;
+            while (m_flFlightTickAccum >= HELICOPTER_THINK_INTERVAL && guard++ < 5)
+            {
+                m_flFlightTickAccum -= HELICOPTER_THINK_INTERVAL;
+                FlightTick();
+            }
+        }
+
+        private void FlightTick()
+        {
+            if (rb == null) return;
+
+            EnsureAnglesInitialized();
+
+            bool dying = isDead;
+
+            float accelRate = DROPSHIP_ACCEL_RATE;
+            float maxSpeed = DROPSHIP_MAX_SPEED;
+            if (dying)
+            {
+                accelRate *= 5.0f;
+                maxSpeed *= 5.0f;
+            }
+
+            Vector3 origin_src = transform.position / UNIT;
+            Vector3 vel_src = rb.velocity / UNIT;
+            Vector3 desired_src = m_vecTargetPosition / UNIT;
+
+            float flCurrentSpeed = vel_src.magnitude;
+            float flDist = Mathf.Min(flCurrentSpeed + accelRate, maxSpeed);
+
+            Vector3 deltaPos = ComputeActualTargetPosition_Source(desired_src, origin_src, flDist, 1.0f, true);
+            deltaPos -= origin_src;
+
+            float dt = 1.0f;
+            Vector3 accel;
+            accel.x = 2.0f * (deltaPos.x - vel_src.x * dt) / (dt * dt);
+            accel.z = 2.0f * (deltaPos.z - vel_src.z * dt) / (dt * dt);
+            accel.y = 2.0f * (deltaPos.y - vel_src.y * dt + 0.5f * DROPSHIP_GRAVITY * dt * dt) / (dt * dt);
+
+            accel.y = Mathf.Clamp(accel.y, DROPSHIP_GRAVITY * 0.2f, DROPSHIP_GRAVITY * 2.0f);
 
             Vector3 forward = transform.forward;
             Vector3 right = transform.right;
             Vector3 up = transform.up;
-            Vector3 angVel = rb.angularVelocity * Mathf.Rad2Deg;
 
-            float flSide = Vector3.Dot(m_vecDesiredFaceDir, right);
+            Vector3 goalUp = accel.normalized;
 
-            float absSide = Mathf.Abs(flSide);
-            float sign = Mathf.Sign(flSide);
-            float sharpened = Mathf.Pow(absSide, 1.6f) * sign;
-            float yawForce = sharpened * 180f;
+            float goalPitch = Mathf.Rad2Deg * Mathf.Asin(Mathf.Clamp(Vector3.Dot(forward, goalUp), -1f, 1f));
+            float goalYaw = Mathf.Atan2(m_vecDesiredFaceDir.x, m_vecDesiredFaceDir.z) * Mathf.Rad2Deg;
+            float goalRoll = -Mathf.Rad2Deg * Mathf.Asin(Mathf.Clamp(Vector3.Dot(right, goalUp), -1f, 1f));
 
-            float overshootAmount = Mathf.Clamp01(absSide);
-            float overshootCurve = SplineOvershoot(overshootAmount);
-            float overshootTarget = yawForce * overshootCurve;
+            goalPitch = Mathf.Clamp(goalPitch, -45f, 60f);
+            goalRoll = Mathf.Clamp(goalRoll, -45f, 45f);
 
-            angVel.y = Mathf.Lerp(angVel.y, overshootTarget, Time.fixedDeltaTime * 8f);
-            angVel.y *= 1.05f;
+            dt = 0.6f;
+            Vector3 goalAngAccel;
+            goalAngAccel.x = 2.0f * (Mathf.DeltaAngle(AngleNormalize(m_localAngles.x), goalPitch) - m_localAngularVelocity.x * dt) / (dt * dt);
+            goalAngAccel.y = 2.0f * (Mathf.DeltaAngle(AngleNormalize(m_localAngles.y), goalYaw) - m_localAngularVelocity.y * dt) / (dt * dt);
+            goalAngAccel.z = 2.0f * (Mathf.DeltaAngle(AngleNormalize(m_localAngles.z), goalRoll) - m_localAngularVelocity.z * dt) / (dt * dt);
 
-            float altitudeCorrection = 0f;
-            float desiredY = m_vecTargetPosition.y;
-            float altitudeError = desiredY - transform.position.y;
-            altitudeCorrection = Mathf.Clamp(altitudeError * 2f, -DROPSHIP_FORCE, DROPSHIP_FORCE);
+            goalAngAccel.x = Mathf.Clamp(goalAngAccel.x, -300f, 300f);
+            goalAngAccel.y = Mathf.Clamp(goalAngAccel.y, -120f, 120f);
+            goalAngAccel.z = Mathf.Clamp(goalAngAccel.z, -300f, 300f);
 
-            float requiredUpwardForce = DROPSHIP_GRAVITY * rb.mass;
-            float totalUpwardForce = (DROPSHIP_FORCE * 0.4f) + altitudeCorrection + requiredUpwardForce * 0.8f;
-            Vector3 vecImpulse = up * totalUpwardForce;
+            dt = 0.1f;
+            Vector3 angAccelAccel;
+            angAccelAccel.x = (goalAngAccel.x - m_vecAngAcceleration.x) / dt;
+            angAccelAccel.y = (goalAngAccel.y - m_vecAngAcceleration.y) / dt;
+            angAccelAccel.z = (goalAngAccel.z - m_vecAngAcceleration.z) / dt;
 
-            if (isDead)
+            angAccelAccel.x = Mathf.Clamp(angAccelAccel.x, -1000f, 1000f);
+            angAccelAccel.y = Mathf.Clamp(angAccelAccel.y, -1000f, 1000f);
+            angAccelAccel.z = Mathf.Clamp(angAccelAccel.z, -1000f, 1000f);
+
+            m_vecAngAcceleration += angAccelAccel * 0.1f;
+
+            ApplySidewaysDrag(right);
+            ApplyGeneralDrag();
+
+            Vector3 angVel = m_localAngularVelocity;
+            angVel += m_vecAngAcceleration * 0.1f;
+            angVel.y = Mathf.Clamp(angVel.y, -120f, 120f);
+            m_localAngularVelocity = angVel;
+
+            m_flForce = m_flForce * 0.8f + (accel.y + Mathf.Abs(accel.x) * 0.1f + Mathf.Abs(accel.z) * 0.1f) * 0.1f * 0.2f;
+
+            Vector3 vecImpulse = m_flForce * up;
+            if (dying)
+                vecImpulse.y = -38.4f;     
+            else
+                vecImpulse.y -= 38.4f;            
+
+            rb.velocity += vecImpulse * UNIT;
+        }
+
+        private void EnsureAnglesInitialized()
+        {
+            if (m_bAnglesInitialized) return;
+            Vector3 e = transform.eulerAngles;
+            m_localAngles = new Vector3(AngleNormalize(e.x), AngleNormalize(e.y), AngleNormalize(e.z));
+            m_localAngularVelocity = Vector3.zero;
+            m_vecAngAcceleration = Vector3.zero;
+            m_bAnglesInitialized = true;
+        }
+
+        private void ResetAngularState()
+        {
+            m_localAngularVelocity = Vector3.zero;
+            m_vecAngAcceleration = Vector3.zero;
+        }
+
+        private void ApplySidewaysDrag(Vector3 vecRight)
+        {
+            Vector3 v = rb.velocity;
+            v.x *= (1.0f - Mathf.Abs(vecRight.x) * 0.1f);
+            v.y *= (1.0f - Mathf.Abs(vecRight.y) * 0.1f);
+            v.z *= (1.0f - Mathf.Abs(vecRight.z) * 0.1f);
+            rb.velocity = v;
+        }
+
+        private void ApplyGeneralDrag()
+        {
+            rb.velocity *= 0.995f;
+        }
+
+        private static float AngleNormalize(float angle)
+        {
+            angle = angle % 360f;
+            if (angle > 180f) angle -= 360f;
+            if (angle < -180f) angle += 360f;
+            return angle;
+        }
+
+        private static float UTIL_Approach(float target, float value, float speed)
+        {
+            float delta = target - value;
+            if (delta > speed) value += speed;
+            else if (delta < -speed) value -= speed;
+            else value = target;
+            return value;
+        }
+
+        // First ground surface below 'origin', ignoring this dropship's own colliders and
+        // (optionally) 'exclude', e.g. a strider that is hanging from us or was just set down.
+        private bool TryGetGroundBelow(Vector3 origin, float maxDistance, Transform exclude, out Vector3 point)
+        {
+            point = Vector3.zero;
+            RaycastHit[] hits = Physics.RaycastAll(origin, Vector3.down, maxDistance, groundLayer, QueryTriggerInteraction.Ignore);
+            Array.Sort(hits, (a, b) => a.distance.CompareTo(b.distance));
+
+            foreach (var hit in hits)
             {
-                vecImpulse *= 3.5f;
+                Transform t = hit.collider.transform;
+                if (t.IsChildOf(transform)) continue;
+                if (exclude != null && t.IsChildOf(exclude)) continue;
+
+                point = hit.point;
+                return true;
+            }
+            return false;
+        }
+
+        private float GetAltitudeMeters()
+        {
+            if (TryGetGroundBelow(transform.position, 4096f * UNIT, null, out Vector3 ground))
+                return transform.position.y - ground.y;
+            return 4096f * UNIT;
+        }
+
+        private void SetLandState(LandingState s)
+        {
+            m_landState = s;
+            if (s == LandingState.LevelOut || s == LandingState.Touchdown || s == LandingState.Liftoff)
+                ResetAngularState();
+            if (s == LandingState.LevelOut || s == LandingState.Liftoff)
+                m_deployingStrider = false;
+        }
+
+        private void UpdateDropLanding()
+        {
+            EnsureAnglesInitialized();
+
+            float altitude = GetAltitudeMeters();
+
+            switch (m_landState)
+            {
+                case LandingState.None:
+                    if (!m_bDropReleased)
+                    {
+                        SetLandState(LandingState.LevelOut);
+                    }
+                    else
+                    {
+                        Vector3 holdTarget = new Vector3(transform.position.x, cachedDropSpot.y + hoverHeight, transform.position.z);
+                        m_vecTargetPosition = holdTarget;
+                        UpdateFacingDirection(holdTarget, true);
+                        Flight();
+                    }
+                    break;
+
+                case LandingState.LevelOut:
+                    {
+                        Vector3 abovePoint = new Vector3(cachedDropSpot.x, cachedDropSpot.y + dropApproachHeight, cachedDropSpot.z);
+                        m_vecTargetPosition = abovePoint;
+                        UpdateFacingDirection(abovePoint, true);
+                        Flight();
+
+                        float dist = (abovePoint - transform.position).magnitude;
+                        float speed = rb.velocity.magnitude;
+                        if (dist < 70f * UNIT + dropApproachHeight * 0.5f && speed < 100f * UNIT * 4f)
+                        {
+                            m_flLandingSpeed = speed;
+                            m_existPitch = m_localAngles.x;
+                            m_existRoll = m_localAngles.z;
+                            SetLandState(LandingState.Descend);
+                        }
+                        break;
+                    }
+
+                case LandingState.Descend:
+                    {
+                        Vector3 targetDir = cachedDropSpot - transform.position;
+                        targetDir.y = 0f;
+                        bool stillOrienting = false;
+                        float goalYaw = m_localAngles.y;
+                        if (targetDir.sqrMagnitude > 0.001f)
+                        {
+                            goalYaw = Mathf.Atan2(targetDir.x, targetDir.z) * Mathf.Rad2Deg;
+                            if (Mathf.Abs(Mathf.DeltaAngle(m_localAngles.y, goalYaw)) > 5f)
+                                stillOrienting = true;
+                        }
+
+                        Vector3 settlePoint = new Vector3(cachedDropSpot.x, transform.position.y, cachedDropSpot.z);
+                        Vector3 vecToTarget = settlePoint - transform.position;
+                        float flDistance = vecToTarget.magnitude;
+                        Vector3 vecVelocity;
+                        if (flDistance > 0.001f)
+                        {
+                            float flRampedSpeed = m_flLandingSpeed * Mathf.Clamp01(flDistance / (70f * UNIT + 1f));
+                            vecVelocity = (flRampedSpeed / flDistance) * vecToTarget;
+                        }
+                        else
+                        {
+                            vecVelocity = Vector3.zero;
+                        }
+
+                        const float MAX_LAND_VEL = -300f * UNIT;
+                        const float MIN_LAND_VEL = -75f * UNIT;
+                        const float ALTITUDE_CAP = 512f * UNIT;
+                        float flFactor = Mathf.Min(1.0f, altitude / ALTITUDE_CAP);
+                        float flDescendVelocity = Mathf.Min(MIN_LAND_VEL, MAX_LAND_VEL * flFactor);
+                        vecVelocity.y = flDescendVelocity;
+
+                        rb.velocity = vecVelocity;
+
+                        if (altitude < 72f * UNIT + 1f)
+                        {
+                            m_localAngles.x = UTIL_Approach(0f, m_localAngles.x, 12f * Time.deltaTime);
+                            m_localAngles.z = UTIL_Approach(0f, m_localAngles.z, 12f * Time.deltaTime);
+                        }
+                        else
+                        {
+                            m_existPitch = UTIL_Approach(0f, m_existPitch, 60f * Time.deltaTime);
+                            m_existRoll = UTIL_Approach(0f, m_existRoll, 60f * Time.deltaTime);
+                            m_localAngles.x = m_existPitch + Mathf.Sin(Time.time * 3.5f) * DROPSHIP_MAX_LAND_TILT;
+                            m_localAngles.z = m_existRoll + Mathf.Sin(Time.time * 3.75f) * DROPSHIP_MAX_LAND_TILT;
+                        }
+                        m_localAngles.y = Mathf.MoveTowardsAngle(m_localAngles.y, goalYaw, dropLandYawSpeed * Time.deltaTime);
+                        ApplyLocalAngles();
+
+                        float releaseAltitude = isCarriedStrider ? dropStriderHoverHeight : dropTouchdownAltitude;
+                        if (!stillOrienting && altitude <= releaseAltitude)
+                        {
+                            if (isCarriedStrider)
+                            {
+                                // Land exactly dropStriderHoverHeight above the ground, no matter how the last frame stepped.
+                                Vector3 snapped = transform.position;
+                                snapped.y = transform.position.y - altitude + dropStriderHoverHeight;
+                                transform.position = snapped;
+                            }
+
+                            rb.velocity = Vector3.zero;
+                            m_localAngles.x = 0f;
+                            m_localAngles.z = 0f;
+                            ApplyLocalAngles();
+                            m_flTimeTakeOff = 0f;
+                            m_bDropReleased = false;
+                            SetLandState(LandingState.Touchdown);
+                        }
+                        break;
+                    }
+
+                case LandingState.Touchdown:
+                    {
+                        rb.velocity = Vector3.zero;
+                        BeginDrop();
+                        SetLandState(LandingState.Unloading);
+                        break;
+                    }
+
+                case LandingState.Unloading:
+                    {
+                        if (m_deployingStrider && m_droppedStrider != null)
+                        {
+                            // Hold 14.5 above where the strider was set down, looking down its nose.
+                            m_vecTargetPosition = m_striderDropPoint + Vector3.up * dropStriderHoverHeight;
+                            Vector3 lookPoint = m_droppedStrider.transform.position + m_droppedStrider.transform.forward * STRIDER_LOOK_DISTANCE;
+                            UpdateFacingDirection(lookPoint, true);
+                            Flight();
+                        }
+                        else
+                        {
+                            rb.velocity = Vector3.Lerp(rb.velocity, Vector3.zero, Time.deltaTime * 5f);
+                        }
+
+                        if (m_bDropReleased && m_flTimeTakeOff == 0f)
+                            m_flTimeTakeOff = Time.time + 1.0f;
+
+                        if (m_flTimeTakeOff != 0f && Time.time >= m_flTimeTakeOff)
+                            SetLandState(LandingState.Liftoff);
+                        break;
+                    }
+
+                case LandingState.Liftoff:
+                    {
+                        Vector3 liftTarget = new Vector3(transform.position.x, cachedDropSpot.y + hoverHeight, transform.position.z);
+                        m_vecTargetPosition = liftTarget;
+                        UpdateFacingDirection(liftTarget, true);
+                        Flight();
+
+                        if (transform.position.y - cachedDropSpot.y > dropLiftoffHeight)
+                        {
+                            m_landState = LandingState.None;
+                        }
+                        break;
+                    }
+            }
+        }
+
+        private void ApplyLocalAngles()
+        {
+            m_localAngles.x = AngleNormalize(m_localAngles.x);
+            m_localAngles.y = AngleNormalize(m_localAngles.y);
+            m_localAngles.z = AngleNormalize(m_localAngles.z);
+            transform.rotation = Quaternion.Euler(m_localAngles.x, m_localAngles.y, m_localAngles.z);
+            if (rb != null)
+                rb.angularVelocity = Vector3.zero;
+            currentPitchAngle = m_localAngles.x;
+            currentBankAngle = m_localAngles.z;
+        }
+
+        private void BeginDrop()
+        {
+            if (activeDropShipContainer == null)
+            {
+                m_bDropReleased = true;
+                return;
             }
 
-            rb.AddForce(vecImpulse, ForceMode.Force);
-
-            rb.angularVelocity = angVel * Mathf.Deg2Rad;
-        }
-        private float SplineOvershoot(float t)
-        {
-            t = Mathf.Clamp01(t);
-            float smooth = t * t * (3f - 2f * t);
-            float bump = Mathf.Sin(t * Mathf.PI) * 0.35f;
-            return smooth + bump;
+            // A carried strider deploys itself on the ground, so it never waits on the pre-drop delay.
+            bool isStrider = activeDropShipContainer is Strider.DropShipStriderContainer;
+            if (activeDropShipContainer.usePreDropDelay && !isStrider)
+            {
+                rb.constraints = RigidbodyConstraints.FreezeRotation;
+                activeDropShipContainer.OnAboutToDrop(
+                    activeDropShipContainer.preDropDelay,
+                    () =>
+                    {
+                        rb.constraints = RigidbodyConstraints.None;
+                        ActuallyDropContainer();
+                        m_bDropReleased = true;
+                    });
+            }
+            else
+            {
+                ActuallyDropContainer();
+                m_bDropReleased = true;
+            }
         }
         private void UpdateFlightPhysics()
         {
@@ -1387,69 +1691,26 @@ namespace GPhys.Types.Objects.FlyingNPCs
             if (rb == null)
                 return;
 
-            float strength = stabilizationStrength;
-
-            if (allowUpdateStabilization && strength > 0.01f)
+            if (m_landState == LandingState.Descend || m_landState == LandingState.Touchdown)
             {
-                float dt = 1.0f;
-                Vector3 currentPosition = transform.position;
-                Vector3 currentVelocity = rb.velocity;
-
-                Vector3 deltaPos = m_vecTargetPosition - currentPosition;
-
-                Vector3 accel;
-                accel.x = 2.0f * (deltaPos.x - currentVelocity.x * dt) / (dt * dt);
-                accel.z = 2.0f * (deltaPos.z - currentVelocity.z * dt) / (dt * dt);
-                accel.y = 2.0f * (deltaPos.y - currentVelocity.y * dt + 0.5f * (-Physics.gravity.y) * dt * dt) / (dt * dt);
-                accel.y = Mathf.Clamp(accel.y, (-Physics.gravity.y) * 0.2f, (-Physics.gravity.y) * 2.0f);
-
-                Vector3 goalUp = accel.normalized;
-
-                Vector3 forward = transform.forward;
-                Vector3 right = transform.right;
-
-                float goalPitch = Mathf.Rad2Deg * Mathf.Asin(Mathf.Clamp(Vector3.Dot(forward, goalUp), -1f, 1f));
-                float goalRoll = Mathf.Rad2Deg * Mathf.Asin(Mathf.Clamp(Vector3.Dot(right, goalUp * 7f), -1f, 1f));
-                goalRoll = -goalRoll;
-
-                goalRoll *= 3f;
-                goalRoll = Mathf.Clamp(goalRoll, -maxBankAngle * 2.5f, maxBankAngle * 2.5f);
-
-                goalPitch = Mathf.Clamp(goalPitch, -maxPitchAngleUp, maxPitchAngleDown);
-                // make it -30 times higher pitch
-                goalPitch += -30f;
-
-                float currentYaw = transform.eulerAngles.y;
-                float goalYaw = Mathf.Atan2(m_vecDesiredFaceDir.x, m_vecDesiredFaceDir.z) * Mathf.Rad2Deg;
-                float smoothedYaw = Mathf.LerpAngle(currentYaw, goalYaw, Time.deltaTime * stabilizationSpeed);
-
-                currentPitchAngle = Mathf.Lerp(currentPitchAngle, goalPitch, Time.deltaTime * stabilizationSpeed * strength);
-                currentBankAngle = Mathf.Lerp(currentBankAngle, goalRoll, Time.deltaTime * stabilizationSpeed * strength);
-
-                Quaternion yawRotation = Quaternion.Euler(0f, smoothedYaw, 0f);
-                Quaternion targetRotation = yawRotation * Quaternion.Euler(currentPitchAngle, 0f, currentBankAngle);
-                transform.rotation = Quaternion.Slerp(transform.rotation, targetRotation, Time.deltaTime * stabilizationSpeed * strength);
-
-                Vector3 dampedAngularVelocity = rb.angularVelocity / (1f + rotationDamping * Time.deltaTime * strength);
-                rb.angularVelocity = dampedAngularVelocity;
-
-                previousPosition = currentPosition;
+                return;
             }
-            else
-            {
-                currentBankAngle = Mathf.Lerp(currentBankAngle, 0f, Time.deltaTime * stabilizationSpeed * strength);
-                currentPitchAngle = Mathf.Lerp(currentPitchAngle, 0f, Time.deltaTime * stabilizationSpeed * strength);
 
-                Vector3 targetEulerAngles = new Vector3(currentPitchAngle, transform.eulerAngles.y, currentBankAngle);
-                Quaternion targetRotation = Quaternion.Euler(targetEulerAngles);
+            EnsureAnglesInitialized();
 
-                transform.rotation = Quaternion.Slerp(transform.rotation, targetRotation, Time.deltaTime * stabilizationSpeed * strength);
+            m_localAngles += m_localAngularVelocity * Time.deltaTime;
+            m_localAngles.x = AngleNormalize(m_localAngles.x);
+            m_localAngles.y = AngleNormalize(m_localAngles.y);
+            m_localAngles.z = AngleNormalize(m_localAngles.z);
 
-                Vector3 dampedAngularVelocity = rb.angularVelocity / (1f + rotationDamping * Time.deltaTime * strength);
-                rb.angularVelocity = dampedAngularVelocity;
+            currentPitchAngle = m_localAngles.x;
+            currentBankAngle = m_localAngles.z;
 
-                previousPosition = transform.position;
-            }
+            transform.rotation = Quaternion.Euler(m_localAngles.x, m_localAngles.y, m_localAngles.z);
+
+            rb.angularVelocity = Vector3.zero;
+
+            previousPosition = transform.position;
         }
 
         private void UpdateAudio()
@@ -1499,10 +1760,10 @@ namespace GPhys.Types.Objects.FlyingNPCs
                 var npc = cachedNPCs[i];
                 if (npc == null || npc.IsDead || npc.IsCombine) continue;
 
-                if (npc is Scientist sci && !sci.IsDead)
-                    sharedPotentialTargets.Add(sci.transform);
-                else if (npc is BarneyCalhoun barney && !barney.IsDead)
-                    sharedPotentialTargets.Add(barney.transform);
+                if (npc is GNPC && npc.NpcClass != "Combine")
+                {
+                    sharedPotentialTargets.Add(npc.transform);
+                }
             }
 
             lastGlobalTargetScanTime = Time.time;
@@ -1530,6 +1791,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
             {
                 var target = sharedPotentialTargets[i];
                 if (target == null) continue;
+                if (!CanSee(target)) continue;
 
                 float distance = Vector3.Distance(transform.position, target.position);
                 if (distance < detectionRange && distance < closestDistance)
@@ -1580,7 +1842,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
                     break;
 
                 case State.DroppingContainer:
-                    if (activeDropShipContainer == null)
+                    if (activeDropShipContainer == null && m_landState == LandingState.None)
                         newState = State.Deploying;
                     break;
 
@@ -1637,6 +1899,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
                     hasCalculatedPickupSpot = false;
                     hasCalculatedDropSpot = false;
                     cachedNearestContainer = null;
+                    m_landState = LandingState.None;
                     break;
 
                 case State.PickingUpContainer:
@@ -1654,6 +1917,12 @@ namespace GPhys.Types.Objects.FlyingNPCs
                     {
                         cachedDropSpot = FindOptimalDropOrPickupSpot(false);
                         hasCalculatedDropSpot = true;
+                    }
+                    if (!OralDropship)
+                    {
+                        m_bDropReleased = false;
+                        m_flTimeTakeOff = 0f;
+                        SetLandState(LandingState.LevelOut);
                     }
                     break;
                 case State.Retreating:
@@ -1954,7 +2223,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
                 Start_Drop();
             }
 
-            public virtual void Start_Drop() // drop as in dropship, not container dropping
+            public virtual void Start_Drop()        
             {
 
             }
@@ -2160,7 +2429,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
             {
                 if (spawnPoint == null) return;
                 Debug.Log("Spawning unit at " + spawnPoint.position);
-                Plugin.Instance.SpawnCombineBall(spawnPoint.position, spawnPoint.rotation, transform.forward);
+                Plugin.Instance.SpawnRollerMine(spawnPoint.position, spawnPoint.rotation);
             }
         }
     }

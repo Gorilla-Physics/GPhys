@@ -17,6 +17,10 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using UnityEngine;
+using System.Collections;
+using System.Linq;
+using System.Text.RegularExpressions;
+using Random = UnityEngine.Random;
 
 namespace GPhys.Types
 {
@@ -72,6 +76,7 @@ namespace GPhys.Types
                 var lexer = new SentenceLexer(content);
                 var parser = new SentenceParser(lexer);
                 sentences = parser.Parse();
+                LoadHGruntSentences(content);
             }
             catch (Exception e)
             {
@@ -371,6 +376,135 @@ namespace GPhys.Types
                 }
 
                 return modifier;
+            }
+        }
+
+        private const string HGruntAudio = "assets/bundledassets/gphys/audio/hgrunt/";
+        private const string LegacyHGruntRecordingPrefix = HGruntAudio + "hg_";
+        private const string HGruntRadioClick = HGruntAudio + "clik.wav";
+        private static readonly Regex HGruntLine = new Regex(@"^(HG_[A-Z]+)\d+\s+hgrunt/(.+)$", RegexOptions.IgnoreCase);
+        private static readonly Regex HGruntToken = new Regex(@"\([^)]*\)|[,\.]|[^\s(),.]+");
+        private static readonly Regex HGruntModifier = new Regex(@"([pvse])(\d+)", RegexOptions.IgnoreCase);
+        private readonly Dictionary<string, List<RadioWord[]>> hgruntGroups = new Dictionary<string, List<RadioWord[]>>(StringComparer.OrdinalIgnoreCase);
+        private readonly HashSet<AudioSource> speakingGrunts = new HashSet<AudioSource>();
+
+        private struct RadioWord
+        {
+            public string Clip;
+            public int Pitch, Volume, Start, End;
+        }
+
+        private void LoadHGruntSentences(string text)
+        {
+            hgruntGroups.Clear();
+            foreach (string line in text.Split('\n'))
+            {
+                string definition = line.Trim();
+                int comment = definition.IndexOf("//", StringComparison.Ordinal);
+                if (comment >= 0) definition = definition.Substring(0, comment).TrimEnd();
+                var match = HGruntLine.Match(definition);
+                if (!match.Success) continue;
+                var defaults = new RadioWord { Pitch = 100, Volume = 100, End = 100 };
+                var words = new List<RadioWord>();
+                var body = match.Groups[2].Value;
+                var tokens = HGruntToken.Matches(body);
+                for (int i = 0; i < tokens.Count; i++)
+                {
+                    var token = tokens[i];
+                    if (token.Value[0] == '(')
+                    {
+                        ApplyRadioModifiers(ref defaults, token.Value);
+                        continue;
+                    }
+                    if (token.Value == "," || token.Value == ".")
+                    {
+                        words.Add(new RadioWord());
+                        continue;
+                    }
+                    var word = defaults;
+                    word.Clip = HGruntAudio + token.Value.ToLowerInvariant() + ".wav";
+                    if (i + 1 < tokens.Count && token.Index + token.Length == tokens[i + 1].Index && tokens[i + 1].Value[0] == '(')
+                        ApplyRadioModifiers(ref word, tokens[++i].Value);
+                    words.Add(word);
+                }
+                if (!words.Any(word => IsHGruntVoiceWord(word.Clip)) ||
+                    words.Any(word => word.Clip != null && word.Clip.StartsWith(LegacyHGruntRecordingPrefix, StringComparison.Ordinal)))
+                    continue;
+                string group = match.Groups[1].Value;
+                if (!hgruntGroups.TryGetValue(group, out var entries))
+                    hgruntGroups.Add(group, entries = new List<RadioWord[]>());
+                entries.Add(words.ToArray());
+            }
+        }
+
+        private static bool IsHGruntVoiceWord(string path) => path != null && path != HGruntRadioClick;
+
+        private static void ApplyRadioModifiers(ref RadioWord word, string modifiers)
+        {
+            foreach (Match modifier in HGruntModifier.Matches(modifiers))
+            {
+                if (!int.TryParse(modifier.Groups[2].Value, out int value)) continue;
+                switch (char.ToLowerInvariant(modifier.Groups[1].Value[0]))
+                {
+                    case 'p': word.Pitch = Mathf.Clamp(value, 25, 300); break;
+                    case 'v': word.Volume = Mathf.Clamp(value, 0, 100); break;
+                    case 's': word.Start = Mathf.Clamp(value, 0, 99); break;
+                    case 'e': word.End = Mathf.Clamp(value, 1, 100); break;
+                }
+            }
+        }
+
+        public bool PlayRandomHGruntSentence(string group, AudioSource voice)
+        {
+            if (voice == null || !voice.isActiveAndEnabled || speakingGrunts.Contains(voice)) return false;
+            if (!hgruntGroups.TryGetValue(group, out var entries)) return false;
+            int start = Random.Range(0, entries.Count);
+            for (int i = 0; i < entries.Count; i++)
+            {
+                var sentence = entries[(start + i) % entries.Count];
+                if (!sentence.Where(word => IsHGruntVoiceWord(word.Clip))
+                    .All(word => word.End > word.Start && ResolveHGruntClip(word.Clip) != null)) continue;
+                speakingGrunts.Add(voice);
+                StartCoroutine(PlayHGruntSentence(sentence, voice));
+                return true;
+            }
+            return false;
+        }
+
+        private AudioClip ResolveHGruntClip(string path)
+        {
+            if (loadedClips.TryGetValue(path, out var clip) && clip != null) return clip;
+            clip = Plugin.Instance.LoadAsset<AudioClip>(path);
+            if (clip != null) loadedClips[path] = clip;
+            return clip;
+        }
+
+        private IEnumerator PlayHGruntSentence(RadioWord[] words, AudioSource voice)
+        {
+            try
+            {
+                foreach (var word in words)
+                {
+                    if (voice == null || !voice.isActiveAndEnabled) yield break;
+                    if (word.Clip == null)
+                    {
+                        yield return new WaitForSeconds(.13f);
+                        continue;
+                    }
+                    var clip = ResolveHGruntClip(word.Clip);
+                    if (clip == null || word.End <= word.Start) continue;
+                    voice.pitch = word.Pitch / 100f;
+                    voice.volume = .6f * word.Volume / 100f;
+                    voice.clip = clip;
+                    voice.time = clip.length * word.Start / 100f;
+                    voice.Play();
+                    yield return new WaitForSeconds(clip.length * (word.End - word.Start) / (100f * voice.pitch));
+                    if (voice != null) voice.Stop();
+                }
+            }
+            finally
+            {
+                speakingGrunts.Remove(voice);
             }
         }
     }

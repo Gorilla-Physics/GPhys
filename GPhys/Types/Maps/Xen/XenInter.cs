@@ -51,7 +51,7 @@ namespace GPhys.Types.Maps.Xen
             GlobalEffects.ScreenEffects.Instance.FlashScreen(4.14f, Color.black);
             VRGUI.Instance.ShowCaptionsText("Now die... now die... now...", Color.brown, 7f, false);
 
-            _ = RunAfterDelay(7550, () => GorillaTagger.Instance.StartCoroutine(InterFight()));
+            _ = RunAfterDelay(7550, () => StartRoomCoroutine(InterFight()));
         }
 
         public IEnumerator InterFight()

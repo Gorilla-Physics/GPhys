@@ -22,11 +22,11 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
-using static GPhys.Types.Objects.Scientist;
+using static GPhys.Types.Objects.ClassicScientist;
 
 namespace GPhys.Types.Objects
 {
-    public class BarneyCalhoun : GNPC
+    public class ClassicBarneyCalhoun : GNPC
     {
         public override string NpcClass => "Friendly";
         public float walkSpeed = 1.5f;
@@ -140,7 +140,7 @@ namespace GPhys.Types.Objects
                 "INIT"
             );
 
-            this.RagdollCounterpart = Plugin.Instance.BarneyCalhounCounterpart;
+            this.RagdollCounterpart = PrecacheAsset<GameObject>("ClassicBarneyCalhounRagdoll_P");
             this.CustomRagdollManag += (gameobject) =>
             {
                 GameObject obj = (GameObject)gameobject;
@@ -385,7 +385,7 @@ namespace GPhys.Types.Objects
                 if (npc == null || npc.IsDead)
                     continue;
 
-                if (npc.IsDangerous && !(npc is BarneyCalhoun))
+                if (npc.IsDangerous && npc is not ClassicBarneyCalhoun and not Barney)
                 {
                     sharedPotentialTargets.Add(npc.transform);
                 }
@@ -419,7 +419,7 @@ namespace GPhys.Types.Objects
                 if (!isPlayer)
                 {
                     var npc = target.GetComponent<GNPC>();
-                    if (npc != null && npc.IsDangerous && !(npc is BarneyCalhoun))
+                    if (npc != null && npc.IsDangerous && npc is not ClassicBarneyCalhoun and not Barney)
                     {
                         isDangerousNPC = true;
                         foundDangerousNPC = true;
@@ -448,7 +448,7 @@ namespace GPhys.Types.Objects
             if (foundDangerousNPC && bestThreat != null)
             {
                 var npc = bestThreat.GetComponent<GNPC>();
-                if (npc != null && npc.IsDangerous && !(npc is BarneyCalhoun))
+                    if (npc != null && npc.IsDangerous && npc is not ClassicBarneyCalhoun and not Barney)
                 {
                     if (currentTarget != bestThreat)
                     {
@@ -947,12 +947,12 @@ namespace GPhys.Types.Objects
             if (Physics.Raycast(shootOrigin.position, shootDirection, out hit, shootingRange))
             {
                 LogVerbose($"Shot hit: {hit.transform.name}", "WEAPON");
+                DecalSystem.CreateBulletHole(hit, shootDirection);
                 if (hit.transform.root == currentTarget.root)
                 {
                     LogInfo($"Shot hit target: {currentTarget.name}", "WEAPON");
                     DealDamageToTarget();
                 }
-                DecalSystem.CreateBulletHole(hit);
             }
             else
             {

@@ -87,13 +87,13 @@ namespace GPhys.Types.Maps
             }));
             this.RunAfterDelay(5000, () => {
                 MusicPlayer.PlayMusic(103, false);
-                GPhys.Plugin.Instance.StartCoroutine(FightSequence1());
+                StartRoomCoroutine(FightSequence1());
             });
         }
 
         public IEnumerator FightSequence1()
         {
-            GPhys.Plugin.Instance.StartCoroutine(RandomGunships());
+            StartRoomCoroutine(RandomGunships());
             for (int i = 0; i < StriderSpawns; i++)
             {
                 yield return new WaitForSeconds(RandomFloat(10f, 20f));

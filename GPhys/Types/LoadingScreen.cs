@@ -16,6 +16,7 @@
 using GorillaLocomotion;
 using GPhys;
 using GPhys.Types;
+using GPhys.Types.Maps;
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -32,6 +33,12 @@ public static class LoadingScreen
 {
     public static GameObject loadingScreen;
     public static TextMeshProUGUI loadingText;
+    private static LoadingRoom loadingRoom;
+    private static Coroutine progressRoutine;
+    private static readonly object progressLock = new object();
+    private static float progress;
+    private static float remainingSeconds;
+    private static bool progressPending;
     public static AudioSource loadingAudioSource;
     public static LayerMask originalLayerMask;
     private static MonoBehaviour coroutineHost;
@@ -113,7 +120,7 @@ public static class LoadingScreen
                 selectedLanguage = availableLanguages[langIndex].language;
                 targetY -= 90f;
                 UpdateLanguageSelectText();
-                if (RotateSound != null) loadingAudioSource.PlayOneShot(RotateSound);
+                if (RotateSound != null && loadingAudioSource != null) loadingAudioSource.PlayOneShot(RotateSound);
                 if (joyLeftPressed) wasJoyLeftPressed = true;
             }
             else if (Keyboard.current.rightArrowKey.wasPressedThisFrame || joyRightPressed)
@@ -122,7 +129,7 @@ public static class LoadingScreen
                 selectedLanguage = availableLanguages[langIndex].language;
                 targetY += 90f;
                 UpdateLanguageSelectText();
-                if (RotateSound != null) loadingAudioSource.PlayOneShot(RotateSound);
+                if (RotateSound != null && loadingAudioSource != null) loadingAudioSource.PlayOneShot(RotateSound);
                 if (joyRightPressed) wasJoyRightPressed = true;
             }
 
@@ -174,29 +181,46 @@ public static class LoadingScreen
 
     public static async Task StartLoadingScreen()
     {
-        Console.WriteLine("[LoadingScreen] Starting loading screen...");
-        AssetBundle bundle = await LoadOrGetCachedAssetBundleAsync("GPhys.LocalRes.gpls", Assembly.GetExecutingAssembly());
-        loadingScreen = GameObject.Instantiate(bundle.LoadAsset<GameObject>("loadScreen"), GorillaTagger.Instance.bodyCollider.gameObject.transform);
-        loadingScreen.transform.localPosition = new Vector3(0, 0, 0);
-        loadingScreen.transform.localRotation = Quaternion.identity;
-        loadingText = loadingScreen.GetComponentsInChildren<TextMeshProUGUI>()[0];
-        loadingAudioSource = new GameObject("IntroLoad_Mus_GPhys").AddComponent<AudioSource>();
-        loadingAudioSource.clip = bundle.LoadAsset<AudioClip>("hl2_intro");
-        loadingAudioSource.loop = true;
-        loadingAudioSource.volume = 0.5f;
-        loadingAudioSource.Play();
         originalLayerMask = Camera.main.cullingMask;
-        Camera.main.cullingMask = 1 << LayerMask.NameToLayer("MetaReportScreen");
+        coroutineHost = GorillaTagger.Instance;
+        loadingRoom = await LoadingRoom.OpenAsync("GPhys", "Starting up");
 
-        loadingScreen.layer = LayerMask.NameToLayer("MetaReportScreen");
-        loadingScreen.transform.GetComponentsInChildren<Transform>().ForEach(t => t.gameObject.layer = LayerMask.NameToLayer("MetaReportScreen"));
-        loadingScreen.transform.GetComponentsInChildren<RectTransform>().ForEach(t => t.gameObject.layer = LayerMask.NameToLayer("MetaReportScreen"));
+        // Keep the legacy screen available for installs that do not have the scene bundle yet.
+        AssetBundle bundle = null;
+        try
+        {
+            bundle = await LoadOrGetCachedAssetBundleAsync();
+        }
+        catch (Exception ex)
+        {
+            Debug.LogWarning($"[LoadingScreen] Could not load startup audio and screens: {ex.Message}");
+        }
+
+        if (loadingRoom == null && bundle != null)
+        {
+            var prefab = bundle.LoadAsset<GameObject>("loadScreen");
+            if (prefab != null)
+            {
+                loadingScreen = GameObject.Instantiate(prefab, GorillaTagger.Instance.bodyCollider.transform, false);
+                loadingText = loadingScreen.GetComponentInChildren<TextMeshProUGUI>();
+                int layer = LayerMask.NameToLayer("MetaReportScreen");
+                Camera.main.cullingMask = 1 << layer;
+                foreach (var item in loadingScreen.GetComponentsInChildren<Transform>(true))
+                    item.gameObject.layer = layer;
+            }
+        }
+
+        if (bundle != null && bundle.LoadAsset<AudioClip>("hl2_intro") is AudioClip clip)
+        {
+            loadingAudioSource = new GameObject("IntroLoad_Mus_GPhys").AddComponent<AudioSource>();
+            loadingAudioSource.clip = clip;
+            loadingAudioSource.loop = true;
+            loadingAudioSource.volume = 0.5f;
+            loadingAudioSource.Play();
+        }
 
         Plugin.Instance.didGameFinallyInit = true;
-
-        coroutineHost = GorillaTagger.Instance;
-
-        GTPlayer.Instance.disableMovement = true;
+        progressRoutine = coroutineHost.StartCoroutine(ShowDownloadProgress());
     }
 
     public static Slider eulaAcceptSlider;
@@ -214,7 +238,7 @@ public static class LoadingScreen
         }
 
         Console.WriteLine("[LoadingScreen] Starting EULA screen...");
-        AssetBundle bundle = await LoadOrGetCachedAssetBundleAsync("GPhys.LocalRes.gpls", Assembly.GetExecutingAssembly());
+        AssetBundle bundle = await LoadOrGetCachedAssetBundleAsync();
         eulaScreen = GameObject.Instantiate(bundle.LoadAsset<GameObject>("eulaAcceptScreen"), GorillaTagger.Instance.bodyCollider.gameObject.transform);
         eulaScreen.transform.localPosition = new Vector3(0, 0, 0);
         eulaScreen.transform.localRotation = Quaternion.identity;
@@ -373,21 +397,23 @@ public static class LoadingScreen
             else
             {
                 CleanupEulaScreen();
+                StartIntroAfterEula();
             }
         }
         else
         {
-            Debug.LogWarning($"[{PluginInfo.Name}] EULA screen is already null.");
+            Camera.main.cullingMask = originalLayerMask;
+            StartIntroAfterEula();
         }
+    }
 
-        Camera.main.cullingMask = originalLayerMask;
-
+    private static void StartIntroAfterEula()
+    {
         if (firstLoad)
         {
-            IntroManager.StartCreditsScreen();
+            firstLoad = false;
+            _ = IntroManager.StartCreditsScreen();
         }
-
-        firstLoad = false;
     }
 
     private static IEnumerator FadeOutAndDestroyEula()
@@ -424,6 +450,7 @@ public static class LoadingScreen
             eulaAudioSource.volume = 0f;
 
         CleanupEulaScreen();
+        StartIntroAfterEula();
     }
 
     private static void CleanupEulaScreen()
@@ -447,7 +474,7 @@ public static class LoadingScreen
         Console.WriteLine("[LoadingScreen] EULA screen stopped and destroyed.");
     }
 
-    private static async Task<AssetBundle> LoadOrGetCachedAssetBundleAsync(string path, Assembly assembly)
+    private static async Task<AssetBundle> LoadOrGetCachedAssetBundleAsync()
     {
         if (cachedBundle != null)
         {
@@ -463,136 +490,89 @@ public static class LoadingScreen
 
     public static void UpdateLoadingText(string text)
     {
-        if (loadingText != null)
-        {
-            loadingText.text = text;
-        }
-        else
-        {
-            Debug.LogError($"[{PluginInfo.Name}] Loading text is null. Make sure the loading screen is initialized.");
-        }
+        lock (progressLock) progressPending = false;
+        SetLoadingText(text);
+    }
+
+    private static void SetLoadingText(string text)
+    {
+        if (loadingRoom != null) loadingRoom.SetStatus(text);
+        if (loadingText != null) loadingText.text = text;
     }
 
     public static void UpdateLoadingProgress(float percent, float estimatedSeconds)
     {
-        if (loadingText != null)
+        // Download callbacks can run off the Unity thread. The coroutine applies their latest values.
+        lock (progressLock)
         {
-            loadingText.text = $"Downloading AssetBundle... {percent * 100f:F0}%\n Time Remaining: {estimatedSeconds}";
-        }
-        else
-        {
-            Debug.LogError($"Loading text is null. Make sure the loading screen is initialized.");
+            progress = percent;
+            remainingSeconds = estimatedSeconds;
+            progressPending = true;
         }
     }
 
-    public static void StopLoadingScreen()
+    private static IEnumerator ShowDownloadProgress()
     {
-        if (loadingScreen != null)
+        while (true)
         {
-            if (coroutineHost != null)
+            string text = null;
+            lock (progressLock)
             {
-                if (!PlayerPrefs.HasKey("GPhys_EulaAccepted_Updated") || PlayerPrefs.GetInt("GPhys_EulaAccepted_Updated", 0) == 0 || !PlayerPrefs.HasKey("GPhys_SelectedLanguage"))
+                if (progressPending)
                 {
-                    coroutineHost.StartCoroutine(waitForCleanupThenEula());
-                    return;
+                    text = $"Downloading assets  {progress:P0}";
+                    if (remainingSeconds > 0f) text += $"  ·  {remainingSeconds:F0}s";
+                    progressPending = false;
                 }
-
-                coroutineHost.StartCoroutine(FadeOutAndDestroy());
             }
-            else
-            {
-                CleanupLoadingScreen();
-            }
-        }
-        else
-        {
-            Debug.LogWarning($"[{PluginInfo.Name}] Loading screen is already null.");
-        }
-        if (GameObject.Find("Miscellaneous Scripts/PrivateUIRoom_HandRays/UIRoot/") != null)
-        {
-            GameObject.Find("Miscellaneous Scripts/PrivateUIRoom_HandRays/UIRoot/").SetActive(false);
-        }
-    }
-
-    public static IEnumerator waitForCleanupThenEula()
-    {
-        CleanupLoadingScreen();
-        yield return new WaitForEndOfFrame();
-
-        var task = StartLanguageSelectScreen();
-        yield return new WaitUntil(() => task.IsCompleted);
-
-        if (task.IsFaulted)
-        {
-            Debug.LogError($"[{PluginInfo.Name}] Error starting EULA screen: {task.Exception}");
-        }
-    }
-
-    private static IEnumerator FadeOutAndDestroy()
-    {
-        float duration = 1.0f;
-        float elapsed = 0f;
-
-        CanvasGroup[] groups = loadingScreen.GetComponentsInChildren<CanvasGroup>(true);
-        if (groups.Length == 0)
-        {
-            groups = new CanvasGroup[] { loadingScreen.AddComponent<CanvasGroup>() };
-        }
-
-        float audioStartVolume = loadingAudioSource != null ? loadingAudioSource.volume : 1f;
-
-        while (elapsed < duration)
-        {
-            float t = elapsed / duration;
-            float alpha = Mathf.Lerp(1f, 0f, t);
-            foreach (var group in groups)
-                group.alpha = alpha;
-
-            if (loadingAudioSource != null)
-                loadingAudioSource.volume = Mathf.Lerp(audioStartVolume, 0f, t);
-
-            elapsed += Time.deltaTime;
+            if (text != null) SetLoadingText(text);
             yield return null;
         }
-
-        foreach (var group in groups)
-            group.alpha = 0f;
-
-        if (loadingAudioSource != null)
-            loadingAudioSource.volume = 0f;
-
-        CleanupLoadingScreen();
     }
 
     public static bool firstLoad = true;
 
-    private static void CleanupLoadingScreen()
+    public static async Task StopLoadingScreen()
     {
+        if (progressRoutine != null)
+        {
+            coroutineHost.StopCoroutine(progressRoutine);
+            progressRoutine = null;
+        }
+
         if (loadingAudioSource != null)
         {
             loadingAudioSource.Stop();
-            GameObject.Destroy(loadingAudioSource);
+            GameObject.Destroy(loadingAudioSource.gameObject);
             loadingAudioSource = null;
-            Console.WriteLine("[LoadingScreen] Loading audio source stopped and destroyed.");
         }
 
-        Camera.main.cullingMask = originalLayerMask;
-        loadingScreen.transform.GetComponentsInChildren<Transform>().ForEach(t => t.gameObject.layer = LayerMask.NameToLayer("Default"));
-
-        GameObject.Destroy(loadingScreen);
-        loadingScreen = null;
-        loadingText = null;
-
-        GTPlayer.Instance.disableMovement = false;
-
-        if (firstLoad && !((!PlayerPrefs.HasKey("GPhys_EulaAccepted_Updated") || PlayerPrefs.GetInt("GPhys_EulaAccepted_Updated", 0) == 0)))
+        if (loadingRoom != null)
         {
-            IntroManager.StartCreditsScreen();
+            await loadingRoom.CloseAsync(returnToStart: true);
+            loadingRoom = null;
         }
 
-        firstLoad = false;
+        if (loadingScreen != null)
+        {
+            Camera.main.cullingMask = originalLayerMask;
+            GameObject.Destroy(loadingScreen);
+            loadingScreen = null;
+            loadingText = null;
+        }
 
-        Console.WriteLine("[LoadingScreen] Loading screen stopped and destroyed.");
+        GameObject.Find("Miscellaneous Scripts/PrivateUIRoom_HandRays/UIRoot/")?.SetActive(false);
+        if (PlayerPrefs.GetInt("GPhys_EulaAccepted_Updated", 0) == 0 || !PlayerPrefs.HasKey("GPhys_SelectedLanguage"))
+        {
+            await StartLanguageSelectScreen();
+            return;
+        }
+
+        if (firstLoad)
+        {
+            firstLoad = false;
+            await IntroManager.StartCreditsScreen();
+        }
     }
 
     public static AssetBundle LoadAssetBundle(string path, Assembly assembly)

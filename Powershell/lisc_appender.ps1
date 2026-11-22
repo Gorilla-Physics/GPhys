@@ -2,7 +2,7 @@ $rootFolder = "C:\Users\harlo\source\repos\GPhys\GPhys"
 
 $licenseText = @"
 // GPhys - Gorilla Physics
-// The experience Gorilla Tag was meant to be
+// Basically Garry's Mod in Gorilla Tag
 //
 // Copyright (C) 2024-2026  Rhosyn Celyn
 // Lambda Reclamation / GPhys Team

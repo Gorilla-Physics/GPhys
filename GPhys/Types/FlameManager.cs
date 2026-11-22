@@ -253,7 +253,7 @@ namespace GPhys.Types
                 var npc = npcs[i];
                 if (npc != null && !npc.IsDead && !IsEntityBurning(npc.gameObject))
                 {
-                    if (IsNearFlame(npc.transform.position))
+                    if (IsNearFlame(npc.transform.position, npc as Tentacle))
                     {
                         IgniteEntity(npc.gameObject, false, true);
                     }
@@ -281,14 +281,15 @@ namespace GPhys.Types
             }
         }
 
-        private static bool IsNearFlame(Vector3 position)
+        private static bool IsNearFlame(Vector3 position, Tentacle tentacle = null)
         {
             foreach (var flame in activeFlames)
             {
                 if (flame.flameObject != null)
                 {
-                    float distance = Vector3.Distance(position, flame.flameObject.transform.position);
-                    if (distance <= fireDetectionRadius)
+                    Vector3 flamePosition = flame.flameObject.transform.position;
+                    if (tentacle != null ? tentacle.IsNearHitbox(flamePosition, fireDetectionRadius) :
+                        Vector3.Distance(position, flamePosition) <= fireDetectionRadius)
                     {
                         return true;
                     }
@@ -390,7 +391,10 @@ namespace GPhys.Types
                 var npc = burningEntity.entity.GetComponent<GPhys.Abstracts.GNPC>();
                 if (npc != null && !npc.IsDead)
                 {
-                    npc.TakeDamage(fireDamagePerSecond, "Fire");
+                    if (npc is Tentacle)
+                        npc.TakeDamage(fireDamagePerSecond, GTHealth.DamageType.Burn, "Fire");
+                    else
+                        npc.TakeDamage(fireDamagePerSecond, "Fire");
                 }
             }
             else

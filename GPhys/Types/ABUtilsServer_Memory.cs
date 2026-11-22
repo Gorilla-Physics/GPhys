@@ -42,9 +42,9 @@ namespace GPhys.Types
                 if (!Plugin.IsRunningProton())
                 {
                     // I was desperate, ok?
-                    if (File.Exists($"C:\\Users\\{Environment.UserName}\\GTAG mod URP\\Assets\\StreamingAssets\\gphys"))
+                    if (File.Exists($"C:\\Users\\{Environment.UserName}\\GPhysUnity\\Assets\\StreamingAssets\\gphys"))
                     {
-                        AssetBundle localBundle = AssetBundle.LoadFromFile($"C:\\Users\\{Environment.UserName}\\GTAG mod URP\\Assets\\StreamingAssets\\gphys");
+                        AssetBundle localBundle = AssetBundle.LoadFromFile($"C:\\Users\\{Environment.UserName}\\GPhysUnity\\Assets\\StreamingAssets\\gphys");
                         progressCallback?.Invoke(1f, 0f);
                         Debug.Log("Loaded local gphys bundle from StreamingAssets.");
                         return (localBundle, 0f);
@@ -100,7 +100,7 @@ namespace GPhys.Types
             {
                 if (!Plugin.IsRunningProton())
                 {
-                    string localPath = $"C:\\Users\\{Environment.UserName}\\GTAG mod URP\\Assets\\StreamingAssets\\camp_scenes";
+                    string localPath = $"C:\\Users\\{Environment.UserName}\\GPhysUnity\\Assets\\StreamingAssets\\camp_scenes";
                     if (File.Exists(localPath))
                     {
                         AssetBundle localBundle = AssetBundle.LoadFromFile(localPath);
@@ -110,6 +110,8 @@ namespace GPhys.Types
                     }
                 }
             }
+            if (isMainBundle)
+                PlayerPrefs.SetInt("GPhys_FirstImpression_Entered", 0);
 
             if (string.IsNullOrEmpty(url))
             {
@@ -134,18 +136,14 @@ namespace GPhys.Types
             int totalChunks = (int)((fileSize + ChunkSize - 1) / ChunkSize);
 
             // Write directly to file instead of loading entire bundle into memory
-            string tempFilePath = configBundlePath + ".tmp";
-            using (FileStream fs = new FileStream(tempFilePath, FileMode.Create, FileAccess.Write, FileShare.ReadWrite))
-            {
-                fs.SetLength(fileSize);
-            }
-
+            string tempFilePath = Path.Combine(Paths.ConfigPath, $"gphys-{Guid.NewGuid():N}.bundle.tmp");
+            bool keepDownloadFile = false;
             long downloadedBytes = 0;
             object progressLock = new object();
 
             try
             {
-                using (FileStream fileStream = new FileStream(tempFilePath, FileMode.OpenOrCreate, FileAccess.Write, FileShare.ReadWrite))
+                using (FileStream fileStream = new FileStream(tempFilePath, FileMode.CreateNew, FileAccess.Write, FileShare.ReadWrite))
                 {
                     fileStream.SetLength(fileSize);
 
@@ -241,9 +239,6 @@ namespace GPhys.Types
                     Debug.Log($"File exists: {File.Exists(bundlePath)}");
                     if (File.Exists(bundlePath))
                         Debug.Log($"File size: {new FileInfo(bundlePath).Length} bytes");
-
-                    if (!isMainBundle && File.Exists(tempFilePath))
-                        File.Delete(tempFilePath);
                 }
                 catch (Exception ex)
                 {
@@ -255,6 +250,13 @@ namespace GPhys.Types
                     Debug.LogError("AssetBundle.LoadFromFile returned null.");
                     progressCallback?.Invoke(1f, totalTime);
                     return (null, totalTime);
+                }
+
+                if (!isMainBundle)
+                {
+                    // Chunk-compressed bundles still read from disk when their scenes load later.
+                    keepDownloadFile = true;
+                    Application.quitting += () => DeleteDownloadFile(tempFilePath);
                 }
 
                 if (isMainBundle)
@@ -297,9 +299,24 @@ namespace GPhys.Types
             catch (Exception ex)
             {
                 Debug.LogError($"Bundle download failed: {ex.Message}");
-                if (File.Exists(tempFilePath))
-                    File.Delete(tempFilePath);
                 return (null, Time.realtimeSinceStartup - startTimeDownload);
+            }
+            finally
+            {
+                if (!keepDownloadFile)
+                    DeleteDownloadFile(tempFilePath);
+            }
+        }
+
+        private static void DeleteDownloadFile(string path)
+        {
+            try
+            {
+                File.Delete(path);
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+            {
+                Debug.LogWarning($"Could not delete bundle download '{path}': {ex.Message}");
             }
         }
         private static async Task<long> GetFileSizeAsync(string url)

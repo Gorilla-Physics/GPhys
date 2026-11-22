@@ -16,6 +16,7 @@
 using GorillaLocomotion;
 using GPhys;
 using GPhys.Types;
+using GPhys.Types.Maps;
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -37,6 +38,12 @@ namespace GPhys.Types
 
         public static async Task StartCreditsScreen()
         {
+            if(!MapManager.IsInAMap() && PlayerPrefs.GetInt("GPhys_FirstImpression_Entered", 0) == 0)
+            {
+                FirstImpression.EnterIfWeCan();
+                return;
+            }
+            if (MapManager.IsInAMap()) return;
             Console.WriteLine("[CreditsManager] Starting credits screen...");
             creditsScreen = GameObject.Instantiate(Plugin.Instance.IntroScreen, GorillaTagger.Instance.bodyCollider.gameObject.transform);
             creditsScreen.transform.localPosition = new Vector3(0, 0, 0);
