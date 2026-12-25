@@ -79,7 +79,7 @@ namespace GPhys.Types
 
             if (lastError != null)
             {
-                Debug.LogError($"GPhys LocalHost Library failed to start after {_portRetryAttempts} attempts: {lastError.Message}");
+                Log.Error($"GPhys LocalHost Library failed to start after {_portRetryAttempts} attempts: {lastError.Message}");
                 return;
             }
 
@@ -87,7 +87,7 @@ namespace GPhys.Types
             _listenerThread = new Thread(HandleRequests) { IsBackground = true };
             _listenerThread.Start();
 
-            Debug.Log($"GPhys LocalHost Library started on port {_boundPort}");
+            Log.Info($"GPhys LocalHost Library started on port {_boundPort}");
         }
 
         public void StopServer()
@@ -95,10 +95,10 @@ namespace GPhys.Types
             if (!_isRunning) return;
 
             _isRunning = false;
-            try { _httpListener?.Stop(); } catch {      }
-            try { _httpListener?.Close(); } catch {    }
+            try { _httpListener?.Stop(); } catch (System.Exception swallowed) { Log.Chatty($"LocalHostLibrary.StopServer shrugged off {swallowed.GetType().Name}: {swallowed.Message}"); }
+            try { _httpListener?.Close(); } catch (System.Exception swallowed) { Log.Chatty($"LocalHostLibrary.StopServer shrugged off {swallowed.GetType().Name}: {swallowed.Message}"); }
             _listenerThread?.Join(1000);
-            Debug.Log("GPhys LocalHost Library stopped");
+            Log.Info("GPhys LocalHost Library stopped");
         }
 
         private void HandleRequests()
@@ -113,7 +113,7 @@ namespace GPhys.Types
                 catch (Exception)
                 {
                     if (_isRunning)
-                        Debug.LogWarning("GPhys LocalHost Library: listener interrupted unexpectedly.");
+                        Log.Warn("GPhys LocalHost Library: listener interrupted unexpectedly.");
                     continue;
                 }
 
@@ -146,13 +146,13 @@ namespace GPhys.Types
             }
             catch (Exception ex)
             {
-                Debug.LogError($"GPhys LocalHost Library request error: {ex.Message}");
+                Log.Error($"GPhys LocalHost Library request error: {ex.Message}");
                 try { WriteResponse(response, JsonConvert.SerializeObject(new MethodCallResponse { Success = false, Error = "Internal server error" })); }
-                catch {           }
+                catch (System.Exception swallowed) { Log.Chatty($"LocalHostLibrary.ProcessRequest shrugged off {swallowed.GetType().Name}: {swallowed.Message}"); }
             }
             finally
             {
-                try { response.Close(); } catch {        }
+                try { response.Close(); } catch (System.Exception swallowed) { Log.Chatty($"LocalHostLibrary.ProcessRequest shrugged off {swallowed.GetType().Name}: {swallowed.Message}"); }
             }
         }
 
@@ -262,12 +262,12 @@ namespace GPhys.Types
                     }
                     else
                     {
-                        Debug.LogWarning($"GPhys LocalHost Library: no live instance found for '{key}' yet.");
+                        Log.Warn($"GPhys LocalHost Library: no live instance found for '{key}' yet.");
                     }
                 }
             }
 
-            Debug.Log($"GPhys LocalHost Library registered {_registeredMethods.Count} exposed methods.");
+            Log.Info($"GPhys LocalHost Library registered {_registeredMethods.Count} exposed methods.");
         }
 
         private object ResolveInstance(Type type)

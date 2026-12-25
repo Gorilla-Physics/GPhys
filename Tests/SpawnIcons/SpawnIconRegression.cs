@@ -30,6 +30,12 @@ using UnityEditor;
 
 namespace GPhys
 {
+    internal static class Log
+    {
+        internal static void Warn(object message) => Debug.LogWarning(message);
+        internal static void Exception(Exception error) => Debug.LogException(error);
+    }
+
     internal static class Plugin
     {
         internal sealed class GPhysObject
@@ -122,6 +128,11 @@ public sealed class SpawnIconRegression : MonoBehaviour
         Texture2D cached = null;
         Queue("/icon%20one.png", texture => cached = texture);
         Require(cached == icon && server.Count("/icon%20one.png") == 1, "The completed icon was not cached.");
+        downloads.ClearCache();
+        Texture2D reloaded = null;
+        Queue("/icon%20one.png", texture => reloaded = texture);
+        yield return Until(() => reloaded != null);
+        Require(reloaded != icon && server.Count("/icon%20one.png") == 2, "Clearing the cache did not download the icon again.");
         binding.Refresh();
         Require(server.Count("/late") == 1 && image.texture == placeholder, "Refreshing a missing icon bypassed its cooldown.");
         yield return Until(() => Time.unscaledTime >= reloadStarted + SpawnMenuIcon.ReloadDelay + .1f, SpawnMenuIcon.ReloadDelay + 2f);

@@ -338,7 +338,7 @@ namespace GPhys.Types.Objects
                 range = distance;
             }
             Consider(GlobalGorillaTransform);
-            foreach (var npc in Plugin.SpawnedGNPCs_GNPCType)
+            foreach (var npc in GNPC.TargetableNPCs)
                 if (npc != null && npc != this) Consider(npc.transform);
             var players = GlobalPlayerManager.Instance?.ActiveRigs;
             if (players != null)
@@ -462,6 +462,7 @@ namespace GPhys.Types.Objects
 
         private void OnCollisionEnter(Collision collision)
         {
+            if (IsNetworkReplica) return;
             if (Kind != TurretKind.Sentry || On) return;
             var other = collision.transform;
             if (other.GetComponentInParent<GNPC>() != null || other.GetComponentInParent<VRRig>() != null ||
@@ -514,7 +515,7 @@ namespace GPhys.Types.Objects
 
         private AudioSource SoundSource()
         {
-            var source = gameObject.AddComponent<AudioSource>();
+            var source = gameObject.AddEmitter();
             source.playOnAwake = false;
             source.spatialBlend = 1f;
             source.minDistance = 2f;
@@ -555,7 +556,22 @@ namespace GPhys.Types.Objects
             eye.SetPropertyBlock(eyeProperties);
         }
 
+        protected internal override float PossessedAttackInterval => .11f;
+
+        protected internal override bool UsePossessedAbility(Vector3 aim, bool reload)
+        {
+            if (reload || !muzzle) return false;
+            if (!On) Deploy();
+            ShootAlong(aim);
+            return true;
+        }
+
         private void Shoot()
+        {
+            if (muzzle) ShootAlong(muzzle.forward);
+        }
+
+        private void ShootAlong(Vector3 direction)
         {
             var shooting = ShootLibrary.Instance;
             var config = shooting?.GetBulletConfig(BulletType.Defense);
@@ -564,14 +580,9 @@ namespace GPhys.Types.Objects
             foreach (var npc in Plugin.SpawnedGNPCs_GNPCType)
                 if (npc != null && npc != this && !Hostile(npc.transform)) ignored.Add(npc.transform);
             float damage = Kind == TurretKind.Large ? 10f : Kind == TurretKind.Mini ? 5f : 4f;
-            shooting.FireShot(BulletType.Defense, muzzle.position, muzzle.position + muzzle.forward, transform,
-                (hit, amount, _) =>
-                {
-                    var rig = hit.GetComponentInParent<VRRig>();
-                    if (rig != null && !rig.isLocal && rig.Creator != null)
-                        PhysNetworking.SendNetwEvent("harmplayer", rig.Creator.UserId,
-                            amount.ToString(System.Globalization.CultureInfo.InvariantCulture), Kind.ToString() + " Turret");
-                }, damage / config.damage, ignored);
+            shooting.FireShot(BulletType.Defense, muzzle.position, muzzle.position + direction, transform,
+                (hit, amount, _) => RetroPlayerTargets.DamageRemote(hit, amount, Kind.ToString() + " Turret", this, GTHealth.DamageType.Bullet),
+                damage / config.damage, ignored);
             var sound = fireSounds[Random.Range(0, fireSounds.Length)];
             if (sound != null) weapon.PlayOneShot(sound);
             var flash = Controller.CreateSprite("Turret muzzle flash", flashMaterial, muzzle.position + muzzle.forward * .02f, .22f);

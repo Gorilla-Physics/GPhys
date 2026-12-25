@@ -15,6 +15,7 @@
 
 using GorillaLocomotion;
 using GPhys.Abstracts;
+using GPhys.PhysNetwork;
 using GPhys.Types.Achievements;
 using GPhys.Types.Objects;
 using Photon.Voice;
@@ -28,11 +29,23 @@ namespace GPhys.Types
 {
     public class ExplosionLibrary : Singleton<ExplosionLibrary>
     {
+        public enum HL2Visual
+        {
+            Auto,
+            None,
+            Explosion,
+            AR2Explosion,
+            CombineBall,
+            MegaBomb,
+        }
+
         [Serializable]
         public class ExplosionData
         {
             public string Name;
             public GameObject ParticlePrefab;
+            // one of valve's, by name. the prefab covers for it while the bundle hasn't got the pack.
+            public string SourceEffect;
             public AudioClip[] BoomSFX;
             public float ExplosionForce = 19000f;
             public float ExplosionRadius = 12f;
@@ -48,10 +61,19 @@ namespace GPhys.Types
             public Action OnExplode;
             public AudioRolloffMode RolloffMode = AudioRolloffMode.Logarithmic;
             public bool earRing = true;
+            public bool Scorch = true;
+            public HL2Visual HL2Effect = HL2Visual.Auto;
 
             public void Modify(Action<ExplosionData> modifier)
             {
                 modifier?.Invoke(this);
+            }
+
+            internal ExplosionData WithDamage(float damage)
+            {
+                var copy = (ExplosionData)MemberwiseClone();
+                copy.DamageAmount = damage;
+                return copy;
             }
         }
 
@@ -81,7 +103,7 @@ namespace GPhys.Types
             var data = GetExplosionData(explosionName);
             if (data == null)
             {
-                Debug.LogError($"ExplosionLibrary: Explosion type '{explosionName}' not found.");
+                Log.Error($"ExplosionLibrary: Explosion type '{explosionName}' not found.");
                 return;
             }
             ExplodeInternal(data, position);
@@ -92,14 +114,27 @@ namespace GPhys.Types
             Explode(explosionName, transform.position);
         }
 
-        public void Explode(ExplosionData data, Vector3 position)
+        public void ExplodeVisualOnly(string explosionName, Vector3 position)
+        {
+            var data = GetExplosionData(explosionName);
+            if (data == null)
+            {
+                Log.Error($"ExplosionLibrary: Explosion type '{explosionName}' not found.");
+                return;
+            }
+            ExplodeInternal(data, position, null, false);
+        }
+
+        public void Explode(ExplosionData data, Vector3 position) => Explode(data, position, null);
+
+        internal void Explode(ExplosionData data, Vector3 position, GNPC shooter, bool authoritative = true)
         {
             if (data == null)
             {
-                Debug.LogError("ExplosionLibrary: ExplosionData is null.");
+                Log.Error("ExplosionLibrary: ExplosionData is null.");
                 return;
             }
-            ExplodeInternal(data, position);
+            ExplodeInternal(data, position, shooter, authoritative);
         }
         public void Explode(ExplosionData data, Transform transform)
         {
@@ -137,106 +172,124 @@ namespace GPhys.Types
             return false;
         }
 
-        private void ExplodeInternal(ExplosionData data, Vector3 pos)
+        private void BlastGhosts(ExplosionData data, Vector3 origin)
         {
-            // explosion decal down
-            if(Physics.Raycast(pos, Vector3.down, out RaycastHit casthitt, int.MaxValue))
+            float tearRadius = data.ExplosionRadius * .45f;
+            foreach (var ghost in Networking.GhostPlayers.All)
             {
-                DecalSystem.Project(casthitt, "scorch" + RandomInt(1, 3), (data.ExplosionRadius / 12) * 3f);
+                var rig = ghost.Rig;
+                if (!ghost.CanTakeDamage || !rig.headMesh) continue;
+                var targets = new[] { rig.transform };
+                bool Exposed(Vector3 point) => CanExplosionAffectTarget(origin, point, targets);
+                var hitPoint = rig.headMesh.transform.position;
+                var existingBody = Gore.GorillaGibber.Get(rig, false);
+                bool headExposed = (hitPoint - origin).sqrMagnitude < data.ExplosionRadius * data.ExplosionRadius && Exposed(hitPoint);
+                if (!headExposed && (data.DamageAmount < 40f || !existingBody ||
+                    !existingBody.TryExposedBlastLimb(origin, tearRadius, Exposed, out hitPoint))) continue;
+
+                float falloff = 1f - Vector3.Distance(hitPoint, origin) / data.ExplosionRadius;
+                Networking.GhostPlayers.Damage(ghost, data.DamageAmount * falloff, "Explosion", lethal =>
+                {
+                    if (!lethal && data.DamageAmount < 40f) return;
+                    var body = existingBody ? existingBody : Gore.GorillaGibber.Get(rig, true);
+                    if (body) body.Blast(origin, tearRadius, lethal, Exposed);
+                });
             }
+        }
+
+        // the sniper only minds a bang in his own window, and TakeDamage doesn't say where it came from.
+        internal static (Vector3 at, int frame) LastBlast { get; private set; } = (default, -1);
+
+        // MASK_SOLID_BRUSHONLY, more or less. props, npcs, players and whatever just blew up don't count as ground.
+        private static bool IsWorld(Collider collider)
+        {
+            if (collider.attachedRigidbody || collider.GetComponentInParent<GNPC>() || collider.GetComponentInParent<VRRig>() ||
+                collider.GetComponentInParent<ExplosiveObject>()) return false;
+            var tagger = GorillaTagger.Instance;
+            return !tagger || collider.transform.root != tagger.transform.root;
+        }
+
+        private static bool TraceGround(Vector3 start, float distance, List<Collider> ignore, out RaycastHit ground)
+        {
+            ground = default;
+            bool found = false;
+            foreach (var hit in Physics.RaycastAll(start, Vector3.down, distance, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+            {
+                if (found && hit.distance >= ground.distance || ignore?.Contains(hit.collider) == true || !IsWorld(hit.collider)) continue;
+                ground = hit;
+                found = true;
+            }
+            return found;
+        }
+
+        private void ExplodeInternal(ExplosionData data, Vector3 pos, GNPC shooter = null, bool authoritative = true)
+        {
+            LastBlast = (pos, Time.frameCount);
+            // explode.cpp CEnvExplosion::InputExplode: from 8 units up, 40 down. too high off the floor means no scorch.
+            // the size is just scorch1.vtf, 128 units whatever the blast radius.
+            const float HU = HL2FXLibrary.HU;
+            if (data.Scorch && TraceGround(pos + Vector3.up * (8f * HU), 40f * HU, data.IgnoreColliders, out var scorched))
+                DecalSystem.ProjectScorch(scorched, 128f * HU, IsWorld);
 
             var chain = new List<ExplosiveObject>();
             if (data.doWeDamageAtAllOrAreWeVisible)
             {
+                Maps.Source.SourceEntityIO.WeaponBlast(pos, data.ExplosionRadius * .6f,
+                    data.IsLethal ? Mathf.Max(150f, data.DamageAmount) : data.DamageAmount, shooter ? shooter.transform : null);
                 Collider[] hits = Physics.OverlapSphere(pos, data.ExplosionRadius * 0.6f);
-                var damagedTentacles = new HashSet<Tentacle>();
-
-                for(int i = 0; i < hits.Length; i++)
+                if (authoritative)
                 {
-                    Collider hit = hits[i];
-                    var tentacle = hit.GetComponentInParent<Tentacle>();
-                    if (tentacle != null)
+                    var damagedNpcs = new HashSet<GNPC>();
+                    var chainedExplosives = new HashSet<ExplosiveObject>();
+                    foreach (var hit in hits)
                     {
-                        if ((data.IgnoreColliders == null || !data.IgnoreColliders.Contains(hit)) &&
-                            !damagedTentacles.Contains(tentacle) &&
-                            CanExplosionAffectTarget(pos, hit.ClosestPoint(pos), new[] { hit.transform }))
-                        {
-                            damagedTentacles.Add(tentacle);
-                            tentacle.TakeDamage(data.IsLethal ? 120f : data.DamageAmount, GTHealth.DamageType.Blast, "Explosion");
-                        }
-                        continue;
-                    }
+                        if (data.IgnoreColliders?.Contains(hit) == true ||
+                            !CanExplosionAffectTarget(pos, hit.ClosestPoint(pos), new[] { hit.transform })) continue;
 
-                    // if we can see
-                    if (CanExplosionAffectTarget(pos, hit.transform.position, new Transform[] { hit.transform }))
-                    {
-                        if (data.IsLethal)
+                        var npc = hit.GetComponentInParent<GNPC>();
+                        if (npc && damagedNpcs.Add(npc) && !GNPC.AreFriendlyAllies(shooter, npc))
                         {
-                            if (hit.TryGetComponent(out GNPC npc))
+                            if (!data.IsLethal)
+                                npc.TakeDamage(data.DamageAmount, GTHealth.DamageType.Blast, "Explosion");
+                            else if (npc is Tentacle || npc.maxHealth > 120 || npc.IsCombine || npc.isMachineryOrPowerful)
                             {
-                                if (npc.maxHealth > 120 || npc.IsCombine || npc.isMachineryOrPowerful)
-                                {
-                                    if (npc.GetType() == typeof(ClassicApache))
-                                        continue;
-                                    npc.TakeDamage(120, GTHealth.DamageType.Blast, "Exploded");
-                                }
-                                else
-                                {
-                                    if (npc.GetType() == typeof(ClassicScientist))
-                                        AchievementsManager.Instance.AddProgress("ach_troublemaker", 1);
-                                    npc.Gib();
-                                }
+                                if (npc is not ClassicApache) npc.TakeDamage(120f, GTHealth.DamageType.Blast, "Exploded");
                             }
-                        }
-                        else
-                        { 
-                            if (hit.TryGetComponent(out GNPC npc))
+                            else if (!PhysNetworking.RouteDamageToPossession(npc, 120f, GTHealth.DamageType.Blast, "Explosion", "gib"))
                             {
-                                npc.TakeDamage(data.DamageAmount,GTHealth.DamageType.Blast, "Explosion");
+                                if (npc is ClassicScientist) AchievementsManager.Instance.AddProgress("ach_troublemaker", 1);
+                                npc.Gib();
                             }
                         }
 
-                        if (hit.TryGetComponent(out ExplosiveObject eo) && !eo.hasExploded)
-                            chain.Add(eo);
+                        var explosive = hit.GetComponentInParent<ExplosiveObject>();
+                        if (explosive && !explosive.hasExploded && chainedExplosives.Add(explosive)) chain.Add(explosive);
                     }
                 }
-                // another foreach
-                for (int i = 0; i < hits.Length; i++)
+                var affectedBodies = new HashSet<Rigidbody>();
+                void BlastBodies(Collider[] nearby, bool ragdollsOnly)
                 {
-                    Collider hit = hits[i];
-                    Rigidbody otherRb = hit.attachedRigidbody;
-                    if (otherRb != null && (data.IgnoreColliders == null || !data.IgnoreColliders.Contains(hit)))
+                    var playerRoot = GorillaTagger.Instance?.transform.root;
+                    foreach (var hit in nearby)
                     {
-                        if (otherRb.transform.root == GorillaTagger.Instance.transform.root)
-                            continue;
-
-                        if (otherRb.transform.root.GetComponent<GNPC>() == null && otherRb.GetComponent<GNPC>() == null)
-                            otherRb.AddExplosionForce(data.ExplosionForce, pos, data.ExplosionRadius);
+                        var body = hit.attachedRigidbody;
+                        if (!body || body.isKinematic || body.transform.root == playerRoot ||
+                            data.IgnoreColliders?.Contains(hit) == true || body.GetComponentInParent<GNPC>()) continue;
+                        var owner = body.GetComponentInParent<NetworkedObject>();
+                        var gib = body.GetComponentInParent<Gore.GibPiece>();
+                        if ((owner && !owner.isMine) || (gib && !gib.NetLocal) ||
+                            (ragdollsOnly && !body.GetComponentInParent<Ragdoll>()) || !affectedBodies.Add(body)) continue;
+                        body.AddExplosionForce(data.ExplosionForce * (ragdollsOnly ? .7f : 1f), pos, data.ExplosionRadius);
                     }
                 }
-                // one more for ragdolls
-                this.DelayedActionFrames(3, () =>
-                {
-                    hits = Physics.OverlapSphere(pos, data.ExplosionRadius * 0.6f);
-                    for (int i = 0; i < hits.Length; i++)
-                    {
-                        Collider hit = hits[i];
-                        Rigidbody otherRb = hit.attachedRigidbody;
-                        if (otherRb != null && (data.IgnoreColliders == null || !data.IgnoreColliders.Contains(hit)))
-                        {
-                            if (otherRb.transform.root == GorillaTagger.Instance.transform.root)
-                                continue;
-                            if(otherRb.transform.root.GetComponent<Ragdoll>() != null)
-                            {
-                                otherRb.AddExplosionForce(data.ExplosionForce * 0.7f, pos, data.ExplosionRadius);
-                            }
-                        }
-                    }
-                });
+
+                BlastBodies(hits, false);
+                this.DelayedActionFrames(3, () => BlastBodies(Physics.OverlapSphere(pos, data.ExplosionRadius * .6f), true));
             }
             
             foreach (var eo in chain)
             {
+                if (eo.ownerNpc == null) eo.ownerNpc = shooter;
                 if (!eo.catchOnFire)
                 {
                     eo.TryExplode();
@@ -247,14 +300,43 @@ namespace GPhys.Types
                 }
             }
 
-            if(GTPlayer.Instance.headCollider.transform.position.isCloseTo(pos, data.ExplosionRadius) && CanExplosionAffectTarget(pos, GTPlayer.Instance.headCollider.transform.position, new Transform[] { GTPlayer.Instance.headCollider.transform }))
+            if (authoritative && data.doWeDamageAtAllOrAreWeVisible && data.DamagePlayer && shooter && shooter.isBeingMindControlled)
             {
-                float distance = Vector3.Distance(GTPlayer.Instance.headCollider.transform.position, pos);
-                float damageMultiplier = 1f - (distance / data.ExplosionRadius);
-                if (damageMultiplier > 0f)
+                foreach (var head in GPhys.Types.Objects.RetroPlayerTargets.RemoteHeads())
                 {
-                    float finalDamage = data.DamageAmount * damageMultiplier;
-                    GTHealth.Instance.Damage(finalDamage, GTHealth.DamageType.Blast, "Explosion");
+                    if (head.GetComponentInParent<VRRig>()?.Creator is Networking.GhostNetPlayer) continue;
+                    float distance = Vector3.Distance(pos, head.position);
+                    if (distance >= data.ExplosionRadius ||
+                        !CanExplosionAffectTarget(pos, head.position, new[] { head })) continue;
+                    float damage = data.DamageAmount * (1f - distance / data.ExplosionRadius);
+                    GPhys.Types.Objects.RetroPlayerTargets.DamageRemote(head, damage, shooter.name, shooter, GTHealth.DamageType.Blast);
+                }
+            }
+
+            if (data.doWeDamageAtAllOrAreWeVisible && data.DamageAmount >= 40f && data.ExplosionRadius > 0f)
+                Gore.GorillaGibber.BlastPieces(pos, data.ExplosionRadius * .45f,
+                    (piece, point) => CanExplosionAffectTarget(pos, point, new[] { piece.transform }));
+
+            if (authoritative && data.doWeDamageAtAllOrAreWeVisible && data.DamagePlayer && data.DamageAmount > 0f && data.ExplosionRadius > 0f)
+                BlastGhosts(data, pos);
+
+            var blastHead = Gore.GorillaGibber.LocalBlastHead ?? GTPlayer.Instance?.headCollider?.transform;
+            if (data.doWeDamageAtAllOrAreWeVisible && data.DamagePlayer && blastHead && GTHealth.Instance && data.ExplosionRadius > 0f)
+            {
+                var targets = new[] { blastHead };
+                float tearRadius = data.ExplosionRadius * .45f;
+                bool Exposed(Vector3 point) => CanExplosionAffectTarget(pos, point, targets);
+                var hitPoint = blastHead.position;
+                if (data.DamageAmount > 0f &&
+                    ((hitPoint - pos).sqrMagnitude < data.ExplosionRadius * data.ExplosionRadius && Exposed(hitPoint) ||
+                    data.DamageAmount >= 40f && Gore.GorillaGibber.TryExposedLocalBlastLimb(pos, tearRadius, Exposed, out hitPoint)))
+                {
+                    float falloff = 1f - Vector3.Distance(hitPoint, pos) / data.ExplosionRadius;
+                    GTHealth.Instance.Damage(data.DamageAmount * falloff, GTHealth.DamageType.Blast, "Explosion", lethal =>
+                    {
+                        if (!lethal && data.DamageAmount < 40f) return;
+                        Gore.GorillaGibber.BlastLocal(pos, tearRadius, lethal, Exposed);
+                    });
                 }
             }
 
@@ -271,13 +353,12 @@ namespace GPhys.Types
 
             if (data.BoomSFX == null)
             {
-                Debug.LogError("ExplosionLibrary: BoomSFX is not assigned.");
+                Log.Error("ExplosionLibrary: BoomSFX is not assigned.");
             }
             else
             {
                 //data.BoomSFX.PlayClipsAtPoint(pos, 1f);
                 // make a new audio source, play the clip, and destroy it after the clip is done
-                // make sure the EffectScale is taken into account for the max distance of the sound
                 AudioClip clip = data.BoomSFX[UnityEngine.Random.Range(0, data.BoomSFX.Length)];
                 var audioSource = new GameObject("ExplosionAudio").AddComponent<AudioSource>();
                 audioSource.outputAudioMixerGroup = Plugin.Instance.mainMixer.FindMatchingGroups("Sounds")[0];
@@ -292,11 +373,40 @@ namespace GPhys.Types
                 GameObject.Destroy(audioSource.gameObject, audioSource.clip.length + 0.1f);
             }
 
-            if (data.ParticlePrefab == null)
+            var hl2 = data.HL2Effect;
+            if (hl2 == HL2Visual.Auto)
+                hl2 = data.ParticlePrefab != null && data.ParticlePrefab.name == "ExplosionEffect" ? HL2Visual.Explosion : HL2Visual.None;
+            if (hl2 != HL2Visual.None && !HL2FXLibrary.Ready)
+                hl2 = HL2Visual.None;
+            if (data.SourceEffect != null && SourceEffects.Play(data.SourceEffect, pos, Quaternion.identity) != null)
             {
-                Debug.LogError("ExplosionLibrary: ParticlePrefab is not assigned.");
             }
-            else
+            else if (hl2 == HL2Visual.Explosion && WaterEffects.Inside(pos, out float waterTop))
+            {
+                HL2FXLibrary.Instance.WaterExplosion(pos, waterTop, data.DamageAmount > 0f ? data.DamageAmount : 100f);
+            }
+            else if (hl2 == HL2Visual.MegaBomb)
+            {
+                HL2FXLibrary.Instance.MegaBomb(pos);
+            }
+            else if (hl2 == HL2Visual.Explosion)
+            {
+                HL2FXLibrary.Instance.Explosion(pos, data.DamageAmount > 0f ? data.DamageAmount : 100f);
+            }
+            else if (hl2 == HL2Visual.CombineBall)
+            {
+                HL2FXLibrary.Instance.CombineBallExplosion(pos);
+                GlobalEffects.ScreenEffects.Instance?.INTERN_SCREENSHAKE(pos, 20f, 150f, 1f, 1250f * HU, false);
+            }
+            else if (hl2 == HL2Visual.AR2Explosion)
+            {
+                const float radiusHU = 256f;
+                if (TraceGround(pos + Vector3.up * (8f * HU), (radiusHU + 8f) * HU, data.IgnoreColliders, out var ground))
+                    HL2FXLibrary.Instance.AR2Explosion(ground.point, ground.normal, radiusHU);
+                else
+                    HL2FXLibrary.Instance.AR2Explosion(pos, Vector3.up, radiusHU);
+            }
+            else if (data.ParticlePrefab != null)
             {
                 var effect = GameObject.Instantiate(data.ParticlePrefab, pos, Quaternion.identity);
                 effect.transform.localScale *= data.EffectScale;
@@ -305,7 +415,7 @@ namespace GPhys.Types
                     ps.Play();
             }
 
-            ScentManager.CreateScent(ScentManager.ScentType.Position, ScentManager.Scents.Explosion, pos, 13f, 900f, true);
+            if (authoritative) ScentManager.CreateScent(ScentManager.ScentType.Position, ScentManager.Scents.Explosion, pos, 13f, 900f, true);
             VRGUI.Instance.ShowCaptionsText("Explosion", Color.white, data.BoomSFX != null ? data.BoomSFX[0].length + 0.02f : 1f);
             if (data.doWeDamageAtAllOrAreWeVisible)
             {
@@ -319,7 +429,7 @@ namespace GPhys.Types
                 }
             }
 
-            data.OnExplode?.Invoke();
+            if (authoritative) data.OnExplode?.Invoke();
         }
     }
 }

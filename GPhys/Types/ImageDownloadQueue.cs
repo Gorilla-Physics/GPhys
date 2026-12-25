@@ -71,6 +71,8 @@ namespace GPhys.Types
             owner.StartCoroutine(ProcessQueue());
         }
 
+        internal void ClearCache() => cache.Clear();
+
         private IEnumerator ProcessQueue()
         {
             try
@@ -108,7 +110,7 @@ namespace GPhys.Types
                 }
                 catch (InvalidOperationException error)
                 {
-                    Debug.LogWarning($"Could not start image download {item.Uri}: {error.Message}");
+                    Log.Warn($"Could not start image download {item.Uri}: {error.Message}");
                 }
                 if (operation == null) yield break;
                 yield return operation;
@@ -129,7 +131,6 @@ namespace GPhys.Types
                 double backoff = Math.Pow(2, Math.Min(attempt, 5));
                 if (status == 429 || status == 503)
                 {
-                    // A server cooldown applies to subsequent items even after this item runs out of retries.
                     double fallback = status == 429 ? Math.Max(5, backoff) : backoff;
                     nextRequestAt = completedAt + Math.Max(RequestInterval, RetryAfter(request) ?? fallback);
                 }
@@ -138,7 +139,7 @@ namespace GPhys.Types
                     status == 408 || status == 429 || status >= 500 && status < 600;
                 if (!retryable || attempt >= item.MaxRetries)
                 {
-                    Debug.LogWarning($"Image download failed for {item.Uri} (HTTP {status}): {request.error ?? "No image data"}");
+                    Log.Warn($"Image download failed for {item.Uri} (HTTP {status}): {request.error ?? "No image data"}");
                     yield break;
                 }
                 if (status != 429 && status != 503)
@@ -168,7 +169,7 @@ namespace GPhys.Types
             }
             catch (UnityException error)
             {
-                Debug.LogWarning($"Could not resize the downloaded icon: {error.Message}");
+                Log.Warn($"Could not resize the downloaded icon: {error.Message}");
                 UnityEngine.Object.Destroy(thumbnail);
                 return source;
             }
@@ -200,7 +201,7 @@ namespace GPhys.Types
             }
             catch (Exception error)
             {
-                Debug.LogException(error);
+                Log.Exception(error);
             }
         }
     }

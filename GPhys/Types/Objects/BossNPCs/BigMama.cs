@@ -39,7 +39,9 @@ namespace GPhys.Types.Objects.BossNPCs
             private float curveDuration = 0f;
             private float curveT = 0f;
 
-            public static void SpawnSpit(Vector3 position, Vector3 velocity, bool useAddVelocity = false, Vector3 targetPosition = default, Collider ignoreCollider = null)
+            private BigMama possessedOwner;
+
+            public static void SpawnSpit(Vector3 position, Vector3 velocity, bool useAddVelocity = false, Vector3 targetPosition = default, Collider ignoreCollider = null, BigMama possessedOwner = null)
             {
                 Quaternion randomRotation = Quaternion.Euler(UnityEngine.Random.Range(0f, 360f), UnityEngine.Random.Range(0f, 360f), UnityEngine.Random.Range(0f, 360f));
                 GameObject preCache = Instantiate(Plugin.Instance.mortarPrefab, position, randomRotation);
@@ -47,6 +49,7 @@ namespace GPhys.Types.Objects.BossNPCs
                 Physics.IgnoreCollision(preCache.GetComponent<Collider>(), ignoreCollider);
 
                 Mortar spit = preCache.AddComponent<Mortar>();
+                spit.possessedOwner = possessedOwner;
                 spit.body = preCache.GetComponent<Rigidbody>();
                 spit.velocity = velocity;
                 spit.targetPosition = targetPosition;
@@ -165,13 +168,18 @@ namespace GPhys.Types.Objects.BossNPCs
                     float distance = Vector3.Distance(npc.transform.position, transform.position);
                     if (distance <= 5f)
                     {
-                        npc.TakeDamage(30f, "Big Mama");
+                        npc.TakeDamage(120f, "Big Mama");
                     }
                 }
 
+                if (possessedOwner)
+                    foreach (var head in RetroPlayerTargets.RemoteHeads())
+                        if (head && head.position.isCloseTo(transform.position, 5f))
+                            RetroPlayerTargets.DamageRemote(head, 120f, "Big Mama", possessedOwner, GTHealth.DamageType.Acid);
+
                 if (GlobalGorillaTransform.position.isCloseTo(transform.position, 5f))
                 {
-                    GTHealth.Instance.Damage(30f, GTHealth.DamageType.Acid, "Big Mama");
+                    GTHealth.Instance.Damage(120f, GTHealth.DamageType.Acid, "Big Mama");
                 }
             }
 
@@ -206,7 +214,7 @@ namespace GPhys.Types.Objects.BossNPCs
         public enum State
         {
             Idle,
-            Hunt, // when we have a target and stuff
+            Hunt, // got somebody to be angry at
         }
         public State currentState = State.Idle;
 
@@ -255,6 +263,9 @@ namespace GPhys.Types.Objects.BossNPCs
         public Transform currentTarget;
 
         public bool OverrideMusic = false;
+        internal bool BspEncounter { get; set; }
+        internal bool BspTravelling { get; set; }
+        internal Action BspDamageApplied { get; set; }
 
         public string[] FootSounds = new string[]{
             "bigmama_step1",
@@ -300,7 +311,7 @@ namespace GPhys.Types.Objects.BossNPCs
 
         protected override void Start()
         {
-            maxHealth = 12000;
+            maxHealth = 225;
             agent = GetComponent<NavMeshAgent>();
             animator = GetComponentInChildren<Animator>();
             agent.acceleration = 999;
@@ -314,8 +325,6 @@ namespace GPhys.Types.Objects.BossNPCs
                 MusicPlayer.PlayMusic(2);
             }
 
-            Vector3 closestPoint = NavMesh.SamplePosition(transform.position, out NavMeshHit hit, int.MaxValue, NavMesh.AllAreas) ? hit.position : transform.position;
-            agent.Warp(closestPoint);
             this.RagdollCounterpart = PrecacheAsset<GameObject>("BigMamaRagdoll_P");
             this.CustomRagdollManag += (gameobject) =>
             {
@@ -330,11 +339,9 @@ namespace GPhys.Types.Objects.BossNPCs
                     renderer.enabled = false;
                 });
                 bool isMoving = agent.velocity.magnitude > 0.2f && CanMove;
-                bool isRunning = moveType == MoveType.Run;
+                bool isRunning = isBeingMindControlled ? agent.speed == RunSpeed : moveType == MoveType.Run;
                 obj.GetComponentInChildren<Animator>().SetFloat("BIG_AE_MOVE", isMoving ? (isRunning ? 2f : 1f) : 0f);
-                // play the clip at the same time as our animator
                 obj.GetComponentInChildren<Animator>().Play(animator.GetCurrentAnimatorStateInfo(0).fullPathHash, 0, animator.GetCurrentAnimatorStateInfo(0).normalizedTime);
-                // set the time to our animator
                 obj.GetComponentInChildren<Animator>().playbackTime = animator.playbackTime;
                 Destroy(obj.GetComponentInChildren<Animator>(), 0.01f);
                 this.DelayedAction(0.01f, () =>
@@ -355,12 +362,12 @@ namespace GPhys.Types.Objects.BossNPCs
             if (IsDead)
                 return;
 
-            // update anims
-            bool isMoving = agent.velocity.magnitude > 0.2f && CanMove;
+            // animations
+            bool isMoving = BspEncounter ? BspTravelling : agent.velocity.magnitude > 0.2f && CanMove;
             bool isRunning = moveType == MoveType.Run;
             animator.SetFloat("BIG_AE_MOVE", isMoving ? (isRunning ? 2f : 1f) : 0f, 0.25f, Time.deltaTime);
 
-            // check sound things
+            // noises
             float f1 = animator.GetFloat(BIG_AE_STEP1);
             float f2 = animator.GetFloat(BIG_AE_STEP2);
             float f3 = animator.GetFloat(BIG_AE_STEP3);
@@ -381,6 +388,7 @@ namespace GPhys.Types.Objects.BossNPCs
                 }
             }
 
+            if (isBeingMindControlled || BspEncounter || !agent.isOnNavMesh) return;
             if (!CanMove)
             {
                 agent.SetDestination(transform.position);
@@ -404,7 +412,9 @@ namespace GPhys.Types.Objects.BossNPCs
             this.DelayedAction(1.250f, () => { CanMove = true; ResetAnims(); agent.enabled = true; });
         }
 
-        public void Melee()
+        public void Melee() => Melee(null);
+
+        private void Melee(Vector3? possessedAim)
         {
             if (!CanMove)
                 return;
@@ -417,7 +427,7 @@ namespace GPhys.Types.Objects.BossNPCs
                     this.DelayedAction(0.08f, () => { 
                         this.EmitSound(AttackSounds[RandomInt(0, AttackSounds.Length - 1)]); 
                         this.EmitSound(AlertSounds[RandomInt(0, AlertSounds.Length - 1)]);
-                        MeleeDamage(1);
+                        MeleeDamage(1, possessedAim);
                     });
                     this.DelayedAction(0.792f, () => { CanMove = true; ResetAnims(); });
                     break;
@@ -426,7 +436,7 @@ namespace GPhys.Types.Objects.BossNPCs
                     this.DelayedAction(0.08f, () =>
                     {
                         this.EmitSound(AlertSounds[RandomInt(0, AlertSounds.Length - 1)]);
-                        MeleeDamage(2);
+                        MeleeDamage(2, possessedAim);
                     });
                     this.DelayedAction(0.917f, () => { CanMove = true; ResetAnims(); });
                     break;
@@ -438,7 +448,7 @@ namespace GPhys.Types.Objects.BossNPCs
                     });
                     this.DelayedAction(0.20f, () =>
                     {
-                        MeleeDamage(3);
+                        MeleeDamage(3, possessedAim);
                     });
                     this.DelayedAction(0.30f, () =>
                     {
@@ -450,9 +460,14 @@ namespace GPhys.Types.Objects.BossNPCs
             }
         }
 
-        public void MeleeDamage(int meleeType)
+        public void MeleeDamage(int meleeType) => MeleeDamage(meleeType, null);
+
+        private void MeleeDamage(int meleeType, Vector3? possessedAim)
         {
-            if (!currentTarget.position.isCloseTo(transform.position, 4f))
+            Transform victim = possessedAim.HasValue
+                ? isBeingMindControlled ? PossessionAimVictim(possessedAim.Value, 4f) : null
+                : currentTarget;
+            if (IsDead || !victim || !victim.position.isCloseTo(transform.position, 4f))
                 return;
 
             Vector3 velocity = Vector3.zero;
@@ -460,27 +475,28 @@ namespace GPhys.Types.Objects.BossNPCs
             switch (meleeType)
             {
                 case 1:
-                    velocity = (currentTarget.position - transform.position).normalized * 15f + Vector3.up * 5f;
-                    damage = 30f;
+                    velocity = (victim.position - transform.position).normalized * 15f + Vector3.up * 5f;
+                    damage = 60f;
                     break;
                 case 2:
-                    velocity = (currentTarget.position - transform.position).normalized * 15f + Vector3.up * 5f;
-                    damage = 30f;
+                    velocity = (victim.position - transform.position).normalized * 15f + Vector3.up * 5f;
+                    damage = 60f;
                     break;
                 case 3:
-                    velocity = (currentTarget.position - transform.position).normalized * 15f + Vector3.up * 5f;
-                    damage = 30f;
+                    velocity = (victim.position - transform.position).normalized * 15f + Vector3.up * 5f;
+                    damage = 60f;
                     break;
             }
 
-            if(currentTarget.root == GlobalGorillaTransform.root)
+            if (GlobalGorillaTransform && victim.root == GlobalGorillaTransform.root)
             {
                 GTHealth.Instance.Damage(damage, "Big Mama");
                 GTHealth.Instance.DoLaunch(velocity);
             }
             else
             {
-                GNPC npc = currentTarget.root.GetComponent<GNPC>();
+                GPhys.PhysNetwork.PhysNetworking.DamageFromPossession(this, victim.GetComponentInParent<VRRig>(), damage, GTHealth.DamageType.Slash);
+                GNPC npc = victim.GetComponentInParent<GNPC>();
                 if (npc != null)
                 {
                     npc.TakeDamage(damage, "Big Mama");
@@ -512,7 +528,7 @@ namespace GPhys.Types.Objects.BossNPCs
             float underSqrt = speed2 * speed2 - gravity * (gravity * xz * xz + 2 * y * speed2);
 
             if (underSqrt < 0)
-                return false; // No solution
+                return false; // no arc works, sorry mama
 
             float sqrt = Mathf.Sqrt(underSqrt);
 
@@ -525,28 +541,58 @@ namespace GPhys.Types.Objects.BossNPCs
 
         public void MortarSpit()
         {
-            Debug.Log("MortarSpit called");
+            if (currentTarget) MortarSpitAt(currentTarget.position);
+        }
+
+        protected internal override float PossessedAttackInterval => .8f;
+
+        protected internal override bool UsesNativePossessedGait => true;
+        protected internal override bool PossessedMovementLocked => !CanMove;
+        protected internal override float PossessedGroundSpeed(float speed, bool sprint) => sprint ? RunSpeed : WalkSpeed;
+
+        protected internal override bool UsePossessedAbility(Vector3 aim, bool reload)
+        {
+            if (reload) return false;
+            Spit(PossessionAimPoint(aim, 25f));
+            return true;
+        }
+
+        protected internal override bool UsePossessedSecondary(Vector3 aim)
+        {
+            Melee(aim);
+            return true;
+        }
+
+        private void MortarSpitAt(Vector3 targetPos)
+        {
+            Log.Info("MortarSpit called");
             Vector3 basePos = transform.FindBone("Bip01 Spine").GetComponent<Collider>().bounds.center;
-            Vector3 targetPos = currentTarget.position;
             Vector3 spitVelocity;
             if (!CalculateProjectileVelocity(basePos, targetPos, 5, out spitVelocity))
             {
                 spitVelocity = (targetPos - basePos).normalized * 5f;
             }
-            Mortar.SpawnSpit(basePos, spitVelocity, false, targetPos, transform.FindBone("Bip01 Spine").GetComponent<Collider>());
-            // random sack sound
+            Mortar.SpawnSpit(basePos, spitVelocity, false, targetPos, transform.FindBone("Bip01 Spine").GetComponent<Collider>(), isBeingMindControlled ? this : null);
+            // squelch, pick any
             this.EmitSound("bigmama_sack" + RandomInt(1, 3));
             // and attack sound
             this.EmitSound(AttackSounds[RandomInt(0, AttackSounds.Length - 1)]);
         }
 
-        public void Spit()
+        public void Spit() => Spit(null);
+
+        private void Spit(Vector3? possessedAim)
         {
             if (!CanMove)
                 return;
             CanMove = false;
             animator.CrossFade("Mortar", 0.1f);
-            this.DelayedAction(0.10f, () => { MortarSpit(); });
+            this.DelayedAction(0.10f, () =>
+            {
+                if (IsDead) return;
+                if (!possessedAim.HasValue) MortarSpit();
+                else if (isBeingMindControlled) MortarSpitAt(possessedAim.Value);
+            });
             this.DelayedAction(0.667f, () => { CanMove = true; ResetAnims(); }); // 67
         }
 
@@ -579,7 +625,7 @@ namespace GPhys.Types.Objects.BossNPCs
 
         public void SetDestination(Vector3 destination, MoveType moveType = MoveType.Walk)
         {
-            if (!CanMove) return;
+            if (!CanMove || BspEncounter) return;
             NavMeshHit hit;
             if (NavMesh.SamplePosition(destination, out hit, 1.0f, NavMesh.AllAreas))
             {
@@ -616,7 +662,8 @@ namespace GPhys.Types.Objects.BossNPCs
 
         protected override void OnTakeDamage(float damage)
         {
-            // play pain sound
+            BspDamageApplied?.Invoke();
+            // ow
             if (Time.time - lastPainSoundTime > painSoundDelay || RandomInt(0, 100) < 10) // 10% chance to play pain sound even if delay hasn't passed
             {
                 this.EmitSound(PainSounds[RandomInt(0, PainSounds.Length - 1)]);
@@ -671,7 +718,7 @@ namespace GPhys.Types.Objects.BossNPCs
             lastLookCheck = Time.time;
             // looks for any targets to, yeah.
             // npc check first, closest and lowest health wins, dead get ignored.
-            GNPC[] allGNPCs = Plugin.SpawnedGNPCs_GNPCType.ToArray();
+            GNPC[] allGNPCs = GNPC.TargetableNPCs.ToArray();
             Transform closest = null;
             float closestDistance = float.MaxValue;
             float lowestHealth = float.MaxValue;
@@ -692,7 +739,7 @@ namespace GPhys.Types.Objects.BossNPCs
                     closest = npc.transform;
                 }
             }
-            // also check for player, player is mainly a priority
+            // the player counts too. the player counts MOST
             Transform player = GlobalGorillaTransform;
             if (player != null && CanSee(player))
             {
@@ -786,7 +833,7 @@ namespace GPhys.Types.Objects.BossNPCs
         {
             if (CanMove)
             {
-                // first randomly give birth in the middle of combat, 1 in 100 chance every second
+                // 1 in 100 chance every second to just. give birth. in the middle of a fight
                 if (RandomInt(0, 25) < 15 && Time.time - lastBirth > birthDelay)
                 {
                     Spawn();
@@ -804,7 +851,7 @@ namespace GPhys.Types.Objects.BossNPCs
                     }
                     else
                     {
-                        // every 15 seconds patrol to a random navmesh node anywhere in the map
+                        // every 15 seconds she wanders off to a random bit of navmesh
                         if (Time.time - pTime > pDelay)
                         {
                             pTime = Time.time;

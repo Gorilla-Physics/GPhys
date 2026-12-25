@@ -48,9 +48,9 @@ namespace GPhys.Types.Objects
             HINT_TACTICAL_COVER_MED = 100,
             HINT_TACTICAL_COVER_LOW,
             HINT_TACTICAL_SPAWN,
-            HINT_TACTICAL_PINCH,                // Exit / entrance to an arena
+            HINT_TACTICAL_PINCH,                // way in or out of an arena
             HINT_NOT_USED_TACTICAL_GUARD,
-            HINT_TACTICAL_ENEMY_DISADVANTAGED,  //Disadvantageous position for the enemy
+            HINT_TACTICAL_ENEMY_DISADVANTAGED,  // bad spot for the enemy to be stood in
             HINT_NOT_USED_HEALTH_KIT,
 
             HINT_NOT_USED_URBAN_STREETCORNER = 200,
@@ -87,7 +87,7 @@ namespace GPhys.Types.Objects
             HINT_PLAYER_ALLY_MOVE_AWAY_DEST = 950,
             HINT_PLAYER_ALLY_FEAR_DEST,
 
-            // CS port hints
+            // hints for the cs maps
             HINT_CSTRIKE_HOSTAGE_ESCAPE = 1100,
             #endregion
 

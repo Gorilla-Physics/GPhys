@@ -37,28 +37,13 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Net.Http;
 using System.Reflection;
-using System.Text;
 using UnityEngine;
 using UnityEngine.AI;
 using Sprite = GPhys.Types.Objects.RaceX.ShockFamily.Sprite;
 
 namespace GPhys.PhysNetwork
 {
-    #region Extensions and Classes
-
-    public class NetworkedObject : MonoBehaviour
-    {
-        public bool isMine = false;
-    }
-
-    public class GonarchExtension : MonoBehaviour
-    {
-        public float lastGonarchCheckTime = 0f;
-    }
-
-    #endregion Extensions and Classes
-
-    public class PhysNetworking : IGPhysPlugin
+    public partial class PhysNetworking : IGPhysPlugin
     {
         #region Init
 
@@ -68,16 +53,17 @@ namespace GPhys.PhysNetwork
 
         public void Cleanup()
         {
+            StopBlobulatorNetworking();
+            StopWeaponNetworking();
         }
 
         public void OnMessageReceived(string msg)
         {
-            Debug.Log("[NETW] Received: " + msg);
+            Log.Info("[NETW] Received: " + msg);
         }
 
         public static List<Type> gnpcTypes = new List<Type>();
 
-        public static List<(int, string, string)> oldObjs = new List<(int, string, string)>();
 
         public static Plugin gpInst;
         public static GPhysNetworkWS server;
@@ -99,42 +85,8 @@ namespace GPhys.PhysNetwork
             server = GPhysNetworkWS.Instance;
             server.onMessage += NetwEventReceived;
 
-            NetworkSystem.Instance.OnJoinedRoomEvent += () =>
-            {
-                Debug.Log("[NETW] [ROOM] Join " + PhotonNetwork.CurrentRoom.Name);
-                server.ConnectToChannel(PhotonNetwork.CurrentRoom.Name);
-            };
-            if (PhotonNetwork.InRoom || ignoreInRoomChecks)
-            {
-                Debug.Log("[NETW] [ROOM] In room " + PhotonNetwork.CurrentRoom.Name);
-                server.ConnectToChannel(PhotonNetwork.CurrentRoom.Name);
-            }
-
-            NetworkSystem.Instance.OnPlayerJoined.Add((NetPlayer player) => {
-                VRRig r = GorillaGameManager.instance.FindPlayerVRRig(player);
-                players.AddOrUpdate(player.UserId, r.AddComponent<GPhysNetworkPlayer>());
-
-                GPhysNetworkPlayer plyre = r.GetComponent<GPhysNetworkPlayer>();
-                plyre.ParentVRRig = r;
-                plyre.allHoldables = new GPhysHoldable[] {
-                    Plugin.Instance.SpawnToolGun(r.rightHandTransform).GetComponent<GPhysHoldable>(),
-                    Plugin.Instance.SpawnPistol(r.rightHandTransform).GetComponent<GPhysHoldable>(),
-                    Plugin.Instance.SpawnAR2(r.rightHandTransform).GetComponent<GPhysHoldable>(),
-                    Plugin.Instance.SpawnGravGun(r.rightHandTransform).GetComponent<GPhysHoldable>(),
-                    Plugin.Instance.SpawnPhysGun(r.rightHandTransform).GetComponent<GPhysHoldable>(),
-                    Plugin.Instance.SpawnTauCannon(r.rightHandTransform).GetComponent<GPhysHoldable>(),
-                    Plugin.Instance.SpawnRocketLauncher(r.rightHandTransform).GetComponent<GPhysHoldable>(),
-                    Plugin.Instance.SpawnSMG(r.rightHandTransform).GetComponent<GPhysHoldable>(),
-                    Plugin.Instance.SpawnDisplacerCannon(r.rightHandTransform).GetComponent<GPhysHoldable>(),
-                    Plugin.Instance.SpawnStasisCannon(r.rightHandTransform).GetComponent<GPhysHoldable>(),
-                    Plugin.Instance.SpawnBugbait(r.rightHandTransform).GetComponent<GPhysHoldable>(),
-                };
-                for(int i = 0; i < plyre.allHoldables.Length; i++)
-                {
-                    plyre.allHoldables[i].isMine = false;
-                    plyre.allHoldables[i].owner = plyre;
-                }
-            });
+            StartWeaponNetworking();
+            StartBlobulatorNetworking();
 
             daHood = new Dictionary<string, Func<string, string[], bool>>()
 {
@@ -146,8 +98,8 @@ namespace GPhys.PhysNetwork
             bool isNotification = bool.Parse(args[0]);
             string message = args[1];
 
-            // Parse color if provided
-            Color captionColor = Color.orange; // default
+            // did they send a colour
+            Color captionColor = Color.orange; // nope, have this one
             if (args.Length > 2)
             {
                 var colorParts = args[2].Split(',');
@@ -194,15 +146,16 @@ namespace GPhys.PhysNetwork
                 {
                     string result = task.Result;
                     admins = result.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
-                    Debug.Log("[NETW] Admin list updated. Admins: " + string.Join(", ", admins));
+                    Log.Info("[NETW] Admin list updated. Admins: " + string.Join(", ", admins));
                 }
                 else
                 {
-                    Debug.LogError("[NETW] Failed to fetch admin list: " + task.Exception?.Message);
+                    Log.Error("[NETW] Failed to fetch admin list: " + task.Exception?.Message);
                 }
             });
 
             InitSharedTargets();
+            InitSync();
 
             Assembly assembly = typeof(GNPC).Assembly;
             gnpcTypes = assembly.GetTypes().Where(t => t.IsSubclassOf(typeof(GNPC))).ToList();
@@ -243,7 +196,7 @@ namespace GPhys.PhysNetwork
                 }
                 catch (Exception e)
                 {
-                    Debug.LogError("[NETW] [ERR] Failed to modify AI state: " + e.Message);
+                    Log.Error("[NETW] [ERR] Failed to modify AI state: " + e.Message);
                 }
             }
         }
@@ -276,7 +229,7 @@ namespace GPhys.PhysNetwork
 
             if (stateField == null)
             {
-                Debug.LogError("[NETW] [ERR] Field 'currentState' not found");
+                Log.Error("[NETW] [ERR] Field 'currentState' not found");
                 return;
             }
 
@@ -287,7 +240,7 @@ namespace GPhys.PhysNetwork
 
             if (stateEnum == null)
             {
-                Debug.LogError("[NETW] [ERR] Nested enum 'State' not found");
+                Log.Error("[NETW] [ERR] Nested enum 'State' not found");
                 return;
             }
 
@@ -362,11 +315,8 @@ namespace GPhys.PhysNetwork
             NetwEventReceived(generatedMSG);
         }
 
-        public static Vector3 ParseVector3(string vecStr)
-        {
-            string[] parts = vecStr.Split(";");
-            return new Vector3(float.Parse(parts[0]), float.Parse(parts[1]), float.Parse(parts[2]));
-        }
+        public static Vector3 ParseVector3(string vecStr) => TryReadWorldVector(vecStr, out var point)
+            ? point : throw new FormatException("Invalid network position.");
 
         public static string Vector3ToString(Vector3 vec)
         {
@@ -378,13 +328,9 @@ namespace GPhys.PhysNetwork
             return quat.x.ToString() + ";" + quat.y.ToString() + ";" + quat.z.ToString() + ";" + quat.w.ToString();
         }
 
-        public static Quaternion ParseQuaternion(string quatStr)
-        {
-            string[] parts = quatStr.Split(";");
-            return new Quaternion(float.Parse(parts[0]), float.Parse(parts[1]), float.Parse(parts[2]), float.Parse(parts[3]));
-        }
+        public static Quaternion ParseQuaternion(string quatStr) => TryReadWorldRotation(quatStr, out var rotation)
+            ? rotation : throw new FormatException("Invalid network rotation.");
 
-        // NOT a test event, ran for when an admin uses an admin only command.
         public static void AdminEvent(string eventName, int actorNumber, string[] data)
         {
             string actorID = PhotonNetwork.CurrentRoom.GetPlayer(actorNumber)?.UserId;
@@ -416,37 +362,45 @@ namespace GPhys.PhysNetwork
 
         public static void NetwEventReceived(string msg)
         {
+            if (string.IsNullOrEmpty(msg)) return;
+            string[] args = msg.Split("[/]");
+            string command = args[0];
+            if (ReceivePossessionPacket(args) || ReceiveGameModePacket(args) || ReceivePlayerGrabPacket(args) || ReceiveMapPropPacket(args) || ReceiveGibPacket(args) || ReceiveMonsterPacket(args) || ReceiveSyncPacket(args)) return;
+            if (ReceiveObjectLifetime(args) || ReceiveObjectExplosion(args) || ReceiveVehiclePacket(args) || ReceiveNpcEffect(args) || ReceiveBlobulatorPacket(args)) return;
+            if (WeaponNetworkMessage.IsWeaponCommand(command))
+            {
+                ReceiveWeaponMessage(args);
+                return;
+            }
+
             try
             {
                 if (PhotonNetwork.InRoom || ignoreInRoomChecks)
                 {
-                    string[] args = msg.Split("[/]");
-                    string command = (string)args[0];
-
                     switch (command)
                     {
                         case "delete":
+                            if (args.Length != 2 || args[1].Length is < 1 or > 128 ||
+                                !SpendCommandBudget("legacy", "delete", 96f, 32f)) break;
 
                             #region delete command
 
                             foreach (GameObject obj in gpInst.createdObjects)
                             {
-                                if (obj.name != (string)args[1])
+                                if (!obj || obj.name != args[1] ||
+                                    !obj.TryGetComponent<NetworkedObject>(out var state) || state.isMine || state.HasIdUpdates)
                                     continue;
                                 gpInst.createdObjects.Remove(obj);
                                 GameObject.Destroy(obj);
                                 Console.WriteLine("[NETWORKING] deleted object " + (string)args[1] + ".");
                                 break;
                             }
-                            Console.WriteLine("[NETWORKING] failed to delete object " + (string)args[1] + ".");
-
                             #endregion delete command
 
                             break;
 
                         case "GunShipSpawned":
                             string gunshipID = (string)args[1];
-                            // if the gunship id matches one of ours, set a temp value to that, and then destroy all other gunships.
                             foreach (GameObject obj in gpInst.createdObjects)
                             {
                                 if (!obj.TryGetComponent<GunShip>(out var gunship))
@@ -464,86 +418,8 @@ namespace GPhys.PhysNetwork
                             break;
 
                         case "caraction":
-                            string carID = (string)args[1];
-                            string action2 = (string)args[2];
-                            string[] extraData2 = args.Length > 3 ? args.Skip(3).ToArray() : new string[] { };
-                            foreach (GameObject obj in gpInst.createdObjects)
-                            {
-                                if (!obj.TryGetComponent<GVehicle>(out var vehicle))
-                                    continue;
-                                if (SpawnedObjectAndIDs[obj] != carID)
-                                    continue;
-                                // get the actual type (since GVehicle is an abstract)
-                                switch (vehicle.GetType().Name.ToLower())
-                                {
-                                    case "apc":
-                                        if (action2 == "ShootRocket")
-                                        {
-                                            ((APC)vehicle).FireRocket(ParseVector3(extraData2[0]));
-                                            Console.WriteLine("[NETWORKING] boosted scout car " + carID + ".");
-                                        }
-                                        break;
-
-                                    case "airboat":
-                                        var airboat = (Airboat)vehicle;
-                                        switch (action2)
-                                        {
-                                            case "rotateweapon":
-                                                if (airboat.WeaponAim != null)
-                                                {
-                                                    Quaternion weaponRot = ParseQuaternion(extraData2[0]);
-                                                    airboat.WeaponAim.rotation = weaponRot;
-                                                    Console.WriteLine("[NETWORKING] networked airboat weapon rotation " + carID + ".");
-                                                }
-                                                break;
-
-                                            case "startshoot":
-                                                airboat.isShooting = true;
-                                                Console.WriteLine("[NETWORKING] networked airboat start shoot " + carID + ".");
-                                                break;
-
-                                            case "stopshoot":
-                                                airboat.isShooting = false;
-                                                Console.WriteLine("[NETWORKING] networked airboat stop shoot " + carID + ".");
-                                                break;
-                                        }
-                                        break;
-                                    case "apache":
-                                        var apache = (Apache)vehicle;
-                                        switch (action2)
-                                        {
-                                            case "rotateweaponapache":
-                                                if (apache.WeaponAim != null)
-                                                {
-                                                    Quaternion weaponRot = ParseQuaternion(extraData2[0]);
-                                                    apache.WeaponAim.rotation = weaponRot;
-                                                    Console.WriteLine("[NETWORKING] networked apache weapon rotation " + carID + ".");
-                                                }
-                                                break;
-                                            case "startshootapache":
-                                                apache.isShooting = true;
-                                                Console.WriteLine("[NETWORKING] networked apache start shoot " + carID + ".");
-                                                break;
-                                            case "stopshootapache":
-                                                apache.isShooting = false;
-                                                Console.WriteLine("[NETWORKING] networked apache stop shoot " + carID + ".");
-                                                break;
-
-                                            case "startfiringrockets":
-                                                apache.isFiringRockets = true;
-                                                Console.WriteLine("[NETWORKING] networked apache start firing rockets " + carID + ".");
-                                                break;
-                                            case "stopfiringrockets":
-                                                apache.isFiringRockets = false;
-                                                Console.WriteLine("[NETWORKING] networked apache stop firing rockets " + carID + ".");
-                                                break;
-                                        }
-                                        break;
-                                }
-                                break;
-                            }
+                            ReceiveLegacyVehicleAction(args);
                             break;
-
                         case "adminevent":
                             {
                                 string eventName = (string)args[1];
@@ -555,150 +431,22 @@ namespace GPhys.PhysNetwork
                                 break;
                             }
 
-                        case "gamemode":
-                            string gmName = args[1];
-                            string eventType = args[2];
-                            string senderId = args[3];
-                            string[] eventArgs = args.Length > 4 ? args[4].Split(',') : new string[0];
-
-                            var activeGameMode = CGPhysGameMode.currentGameMode; 
-                            if (activeGameMode != null && activeGameMode.Name == gmName)
-                            {
-                                activeGameMode.OnNetworkGameModeEvent(eventType, senderId, eventArgs);
-                            }
-                            break;
-
-
                         // example: AddonMain.SendNetworkEvent("objectevent", "shootgrenade", "objectID123", "playerID456");
                         case "objectevent":
-                            string oaction = (string)args[1];
-                            string oID = (string)args[2];
-                            string pId = args.Length > 3 ? (string)args[3] : "";
+                            if (args.Length < 3 || (string)args[1] != "shootgrenade") break;
+                            string grenadeSender = args.Length > 3 ? (string)args[3] : "";
+                            if (grenadeSender == PossessionLocalId) break;
                             foreach (GameObject obj in gpInst.createdObjects)
                             {
-                                if(!obj.GetComponent<NetworkedObject>())
-                                    continue;
-                                if (SpawnedObjectAndIDs[obj] != oID)
-                                    continue;
-                                /*if (pId == PhotonNetwork.LocalPlayer.UserId)
-                                    continue;*/
-
-                                switch(oaction)
-                                {
-                                    case "shootgrenade":
-                                        if (obj.TryGetComponent<SMG>(out var smg))
-                                        {
-                                            smg.ShootGrenade();
-                                            Console.WriteLine($"[NETWORKING] networked SMG grenade shot from player {pId}");
-                                        }
-                                        break;
-                                }
+                                if (!obj || !obj.TryGetComponent<NetworkedObject>(out var ownership) || ownership.isMine ||
+                                    !SpawnedObjectAndIDs.TryGetValue(obj, out var grenadeId) || grenadeId != (string)args[2]) continue;
+                                if (obj.TryGetComponent<SMG>(out var smg)) smg.ReplayLaunch(grenadeSender, default);
+                                break;
                             }
                             break;
 
-                        case "holdableaction":
-                            {
-                                string holdableIndex = (string)args[1];
-                                string action = (string)args[2];
-                                string playerID3 = args.Length > 3 ? (string)args[3] : "";
-                                string extraData = args.Length > 4 ? (string)args[4] : "";
-
-                                GPhysNetworkPlayer player = gpInst.FindPlayerVRRigByID(playerID3)?.GetComponent<GPhysNetworkPlayer>();
-                                GPhysHoldable holdable = player?.allHoldables[int.Parse(holdableIndex)];
-                                if (holdable != null)
-                                {
-                                    GameObject obj = holdable.gameObject;
-                                    switch (action)
-                                    {
-                                        case "shoot":
-                                            if (obj.TryGetComponent<Pistol>(out var pistol))
-                                            {
-                                                bool leftHand = bool.Parse(extraData);
-                                                pistol.Shoot(leftHand);
-                                                Console.WriteLine($"[NETWORKING] networked pistol shot from player {playerID3}");
-                                            }
-                                            break;
-
-                                        case "reload":
-                                            if (obj.TryGetComponent<Pistol>(out var pistolReload))
-                                            {
-                                                pistolReload.StartReload();
-                                                Console.WriteLine($"[NETWORKING] networked pistol reload from player {playerID3}");
-                                            }
-                                            if (obj.TryGetComponent<SMG>(out var smgReload))
-                                            {
-                                                smgReload.StartReload();
-                                                Console.WriteLine($"[NETWORKING] networked SMG reload from player {playerID3}");
-                                            }
-                                            break;
-
-                                        case "launchrocket":
-                                            if (obj.TryGetComponent<RocketLauncher>(out var launcher))
-                                            {
-                                                launcher.LaunchRocket();
-                                                Console.WriteLine($"[NETWORKING] networked rocket launch from player {playerID3}");
-                                            }
-                                            break;
-
-                                        case "taufire":
-                                            if (obj.TryGetComponent<TauCannon>(out var tau))
-                                            {
-                                                string[] data = extraData.Split(';');
-                                                float damage2 = float.Parse(data[0]);
-                                                bool leftHand = bool.Parse(data[1]);
-                                                tau.Fire(damage2);
-                                                Console.WriteLine($"[NETWORKING] networked tau cannon fire from player {playerID3}");
-                                            }
-                                            break;
-
-                                        case "taucharge":
-                                            if (obj.TryGetComponent<TauCannon>(out var tauCharge))
-                                            {
-                                                tauCharge.StartCharging();
-                                                Console.WriteLine($"[NETWORKING] networked tau cannon charge start from player {playerID3}");
-                                            }
-                                            break;
-
-                                        case "taurelease":
-                                            if (obj.TryGetComponent<TauCannon>(out var tauRelease))
-                                            {
-                                                tauRelease.ReleaseCharge();
-                                                Console.WriteLine($"[NETWORKING] networked tau cannon charge release from player {playerID3}");
-                                            }
-                                            break;
-
-                                        case "displacercharge":
-                                            if (obj.TryGetComponent<DisplacerCannon>(out var displaceCharge))
-                                            {
-                                                bool leftHand = bool.Parse(extraData);
-                                                gpInst.StartCoroutine(displaceCharge.Charge(leftHand));
-                                                Console.WriteLine($"[NETWORKING] networked displacer cannon charge from player {playerID3}");
-                                            }
-                                            break;
-
-                                        case "shootgrenade":
-                                            if (obj.TryGetComponent<SMG>(out var smg))
-                                            {
-                                                smg.ShootGrenade();
-                                                Console.WriteLine($"[NETWORKING] networked SMG grenade shot from player {playerID3}");
-                                            }
-                                            break;
-
-                                        case "displacershoot":
-                                            if (obj.TryGetComponent<DisplacerCannon>(out var displaceShoot))
-                                            {
-                                                bool leftHand = bool.Parse(extraData);
-                                                displaceShoot.Shoot(leftHand);
-                                                Console.WriteLine($"[NETWORKING] networked displacer cannon shot from player {playerID3}");
-                                            }
-                                            break;
-                                    }
-                                    break;
-                                }
-                                break;
-                            }
-
                         case "canisterstrike":
+                            if (args.Length != 6 || !SpendCommandBudget("legacy", command, 8f, 2f)) break;
 
                             #region canister strike command
 
@@ -716,6 +464,7 @@ namespace GPhys.PhysNetwork
                             break;
 
                         case "canisterbarrage":
+                            if (args.Length != 5 || !SpendCommandBudget("legacy", command, 3f, .5f)) break;
 
                             #region canister barrage command
 
@@ -732,98 +481,57 @@ namespace GPhys.PhysNetwork
                             break;
 
                         case "flamespawn":
-
-                            #region flame spawn command
-
-                            string flameType = (string)args[1];
-                            string flamePosStr = (string)args[2];
-                            string flameRotStr = (string)args[3];
-                            string flameLifetimeStr = (string)args[4];
-
-                            GPhys.Types.FlameManager.HandleFlameSpawnReceived(
-                                flameType, flamePosStr, flameRotStr, flameLifetimeStr);
-
-                            #endregion flame spawn command
-
+                            if (args.Length == 5 && SpendCommandBudget("legacy", command, 30f, 24f))
+                                FlameManager.HandleFlameSpawnReceived(args[1], args[2], args[3], args[4]);
                             break;
-
                         case "flamesspawn":
-
-                            #region flames spawn command
-
-                            string flamesType = (string)args[1];
-                            string flamesPosStr = (string)args[2];
-                            string flamesCountStr = (string)args[3];
-                            string flamesForceStr = (string)args[4];
-                            string flamesLifetimeStr = (string)args[5];
-
-                            GPhys.Types.FlameManager.HandleFlamesSpawnReceived(
-                                flamesType, flamesPosStr, flamesCountStr, flamesForceStr, flamesLifetimeStr);
-
-                            #endregion flames spawn command
-
+                            if (AcceptFlamePacket(args, 6))
+                                FlameManager.HandleFlamesSpawnReceived(args[1], args[2], args[3], args[4], args[5],
+                                    args.Length > 6 ? args[6] : null);
                             break;
-
                         case "flameexplosion":
-
-                            #region flame explosion command
-
-                            string explosionType = (string)args[1];
-                            string explosionPosStr = (string)args[2];
-                            string explosionCountStr = (string)args[3];
-                            string explosionRadiusStr = (string)args[4];
-                            string explosionUpwardStr = (string)args[5];
-                            string explosionLifetimeStr = (string)args[6];
-
-                            GPhys.Types.FlameManager.HandleFlameExplosionReceived(
-                                explosionType, explosionPosStr, explosionCountStr, explosionRadiusStr,
-                                explosionUpwardStr, explosionLifetimeStr);
-
-                            #endregion flame explosion command
-
+                            if (AcceptFlamePacket(args, 7))
+                                FlameManager.HandleFlameExplosionReceived(args[1], args[2], args[3], args[4], args[5], args[6],
+                                    args.Length > 7 ? args[7] : null);
                             break;
-
                         case "igniteentity":
-
-                            #region ignite entity command
-
-                            string entityId = (string)args[1];
-                            string isPlayerStr = (string)args[2];
-                            string entityPosStr = (string)args[3];
-
-                            GPhys.Types.FlameManager.HandleIgniteEntityReceived(
-                                entityId, isPlayerStr, entityPosStr);
-
-                            #endregion ignite entity command
-
+                            ReceiveIgniteEntity(args);
+                            break;
+                        case "igniteplayer":
+                            ReceiveIgnitePlayer(args);
                             break;
 
                         case "create":
 
                             #region create command
 
+                            if (args.Length is < 4 or > 8 || args[1].Length is < 1 or > 128 ||
+                                (args.Length > 7 && args[7] != ObjectSceneKey())) break;
+                            string createSender = args.Length > 5 ? args[5] : "";
+                            if (createSender == LocalNetworkId ||
+                                (createSender.Length != 0 && (createSender.Length > 128 || FindRoomPlayer(createSender) == null)) ||
+                                !SpendCommandBudget(createSender.Length == 0 ? "legacy" : createSender, "create", 96f, 40f)) break;
+                            string id = args.Length > 4 ? args[4] : null;
+                            if (KnowsSpawnId(id) || (id != null && objectTombstones.Contains(id))) break;
+                            bool monsterMatchObject = args.Length > 6 && args[6] == "monster";
+                            if (monsterMatchObject && (GPhys.Types.GameModes.BeTheMonster.Active is not { } monsterMode ||
+                                !monsterMode.AcceptsMonsterReplica(args[5], id))) break;
                             string type = (string)args[1];
                             string typeNoClone = type.Replace("(Clone)", "");
                             string cleanedUpType = typeNoClone.Trim();
                             Console.WriteLine("[NETWORKING] create event for " + type + ".");
                             Console.WriteLine($"[NETWORKING] aka {typeNoClone}");
-                            string[] posArr = ((string)args[2]).Split(";");
-                            Vector3 pos = new Vector3(float.Parse(posArr[0]), float.Parse(posArr[1]), float.Parse(posArr[2]));
-
-                            string[] rotArr = ((string)args[3]).Split(";");
-                            Quaternion rot = new Quaternion(float.Parse(rotArr[0]), float.Parse(rotArr[1]), float.Parse(rotArr[2]), float.Parse(rotArr[3]));
+                            if (!TryReadWorldVector(args[2], out var pos) || !TryReadWorldRotation(args[3], out var rot)) break;
 
                             bool created = true;
                             GameObject tuff = null;
-                            tuff = Plugin.Instance.SpawnObjectWithName(cleanedUpType, pos, rot);
-                            string id = args.Length > 4 ? (string)args[4] : null;
-                            SpawnedObjectAndIDs.Add(tuff, id);
+                            tuff = SpawnReplica(() => Plugin.Instance.SpawnObjectWithName(cleanedUpType, pos, rot, allowApproximateName: false));
 
                             /*gpInst.allPrefabs.ToList().ForEach(prefab =>
                             {
                                 if (prefab.Prefab.name.Contains(typeNoClone))
                                 {
-                                    Debug.Log("[NETWORKING] spawning from prefab list: " + prefab.Prefab.name);
+                                    Log.Info("[NETWORKING] spawning from prefab list: " + prefab.Prefab.name);
                                     tuff = prefab.SpawnFunc(pos, rot);
                                     created = true;
                                 }
@@ -831,7 +539,7 @@ namespace GPhys.PhysNetwork
                             created = tuff != null;
                             if (created)
                             {
-                                Debug.Log("[NETWORKING] spawning from prefab list: " + cleanedUpType);
+                                Log.Info("[NETWORKING] spawning from prefab list: " + cleanedUpType);
                             }
 
                             if (!created)
@@ -854,6 +562,10 @@ namespace GPhys.PhysNetwork
 
                                     case "Battery_P(Clone)":
                                         gpInst.SpawnBattery(pos, rot);
+                                        break;
+
+                                    case "HealthKit_P(Clone)":
+                                        gpInst.SpawnHealthKit(pos, rot);
                                         break;
 
                                     case "PhysGun_P(Clone)":
@@ -898,6 +610,34 @@ namespace GPhys.PhysNetwork
 
                                     case "HEVLongJump_P(Clone)":
                                         gpInst.SpawnHEVLongJumpModule(pos, rot);
+                                        break;
+
+                                    case "Barnacle_P(Clone)":
+                                        gpInst.SpawnBarnacle(pos, rot);
+                                        break;
+
+                                    case "Zombie_P(Clone)":
+                                        gpInst.SpawnZombie(pos, rot);
+                                        break;
+
+                                    case "ZombieTorso_P(Clone)":
+                                        gpInst.SpawnZombie(pos, rot, true);
+                                        break;
+
+                                    case "PoisonZombie_P(Clone)":
+                                        gpInst.SpawnPoisonZombie(pos, rot);
+                                        break;
+
+                                    case "FastZombie_P(Clone)":
+                                        gpInst.SpawnFastZombie(pos, rot);
+                                        break;
+
+                                    case "FastZombieTorso_P(Clone)":
+                                        gpInst.SpawnFastZombie(pos, rot, true);
+                                        break;
+
+                                    case "Zombine_P(Clone)":
+                                        gpInst.SpawnZombine(pos, rot);
                                         break;
 
                                     case "Headcrab_P(Clone)":
@@ -948,9 +688,12 @@ namespace GPhys.PhysNetwork
                                         gpInst.SpawnStrider(pos, rot);
                                         break;
 
+                                    case "Advisor_P(Clone)":
+                                        gpInst.SpawnAdvisor(pos, rot);
+                                        break;
+
                                     case "Gonarch_P(Clone)":
-                                        Gonarch gon = (Gonarch)gpInst.SpawnGonarch(pos, rot);
-                                        gon.gameObject.AddComponent<GonarchExtension>();
+                                        gpInst.SpawnGonarch(pos, rot);
                                         break;
 
                                     case "Nihilanth_P(Clone)":
@@ -971,6 +714,10 @@ namespace GPhys.PhysNetwork
 
                                     case "AntlionGuard_P(Clone)":
                                         gpInst.SpawnAntlionGuard(pos, rot);
+                                        break;
+
+                                    case "AntlionGuardian_P(Clone)":
+                                        gpInst.SpawnAntlionGuardian(pos, rot);
                                         break;
 
                                     case "Turret_P(Clone)":
@@ -1005,7 +752,7 @@ namespace GPhys.PhysNetwork
                                         gpInst.SpawnXenSpore(pos, rot, XenSpore.SporeSize.Small);
                                         break;
 
-                                    case "Vortigaunt_P(Clone)":
+                                    case "Vortigaunt(Clone)":
                                         gpInst.SpawnVortigaunt(pos, rot);
                                         break;
 
@@ -1025,14 +772,6 @@ namespace GPhys.PhysNetwork
                                         break;
                                     case "Controller_P(Clone)":
                                         gpInst.SpawnAlienController(pos, rot);
-                                        break;
-
-                                    case "Zombie_P(Clone)":
-                                        gpInst.SpawnZombie(pos, rot);
-                                        break;
-
-                                    case "HEVZombie(Clone)":
-                                        gpInst.SpawnZombie(pos, rot, ZombieType.HEV);
                                         break;
 
                                     case "Ichthyosaur_P(Clone)":
@@ -1067,10 +806,6 @@ namespace GPhys.PhysNetwork
                                         gpInst.SpawnJalopy(pos, rot);
                                         break;
 
-                                    case "Plane_P(Clone)":
-                                        gpInst.SpawnPlane(pos, rot);
-                                        break;
-
                                     case "Scientist_P(Clone)":
                                         gpInst.SpawnScientist(pos, rot);
                                         break;
@@ -1078,6 +813,10 @@ namespace GPhys.PhysNetwork
                                     case "BarneyCalhoun_P(Clone)":
                                     case "Barney_P(Clone)":
                                         gpInst.SpawnBarneyCalhoun(pos, rot);
+                                        break;
+
+                                    case "AlyxVance_P(Clone)":
+                                        gpInst.SpawnAlyxVanceNpc(pos, rot);
                                         break;
 
                                     case "Boid_P(Clone)":
@@ -1134,14 +873,14 @@ namespace GPhys.PhysNetwork
                                 break;
                             }
                             GameObject newObj = tuff ?? gpInst.createdObjects[gpInst.createdObjects.Count - 1];
-                            newObj.AddComponent<NetworkedObject>();
-                            if (newObj.TryGetComponent<Rigidbody>(out var body))
-                                body.isKinematic = true;
-                            if(newObj.TryGetComponent<NavMeshAgent>(out var agent))
-                            {
-                                agent.updatePosition = false; // prevent the agent from moving on its own, since we are controlling it via network updates
-                                agent.updateRotation = false; // prevent the agent from rotating on its own, since we are controlling it via network updates
-                            }
+                            RegisterRemoteObject(newObj, id);
+                            var replicaOwnership = newObj.GetComponent<NetworkedObject>();
+                            if (args.Length > 5 && FindRoomPlayer(args[5]) != null) replicaOwnership.OwnerId = args[5];
+                            replicaOwnership.MonsterMatchObject = monsterMatchObject;
+                            replicaOwnership.SpawnPrefab = cleanedUpType;
+                            replicaOwnership.PublishedRoom = weaponRoom;
+                            replicaOwnership.SceneKey = args.Length > 7 ? args[7] : ObjectSceneKey();
+                            if (!newObj.GetComponent<ReplicaBodyGuard>()) newObj.AddComponent<ReplicaBodyGuard>();
 
                             #endregion create command
 
@@ -1153,225 +892,33 @@ namespace GPhys.PhysNetwork
                             SendNetwEvent("iamusinggphys", recipientID);
                             break;
 
-                        case "selectweapon":
-                            string identification = args[1];
-                            int weaponIndex = int.Parse(args[2]);
-
-                            GPhysNetworkPlayer wepplayer = players[identification];
-                            VRRig wepRig = wepplayer.ParentVRRig;
-                            if(wepRig.OwningNetPlayer.UserId.ToLower() == identification.ToLower() && !wepRig.isLocal)
-                            {
-                                GPhysHoldable holdable = wepplayer.allHoldables[weaponIndex];
-                                wepplayer.SetHoldable(holdable);
-                            }
-
-                            break;
-
                         case "update":
 
                             #region update command
 
-                            string[] objects = ((string)args[1]).Split("&;;&");
-                            foreach (GameObject obj in gpInst.createdObjects)
-                            {
-                                if (!obj.TryGetComponent<NetworkedObject>(out var netwObj))
-                                    continue;
-                                try
-                                {
-                                    foreach (string objecttoset in objects)
-                                    {
-                                        string[] parts = objecttoset.Split(";");
-
-                                        string name = parts[0];
-                                        if (name != obj.name)
-                                            continue;
-
-                                        Vector3 newPos = new Vector3(float.Parse(parts[1]), float.Parse(parts[2]),
-                                            float.Parse(parts[3]));
-                                        Quaternion newRot = new Quaternion(float.Parse(parts[4]), float.Parse(parts[5]),
-                                            float.Parse(parts[6]), float.Parse(parts[7]));
-
-                                        string objectType = parts[8];
-
-                                        gpInst.StartCoroutine(MoveObject(obj, newPos, newRot));
-
-                                        if (parts.Length > 11 && !string.IsNullOrEmpty(parts[11]))
-                                        {
-                                            var data = DeserializeDictionary(parts[11]);
-                                            foreach (var obs in obj.GetComponents<IGPhysObservable>())
-                                            {
-                                                obs.OnGPhysDeserializeView(data);
-                                            }
-                                        }
-
-                                        var animator = obj.GetComponentInChildren<Animator>();
-                                        if (animator != null)
-                                        {
-                                            int networkClipHash = -1;
-
-                                            for (int k = 12; k < parts.Length; k++)
-                                            {
-                                                if (string.IsNullOrEmpty(parts[k])) continue;
-                                                var animSplit = parts[k].Split(':');
-                                                if (animSplit.Length != 2) continue;
-                                                string paramName = animSplit[0];
-                                                string paramValue = animSplit[1];
-
-                                                if (paramName == "currentclip")
-                                                {
-                                                    int.TryParse(paramValue, out networkClipHash);
-                                                    continue;
-                                                }
-
-                                                var param = animator.parameters.FirstOrDefault(p => p.name == paramName);
-                                                if (param == null) continue;
-
-                                                if (!param.name.Contains("BIG_AE_MOVE") || !param.name.Contains("MoveX") || !param.name.Contains("MoveZ") || !param.name.Contains("MoveY"))
-                                                    continue;
-
-                                                switch (param.type)
-                                                {
-                                                    case AnimatorControllerParameterType.Float:
-                                                        if (float.TryParse(paramValue, out float fval))
-                                                            animator.SetFloat(paramName, fval);
-                                                        break;
-                                                    case AnimatorControllerParameterType.Bool:
-                                                        if (bool.TryParse(paramValue, out bool bval))
-                                                            animator.SetBool(paramName, bval);
-                                                        break;
-                                                }
-                                            }
-
-                                            if (networkClipHash != -1)
-                                            {
-                                                AnimatorStateInfo stateInfo = animator.GetCurrentAnimatorStateInfo(0);
-                                                if (stateInfo.shortNameHash != networkClipHash)
-                                                {
-                                                    animator.CrossFade(networkClipHash, 0.1f, 0);
-                                                }
-                                            }
-                                        }
-
-                                        switch (objectType)
-                                        {
-                                            case "0":
-                                                break;
-
-                                            case "1":
-                                                float hp = float.Parse(parts[9]);
-                                                GNPC npc = obj.GetComponent<GNPC>();
-                                                npc.SetHealth(hp);
-
-                                                if (npc.GetType() == typeof(Gonarch))
-                                                {
-                                                    if (npc.gameObject.GetComponent<GonarchExtension>() is GonarchExtension ext)
-                                                    {
-                                                        if (Time.time - ext.lastGonarchCheckTime >= 0.7f)
-                                                        {
-                                                            ext.lastGonarchCheckTime = Time.time;
-                                                            FieldInfo pt = npc.GetType().GetField("playerTransform", BindingFlags.NonPublic | BindingFlags.Instance);
-                                                            Transform closestPlayer = null;
-                                                            float closestDistance = float.MaxValue;
-                                                            foreach (var player in PhotonNetwork.PlayerList)
-                                                            {
-                                                                VRRig playerObj = GorillaGameManager.instance.FindPlayerVRRig(player);
-                                                                if (playerObj == null)
-                                                                    continue;
-                                                                float distance = Vector3.Distance(npc.transform.position, playerObj.transform.position);
-                                                                if (distance < closestDistance)
-                                                                {
-                                                                    closestDistance = distance;
-                                                                    closestPlayer = playerObj.transform;
-                                                                }
-                                                            }
-                                                            if (closestPlayer != null)
-                                                            {
-                                                                pt.SetValue(npc, closestPlayer);
-                                                            }
-                                                        }
-                                                    }
-                                                }
-
-                                                if (parts.Length > 10 && parts[10].ToString() != string.Empty)
-                                                {
-                                                    #region ai handler
-
-                                                    string stateStr = parts[10];
-                                                    npc.ForceChangeState(stateStr);
-
-                                                    #endregion ai handler
-                                                }
-                                                break;
-                                        }
-                                        List<string> objlist = objects.ToList();
-                                        objlist.Remove(objecttoset);
-                                        objects = objlist.ToArray();
-                                        break;
-                                    }
-                                }
-                                catch (Exception) { }
-                            }
+                            if (args.Length == 2) ApplyObjectUpdates(args[1]);
 
                             #endregion update command
 
                             break;
 
                         case "harm":
+                            ApplyLegacyNpcDamage(args);
+                            break;
 
-                            #region harm command
-
-                            string nameOfThingToDamage = args[1];
-                            float damage = float.Parse(args[2]);
-                            string damager = args.Length > 3 ? args[3] : "unknown";
-                            foreach (GameObject obj in gpInst.createdObjects)
-                            {
-                                if (nameOfThingToDamage != obj.name)
-                                    continue;
-                                if (obj.TryGetComponent<NetworkedObject>(out var nobj))
-                                    continue;
-
-                                if (obj.TryGetComponent<GNPC>(out var thingToDamage))
-                                {
-                                    if (thingToDamage.IsDead)
-                                        continue;
-                                    if (thingToDamage is Gargantua gargantua)
-                                        gargantua.ApplyReplicatedDamage(damage, damager);
-                                    else if (thingToDamage is Tentacle tentacle)
-                                        tentacle.ApplyReplicatedDamage(damage, damager);
-                                    else if (thingToDamage is GPhys.Types.Objects.BossNPCs.Nihilanth nihilanth)
-                                        nihilanth.ApplyReplicatedDamage(damage, damager);
-                                    else
-                                        thingToDamage.TakeDamage(damage, damager);
-                                    break;
-                                }
-                            }
-
-                            #endregion harm command
-
+                        case PoisonCommand:
+                            ApplyPoison(args);
                             break;
 
                         // example to send: AddonMain.SendNetwEvent("harmplayer", PhotonNetwork.LocalPlayer.UserId, "10", "networked event");
                         case "harmplayer":
-                            string userId = args[1];
-                            if(PhotonNetwork.LocalPlayer.UserId == userId)
-                            {
-                                float damage2 = float.Parse(args[2]);
-                                string damager2 = args.Length > 3 ? args[3] : "unknown";
-                                GTHealth.Instance.Damage(damage2, damager2);
-                            }
-                            break;
-
-                        // example to send: AddonMain.SendNetwEvent("shootprojectile", "0,1,2", "3,4,5", "bulletType", "1.5");
-                        case "shootprojectile":
-                            Vector3 startPos = ParseVector3(args[1]);
-                            Vector3 targetPos = ParseVector3(args[2]);
-                            BulletConfig config = ShootLibrary.Instance.GetBulletConfigFromString(args[3]);
-                            float damageMultiplier = args.Length > 4 ? float.Parse(args[4]) : 1f;
-
-                            if (config != null)
-                            {
-                                ShootLibrary.Instance.FireShot(config.bulletType, startPos, targetPos, new GameObject("owner").transform, null, damageMultiplier);
-                            }
+                            if (args.Length is < 3 or > 5 || args[1] != LocalNetworkId || !GTHealth.Instance ||
+                                !TryReadPlayerDamage(args[2], out float damage2)) break;
+                            string harmSender = args.Length == 5 ? args[4] : "legacy";
+                            if (args.Length == 5 && (harmSender.Length is < 1 or > 128 || harmSender == LocalNetworkId ||
+                                FindRoomPlayer(harmSender) == null)) break;
+                            if (SpendCommandBudget(harmSender, "harmplayer", 20f, 12f))
+                                GTHealth.Instance.Damage(damage2, SafeDamageSource(args.Length > 3 ? args[3] : null));
                             break;
 
                         default:
@@ -1384,7 +931,7 @@ namespace GPhys.PhysNetwork
                     }
                 }
             }
-            catch (Exception) { }
+            catch (Exception swallowed) { Log.Chatty($"PhysNetworking.NetwEventReceived shrugged off {swallowed.GetType().Name}: {swallowed.Message}"); }
         }
         public static Dictionary<string, object> GetNetworkedValues(GameObject obj)
         {
@@ -1394,7 +941,7 @@ namespace GPhys.PhysNetwork
                 if (comp == null) continue;
                 var type = comp.GetType();
 
-                // Fields
+                // fields
                 foreach (var field in type.GetFields(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance))
                 {
                     if (Attribute.IsDefined(field, typeof(NetworkedValueAttribute)))
@@ -1402,7 +949,7 @@ namespace GPhys.PhysNetwork
                         dict[type.FullName + "." + field.Name] = field.GetValue(comp);
                     }
                 }
-                // Properties
+                // properties
                 foreach (var prop in type.GetProperties(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance))
                 {
                     if (Attribute.IsDefined(prop, typeof(NetworkedValueAttribute)) && prop.CanRead)
@@ -1440,16 +987,146 @@ namespace GPhys.PhysNetwork
             }
         }
 
+        private static readonly List<GameObject> deadSpawnKeys = new();
+
         public static void CL_()
         {
-            // clean up null SpawnedObjectAndIDs dict<gameobject,string> objects
-            for (int i = 0; i < SpawnedObjectAndIDs.Count; i++)
+            deadSpawnKeys.Clear();
+            foreach (var pair in SpawnedObjectAndIDs)
+                if (pair.Key == null) deadSpawnKeys.Add(pair.Key);
+            foreach (var key in deadSpawnKeys) SpawnedObjectAndIDs.Remove(key);
+            deadSpawnKeys.Clear();
+        }
+
+        private static void ApplyObjectUpdates(string payload)
+        {
+            if (payload.Length > 262144 || gpInst == null) return;
+            var replicasById = new Dictionary<string, GameObject>();
+            foreach (var entry in SpawnedObjectAndIDs)
+                if (entry.Key && IsLegacySpawnId(entry.Value)) replicasById[entry.Value] = entry.Key;
+            string scene = ObjectSceneKey();
+            foreach (string entry in payload.Split("&;;&"))
             {
-                var pair = SpawnedObjectAndIDs.ElementAt(i);
-                if (pair.Key == null)
+                string[] parts = entry.Split(";");
+                if (parts.Length == 4 && parts[0] == "npcbody")
                 {
-                    SpawnedObjectAndIDs.Remove(pair.Key);
+                    if (parts[2].Length is > 0 and <= 128 && FindRoomPlayer(parts[2]) != null)
+                        ReceiveNpcBody(parts[1], parts[2], parts[3]);
+                    continue;
                 }
+                if (parts.Length < 9 || parts[0].Length == 0) continue;
+                if (!TryGetObjectUpdateMetadata(parts, out var id, out var sender, out var data)) continue;
+                if (id != null && data.Contains(GPhys.Types.PropertyState.EncodedKey) && replicasById.TryGetValue(id, out var changed))
+                    ApplyPropertyState(changed, sender, scene, data);
+                if (id != null && replicasById.TryGetValue(id, out var obj) && CanApplyObjectUpdate(obj, out var state) &&
+                    state.SceneKey == scene && CurrentObjectOwner(obj, state) == sender && FindRoomPlayer(sender) != null)
+                {
+                    state.HasIdUpdates = true;
+                    try { ApplyObjectUpdate(obj, parts, data); }
+                    catch (Exception ex) { Log.Warn($"[NETW] Object update for {id} failed: {ex.Message}"); }
+                }
+            }
+        }
+
+        private static bool IsFlyingNpc(GameObject obj) =>
+            obj.TryGetComponent<GNPC>(out var npc) && NpcPossession.GetMovement(npc.GetType()) == NpcPossession.Movement.Fly;
+
+        private static bool CanApplyObjectUpdate(GameObject obj, out NetworkedObject owner)
+        {
+            owner = null;
+            return obj && obj.TryGetComponent(out owner) && !owner.isMine &&
+                !(obj.TryGetComponent<RemotePossessionView>(out var view) && view.Following) &&
+                !(obj.TryGetComponent<NetPropSync>(out var streamed) && streamed.Streaming);
+        }
+
+        private static void ApplyObjectUpdate(GameObject obj, string[] parts, string observables = null)
+        {
+            if (!ReadProjectileVector(parts, 1, out var newPos) ||
+                !TryParseNetworkFloat(parts[4], out float x) || !TryParseNetworkFloat(parts[5], out float y) ||
+                !TryParseNetworkFloat(parts[6], out float z) || !TryParseNetworkFloat(parts[7], out float w)) return;
+            var newRot = new Quaternion(x, y, z, w);
+            if (!Valid(newRot)) return;
+            string objectType = parts[8];
+
+            if (IsFlyingNpc(obj))
+                (obj.GetComponent<RemoteFlightPose>() ?? obj.AddComponent<RemoteFlightPose>()).Receive(newPos, newRot);
+            else
+                (obj.GetComponent<LegacyPoseMover>() ?? obj.AddComponent<LegacyPoseMover>()).MoveTo(newPos, newRot);
+
+            if (observables != null || (parts.Length > 11 && !string.IsNullOrEmpty(parts[11])))
+            {
+                var data = observables != null ? DecodeObservables(observables) : DeserializeDictionary(parts[11]);
+                if (data.TryGetValue("npcPose", out var pose) && pose is byte[] bytes && obj.TryGetComponent<GNPC>(out var actor))
+                    ReceiveNpcPose(actor, bytes);
+                foreach (var obs in obj.GetComponents<IGPhysObservable>())
+                {
+                    obs.OnGPhysDeserializeView(data);
+                }
+            }
+
+            var animator = obj.GetComponentInChildren<Animator>();
+            if (animator != null)
+            {
+                int networkClipHash = -1;
+                AnimatorControllerParameter[] parameters = null;
+
+                for (int k = 12; k < parts.Length; k++)
+                {
+                    if (string.IsNullOrEmpty(parts[k])) continue;
+                    var animSplit = parts[k].Split(':');
+                    if (animSplit.Length != 2) continue;
+                    string paramName = animSplit[0];
+                    string paramValue = animSplit[1];
+
+                    if (paramName == "currentclip")
+                    {
+                        int.TryParse(paramValue, out networkClipHash);
+                        continue;
+                    }
+
+                    parameters ??= animator.parameters;
+                    var param = parameters.FirstOrDefault(p => p.name == paramName);
+                    if (param == null) continue;
+
+                    if (!IsNetworkMovementParameter(param.name))
+                        continue;
+
+                    switch (param.type)
+                    {
+                        case AnimatorControllerParameterType.Float:
+                            if (TryParseNetworkFloat(paramValue, out float fval))
+                                animator.SetFloat(paramName, fval);
+                            break;
+                        case AnimatorControllerParameterType.Bool:
+                            if (bool.TryParse(paramValue, out bool bval))
+                                animator.SetBool(paramName, bval);
+                            break;
+                    }
+                }
+
+                if (networkClipHash != -1)
+                {
+                    AnimatorStateInfo stateInfo = animator.GetCurrentAnimatorStateInfo(0);
+                    if (stateInfo.shortNameHash != networkClipHash)
+                    {
+                        animator.CrossFade(networkClipHash, 0.1f, 0);
+                    }
+                }
+            }
+
+            if (objectType != "1") return;
+            if (parts.Length < 10 || !TryParseNetworkFloat(parts[9], out float hp) ||
+                !obj.TryGetComponent<GNPC>(out var npc)) return;
+            npc.SetHealth(hp);
+
+            if (observables == null && parts.Length > 10 && parts[10].Length != 0)
+            {
+                #region ai handler
+
+                string stateStr = parts[10];
+                npc.ForceChangeState(stateStr);
+
+                #endregion ai handler
             }
         }
 
@@ -1457,14 +1134,26 @@ namespace GPhys.PhysNetwork
 
         public static void SendNetwEvent(string type, params string[] stuff)
         {
-            if (!NetworkSystem.Instance.InRoom || ignoreInRoomChecks)
-                return;
+            if (type == "harmplayer" && stuff.Length >= 2 && TryReadPlayerDamage(stuff[1], out float damage) &&
+                GhostPlayers.TryDamageLocal(stuff[0], damage, stuff.Length > 2 ? stuff[2] : "unknown")) return;
+            if (NetworkSystem.Instance?.InRoom != true || ignoreInRoomChecks || !server) return;
+            if (type == "harmplayer" && stuff.Length == 3 && !string.IsNullOrEmpty(LocalNetworkId))
+                stuff = stuff.Append(LocalNetworkId).ToArray();
             string[] data = new string[] { type }.Concat(stuff).ToArray();
-            if (type != "update")
+            if (type == "update")
             {
-                CL_();
+                server.TrySendSnapshot(data.Join("[/]"));
+                return;
             }
+            CL_();
             server.SendMessage(data.Join("[/]"));
+        }
+
+        private static bool TryReadPlayerDamage(string value, out float damage)
+        {
+            if (!TryParseNetworkFloat(value, out damage) || damage <= 0f) return false;
+            damage = Mathf.Min(damage, 500f);
+            return true;
         }
 
         #region Unused
@@ -1531,101 +1220,59 @@ namespace GPhys.PhysNetwork
 
         public void Update()
         {
+            SendPlayerShots();
+            UpdateWeaponNetworking();
+            UpdateBlobulatorNetworking();
+            UpdatePlayerGrabNetworking();
+            UpdateGameModeNetworking();
+            UpdateGibNetworking();
+            UpdateMonsterNetworking();
+            UpdateSyncNetworking();
+            UpdateMapPropNetworking();
+            UpdatePossessionNetworking();
+            UpdateObjectLifetime();
             if (!PhotonNetwork.InRoom || ignoreInRoomChecks)
                 return;
 
-            #region Object Creation
-
-            if (gpInst.createdObjects.Count > oldObjs.Count)
-            {
-                try
-                {
-                    GameObject newCreation = gpInst.createdObjects[gpInst.createdObjects.Count - 1];
-                    if (!newCreation.TryGetComponent<NetworkedObject>(out var netwObj))
-                    {
-                        Console.WriteLine("[NETWORKING] detected new creation! " + newCreation.name);
-                        string pos = newCreation.transform.position.x.ToString() + ";" + newCreation.transform.position.y.ToString() + ";" + newCreation.transform.position.z.ToString();
-                        string rot = newCreation.transform.rotation.x.ToString() + ";" + newCreation.transform.rotation.y.ToString() + ";" + newCreation.transform.rotation.z.ToString() + ";" + newCreation.transform.rotation.w.ToString();
-                        StringBuilder sb = new StringBuilder();
-                        sb.Append("created_obj_");
-                        sb.Append(newCreation.GetInstanceID().ToString());
-                        sb.Append("_");
-                        sb.Append(DateTime.Now.Ticks);
-                        SpawnedObjectAndIDs.Add(newCreation, sb.ToString());
-                        newCreation.AddComponent<NetworkedObject>().isMine = true;
-                        string id = sb.ToString();
-                        SendNetwEvent("create", newCreation.name, pos, rot, id);
-                    }
-                }
-                catch (Exception ex) { Console.WriteLine("[NETWORKING] failed to detect new creation: " + ex.Message); }
-            }
-
-            #endregion Object Creation
-
-            #region Object Deletion
+            #region Object Creation and Deletion
 
             gpInst.createdObjects.RemoveAll(o => o == null);
 
-            List<(int, string, string)> newObjects = new List<(int, string, string)>();
+            int spawnBudget = NetworkSystem.Instance?.InRoom == true && server && weaponRoom != null ? 8 : 0;
 
             for (int i = 0; i < gpInst.createdObjects.Count; i++)
             {
                 GameObject obj = gpInst.createdObjects[i];
-                bool isNetworked = obj.TryGetComponent<NetworkedObject>(out var netwObj);
-                newObjects.Add((obj.GetInstanceID(), (isNetworked ? "1" : "0"), obj.name));
-            }
-
-            List<(int, string, string)> removedItems = new List<(int, string, string)>(oldObjs);
-
-            for (int i = 0; i < newObjects.Count; i++)
-            {
-                var obj = newObjects[i];
-                int index = removedItems.FindIndex(o => o.Item1 == obj.Item1);
-                if (index != -1)
-                    removedItems.RemoveAt(index);
-            }
-            if (newObjects.Count == 0 && oldObjs.Count != 0)
-            {
-                for (int i = 0; i < removedItems.Count; i++)
+                obj.TryGetComponent<NetworkedObject>(out var netwObj);
+                if (spawnBudget > 0 && TryPrepareLegacySpawn(obj, ref netwObj, out var id))
                 {
-                    var removedItem = removedItems[i];
-                    GameObject removedObj = gpInst.createdObjects.FirstOrDefault(o => o.GetInstanceID() == removedItem.Item1);
-                    string objName = removedItem.Item3;
-                    Console.WriteLine("[NETWORKING] detected destroy all! " + objName + ".");
-                    SendNetwEvent("delete", objName);
+                    netwObj.PublishedRoom = weaponRoom;
+                    netwObj.SceneKey = ObjectSceneKey();
+                    SendNetwEvent("create", LegacyCreateFields(obj, netwObj, id));
+                    netwObj.LegacyPublished = true;
+                    spawnBudget--;
                 }
             }
-            else
-            {
-                for (int i = 0; i < removedItems.Count; i++)
-                {
-                    var removedItem = removedItems[i];
-                    if (removedItem.Item2 == "1")
-                        continue;
-                    GameObject removedObj = gpInst.createdObjects.FirstOrDefault(o => o.GetInstanceID() == removedItem.Item1);
-                    string objName = removedItem.Item3;
-                    Console.WriteLine("[NETWORKING] detected object deletion! " + objName + ".");
-                    SendNetwEvent("delete", objName);
-                }
-            }
-            oldObjs = new List<(int, string, string)>(newObjects);
 
-            #endregion Object Deletion
+            #endregion Object Creation and Deletion
 
             #region Object Updating
 
             if (Time.time < lastDataSentTime)
                 return;
             List<string> dataToSend = new List<string>();
+            string updateScene = ObjectSceneKey();
             for (int i = 0; i < gpInst.createdObjects.Count; i++)
             {
                 try
                 {
                     GameObject obj = gpInst.createdObjects[i];
+                    if (IsBlobulatorObject(obj) || IsLocalOnlyObject(obj)) continue;
                     if (obj.TryGetComponent<NetworkedObject>(out var netwObj))
                     {
-                        if(!netwObj.isMine)
-                            continue;
+                        if (!netwObj.isMine || !netwObj.LegacyPublished) continue;
+                        if (!SpawnedObjectAndIDs.TryGetValue(obj, out var updateId) || !IsLegacySpawnId(updateId) ||
+                            netwObj.PublishedRoom != weaponRoom || netwObj.SceneKey != updateScene) continue;
                         dataToSend.Add($"{obj.name}" +
                                        $";{obj.transform.position.x};{obj.transform.position.y};{obj.transform.position.z}" +
                                        $";{obj.transform.rotation.x};{obj.transform.rotation.y};{obj.transform.rotation.z};{obj.transform.rotation.w}"
@@ -1649,24 +1296,18 @@ namespace GPhys.PhysNetwork
                         foreach (var obs in obj.GetComponents<IGPhysObservable>())
                             obs.OnGPhysSerializeView(data);
 
-                        if (data.Count > 0)
-                        {
-                            string serialized = SerializeDictionary(data);
-
-                            dataToSend[dataToSend.Count - 1] += ";" + serialized;
-                        }
+                        dataToSend[dataToSend.Count - 1] += ";" + SerializeDictionary(data);
 
                         #region anims
                         if (obj.GetComponentInChildren<Animator>() != null)
                         {
-                            // send all floats and bools from the animator aswell as the current clip
                             Animator anim = obj.GetComponentInChildren<Animator>();
                             AnimatorControllerParameter[] parameters = anim.parameters;
                             for(int j = 0; j < parameters.Length; j++)
                             {
                                 AnimatorControllerParameter param = parameters[j];
-                                // only network movement params
-                                if(!param.name.Contains("BIG_AE_MOVE") || !param.name.Contains("MoveX") || !param.name.Contains("MoveZ") || !param.name.Contains("MoveY"))
+                                // just the movement ones
+                                if(!IsNetworkMovementParameter(param.name))
                                     continue;
                                 if (param.type == AnimatorControllerParameterType.Float)
                                 {
@@ -1679,7 +1320,7 @@ namespace GPhys.PhysNetwork
                                     dataToSend[dataToSend.Count - 1] += $";{param.name}:{value}";
                                 }
                             }
-                            // and send the current clip name
+                            // and the clip name
                             AnimatorStateInfo stateInfo = anim.GetCurrentAnimatorStateInfo(0);
                             dataToSend[dataToSend.Count - 1] += $";currentclip:{stateInfo.shortNameHash}";
                         }
@@ -1687,12 +1328,22 @@ namespace GPhys.PhysNetwork
                         {
                             dataToSend[dataToSend.Count - 1] += ";";
                         }
+                        string encoded = EncodeObservables(data);
+                        if (npc && CaptureNpcPose(npc) is byte[] pose)
+                        {
+                            data["npcPose"] = pose;
+                            string withPose = EncodeObservables(data);
+                            if (withPose.Length <= 4096) encoded = withPose;
+                        }
+                        dataToSend[dataToSend.Count - 1] += $";gphysobject:{updateId}|{LocalNetworkId}|{encoded}";
+
                         #endregion
                     }
                 }
-                catch (Exception) { }
+                catch (Exception swallowed) { Log.Chatty($"PhysNetworking.Update shrugged off {swallowed.GetType().Name}: {swallowed.Message}"); }
             }
-            SendNetwEvent("update", string.Join("&;;&", dataToSend));
+            AppendNpcBodies(dataToSend, LocalNetworkId);
+            if (dataToSend.Count > 0) SendNetwEvent("update", string.Join("&;;&", dataToSend));
 
             #endregion Object Updating
 
@@ -1755,6 +1406,36 @@ namespace GPhys.PhysNetwork
         }
 
         #endregion Update
+    }
+
+    internal sealed class LegacyPoseMover : MonoBehaviour
+    {
+        private Vector3 startPos, endPos;
+        private Quaternion startRot, endRot;
+        private float elapsed = 1f;
+        private const float Duration = .05f;
+
+        internal void MoveTo(Vector3 position, Quaternion rotation)
+        {
+            startPos = transform.position;
+            startRot = transform.rotation;
+            endPos = position;
+            endRot = rotation;
+            elapsed = 0f;
+            enabled = true;
+        }
+
+        private void Update()
+        {
+            if (elapsed >= Duration)
+            {
+                enabled = false;
+                return;
+            }
+            elapsed += Time.deltaTime;
+            float t = Mathf.Min(elapsed / Duration, 1f);
+            transform.SetPositionAndRotation(Vector3.Lerp(startPos, endPos, t), Quaternion.Slerp(startRot, endRot, t));
+        }
     }
 
     public interface IGPhysObservable

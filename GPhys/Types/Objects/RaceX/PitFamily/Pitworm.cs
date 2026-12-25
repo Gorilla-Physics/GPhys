@@ -13,649 +13,858 @@
 // THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND.
 // See the GPhys License for details.
 
-using GorillaLocomotion;
-using GPhys;
-using GPhys.Abstracts;
-using GPhys.Types;
-using GPhys.Types.Objects;
-using GPhys.Types.Objects.RaceX;
-using GPhys.Types.Objects.RaceX.PitFamily;
 using System;
-using System.Collections;
-using System.Collections.Generic;
-using System.Text;
+using GPhys.Abstracts;
+using GPhys.Types.Maps.GoldSrc;
+using GorillaLocomotion;
 using UnityEngine;
+using DamageType = GPhys.Types.GTHealth.DamageType;
+using Random = UnityEngine.Random;
 
 namespace GPhys.Types.Objects.RaceX.PitFamily
 {
-    public class Pitworm : GNPC
+    public sealed class Pitworm : GNPC
     {
+        private enum Activity { Idle, Scream, Swipe, EyeBlast, Flinch, Dead }
+
+        internal const float Unit = .019f;
+
+        internal const int LevelCount = 4;
+        private const float EyeHeight = 300f;
+        private static readonly float[] LevelOffsets = { EyeHeight, EyeHeight, EyeHeight, EyeHeight + 50f };
+
+        private const float HullRadius = 32f * Unit;
+        private const float HullHeight = 64f * Unit;
+
+        private const float LevelSpeed = 10f * Unit * 10f;
+        private const float LevelTolerance = 16f * Unit;
+
+        private const float BeamRange = 1280f * Unit;
+        private const float BeamWidth = 32f;
+        private const float BeamOffset = 80f * Unit;
+        private static readonly Color32 BeamColour = new(0, 255, 32, 255);
+        private const float BeamLife = .9f;
+        private const float BeamInterval = 1.1f;
+
+        private const float TorsoYawInner = 30f;
+        private const float TorsoYawOuter = 50f;
+        private const float HeadYawLimit = 45f;
+
+        internal const float Health = 90f;
+        internal const float BeamDamage = 15f;
+        internal const float SwipeDamage = 40f;
+        private const string Attacker = "Pit Worm";
+
+        private const float IdleTime = 190f / 35f;
+        private const float Idle2Time = 60f / 35f;
+        private const float AttackTime = 50f / 35f;
+        private const float AttackLowTime = 60f / 35f;
+        private const float ScreamTime = 70f / 30f;
+        private const float DoorClawTime = 90f / 30f;
+        private const float DoorClaw3Time = 80f / 30f;
+        private const float EyeBlastTime = 60f / 30f;
+        private const float PlatClaw1Time = 45f / 30f;
+        private const float PlatClaw2Time = 40f / 30f;
+        private const float FlinchTime = 60f / 30f;
+        private const float DeathTime = 300f / 30f;
+
+        private const float AttackHit = 34f / 50f;
+        private const float AttackLock = 32f / 50f;
+        private const float ClawReach = 425f * Unit;
+        private const float BeamTick = .1f;
+        private static readonly string[] ClawTips = { "Bone33", "Bone35", "Bone40", "Bone42" };
+        private const float EyeBlastShoot = 25f / 60f;
+
+        private const float HearingRadius = 34f;
+
+        private const string AudioPath = "assets/bundledassets/gphys/audio/pitworm/";
+        private const string EffectsPath = "assets/bundledassets/gphys/models/betterpitworm/effects/";
+
+        private readonly RaycastHit[] hits = new RaycastHit[32];
+        private readonly float[] levels = new float[LevelCount];
+
+        private Animator animator;
+        private AudioSource voice;
+        private Transform enemy, eye, neck, torso;
+        private Transform[] poseBones;
+        private Vector3[] safePositions;
+        private Quaternion[] safeRotations;
+        private Transform[] attackPoints;
+        private Vector3[] previousPoints;
+        private bool hasSafePose;
+        private bool hasLevelNodes;
+        private readonly float[] targetLevels = new float[LevelCount];
+        private Activity activity;
+        private string sequence;
+        private Material beamMaterial, glowMaterial;
+
+        private ASOPM audioMonitor;
+        private Vector3 queuedSoundPosition, lastSoundPosition;
+        private float queuedSoundDistance = float.PositiveInfinity;
+        private float lastSoundTime = float.NegativeInfinity;
+        private float soundYaw, heardUntil;
+
+        private float spawnYaw, desiredHeight;
+        private int level;
+        private bool topLevelLocked, lockYaw;
+        private float torsoYaw, idealTorsoYaw, headYaw, idealHeadYaw, headPitch;
+        private float actionEnd, eventAt, yawLockAt, nextIdle, lastEventTime, nextAttack, lastSeen;
+        private bool eventPending, swipeHit, firstSighting;
+        private float beamDirection = 1f;
+
+        private GoldSrcVisualEffects.RuntimeBeam beam;
+        private GameObject eyeGlow;
+        private float beamExpire, nextBeamTick, beamOffset;
+        private Vector3 beamTarget;
+
         public override string NpcClass => "Race-X";
+        public override string GetCurrentState() => activity.ToString();
+        public override Vector3 EyePosition() => eye ? eye.position : transform.position + Vector3.up * (EyeHeight * Unit);
+        public override Vector3 WorldSpaceCenter() => transform.position + Vector3.up * (HullHeight * .5f);
+        public override Color GetBloodColor() => new(.33f, .55f, .07f);
+        public override Vector3 GetHullMins() => new(-HullRadius, 0f, -HullRadius);
+        public override Vector3 GetHullMaxs() => new(HullRadius, HullHeight, HullRadius);
 
-        private enum State
+        internal int Level => level;
+        internal float LevelHeight(int index) => levels[Mathf.Clamp(index, 0, LevelCount - 1)];
+
+        protected override void InitializeGNPC()
         {
-            Idle,
-            Alert,
-            MeleeAttack,
-            RangedAttack,
-            Flinch,
-            Dead,
-        }
-
-        private State currentState = State.Idle;
-
-        public float turnSpeed = 60f;
-        public float detectionRange = 40f;
-
-        public float meleeRange = 15f;
-        public float rangedRange = 80f;
-        public float meleeDamage = 30f;
-        public float beamDamage = 10f;
-        public float meleeAttackCooldown = 2f;
-        public float rangedAttackCooldown = 3f;
-
-        public AudioClip[] idleSounds;
-        public AudioClip[] alertSounds;
-        public AudioClip[] meleeAttackSounds;
-        public AudioClip[] rangedAttackSounds;
-        public AudioClip[] painSounds;
-        public AudioClip[] deathSounds;
-
-        public Animator animator;
-        public AudioSource audioSource;
-        public Transform eyeAttachment;
-        public ParticleSystem beamEffect;
-        public LineRenderer beamLineRenderer;
-        public ParticleSystem beamEndLineEffect;
-        public Light eyeLight;
-
-        private Transform currentTarget;
-        private float lastMeleeTime = -100f;
-        private float lastRangedTime = -100f;
-        private float lastSoundTime = -100f;
-        private float lastStateChangeTime = 0f;
-        private float nextBlinkTime = 0f;
-
-        private bool isAttacking = false;
-        private bool isBlinking = false;
-
-        private const string ANIM_IDLE = "idle";
-        private const string ANIM_ALERT = "alert";
-        private const string ANIM_MELEE1 = "melee1";
-        private const string ANIM_MELEE2 = "melee2";
-        private const string ANIM_RANGED = "ranged";
-        private const string ANIM_FLINCH1 = "flinch1";
-        private const string ANIM_FLINCH2 = "flinch2";
-        private const string ANIM_DEATH = "death";
-
-        private float detectRangeSqr;
-        private float meleeRangeSqr;
-        private float rangedRangeSqr;
-
-        public static List<Transform> sharedPotentialTargets = new List<Transform>(32);
-        private static float lastGlobalTargetScanTime = -100f;
-        private static readonly float globalTargetScanInterval = 0.3f;
-        private static readonly List<GNPC> cachedNPCs = new List<GNPC>(64);
-        private static float lastNPCCacheTime = -100f;
-        private static readonly float npcCacheInterval = 0.5f;
-        private float individualTargetCheckTime;
-        private readonly float individualTargetCheckInterval = 0.4f;
-
-        private string currentAnimation = "";
-
-        protected override void Start()
-        {
-            maxHealth = 2000f;
-            base.Start();
-
-            detectRangeSqr = detectionRange * detectionRange;
-            meleeRangeSqr = meleeRange * meleeRange;
-            rangedRangeSqr = rangedRange * rangedRange;
-
-            audioSource = GetComponent<AudioSource>();
-            if (audioSource == null)
-                audioSource = gameObject.AddComponent<AudioSource>();
+            maxHealth = Health;
+            deathCreatesRagdoll = false;
+            isMachineryOrPowerful = true;
 
             animator = GetComponentInChildren<Animator>();
+            voice = GetComponent<AudioSource>();
+            if (animator)
+            {
+                animator.applyRootMotion = false;
+                animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+                var relay = animator.GetComponent<AnimSoundRelay>();
+                if (!relay) relay = animator.gameObject.AddComponent<AnimSoundRelay>();
+                relay.owner = this;
+            }
+            BindRig();
 
-            if (eyeAttachment == null)
-                eyeAttachment = FindBone("Point") ?? transform;
+            spawnYaw = transform.eulerAngles.y;
+            desiredHeight = transform.position.y;
+            for (int i = 0; i < LevelCount; i++) levels[i] = desiredHeight;
+            level = 1;
 
-            beamLineRenderer = GetComponentInChildren<LineRenderer>();
-            beamEffect = eyeAttachment.GetComponentInChildren<ParticleSystem>();
-            beamEndLineEffect = FindBone("EndLaser").GetComponentInChildren<ParticleSystem>();
+            beamMaterial = Plugin.Instance.LoadAsset<Material>(EffectsPath + "pitworm beam.mat");
+            glowMaterial = Plugin.Instance.LoadAsset<Material>(EffectsPath + "pitworm eye glow.mat");
 
-            beamLineRenderer?.SetPosition(0, Vector3.zero);
-            beamLineRenderer?.SetPosition(1, Vector3.zero);
-
-            lastStateChangeTime = Time.time;
-            individualTargetCheckTime = Time.time + UnityEngine.Random.Range(0f, individualTargetCheckInterval);
-            nextBlinkTime = Time.time + UnityEngine.Random.Range(2f, 4f);
-
-            MusicPlayer.PlayMusic(26, true);
+            GibType = "AlienGib";
+            lastEventTime = Time.time;
+            SubscribeToSounds();
+            Play("idle");
+            base.InitializeGNPC();
         }
 
-        private static List<Transform> boneSearchList = new List<Transform>(32);
-
-        private Transform FindBone(string name, Transform targ = null)
+        internal sealed class AnimSoundRelay : MonoBehaviour
         {
-            boneSearchList.Clear();
-            boneSearchList.Add(targ == null ? transform : targ);
+            internal Pitworm owner;
 
-            while (boneSearchList.Count > 0)
+            private void PlayAnimSound(string sound)
             {
-                var current = boneSearchList[boneSearchList.Count - 1];
-                boneSearchList.RemoveAt(boneSearchList.Count - 1);
-                if (current.name == name)
-                    return current;
-
-                for (int i = 0, count = current.childCount; i < count; i++)
-                {
-                    boneSearchList.Add(current.GetChild(i));
-                }
+                if (owner) owner.PlayVoice(sound);
             }
-            return null;
+        }
+
+        private void BindRig()
+        {
+            if (!animator) return;
+            poseBones = animator.GetComponentsInChildren<Transform>(true);
+            neck = Array.Find(poseBones, bone => bone.name == "Neck");
+            torso = Array.Find(poseBones, bone => bone.name == "Spine_01");
+            eye = Array.Find(poseBones, bone => bone.name.Equals("Eye", StringComparison.OrdinalIgnoreCase));
+            if (!eye) eye = Array.Find(poseBones, bone => bone.name == "Head");
+            attackPoints = new Transform[ClawTips.Length + 1];
+            attackPoints[0] = eye;
+            for (int i = 0; i < ClawTips.Length; i++)
+                attackPoints[i + 1] = Array.Find(poseBones, bone => bone.name == ClawTips[i]);
+            previousPoints = new Vector3[attackPoints.Length];
+            safePositions = new Vector3[poseBones.Length];
+            safeRotations = new Quaternion[poseBones.Length];
+        }
+
+        internal void SetLevelHeights(float[] nodeHeights)
+        {
+            if (nodeHeights == null || nodeHeights.Length < LevelCount) return;
+            hasLevelNodes = true;
+            for (int i = 0; i < LevelCount; i++)
+            {
+                targetLevels[i] = nodeHeights[i];
+                levels[i] = targetLevels[i] - LevelOffsets[i] * Unit;
+            }
+            desiredHeight = levels[Mathf.Clamp(level, 0, LevelCount - 1)];
+        }
+
+        internal void LockTopLevel()
+        {
+            if (level == 3)
+            {
+                SetHealth(maxHealth);
+                level = 2;
+                desiredHeight = levels[2];
+            }
+            topLevelLocked = true;
+        }
+
+        protected override void OnDestroy()
+        {
+            UnsubscribeFromSounds();
+            ClearBeam();
+            base.OnDestroy();
+        }
+
+        private void SubscribeToSounds()
+        {
+            audioMonitor = ASOPM.Instance;
+            if (audioMonitor == null) return;
+            audioMonitor.OnAudioSourcePlay += OnSpatialPlayback;
+            audioMonitor.OnAudioSourcePlayOneShot += OnSpatialOneShot;
+            audioMonitor.OnLocalHandTap += OnLocalPlayerNoise;
+            audioMonitor.OnLocalFootstep += OnLocalPlayerNoise;
+        }
+
+        private void UnsubscribeFromSounds()
+        {
+            if (audioMonitor == null) return;
+            audioMonitor.OnAudioSourcePlay -= OnSpatialPlayback;
+            audioMonitor.OnAudioSourcePlayOneShot -= OnSpatialOneShot;
+            audioMonitor.OnLocalHandTap -= OnLocalPlayerNoise;
+            audioMonitor.OnLocalFootstep -= OnLocalPlayerNoise;
+            audioMonitor = null;
+        }
+
+        private void OnSpatialPlayback(AudioSource source)
+        {
+            if (source != null && !source.loop) QueueSpatialSound(source, 1f);
+        }
+
+        private bool OnSpatialOneShot(AudioSource source, AudioClip clip, float volume)
+        {
+            QueueSpatialSound(source, volume);
+            return false;
+        }
+
+        private void QueueSpatialSound(AudioSource source, float volume)
+        {
+            if (source == null || source.mute || source.spatialBlend < .1f ||
+                source.GetComponentInParent<Pitworm>() != null)
+                return;
+            float distance = Vector3.Distance(source.transform.position, transform.position);
+            if (source.volume * volume * source.spatialBlend / (1f + distance * .12f) < .04f) return;
+            QueueSound(source.transform.position, Mathf.Min(source.maxDistance, HearingRadius));
+        }
+
+        private void OnLocalPlayerNoise(Vector3 position) => QueueSound(position, HearingRadius);
+
+        private void QueueSound(Vector3 position, float range)
+        {
+            if (IsDead || !canThink || !isActiveAndEnabled) return;
+            if ((position - transform.position).sqrMagnitude > range * range) return;
+            float distance = (position - EyePosition()).sqrMagnitude;
+            if (distance >= queuedSoundDistance) return;
+            queuedSoundPosition = position;
+            queuedSoundDistance = distance;
+        }
+
+        private void ProcessHeardSound()
+        {
+            if (audioMonitor == null) SubscribeToSounds();
+            if (float.IsPositiveInfinity(queuedSoundDistance)) return;
+            HearSound(queuedSoundPosition);
+            queuedSoundDistance = float.PositiveInfinity;
+        }
+
+        public void HearSound(Vector3 position)
+        {
+            if (IsDead || (position - transform.position).sqrMagnitude > HearingRadius * HearingRadius) return;
+
+            var direction = position - transform.position;
+            float elapsed = Time.time - lastSoundTime;
+            if (elapsed > .001f && elapsed < .5f) direction += (position - lastSoundPosition) / elapsed;
+            lastSoundTime = Time.time;
+            lastSoundPosition = position;
+            if (direction.x * direction.x + direction.z * direction.z > .0001f)
+                soundYaw = Mathf.DeltaAngle(spawnYaw, Mathf.Atan2(direction.x, direction.z) * Mathf.Rad2Deg);
+            heardUntil = Time.time + Random.Range(5f, 10f);
+        }
+
+        private static bool Hostile(Transform target)
+        {
+            if (!AGrunt.IsAlive(target)) return false;
+            if (!target.TryGetComponent<GNPC>(out var npc)) return RetroPlayerTargets.IsPlayer(target);
+            return !(npc is Pitworm);
+        }
+
+        private static Vector3 AimAt(Transform target)
+        {
+            if (target.TryGetComponent<GNPC>(out var npc))
+                return Vector3.Lerp(npc.WorldSpaceCenter(), npc.EyePosition(), .5f);
+            if (target == GlobalGorillaTransform && GTPlayer.Instance != null && GTPlayer.Instance.headCollider)
+                return GTPlayer.Instance.headCollider.bounds.center;
+            return target.position;
+        }
+
+        internal bool Trace(Vector3 start, Vector3 direction, float distance, float radius, out RaycastHit nearest,
+            bool wallsOnly = false)
+        {
+            int count = radius > 0f
+                ? Physics.SphereCastNonAlloc(start, radius, direction, hits, distance, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)
+                : Physics.RaycastNonAlloc(start, direction, hits, distance, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            nearest = default;
+            float best = float.PositiveInfinity;
+            for (int i = 0; i < count; i++)
+            {
+                var hit = hits[i];
+                if (!hit.collider || hit.collider.transform.IsChildOf(transform) || hit.distance >= best) continue;
+                if (wallsOnly && (hit.normal.y >= .65f || hit.rigidbody && !hit.rigidbody.isKinematic ||
+                    AGrunt.HitTarget(hit.collider) || GameBindings.IsPlayer(hit.collider.gameObject))) continue;
+                best = hit.distance;
+                nearest = hit;
+            }
+            return nearest.collider;
+        }
+
+        public override bool CanSee(Transform target)
+        {
+            if (!target) return false;
+            var delta = AimAt(target) - EyePosition();
+            return !Trace(EyePosition(), delta.normalized, delta.magnitude, 0f, out var hit) ||
+                HitsTarget(hit.collider, target);
+        }
+
+        private static bool HitsTarget(Collider collider, Transform target) =>
+            AGrunt.HitTarget(collider) == target || collider.transform.IsChildOf(target) ||
+            (target == GlobalGorillaTransform && GameBindings.IsPlayer(collider.gameObject));
+
+        public override Transform Look()
+        {
+            Transform best = null;
+            float score = 0f;
+            Consider(GlobalGorillaTransform);
+            foreach (var head in RetroPlayerTargets.RemoteHeads()) Consider(head);
+            foreach (var candidate in GNPC.TargetableNPCs)
+                if (candidate) Consider(candidate.transform);
+            return best;
+
+            void Consider(Transform candidate)
+            {
+                if (!candidate || !Hostile(candidate)) return;
+                var delta = AimAt(candidate) - EyePosition();
+                float yaw = Mathf.DeltaAngle(spawnYaw, Mathf.Atan2(delta.x, delta.z) * Mathf.Rad2Deg);
+                if (hasLevelNodes && Mathf.Abs(yaw) > TorsoYawOuter + HeadYawLimit) return;
+                float priority = HearingRadius - delta.magnitude;
+                if (priority <= score || !CanSee(candidate)) return;
+                best = candidate;
+                score = priority;
+            }
         }
 
         protected override void Think()
         {
-            if (isDead)
-                return;
+            SetNextThink(.1f);
+            if (IsDead || !canThink) return;
 
-            UpdateGlobalTargetCache();
-
-            if (Time.time >= individualTargetCheckTime)
+            ProcessHeardSound();
+            if (!Hostile(enemy)) enemy = null;
+            if (enemy && CanSee(enemy)) lastSeen = Time.time;
+            if (!enemy || Time.time - lastSeen > 2f)
             {
-                DetectTargets();
-                individualTargetCheckTime = Time.time + individualTargetCheckInterval;
+                enemy = Look();
+                if (enemy) lastSeen = Time.time;
             }
 
-            HandleBlinking();
-            UpdateState();
-            HandleCurrentState();
-            PlayRandomSounds();
+            if (Time.time < actionEnd || eventPending) return;
+            FinishAction();
+
+            if (!enemy)
+            {
+                if (Time.time >= nextIdle)
+                {
+                    nextIdle = Time.time + Random.Range(6f, 14f);
+                    PlayVoice("pit_worm_idle" + Random.Range(1, 4));
+                    Play("idle2");
+                }
+                return;
+            }
+
+            ChooseLevel();
+            if (!CanSee(enemy)) return;
+            if (!firstSighting)
+            {
+                firstSighting = true;
+                StartAction(Activity.Scream, "scream", ScreamTime);
+                return;
+            }
+            if (Time.time < nextAttack || Mathf.Abs(transform.position.y - desiredHeight) > LevelTolerance ||
+                Mathf.Abs(idealTorsoYaw - torsoYaw) > 10f) return;
+
+            Vector3 delta = AimAt(enemy) - transform.position;
+            float yaw = Mathf.DeltaAngle(spawnYaw, Mathf.Atan2(delta.x, delta.z) * Mathf.Rad2Deg);
+            float distance = new Vector2(delta.x, delta.z).magnitude;
+            if (Mathf.Abs(yaw) > TorsoYawOuter + HeadYawLimit) return;
+
+            if (level != 0 && distance <= ClawReach && (level != 2 || yaw > -50f))
+            {
+                StartSwipe(yaw);
+            }
+            else if (Time.time - lastEventTime >= BeamInterval && (AimAt(enemy) - EyePosition()).sqrMagnitude <= BeamRange * BeamRange)
+            {
+                StartAction(Activity.EyeBlast, "eyeblast", EyeBlastTime, EyeBlastShoot);
+                PlayVoice("pit_worm_attack_eyeblast");
+            }
         }
 
-        private static void UpdateGlobalTargetCache()
+        private void StartSwipe(float yaw)
         {
-            if (Time.time - lastGlobalTargetScanTime < globalTargetScanInterval)
-                return;
-
-            sharedPotentialTargets.Clear();
-
-            if (GlobalGorillaTransform != null)
+            var (clip, duration, impact) = level switch
             {
-                sharedPotentialTargets.Add(GlobalGorillaTransform);
+                3 when yaw >= 0f => ("platclaw1", PlatClaw1Time, 19f / 45f),
+                3 => ("platclaw2", PlatClaw2Time, 22f / 40f),
+                2 when yaw >= 30f => ("doorclaw1", DoorClawTime, 17f / 90f),
+                2 => ("attack", AttackTime, AttackHit),
+                1 when yaw >= 50f => ("doorclaw3", DoorClaw3Time, 16f / 80f),
+                1 when yaw <= -30f => ("doorclaw2", DoorClawTime, 17f / 90f),
+                _ => ("attacklow", AttackLowTime, 34f / 60f)
+            };
+            StartAction(Activity.Swipe, clip, duration, impact);
+            yawLockAt = Time.time + duration * (clip == "attack" ? AttackLock : Mathf.Max(0f, impact - .07f));
+            PlayVoice("pit_worm_attack_swipe" + Random.Range(1, 4));
+        }
+
+        private void ChooseLevel()
+        {
+            if (!hasLevelNodes || !enemy) return;
+            float height = enemy == GlobalGorillaTransform && GTPlayer.Instance != null && GTPlayer.Instance.bodyCollider
+                ? GTPlayer.Instance.bodyCollider.bounds.min.y : enemy.position.y;
+            int wanted = topLevelLocked ? 2 : 3;
+            while (wanted > 0 && height <= targetLevels[wanted]) wanted--;
+            level = wanted;
+            desiredHeight = levels[level];
+        }
+
+        protected override void Update()
+        {
+            base.Update();
+
+            if (IsDead) return;
+            if (possessedAttackPoint.HasValue && (!isBeingMindControlled || Time.time >= actionEnd && !eventPending))
+            {
+                if (!isBeingMindControlled) ClearBeam();
+                FinishAction();
+            }
+            RideToLevel();
+            TrackEnemy();
+        }
+
+        private void LateUpdate()
+        {
+            if (IsDead) return;
+            ApplyAimPose();
+            CheckAttackPose();
+
+            if (eventPending && Time.time >= eventAt)
+            {
+                eventPending = false;
+                HandleAnimEvent();
+            }
+            if (beamExpire <= 0f) return;
+            if (Time.time >= beamExpire) ClearBeam();
+            else if (Time.time >= nextBeamTick)
+            {
+                nextBeamTick = Time.time + BeamTick;
+                beamOffset += beamDirection * 20f * Unit;
+                UpdateBeam();
+            }
+        }
+
+        private void RideToLevel()
+        {
+            if (activity is Activity.Swipe or Activity.EyeBlast) return;
+            var position = transform.position;
+            if (Mathf.Abs(position.y - desiredHeight) < .001f) return;
+            position.y = Mathf.MoveTowards(position.y, desiredHeight, LevelSpeed * Time.deltaTime);
+            transform.position = position;
+        }
+
+        private void TrackEnemy()
+        {
+            float wanted;
+            if (enemy || possessedAttackPoint.HasValue || isBeingMindControlled)
+            {
+                var point = possessedAttackPoint ?? (isBeingMindControlled
+                    ? EyePosition() + PossessionViewDirection * BeamRange : AimAt(enemy));
+                var flat = Vector3.ProjectOnPlane(point - transform.position, Vector3.up);
+                float facing = Mathf.Atan2(flat.x, flat.z) * Mathf.Rad2Deg;
+                if (!hasLevelNodes && activity == Activity.Idle &&
+                    Mathf.Abs(Mathf.DeltaAngle(spawnYaw, facing)) > TorsoYawOuter)
+                {
+                    float turn = Mathf.MoveTowardsAngle(spawnYaw, facing, 40f * Time.deltaTime);
+                    transform.rotation = Quaternion.AngleAxis(Mathf.DeltaAngle(spawnYaw, turn), Vector3.up) * transform.rotation;
+                    spawnYaw = turn;
+                }
+                wanted = Mathf.DeltaAngle(spawnYaw, facing);
+            }
+            else if (Time.time < heardUntil) wanted = soundYaw;
+            else wanted = 0f;
+
+            if (activity == Activity.Swipe && Time.time >= yawLockAt) lockYaw = true;
+            if (!lockYaw)
+            {
+                idealTorsoYaw = Mathf.Clamp(wanted, level == 1 ? -TorsoYawInner : -TorsoYawOuter,
+                    level == 2 ? TorsoYawInner : TorsoYawOuter);
             }
 
-            if (Time.time - lastNPCCacheTime > npcCacheInterval)
+            if (activity != Activity.Swipe || !lockYaw)
+                idealHeadYaw = Mathf.Clamp(wanted - torsoYaw, -HeadYawLimit, HeadYawLimit);
+            torsoYaw = Mathf.MoveTowards(torsoYaw, idealTorsoYaw, 40f * Time.deltaTime);
+            headYaw = Mathf.MoveTowards(headYaw, idealHeadYaw, 60f * Time.deltaTime);
+        }
+
+        private void ApplyAimPose()
+        {
+            if (!animator || !animator.isActiveAndEnabled) return;
+            if (torso) torso.rotation = Quaternion.AngleAxis(torsoYaw, Vector3.up) * torso.rotation;
+            if (!neck) return;
+            Vector3 target = beamExpire > 0f ? beamTarget : possessedAttackPoint ?? (isBeingMindControlled
+                ? EyePosition() + PossessionViewDirection * BeamRange : enemy ? AimAt(enemy) : EyePosition());
+            Vector3 delta = target - EyePosition();
+            float pitch = Mathf.Clamp(-Mathf.Atan2(delta.y, new Vector2(delta.x, delta.z).magnitude) * Mathf.Rad2Deg, -45f, 45f);
+            headPitch = Mathf.MoveTowards(headPitch, pitch, 60f * Time.deltaTime);
+            Vector3 right = Quaternion.Euler(0f, spawnYaw + torsoYaw + headYaw, 0f) * Vector3.right;
+            neck.rotation = Quaternion.AngleAxis(headPitch, right) * Quaternion.AngleAxis(headYaw, Vector3.up) * neck.rotation;
+        }
+
+        private void CheckAttackPose()
+        {
+            if (attackPoints == null) return;
+            if (hasSafePose && activity is Activity.Swipe or Activity.EyeBlast)
             {
-                cachedNPCs.Clear();
-                var npcs = Plugin.EmulateFindGNPC();
-                cachedNPCs.AddRange(npcs);
-                lastNPCCacheTime = Time.time;
+                Collider clawHit = null;
+                for (int i = 0; i < attackPoints.Length; i++)
+                {
+                    var tip = attackPoints[i];
+                    if (!tip) continue;
+                    Vector3 from = previousPoints[i];
+                    Vector3 travel = tip.position - from;
+                    if (HitsWall(from, tip.position) ||
+                        (i > 0 && tip.parent && HitsWall(tip.parent.position, tip.position)))
+                    {
+                        for (int bone = 0; bone < poseBones.Length; bone++)
+                            if (poseBones[bone] != transform)
+                                poseBones[bone].SetLocalPositionAndRotation(safePositions[bone], safeRotations[bone]);
+                        for (int point = 0; point < attackPoints.Length; point++)
+                            if (attackPoints[point]) previousPoints[point] = attackPoints[point].position;
+                        ClearBeam();
+                        FinishAction();
+                        Play("idle", true, 0f);
+                        nextAttack = Time.time + .75f;
+                        return;
+                    }
+                    if (i > 0 && activity == Activity.Swipe && !swipeHit && !clawHit && travel.sqrMagnitude >= .0001f &&
+                        Time.time >= eventAt - .25f && Time.time <= eventAt + .25f &&
+                        Trace(from, travel.normalized, travel.magnitude, .16f, out var hit))
+                        clawHit = hit.collider;
+                }
+                if (clawHit) swipeHit = Damage(clawHit, SwipeDamage, DamageType.Crush);
             }
 
-            for (int i = 0; i < cachedNPCs.Count; i++)
+            if (activity is not (Activity.Swipe or Activity.EyeBlast))
             {
-                var npc = cachedNPCs[i];
-                if (npc == null || npc.IsDead)
+                for (int i = 0; i < poseBones.Length; i++)
+                {
+                    safePositions[i] = poseBones[i].localPosition;
+                    safeRotations[i] = poseBones[i].localRotation;
+                }
+                hasSafePose = true;
+            }
+            for (int i = 0; i < attackPoints.Length; i++)
+                if (attackPoints[i]) previousPoints[i] = attackPoints[i].position;
+        }
+
+        private bool HitsWall(Vector3 start, Vector3 end)
+        {
+            Vector3 delta = end - start;
+            return delta.sqrMagnitude >= .0001f && Trace(start, delta.normalized, delta.magnitude, .16f, out _, wallsOnly: true);
+        }
+
+        private void HandleAnimEvent()
+        {
+            switch (activity)
+            {
+                case Activity.EyeBlast: ShootBeam(); break;
+                case Activity.Swipe: HitGround(); break;
+            }
+        }
+
+        private void HitGround()
+        {
+            PlayVoice("clang" + Random.Range(1, 4), Random.Range(.95f, 1.05f));
+            if (swipeHit || (!possessedAttackPoint.HasValue && !Hostile(enemy))) return;
+            Vector3 target = possessedAttackPoint ?? AimAt(enemy);
+            if (attackPoints == null) return;
+            foreach (var claw in attackPoints)
+            {
+                if (!claw || claw == eye) continue;
+                Vector3 reach = target - claw.position;
+                if (reach.sqrMagnitude > 2.25f || (target - EyePosition()).sqrMagnitude > BeamRange * BeamRange)
                     continue;
-
-                if (npc.gameObject.GetComponent<Pitworm>() != null)
-                    continue;
-
-                sharedPotentialTargets.Add(npc.transform);
-            }
-
-            lastGlobalTargetScanTime = Time.time;
-        }
-
-        private void DetectTargets()
-        {
-            Transform bestTarget = null;
-            float closestDistance = float.MaxValue;
-
-            for (int i = 0; i < sharedPotentialTargets.Count; i++)
-            {
-                var target = sharedPotentialTargets[i];
-                if (target == null)
-                    continue;
-
-                float distSqr = (transform.position - target.position).sqrMagnitude;
-                if (distSqr <= detectRangeSqr && distSqr < closestDistance)
+                if (Trace(claw.position, reach.normalized, reach.magnitude, .24f, out var hit))
                 {
-                    if (CanSeeTarget(target))
-                    {
-                        closestDistance = distSqr;
-                        bestTarget = target;
-                    }
+                    if (Damage(hit.collider, SwipeDamage, DamageType.Crush)) { swipeHit = true; return; }
                 }
-            }
-
-            if (bestTarget != null)
-            {
-                if (currentTarget != bestTarget)
+                else if (!possessedAttackPoint.HasValue && CanSee(enemy))
                 {
-                    currentTarget = bestTarget;
-
-                    if (currentState == State.Idle)
-                    {
-                        ChangeState(State.Alert);
-                        PlaySound(alertSounds);
-                    }
-                }
-            }
-            else
-            {
-                currentTarget = null;
-                if (currentState == State.Alert)
-                {
-                    ChangeState(State.Idle);
+                    swipeHit = DamageTarget(enemy, SwipeDamage, DamageType.Crush);
+                    if (swipeHit) return;
                 }
             }
         }
 
-        private bool CanSeeTarget(Transform target)
+        private Vector3? possessedAttackPoint;
+        protected internal override bool UsesNativePossessedGait => true;
+        protected internal override float PossessedAttackInterval => BeamInterval;
+
+        protected internal override bool UsePossessedAbility(Vector3 aim, bool reload)
         {
-            if (target == null)
-                return false;
-
-            Vector3 eyePos = eyeAttachment != null ? eyeAttachment.position : transform.position + Vector3.up * 10f;
-            Vector3 directionToTarget = (target.position - eyePos).normalized;
-            float distance = Vector3.Distance(eyePos, target.position);
-
-            return !Physics.Raycast(eyePos, directionToTarget, distance, groundLayer);
+            if (reload) return false;
+            if (Time.time < actionEnd || Time.time < nextAttack || Time.time - lastEventTime < BeamInterval) return true;
+            StartAction(Activity.EyeBlast, "eyeblast", EyeBlastTime, EyeBlastShoot);
+            possessedAttackPoint = PossessionAimPoint(aim, BeamRange);
+            PlayVoice("pit_worm_attack_eyeblast");
+            return true;
         }
 
-        private void HandleBlinking()
+        protected internal override bool UsePossessedSecondary(Vector3 aim)
         {
-            if (Time.time >= nextBlinkTime && !isBlinking && !isAttacking)
+            if (Time.time >= actionEnd && Time.time >= nextAttack)
             {
-                StartNamedCoroutine("Blink", BlinkSequence());
-                nextBlinkTime = Time.time + UnityEngine.Random.Range(2f, 4f);
+                StartSwipe(Mathf.DeltaAngle(spawnYaw, Mathf.Atan2(aim.x, aim.z) * Mathf.Rad2Deg));
+                possessedAttackPoint = PossessionAimPoint(aim, ClawReach);
             }
+            return true;
         }
 
-        private IEnumerator BlinkSequence()
+        private void ShootBeam()
         {
-            isBlinking = true;
+            if (Time.time - lastEventTime < BeamInterval) return;
+            if (possessedAttackPoint.HasValue) ShootBeamAt(possessedAttackPoint.Value);
+            else if (Hostile(enemy) && CanSee(enemy)) ShootBeamAt(AimAt(enemy));
+        }
 
-            int[] blinkStates = { 1, 2, 3, 2, 1, 0 };
-            foreach (int state in blinkStates)
+        private void ShootBeamAt(Vector3 point)
+        {
+            lastEventTime = Time.time;
+            lockYaw = true;
+            beamDirection = headYaw > 0f ? -1f : 1f;
+            beamOffset = -beamDirection * BeamOffset;
+            beamTarget = point;
+
+            ClearBeam();
+            if (beamMaterial) beam = GoldSrcVisualEffects.RuntimeBeam.Create(transform, beamMaterial);
+            eyeGlow = MakeEyeGlow();
+            beamExpire = Time.time + BeamLife;
+            nextBeamTick = Time.time + BeamTick;
+            UpdateBeam();
+            PlayVoice("pit_worm_attack_eyeblast_impact", Random.Range(.95f, 1.05f));
+        }
+
+        private void UpdateBeam()
+        {
+            Vector3 origin = EyePosition();
+            Vector3 aim = (beamTarget - origin).normalized;
+            Vector3 side = Vector3.Cross(Vector3.up, aim).normalized;
+            Vector3 delta = aim * BeamRange + side * beamOffset;
+            Vector3 end = origin + delta;
+            bool blocked = Trace(origin, delta.normalized, delta.magnitude, 0f, out var hit);
+            if (blocked) end = hit.point;
+            if (!blocked || !Damage(hit.collider, BeamDamage, DamageType.EnergyBeam))
             {
-                yield return new WaitForSeconds(0.1f);
-            }
-
-            isBlinking = false;
-        }
-
-        public override void HandleForceChangeState(string newState)
-        {
-            // find the state enum value
-            if (Enum.TryParse<State>(newState, out State parsedState))
-            {
-                ChangeState(parsedState);
-            }
-        }
-
-        private void UpdateState()
-        {
-            if (isDead)
-                return;
-
-            State newState = currentState;
-            float timeSinceStateChange = Time.time - lastStateChangeTime;
-
-            switch (currentState)
-            {
-                case State.Idle:
-                    if (currentTarget != null)
-                        newState = State.Alert;
-                    break;
-
-                case State.Alert:
-                    if (currentTarget == null)
-                        newState = State.Idle;
-                    else if (timeSinceStateChange > 1f)
-                    {
-                        float distSqr = (transform.position - currentTarget.position).sqrMagnitude;
-
-                        if (distSqr <= meleeRangeSqr && Time.time - lastMeleeTime >= meleeAttackCooldown)
-                        {
-                            newState = State.MeleeAttack;
-                        }
-                        else if (distSqr <= rangedRangeSqr && distSqr > meleeRangeSqr && Time.time - lastRangedTime >= rangedAttackCooldown)
-                        {
-                            newState = State.RangedAttack;
-                        }
-                    }
-                    break;
-
-                case State.MeleeAttack:
-                case State.RangedAttack:
-                case State.Flinch:
-                    if (!isAttacking)
-                        newState = currentTarget != null ? State.Alert : State.Idle;
-                    break;
-            }
-
-            if (newState != currentState)
-                ChangeState(newState);
-        }
-
-        private void ChangeState(State newState)
-        {
-            if (currentState == newState)
-                return;
-
-            StopNamedCoroutine("MeleeAttack");
-            StopNamedCoroutine("RangedAttack");
-
-            currentState = newState;
-            lastStateChangeTime = Time.time;
-
-            HandleStateChange();
-        }
-
-        protected override void HandleStateChange()
-        {
-            switch (currentState)
-            {
-                case State.MeleeAttack:
-                    StartNamedCoroutine("MeleeAttack", PerformMeleeAttack());
-                    break;
-
-                case State.RangedAttack:
-                    StartNamedCoroutine("RangedAttack", PerformRangedAttack());
-                    break;
-
-                case State.Alert:
-                    PlayAnimation(ANIM_ALERT);
-                    break;
-
-                case State.Idle:
-                    PlayAnimation(ANIM_IDLE);
-                    break;
-            }
-        }
-
-        private void HandleCurrentState()
-        {
-            if (currentTarget != null && (currentState == State.Alert || currentState == State.Idle))
-            {
-                LookAt(currentTarget.position, turnSpeed);
-            }
-        }
-
-        private IEnumerator PerformMeleeAttack()
-        {
-            isAttacking = true;
-            lastMeleeTime = Time.time;
-
-            string attackAnim = UnityEngine.Random.value < 0.5f ? ANIM_MELEE1 : ANIM_MELEE2;
-            PlayAnimation(attackAnim);
-            PlaySound(meleeAttackSounds);
-
-            if (currentTarget != null)
-                LookAt(currentTarget.position, turnSpeed * 2f);
-
-            yield return new WaitForSeconds(0.5f);
-
-            if (currentTarget != null)
-            {
-                float distance = Vector3.Distance(transform.position, currentTarget.position);
-                if (distance <= meleeRange)
+                if (Hostile(enemy) && RetroPlayerTargets.IsPlayer(enemy))
                 {
-                    DealMeleeDamage();
+                    Vector3 target = AimAt(enemy);
+                    Vector3 segment = end - origin;
+                    float along = Vector3.Dot(target - origin, segment) / Mathf.Max(segment.sqrMagnitude, .0001f);
+                    if (along >= 0f && along <= 1f && (origin + segment * along - target).sqrMagnitude < .35f * .35f &&
+                        CanSee(enemy))
+                        DamageTarget(enemy, BeamDamage, DamageType.EnergyBeam);
                 }
+                if (blocked && Mathf.Approximately(nextBeamTick, lastEventTime + BeamTick))
+                    DecalSystem.Project(hit, "gunshot" + Random.Range(1, 6), 16f * Unit);
             }
-
-            yield return new WaitForSeconds(1f);
-
-            isAttacking = false;
+            if (beam) beam.Configure(origin, end, BeamWidth, 0f, BeamColour, startEnt: eye);
         }
 
-        private IEnumerator PerformRangedAttack()
+        private bool Damage(Collider collider, float amount, DamageType type)
         {
-            isAttacking = true;
-            lastRangedTime = Time.time;
-
-            PlayAnimation(ANIM_RANGED);
-            PlaySound(rangedAttackSounds);
-
-            if (currentTarget != null)
-                LookAt(currentTarget.position, turnSpeed * 2f);
-
-            if (eyeLight != null)
-                eyeLight.enabled = true;
-
-            yield return new WaitForSeconds(1.0f);
-
-            // total duration: 1.50 seconds
-            float elapsed = 0f;
-            float total = 1.50f;
-
-            while (elapsed < total && currentTarget != null && currentState == State.RangedAttack)
-            {
-                FireBeam();
-                yield return new WaitForSeconds(0.01f);
-                elapsed += 0.01f;
-            }
-
-            if (eyeLight != null)
-                eyeLight.enabled = false;
-
-            beamEffect?.Stop();
-            beamLineRenderer?.SetPosition(0, Vector3.zero);
-            beamLineRenderer?.SetPosition(1, Vector3.zero);
-
-            beamEndLineEffect?.Stop();
-
-            yield return new WaitForSeconds(0.5f);
-
-            isAttacking = false;
+            return DamageTarget(AGrunt.HitTarget(collider), amount, type) ||
+                (GameBindings.IsPlayer(collider.gameObject) &&
+                 RetroPlayerTargets.DamageHit(collider, amount, type, Attacker));
         }
 
-        private void FireBeam()
+        private static bool DamageTarget(Transform target, float amount, DamageType type)
         {
-            if (currentTarget == null)
-                return;
-
-            Vector3 eyePos = eyeAttachment != null ? eyeAttachment.position : transform.position + Vector3.up * 10f;
-            Vector3 targetPos = currentTarget.position;
-
-            if (beamEffect != null)
-            {
-                beamEffect.transform.position = eyePos;
-                beamEffect.transform.LookAt(targetPos);
-                beamEffect.Play();
-            }
-
-            RaycastHit hit;
-            Vector3 direction = (targetPos - eyePos).normalized;
-
-            if (Physics.Raycast(eyePos, direction, out hit, int.MaxValue, groundLayer))
-            {
-                Vector3 hitPos = hit.point;
-
-                Collider[] colliders = Physics.OverlapSphere(hitPos, 2f);
-                for (int i = 0; i < colliders.Length; i++)
-                {
-                    var collider = colliders[i];
-                    if (collider.transform.root == GorillaTagger.Instance.transform.root)
-                    {
-                        GTHealth.Instance.Damage(beamDamage, GTHealth.DamageType.Shock, "Pitworm");
-                    }
-                    else if (collider.TryGetComponent<GNPC>(out var npc) && npc != this)
-                    {
-                        npc.TakeDamage(beamDamage, "Pitworm");
-                    }
-                }
-
-                if (beamLineRenderer != null)
-                {
-                    beamLineRenderer.SetPosition(0, eyePos);
-                    beamLineRenderer.SetPosition(1, hitPos);
-                    StartNamedCoroutine("BeamFade", BeamFadeSequence());
-                }
-
-                if (beamEndLineEffect != null)
-                {
-                    beamEndLineEffect.transform.position = hitPos;
-                    beamEndLineEffect.Play();
-                }
-            }
-            else
-            {
-                if (beamLineRenderer != null)
-                {
-                    beamLineRenderer.SetPosition(0, eyePos);
-                    beamLineRenderer.SetPosition(1, targetPos);
-                    StartNamedCoroutine("BeamFade", BeamFadeSequence());
-                }
-
-                if (beamEndLineEffect != null)
-                {
-                    beamEndLineEffect.transform.position = targetPos;
-                    beamEndLineEffect.Play();
-                }
-            }
+            if (!Hostile(target)) return false;
+            if (target.TryGetComponent<GNPC>(out var npc)) npc.TakeDamage(amount, type, Attacker);
+            else if (target == GlobalGorillaTransform) GTHealth.Instance.Damage(amount, type, Attacker);
+            else return RetroPlayerTargets.DamageRemote(target, amount, Attacker);
+            return true;
         }
 
-        private IEnumerator BeamFadeSequence()
+        private static Mesh quad;
+
+        private static Mesh Quad()
         {
-            if (beamLineRenderer == null)
-                yield break;
-            float duration = 0.5f;
-            float elapsed = 0f;
-            Color startColor = beamLineRenderer.startColor;
-            Color endColor = new Color(startColor.r, startColor.g, startColor.b, 0f);
-            while (elapsed < duration)
+            if (quad) return quad;
+            quad = new Mesh { name = "PitwormSpriteQuad" };
+            quad.SetVertices(new System.Collections.Generic.List<Vector3>
             {
-                elapsed += Time.deltaTime;
-                float t = elapsed / duration;
-                Color currentColor = Color.Lerp(startColor, endColor, t);
-                beamLineRenderer.startColor = currentColor;
-                beamLineRenderer.endColor = currentColor;
-                yield return null;
-            }
-            beamLineRenderer.startColor = endColor;
-            beamLineRenderer.endColor = endColor;
-        }
-
-        private void DealMeleeDamage()
-        {
-            if (currentTarget == null)
-                return;
-
-            if (currentTarget.root == GorillaTagger.Instance.transform.root)
+                new(-.5f, -.5f, 0f), new(-.5f, .5f, 0f), new(.5f, .5f, 0f), new(.5f, -.5f, 0f)
+            });
+            quad.SetUVs(0, new System.Collections.Generic.List<Vector2>
             {
-                GTHealth.Instance.Damage(meleeDamage, GTHealth.DamageType.Slash, "Pitworm");
-
-                Vector3 knockback = (currentTarget.position - transform.position).normalized;
-                knockback.y = 0.5f;
-                GTHealth.Instance.DoLaunch(knockback * 15f);
-            }
-            else if (currentTarget.TryGetComponent(out GNPC npc))
+                new(0f, 0f), new(0f, 1f), new(1f, 1f), new(1f, 0f)
+            });
+            quad.SetColors(new System.Collections.Generic.List<Color>
             {
-                npc.TakeDamage(meleeDamage, "Pitworm");
-            }
-
-            BloodSystem.SplashBlood(currentTarget.position);
+                Color.white, Color.white, Color.white, Color.white
+            });
+            quad.SetTriangles(new[] { 0, 1, 2, 0, 2, 3 }, 0);
+            quad.RecalculateBounds();
+            return quad;
         }
 
-        private void PlayAnimation(string animationName)
+        private GameObject MakeEyeGlow()
         {
-            if (currentAnimation == animationName)
-                return;
-
-            if (animator != null && !string.IsNullOrEmpty(animationName))
-            {
-                animator.CrossFade(animationName, 0.2f);
-                currentAnimation = animationName;
-            }
+            if (!glowMaterial) return null;
+            var obj = new GameObject("PitwormEyeGlow");
+            var anchor = eye ? eye : transform;
+            obj.transform.SetParent(anchor, false);
+            obj.transform.localPosition = Vector3.zero;
+            var parentScale = anchor.lossyScale;
+            float divisor = Mathf.Max(.0001f, Mathf.Max(parentScale.x, Mathf.Max(parentScale.y, parentScale.z)));
+            obj.transform.localScale = Vector3.one * (60f * Unit / divisor);
+            obj.AddComponent<MeshFilter>().sharedMesh = Quad();
+            var renderer = obj.AddComponent<MeshRenderer>();
+            var tinted = new Material(glowMaterial);
+            tinted.SetColor("_Tint", (Color)BeamColour * 3f);
+            renderer.sharedMaterial = tinted;
+            renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            renderer.receiveShadows = false;
+            obj.AddComponent<Billboard>();
+            return obj;
         }
 
-        private void PlaySound(AudioClip[] clips)
+        private void ClearBeam()
         {
-            if (clips == null || clips.Length == 0 || audioSource == null)
-                return;
-
-            AudioClip clip = clips[UnityEngine.Random.Range(0, clips.Length)];
-            if (clip != null)
-                audioSource.PlayOneShot(clip);
+            if (beam != null) Destroy(beam.gameObject);
+            beam = null;
+            beamExpire = 0f;
+            if (eyeGlow) Destroy(eyeGlow);
+            eyeGlow = null;
         }
 
-        private void PlayRandomSounds()
+        private void StartAction(Activity next, string clip, float duration, float impact = -1f)
         {
-            if (Time.time - lastSoundTime > 8f && UnityEngine.Random.value < 0.1f)
-            {
-                PlaySound(idleSounds);
-                lastSoundTime = Time.time;
-            }
+            if (beamExpire > 0f) ClearBeam();
+            activity = next;
+            possessedAttackPoint = null;
+            actionEnd = Time.time + duration;
+            eventPending = impact >= 0f;
+            eventAt = Time.time + impact * duration;
+            swipeHit = false;
+            lockYaw = false;
+            Play(clip, true);
         }
 
-        public override string GetCurrentState()
+        private void FinishAction()
         {
-            return currentState.ToString();
-        }
-
-        public override void TakeDamage(float damage)
-        {
-            PlaySound(painSounds);
-
-            if (UnityEngine.Random.value < 0.3f && currentState != State.MeleeAttack && currentState != State.RangedAttack)
-            {
-                ChangeState(State.Flinch);
-                StartNamedCoroutine("Flinch", PerformFlinch());
-            }
-
-            base.TakeDamage(damage);
-        }
-
-        private IEnumerator PerformFlinch()
-        {
-            isAttacking = true;
-
-            string flinchAnim = UnityEngine.Random.value < 0.5f ? ANIM_FLINCH1 : ANIM_FLINCH2;
-            PlayAnimation(flinchAnim);
-
-            yield return new WaitForSeconds(1f);
-
-            isAttacking = false;
+            if (actionEnd <= 0f) return;
+            eventPending = false;
+            possessedAttackPoint = null;
+            actionEnd = 0f;
+            if (activity is Activity.Swipe or Activity.EyeBlast) nextAttack = Time.time + .25f;
+            lockYaw = false;
+            activity = Activity.Idle;
+            Play("idle");
         }
 
         protected override void OnTakeDamage(float damage)
         {
+            if (damage <= 0f || IsDead || CurrentHealth <= 0f) return;
+            if (!canThink || actionEnd > Time.time || damage < 15f) return;
+            StartAction(Activity.Flinch, Random.value < .5f ? "flinch1" : "flinch2", FlinchTime);
         }
 
         protected override void OnDie()
         {
-            currentState = State.Dead;
-            PlayAnimation(ANIM_DEATH);
-            PlaySound(deathSounds);
-
-            StopNamedCoroutine("MeleeAttack");
-            StopNamedCoroutine("RangedAttack");
-            StopNamedCoroutine("Flinch");
-            StopNamedCoroutine("Blink");
-
-            if (eyeLight != null)
-                eyeLight.enabled = false;
-
-            MusicPlayer.StopMusic();
-
-            Destroy(gameObject, 90f);
+            ClearBeam();
+            activity = Activity.Dead;
+            eventPending = false;
+            Play("death", true);
+            actionEnd = Time.time + DeathTime;
         }
 
-        public void OnDestroy()
+        public override void HandleForceChangeState(string newState)
         {
-            StopAllCoroutines();
-            MusicPlayer.StopMusic();
+            if (IsDead || !Enum.TryParse<Activity>(newState, true, out var next)) return;
+            switch (next)
+            {
+                case Activity.Idle: FinishAction(); break;
+                case Activity.Scream: StartAction(next, "scream", ScreamTime); break;
+                case Activity.EyeBlast:
+                    StartAction(next, "eyeblast", EyeBlastTime, EyeBlastShoot);
+                    PlayVoice("pit_worm_attack_eyeblast");
+                    break;
+                case Activity.Swipe:
+                    Vector3 delta = enemy ? AimAt(enemy) - transform.position : transform.forward;
+                    StartSwipe(Mathf.DeltaAngle(spawnYaw, Mathf.Atan2(delta.x, delta.z) * Mathf.Rad2Deg));
+                    break;
+                case Activity.Flinch: StartAction(next, "flinch1", FlinchTime); break;
+            }
         }
 
-        public bool IsAttacking => isAttacking;
-        public Transform CurrentTarget => currentTarget;
+        protected override void HandleStateChange() => Play("idle");
+
+        private void Play(string clip, bool restart = false, float blend = .15f)
+        {
+            if (!animator) return;
+            if (!restart && clip == sequence) return;
+            sequence = clip;
+            animator.CrossFadeInFixedTime("Base Layer." + clip, blend, 0, 0f);
+        }
+
+        internal void PlayVoice(string name, float pitch = 1f)
+        {
+            var clip = Plugin.Instance.LoadAsset<AudioClip>(AudioPath + name + ".wav");
+            if (!voice || !clip) return;
+            voice.pitch = pitch;
+            voice.PlayOneShot(clip);
+        }
+
+        internal static float ScriptDuration(string clip, float importedDuration) => clip.ToLowerInvariant() switch
+        {
+            "idle" => IdleTime,
+            "idle2" => Idle2Time,
+            "attack" => AttackTime,
+            "attacklow" => AttackLowTime,
+            "scream" => ScreamTime,
+            "doorclaw1" => DoorClawTime,
+            "doorclaw2" => DoorClawTime,
+            "doorclaw3" => DoorClaw3Time,
+            "eyeblast" => EyeBlastTime,
+            "platclaw1" => PlatClaw1Time,
+            "platclaw2" => PlatClaw2Time,
+            "flinch1" => FlinchTime,
+            "flinch2" => FlinchTime,
+            "death" => DeathTime,
+            _ => importedDuration
+        };
+
+        internal static bool LoopingSequence(string clip) => clip.ToLowerInvariant() is "idle" or "idle2";
     }
 }

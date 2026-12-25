@@ -60,7 +60,7 @@ namespace GPhys.Types
             {
                 if (TextMeshProUGUI == null || CanvasGroup == null)
                 {
-                    Debug.LogError("Notification prefab missing required components.");
+                    Log.Error("Notification prefab missing required components.");
                     return;
                 }
                 TextMeshProUGUI.text = Message;
@@ -140,19 +140,19 @@ namespace GPhys.Types
         {
             if(MapManager.Instance.isInAMap)
             {
-                Debug.Log($"[NotificationSystem] Skipping notification '{message}' of type {type} because we're in campaign mode.");
+                Log.Info($"[NotificationSystem] Skipping notification '{message}' of type {type} because we're in campaign mode.");
                 return;
             }
 
             if (!notificationPrefabs.ContainsKey(type))
             {
-                Debug.LogError($"No prefab assigned for notification type {type}");
+                Log.Error($"No prefab assigned for notification type {type}");
                 return;
             }
 
             if (notificationParent == null)
             {
-                Debug.LogError("Notification parent is null!");
+                Log.Error("Notification parent is null!");
                 return;
             }
 

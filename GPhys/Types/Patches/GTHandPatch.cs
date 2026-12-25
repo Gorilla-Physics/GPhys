@@ -31,6 +31,7 @@ namespace GPhys.Types.Patches
         public static bool setHandTransformPosAndRotToXRController = true;
         public static bool Prefix(ref GTPlayer.HandState __instance, ref Vector3 totalMove, ref int divisor, float paddleBoostFactor)
         {
+            if (TrackUnconstrainedHand(ref __instance)) return false;
             if (__instance.isLeftHand)
             {
                 if (DisableLeftHand)
@@ -67,5 +68,30 @@ namespace GPhys.Types.Patches
             }
             return true;
         }
+
+        internal static bool TrackUnconstrainedHand(ref GTPlayer.HandState hand)
+        {
+            var player = GTPlayer.Instance;
+            if (!player || player.InReportMenu || !player.headCollider || !hand.controllerTransform || !hand.handFollower || hand.isHolding ||
+                Time.time < hand.tempFreezeUntilTimestamp) return false;
+            var localHand = hand.isLeftHand ? player.LeftHand : player.RightHand;
+            if (localHand.handFollower != hand.handFollower) return false;
+            Vector3 position = hand.GetCurrentHandPosition();
+            bool seated = GPhysGorTag.Vehicle && GPhysGorTag.Vehicle.isPlayerControlling;
+            if (!seated && !Portal.CanTrackHand(player.headCollider.transform.position, hand.lastPosition, position,
+                Mathf.Max(.005f, player.minimumRaycastDistance * player.scale), player.locomotionEnabledLayers)) return false;
+            hand.finalPositionThisFrame = position;
+            hand.isColliding = hand.wasColliding = hand.isSliding = hand.wasSliding = false;
+            hand.slipPercentage = 0f;
+            hand.surfaceOverride = null;
+            hand.materialTouchIndex = 0;
+            return true;
+        }
+    }
+
+    [HarmonyPatch(typeof(GTPlayer.HandState), nameof(GTPlayer.HandState.FinalizeHandPosition))]
+    internal static class FinalizePortalHandPatch
+    {
+        private static bool Prefix(ref GTPlayer.HandState __instance) => !GTHandPatch.TrackUnconstrainedHand(ref __instance);
     }
 }

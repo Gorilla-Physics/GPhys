@@ -188,7 +188,7 @@ namespace GPhys.Types.Objects
 
         protected override void Start()
         {
-            maxHealth = 25f;
+            maxHealth = 10f;
             isDangerous = false;
             base.Start();
 
@@ -197,7 +197,7 @@ namespace GPhys.Types.Objects
 
         public override void HandleForceChangeState(string newState)
         {
-            // find the state enum value
+            // which state did they mean
             if (Enum.TryParse<State>(newState, out State parsedState))
             {
                 ChangeState(parsedState);
@@ -305,6 +305,7 @@ namespace GPhys.Types.Objects
 
         private void OnCollisionEnter(Collision collision)
         {
+            if (IsNetworkReplica) return;
             if (isDead || Time.time - lastCollisionTime < 0.1f)
                 return;
             lastCollisionTime = Time.time;
@@ -1407,6 +1408,16 @@ namespace GPhys.Types.Objects
             }
         }
 
+        protected internal override bool DrivePossessedFlight(Vector3 input, Vector3 forward, bool sprint)
+        {
+            if (!rb) return false;
+            isTurning = isAvoidanceTurning = false;
+            goalSpeed = input.magnitude * maxSpeed * (sprint ? 1f : .55f);
+            targetVelocity = input * goalSpeed;
+            UpdateMovement();
+            return true;
+        }
+
         private void UpdateMovement()
         {
             if (goalSpeed > maxSpeed)
@@ -1816,7 +1827,7 @@ namespace GPhys.Types.Objects
         {
             if (enableLogging)
             {
-                Debug.Log($"[Boid {name}] {message}");
+                Log.Info($"[Boid {name}] {message}");
             }
         }
     }

@@ -13,408 +13,162 @@
 // THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND.
 // See the GPhys License for details.
 
-using System.Collections.Generic;
 using UnityEngine;
-using UnityEngine.InputSystem;
-using GPhys.Abstracts;
-using GPhys.Types;
-using GPhys.PhysNetwork;
-using Photon.Pun;
 
 namespace GPhys.Types.Objects
 {
-    public class SMG : GWeapon
+    public class SMG : HLVRMagFed
     {
+        private static AudioClip[] _ShotClips;
+        internal static AudioClip[] ShotClips => _ShotClips ??= new AudioClip[]
+        {
+            GSounds.Get("smg1_DAv01r02a"), GSounds.Get("smg1_DAv01r02b"), GSounds.Get("smg1_DAv01r02c"), GSounds.Get("smg1_DAv01r02d"),
+        };
+        internal static AudioClip ShotSound => ShotClips[0];
+        internal static AudioClip GrenadeShotSound => GSounds.Get("grenade_launcher1");
+
         public bool gunShipShoots = false;
-
-        private Vector3 recoilOffset = Vector3.zero;
-        private Vector3 recoilVelocity = Vector3.zero;
-        private float recoilAmount = 0.12f;     
-        private float recoilSmoothTime = 0.06f;   
-        private Transform recoilHand = null;
-
-        private Quaternion recoilRotation = Quaternion.identity;
-        private float recoilRotationAmount = 5f;      
-        private float recoilRotationSmoothTime = 0.025f;    
-
-        private Quaternion? originalHandLocalRotation = null;
-        private Vector3 accumulatedRecoilRotation = Vector3.zero;
-
-        private Vector3? originalHandLocalPosition = null;
-
-        private const float TRIGGER_THRESHOLD = 0.5f;
-        private const float RECOIL_RESET_THRESHOLD_SQR = 0.0001f;
-        private const float ROTATION_RESET_THRESHOLD_SQR = 0.1f;
-        private const float BULLET_HOLE_OFFSET = 0.001f;
-        private readonly Vector3 forwardRecoil = -Vector3.forward;
         public AudioClip smgShotSound;
         public AudioClip smgGrenadeShotSound;
+        private bool triggerWasDown;
+        private bool secondaryWasDown;
+        private int shotsFired;
 
-        private Dictionary<Texture2D, Texture2D> readableCache =
-            new Dictionary<Texture2D, Texture2D>();
-
-        public Transform grenPoint;
+        public override HLVRAmmoKind PocketKind => HLVRAmmoKind.SMG1;
+        protected override Vector3 GunMove => new Vector3(-3.3f, -6.5f, -1.4f);
+        protected override HandRest SupportRest => new HandRest(GripStyle.Vertical, "foregrip", new Vector3(.017f, .005f, -.005f), new FingerCurl(0f, .8f, 1f));
+        protected override HandRest RackRest => new HandRest(GripStyle.Vertical, null, new Vector3(-.012f, .006f, -.014f), new FingerCurl(0f, .674f, 0f), new Vector3(0f, -49f, 0f));
+        protected override int ClipSize => 45;
+        protected override string RackBoneName => "v_smg.charginghandle";
+        public override float RackTravel => .05f;
 
         private void Start()
         {
-            currentAmmo = maxAmmo;
-            audioSource = GetComponent<AudioSource>();
-            if (audioSource == null)
-                audioSource = gameObject.AddComponent<AudioSource>();
-
-            devHoldable = GetComponent<GPhysHoldable>();
-            //rb = GetComponent<Rigidbody>();
-
-            grenPoint = transform.FindBone("GrenadePoint");
-
-            fireCooldown = 0.075f; 
-            maxAmmo = 45;
-            damage = 12f; 
-        }
-        public bool didGrenadeThisFrame = false;
-        public void Update()
-        {
-            bool inHand = devHoldable.isHeld && devHoldable.isMine;
-            bool inLeftHand = false;
-
-            if (inHand)
-            {
-                //rb.isKinematic = true;
-
-                float triggerValue = !Keyboard.current.xKey.isPressed
-                    ? ControllerInputPoller.TriggerFloat(
-                        inLeftHand
-                            ? UnityEngine.XR.XRNode.LeftHand
-                            : UnityEngine.XR.XRNode.RightHand
-                    )
-                    : 1f;
-
-                bool reloadPressed =
-                    (
-                        inLeftHand
-                            ? ControllerInputPoller.instance.leftControllerSecondaryButton
-                            : ControllerInputPoller.instance.rightControllerSecondaryButton
-                    ) || Keyboard.current.bKey.wasPressedThisFrame;
-
-                // get primary
-                bool grenadePressed =
-                    (
-                        inLeftHand
-                            ? ControllerInputPoller.instance.leftControllerPrimaryButton
-                            : ControllerInputPoller.instance.rightControllerPrimaryButton
-                    ) || Keyboard.current.gKey.wasPressedThisFrame;
-
-                if (grenadePressed && !isReloading && !didGrenadeThisFrame)
-                {
-                    ShootGrenade();
-                    didGrenadeThisFrame = true;
-                }
-                else if(didGrenadeThisFrame && !grenadePressed)
-                {
-                    didGrenadeThisFrame = false;
-                }
-                if (reloadPressed && !isReloading && currentAmmo < maxAmmo)
-                {
-                    StartReload();
-                }
-
-                if (recoilHand != null)
-                {
-                    ProcessRecoil();
-                }
-
-                if (triggerValue > TRIGGER_THRESHOLD && canShoot && !isReloading)
-                {
-                    if (!hasPlayedTriggerSound)
-                    {
-                        Shoot(inLeftHand);
-                        hasPlayedTriggerSound = true;
-                    }
-                }
-                else if (triggerValue <= TRIGGER_THRESHOLD)
-                {
-                    hasPlayedTriggerSound = false;
-                }
-
-                if (!canShoot && Time.time - lastShotTime >= fireCooldown)
-                {
-                    canShoot = true;
-                    hasPlayedTriggerSound = false;
-                }
-
-                if (gunShipShoots)
-                {
-                    canShoot = true;
-                    hasPlayedTriggerSound = false;
-                }
-            }
-            else
-            {
-              //  rb.isKinematic = false;
-                ResetRecoil();
-            }
+            CacheParts();
+            InitMag();
+            HLVRAmmo.Give(HLVRAmmoKind.SMG1Grenade, 1);
+            fireCooldown = 0.075f;
+            damage = 4f;
+            if (smgGrenadeShotSound == null) smgGrenadeShotSound = GrenadeShotSound;
+            if (emptyClickSounds == null || emptyClickSounds.Length == 0) emptyClickSounds = new[] { GSounds.Get("pistol_empty") };
+            Scope = WeaponScope.OnGlass(this, "vr_smg_reflexsight", 30f);
+            PlayState("idle");
         }
 
-        private void ProcessRecoil()
+        private void Update()
         {
-            recoilOffset = Vector3.SmoothDamp(
-                recoilOffset,
-                Vector3.zero,
-                ref recoilVelocity,
-                recoilSmoothTime * 0.5f
-            );
-
-            float dampingFactor = Time.deltaTime / (recoilRotationSmoothTime * 3f);
-            accumulatedRecoilRotation = Vector3.Slerp(
-                accumulatedRecoilRotation,
-                Vector3.zero,
-                dampingFactor
-            );
-
-            recoilHand.localPosition += recoilOffset;
-
-            Quaternion recoilDelta = Quaternion.Euler(accumulatedRecoilRotation);
-            recoilHand.localRotation = recoilHand.localRotation * recoilDelta;
-
-            if (
-                recoilOffset.sqrMagnitude < RECOIL_RESET_THRESHOLD_SQR
-                && accumulatedRecoilRotation.sqrMagnitude < ROTATION_RESET_THRESHOLD_SQR
-            )
+            if (!HeldByMe())
             {
-                ResetRecoil();
+                triggerWasDown = false;
+                secondaryWasDown = false;
+                return;
             }
-        }
+            if (!canShoot && Time.time - lastShotTime >= fireCooldown) canShoot = true;
+            HandleReloadInput();
 
-        public void ShootGrenade()
-        {
-            /*if (Photon.Pun.PhotonNetwork.InRoom && devHoldable != null)
+            bool secondary = SecondaryPressed(false);
+            if (secondary && !secondaryWasDown) ShootGrenade();
+            secondaryWasDown = secondary;
+
+            bool trigger = TriggerHeld(false);
+            if (trigger && canShoot && !HLVRHands.HoldingRack)
             {
-                if (devHoldable.ownerUserId == PhotonNetwork.LocalPlayer.UserId) // do i own this?
+                if (gunShipShoots || chambered) Shoot(false);
+                else if (!triggerWasDown)
                 {
-                    PhysNetworking.SendNetwEvent("objectevent", "shootgrenade", PhysNetworking.SpawnedObjectAndIDs[gameObject], PhotonNetwork.LocalPlayer.UserId);
+                    PlayRandomClip(emptyClickSounds);
+                    PlayState("dryfire");
                 }
-            }*/
-
-            audioSource.PlayOneShot(smgGrenadeShotSound);
-
-            GameObject grenade = Instantiate(Plugin.Instance.SMGGrenadePrefab, grenPoint.position, grenPoint.rotation);
-            var grenadeRb = grenade.GetComponent<Rigidbody>();
-            Collider[] cols = GetComponents<Collider>();
-            foreach (var col in cols)
-            {
-                Physics.IgnoreCollision(grenade.GetComponent<Collider>(), col);
             }
-            ExplosiveObject g = grenade.AddComponent<ExplosiveObject>();
-            g.effect = grenade.transform.GetChild(0).GetComponent<ParticleSystem>();
-            g.source = grenade.transform.GetChild(0).GetComponent<AudioSource>();
-            g.explosionData.DamagePlayer = true;
-            g.explosionData.IsLethal = false;
-            g.destructOnTouch = true;
-            g.explosionData.DamageAmount = 25f;
-            g.explosionDelay = 3000f;
-            grenadeRb.AddForce(
-                shootPoint.forward * 10f + Vector3.up * 5f,
-                ForceMode.VelocityChange
-            );
-        }
-
-        private void ResetRecoil()
-        {
-            if (recoilHand != null)
-            {
-                if (originalHandLocalPosition.HasValue)
-                    recoilHand.localPosition = originalHandLocalPosition.Value;
-                if (originalHandLocalRotation.HasValue)
-                    recoilHand.localRotation = originalHandLocalRotation.Value;
-
-                originalHandLocalPosition = null;
-                originalHandLocalRotation = null;
-                accumulatedRecoilRotation = Vector3.zero;
-                recoilHand = null;
-            }
+            triggerWasDown = trigger;
         }
 
         public override void Shoot(bool leftHand)
         {
-            if (currentAmmo <= 0)
-            {
-                PlayEmptyClick();
-                return;
-            }
-
-            if (Photon.Pun.PhotonNetwork.InRoom && devHoldable != null)
-            {
-                GPhys.PhysNetwork.PhysNetworking.SendNetwEvent("holdableaction", "shoot",
-                    Photon.Pun.PhotonNetwork.LocalPlayer.UserId, leftHand.ToString());
-            }
-
+            if (!canShoot) return;
+            if (!gunShipShoots && !ConsumeChamber()) return;
+            GPhys.PhysNetwork.PhysNetworking.SendWeaponAction(devHoldable, "shoot");
             VibrationManager.GunshotVibration(leftHand);
-
             EZBHaptic.GPhysHaptics.PlayWeaponHaptic("smg", "recoil");
-
-            currentAmmo--;
             canShoot = false;
             lastShotTime = Time.time;
+            shotsFired++;
+            PlayState(shotsFired % 2 == 0 ? "fire2" : "fire");
+            PlayNetworkShotEffects();
+            FireScent();
+            FireBullet(gunShipShoots ? BulletType.AR2 : BulletType.Pistol, leftHand);
+        }
 
-            shootEffect?.Play();
-
-            if (audioSource != null && smgShotSound != null)
+        public void ShootGrenade()
+        {
+            if (!Plugin.Instance.SMGGrenadePrefab || !grenPoint || !shootPoint) return;
+            if (HLVRAmmo.Take(HLVRAmmoKind.SMG1Grenade, 1) <= 0)
             {
-                audioSource.PlayOneShot(smgShotSound);
+                PlayRandomClip(emptyClickSounds);
+                return;
             }
+            var launch = GPhys.PhysNetwork.PhysNetworking.AnnounceExplosiveLaunch(devHoldable, "shootgrenade",
+                grenPoint.position, DesktopMouse.AimFrom(grenPoint.position, shootPoint.forward) * 10f + Vector3.up * 5f);
+            LaunchGrenade(launch, null);
+        }
 
-            ScentManager.CreateScent(
-                ScentManager.ScentType.Position,
-                ScentManager.Scents.Gunfire,
-                shootPoint.position,
-                2.5f,
-                0.9f,
-                true,
-                shootPoint
-            );
-            ScentManager.CreateScent(
-                ScentManager.ScentType.Position,
-                ScentManager.Scents.Gunfire,
-                shootPoint.position,
-                0.5f,
-                120f,
-                true
-            );
+        internal void ReplayLaunch(string sender, GPhys.PhysNetwork.PhysNetworking.ExplosiveLaunch launch)
+        {
+            if (!Plugin.Instance.SMGGrenadePrefab || !grenPoint || !shootPoint) return;
+            if (launch.Seed == 0)
+                launch = new(grenPoint.position, shootPoint.forward * 10f + Vector3.up * 5f);
+            LaunchGrenade(launch, sender);
+        }
 
-            Transform handTransform = leftHand
-                ? GorillaTagger.Instance.leftHandTransform
-                : GorillaTagger.Instance.rightHandTransform;
-            DoRecoil(handTransform);
-
-            if (!gunShipShoots)
+        private void LaunchGrenade(GPhys.PhysNetwork.PhysNetworking.ExplosiveLaunch launch, string sender)
+        {
+            PlayClip(smgGrenadeShotSound);
+            PlayState("altfire");
+            var grenade = Instantiate(Plugin.Instance.SMGGrenadePrefab, launch.Origin, grenPoint.rotation);
+            var rb = grenade.GetComponent<Rigidbody>();
+            if (rb != null)
             {
-                Vector3 finalPos = shootPoint.position + shootPoint.forward * maxRange;
-                if (
-                    Physics.Raycast(
-                        shootPoint.position,
-                        shootPoint.forward,
-                        out RaycastHit hit,
-                        maxRange
-                    )
-                )
-                {
-                    finalPos = hit.point;
-                }
-                ShootLibrary.Instance.FireShot(BulletType.Pistol, shootPoint.position, finalPos, GorillaTagger.Instance.transform, null, 1, new List<Transform>() { this.transform }, true);
+                rb.isKinematic = false;
+                rb.velocity = launch.Velocity;
+            }
+            bool local = sender == null;
+            bool wait = !local && launch.Seed != 0;
+            var boom = grenade.GetComponent<ExplosiveObject>();
+            if (!boom) boom = grenade.AddComponent<ExplosiveObject>();
+            boom.explosionData = boom.explosionData?.WithDamage(100f);
+            if (boom.explosionData != null) boom.explosionData.IsLethal = false;
+            boom.Authoritative = local;
+            boom.WaitForNetworkDetonation = wait;
+            boom.destructOnTouch = true;
+            boom.explosionDelay = 12f;
+            var grenadeColliders = grenade.GetComponentsInChildren<Collider>();
+            if (wait)
+            {
+                foreach (var col in grenadeColliders) col.enabled = false;
+                GPhys.PhysNetwork.PhysNetworking.TrackExplosiveReplica(sender, launch, grenade, boom.DetonateAt);
             }
             else
             {
-                Vector3 finalPos = shootPoint.position + shootPoint.forward * maxRange;
-                if (
-                    Physics.Raycast(
-                        shootPoint.position,
-                        shootPoint.forward,
-                        out RaycastHit hit,
-                        maxRange
-                    )
-                )
-                {
-                    finalPos = hit.point;
-                }
-                ShootLibrary.Instance.FireShot(BulletType.AR2, shootPoint.position, finalPos, GorillaTagger.Instance.transform, null, 1, new List<Transform>() { this.transform });
+                foreach (var own in GetComponentsInChildren<Collider>())
+                    foreach (var col in grenadeColliders) Physics.IgnoreCollision(col, own);
             }
-        }
-
-        public override void DoRecoil(Transform hand)
-        {
-            if (hand == null)
-                return;
-
-            recoilHand = hand;
-            originalHandLocalPosition ??= hand.localPosition;
-            originalHandLocalRotation ??= hand.localRotation;
-
-            recoilOffset += forwardRecoil * recoilAmount;
-
-            float upwardRecoil = recoilRotationAmount * 2f;
-            float horizontalRecoil = UnityEngine.Random.Range(
-                -recoilRotationAmount * 0.4f,
-                recoilRotationAmount * 0.4f
-            );
-
-            accumulatedRecoilRotation += new Vector3(-upwardRecoil, horizontalRecoil, 0f);
-            recoilRotation =
-                originalHandLocalRotation.Value * Quaternion.Euler(accumulatedRecoilRotation);
-        }
-
-        public override void StartReload()
-        {
-            if (isReloading)
-                return;
-
-            if (Photon.Pun.PhotonNetwork.InRoom && devHoldable != null)
+            if (local)
             {
-                GPhys.PhysNetwork.PhysNetworking.SendNetwEvent("holdableaction", "reload",
-                    Photon.Pun.PhotonNetwork.LocalPlayer.UserId);
+                boom.PublishDetonation = point => GPhys.PhysNetwork.PhysNetworking.PublishExplosiveEvent(launch, "detonate", point);
+                VibrationManager.GunshotVibration(false);
+                EZBHaptic.GPhysHaptics.PlayWeaponHaptic("smg", "recoil");
             }
-
-            isReloading = true;
-            PlayRandomSound(reloadSounds);
-            Invoke(nameof(CompleteReload), reloadTime);
+            canShoot = false;
+            lastShotTime = Time.time;
         }
 
-        private void CompleteReload()
+        internal override void PlayNetworkShotEffects()
         {
-            currentAmmo = maxAmmo;
-            isReloading = false;
-        }
-
-        private void PlayEmptyClick()
-        {
-            PlayRandomSound(emptyClickSounds);
-        }
-
-        private void PlayRandomSound(AudioClip[] sounds)
-        {
-            if (audioSource != null && sounds != null && sounds.Length > 0)
-            {
-                AudioClip clip = sounds[UnityEngine.Random.Range(0, sounds.Length)];
-                audioSource.PlayOneShot(clip);
-            }
-        }
-
-        public override int GetCurrentAmmo() => currentAmmo;
-
-        public override int GetMaxAmmo() => maxAmmo;
-
-        public override bool IsReloading() => isReloading;
-
-        private Texture2D GetReadableTexture(Texture2D original)
-        {
-            if (readableCache.TryGetValue(original, out var cachedTexture))
-                return cachedTexture;
-
-            RenderTexture rt = RenderTexture.GetTemporary(
-                original.width,
-                original.height,
-                0,
-                RenderTextureFormat.Default,
-                RenderTextureReadWrite.Linear
-            );
-
-            Graphics.Blit(original, rt);
-            RenderTexture previous = RenderTexture.active;
-            RenderTexture.active = rt;
-
-            Texture2D readableTexture = new Texture2D(
-                original.width,
-                original.height,
-                TextureFormat.RGBA32,
-                false
-            );
-            readableTexture.ReadPixels(new Rect(0, 0, rt.width, rt.height), 0, 0);
-            readableTexture.Apply();
-
-            RenderTexture.active = previous;
-            RenderTexture.ReleaseTemporary(rt);
-
-            readableCache[original] = readableTexture;
-            return readableTexture;
+            shootEffect?.Play();
+            MuzzleFlash(HL2FXLibrary.PlayerMuzzle.SMG1);
+            EjectShell(ShellCasing.Kind.Rifle);
+            if (smgShotSound != null) PlayClip(smgShotSound);
+            else PlayRandomClip(ShotClips);
         }
     }
 }

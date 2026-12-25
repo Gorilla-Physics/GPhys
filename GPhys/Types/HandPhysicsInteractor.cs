@@ -25,29 +25,50 @@ namespace GPhys.Types
         public SphereCollider RightHandCollider;
         public CapsuleCollider[] RightFingerColliders;
 
+        private void OnEnable() => RegisterHands(true);
+        private void Start() => RegisterHands(true);
+        private void OnDisable() => RegisterHands(false);
+
+        private void RegisterHands(bool enabled)
+        {
+            Apply(LeftHandCollider);
+            Apply(RightHandCollider);
+            if (LeftFingerColliders != null)
+                foreach (var finger in LeftFingerColliders) Apply(finger);
+            if (RightFingerColliders != null)
+                foreach (var finger in RightFingerColliders) Apply(finger);
+
+            void Apply(Collider hand)
+            {
+                if (enabled) VehicleHandCollisions.AddHand(hand);
+                else VehicleHandCollisions.RemoveHand(hand);
+            }
+        }
+
         public static void IgnoreColliders(Collider[] colliders)
         {
             if (colliders == null || colliders.Length == 0) return;
 
-            var left = Instance.LeftHandCollider;
-            var right = Instance.RightHandCollider;
-
             for (int i = 0; i < colliders.Length; i++)
-            {
-                var collider = colliders[i];
-                if (collider != null)
-                {
-                    Physics.IgnoreCollision(left, collider);
-                    Physics.IgnoreCollision(right, collider);
-                }
-            }
+                IgnoreCollider(colliders[i]);
         }
 
         public static void IgnoreCollider(Collider collider)
         {
-            if (collider == null) return;
-            Physics.IgnoreCollision(Instance.LeftHandCollider, collider);
-            Physics.IgnoreCollision(Instance.RightHandCollider, collider);
+            if (!PlayerPropCarry.IsActiveCollider(collider)) return;
+            var interactor = Instance;
+            if (!interactor) return;
+            Ignore(interactor.LeftHandCollider);
+            Ignore(interactor.RightHandCollider);
+            if (interactor.LeftFingerColliders != null)
+                foreach (var finger in interactor.LeftFingerColliders) Ignore(finger);
+            if (interactor.RightFingerColliders != null)
+                foreach (var finger in interactor.RightFingerColliders) Ignore(finger);
+
+            void Ignore(Collider hand)
+            {
+                if (hand != collider && PlayerPropCarry.IsActiveCollider(hand)) Physics.IgnoreCollision(hand, collider);
+            }
         }
     }
 }

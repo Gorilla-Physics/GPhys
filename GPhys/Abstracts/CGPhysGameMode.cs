@@ -1,4 +1,4 @@
-﻿// GPhys - Gorilla Physics
+// GPhys - Gorilla Physics
 // Basically Garry's Mod in Gorilla Tag
 //
 // Copyright (C) 2024-2026  Rhosyn Celyn
@@ -13,101 +13,46 @@
 // THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND.
 // See the GPhys License for details.
 
-using GorillaNetworking;
-using GPhys;
-using GPhys.Abstracts;
-
-using GPhys.Abstracts;
-using GPhys.PhysNetwork;
-using GPhys.Types;
+using GPhys.Types.GameModes;
 using UnityEngine;
 
 namespace GPhys.Abstracts
 {
     public abstract class CGPhysGameMode : MonoBehaviour
     {
-        public static CGPhysGameMode currentGameMode { get; private set; }
+        public static CGPhysGameMode currentGameMode { get; internal set; }
+        public string Name { get; }
+        public bool isGameActive { get; private set; }
 
-        public string Name { get; private set; }
-        public bool isGameActive { get; protected set; } = false;
+        protected CGPhysGameMode(string name) => Name = name;
 
-        public CGPhysGameMode(string name)
-        { Name = name; }
+        public static string GetCurrentGamemode() => GameModeManager.NativeRoomMode;
 
-        public virtual void OnGameStart()
+        public void Register(string title, string description, string icon, System.Type map = null, bool networked = false)
         {
-            Debug.Log($"Game mode {Name} started.");
+            var manager = GameModeManager.Instance;
+            if (!manager) throw new System.InvalidOperationException("GPhys has not initialized the game-mode manager.");
+            manager.Register(this, title, description, icon, map, networked);
         }
 
-        public virtual void OnGameEnd()
-        {
-            Debug.Log($"Game mode {Name} ended.");
-        }
+        public void SetGameMode() => GameModeManager.Instance?.Select(this);
+        public virtual void StartGame() => GameModeManager.Instance?.StartSelected(this);
+        public virtual void EndGame() => GameModeManager.Instance?.SetRunning(this, false);
+        public virtual void OnGameStart() { }
+        public virtual void OnGameEnd() { }
+        public virtual void GameUpdate() { }
+        public virtual void IntermissionUpdate() { }
+        public virtual void OnNetworkGameModeEvent(string eventType, string senderId, params string[] args) { }
 
-        public virtual void GameUpdate()
-        {
-        }
+        protected void BroadcastGameModeEvent(string eventType, params string[] args) =>
+            GameModeManager.Instance?.SendEvent(this, eventType, args);
 
-        public void SetGameMode()
+        internal void ApplyRunning(bool running)
         {
-            currentGameMode = this;
-            GorillaComputer.instance.currentGameMode.Value = $"GPHYS_{Name}";
-        }
-
-        public virtual void IntermissionUpdate()
-        {
-        }
-
-        public virtual void StartGame()
-        {
-            isGameActive = true;
-            BroadcastGameModeEvent("start");
-            OnGameStart();
-        }
-
-        public virtual void EndGame()
-        {
-            isGameActive = false;
-            BroadcastGameModeEvent("end");
-            OnGameEnd();
-        }
-
-        public virtual void OnNetworkGameModeEvent(string eventType, string senderId, params string[] args)
-        {
-            switch (eventType)
-            {
-                case "start":
-                    if (!isGameActive)
-                        StartGame();
-                    break;
-                case "end":
-                    if (isGameActive)
-                        EndGame();
-                    break;
-            }
-        }
-
-        protected void BroadcastGameModeEvent(string eventType, params string[] args)
-        {
-            PhysNetworking.SendNetwEvent("gamemode", Name, eventType, Photon.Pun.PhotonNetwork.LocalPlayer.UserId, string.Join(",", args));
-        }
-
-        public void Update()
-        {
-            if(GorillaComputer.instance.currentGameMode.Value != $"GPHYS_{Name}")
-            {
-                isGameActive = false;
-                return;
-            }
-
-            if (isGameActive)
-            {
-                GameUpdate();
-            }
-            else
-            {
-                IntermissionUpdate();
-            }
+            if (isGameActive == running) return;
+            isGameActive = running;
+            if (running) OnGameStart();
+            else OnGameEnd();
         }
     }
 }

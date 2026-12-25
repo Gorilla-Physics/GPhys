@@ -43,7 +43,15 @@ namespace GPhys.Types
         public bool EnableWindForces = true;
         public Vector3 Wind = Vector3.zero;
 
+        internal bool UseBaseMap;
         public Material RopeMaterial;
+
+        // hl2 map cables. they get little gusts, hang settled from the start and only bump into the world.
+        internal bool Gusts, StartSettled;
+        internal float GustForce, GustRange;
+        internal Transform CollisionRoot;
+        internal int Smoothing;
+        internal float TextureRepeats;
         public bool TileTextureByLength = true;
         public float ScrollSpeed = 0f;
 
@@ -62,17 +70,23 @@ namespace GPhys.Types
         {
             public Vector3 pos;
             public Vector3 prevPos;
-            public Vector3 predicted;
+            public Vector3 drawn;
+            public bool touching;
         }
 
+        private const float TimeStep = 1f / 50f, SettleSeconds = 20f, CalmDistance = .0002f;
+        private const int MaxSteps = 5, CalmSteps = 10;
+
         private RopeNode[] _nodes;
-        private float[] _nodeSpringDistsSqr;
         public float _ropeLength;
         public float _springLength;
-        private float _springLengthSqr;
         private float _uvOffset;
         private bool _initialized;
         private bool _broken;
+        private float _pending, _gustTime, _gustLife, _nextGust;
+        private Vector3 _gust, _gustNow;
+        private int _calmSteps;
+        private bool _resting;
 
         private LineRenderer _line;
         private Vector3 _cachedStartPos;
@@ -98,7 +112,7 @@ namespace GPhys.Types
         private void Update()
         {
             if (!_initialized) Init();
-            SimulateAndRender(Time.deltaTime > 0f ? Time.deltaTime : (1f / 60f));
+            Advance(Time.deltaTime);
         }
 
         public void InputSetScrollSpeed(float speed)
@@ -120,6 +134,7 @@ namespace GPhys.Types
 
                 _nodes[i].pos += impulse;
             }
+            Wake();
 
             if (Breakable && BreakImpulseThreshold > 0f && force.magnitude >= BreakImpulseThreshold)
                 Break();
@@ -130,6 +145,7 @@ namespace GPhys.Types
             if (_broken) return false;
 
             _broken = true;
+            Wake();
             LockStartPoint = false;
             LockEndPoint = false;
             EndDetached = true;
@@ -139,6 +155,7 @@ namespace GPhys.Types
 
         public void DetachPoint(int pointIndex)
         {
+            Wake();
             if (pointIndex == 0)
             {
                 LockStartPoint = false;
@@ -153,6 +170,7 @@ namespace GPhys.Types
         public void EnableCollision()
         {
             Collide = true;
+            Wake();
         }
 
         public void EnableWind(bool enable)
@@ -168,6 +186,7 @@ namespace GPhys.Types
             Vector3 b = GetEndWorldFallback(a + Vector3.down * Mathf.Max(0.1f, _ropeLength));
 
             float straight = Vector3.Distance(a, b);
+            Wake();
             _ropeLength = Mathf.Max(straight, straight + Mathf.Max(0f, hangDistance));
             Slack = Mathf.Max(0f, _ropeLength - straight);
 
@@ -185,6 +204,7 @@ namespace GPhys.Types
             {
                 Rope rope = ropes[i];
                 if (rope == null || !rope._initialized || rope._nodes == null) continue;
+                rope.Wake();
 
                 for (int n = 0; n < rope._nodes.Length; n++)
                 {
@@ -217,11 +237,10 @@ namespace GPhys.Types
 
         private void Init()
         {
-            Segments = Mathf.Clamp(Segments, 2, 256);
+            Segments = Mathf.Clamp(Segments, 1, 256);
             SolverIterations = Mathf.Clamp(SolverIterations, 1, 32);
             Width = Mathf.Max(0.001f, Width);
             TextureScale = Mathf.Max(0.1f, TextureScale);
-            Slack = Mathf.Max(0f, Slack);
             CollisionRadius = Mathf.Max(0f, CollisionRadius);
             Energy = Mathf.Clamp(Energy, 0.80f, 1.0f);
 
@@ -233,8 +252,10 @@ namespace GPhys.Types
             _ropeLength = Mathf.Max(0.01f, Vector3.Distance(a, b) + Slack);
 
             AllocateBuffersIfNeeded();
-            ResetSpringLength(0.1f);
-            RebuildNodes(a, b, InitialHang);
+            ResetSpringLength(_ropeLength);
+            RebuildNodes(a, b, InitialHang && !StartSettled);
+            _nextGust = Random.Range(1f, 3f);
+            if (StartSettled && InitialHang) Settle(SettleSeconds);
 
             _cachedStartPos = a;
             _cachedEndPos = b;
@@ -249,21 +270,11 @@ namespace GPhys.Types
             int nodeCount = Segments + 1;
             if (_nodes == null || _nodes.Length != nodeCount)
                 _nodes = new RopeNode[nodeCount];
-
-            if (_nodeSpringDistsSqr == null || _nodeSpringDistsSqr.Length != Segments)
-                _nodeSpringDistsSqr = new float[Segments];
         }
 
         private void ResetSpringLength(float springDist)
         {
             _springLength = Mathf.Max(springDist, 0f);
-            _springLengthSqr = _springLength * _springLength;
-
-            if (Segments <= 0) return;
-
-            float eachSqr = _springLengthSqr / Segments;
-            for (int i = 0; i < Segments; i++)
-                _nodeSpringDistsSqr[i] = eachSqr;
         }
 
         private void RebuildNodes(Vector3 a, Vector3 b, bool hang)
@@ -288,7 +299,7 @@ namespace GPhys.Types
 
                 _nodes[i].pos = p;
                 _nodes[i].prevPos = p;
-                _nodes[i].predicted = p;
+                _nodes[i].drawn = p;
             }
         }
 
@@ -305,6 +316,7 @@ namespace GPhys.Types
 
             if (forceRebuild || moved || validityChanged)
             {
+                Wake();
                 if (ResizeToEndpointDistance && validStart && validEnd)
                 {
                     float len = Vector3.Distance(a, b) + Slack;
@@ -325,49 +337,86 @@ namespace GPhys.Types
             }
         }
 
-        private void SimulateAndRender(float dt)
+        // the solver only ever sees 1/50 s. feeding it raw frame times pumped energy in on every hitch and ropes never calmed down.
+        internal void Advance(float dt)
         {
             if (_nodes == null || _nodes.Length < 2) return;
 
             EndpointsChanged(false);
+            UpdateGust(dt);
 
-            if (SimulateRope)
-                Simulate(dt);
+            if (SimulateRope && !_resting && dt > 0f)
+            {
+                _pending = Mathf.Min(_pending + dt, MaxSteps * TimeStep);
+                while (_pending >= TimeStep)
+                {
+                    _pending -= TimeStep;
+                    Step();
+                }
+            }
 
             Render();
         }
 
-        private void Simulate(float dt)
+        private void UpdateGust(float dt)
         {
-            Segments = Mathf.Clamp(Segments, 2, 256);
-            AllocateBuffersIfNeeded();
+            if (!Gusts || !EnableWindForces) return;
+            _gustTime += dt;
+            _nextGust -= dt;
+            if (_nextGust <= 0f)
+            {
+                _gustTime = 0f;
+                _gustLife = Random.Range(2f, 3f);
+                _nextGust = Random.Range(3f, 4f);
+                var viewer = Camera.main;
+                bool near = viewer && (viewer.transform.position - (_nodes[0].pos + _nodes[_nodes.Length - 1].pos) * .5f).sqrMagnitude <
+                    Mathf.Pow(GustRange + _ropeLength * .5f, 2f);
+                _gust = near ? Random.onUnitSphere * (GustForce * Random.Range(-1f, 1f)) : Vector3.zero;
+            }
+            _gustNow = _gustTime < _gustLife ? _gust * (1f - Mathf.Cos(_gustTime / _gustLife * Mathf.PI)) : Vector3.zero;
+            if (_gustNow != Vector3.zero) Wake();
+        }
 
-            if (_nodes == null || _nodes.Length < 2 || _nodeSpringDistsSqr == null || _nodeSpringDistsSqr.Length != Segments)
-                return;
+        private void Wake()
+        {
+            _resting = false;
+            _calmSteps = 0;
+        }
 
-            dt = Mathf.Clamp(dt, 1f / 240f, 1f / 20f);
+        // lets it sag before anybody sees it. valve stops after five seconds, long loose ones still bounce by then.
+        private void Settle(float seconds)
+        {
+            for (int i = Mathf.RoundToInt(seconds / TimeStep); i > 0 && !_resting; i--) Step();
+            foreach (ref var node in System.MemoryExtensions.AsSpan(_nodes)) node.prevPos = node.pos;
+        }
 
+        private void Step()
+        {
             Vector3 gravity = Physics.gravity * GravityScale;
-            Vector3 wind = EnableWindForces ? Wind : Vector3.zero;
+            Vector3 wind = EnableWindForces ? Wind + _gustNow : Vector3.zero;
 
             int last = _nodes.Length - 1;
 
             for (int i = 0; i < _nodes.Length; i++)
             {
                 bool locked = (i == 0 && LockStartPoint) || (i == last && LockEndPoint);
-                if (locked) continue;
+                if (locked)
+                {
+                    _nodes[i].prevPos = _nodes[i].pos;
+                    continue;
+                }
 
                 Vector3 p = _nodes[i].pos;
-                Vector3 v = (_nodes[i].pos - _nodes[i].prevPos) * Energy;
-                Vector3 a = gravity + wind;
-
-                _nodes[i].predicted = p + v + a * (dt * dt);
+                Vector3 a = _nodes[i].touching ? gravity : gravity + wind;
+                _nodes[i].pos = p + (p - _nodes[i].prevPos) * Energy + a * (TimeStep * TimeStep);
                 _nodes[i].prevPos = p;
-                _nodes[i].pos = _nodes[i].predicted;
+                _nodes[i].touching = false;
             }
 
             ApplyEndpointLocks();
 
+            // squared after the split, not before. the other way round pieces stretched to three times their length and then snapped back.
+            float target = _springLength / Segments;
             for (int iter = 0; iter < SolverIterations; iter++)
             {
                 for (int i = 0; i < Segments; i++)
@@ -380,12 +429,10 @@ namespace GPhys.Types
                     Vector3 vTo = p1 - p2;
 
                     float distSqr = vTo.sqrMagnitude;
-                    float springDistSqr = _springLengthSqr > 0f ? (_springLengthSqr / Segments) : _nodeSpringDistsSqr[i];
 
-                    if (distSqr > springDistSqr && distSqr > 1e-10f)
+                    if (distSqr > target * target && distSqr > 1e-10f)
                     {
                         float dist = Mathf.Sqrt(distSqr);
-                        float target = _springLength > 0f ? (_springLength / Segments) : Mathf.Sqrt(_nodeSpringDistsSqr[i]);
                         float correctionScale = 1f - (target / dist);
                         Vector3 correction = vTo * correctionScale;
 
@@ -408,14 +455,20 @@ namespace GPhys.Types
                     }
                 }
 
-                ApplyEndpointLocks();
-
                 if (Collide)
                     ApplyCollisions();
+
+                ApplyEndpointLocks();
             }
 
             if (LockStartDirection) ApplyStartDirectionConstraint();
             if (LockEndDirection) ApplyEndDirectionConstraint();
+
+            float moved = 0f;
+            for (int i = 0; i < _nodes.Length; i++)
+                moved = Mathf.Max(moved, (_nodes[i].pos - _nodes[i].prevPos).sqrMagnitude);
+            _calmSteps = moved < CalmDistance * CalmDistance ? _calmSteps + 1 : 0;
+            _resting = _calmSteps >= CalmSteps;
         }
 
         private void ApplyEndpointLocks()
@@ -450,20 +503,23 @@ namespace GPhys.Types
 
         private void ApplyCollisions()
         {
-            for (int i = 1; i < _nodes.Length - 1; i++)
+            const float friction = .3f, lift = 1.1f;
+            const int tries = 10;
+            for (int i = 0; i < _nodes.Length; i++)
             {
-                Vector3 p = _nodes[i].pos;
-                if (Physics.SphereCast(
-                        p + Vector3.up * 0.001f,
-                        CollisionRadius,
-                        Vector3.down,
-                        out RaycastHit hit,
-                        0.002f,
-                        CollisionMask,
-                        QueryTriggerInteraction.Ignore))
+                int attempt = 0;
+                for (; attempt < tries; attempt++)
                 {
-                    _nodes[i].pos = hit.point + hit.normal * CollisionRadius;
+                    Vector3 from = _nodes[i].prevPos, delta = _nodes[i].pos - from;
+                    float distance = delta.magnitude;
+                    if (distance < 1e-5f || !Physics.SphereCast(from, CollisionRadius, delta / distance, out var hit, distance,
+                        CollisionMask, QueryTriggerInteraction.Ignore)) break;
+                    if (CollisionRoot && (hit.collider.attachedRigidbody || !hit.collider.transform.IsChildOf(CollisionRoot))) break;
+                    _nodes[i].touching = true;
+                    Vector3 pos = _nodes[i].pos - delta * friction;
+                    _nodes[i].pos = pos + hit.normal * (CollisionRadius * lift - Vector3.Dot(pos - hit.point, hit.normal));
                 }
+                if (attempt == tries) _nodes[i].pos = _nodes[i].prevPos;
             }
         }
 
@@ -474,28 +530,59 @@ namespace GPhys.Types
             if (_line.sharedMaterial == null && RopeMaterial != null)
                 _line.sharedMaterial = RopeMaterial;
 
-            _line.positionCount = _nodes.Length;
             _line.widthMultiplier = Width;
-
-            for (int i = 0; i < _nodes.Length; i++)
-                _line.SetPosition(i, _nodes[i].pos);
+            DrawNodes();
 
             if (_line.sharedMaterial != null)
             {
-                float visualLen = 0f;
-                for (int i = 1; i < _nodes.Length; i++)
-                    visualLen += Vector3.Distance(_nodes[i - 1].pos, _nodes[i].pos);
+                // the rope's own length, not how stretched it looks right now. otherwise the texture crawls.
+                float visualLen = _ropeLength;
+                if (LockStartPoint && LockEndPoint)
+                    visualLen = Mathf.Max(visualLen, Vector3.Distance(_nodes[0].pos, _nodes[_nodes.Length - 1].pos));
 
-                float xScale = TileTextureByLength
+                float xScale = TextureRepeats > 0f ? TextureRepeats : TileTextureByLength
                     ? Mathf.Max(0.001f, visualLen / TextureScale)
                     : Mathf.Max(0.001f, TextureScale);
 
                 _uvOffset += ScrollSpeed * Time.deltaTime;
 
-                _line.textureMode = LineTextureMode.Tile;
-                _line.material.mainTextureScale = new Vector2(xScale, 1f);
-                _line.material.mainTextureOffset = new Vector2(_uvOffset, 0f);
+                _line.textureMode = TextureRepeats > 0f ? LineTextureMode.Stretch : LineTextureMode.Tile;
+                if (UseBaseMap)
+                {
+                    _line.sharedMaterial.SetTextureScale("_BaseMap", new Vector2(xScale, 1f));
+                    _line.sharedMaterial.SetTextureOffset("_BaseMap", new Vector2(_uvOffset, 0f));
+                }
+                else
+                {
+                    _line.material.mainTextureScale = new Vector2(xScale, 1f);
+                    _line.material.mainTextureOffset = new Vector2(_uvOffset, 0f);
+                }
             }
+        }
+
+        private void DrawNodes()
+        {
+            int last = _nodes.Length - 1;
+            float blend = _resting ? 1f : _pending / TimeStep;
+            for (int i = 0; i <= last; i++)
+                _nodes[i].drawn = Vector3.Lerp(_nodes[i].prevPos, _nodes[i].pos, blend);
+            // the ends sit on whatever they're tied to this frame, not on the last step.
+            if (LockStartPoint && StartPoint) _nodes[0].drawn = GetStartWorld();
+            if (LockEndPoint && EndPoint) _nodes[last].drawn = GetEndWorld();
+
+            int parts = Mathf.Max(0, Smoothing) + 1, at = 0;
+            _line.positionCount = last * parts + 1;
+            for (int i = 0; i < last; i++)
+            {
+                Vector3 a = _nodes[Mathf.Max(i - 1, 0)].drawn, b = _nodes[i].drawn, c = _nodes[i + 1].drawn, d = _nodes[Mathf.Min(i + 2, last)].drawn;
+                _line.SetPosition(at++, b);
+                for (int part = 1; part < parts; part++)
+                {
+                    float t = part / (float)parts;
+                    _line.SetPosition(at++, .5f * (2f * b + (c - a) * t + (2f * a - 5f * b + 4f * c - d) * (t * t) + (3f * b - a - 3f * c + d) * (t * t * t)));
+                }
+            }
+            _line.SetPosition(at, _nodes[last].drawn);
         }
 
         private Vector3 GetStartWorld()

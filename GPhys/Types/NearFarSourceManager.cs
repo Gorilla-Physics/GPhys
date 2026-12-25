@@ -13,7 +13,6 @@
 // THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND.
 // See the GPhys License for details.
 
-using System.Collections.Generic;
 using UnityEngine;
 
 namespace GPhys.Types
@@ -24,11 +23,14 @@ namespace GPhys.Types
         public AudioSource source;
         public float nearDistance = 2.0f;
         public float farDistance = 25.0f;
-        public float farVolumeDistance = 45f; // distance at which the volume is reduced to 0
+        public float farVolumeDistance = 45f; // past this you cant hear it at all
 
-        private Transform listenerTransform;
-        private float currentDistance = 0f;
-        private float panLeftToRight = 0f; 
+        private static AudioListener listener;
+        private static float nextListenerSearch;
+        private volatile float nearGain = 1f;
+        private volatile float farGain;
+        private volatile float leftGain = 0.707107f;
+        private volatile float rightGain = 0.707107f;
 
         public bool flipPan = false; // flips the clips
 
@@ -37,36 +39,54 @@ namespace GPhys.Types
             if (source == null) source = GetComponent<AudioSource>();
             source.spatialBlend = 0.0f;
 
-            AudioListener listener = FindFirstObjectByType<AudioListener>();
-            if (listener != null) listenerTransform = listener.transform;
+            Update();
         }
 
         public void Update()
         {
-            if (listenerTransform == null) return;
+            if (!listener || !listener.isActiveAndEnabled)
+            {
+                if (Time.unscaledTime >= nextListenerSearch)
+                {
+                    nextListenerSearch = Time.unscaledTime + 0.5f;
+                    foreach (var candidate in FindObjectsByType<AudioListener>(FindObjectsSortMode.None))
+                    {
+                        if (!candidate.isActiveAndEnabled) continue;
+                        listener = candidate;
+                        break;
+                    }
+                }
 
-            Vector3 toListener = listenerTransform.position - transform.position;
-            currentDistance = toListener.magnitude;
+                if (!listener || !listener.isActiveAndEnabled)
+                {
+                    nearGain = 1f;
+                    farGain = 0f;
+                    leftGain = rightGain = 0.707107f;
+                    return;
+                }
+            }
 
-            Vector3 directionToSource = -toListener.normalized;
-            panLeftToRight = Vector3.Dot(directionToSource, listenerTransform.right);
+            Transform ears = listener.transform;
+            Vector3 offset = transform.position - ears.position;
+            float distance = offset.magnitude;
+            float blend = Mathf.InverseLerp(nearDistance, farDistance, distance);
+            if (flipPan) blend = 1f - blend;
+            float volume = Mathf.Clamp01(1f - distance / Mathf.Max(0.001f, farVolumeDistance));
+            float pan = Mathf.Clamp01((Vector3.Dot(offset.normalized, ears.right) + 1f) * 0.5f);
+            nearGain = volume * (1f - blend);
+            farGain = volume * blend;
+            leftGain = Mathf.Sqrt(1f - pan);
+            rightGain = Mathf.Sqrt(pan);
         }
 
         public void OnAudioFilterRead(float[] data, int channels)
         {
-            float distLerp = Mathf.InverseLerp(nearDistance, farDistance, currentDistance);
-            float volAtten = Mathf.Clamp01(1.0f - (currentDistance / farVolumeDistance));
-            float pan = (panLeftToRight + 1.0f) * 0.5f;
-            float left = Mathf.Sqrt(1.0f - pan);
-            float right = Mathf.Sqrt(pan);
-
+            if (channels <= 0) return;
+            float near = nearGain, far = farGain;
+            float left = leftGain, right = rightGain;
             for (int i = 0; i < data.Length; i += channels)
             {
-                float near = data[i];
-                float far = (channels > 1) ? data[i + 1] : data[i];
-                float blend = flipPan ? Mathf.Lerp(far, near, distLerp) : Mathf.Lerp(near, far, distLerp);
-                blend *= volAtten;
-
+                float blend = data[i] * near + (channels > 1 ? data[i + 1] : data[i]) * far;
                 if (channels >= 2)
                 {
                     data[i] = blend * left;

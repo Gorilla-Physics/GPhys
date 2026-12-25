@@ -1,0 +1,58 @@
+PASS
+
+  ok   everyone sees it come from the same side
+  ok   but not every canister does
+  ok   somebody elses canister hurts no npcs here and brings no crabs
+  ok   it does hurt you: 51 at 8 m (valve's curve says 51)
+  ok   15 m away is far enough
+  ok   nothing to bump into while it falls
+[classic] scheds: 
+[classic] acts: 
+[classic] clips: 
+[classic] player min health 100, crab peak height -340282300000000000000000000000000000000.00 m
+  info classic: landed 5.00 s, open 6.47 s, crabs at 9.5, 11.3, 13.0, 14.3, 15.4, 17.1
+  ok   five seconds of falling at 57.0 m/s (3000 units)
+  ok   it lands exactly where it was sent and is solid
+  ok   nose down, hatch up
+  ok   six crabs, the first three seconds after opening, then one every 1 to 2
+  ok   the right kind of crab
+  ok   they all get out: (0.0, 0.1, 7.6) (0.0, 0.3, 7.6) (0.1, 0.2, 7.7) (-0.1, 0.4, 7.6) (-0.1, 0.5, 7.6) (0.0, 0.1, 2.3)
+  ok   splash hurts somebody 6 m away (85)
+  ok   and the one underneath gets all of it (300)
+  ok   boxes go flying (10.4 m/s)
+  ok   but not somebody elses
+  ok   you get shoved 8.6 m/s
+  ok   nothing to bump into while it falls
+[fast] scheds: 
+[fast] acts: 
+[fast] clips: 
+[fast] player min health 100, crab peak height -340282300000000000000000000000000000000.00 m
+  info fast: landed 5.00 s, open 6.47 s, crabs at 9.5, 11.1, 13.0, 14.2, 15.6, 17.0
+  ok   five seconds of falling at 57.0 m/s (3000 units)
+  ok   it lands exactly where it was sent and is solid
+  ok   nose down, hatch up
+  ok   six crabs, the first three seconds after opening, then one every 1 to 2
+  ok   the right kind of crab
+  ok   they all get out: (-0.2, 0.9, 8.2) (0.0, 0.1, 7.7) (-0.1, 0.4, 7.6) (0.1, 0.3, 7.5) (0.0, 0.2, 7.6) (0.0, 0.9, 7.7)
+  ok   splash hurts somebody 6 m away (85)
+  ok   and the one underneath gets all of it (300)
+  ok   boxes go flying (10.4 m/s)
+  ok   but not somebody elses
+  ok   you get shoved 8.6 m/s
+  ok   nothing to bump into while it falls
+[poison] scheds: 
+[poison] acts: 
+[poison] clips: 
+[poison] player min health 100, crab peak height -340282300000000000000000000000000000000.00 m
+  info poison: landed 5.00 s, open 6.47 s, crabs at 9.5, 11.4, 13.4, 15.1, 16.9, 18.3
+  ok   five seconds of falling at 57.0 m/s (3000 units)
+  ok   it lands exactly where it was sent and is solid
+  ok   nose down, hatch up
+  ok   six crabs, the first three seconds after opening, then one every 1 to 2
+  ok   the right kind of crab
+  ok   they all get out: (0.5, 0.1, 2.0) (-0.6, 0.1, 1.5) (0.0, 0.1, 1.9) (-0.6, 0.1, 0.7) (0.7, 0.1, 0.2) (0.0, 0.1, 0.8)
+  ok   splash hurts somebody 6 m away (85)
+  ok   and the one underneath gets all of it (300)
+  ok   boxes go flying (10.4 m/s)
+  ok   but not somebody elses
+  ok   you get shoved 8.6 m/s

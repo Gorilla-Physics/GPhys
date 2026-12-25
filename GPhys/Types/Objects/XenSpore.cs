@@ -27,6 +27,23 @@ namespace GPhys.Types.Objects
 {
     public class XenSpore : GNPC
     {
+        private static AudioClip[] _AmbientSoundsClips;
+        internal static AudioClip[] AmbientSounds => _AmbientSoundsClips ??= new AudioClip[]
+        {
+            GSounds.Get("xenspore_ambient1"),
+            GSounds.Get("xenspore_ambient2"),
+        };
+        private static AudioClip[] _DamageSoundsClips;
+        internal static AudioClip[] DamageSounds => _DamageSoundsClips ??= new AudioClip[]
+        {
+            GSounds.Get("xenspore_damaged"),
+        };
+        private static AudioClip[] _ReleaseSoundsClips;
+        internal static AudioClip[] ReleaseSounds => _ReleaseSoundsClips ??= new AudioClip[]
+        {
+            GSounds.Get("xenspore_release"),
+        };
+
         public override string NpcClass => "Xen-DangerousPlayer";
 
         public enum SporeSize
@@ -150,7 +167,7 @@ namespace GPhys.Types.Objects
 
         public override void HandleForceChangeState(string newState)
         {
-            // find the state enum value
+            // which state did they mean
             if (Enum.TryParse<State>(newState, out State parsedState))
             {
                 ChangeState(parsedState);
@@ -225,6 +242,13 @@ namespace GPhys.Types.Objects
                 animator.speed = UnityEngine.Random.Range(0.7f, 1.3f);
             }
             nextIdleVariation = Time.time + UnityEngine.Random.Range(5f, 12f);
+        }
+
+        protected internal override bool UsePossessedAbility(Vector3 aim, bool reload)
+        {
+            if (reload || hasReleased || currentState == State.Releasing) return false;
+            TriggerSporeRelease();
+            return true;
         }
 
         private void TriggerSporeRelease()
@@ -324,6 +348,15 @@ namespace GPhys.Types.Objects
                 if (distSqr <= releaseRadius_sqr)
                 {
                     DealDamageToTarget(target);
+                }
+            }
+
+            if (isBeingMindControlled)
+            {
+                foreach (var head in RetroPlayerTargets.RemoteHeads())
+                {
+                    if ((head.position - transform.position).sqrMagnitude > releaseRadius_sqr) continue;
+                    RetroPlayerTargets.DamageRemote(head, sporeDamage, "Xen Spore", this);
                 }
             }
 

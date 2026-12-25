@@ -65,7 +65,7 @@ namespace GPhys.Types.Objects
             {
                 if (campaignMapRoom == null)
                 {
-                    Debug.LogError("[Teleporter] CampaignMapRoom is not set.");
+                    Log.Error("[Teleporter] CampaignMapRoom is not set.");
                     return;
                 }
                 MapManager.LoadNewMap(campaignMapRoom);
@@ -96,8 +96,8 @@ namespace GPhys.Types.Objects
             }
             else
             {
-                Debug.LogError($"[Teleporter] Unknown TeleporterType: {teleporterType}");
-                Debug.LogError(
+                Log.Error($"[Teleporter] Unknown TeleporterType: {teleporterType}");
+                Log.Error(
                     $"[Teleporter] How did you even get here? There are only two possible types? are you that fucking stupid?"
                 );
             }

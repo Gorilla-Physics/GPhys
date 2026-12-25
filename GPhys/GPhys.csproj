@@ -60,6 +60,9 @@
     <Reference Include="Cinemachine">
       <HintPath>$(GameAssemblyPath)\Cinemachine.dll</HintPath>
     </Reference>
+    <Reference Include="GT_CustomMapSupportRuntime">
+      <HintPath>$(GameAssemblyPath)\GT_CustomMapSupportRuntime.dll</HintPath>
+    </Reference>
     <Reference Include="clipper_library">
       <HintPath>$(GameAssemblyPath)\clipper_library.dll</HintPath>
     </Reference>
@@ -383,6 +386,15 @@
 <ItemGroup>
   <Content Include="DevInfo\**\*" CopyToOutputDirectory="Never" />
   <EmbeddedResource Include="Shaders\gphys-dec-projector" LogicalName="GPhys.ProjectedDecalShader" Type="Non-Resx" WithCulture="false" />
+  <EmbeddedResource Include="Shaders\gphys-goldsrc-bsp" LogicalName="GPhys.GoldSrcBspShader" Type="Non-Resx" WithCulture="false" />
+  <EmbeddedResource Include="Shaders\gphys-source-hdr" LogicalName="GPhys.SourceHDRShader" Type="Non-Resx" WithCulture="false" />
+  <EmbeddedResource Include="Shaders\gphys-source-intro" LogicalName="GPhys.SourceIntroShader" Type="Non-Resx" WithCulture="false" />
+  <EmbeddedResource Include="Shaders\gphys-gt-uber" LogicalName="GPhys.GTUberShader" Type="Non-Resx" WithCulture="false" />
+  <EmbeddedResource Include="Shaders\gphys-paintblob" LogicalName="GPhys.PaintBlobShader" Type="Non-Resx" WithCulture="false" Condition="Exists('Shaders\gphys-paintblob')" />
+  <EmbeddedResource Include="Hud\weapon_select.bin" LogicalName="GPhys.WeaponSelect" Type="Non-Resx" WithCulture="false" />
+  <EmbeddedResource Include="Hud\context_menu.bin" LogicalName="GPhys.ContextMenu" Type="Non-Resx" WithCulture="false" />
+  <EmbeddedResource Include="Animations\gmod_player_anims.bin" LogicalName="GPhys.GModPlayerAnims" Type="Non-Resx" WithCulture="false" />
+  <EmbeddedResource Include="ThirdParty\SourceDsp\dsp_presets.txt" LogicalName="GPhys.SourceDspPresets" Type="Non-Resx" WithCulture="false" />
 </ItemGroup>
 
 <ItemGroup>

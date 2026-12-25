@@ -49,15 +49,15 @@ namespace GPhys.Types
                 cts = new CancellationTokenSource();
                 serverUri = new Uri(serverUrl);
 
-                Debug.Log($"[Overwatch] Connecting to {serverUrl}");
+                Log.Info($"[Overwatch] Connecting to {serverUrl}");
                 await ws.ConnectAsync(serverUri, cts.Token);
 
-                Debug.Log("[Overwatch] Connected.");
+                Log.Info("[Overwatch] Connected.");
                 _ = ReceiveLoop();
             }
             catch (Exception e)
             {
-                Debug.LogError($"[Overwatch] [ERR] {e.Message}");
+                Log.Error($"[Overwatch] [ERR] {e.Message}");
             }
         }
 
@@ -73,7 +73,7 @@ namespace GPhys.Types
                     if (result.MessageType == WebSocketMessageType.Close)
                     {
                         await ws.CloseAsync(WebSocketCloseStatus.NormalClosure, "Closing", CancellationToken.None);
-                        Debug.Log("[Overwatch] Server shut down!");
+                        Log.Info("[Overwatch] Server shut down!");
                         break;
                     }
 
@@ -83,7 +83,7 @@ namespace GPhys.Types
             }
             catch (Exception e)
             {
-                Debug.LogError($"[Overwatch] [ERR] {e.Message}");
+                Log.Error($"[Overwatch] [ERR] {e.Message}");
             }
         }
 
@@ -99,7 +99,7 @@ namespace GPhys.Types
             }
             catch (Exception e)
             {
-                Debug.LogWarning($"[Overwatch] Failed to parse message: {msg} ({e.Message})");
+                Log.Warn($"[Overwatch] Failed to parse message: {msg} ({e.Message})");
             }
         }
 
@@ -124,7 +124,7 @@ namespace GPhys.Types
             }
             else
             {
-                Debug.LogWarning($"Sound '{name}' not found in HEVSuit sound effects.");
+                Log.Warn($"Sound '{name}' not found in HEVSuit sound effects.");
             }
         }
 
@@ -132,7 +132,7 @@ namespace GPhys.Types
         {
             if (index < 0 || index >= soundEffects.Count)
             {
-                Debug.LogWarning($"Sound index '{index}' is out of range.");
+                Log.Warn($"Sound index '{index}' is out of range.");
                 return;
             }
 

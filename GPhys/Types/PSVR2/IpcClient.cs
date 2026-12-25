@@ -112,7 +112,7 @@ namespace GPhys.Types.PSVR2
                 m_stream?.Close();
                 m_client?.Close();
             }
-            catch { }
+            catch (System.Exception swallowed) { Log.Chatty($"IpcClient.Stop shrugged off {swallowed.GetType().Name}: {swallowed.Message}"); }
 
             if (m_receiveThread != null && m_receiveThread.IsAlive)
             {
@@ -182,8 +182,9 @@ namespace GPhys.Types.PSVR2
                     Thread.Sleep(1);
                 }
             }
-            catch (OperationCanceledException)
+            catch (OperationCanceledException swallowed)
             {
+                Log.Chatty($"IpcClient.ReceiveLoop shrugged off {swallowed.GetType().Name}: {swallowed.Message}");
             }
             catch (Exception ex)
             {

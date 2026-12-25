@@ -19,13 +19,13 @@ namespace GPhys.Types.PSVR2
 {
     public enum ECommandType : ushort
     {
-        ClientPing, // No command data.
-        ServerPong, // No command data.
+        ClientPing, // nothing in it
+        ServerPong, // nothing in it
 
         ClientRequestHandshake, // CommandDataClientRequestHandshake
         ServerHandshakeResult, // CommandDataServerHandshakeResult
 
-        ClientRequestGazeData, // No command data.
+        ClientRequestGazeData, // nothing in it
         ServerGazeDataResult, // CommandDataServerGazeDataResult
 
         ClientTriggerEffectOff, // CommandDataClientTriggerEffectOff
@@ -54,7 +54,7 @@ namespace GPhys.Types.PSVR2
     [StructLayout(LayoutKind.Sequential)]
     public struct CommandDataClientRequestHandshake
     {
-        public ushort ipcVersion; // The IPC version this client is using.
+        public ushort ipcVersion; // the version we speak
         public uint processId;
     };
 
@@ -62,7 +62,7 @@ namespace GPhys.Types.PSVR2
     public struct CommandDataServerHandshakeResult
     {
         public EHandshakeResult result;
-        public ushort ipcVersion; // The IPC version the server is using.
+        public ushort ipcVersion; // the version they speak
     };
 
     [StructLayout(LayoutKind.Sequential, Pack = 1)]

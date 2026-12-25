@@ -29,7 +29,8 @@ namespace GPhys.Types.Objects
     {
         public void Update()
         {
-            if (Vector3.Distance(this.transform.position, GNPC.GlobalGorillaTransform.position) < 1.7f)
+            var player = GNPC.GlobalGorillaTransform;
+            if (player != null && (transform.position - player.position).sqrMagnitude < 1.7f * 1.7f)
             {
                 if (PlayerPrefs.GetInt("DidHEV", 0) == 0)
                 {

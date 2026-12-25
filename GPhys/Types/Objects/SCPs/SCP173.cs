@@ -60,7 +60,7 @@ namespace GPhys.Types.Objects.SCPs
                 }
                 catch (Exception ex)
                 {
-                    Debug.LogWarning($"Failed to play horror sound: {ex.Message}");
+                    Log.Warn($"Failed to play horror sound: {ex.Message}");
                 }
             }
 

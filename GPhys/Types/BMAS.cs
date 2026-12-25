@@ -24,9 +24,6 @@ using UnityEngine;
 
 namespace GPhys.Types
 {
-    /// <summary>
-    /// Black Mesa Announcement System (BMAS) related types and utilities.
-    /// </summary>
     public class BMAS : Singleton<BMAS>
     {
         public AudioSource soundPlayer;
@@ -46,7 +43,7 @@ namespace GPhys.Types
             }
             else
             {
-                Debug.LogWarning($"Sound '{name}' not found in BMAS sound effects.");
+                Log.Warn($"Sound '{name}' not found in BMAS sound effects.");
             }
         }
 
@@ -55,7 +52,7 @@ namespace GPhys.Types
             clip = null;
             if (index < 0 || index >= soundEffects.Count)
             {
-                Debug.LogWarning($"Sound index '{index}' is out of range.");
+                Log.Warn($"Sound index '{index}' is out of range.");
                 return;
             }
             clip = soundEffects.ElementAt(index).Value;
@@ -70,7 +67,6 @@ namespace GPhys.Types
                 soundPlayer.Play();
                 if (clip.name.ToLower().Contains("comma") || clip.name.ToLower().Contains("period"))
                 {
-                    // Punctuation sound, no caption
                     return;
                 }
 
@@ -86,7 +82,7 @@ namespace GPhys.Types
             }
             else
             {
-                Debug.LogWarning($"AudioClip is null, cannot play sound.");
+                Log.Warn($"AudioClip is null, cannot play sound.");
             }
         }
 
@@ -106,7 +102,7 @@ namespace GPhys.Types
             {
                 if (soundEffects.TryGetValue(word.ToLower(), out AudioClip clip))
                 {
-                    calculatedLength += clip.length; // Adding a small buffer between words
+                    calculatedLength += clip.length; // tiny gap so the words dont trip over each other
                 }
             }
             VRGUI.Instance.ShowCaptionsText(text, Color.yellow, calculatedLength, false);
@@ -171,7 +167,7 @@ namespace GPhys.Types
                 }
                 else
                 {
-                    Debug.Log($"[BMAS] Played punctuation sound, waiting full length seconds.");
+                    Log.Info($"[BMAS] Played punctuation sound, waiting full length seconds.");
                     yield return new WaitForSeconds(soundEffects[word].length + 0.2f);
                 }
             }

@@ -29,9 +29,6 @@ namespace GPhys.Types.Maps.Xen
 {
     public class XenLoper : GMap
     {
-        /// <summary>
-        /// Initializes a new instance of the <see cref="TestRoom1"/> class.
-        /// </summary>
         public XenLoper() : base()
         {
         }
@@ -41,7 +38,7 @@ namespace GPhys.Types.Maps.Xen
 
         protected override void OnRoomLoad()
         {
-            Debug.Log("XenLoper Loaded");
+            Log.Info("XenLoper Loaded");
             GlobalEffects.ScreenEffects.Instance.FlashScreen(4.14f, Color.black);
             VRGUI.Instance.ShowCaptionsText("You are man... he is not man... for you he waits... for you...", Color.brown, 8.55f, false);
         }

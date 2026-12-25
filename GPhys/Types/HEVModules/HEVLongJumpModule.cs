@@ -68,7 +68,7 @@ namespace GPhys.Types.HEVModules
             sb.AppendLine($"Consumes: 1 energy bar");
             sb.AppendLine($"Cooldown: {cooldownTime}s");
             VRGUI.Instance.ShowCaptionsText(sb.ToString(), Color.orange, 5f, false);
-            Debug.Log("HEV Long Jump Module equipped.");
+            Log.Info("HEV Long Jump Module equipped.");
             hevSuit.StartCoroutine(hevSuit.PlaySequence(new HEVSuit.HEVSuitSequence()
                 .AddStep(getClipFromName("blip1"), 0f)
                 .AddStep(getClipFromName("blip2"), 0.1f)
@@ -84,7 +84,7 @@ namespace GPhys.Types.HEVModules
         {
             for (int i = 0; i < jumpSounds.Count; i++)
             {
-                Debug.Log($"Checking clip: {jumpSounds[i].caption} against {c}");
+                Log.Info($"Checking clip: {jumpSounds[i].caption} against {c}");
                 if (jumpSounds[i].caption == c)
                 {
                     return jumpSounds[i].clip;
@@ -145,7 +145,7 @@ namespace GPhys.Types.HEVModules
             );
 
             lastJumpTime = Time.time;
-            Debug.Log("HEV Long Jump Activated!");
+            Log.Info("HEV Long Jump Activated!");
         }
 
         private void RegenerateEnergy()

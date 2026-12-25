@@ -89,7 +89,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
             lastDirectionChangeTime = Time.time;
             bobOffset = UnityEngine.Random.Range(0f, Mathf.PI * 2f);
 
-            // set the animation start point so it isnt the same for all protozoans
+            // everybody starts at a different bit of the animation or they look like a dance troupe
             if (animator != null)
             {
                 animator.Play(0, -1, UnityEngine.Random.Range(0f, 1f));
@@ -100,7 +100,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
         public override void HandleForceChangeState(string newState)
         {
-            // find the state enum value
+            // which state did they mean
             if (Enum.TryParse<State>(newState, out State parsedState))
             {
                 currentState = parsedState;
@@ -278,6 +278,13 @@ namespace GPhys.Types.Objects.FlyingNPCs
             ApplyMovement();
         }
 
+        protected internal override bool DrivePossessedFlight(Vector3 input, Vector3 forward, bool sprint)
+        {
+            velocity = Vector3.Lerp(velocity, input * swimSpeed * (sprint ? 1.6f : 1f), Time.fixedDeltaTime * 2f);
+            ApplyMovement();
+            return true;
+        }
+
         private void ApplyMovement()
         {
             if (rb != null)
@@ -286,12 +293,9 @@ namespace GPhys.Types.Objects.FlyingNPCs
             }
         }
 
-        public override void TakeDamage(float damage)
+        protected override void ApplyDamageAmount(float amount, string context)
         {
-            if (isDead) return;
-
-            currentHealth = 0f;
-            Die();
+            if (!isDead && amount > 0f) base.ApplyDamageAmount(currentHealth, context);
         }
 
         protected override void OnTakeDamage(float damage)

@@ -1,0 +1,1424 @@
+    0 roller     NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.00   0.50   0.00 hp 2147484000.0 v  0.19
+    1 roller     NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.00   0.48   0.00 hp 2147484000.0 v  0.57
+    2 roller     NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.00   0.44   0.00 hp 2147484000.0 v  0.93
+    3 roller     NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.00   0.42   0.00 hp 2147484000.0 v  1.11
+    4 roller     NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.00   0.37   0.00 hp 2147484000.0 v  1.46
+    5 roller     NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.00   0.30   0.00 hp 2147484000.0 v  1.80
+    6 roller     NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.00   0.26   0.00 hp 2147484000.0 v  1.96
+    7 roller     NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.00   0.24   0.00 hp 2147484000.0 v  0.15
+    8 roller     NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.00   0.24   0.00 hp 2147484000.0 v  0.01
+    9 roller     NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.00   0.24   0.00 hp 2147484000.0 v  0.01
+   10 roller     NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.00   0.24   0.00 hp 2147484000.0 v  0.01
+   11 roller     NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.00   0.24   0.00 hp 2147484000.0 v  0.02
+   12 roller     NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.00   0.24   0.00 hp 2147484000.0 v  0.02
+   13 roller     NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.00   0.24   0.00 hp 2147484000.0 v  0.02
+   14 roller     NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.00   0.24   0.00 hp 2147484000.0 v  0.03
+   15 roller     NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.00   0.24   0.00 hp 2147484000.0 v  0.03
+   16 roller     NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.01   0.24   0.00 hp 2147484000.0 v  0.04
+   17 roller     NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.01   0.24   0.00 hp 2147484000.0 v  0.05
+   18 roller     NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.01   0.24   0.00 hp 2147484000.0 v  0.05
+   19 roller     NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.01   0.24   0.00 hp 2147484000.0 v  0.06
+   20 roller     NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.01   0.24   0.00 hp 2147484000.0 v  0.08
+   21 roller     NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.02   0.24   0.00 hp 2147484000.0 v  0.09
+   22 roller     NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.02   0.24   0.00 hp 2147484000.0 v  0.11
+   23 roller     NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.02   0.24   0.01 hp 2147484000.0 v  0.13
+   24 roller     NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.03   0.24   0.01 hp 2147484000.0 v  0.15
+   25 roller     NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.03   0.24   0.01 hp 2147484000.0 v  0.18
+   26 roller     NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.04   0.24   0.01 hp 2147484000.0 v  0.22
+   27 roller     NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.05   0.23   0.01 hp 2147484000.0 v  0.25
+   28 roller     NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.06   0.23   0.01 hp 2147484000.0 v  0.30
+   29 roller     NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.07   0.23   0.02 hp 2147484000.0 v  0.37
+   30 roller     NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.08   0.23   0.02 hp 2147484000.0 v  0.41
+   31 roller     NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.10   0.22   0.02 hp 2147484000.0 v  0.50
+   32 roller     NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.12   0.21   0.03 hp 2147484000.0 v  0.61
+   33 roller     NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.13   0.20   0.03 hp 2147484000.0 v  0.68
+   34 roller     NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.15   0.18   0.03 hp 2147484000.0 v  0.82
+   35 roller     NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.17   0.18   0.02 hp 2147484000.0 v  0.64
+   36 roller     NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.18   0.18   0.02 hp 2147484000.0 v  0.40
+   37 roller     NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.19   0.19   0.02 hp 2147484000.0 v  0.23
+   38 roller     NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.19   0.19   0.03 hp 2147484000.0 v  0.13
+   39 roller     NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.20   0.19   0.03 hp 2147484000.0 v  0.14
+   40 roller     NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.19   0.19   0.03 hp 2147484000.0 v  0.22
+   41 roller     NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.19   0.19   0.04 hp 2147484000.0 v  0.03
+   42 roller     NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.19   0.19   0.04 hp 2147484000.0 v  0.06
+   43 roller     NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.19   0.19   0.03 hp 2147484000.0 v  0.12
+   44 roller     NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.18   0.18   0.03 hp 2147484000.0 v  0.18
+   45 roller     NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.18   0.18   0.03 hp 2147484000.0 v  0.22
+   46 roller     NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.17   0.18   0.02 hp 2147484000.0 v  0.29
+   47 roller     NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.16   0.17   0.02 hp 2147484000.0 v  0.38
+   48 roller     NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.16   0.18   0.02 hp 2147484000.0 v  0.16
+   49 roller     NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.16   0.18   0.01 hp 2147484000.0 v  0.12
+   50 roller     NPC_STATE_IDLE / IDLE_STAND [SeePlayer]                      pos   0.16   0.18   0.01 hp 2147484000.0 v  0.01
+   51 roller     NPC_STATE_IDLE / IDLE_STAND [SeePlayer]                      pos   0.16   0.18   0.01 hp 2147484000.0 v  0.03
+   52 roller     NPC_STATE_IDLE / IDLE_STAND [SeePlayer]                      pos   0.16   0.18   0.02 hp 2147484000.0 v  0.09
+   53 roller     NPC_STATE_IDLE / IDLE_STAND [SeePlayer]                      pos   0.16   0.18   0.02 hp 2147484000.0 v  0.14
+   54 roller     NPC_STATE_IDLE / IDLE_STAND [SeePlayer]                      pos   0.16   0.18   0.02 hp 2147484000.0 v  0.06
+   55 roller     NPC_STATE_IDLE / IDLE_STAND [SeePlayer]                      pos   0.16   0.18   0.02 hp 2147484000.0 v  0.02
+   56 roller     NPC_STATE_IDLE / IDLE_STAND [SeePlayer]                      pos   0.16   0.18   0.02 hp 2147484000.0 v  0.01
+   57 roller     NPC_STATE_IDLE / IDLE_STAND [SeePlayer]                      pos   0.16   0.18   0.02 hp 2147484000.0 v  0.00
+   58 roller     NPC_STATE_IDLE / IDLE_STAND [SeePlayer]                      pos   0.16   0.18   0.02 hp 2147484000.0 v  0.00
+   59 roller     NPC_STATE_IDLE / IDLE_STAND [SeePlayer]                      pos   0.16   0.18   0.02 hp 2147484000.0 v  0.00
+   60 roller     NPC_STATE_IDLE / IDLE_STAND [SeePlayer]                      pos   0.16   0.18   0.02 hp 2147484000.0 v  0.00
+   61 roller     NPC_STATE_IDLE / IDLE_STAND [SeePlayer]                      pos   0.16   0.18   0.02 hp 2147484000.0 v  0.00
+   62 roller     NPC_STATE_IDLE / IDLE_STAND [SeePlayer]                      pos   0.16   0.18   0.02 hp 2147484000.0 v  0.00
+   63 roller     NPC_STATE_IDLE / IDLE_STAND [SeePlayer]                      pos   0.16   0.18   0.02 hp 2147484000.0 v  0.00
+   64 roller     NPC_STATE_IDLE / IDLE_STAND [SeePlayer]                      pos   0.16   0.18   0.02 hp 2147484000.0 v  0.00
+   65 roller     NPC_STATE_IDLE / IDLE_STAND [SeePlayer]                      pos   0.16   0.18   0.02 hp 2147484000.0 v  0.00
+   66 roller     NPC_STATE_IDLE / IDLE_STAND [SeePlayer]                      pos   0.16   0.18   0.02 hp 2147484000.0 v  0.00
+   67 roller     NPC_STATE_IDLE / IDLE_STAND [SeePlayer]                      pos   0.16   0.18   0.02 hp 2147484000.0 v  0.00
+   68 roller     NPC_STATE_IDLE / IDLE_STAND [SeePlayer]                      pos   0.16   0.18   0.02 hp 2147484000.0 v  0.00
+   69 roller     NPC_STATE_IDLE / IDLE_STAND [SeePlayer]                      pos   0.16   0.18   0.02 hp 2147484000.0 v  0.00
+   70 roller     NPC_STATE_IDLE / IDLE_STAND [SeePlayer]                      pos   0.16   0.18   0.02 hp 2147484000.0 v  0.00
+   71 roller     NPC_STATE_IDLE / IDLE_STAND [SeePlayer]                      pos   0.16   0.18   0.02 hp 2147484000.0 v  0.00
+   72 roller     NPC_STATE_IDLE / IDLE_STAND [SeePlayer]                      pos   0.16   0.18   0.02 hp 2147484000.0 v  0.00
+   73 roller     NPC_STATE_IDLE / IDLE_STAND [SeePlayer]                      pos   0.16   0.18   0.02 hp 2147484000.0 v  0.00
+   74 roller     NPC_STATE_IDLE / IDLE_STAND [SeePlayer]                      pos   0.16   0.18   0.02 hp 2147484000.0 v  0.00
+   75 roller     NPC_STATE_IDLE / IDLE_STAND [SeePlayer]                      pos   0.16   0.18   0.02 hp 2147484000.0 v  0.00
+   76 roller     NPC_STATE_IDLE / IDLE_STAND [SeePlayer]                      pos   0.16   0.18   0.02 hp 2147484000.0 v  0.00
+   77 roller     NPC_STATE_IDLE / IDLE_STAND [SeePlayer]                      pos   0.16   0.18   0.02 hp 2147484000.0 v  0.00
+   78 roller     NPC_STATE_IDLE / IDLE_STAND [SeePlayer]                      pos   0.16   0.18   0.02 hp 2147484000.0 v  0.00
+   79 roller     NPC_STATE_IDLE / IDLE_STAND [SeePlayer]                      pos   0.16   0.18   0.02 hp 2147484000.0 v  0.00
+   80 roller     NPC_STATE_IDLE / IDLE_STAND [SeePlayer]                      pos   0.16   0.18   0.02 hp 2147484000.0 v  0.00
+   81 roller     NPC_STATE_IDLE / IDLE_STAND [SeePlayer]                      pos   0.16   0.18   0.02 hp 2147484000.0 v  0.00
+   82 roller     NPC_STATE_IDLE / IDLE_STAND [SeePlayer]                      pos   0.16   0.18   0.02 hp 2147484000.0 v  0.00
+   83 roller     NPC_STATE_IDLE / IDLE_STAND [SeePlayer]                      pos   0.16   0.18   0.02 hp 2147484000.0 v  0.00
+   84 roller     NPC_STATE_IDLE / IDLE_STAND [SeePlayer]                      pos   0.16   0.18   0.02 hp 2147484000.0 v  0.00
+   85 roller     NPC_STATE_IDLE / IDLE_STAND [SeePlayer]                      pos   0.16   0.18   0.02 hp 2147484000.0 v  0.00
+   86 roller     NPC_STATE_IDLE / IDLE_STAND [SeePlayer]                      pos   0.16   0.18   0.02 hp 2147484000.0 v  0.00
+   87 roller     NPC_STATE_IDLE / IDLE_STAND [SeePlayer]                      pos   0.16   0.18   0.02 hp 2147484000.0 v  0.00
+   88 roller     NPC_STATE_IDLE / IDLE_STAND [SeePlayer]                      pos   0.16   0.18   0.02 hp 2147484000.0 v  0.00
+   89 roller     NPC_STATE_IDLE / IDLE_STAND [SeePlayer]                      pos   0.16   0.18   0.02 hp 2147484000.0 v  0.00
+   90 roller     NPC_STATE_IDLE / IDLE_STAND [SeePlayer]                      pos   0.16   0.18   0.02 hp 2147484000.0 v  0.00
+   91 roller     NPC_STATE_IDLE / IDLE_STAND [SeePlayer]                      pos   0.16   0.18   0.02 hp 2147484000.0 v  0.00
+   92 roller     NPC_STATE_IDLE / IDLE_STAND [SeePlayer]                      pos   0.16   0.18   0.02 hp 2147484000.0 v  0.00
+   93 roller     NPC_STATE_IDLE / IDLE_STAND [SeePlayer]                      pos   0.16   0.18   0.02 hp 2147484000.0 v  0.00
+   94 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [NewEnemy, SeeEnemy, CanRangeAttack1, SeePlayer] pos   0.16   0.18   0.02 hp 2147484000.0 v  0.00
+   95 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [NewEnemy, SeeEnemy, CanRangeAttack1, SeePlayer] pos   0.17   0.26   0.02 hp 2147484000.0 v  1.97
+   96 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [NewEnemy, SeeEnemy, CanRangeAttack1, SeePlayer] pos   0.17   0.30   0.02 hp 2147484000.0 v  1.75
+   97 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   0.17   0.35   0.02 hp 2147484000.0 v  1.31
+   98 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   0.17   0.39   0.02 hp 2147484000.0 v  0.88
+   99 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   0.17   0.40   0.02 hp 2147484000.0 v  0.68
+  100 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   0.17   0.42   0.02 hp 2147484000.0 v  0.27
+  101 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   0.17   0.42   0.02 hp 2147484000.0 v  0.12
+  102 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   0.16   0.41   0.02 hp 2147484000.0 v  0.31
+  103 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   0.16   0.39   0.02 hp 2147484000.0 v  0.68
+  104 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   0.16   0.35   0.02 hp 2147484000.0 v  1.04
+  105 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   0.16   0.33   0.02 hp 2147484000.0 v  1.22
+  106 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   0.16   0.29   0.03 hp 2147484000.0 v  0.70
+  107 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   0.15   0.28   0.06 hp 2147484000.0 v  0.79
+  108 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   0.15   0.28   0.07 hp 2147484000.0 v  0.86
+  109 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   0.14   0.26   0.11 hp 2147484000.0 v  1.01
+  110 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   0.14   0.27   0.13 hp 2147484000.0 v  0.62
+  111 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   0.15   0.27   0.14 hp 2147484000.0 v  0.60
+  112 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   0.15   0.27   0.16 hp 2147484000.0 v  0.59
+  113 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   0.16   0.27   0.19 hp 2147484000.0 v  0.63
+  114 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   0.17   0.27   0.20 hp 2147484000.0 v  0.66
+  115 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   0.18   0.26   0.22 hp 2147484000.0 v  0.74
+  116 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   0.20   0.26   0.25 hp 2147484000.0 v  0.74
+  117 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   0.20   0.26   0.26 hp 2147484000.0 v  0.76
+  118 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   0.20   0.26   0.30 hp 2147484000.0 v  0.86
+  119 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   0.19   0.24   0.33 hp 2147484000.0 v  1.03
+  120 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   0.19   0.23   0.35 hp 2147484000.0 v  1.13
+  121 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   0.19   0.23   0.38 hp 2147484000.0 v  0.66
+  122 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   0.19   0.25   0.40 hp 2147484000.0 v  0.56
+  123 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   0.19   0.25   0.41 hp 2147484000.0 v  0.54
+  124 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   0.20   0.26   0.43 hp 2147484000.0 v  0.50
+  125 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   0.20   0.27   0.45 hp 2147484000.0 v  0.51
+  126 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   0.20   0.27   0.46 hp 2147484000.0 v  0.52
+  127 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   0.21   0.27   0.48 hp 2147484000.0 v  0.55
+  128 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   0.22   0.28   0.50 hp 2147484000.0 v  0.62
+  129 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   0.22   0.28   0.51 hp 2147484000.0 v  0.66
+  130 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   0.23   0.28   0.54 hp 2147484000.0 v  0.76
+  131 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   0.24   0.27   0.57 hp 2147484000.0 v  0.89
+  132 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   0.25   0.27   0.59 hp 2147484000.0 v  0.97
+  133 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   0.26   0.25   0.63 hp 2147484000.0 v  1.10
+  134 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   0.27   0.28   0.65 hp 2147484000.0 v  0.76
+  135 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   0.28   0.28   0.66 hp 2147484000.0 v  0.78
+  136 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   0.29   0.29   0.69 hp 2147484000.0 v  0.80
+  137 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   0.29   0.30   0.72 hp 2147484000.0 v  0.85
+  138 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   0.30   0.30   0.74 hp 2147484000.0 v  0.89
+  139 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   0.31   0.30   0.78 hp 2147484000.0 v  1.00
+  140 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   0.31   0.29   0.82 hp 2147484000.0 v  1.11
+  141 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   0.32   0.29   0.84 hp 2147484000.0 v  1.15
+  142 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   0.32   0.26   0.88 hp 2147484000.0 v  1.29
+  143 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   0.34   0.27   0.92 hp 2147484000.0 v  0.93
+  144 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   0.34   0.28   0.93 hp 2147484000.0 v  0.95
+  145 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   0.36   0.28   0.97 hp 2147484000.0 v  0.99
+  146 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   0.37   0.29   1.01 hp 2147484000.0 v  1.09
+  147 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   0.38   0.28   1.03 hp 2147484000.0 v  1.14
+  148 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   0.39   0.27   1.08 hp 2147484000.0 v  1.21
+  149 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   0.41   0.25   1.12 hp 2147484000.0 v  1.32
+  150 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   0.41   0.23   1.14 hp 2147484000.0 v  1.41
+  151 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   0.42   0.22   1.19 hp 2147484000.0 v  1.31
+  152 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   0.44   0.23   1.24 hp 2147484000.0 v  1.37
+  153 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   0.45   0.23   1.27 hp 2147484000.0 v  1.37
+  154 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   0.45   0.27   1.31 hp 2147484000.0 v  1.32
+  155 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   0.45   0.28   1.36 hp 2147484000.0 v  1.15
+  156 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   0.45   0.28   1.38 hp 2147484000.0 v  1.11
+  157 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   0.45   0.29   1.43 hp 2147484000.0 v  1.38
+  158 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   0.45   0.28   1.49 hp 2147484000.0 v  1.35
+  159 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   0.45   0.27   1.51 hp 2147484000.0 v  1.38
+  160 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   0.45   0.24   1.56 hp 2147484000.0 v  1.50
+  161 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   0.46   0.25   1.64 hp 2147484000.0 v  1.89
+  162 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   0.47   0.25   1.68 hp 2147484000.0 v  1.87
+  163 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   0.48   0.28   1.75 hp 2147484000.0 v  1.95
+  164 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   0.50   0.29   1.82 hp 2147484000.0 v  1.80
+  165 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   0.51   0.29   1.85 hp 2147484000.0 v  1.75
+  166 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   0.53   0.28   1.92 hp 2147484000.0 v  1.73
+  167 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   0.54   0.29   2.00 hp 2147484000.0 v  2.05
+  168 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   0.55   0.29   2.04 hp 2147484000.0 v  2.02
+  169 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   0.56   0.27   2.12 hp 2147484000.0 v  2.02
+  170 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   0.58   0.26   2.20 hp 2147484000.0 v  2.12
+  171 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   0.59   0.25   2.24 hp 2147484000.0 v  2.13
+  172 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   0.59   0.26   2.33 hp 2147484000.0 v  2.29
+  173 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   0.60   0.28   2.41 hp 2147484000.0 v  2.22
+  174 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   0.61   0.29   2.45 hp 2147484000.0 v  2.12
+  175 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   0.62   0.31   2.53 hp 2147484000.0 v  1.97
+  176 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   0.63   0.30   2.61 hp 2147484000.0 v  1.90
+  177 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   0.63   0.30   2.64 hp 2147484000.0 v  1.89
+  178 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   0.64   0.27   2.72 hp 2147484000.0 v  1.93
+  179 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   0.65   0.28   2.80 hp 2147484000.0 v  2.65
+  180 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   0.66   0.28   2.86 hp 2147484000.0 v  2.60
+  181 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   0.65   0.29   2.96 hp 2147484000.0 v  2.54
+  182 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   0.65   0.30   3.05 hp 2147484000.0 v  2.43
+  183 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   0.65   0.30   3.10 hp 2147484000.0 v  2.39
+  184 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   0.64   0.28   3.20 hp 2147484000.0 v  2.37
+  185 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   0.64   0.24   3.28 hp 2147484000.0 v  2.41
+  186 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   0.62   0.25   3.33 hp 2147484000.0 v  2.59
+  187 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   0.58   0.26   3.43 hp 2147484000.0 v  2.57
+  188 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   0.55   0.30   3.52 hp 2147484000.0 v  2.49
+  189 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   0.54   0.32   3.56 hp 2147484000.0 v  2.39
+  190 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   0.51   0.34   3.65 hp 2147484000.0 v  2.22
+  191 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   0.49   0.34   3.73 hp 2147484000.0 v  2.13
+  192 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   0.47   0.33   3.77 hp 2147484000.0 v  2.11
+  193 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   0.45   0.31   3.85 hp 2147484000.0 v  2.13
+  194 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   0.41   0.29   3.93 hp 2147484000.0 v  2.70
+  195 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   0.39   0.29   3.98 hp 2147484000.0 v  2.65
+  196 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   0.34   0.28   4.07 hp 2147484000.0 v  2.60
+  197 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   0.33   0.28   4.12 hp 2147484000.0 v 11.40
+  198 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   0.45   0.41   3.98 hp 2147484000.0 v 11.10
+  199 roller     NPC_STATE_COMBAT / NONE (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   0.67   0.66   3.72 hp 2147484000.0 v 10.53
+  200 roller     NPC_STATE_COMBAT / NONE (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   0.90   0.88   3.46 hp 2147484000.0 v  9.98
+  201 roller     NPC_STATE_COMBAT / NONE (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   1.00   0.98   3.33 hp 2147484000.0 v  9.72
+  202 roller     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   1.22   1.17   3.09 hp 2147484000.0 v  9.22
+  203 roller     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   1.42   1.33   2.85 hp 2147484000.0 v  8.74
+  204 roller     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   1.52   1.41   2.73 hp 2147484000.0 v  8.52
+  205 roller     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   1.71   1.55   2.51 hp 2147484000.0 v  8.08
+  206 roller     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   1.90   1.66   2.29 hp 2147484000.0 v  7.68
+  207 roller     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   1.99   1.71   2.18 hp 2147484000.0 v  7.49
+  208 roller     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   2.17   1.80   1.97 hp 2147484000.0 v  7.13
+  209 roller     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   2.34   1.87   1.77 hp 2147484000.0 v  6.80
+  210 roller     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   2.43   1.90   1.67 hp 2147484000.0 v  6.65
+  211 roller     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   2.60   1.94   1.48 hp 2147484000.0 v  6.37
+  212 roller     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   2.76   1.97   1.29 hp 2147484000.0 v  6.12
+  213 roller     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   2.83   1.97   1.20 hp 2147484000.0 v  6.01
+  214 roller     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   2.99   1.98   1.03 hp 2147484000.0 v  5.81
+  215 roller     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   3.14   1.96   0.85 hp 2147484000.0 v  5.64
+  216 roller     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   3.21   1.95   0.77 hp 2147484000.0 v  5.56
+  217 roller     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   3.35   1.92   0.60 hp 2147484000.0 v  5.44
+  218 roller     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   3.49   1.87   0.45 hp 2147484000.0 v  5.35
+  219 roller     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   3.55   1.84   0.37 hp 2147484000.0 v  5.32
+  220 roller     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   3.68   1.77   0.22 hp 2147484000.0 v  5.27
+  221 roller     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   3.81   1.69   0.07 hp 2147484000.0 v  5.24
+  222 roller     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   3.87   1.64   0.00 hp 2147484000.0 v  5.24
+  223 roller     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   3.99   1.54  -0.14 hp 2147484000.0 v  5.26
+  224 roller     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   4.10   1.43  -0.27 hp 2147484000.0 v  5.29
+  225 roller     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   4.16   1.37  -0.34 hp 2147484000.0 v  5.31
+  226 roller     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   4.27   1.23  -0.47 hp 2147484000.0 v  5.38
+  227 roller     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   4.38   1.09  -0.59 hp 2147484000.0 v  5.45
+  228 roller     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   4.43   1.02  -0.65 hp 2147484000.0 v  5.50
+  229 roller     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   4.53   0.86  -0.77 hp 2147484000.0 v  5.59
+  230 roller     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   4.63   0.69  -0.88 hp 2147484000.0 v  5.69
+  231 roller     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   4.68   0.60  -0.94 hp 2147484000.0 v  5.75
+  232 roller     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   4.77   0.42  -1.05 hp 2147484000.0 v  5.87
+  233 roller     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   4.86   0.22  -1.16 hp 2147484000.0 v  5.99
+  234 roller     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   4.88   0.25  -1.20 hp 2147484000.0 v  2.19
+  235 roller     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   4.91   0.26  -1.26 hp 2147484000.0 v  1.63
+  236 roller     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   4.94   0.29  -1.31 hp 2147484000.0 v  1.47
+  237 roller     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   4.95   0.30  -1.33 hp 2147484000.0 v  1.40
+  238 roller     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   4.98   0.30  -1.38 hp 2147484000.0 v  1.30
+  239 roller     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   5.00   0.30  -1.43 hp 2147484000.0 v  1.25
+  240 roller     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   5.02   0.30  -1.45 hp 2147484000.0 v  1.25
+  241 roller     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   5.04   0.28  -1.49 hp 2147484000.0 v  1.28
+  242 roller     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   5.06   0.26  -1.53 hp 2147484000.0 v  1.35
+  243 roller     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   5.08   0.26  -1.54 hp 2147484000.0 v  0.92
+  244 roller     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   5.10   0.27  -1.57 hp 2147484000.0 v  0.82
+  245 roller     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   5.13   0.27  -1.59 hp 2147484000.0 v  0.79
+  246 roller     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   5.14   0.26  -1.59 hp 2147484000.0 v  0.79
+  247 roller     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   5.17   0.26  -1.61 hp 2147484000.0 v  0.82
+  248 roller     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   5.20   0.24  -1.62 hp 2147484000.0 v  0.90
+  249 roller     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   5.21   0.23  -1.63 hp 2147484000.0 v  0.95
+  250 roller     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   5.24   0.22  -1.63 hp 2147484000.0 v  0.39
+  251 roller     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   5.25   0.22  -1.62 hp 2147484000.0 v  0.29
+  252 roller     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   5.25   0.22  -1.62 hp 2147484000.0 v  0.30
+  253 roller     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   5.25   0.21  -1.60 hp 2147484000.0 v  0.42
+  254 roller     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   5.25   0.22  -1.61 hp 2147484000.0 v  0.05
+  255 roller     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   5.25   0.22  -1.61 hp 2147484000.0 v  0.10
+  256 roller     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   5.25   0.22  -1.61 hp 2147484000.0 v  0.18
+  257 roller     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   5.24   0.21  -1.62 hp 2147484000.0 v  0.24
+  258 roller     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   5.24   0.21  -1.62 hp 2147484000.0 v  0.09
+  259 roller     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   5.24   0.21  -1.62 hp 2147484000.0 v  0.02
+  260 roller     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   5.24   0.21  -1.62 hp 2147484000.0 v  0.00
+  261 roller     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   5.24   0.21  -1.62 hp 2147484000.0 v  0.00
+  262 roller     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   5.24   0.21  -1.62 hp 2147484000.0 v  0.00
+  263 roller     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   5.24   0.21  -1.62 hp 2147484000.0 v  0.00
+  264 roller     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   5.24   0.21  -1.62 hp 2147484000.0 v  0.00
+  265 roller     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   5.24   0.21  -1.62 hp 2147484000.0 v  0.00
+  266 roller     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   5.24   0.21  -1.62 hp 2147484000.0 v  0.00
+  267 roller     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   5.24   0.21  -1.62 hp 2147484000.0 v  0.00
+  268 roller     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   5.24   0.21  -1.62 hp 2147484000.0 v  0.00
+  269 roller     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   5.24   0.21  -1.62 hp 2147484000.0 v  0.00
+  270 roller     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   5.24   0.21  -1.62 hp 2147484000.0 v  0.00
+  271 roller     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   5.24   0.21  -1.62 hp 2147484000.0 v  0.00
+  272 roller     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   5.24   0.21  -1.62 hp 2147484000.0 v  0.00
+  273 roller     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   5.24   0.21  -1.62 hp 2147484000.0 v  0.00
+  274 roller     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   5.24   0.21  -1.62 hp 2147484000.0 v  0.00
+  275 roller     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   5.24   0.21  -1.62 hp 2147484000.0 v  0.00
+  276 roller     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   5.24   0.21  -1.62 hp 2147484000.0 v  0.00
+  277 roller     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   5.24   0.21  -1.62 hp 2147484000.0 v  0.00
+  278 roller     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   5.24   0.21  -1.62 hp 2147484000.0 v  0.00
+  279 roller     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   5.24   0.21  -1.62 hp 2147484000.0 v  0.00
+  280 roller     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   5.24   0.21  -1.62 hp 2147484000.0 v  0.00
+  281 roller     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   5.24   0.21  -1.62 hp 2147484000.0 v  0.00
+  282 roller     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   5.24   0.21  -1.62 hp 2147484000.0 v  0.00
+  283 roller     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   5.24   0.21  -1.62 hp 2147484000.0 v  0.00
+  284 roller     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   5.24   0.21  -1.62 hp 2147484000.0 v  0.00
+  285 roller     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   5.24   0.21  -1.62 hp 2147484000.0 v  0.00
+  286 roller     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   5.24   0.21  -1.62 hp 2147484000.0 v  0.00
+  287 roller     NPC_STATE_COMBAT / ALERT_STAND [SeeEnemy, CanRangeAttack1, SeePlayer] pos   5.24   0.21  -1.62 hp 2147484000.0 v  0.00
+  288 roller     NPC_STATE_COMBAT / ALERT_STAND [SeeEnemy, CanRangeAttack1, SeePlayer] pos   5.24   0.21  -1.62 hp 2147484000.0 v  0.00
+  289 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   5.24   0.21  -1.62 hp 2147484000.0 v  0.00
+  290 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   5.24   0.20  -1.61 hp 2147484000.0 v  0.35
+  291 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   5.24   0.20  -1.61 hp 2147484000.0 v  0.26
+  292 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   5.25   0.19  -1.60 hp 2147484000.0 v  0.40
+  293 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   5.26   0.18  -1.60 hp 2147484000.0 v  0.21
+  294 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   5.26   0.19  -1.60 hp 2147484000.0 v  0.15
+  295 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   5.26   0.18  -1.60 hp 2147484000.0 v  0.15
+  296 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   5.26   0.18  -1.61 hp 2147484000.0 v  0.19
+  297 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   5.27   0.18  -1.61 hp 2147484000.0 v  0.16
+  298 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   5.27   0.17  -1.62 hp 2147484000.0 v  0.16
+  299 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   5.27   0.18  -1.61 hp 2147484000.0 v  0.05
+  300 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   5.27   0.18  -1.61 hp 2147484000.0 v  0.04
+  301 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   5.27   0.18  -1.61 hp 2147484000.0 v  0.00
+  302 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   5.27   0.18  -1.61 hp 2147484000.0 v  0.00
+  303 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   5.27   0.18  -1.61 hp 2147484000.0 v  0.00
+  304 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   5.27   0.18  -1.61 hp 2147484000.0 v  0.00
+  305 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   5.27   0.18  -1.61 hp 2147484000.0 v  0.00
+  306 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   5.27   0.18  -1.61 hp 2147484000.0 v  0.00
+  307 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   5.27   0.18  -1.61 hp 2147484000.0 v  0.00
+  308 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   5.27   0.18  -1.61 hp 2147484000.0 v  0.00
+  309 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   5.27   0.18  -1.61 hp 2147484000.0 v  0.00
+  310 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   5.27   0.18  -1.61 hp 2147484000.0 v  0.00
+  311 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   5.27   0.18  -1.61 hp 2147484000.0 v  0.00
+  312 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   5.27   0.18  -1.61 hp 2147484000.0 v  0.00
+  313 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   5.27   0.18  -1.61 hp 2147484000.0 v  0.00
+  314 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   5.27   0.18  -1.61 hp 2147484000.0 v  0.00
+  315 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   5.27   0.18  -1.61 hp 2147484000.0 v  0.00
+  316 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   5.27   0.18  -1.61 hp 2147484000.0 v  0.00
+  317 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   5.27   0.18  -1.61 hp 2147484000.0 v  0.00
+  318 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   5.27   0.18  -1.61 hp 2147484000.0 v  0.00
+  319 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   5.27   0.18  -1.61 hp 2147484000.0 v  0.00
+  320 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   5.27   0.18  -1.61 hp 2147484000.0 v  0.00
+  321 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   5.27   0.18  -1.61 hp 2147484000.0 v  0.00
+  322 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   5.27   0.18  -1.61 hp 2147484000.0 v  0.00
+  323 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   5.27   0.18  -1.61 hp 2147484000.0 v  0.00
+  324 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   5.27   0.18  -1.61 hp 2147484000.0 v  0.00
+  325 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   5.27   0.18  -1.61 hp 2147484000.0 v  0.00
+  326 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   5.27   0.18  -1.61 hp 2147484000.0 v  0.01
+  327 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   5.27   0.18  -1.61 hp 2147484000.0 v  0.01
+  328 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   5.27   0.18  -1.61 hp 2147484000.0 v  0.02
+  329 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   5.27   0.18  -1.61 hp 2147484000.0 v  0.03
+  330 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   5.27   0.18  -1.61 hp 2147484000.0 v  0.04
+  331 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   5.27   0.18  -1.61 hp 2147484000.0 v  0.06
+  332 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   5.26   0.18  -1.61 hp 2147484000.0 v  0.09
+  333 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   5.26   0.18  -1.61 hp 2147484000.0 v  0.10
+  334 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   5.26   0.18  -1.61 hp 2147484000.0 v  0.13
+  335 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   5.25   0.18  -1.60 hp 2147484000.0 v  0.18
+  336 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   5.25   0.19  -1.60 hp 2147484000.0 v  0.21
+  337 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   5.24   0.19  -1.59 hp 2147484000.0 v  0.28
+  338 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   5.23   0.19  -1.59 hp 2147484000.0 v  0.35
+  339 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   5.22   0.19  -1.58 hp 2147484000.0 v  0.40
+  340 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   5.21   0.19  -1.57 hp 2147484000.0 v  0.52
+  341 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   5.19   0.19  -1.55 hp 2147484000.0 v  0.66
+  342 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   5.18   0.19  -1.54 hp 2147484000.0 v  0.74
+  343 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   5.16   0.20  -1.53 hp 2147484000.0 v  0.54
+  344 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   5.15   0.21  -1.52 hp 2147484000.0 v  0.51
+  345 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   5.14   0.21  -1.52 hp 2147484000.0 v  0.51
+  346 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   5.12   0.22  -1.51 hp 2147484000.0 v  0.52
+  347 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   5.11   0.23  -1.49 hp 2147484000.0 v  0.56
+  348 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   5.10   0.23  -1.49 hp 2147484000.0 v  0.59
+  349 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   5.08   0.24  -1.47 hp 2147484000.0 v  0.67
+  350 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   5.06   0.24  -1.45 hp 2147484000.0 v  0.79
+  351 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   5.05   0.24  -1.44 hp 2147484000.0 v  0.86
+  352 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   5.02   0.23  -1.41 hp 2147484000.0 v  0.97
+  353 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   4.99   0.21  -1.39 hp 2147484000.0 v  1.10
+  354 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   4.98   0.22  -1.38 hp 2147484000.0 v  0.80
+  355 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   4.96   0.23  -1.36 hp 2147484000.0 v  0.83
+  356 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   4.94   0.24  -1.33 hp 2147484000.0 v  0.89
+  357 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   4.92   0.24  -1.32 hp 2147484000.0 v  0.94
+  358 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   4.90   0.24  -1.29 hp 2147484000.0 v  1.04
+  359 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   4.87   0.23  -1.26 hp 2147484000.0 v  1.10
+  360 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   4.85   0.22  -1.25 hp 2147484000.0 v  1.16
+  361 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   4.83   0.20  -1.21 hp 2147484000.0 v  1.30
+  362 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   4.80   0.20  -1.17 hp 2147484000.0 v  1.36
+  363 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   4.78   0.20  -1.15 hp 2147484000.0 v  1.32
+  364 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   4.75   0.22  -1.11 hp 2147484000.0 v  1.28
+  365 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   4.72   0.23  -1.07 hp 2147484000.0 v  1.30
+  366 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   4.70   0.24  -1.05 hp 2147484000.0 v  1.29
+  367 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   4.67   0.24  -1.01 hp 2147484000.0 v  1.24
+  368 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   4.64   0.22  -0.97 hp 2147484000.0 v  1.31
+  369 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   4.63   0.23  -0.95 hp 2147484000.0 v  1.41
+  370 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   4.59   0.24  -0.91 hp 2147484000.0 v  1.31
+  371 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   4.56   0.24  -0.87 hp 2147484000.0 v  1.28
+  372 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   4.54   0.23  -0.85 hp 2147484000.0 v  1.31
+  373 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   4.51   0.22  -0.80 hp 2147484000.0 v  1.58
+  374 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   4.47   0.20  -0.75 hp 2147484000.0 v  1.62
+  375 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   4.46   0.22  -0.73 hp 2147484000.0 v  1.48
+  376 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   4.43   0.24  -0.70 hp 2147484000.0 v  1.28
+  377 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   4.40   0.24  -0.66 hp 2147484000.0 v  1.19
+  378 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   4.38   0.24  -0.64 hp 2147484000.0 v  1.19
+  379 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   4.34   0.24  -0.60 hp 2147484000.0 v  1.55
+  380 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   4.30   0.24  -0.55 hp 2147484000.0 v  1.55
+  381 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   4.28   0.23  -0.53 hp 2147484000.0 v  1.56
+  382 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   4.24   0.21  -0.49 hp 2147484000.0 v  1.65
+  383 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   4.19   0.20  -0.45 hp 2147484000.0 v  1.82
+  384 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   4.17   0.21  -0.43 hp 2147484000.0 v  1.67
+  385 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   4.12   0.24  -0.39 hp 2147484000.0 v  1.62
+  386 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   4.07   0.25  -0.34 hp 2147484000.0 v  1.50
+  387 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   4.05   0.24  -0.32 hp 2147484000.0 v  1.47
+  388 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   4.01   0.24  -0.28 hp 2147484000.0 v  1.76
+  389 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   3.95   0.24  -0.23 hp 2147484000.0 v  1.79
+  390 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   3.93   0.23  -0.20 hp 2147484000.0 v  1.78
+  391 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   3.88   0.21  -0.15 hp 2147484000.0 v  1.84
+  392 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   3.84   0.21  -0.09 hp 2147484000.0 v  1.82
+  393 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   3.83   0.21  -0.06 hp 2147484000.0 v  1.79
+  394 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   3.78   0.24   0.00 hp 2147484000.0 v  1.82
+  395 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   3.74   0.25   0.05 hp 2147484000.0 v  1.69
+  396 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   3.72   0.25   0.07 hp 2147484000.0 v  1.65
+  397 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   3.68   0.24   0.12 hp 2147484000.0 v  1.70
+  398 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   3.64   0.23   0.18 hp 2147484000.0 v  1.90
+  399 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   3.62   0.23   0.21 hp 2147484000.0 v  1.95
+  400 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   3.57   0.22   0.28 hp 2147484000.0 v  1.93
+  401 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   3.53   0.23   0.33 hp 2147484000.0 v  1.95
+  402 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   3.51   0.24   0.36 hp 2147484000.0 v  1.85
+  403 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   3.47   0.26   0.42 hp 2147484000.0 v  1.72
+  404 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   3.43   0.25   0.48 hp 2147484000.0 v  1.67
+  405 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   3.41   0.24   0.50 hp 2147484000.0 v  1.69
+  406 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   3.38   0.23   0.56 hp 2147484000.0 v  1.90
+  407 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   3.34   0.23   0.63 hp 2147484000.0 v  1.93
+  408 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   3.32   0.22   0.66 hp 2147484000.0 v  1.92
+  409 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   3.27   0.23   0.72 hp 2147484000.0 v  1.94
+  410 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   3.22   0.22   0.78 hp 2147484000.0 v  1.87
+  411 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   3.20   0.22   0.81 hp 2147484000.0 v  1.87
+  412 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   3.15   0.22   0.86 hp 2147484000.0 v  2.01
+  413 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   3.09   0.22   0.92 hp 2147484000.0 v  1.86
+  414 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   3.07   0.27   0.95 hp 2147484000.0 v  3.10
+  415 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   3.02   0.35   1.00 hp 2147484000.0 v  2.70
+  416 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   2.98   0.42   1.05 hp 2147484000.0 v  2.33
+  417 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   2.96   0.45   1.07 hp 2147484000.0 v  2.17
+  418 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   2.92   0.49   1.12 hp 2147484000.0 v  1.88
+  419 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   2.87   0.52   1.17 hp 2147484000.0 v  1.65
+  420 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   2.85   0.53   1.19 hp 2147484000.0 v  1.57
+  421 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   2.82   0.53   1.24 hp 2147484000.0 v  1.49
+  422 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   2.78   0.52   1.28 hp 2147484000.0 v  1.50
+  423 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   2.76   0.51   1.31 hp 2147484000.0 v  1.54
+  424 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   2.72   0.47   1.35 hp 2147484000.0 v  1.68
+  425 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   2.69   0.42   1.39 hp 2147484000.0 v  1.88
+  426 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   2.67   0.39   1.40 hp 2147484000.0 v  1.99
+  427 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   2.64   0.32   1.44 hp 2147484000.0 v  2.23
+  428 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   2.59   0.30   1.50 hp 2147484000.0 v  2.24
+  429 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   2.57   0.31   1.53 hp 2147484000.0 v  2.16
+  430 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   2.52   0.32   1.59 hp 2147484000.0 v  2.02
+  431 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   2.47   0.31   1.65 hp 2147484000.0 v  1.97
+  432 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   2.44   0.30   1.68 hp 2147484000.0 v  1.97
+  433 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   2.40   0.27   1.74 hp 2147484000.0 v  2.03
+  434 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   2.34   0.29   1.82 hp 2147484000.0 v  2.48
+  435 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   2.31   0.29   1.86 hp 2147484000.0 v  2.43
+  436 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   2.26   0.29   1.95 hp 2147484000.0 v  2.65
+  437 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   2.20   0.29   2.03 hp 2147484000.0 v  2.56
+  438 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   2.18   0.28   2.07 hp 2147484000.0 v  2.55
+  439 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   2.12   0.25   2.16 hp 2147484000.0 v  2.55
+  440 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   2.06   0.25   2.24 hp 2147484000.0 v  2.71
+  441 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   2.02   0.26   2.28 hp 2147484000.0 v  2.64
+  442 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   1.96   0.28   2.37 hp 2147484000.0 v  2.81
+  443 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   1.90   0.30   2.45 hp 2147484000.0 v  2.64
+  444 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   1.87   0.30   2.49 hp 2147484000.0 v  2.58
+  445 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   1.81   0.29   2.58 hp 2147484000.0 v  2.50
+  446 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   1.75   0.27   2.65 hp 2147484000.0 v  2.49
+  447 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   1.72   0.28   2.70 hp 2147484000.0 v  2.91
+  448 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   1.66   0.28   2.80 hp 2147484000.0 v  2.81
+  449 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   1.60   0.28   2.89 hp 2147484000.0 v  2.99
+  450 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   1.57   0.29   2.94 hp 2147484000.0 v  2.92
+  451 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   1.51   0.29   3.04 hp 2147484000.0 v  2.82
+  452 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   1.46   0.29   3.15 hp 2147484000.0 v  3.16
+  453 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   1.43   0.29   3.20 hp 2147484000.0 v  3.10
+  454 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   1.37   0.31   3.31 hp 2147484000.0 v  3.19
+  455 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   1.30   0.34   3.41 hp 2147484000.0 v  2.98
+  456 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   1.27   0.35   3.46 hp 2147484000.0 v  2.90
+  457 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   1.22   0.35   3.55 hp 2147484000.0 v  2.78
+  458 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   1.16   0.34   3.65 hp 2147484000.0 v  2.71
+  459 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   1.13   0.33   3.69 hp 2147484000.0 v  2.70
+  460 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   1.08   0.30   3.78 hp 2147484000.0 v  2.71
+  461 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   1.03   0.25   3.86 hp 2147484000.0 v  2.78
+  462 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   1.00   0.22   3.90 hp 2147484000.0 v  2.83
+  463 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   0.92   0.25   3.98 hp 2147484000.0 v  2.86
+  464 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   0.83   0.28   4.04 hp 2147484000.0 v  2.78
+  465 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   0.80   0.30   4.08 hp 2147484000.0 v  2.67
+  466 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   0.72   0.32   4.14 hp 2147484000.0 v  2.47
+  467 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   0.65   0.33   4.20 hp 2147484000.0 v  2.34
+  468 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   0.62   0.33   4.23 hp 2147484000.0 v  2.30
+  469 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   0.55   0.32   4.29 hp 2147484000.0 v  2.26
+  470 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   0.49   0.29   4.35 hp 2147484000.0 v  2.30
+  471 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   0.45   0.28   4.38 hp 2147484000.0 v  2.47
+  472 roller     NPC_STATE_COMBAT / RANGE_ATTACK1 (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   0.64   0.42   4.35 hp 2147484000.0 v 11.10
+  473 roller     NPC_STATE_COMBAT / NONE (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   0.98   0.67   4.27 hp 2147484000.0 v 10.53
+  474 roller     NPC_STATE_COMBAT / NONE (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   1.15   0.78   4.23 hp 2147484000.0 v 10.25
+  475 roller     NPC_STATE_COMBAT / NONE (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   1.47   0.99   4.15 hp 2147484000.0 v  9.72
+  476 roller     NPC_STATE_COMBAT / NONE (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   1.79   1.18   4.08 hp 2147484000.0 v  9.22
+  477 roller     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   1.94   1.27   4.04 hp 2147484000.0 v  8.98
+  478 roller     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   2.24   1.42   3.97 hp 2147484000.0 v  8.52
+  479 roller     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   2.53   1.56   3.90 hp 2147484000.0 v  8.08
+  480 roller     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   2.67   1.62   3.87 hp 2147484000.0 v  7.88
+  481 roller     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   2.95   1.72   3.80 hp 2147484000.0 v  7.49
+  482 roller     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   3.22   1.81   3.74 hp 2147484000.0 v  7.13
+  483 roller     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   3.35   1.85   3.71 hp 2147484000.0 v  6.96
+  484 roller     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   3.60   1.91   3.65 hp 2147484000.0 v  6.65
+  485 roller     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   3.85   1.95   3.59 hp 2147484000.0 v  6.37
+  486 roller     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   3.97   1.97   3.56 hp 2147484000.0 v  6.24
+  487 roller     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   4.20   1.99   3.51 hp 2147484000.0 v  6.01
+  488 roller     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   4.43   1.99   3.45 hp 2147484000.0 v  5.81
+  489 roller     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   4.54   1.99   3.43 hp 2147484000.0 v  5.72
+  490 roller     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   4.76   1.96   3.38 hp 2147484000.0 v  5.56
+  491 roller     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   4.97   1.93   3.33 hp 2147484000.0 v  5.44
+  492 roller     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   5.07   1.91   3.30 hp 2147484000.0 v  5.39
+  493 roller     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   5.27   1.85   3.26 hp 2147484000.0 v  5.32
+  494 roller     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   5.47   1.78   3.21 hp 2147484000.0 v  5.27
+  495 roller     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   5.56   1.74   3.19 hp 2147484000.0 v  5.25
+  496 roller     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   5.75   1.65   3.14 hp 2147484000.0 v  5.24
+  497 roller     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   5.93   1.55   3.10 hp 2147484000.0 v  5.26
+  498 roller     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   6.01   1.49   3.08 hp 2147484000.0 v  5.27
+  499 roller     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   6.18   1.37   3.04 hp 2147484000.0 v  5.31
+  500 roller     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   6.35   1.24   3.00 hp 2147484000.0 v  5.38
+  501 roller     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   6.43   1.17   2.98 hp 2147484000.0 v  5.41
+  502 roller     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   6.59   1.03   2.94 hp 2147484000.0 v  5.50
+  503 roller     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   6.74   0.87   2.91 hp 2147484000.0 v  5.59
+  504 roller     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   6.81   0.78   2.89 hp 2147484000.0 v  5.64
+  505 roller     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   6.96   0.61   2.86 hp 2147484000.0 v  5.75
+  506 roller     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   7.10   0.43   2.82 hp 2147484000.0 v  5.87
+  507 roller     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   7.17   0.33   2.81 hp 2147484000.0 v  5.93
+  508 roller     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   7.26   0.26   2.80 hp 2147484000.0 v  1.40
+  509 roller     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   7.31   0.27   2.82 hp 2147484000.0 v  1.33
+  510 roller     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   7.33   0.27   2.84 hp 2147484000.0 v  1.34
+  511 roller     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   7.37   0.26   2.86 hp 2147484000.0 v  0.91
+  512 roller     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   7.39   0.28   2.87 hp 2147484000.0 v  0.74
+  513 roller     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   7.40   0.28   2.88 hp 2147484000.0 v  0.67
+  514 roller     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   7.42   0.29   2.89 hp 2147484000.0 v  0.56
+  515 roller     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   7.43   0.29   2.91 hp 2147484000.0 v  0.48
+  516 roller     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   7.44   0.29   2.92 hp 2147484000.0 v  0.46
+  517 roller     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   7.44   0.29   2.93 hp 2147484000.0 v  0.43
+  518 roller     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   7.45   0.29   2.95 hp 2147484000.0 v  0.44
+  519 roller     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   7.45   0.29   2.96 hp 2147484000.0 v  0.45
+  520 roller     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   7.45   0.28   2.98 hp 2147484000.0 v  0.50
+  521 roller     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   7.45   0.28   3.00 hp 2147484000.0 v  0.58
+  522 roller     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   7.45   0.27   3.01 hp 2147484000.0 v  0.62
+  523 roller     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   7.45   0.26   3.03 hp 2147484000.0 v  0.73
+  524 roller     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   7.44   0.26   3.05 hp 2147484000.0 v  0.42
+  525 roller     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   7.44   0.26   3.06 hp 2147484000.0 v  0.34
+  526 roller     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   7.43   0.26   3.06 hp 2147484000.0 v  0.27
+  527 roller     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   7.42   0.26   3.06 hp 2147484000.0 v  0.30
+  528 roller     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   7.41   0.26   3.06 hp 2147484000.0 v  0.34
+  529 roller     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   7.40   0.25   3.06 hp 2147484000.0 v  0.46
+  530 roller     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   7.39   0.25   3.05 hp 2147484000.0 v  0.26
+  531 roller     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   7.39   0.25   3.05 hp 2147484000.0 v  0.18
+  532 roller     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   7.39   0.25   3.04 hp 2147484000.0 v  0.17
+  533 roller     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   7.40   0.25   3.04 hp 2147484000.0 v  0.29
+  534 roller     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   7.41   0.24   3.03 hp 2147484000.0 v  0.23
+  535 roller     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   7.41   0.24   3.04 hp 2147484000.0 v  0.16
+  536 roller     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   7.41   0.24   3.04 hp 2147484000.0 v  0.04
+  537 roller     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   7.41   0.24   3.04 hp 2147484000.0 v  0.02
+  538 roller     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   7.41   0.24   3.04 hp 2147484000.0 v  0.02
+  539 roller     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   7.41   0.24   3.04 hp 2147484000.0 v  0.00
+  540 roller     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   7.41   0.24   3.04 hp 2147484000.0 v  0.00
+  541 roller     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos   7.41   0.24   3.04 hp 2147484000.0 v  0.00
+  547 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [NewEnemy, SeeEnemy, CanRangeAttack1, SeePlayer] pos  -6.00   0.49   0.00 hp 2147484000.0 v  0.38
+  548 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [NewEnemy, SeeEnemy, CanRangeAttack1, SeePlayer] pos  -6.00   0.56   0.00 hp 2147484000.0 v  1.60
+  549 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [NewEnemy, SeeEnemy, CanRangeAttack1, SeePlayer] pos  -6.00   0.59   0.00 hp 2147484000.0 v  1.38
+  550 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -6.00   0.63   0.00 hp 2147484000.0 v  0.96
+  551 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -6.00   0.65   0.00 hp 2147484000.0 v  0.54
+  552 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -6.00   0.66   0.00 hp 2147484000.0 v  0.34
+  553 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -6.00   0.66   0.00 hp 2147484000.0 v  0.05
+  554 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -6.00   0.65   0.00 hp 2147484000.0 v  0.43
+  555 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -6.00   0.64   0.00 hp 2147484000.0 v  0.62
+  556 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -6.00   0.60   0.00 hp 2147484000.0 v  0.98
+  557 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -6.00   0.55   0.00 hp 2147484000.0 v  1.34
+  558 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -6.00   0.52   0.00 hp 2147484000.0 v  1.51
+  559 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -6.00   0.45   0.00 hp 2147484000.0 v  1.84
+  560 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -6.00   0.37   0.00 hp 2147484000.0 v  2.17
+  561 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -6.00   0.32   0.00 hp 2147484000.0 v  2.33
+  562 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -6.00   0.22   0.00 hp 2147484000.0 v  2.64
+  563 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.97   0.18   0.03 hp 2147484000.0 v  1.42
+  564 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.95   0.18   0.03 hp 2147484000.0 v  1.22
+  565 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.92   0.21   0.05 hp 2147484000.0 v  0.96
+  566 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.89   0.22   0.08 hp 2147484000.0 v  0.91
+  567 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.88   0.22   0.09 hp 2147484000.0 v  0.91
+  568 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.85   0.22   0.11 hp 2147484000.0 v  0.94
+  569 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.82   0.21   0.14 hp 2147484000.0 v  1.04
+  570 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.81   0.20   0.16 hp 2147484000.0 v  1.11
+  571 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.77   0.21   0.17 hp 2147484000.0 v  0.92
+  572 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.74   0.20   0.18 hp 2147484000.0 v  0.97
+  573 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.72   0.20   0.19 hp 2147484000.0 v  1.03
+  574 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.70   0.22   0.21 hp 2147484000.0 v  0.82
+  575 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.67   0.22   0.23 hp 2147484000.0 v  0.81
+  576 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.66   0.22   0.24 hp 2147484000.0 v  0.82
+  577 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.63   0.22   0.26 hp 2147484000.0 v  0.89
+  578 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.60   0.21   0.28 hp 2147484000.0 v  1.01
+  579 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.58   0.21   0.29 hp 2147484000.0 v  0.90
+  580 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.55   0.21   0.30 hp 2147484000.0 v  0.94
+  581 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.51   0.20   0.31 hp 2147484000.0 v  1.04
+  582 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.50   0.21   0.32 hp 2147484000.0 v  0.84
+  583 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.47   0.21   0.34 hp 2147484000.0 v  0.83
+  584 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.45   0.21   0.37 hp 2147484000.0 v  0.88
+  585 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.43   0.21   0.38 hp 2147484000.0 v  0.92
+  586 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.41   0.21   0.40 hp 2147484000.0 v  0.86
+  587 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.38   0.22   0.42 hp 2147484000.0 v  0.81
+  588 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.37   0.22   0.43 hp 2147484000.0 v  0.83
+  589 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.34   0.22   0.45 hp 2147484000.0 v  0.88
+  590 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.31   0.22   0.47 hp 2147484000.0 v  0.98
+  591 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.29   0.22   0.48 hp 2147484000.0 v  1.04
+  592 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.26   0.20   0.50 hp 2147484000.0 v  1.09
+  593 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.23   0.20   0.54 hp 2147484000.0 v  1.18
+  594 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.21   0.21   0.55 hp 2147484000.0 v  0.95
+  595 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.18   0.22   0.57 hp 2147484000.0 v  0.94
+  596 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.15   0.23   0.59 hp 2147484000.0 v  0.98
+  597 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.13   0.23   0.60 hp 2147484000.0 v  1.02
+  598 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.10   0.22   0.61 hp 2147484000.0 v  1.11
+  599 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.06   0.21   0.64 hp 2147484000.0 v  1.18
+  600 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.04   0.21   0.65 hp 2147484000.0 v  1.23
+  601 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.00   0.21   0.68 hp 2147484000.0 v  1.15
+  602 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -4.96   0.23   0.70 hp 2147484000.0 v  1.15
+  603 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -4.94   0.23   0.71 hp 2147484000.0 v  1.14
+  604 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -4.90   0.22   0.73 hp 2147484000.0 v  1.14
+  605 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -4.86   0.21   0.76 hp 2147484000.0 v  1.33
+  606 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -4.84   0.20   0.78 hp 2147484000.0 v  1.42
+  607 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -4.79   0.22   0.80 hp 2147484000.0 v  1.38
+  608 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -4.74   0.21   0.83 hp 2147484000.0 v  1.33
+  609 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -4.72   0.22   0.84 hp 2147484000.0 v  1.49
+  610 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -4.67   0.23   0.87 hp 2147484000.0 v  1.39
+  611 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -4.62   0.22   0.89 hp 2147484000.0 v  1.37
+  612 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -4.60   0.21   0.91 hp 2147484000.0 v  1.40
+  613 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -4.56   0.23   0.94 hp 2147484000.0 v  1.49
+  614 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -4.51   0.23   0.98 hp 2147484000.0 v  1.41
+  615 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -4.49   0.23   1.00 hp 2147484000.0 v  1.41
+  616 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -4.45   0.22   1.04 hp 2147484000.0 v  1.67
+  617 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -4.40   0.22   1.08 hp 2147484000.0 v  1.63
+  618 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -4.37   0.21   1.11 hp 2147484000.0 v  1.82
+  619 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -4.32   0.22   1.15 hp 2147484000.0 v  1.70
+  620 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -4.28   0.23   1.20 hp 2147484000.0 v  1.59
+  621 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -4.25   0.23   1.22 hp 2147484000.0 v  1.55
+  622 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -4.21   0.22   1.26 hp 2147484000.0 v  1.54
+  623 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -4.16   0.23   1.31 hp 2147484000.0 v  1.74
+  624 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -4.14   0.23   1.33 hp 2147484000.0 v  1.71
+  625 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -4.09   0.21   1.38 hp 2147484000.0 v  1.72
+  626 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -4.05   0.22   1.43 hp 2147484000.0 v  1.85
+  627 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -4.03   0.23   1.46 hp 2147484000.0 v  1.77
+  628 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -3.99   0.24   1.51 hp 2147484000.0 v  1.66
+  629 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -3.94   0.22   1.56 hp 2147484000.0 v  1.64
+  630 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -3.92   0.23   1.59 hp 2147484000.0 v  1.99
+  631 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -3.87   0.22   1.65 hp 2147484000.0 v  1.94
+  632 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -3.81   0.31   1.70 hp 2147484000.0 v  2.71
+  633 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -3.79   0.34   1.73 hp 2147484000.0 v  2.53
+  634 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -3.73   0.40   1.78 hp 2147484000.0 v  2.21
+  635 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -3.68   0.44   1.83 hp 2147484000.0 v  1.93
+  636 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -3.66   0.45   1.85 hp 2147484000.0 v  1.82
+  637 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -3.61   0.47   1.90 hp 2147484000.0 v  1.66
+  638 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -3.57   0.46   1.94 hp 2147484000.0 v  1.59
+  639 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -3.55   0.46   1.96 hp 2147484000.0 v  1.59
+  640 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -3.51   0.44   2.01 hp 2147484000.0 v  1.66
+  641 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -3.46   0.40   2.05 hp 2147484000.0 v  1.80
+  642 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -3.44   0.38   2.07 hp 2147484000.0 v  1.89
+  643 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -3.40   0.31   2.11 hp 2147484000.0 v  2.10
+  644 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -3.36   0.24   2.15 hp 2147484000.0 v  2.33
+  645 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -3.33   0.26   2.17 hp 2147484000.0 v  1.93
+  646 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -3.27   0.29   2.20 hp 2147484000.0 v  1.94
+  647 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -3.21   0.31   2.24 hp 2147484000.0 v  1.80
+  648 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -3.18   0.31   2.26 hp 2147484000.0 v  1.74
+  649 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -3.13   0.31   2.29 hp 2147484000.0 v  1.68
+  650 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -3.07   0.30   2.33 hp 2147484000.0 v  1.70
+  651 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -3.05   0.28   2.35 hp 2147484000.0 v  1.75
+  652 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -2.98   0.27   2.38 hp 2147484000.0 v  2.26
+  653 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -2.90   0.28   2.43 hp 2147484000.0 v  2.15
+  654 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -2.87   0.29   2.45 hp 2147484000.0 v  2.16
+  655 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -2.80   0.31   2.50 hp 2147484000.0 v  2.14
+  656 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -2.73   0.31   2.54 hp 2147484000.0 v  2.03
+  657 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -2.70   0.31   2.57 hp 2147484000.0 v  2.01
+  658 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -2.63   0.29   2.61 hp 2147484000.0 v  2.05
+  659 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -2.57   0.26   2.66 hp 2147484000.0 v  2.10
+  660 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -2.53   0.27   2.68 hp 2147484000.0 v  2.54
+  661 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -2.44   0.27   2.75 hp 2147484000.0 v  2.62
+  662 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -2.37   0.30   2.81 hp 2147484000.0 v  2.63
+  663 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -2.33   0.31   2.84 hp 2147484000.0 v  2.52
+  664 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -2.26   0.33   2.90 hp 2147484000.0 v  2.34
+  665 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -2.20   0.34   2.96 hp 2147484000.0 v  2.23
+  666 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -2.16   0.34   2.98 hp 2147484000.0 v  2.21
+  667 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -2.10   0.32   3.04 hp 2147484000.0 v  2.20
+  668 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -2.03   0.29   3.10 hp 2147484000.0 v  2.26
+  669 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -2.00   0.26   3.12 hp 2147484000.0 v  2.31
+  670 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -1.95   0.28   3.19 hp 2147484000.0 v  2.51
+  671 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -1.92   0.31   3.28 hp 2147484000.0 v  2.32
+  672 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -1.90   0.31   3.32 hp 2147484000.0 v  2.25
+  673 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -1.86   0.31   3.40 hp 2147484000.0 v  2.16
+  674 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -1.83   0.29   3.47 hp 2147484000.0 v  2.15
+  675 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -1.81   0.28   3.51 hp 2147484000.0 v  2.16
+  676 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -1.80   0.31   3.60 hp 2147484000.0 v  2.38
+  677 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -1.79   0.30   3.69 hp 2147484000.0 v  2.30
+  678 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -1.78   0.30   3.74 hp 2147484000.0 v  2.29
+  679 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -1.77   0.27   3.83 hp 2147484000.0 v  2.32
+  680 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -1.78   0.27   3.90 hp 2147484000.0 v  2.03
+  681 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -1.78   0.29   3.94 hp 2147484000.0 v  1.92
+  682 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -1.80   0.31   4.01 hp 2147484000.0 v  1.75
+  683 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -1.82   0.31   4.07 hp 2147484000.0 v  1.66
+  684 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -1.83   0.31   4.11 hp 2147484000.0 v  1.81
+  685 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -1.85   0.30   4.17 hp 2147484000.0 v  1.79
+  686 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -1.87   0.27   4.24 hp 2147484000.0 v  1.85
+  687 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -1.88   0.25   4.27 hp 2147484000.0 v  1.91
+  688 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -1.92   0.27   4.33 hp 2147484000.0 v  1.92
+  689 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -1.96   0.27   4.39 hp 2147484000.0 v  1.83
+  690 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -1.98   0.26   4.43 hp 2147484000.0 v  1.82
+  691 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -2.03   0.27   4.47 hp 2147484000.0 v  1.69
+  692 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -2.08   0.27   4.51 hp 2147484000.0 v  1.65
+  693 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -2.10   0.26   4.53 hp 2147484000.0 v  1.66
+  694 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -2.17   0.29   4.56 hp 2147484000.0 v  1.79
+  695 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -2.23   0.29   4.59 hp 2147484000.0 v  1.69
+  696 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -2.26   0.29   4.60 hp 2147484000.0 v  1.67
+  697 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -2.33   0.29   4.62 hp 2147484000.0 v  2.05
+  698 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -2.41   0.28   4.64 hp 2147484000.0 v  2.00
+  699 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -2.45   0.30   4.66 hp 2147484000.0 v  2.33
+  700 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -2.54   0.31   4.68 hp 2147484000.0 v  2.18
+  701 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -2.62   0.31   4.71 hp 2147484000.0 v  2.10
+  702 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -2.66   0.30   4.72 hp 2147484000.0 v  2.08
+  703 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -2.74   0.28   4.74 hp 2147484000.0 v  2.11
+  704 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -2.82   0.29   4.76 hp 2147484000.0 v  2.58
+  705 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -2.87   0.29   4.77 hp 2147484000.0 v  2.51
+  706 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -2.97   0.30   4.79 hp 2147484000.0 v  2.58
+  707 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -3.07   0.31   4.80 hp 2147484000.0 v  2.54
+  708 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -3.12   0.31   4.81 hp 2147484000.0 v  2.50
+  709 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -3.21   0.30   4.82 hp 2147484000.0 v  2.46
+  710 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -3.31   0.27   4.84 hp 2147484000.0 v  2.48
+  711 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -3.35   0.25   4.84 hp 2147484000.0 v  2.52
+  712 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -3.45   0.30   4.86 hp 2147484000.0 v  2.64
+  713 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -3.55   0.31   4.87 hp 2147484000.0 v  2.49
+  714 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -3.61   0.32   4.87 hp 2147484000.0 v  2.60
+  715 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -3.71   0.31   4.88 hp 2147484000.0 v  2.51
+  716 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -3.81   0.29   4.88 hp 2147484000.0 v  2.48
+  717 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -3.85   0.28   4.89 hp 2147484000.0 v  2.49
+  718 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -3.96   0.29   4.89 hp 2147484000.0 v  3.00
+  719 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -4.07   0.30   4.89 hp 2147484000.0 v  2.86
+  720 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -4.13   0.31   4.89 hp 2147484000.0 v  3.02
+  721 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -4.25   0.32   4.89 hp 2147484000.0 v  2.88
+  722 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -4.36   0.31   4.89 hp 2147484000.0 v  2.80
+  723 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -4.41   0.31   4.89 hp 2147484000.0 v  2.78
+  724 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -4.52   0.28   4.88 hp 2147484000.0 v  2.78
+  725 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -4.65   0.30   4.89 hp 2147484000.0 v  3.16
+  726 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -4.71   0.30   4.89 hp 2147484000.0 v  3.10
+  727 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -4.84   0.31   4.89 hp 2147484000.0 v  3.14
+  728 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -4.96   0.31   4.89 hp 2147484000.0 v  3.03
+  729 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.02   0.31   4.89 hp 2147484000.0 v  2.99
+  730 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.14   0.28   4.89 hp 2147484000.0 v  2.96
+  731 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.26   0.27   4.89 hp 2147484000.0 v  3.34
+  732 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.33   0.26   4.88 hp 2147484000.0 v  3.30
+  733 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.45   0.31   4.86 hp 2147484000.0 v  3.33
+  734 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.57   0.34   4.83 hp 2147484000.0 v  3.15
+  735 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.63   0.34   4.82 hp 2147484000.0 v  3.07
+  736 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.75   0.34   4.80 hp 2147484000.0 v  2.97
+  737 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.87   0.33   4.78 hp 2147484000.0 v  2.91
+  738 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.92   0.31   4.77 hp 2147484000.0 v  2.91
+  739 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -6.03   0.27   4.75 hp 2147484000.0 v  2.93
+  740 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -6.14   0.26   4.72 hp 2147484000.0 v  3.18
+  741 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -6.20   0.29   4.70 hp 2147484000.0 v  3.32
+  742 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -6.32   0.32   4.67 hp 2147484000.0 v  3.10
+  743 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -6.42   0.34   4.63 hp 2147484000.0 v  2.93
+  744 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -6.48   0.35   4.61 hp 2147484000.0 v  2.86
+  745 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -6.58   0.34   4.58 hp 2147484000.0 v  2.77
+  746 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -6.69   0.33   4.54 hp 2147484000.0 v  2.74
+  747 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -6.74   0.31   4.53 hp 2147484000.0 v  2.74
+  748 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -6.85   0.28   4.50 hp 2147484000.0 v  2.90
+  749 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -6.96   0.25   4.47 hp 2147484000.0 v  3.07
+  750 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -7.01   0.27   4.47 hp 2147484000.0 v  3.00
+  751 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -7.12   0.31   4.47 hp 2147484000.0 v  2.83
+  752 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -7.23   0.33   4.47 hp 2147484000.0 v  2.65
+  753 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -7.28   0.34   4.46 hp 2147484000.0 v  2.58
+  754 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -7.38   0.34   4.46 hp 2147484000.0 v  2.49
+  755 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -7.47   0.33   4.46 hp 2147484000.0 v  2.46
+  756 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -7.52   0.31   4.46 hp 2147484000.0 v  2.47
+  757 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -7.63   0.30   4.46 hp 2147484000.0 v  3.07
+  758 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -7.75   0.30   4.47 hp 2147484000.0 v  2.97
+  759 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -7.81   0.29   4.47 hp 2147484000.0 v  2.93
+  760 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -7.94   0.29   4.48 hp 2147484000.0 v  3.18
+  761 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -8.06   0.27   4.49 hp 2147484000.0 v  3.11
+  762 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -8.12   0.31   4.49 hp 2147484000.0 v  3.37
+  763 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -8.25   0.33   4.50 hp 2147484000.0 v  3.20
+  764 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -8.37   0.33   4.51 hp 2147484000.0 v  3.07
+  765 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -8.43   0.33   4.51 hp 2147484000.0 v  3.03
+  766 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -8.55   0.31   4.51 hp 2147484000.0 v  2.98
+  767 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -8.66   0.28   4.52 hp 2147484000.0 v  2.98
+  768 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -8.74   0.28   4.52 hp 2147484000.0 v  3.30
+  769 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -8.87   0.28   4.51 hp 2147484000.0 v  3.45
+  770 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -9.00   0.30   4.49 hp 2147484000.0 v  3.29
+  771 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -9.06   0.30   4.48 hp 2147484000.0 v  3.23
+  772 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -9.19   0.28   4.46 hp 2147484000.0 v  3.14
+  773 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -9.32   0.31   4.45 hp 2147484000.0 v  3.35
+  774 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -9.38   0.32   4.45 hp 2147484000.0 v  3.27
+  775 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -9.51   0.33   4.44 hp 2147484000.0 v  3.14
+  776 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -9.63   0.32   4.44 hp 2147484000.0 v  3.06
+  777 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -9.69   0.31   4.43 hp 2147484000.0 v  3.04
+  778 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -9.81   0.28   4.43 hp 2147484000.0 v  3.04
+  779 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -9.94   0.28   4.44 hp 2147484000.0 v  3.56
+  780 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos -10.01   0.28   4.45 hp 2147484000.0 v  3.48
+  781 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos -10.15   0.29   4.46 hp 2147484000.0 v  3.58
+  782 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos -10.28   0.28   4.48 hp 2147484000.0 v  3.47
+  783 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos -10.35   0.31   4.49 hp 2147484000.0 v  3.56
+  784 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos -10.48   0.34   4.50 hp 2147484000.0 v  3.33
+  785 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos -10.60   0.36   4.51 hp 2147484000.0 v  3.15
+  786 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos -10.66   0.37   4.51 hp 2147484000.0 v  3.08
+  787 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos -10.78   0.37   4.52 hp 2147484000.0 v  2.99
+  788 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos -10.90   0.35   4.53 hp 2147484000.0 v  2.94
+  789 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos -10.96   0.34   4.53 hp 2147484000.0 v  2.93
+  790 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos -11.07   0.29   4.54 hp 2147484000.0 v  2.96
+  791 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos -11.18   0.24   4.55 hp 2147484000.0 v  3.03
+  792 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos -11.23   0.27   4.57 hp 2147484000.0 v  3.05
+  793 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos -11.32   0.32   4.60 hp 2147484000.0 v  2.77
+  794 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos -11.41   0.36   4.62 hp 2147484000.0 v  2.55
+  795 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos -11.46   0.37   4.64 hp 2147484000.0 v  2.46
+  796 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos -11.55   0.38   4.66 hp 2147484000.0 v  2.33
+  797 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos -11.64   0.37   4.69 hp 2147484000.0 v  2.27
+  798 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos -11.68   0.37   4.70 hp 2147484000.0 v  2.26
+  799 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos -11.77   0.34   4.72 hp 2147484000.0 v  2.30
+  800 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos -11.85   0.29   4.75 hp 2147484000.0 v  2.39
+  801 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos -11.89   0.26   4.76 hp 2147484000.0 v  2.45
+  802 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos -12.00   0.27   4.74 hp 2147484000.0 v  2.89
+  803 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos -12.12   0.28   4.72 hp 2147484000.0 v  3.08
+  804 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos -12.18   0.29   4.71 hp 2147484000.0 v  3.01
+  805 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos -12.29   0.29   4.68 hp 2147484000.0 v  2.91
+  806 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos -12.14   0.44   4.75 hp 2147484000.0 v 11.10
+  807 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos -11.97   0.57   4.81 hp 2147484000.0 v 10.81
+  808 chaser     NPC_STATE_COMBAT / NONE (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos -11.65   0.80   4.94 hp 2147484000.0 v 10.25
+  809 chaser     NPC_STATE_COMBAT / NONE (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos -11.34   1.01   5.06 hp 2147484000.0 v  9.72
+  810 chaser     NPC_STATE_COMBAT / NONE (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos -11.19   1.11   5.12 hp 2147484000.0 v  9.47
+  811 chaser     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos -10.89   1.28   5.23 hp 2147484000.0 v  8.98
+  812 chaser     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos -10.61   1.44   5.34 hp 2147484000.0 v  8.52
+  813 chaser     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos -10.47   1.51   5.40 hp 2147484000.0 v  8.30
+  814 chaser     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos -10.19   1.63   5.50 hp 2147484000.0 v  7.88
+  815 chaser     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -9.93   1.74   5.60 hp 2147484000.0 v  7.49
+  816 chaser     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -9.80   1.78   5.65 hp 2147484000.0 v  7.31
+  817 chaser     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -9.54   1.86   5.75 hp 2147484000.0 v  6.96
+  818 chaser     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -9.30   1.92   5.85 hp 2147484000.0 v  6.65
+  819 chaser     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -9.18   1.95   5.89 hp 2147484000.0 v  6.51
+  820 chaser     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -8.94   1.98   5.98 hp 2147484000.0 v  6.24
+  821 chaser     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -8.72   2.00   6.07 hp 2147484000.0 v  6.01
+  822 chaser     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -8.61   2.01   6.11 hp 2147484000.0 v  5.90
+  823 chaser     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -8.40   2.00   6.20 hp 2147484000.0 v  5.72
+  824 chaser     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -8.19   1.98   6.28 hp 2147484000.0 v  5.56
+  825 chaser     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -8.09   1.97   6.31 hp 2147484000.0 v  5.50
+  826 chaser     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -7.89   1.92   6.39 hp 2147484000.0 v  5.39
+  827 chaser     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -7.70   1.87   6.46 hp 2147484000.0 v  5.32
+  828 chaser     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -7.60   1.83   6.50 hp 2147484000.0 v  5.29
+  829 chaser     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -7.42   1.76   6.57 hp 2147484000.0 v  5.25
+  830 chaser     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -7.24   1.67   6.64 hp 2147484000.0 v  5.24
+  831 chaser     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -7.16   1.62   6.67 hp 2147484000.0 v  5.25
+  832 chaser     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -6.99   1.51   6.74 hp 2147484000.0 v  5.27
+  833 chaser     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -6.83   1.39   6.80 hp 2147484000.0 v  5.31
+  834 chaser     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -6.75   1.33   6.83 hp 2147484000.0 v  5.34
+  835 chaser     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -6.59   1.19   6.89 hp 2147484000.0 v  5.41
+  836 chaser     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -6.44   1.04   6.95 hp 2147484000.0 v  5.50
+  837 chaser     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -6.36   0.96   6.98 hp 2147484000.0 v  5.54
+  838 chaser     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -6.22   0.80   7.03 hp 2147484000.0 v  5.64
+  839 chaser     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -6.08   0.63   7.09 hp 2147484000.0 v  5.75
+  840 chaser     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -6.01   0.53   7.11 hp 2147484000.0 v  5.81
+  841 chaser     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.88   0.35   7.17 hp 2147484000.0 v  5.93
+  842 chaser     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.79   0.26   7.20 hp 2147484000.0 v  1.45
+  843 chaser     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.76   0.27   7.20 hp 2147484000.0 v  1.41
+  844 chaser     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.71   0.27   7.21 hp 2147484000.0 v  1.34
+  845 chaser     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.66   0.25   7.21 hp 2147484000.0 v  1.35
+  846 chaser     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.64   0.26   7.21 hp 2147484000.0 v  0.93
+  847 chaser     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.61   0.28   7.22 hp 2147484000.0 v  0.77
+  848 chaser     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.59   0.28   7.23 hp 2147484000.0 v  0.65
+  849 chaser     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.58   0.28   7.24 hp 2147484000.0 v  0.61
+  850 chaser     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.56   0.29   7.25 hp 2147484000.0 v  0.56
+  851 chaser     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.54   0.29   7.26 hp 2147484000.0 v  0.54
+  852 chaser     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.54   0.28   7.27 hp 2147484000.0 v  0.55
+  853 chaser     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.52   0.28   7.29 hp 2147484000.0 v  0.59
+  854 chaser     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.51   0.27   7.31 hp 2147484000.0 v  0.67
+  855 chaser     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.51   0.26   7.32 hp 2147484000.0 v  0.64
+  856 chaser     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.50   0.27   7.33 hp 2147484000.0 v  0.37
+  857 chaser     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.49   0.27   7.34 hp 2147484000.0 v  0.29
+  858 chaser     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.48   0.27   7.34 hp 2147484000.0 v  0.26
+  859 chaser     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.47   0.27   7.34 hp 2147484000.0 v  0.25
+  860 chaser     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.46   0.27   7.34 hp 2147484000.0 v  0.30
+  861 chaser     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.45   0.26   7.33 hp 2147484000.0 v  0.33
+  862 chaser     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.44   0.26   7.33 hp 2147484000.0 v  0.42
+  863 chaser     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.43   0.25   7.32 hp 2147484000.0 v  0.39
+  864 chaser     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.42   0.25   7.32 hp 2147484000.0 v  0.41
+  865 chaser     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.40   0.25   7.32 hp 2147484000.0 v  0.48
+  866 chaser     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.38   0.24   7.32 hp 2147484000.0 v  0.57
+  867 chaser     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.37   0.23   7.32 hp 2147484000.0 v  0.62
+  868 chaser     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.35   0.22   7.32 hp 2147484000.0 v  0.50
+  869 chaser     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.34   0.22   7.33 hp 2147484000.0 v  0.23
+  870 chaser     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.34   0.22   7.33 hp 2147484000.0 v  0.22
+  871 chaser     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.34   0.22   7.34 hp 2147484000.0 v  0.20
+  872 chaser     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.34   0.22   7.35 hp 2147484000.0 v  0.19
+  873 chaser     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.33   0.22   7.35 hp 2147484000.0 v  0.19
+  874 chaser     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.33   0.22   7.36 hp 2147484000.0 v  0.19
+  875 chaser     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.33   0.22   7.36 hp 2147484000.0 v  0.21
+  876 chaser     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.32   0.22   7.37 hp 2147484000.0 v  0.22
+  877 chaser     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.32   0.22   7.38 hp 2147484000.0 v  0.24
+  878 chaser     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.31   0.22   7.38 hp 2147484000.0 v  0.28
+  879 chaser     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.31   0.21   7.39 hp 2147484000.0 v  0.30
+  880 chaser     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.30   0.21   7.40 hp 2147484000.0 v  0.36
+  881 chaser     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.30   0.21   7.41 hp 2147484000.0 v  0.12
+  882 chaser     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.30   0.21   7.41 hp 2147484000.0 v  0.04
+  883 chaser     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.30   0.21   7.41 hp 2147484000.0 v  0.08
+  884 chaser     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.30   0.21   7.41 hp 2147484000.0 v  0.01
+  885 chaser     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.30   0.21   7.41 hp 2147484000.0 v  0.01
+  886 chaser     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.30   0.21   7.41 hp 2147484000.0 v  0.00
+  887 chaser     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.30   0.21   7.41 hp 2147484000.0 v  0.00
+  888 chaser     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.30   0.21   7.41 hp 2147484000.0 v  0.00
+  889 chaser     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.30   0.21   7.41 hp 2147484000.0 v  0.00
+  890 chaser     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.30   0.21   7.41 hp 2147484000.0 v  0.00
+  891 chaser     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.30   0.21   7.41 hp 2147484000.0 v  0.00
+  892 chaser     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.30   0.21   7.41 hp 2147484000.0 v  0.00
+  893 chaser     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.30   0.21   7.41 hp 2147484000.0 v  0.00
+  894 chaser     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.30   0.21   7.41 hp 2147484000.0 v  0.00
+  895 chaser     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.30   0.21   7.41 hp 2147484000.0 v  0.00
+  896 chaser     NPC_STATE_COMBAT / ALERT_STAND [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.30   0.21   7.41 hp 2147484000.0 v  0.00
+  897 chaser     NPC_STATE_COMBAT / ALERT_STAND [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.30   0.21   7.41 hp 2147484000.0 v  0.00
+  898 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.30   0.21   7.41 hp 2147484000.0 v  0.00
+  899 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.30   0.20   7.41 hp 2147484000.0 v  0.17
+  900 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.30   0.20   7.41 hp 2147484000.0 v  0.24
+  901 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.31   0.19   7.42 hp 2147484000.0 v  0.40
+  902 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.32   0.18   7.43 hp 2147484000.0 v  0.54
+  903 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.32   0.19   7.43 hp 2147484000.0 v  0.25
+  904 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.32   0.19   7.44 hp 2147484000.0 v  0.09
+  905 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.32   0.19   7.44 hp 2147484000.0 v  0.17
+  906 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.31   0.18   7.44 hp 2147484000.0 v  0.21
+  907 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.31   0.18   7.44 hp 2147484000.0 v  0.13
+  908 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.31   0.18   7.44 hp 2147484000.0 v  0.11
+  909 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.31   0.18   7.44 hp 2147484000.0 v  0.11
+  910 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.31   0.26   7.44 hp 2147484000.0 v  1.93
+  911 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.31   0.32   7.45 hp 2147484000.0 v  1.49
+  912 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.30   0.35   7.45 hp 2147484000.0 v  1.27
+  913 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.30   0.39   7.45 hp 2147484000.0 v  0.85
+  914 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.30   0.41   7.46 hp 2147484000.0 v  0.44
+  915 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.30   0.41   7.46 hp 2147484000.0 v  0.25
+  916 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.30   0.41   7.46 hp 2147484000.0 v  0.18
+  917 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.30   0.40   7.47 hp 2147484000.0 v  0.54
+  918 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.30   0.38   7.47 hp 2147484000.0 v  0.72
+  919 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.30   0.34   7.47 hp 2147484000.0 v  1.08
+  920 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.29   0.29   7.47 hp 2147484000.0 v  1.43
+  921 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.30   0.26   7.47 hp 2147484000.0 v  1.37
+  922 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.34   0.25   7.44 hp 2147484000.0 v  1.42
+  923 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.39   0.23   7.42 hp 2147484000.0 v  1.51
+  924 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.42   0.22   7.40 hp 2147484000.0 v  1.55
+  925 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.44   0.23   7.37 hp 2147484000.0 v  1.16
+  926 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.47   0.25   7.33 hp 2147484000.0 v  1.01
+  927 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.48   0.26   7.32 hp 2147484000.0 v  0.97
+  928 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.50   0.27   7.30 hp 2147484000.0 v  0.90
+  929 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.52   0.29   7.27 hp 2147484000.0 v  0.88
+  930 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.53   0.29   7.26 hp 2147484000.0 v  0.88
+  931 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.56   0.29   7.24 hp 2147484000.0 v  0.90
+  932 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.59   0.30   7.21 hp 2147484000.0 v  0.98
+  933 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.60   0.29   7.20 hp 2147484000.0 v  1.02
+  934 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.63   0.28   7.17 hp 2147484000.0 v  1.14
+  935 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.66   0.26   7.14 hp 2147484000.0 v  1.26
+  936 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.68   0.25   7.12 hp 2147484000.0 v  1.34
+  937 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.69   0.28   7.10 hp 2147484000.0 v  0.79
+  938 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.71   0.29   7.08 hp 2147484000.0 v  0.78
+  939 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.72   0.29   7.07 hp 2147484000.0 v  0.79
+  940 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.74   0.30   7.04 hp 2147484000.0 v  0.83
+  941 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.75   0.30   7.01 hp 2147484000.0 v  0.91
+  942 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.76   0.31   7.00 hp 2147484000.0 v  0.96
+  943 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.78   0.30   6.96 hp 2147484000.0 v  1.08
+  944 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.79   0.29   6.92 hp 2147484000.0 v  1.17
+  945 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.80   0.28   6.90 hp 2147484000.0 v  1.23
+  946 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.82   0.24   6.86 hp 2147484000.0 v  1.42
+  947 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.83   0.27   6.83 hp 2147484000.0 v  0.92
+  948 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.83   0.27   6.81 hp 2147484000.0 v  0.93
+  949 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.84   0.28   6.77 hp 2147484000.0 v  0.98
+  950 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.84   0.29   6.73 hp 2147484000.0 v  1.08
+  951 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.85   0.29   6.71 hp 2147484000.0 v  1.13
+  952 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.85   0.28   6.66 hp 2147484000.0 v  1.18
+  953 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.85   0.26   6.62 hp 2147484000.0 v  1.29
+  954 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.85   0.26   6.59 hp 2147484000.0 v  1.35
+  955 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.84   0.26   6.53 hp 2147484000.0 v  1.49
+  956 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.84   0.25   6.47 hp 2147484000.0 v  1.54
+  957 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.83   0.26   6.45 hp 2147484000.0 v  1.31
+  958 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.82   0.29   6.41 hp 2147484000.0 v  1.25
+  959 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.80   0.30   6.37 hp 2147484000.0 v  1.17
+  960 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.79   0.30   6.35 hp 2147484000.0 v  1.12
+  961 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.78   0.29   6.31 hp 2147484000.0 v  1.13
+  962 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.76   0.27   6.27 hp 2147484000.0 v  1.25
+  963 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.74   0.27   6.24 hp 2147484000.0 v  1.58
+  964 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.70   0.26   6.19 hp 2147484000.0 v  1.65
+  965 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.67   0.28   6.13 hp 2147484000.0 v  1.69
+  966 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.66   0.29   6.11 hp 2147484000.0 v  1.63
+  967 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.63   0.28   6.05 hp 2147484000.0 v  1.59
+  968 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.60   0.29   5.99 hp 2147484000.0 v  1.94
+  969 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.58   0.29   5.96 hp 2147484000.0 v  1.86
+  970 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.55   0.29   5.90 hp 2147484000.0 v  1.78
+  971 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.51   0.28   5.84 hp 2147484000.0 v  1.78
+  972 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.50   0.27   5.80 hp 2147484000.0 v  1.81
+  973 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.45   0.29   5.73 hp 2147484000.0 v  2.12
+  974 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.41   0.29   5.66 hp 2147484000.0 v  2.05
+  975 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.38   0.29   5.63 hp 2147484000.0 v  2.19
+  976 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.33   0.29   5.55 hp 2147484000.0 v  2.18
+  977 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.28   0.28   5.49 hp 2147484000.0 v  2.15
+  978 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.25   0.27   5.45 hp 2147484000.0 v  2.16
+  979 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.20   0.27   5.38 hp 2147484000.0 v  2.33
+  980 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.14   0.26   5.30 hp 2147484000.0 v  2.28
+  981 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.12   0.28   5.27 hp 2147484000.0 v  2.18
+  982 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.07   0.30   5.21 hp 2147484000.0 v  2.09
+  983 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.02   0.31   5.15 hp 2147484000.0 v  1.97
+  984 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -5.00   0.31   5.12 hp 2147484000.0 v  1.94
+  985 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -4.94   0.30   5.06 hp 2147484000.0 v  2.31
+  986 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -4.87   0.30   5.00 hp 2147484000.0 v  2.23
+  987 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -4.84   0.30   4.97 hp 2147484000.0 v  2.22
+  988 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -4.78   0.27   4.91 hp 2147484000.0 v  2.24
+  989 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -4.71   0.29   4.85 hp 2147484000.0 v  2.25
+  990 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -4.68   0.30   4.82 hp 2147484000.0 v  2.19
+  991 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -4.61   0.29   4.77 hp 2147484000.0 v  2.12
+  992 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -4.53   0.29   4.72 hp 2147484000.0 v  2.22
+  993 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -4.50   0.27   4.69 hp 2147484000.0 v  2.22
+  994 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -4.41   0.26   4.65 hp 2147484000.0 v  2.45
+  995 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -4.32   0.24   4.60 hp 2147484000.0 v  2.51
+  996 chaser     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -4.28   0.22   4.58 hp 2147484000.0 v  2.52
+ 1002 friendly   NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.00   0.50   0.00 hp 2147484000.0 v  0.19
+ 1003 friendly   NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.00   0.48   0.00 hp 2147484000.0 v  0.57
+ 1004 friendly   NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.00   0.44   0.00 hp 2147484000.0 v  0.93
+ 1005 friendly   NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.00   0.42   0.00 hp 2147484000.0 v  1.11
+ 1006 friendly   NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.00   0.37   0.00 hp 2147484000.0 v  1.46
+ 1007 friendly   NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.00   0.30   0.00 hp 2147484000.0 v  1.80
+ 1008 friendly   NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.00   0.26   0.00 hp 2147484000.0 v  1.96
+ 1009 friendly   NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.00   0.24   0.00 hp 2147484000.0 v  0.15
+ 1010 friendly   NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.00   0.24   0.00 hp 2147484000.0 v  0.01
+ 1011 friendly   NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.00   0.24   0.00 hp 2147484000.0 v  0.01
+ 1012 friendly   NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.00   0.24   0.00 hp 2147484000.0 v  0.01
+ 1013 friendly   NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.00   0.24   0.00 hp 2147484000.0 v  0.02
+ 1014 friendly   NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.00   0.24   0.00 hp 2147484000.0 v  0.02
+ 1015 friendly   NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.00   0.24   0.00 hp 2147484000.0 v  0.02
+ 1016 friendly   NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.00   0.24   0.00 hp 2147484000.0 v  0.03
+ 1017 friendly   NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.00   0.24   0.00 hp 2147484000.0 v  0.03
+ 1018 friendly   NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.01   0.24   0.00 hp 2147484000.0 v  0.04
+ 1019 friendly   NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.01   0.24   0.00 hp 2147484000.0 v  0.05
+ 1020 friendly   NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.01   0.24   0.00 hp 2147484000.0 v  0.05
+ 1021 friendly   NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.01   0.24   0.00 hp 2147484000.0 v  0.06
+ 1022 friendly   NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.01   0.24   0.00 hp 2147484000.0 v  0.08
+ 1023 friendly   NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.02   0.24   0.00 hp 2147484000.0 v  0.09
+ 1024 friendly   NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.02   0.24   0.00 hp 2147484000.0 v  0.11
+ 1025 friendly   NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.02   0.24   0.01 hp 2147484000.0 v  0.13
+ 1026 friendly   NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.03   0.24   0.01 hp 2147484000.0 v  0.15
+ 1027 friendly   NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.03   0.24   0.01 hp 2147484000.0 v  0.18
+ 1028 friendly   NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.04   0.24   0.01 hp 2147484000.0 v  0.22
+ 1029 friendly   NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.05   0.23   0.01 hp 2147484000.0 v  0.25
+ 1030 friendly   NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.06   0.23   0.01 hp 2147484000.0 v  0.30
+ 1031 friendly   NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.07   0.23   0.02 hp 2147484000.0 v  0.37
+ 1032 friendly   NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.08   0.23   0.02 hp 2147484000.0 v  0.41
+ 1033 friendly   NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.10   0.22   0.02 hp 2147484000.0 v  0.50
+ 1034 friendly   NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.12   0.21   0.03 hp 2147484000.0 v  0.61
+ 1035 friendly   NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.13   0.20   0.03 hp 2147484000.0 v  0.68
+ 1036 friendly   NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.15   0.18   0.03 hp 2147484000.0 v  0.82
+ 1037 friendly   NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.17   0.18   0.02 hp 2147484000.0 v  0.64
+ 1038 friendly   NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.18   0.18   0.02 hp 2147484000.0 v  0.40
+ 1039 friendly   NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.19   0.19   0.02 hp 2147484000.0 v  0.23
+ 1040 friendly   NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.19   0.19   0.03 hp 2147484000.0 v  0.13
+ 1041 friendly   NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.20   0.19   0.03 hp 2147484000.0 v  0.14
+ 1042 friendly   NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.19   0.19   0.03 hp 2147484000.0 v  0.22
+ 1043 friendly   NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.19   0.19   0.04 hp 2147484000.0 v  0.03
+ 1044 friendly   NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.19   0.19   0.04 hp 2147484000.0 v  0.06
+ 1045 friendly   NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.19   0.19   0.03 hp 2147484000.0 v  0.12
+ 1046 friendly   NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.18   0.18   0.03 hp 2147484000.0 v  0.18
+ 1047 friendly   NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.18   0.18   0.03 hp 2147484000.0 v  0.22
+ 1048 friendly   NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.17   0.18   0.02 hp 2147484000.0 v  0.29
+ 1049 friendly   NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.16   0.17   0.02 hp 2147484000.0 v  0.38
+ 1050 friendly   NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.16   0.18   0.02 hp 2147484000.0 v  0.16
+ 1051 friendly   NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.16   0.18   0.01 hp 2147484000.0 v  0.12
+ 1052 friendly   NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.16   0.18   0.01 hp 2147484000.0 v  0.01
+ 1053 friendly   NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.16   0.18   0.01 hp 2147484000.0 v  0.03
+ 1054 friendly   NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.16   0.18   0.02 hp 2147484000.0 v  0.09
+ 1055 friendly   NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.16   0.18   0.02 hp 2147484000.0 v  0.14
+ 1056 friendly   NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.16   0.18   0.02 hp 2147484000.0 v  0.06
+ 1057 friendly   NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.16   0.18   0.02 hp 2147484000.0 v  0.02
+ 1058 friendly   NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.16   0.18   0.02 hp 2147484000.0 v  0.01
+ 1059 friendly   NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.16   0.18   0.02 hp 2147484000.0 v  0.00
+ 1060 friendly   NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.16   0.18   0.02 hp 2147484000.0 v  0.00
+ 1061 friendly   NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.16   0.18   0.02 hp 2147484000.0 v  0.00
+ 1062 friendly   NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.16   0.18   0.02 hp 2147484000.0 v  0.00
+ 1063 friendly   NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.16   0.18   0.02 hp 2147484000.0 v  0.00
+ 1064 friendly   NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.16   0.18   0.02 hp 2147484000.0 v  0.00
+ 1065 friendly   NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.16   0.18   0.02 hp 2147484000.0 v  0.00
+ 1066 friendly   NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.16   0.18   0.02 hp 2147484000.0 v  0.00
+ 1067 friendly   NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.16   0.18   0.02 hp 2147484000.0 v  0.00
+ 1068 friendly   NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.16   0.18   0.02 hp 2147484000.0 v  0.00
+ 1069 friendly   NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.16   0.18   0.02 hp 2147484000.0 v  0.00
+ 1070 friendly   NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.16   0.18   0.02 hp 2147484000.0 v  0.00
+ 1071 friendly   NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.16   0.18   0.02 hp 2147484000.0 v  0.00
+ 1072 friendly   NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.16   0.18   0.02 hp 2147484000.0 v  0.00
+ 1073 friendly   NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.16   0.18   0.02 hp 2147484000.0 v  0.00
+ 1074 friendly   NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.16   0.18   0.02 hp 2147484000.0 v  0.00
+ 1075 friendly   NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.16   0.18   0.02 hp 2147484000.0 v  0.00
+ 1076 friendly   NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.16   0.18   0.02 hp 2147484000.0 v  0.00
+ 1077 friendly   NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.16   0.18   0.02 hp 2147484000.0 v  0.00
+ 1078 friendly   NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.16   0.18   0.02 hp 2147484000.0 v  0.00
+ 1079 friendly   NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.16   0.18   0.02 hp 2147484000.0 v  0.00
+ 1080 friendly   NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.16   0.18   0.02 hp 2147484000.0 v  0.00
+ 1081 friendly   NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.16   0.18   0.02 hp 2147484000.0 v  0.00
+ 1082 friendly   NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.16   0.18   0.02 hp 2147484000.0 v  0.00
+ 1083 friendly   NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.16   0.18   0.02 hp 2147484000.0 v  0.00
+ 1084 friendly   NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.16   0.18   0.02 hp 2147484000.0 v  0.00
+ 1085 friendly   NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.16   0.18   0.02 hp 2147484000.0 v  0.00
+ 1086 friendly   NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.16   0.18   0.02 hp 2147484000.0 v  0.00
+ 1087 friendly   NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.16   0.18   0.02 hp 2147484000.0 v  0.00
+ 1088 friendly   NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.16   0.18   0.02 hp 2147484000.0 v  0.00
+ 1089 friendly   NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.16   0.18   0.02 hp 2147484000.0 v  0.00
+ 1090 friendly   NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.16   0.18   0.02 hp 2147484000.0 v  0.00
+ 1091 friendly   NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.16   0.18   0.02 hp 2147484000.0 v  0.00
+ 1092 friendly   NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.16   0.18   0.02 hp 2147484000.0 v  0.00
+ 1093 friendly   NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.16   0.18   0.02 hp 2147484000.0 v  0.00
+ 1094 friendly   NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.16   0.18   0.02 hp 2147484000.0 v  0.00
+ 1095 friendly   NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.16   0.18   0.02 hp 2147484000.0 v  0.00
+ 1096 friendly   NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.16   0.18   0.02 hp 2147484000.0 v  0.00
+ 1097 friendly   NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.16   0.18   0.02 hp 2147484000.0 v  0.00
+ 1098 friendly   NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.16   0.18   0.02 hp 2147484000.0 v  0.00
+ 1099 friendly   NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.16   0.18   0.02 hp 2147484000.0 v  0.00
+ 1100 friendly   NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.16   0.18   0.02 hp 2147484000.0 v  0.00
+ 1101 friendly   NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.16   0.18   0.02 hp 2147484000.0 v  0.00
+ 1102 friendly   NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.16   0.18   0.02 hp 2147484000.0 v  0.00
+ 1103 friendly   NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.16   0.18   0.02 hp 2147484000.0 v  0.00
+ 1104 friendly   NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.16   0.18   0.02 hp 2147484000.0 v  0.00
+ 1105 friendly   NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.16   0.18   0.02 hp 2147484000.0 v  0.00
+ 1106 friendly   NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.16   0.18   0.02 hp 2147484000.0 v  0.00
+ 1107 friendly   NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.16   0.18   0.02 hp 2147484000.0 v  0.00
+ 1108 friendly   NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.16   0.18   0.02 hp 2147484000.0 v  0.00
+ 1109 friendly   NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.16   0.18   0.02 hp 2147484000.0 v  0.00
+ 1110 friendly   NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.16   0.18   0.02 hp 2147484000.0 v  0.00
+ 1111 friendly   NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.16   0.18   0.02 hp 2147484000.0 v  0.00
+ 1112 friendly   NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.16   0.18   0.02 hp 2147484000.0 v  0.00
+ 1113 friendly   NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.16   0.18   0.02 hp 2147484000.0 v  0.00
+ 1114 friendly   NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.16   0.18   0.02 hp 2147484000.0 v  0.00
+ 1115 friendly   NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.16   0.18   0.02 hp 2147484000.0 v  0.00
+ 1116 friendly   NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.16   0.18   0.02 hp 2147484000.0 v  0.00
+ 1117 friendly   NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.16   0.18   0.02 hp 2147484000.0 v  0.00
+ 1118 friendly   NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.16   0.18   0.02 hp 2147484000.0 v  0.00
+ 1119 friendly   NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.16   0.18   0.02 hp 2147484000.0 v  0.00
+ 1120 friendly   NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.16   0.18   0.02 hp 2147484000.0 v  0.00
+ 1121 friendly   NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.16   0.18   0.02 hp 2147484000.0 v  0.00
+ 1122 friendly   NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.16   0.18   0.02 hp 2147484000.0 v  0.00
+ 1123 friendly   NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.16   0.18   0.02 hp 2147484000.0 v  0.00
+ 1124 friendly   NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.16   0.18   0.02 hp 2147484000.0 v  0.00
+ 1125 friendly   NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.16   0.18   0.02 hp 2147484000.0 v  0.00
+ 1126 friendly   NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.16   0.18   0.02 hp 2147484000.0 v  0.00
+ 1127 friendly   NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.16   0.18   0.02 hp 2147484000.0 v  0.00
+ 1128 friendly   NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.16   0.18   0.02 hp 2147484000.0 v  0.00
+ 1129 friendly   NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.16   0.18   0.02 hp 2147484000.0 v  0.00
+ 1130 friendly   NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.16   0.18   0.02 hp 2147484000.0 v  0.00
+ 1131 friendly   NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.16   0.18   0.02 hp 2147484000.0 v  0.00
+ 1132 friendly   NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.16   0.18   0.02 hp 2147484000.0 v  0.00
+ 1133 friendly   NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.16   0.18   0.02 hp 2147484000.0 v  0.00
+ 1134 friendly   NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.16   0.18   0.02 hp 2147484000.0 v  0.00
+ 1135 friendly   NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.16   0.18   0.02 hp 2147484000.0 v  0.00
+ 1136 friendly   NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.16   0.18   0.02 hp 2147484000.0 v  0.00
+ 1137 friendly   NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.16   0.18   0.02 hp 2147484000.0 v  0.00
+ 1138 friendly   NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.16   0.18   0.02 hp 2147484000.0 v  0.00
+ 1139 friendly   NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.16   0.18   0.02 hp 2147484000.0 v  0.00
+ 1140 friendly   NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.16   0.18   0.02 hp 2147484000.0 v  0.00
+ 1141 friendly   NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.16   0.18   0.02 hp 2147484000.0 v  0.00
+ 1142 friendly   NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.16   0.18   0.02 hp 2147484000.0 v  0.00
+ 1143 friendly   NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.16   0.18   0.02 hp 2147484000.0 v  0.00
+ 1144 friendly   NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.16   0.18   0.02 hp 2147484000.0 v  0.00
+ 1145 friendly   NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.16   0.18   0.02 hp 2147484000.0 v  0.00
+ 1146 friendly   NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.16   0.18   0.02 hp 2147484000.0 v  0.00
+ 1147 friendly   NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.16   0.18   0.02 hp 2147484000.0 v  0.00
+ 1148 friendly   NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.16   0.18   0.02 hp 2147484000.0 v  0.00
+ 1149 friendly   NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.16   0.18   0.02 hp 2147484000.0 v  0.00
+ 1150 friendly   NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.16   0.18   0.02 hp 2147484000.0 v  0.00
+ 1151 friendly   NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.16   0.18   0.02 hp 2147484000.0 v  0.00
+ 1157 blasted    NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.00   0.49   0.00 hp 2147484000.0 v  0.38
+ 1158 blasted    NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.00   0.48   0.00 hp 2147484000.0 v  0.57
+ 1159 blasted    NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.00   0.44   0.00 hp 2147484000.0 v  0.93
+ 1160 blasted    NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.00   0.40   0.00 hp 2147484000.0 v  1.29
+ 1161 blasted    NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.00   0.37   0.00 hp 2147484000.0 v  1.46
+ 1162 blasted    NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.00   0.30   0.00 hp 2147484000.0 v  1.80
+ 1163 blasted    NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.00   0.24   0.00 hp 2147484000.0 v  0.76
+ 1164 blasted    NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.00   0.24   0.00 hp 2147484000.0 v  0.15
+ 1165 blasted    NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.00   0.24   0.00 hp 2147484000.0 v  0.01
+ 1166 blasted    NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.00   0.24   0.00 hp 2147484000.0 v  0.01
+ 1167 blasted    NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.00   0.24   0.00 hp 2147484000.0 v  0.01
+ 1168 blasted    NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.00   0.24   0.00 hp 2147484000.0 v  0.02
+ 1169 blasted    NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.00   0.24   0.00 hp 2147484000.0 v  0.02
+ 1170 blasted    NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.00   0.24   0.00 hp 2147484000.0 v  0.02
+ 1171 blasted    NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.00   0.24   0.00 hp 2147484000.0 v  0.03
+ 1172 blasted    NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.01   0.24   0.00 hp 2147484000.0 v  0.03
+ 1173 blasted    NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.01   0.24   0.00 hp 2147484000.0 v  0.04
+ 1174 blasted    NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.01   0.24   0.00 hp 2147484000.0 v  0.05
+ 1175 blasted    NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.01   0.24   0.00 hp 2147484000.0 v  0.06
+ 1176 blasted    NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.01   0.24   0.00 hp 2147484000.0 v  0.06
+ 1177 blasted    NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.01   0.24   0.00 hp 2147484000.0 v  0.08
+ 1178 blasted    NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.02   0.24   0.00 hp 2147484000.0 v  0.10
+ 1179 blasted    NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.02   0.24   0.00 hp 2147484000.0 v  0.11
+ 1180 blasted    NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.02   0.24   0.01 hp 2147484000.0 v  0.13
+ 1181 blasted    NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.03   0.24   0.01 hp 2147484000.0 v  0.16
+ 1182 blasted    NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.03   0.24   0.01 hp 2147484000.0 v  0.18
+ 1183 blasted    NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.04   0.24   0.01 hp 2147484000.0 v  0.22
+ 1184 blasted    NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.05   0.23   0.01 hp 2147484000.0 v  0.27
+ 1185 blasted    NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.06   0.23   0.01 hp 2147484000.0 v  0.30
+ 1186 blasted    NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.07   0.23   0.02 hp 2147484000.0 v  0.37
+ 1187 blasted    NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.08   0.21   0.02 hp 2147484000.0 v  0.60
+ 1188 blasted    NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.09   0.20   0.02 hp 2147484000.0 v  0.76
+ 1189 blasted    NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.10   0.18   0.02 hp 2147484000.0 v  0.05
+ 1190 blasted    NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.09   0.18   0.02 hp 2147484000.0 v  0.14
+ 1191 blasted    NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.09   0.18   0.03 hp 2147484000.0 v  0.09
+ 1192 blasted    NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.09   0.18   0.03 hp 2147484000.0 v  0.02
+ 1193 blasted    NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.09   0.18   0.03 hp 2147484000.0 v  0.02
+ 1194 blasted    NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.09   0.18   0.03 hp 2147484000.0 v  0.02
+ 1195 blasted    NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.09   0.18   0.03 hp 2147484000.0 v  0.03
+ 1196 blasted    NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.09   0.18   0.03 hp 2147484000.0 v  0.03
+ 1197 blasted    NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.09   0.18   0.03 hp 2147484000.0 v  0.04
+ 1198 blasted    NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.09   0.39   0.03 hp 2147484000.0 v  5.13
+ 1199 blasted    NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.09   0.58   0.03 hp 2147484000.0 v  4.59
+ 1200 blasted    NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.09   0.67   0.03 hp 2147484000.0 v  4.32
+ 1201 blasted    NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.09   0.83   0.03 hp 2147484000.0 v  3.80
+ 1202 blasted    NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.09   0.96   0.04 hp 2147484000.0 v  3.30
+ 1203 blasted    NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.09   1.02   0.04 hp 2147484000.0 v  3.05
+ 1204 blasted    NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.09   1.13   0.04 hp 2147484000.0 v  2.57
+ 1205 blasted    NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.10   1.22   0.04 hp 2147484000.0 v  2.11
+ 1206 blasted    NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.10   1.26   0.04 hp 2147484000.0 v  1.88
+ 1207 blasted    NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.10   1.32   0.04 hp 2147484000.0 v  1.44
+ 1208 blasted    NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.10   1.37   0.04 hp 2147484000.0 v  1.01
+ 1209 blasted    NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.10   1.38   0.04 hp 2147484000.0 v  0.80
+ 1210 blasted    NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.10   1.40   0.04 hp 2147484000.0 v  0.39
+ 1211 blasted    NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.10   1.40   0.04 hp 2147484000.0 v  0.03
+ 1212 blasted    NPC_STATE_IDLE / IDLE_STAND [None]                           pos   0.10   1.40   0.05 hp   0.0 v  0.20
+ 1252 buried     NPC_STATE_IDLE / BURIED_WAIT [None]                          pos   0.00   0.00   0.00 hp 2147484000.0 v  0.00
+ 1253 buried     NPC_STATE_IDLE / BURIED_WAIT [None]                          pos   0.00   0.00   0.00 hp 2147484000.0 v  0.00
+ 1254 buried     NPC_STATE_IDLE / BURIED_WAIT [None]                          pos   0.00   0.00   0.00 hp 2147484000.0 v  0.00
+ 1255 buried     NPC_STATE_IDLE / BURIED_WAIT [None]                          pos   0.00   0.00   0.00 hp 2147484000.0 v  0.00
+ 1256 buried     NPC_STATE_IDLE / BURIED_WAIT [None]                          pos   0.00   0.00   0.00 hp 2147484000.0 v  0.00
+ 1257 buried     NPC_STATE_IDLE / BURIED_WAIT [None]                          pos   0.00   0.00   0.00 hp 2147484000.0 v  0.00
+ 1258 buried     NPC_STATE_IDLE / BURIED_WAIT [None]                          pos   0.00   0.00   0.00 hp 2147484000.0 v  0.00
+ 1259 buried     NPC_STATE_IDLE / BURIED_WAIT [None]                          pos   0.00   0.00   0.00 hp 2147484000.0 v  0.00
+ 1260 buried     NPC_STATE_IDLE / BURIED_WAIT [None]                          pos   0.00   0.00   0.00 hp 2147484000.0 v  0.00
+ 1261 buried     NPC_STATE_IDLE / BURIED_WAIT [None]                          pos   0.00   0.00   0.00 hp 2147484000.0 v  0.00
+ 1262 buried     NPC_STATE_IDLE / BURIED_WAIT [None]                          pos   0.00   0.00   0.00 hp 2147484000.0 v  0.00
+ 1263 buried     NPC_STATE_IDLE / BURIED_WAIT [None]                          pos   0.00   0.00   0.00 hp 2147484000.0 v  0.00
+ 1264 buried     NPC_STATE_IDLE / BURIED_WAIT [None]                          pos   0.00   0.00   0.00 hp 2147484000.0 v  0.00
+ 1265 buried     NPC_STATE_IDLE / BURIED_WAIT [None]                          pos   0.00   0.00   0.00 hp 2147484000.0 v  0.00
+ 1266 buried     NPC_STATE_IDLE / BURIED_WAIT [None]                          pos   0.00   0.00   0.00 hp 2147484000.0 v  0.00
+ 1267 buried     NPC_STATE_IDLE / BURIED_WAIT [None]                          pos   0.00   0.00   0.00 hp 2147484000.0 v  0.00
+ 1268 buried     NPC_STATE_IDLE / BURIED_WAIT [None]                          pos   0.00   0.00   0.00 hp 2147484000.0 v  0.00
+ 1269 buried     NPC_STATE_IDLE / BURIED_WAIT [None]                          pos   0.00   0.00   0.00 hp 2147484000.0 v  0.00
+ 1270 buried     NPC_STATE_IDLE / BURIED_WAIT [None]                          pos   0.00   0.00   0.00 hp 2147484000.0 v  0.00
+ 1271 buried     NPC_STATE_IDLE / BURIED_WAIT [None]                          pos   0.00   0.00   0.00 hp 2147484000.0 v  0.00
+ 1272 buried     NPC_STATE_IDLE / BURIED_WAIT [None]                          pos   0.00   0.00   0.00 hp 2147484000.0 v  0.00
+ 1273 buried     NPC_STATE_IDLE / BURIED_WAIT [None]                          pos   0.00   0.00   0.00 hp 2147484000.0 v  0.00
+ 1274 buried     NPC_STATE_IDLE / BURIED_WAIT [None]                          pos   0.00   0.00   0.00 hp 2147484000.0 v  0.00
+ 1275 buried     NPC_STATE_IDLE / BURIED_WAIT [None]                          pos   0.00   0.00   0.00 hp 2147484000.0 v  0.00
+ 1276 buried     NPC_STATE_IDLE / BURIED_WAIT [None]                          pos   0.00   0.00   0.00 hp 2147484000.0 v  0.00
+ 1277 buried     NPC_STATE_IDLE / BURIED_WAIT [None]                          pos   0.00   0.00   0.00 hp 2147484000.0 v  0.00
+ 1278 buried     NPC_STATE_IDLE / BURIED_WAIT [None]                          pos   0.00   0.00   0.00 hp 2147484000.0 v  0.00
+ 1279 buried     NPC_STATE_IDLE / BURIED_WAIT [None]                          pos   0.00   0.00   0.00 hp 2147484000.0 v  0.00
+ 1280 buried     NPC_STATE_IDLE / BURIED_WAIT [None]                          pos   0.00   0.00   0.00 hp 2147484000.0 v  0.00
+ 1281 buried     NPC_STATE_IDLE / BURIED_WAIT [None]                          pos   0.00   0.00   0.00 hp 2147484000.0 v  0.00
+ 1282 buried     NPC_STATE_IDLE / BURIED_WAIT [None]                          pos   0.00   0.00   0.00 hp 2147484000.0 v  0.00
+ 1283 buried     NPC_STATE_IDLE / BURIED_WAIT [None]                          pos   0.00   0.00   0.00 hp 2147484000.0 v  0.00
+ 1284 buried     NPC_STATE_IDLE / BURIED_WAIT [None]                          pos   0.00   0.00   0.00 hp 2147484000.0 v  0.00
+ 1285 buried     NPC_STATE_IDLE / BURIED_WAIT [None]                          pos   0.00   0.00   0.00 hp 2147484000.0 v  0.00
+ 1286 buried     NPC_STATE_IDLE / BURIED_WAIT [None]                          pos   0.00   0.00   0.00 hp 2147484000.0 v  0.00
+ 1287 buried     NPC_STATE_IDLE / BURIED_WAIT [None]                          pos   0.00   0.00   0.00 hp 2147484000.0 v  0.00
+ 1288 buried     NPC_STATE_IDLE / BURIED_WAIT [None]                          pos   0.00   0.00   0.00 hp 2147484000.0 v  0.00
+ 1289 buried     NPC_STATE_IDLE / BURIED_WAIT [None]                          pos   0.00   0.00   0.00 hp 2147484000.0 v  0.00
+ 1290 buried     NPC_STATE_IDLE / BURIED_WAIT [None]                          pos   0.00   0.00   0.00 hp 2147484000.0 v  0.00
+ 1291 buried     NPC_STATE_IDLE / BURIED_WAIT [None]                          pos   0.00   0.00   0.00 hp 2147484000.0 v  0.00
+ 1292 buried     NPC_STATE_IDLE / BURIED_WAIT [None]                          pos   0.00   0.00   0.00 hp 2147484000.0 v  0.00
+ 1293 buried     NPC_STATE_IDLE / BURIED_WAIT [None]                          pos   0.00   0.00   0.00 hp 2147484000.0 v  0.00
+ 1294 buried     NPC_STATE_IDLE / BURIED_WAIT [None]                          pos   0.00   0.00   0.00 hp 2147484000.0 v  0.00
+ 1295 buried     NPC_STATE_IDLE / BURIED_WAIT [None]                          pos   0.00   0.00   0.00 hp 2147484000.0 v  0.00
+ 1296 buried     NPC_STATE_IDLE / BURIED_WAIT [None]                          pos   0.00   0.00   0.00 hp 2147484000.0 v  0.00
+ 1297 buried     NPC_STATE_COMBAT / BURIED_UNBURROW [NewEnemy, SeeEnemy, CanRangeAttack1, SeePlayer] pos   0.00   0.16   0.00 hp 2147484000.0 v  0.00
+ 1298 buried     NPC_STATE_COMBAT / BURIED_UNBURROW [NewEnemy, SeeEnemy, CanRangeAttack1, SeePlayer] pos   0.00   0.16   0.00 hp 2147484000.0 v  0.00
+ 1299 buried     NPC_STATE_COMBAT / BURIED_UNBURROW [NewEnemy, SeeEnemy, CanRangeAttack1, SeePlayer] pos   0.00   0.16   0.00 hp 2147484000.0 v  0.00
+ 1300 buried     NPC_STATE_COMBAT / NONE [SeeEnemy, CanRangeAttack1, SeePlayer] pos   0.00   0.32   0.00 hp 2147484000.0 v  0.00
+ 1301 buried     NPC_STATE_COMBAT / NONE [SeeEnemy, CanRangeAttack1, SeePlayer] pos   0.00   0.50   0.00 hp 2147484000.0 v  4.33
+ 1302 buried     NPC_STATE_COMBAT / NONE [SeeEnemy, CanRangeAttack1, SeePlayer] pos   0.00   0.58   0.00 hp 2147484000.0 v  4.06
+ 1303 buried     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   0.00   0.73   0.00 hp 2147484000.0 v  3.55
+ 1304 buried     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   0.00   0.86   0.00 hp 2147484000.0 v  3.06
+ 1305 buried     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   0.00   0.91   0.00 hp 2147484000.0 v  2.81
+ 1306 buried     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   0.00   1.01   0.00 hp 2147484000.0 v  2.34
+ 1307 buried     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   0.00   1.09   0.00 hp 2147484000.0 v  1.88
+ 1308 buried     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   0.00   1.12   0.00 hp 2147484000.0 v  1.66
+ 1309 buried     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   0.00   1.18   0.00 hp 2147484000.0 v  1.23
+ 1310 buried     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   0.00   1.21   0.00 hp 2147484000.0 v  0.80
+ 1311 buried     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   0.00   1.23   0.00 hp 2147484000.0 v  0.60
+ 1312 buried     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   0.00   1.24   0.00 hp 2147484000.0 v  0.20
+ 1313 buried     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   0.00   1.23   0.00 hp 2147484000.0 v  0.19
+ 1314 buried     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   0.00   1.23   0.00 hp 2147484000.0 v  0.38
+ 1315 buried     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   0.00   1.20   0.00 hp 2147484000.0 v  0.75
+ 1316 buried     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   0.00   1.16   0.00 hp 2147484000.0 v  1.11
+ 1317 buried     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   0.00   1.13   0.00 hp 2147484000.0 v  1.29
+ 1318 buried     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   0.00   1.07   0.00 hp 2147484000.0 v  1.63
+ 1319 buried     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   0.00   1.00   0.00 hp 2147484000.0 v  1.96
+ 1320 buried     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   0.00   0.96   0.00 hp 2147484000.0 v  2.12
+ 1321 buried     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   0.00   0.86   0.00 hp 2147484000.0 v  2.44
+ 1322 buried     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   0.00   0.75   0.00 hp 2147484000.0 v  2.74
+ 1323 buried     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   0.00   0.70   0.00 hp 2147484000.0 v  2.89
+ 1324 buried     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   0.00   0.57   0.00 hp 2147484000.0 v  3.19
+ 1325 buried     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   0.00   0.43   0.00 hp 2147484000.0 v  3.47
+ 1326 buried     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   0.00   0.36   0.00 hp 2147484000.0 v  3.60
+ 1327 buried     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos   0.01   0.24   0.02 hp 2147484000.0 v  2.56
+ 1328 buried     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -0.01   0.24   0.07 hp 2147484000.0 v  1.42
+ 1329 buried     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -0.03   0.23   0.09 hp 2147484000.0 v  1.45
+ 1330 buried     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -0.02   0.25   0.14 hp 2147484000.0 v  1.17
+ 1331 buried     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -0.02   0.25   0.18 hp 2147484000.0 v  1.10
+ 1332 buried     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -0.02   0.25   0.20 hp 2147484000.0 v  1.10
+ 1333 buried     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -0.03   0.25   0.24 hp 2147484000.0 v  0.97
+ 1334 buried     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -0.03   0.26   0.28 hp 2147484000.0 v  0.94
+ 1335 buried     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -0.04   0.27   0.30 hp 2147484000.0 v  0.93
+ 1336 buried     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -0.05   0.28   0.33 hp 2147484000.0 v  0.94
+ 1337 buried     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -0.06   0.28   0.37 hp 2147484000.0 v  1.01
+ 1338 buried     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -0.06   0.28   0.39 hp 2147484000.0 v  1.05
+ 1339 buried     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -0.08   0.27   0.43 hp 2147484000.0 v  1.16
+ 1340 buried     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -0.08   0.26   0.48 hp 2147484000.0 v  1.25
+ 1341 buried     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -0.08   0.26   0.50 hp 2147484000.0 v  1.11
+ 1342 buried     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -0.09   0.27   0.54 hp 2147484000.0 v  1.03
+ 1343 buried     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -0.10   0.28   0.58 hp 2147484000.0 v  1.05
+ 1344 buried     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -0.11   0.28   0.60 hp 2147484000.0 v  1.08
+ 1345 buried     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -0.12   0.28   0.65 hp 2147484000.0 v  1.17
+ 1346 buried     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -0.13   0.27   0.69 hp 2147484000.0 v  1.25
+ 1347 buried     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -0.14   0.26   0.72 hp 2147484000.0 v  1.30
+ 1348 buried     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -0.15   0.24   0.76 hp 2147484000.0 v  0.98
+ 1349 buried     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -0.17   0.26   0.79 hp 2147484000.0 v  0.98
+ 1350 buried     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -0.18   0.26   0.80 hp 2147484000.0 v  0.99
+ 1351 buried     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -0.21   0.26   0.84 hp 2147484000.0 v  1.04
+ 1352 buried     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -0.23   0.26   0.88 hp 2147484000.0 v  1.13
+ 1353 buried     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -0.24   0.26   0.90 hp 2147484000.0 v  1.17
+ 1354 buried     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -0.26   0.24   0.94 hp 2147484000.0 v  1.27
+ 1355 buried     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -0.27   0.23   0.99 hp 2147484000.0 v  1.40
+ 1356 buried     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -0.27   0.24   1.01 hp 2147484000.0 v  1.09
+ 1357 buried     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -0.28   0.26   1.05 hp 2147484000.0 v  1.08
+ 1358 buried     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -0.29   0.28   1.09 hp 2147484000.0 v  1.09
+ 1359 buried     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -0.30   0.28   1.11 hp 2147484000.0 v  1.11
+ 1360 buried     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -0.31   0.29   1.15 hp 2147484000.0 v  1.18
+ 1361 buried     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -0.31   0.29   1.20 hp 2147484000.0 v  1.24
+ 1362 buried     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -0.32   0.29   1.22 hp 2147484000.0 v  1.24
+ 1363 buried     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -0.33   0.26   1.27 hp 2147484000.0 v  1.33
+ 1364 buried     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -0.33   0.29   1.32 hp 2147484000.0 v  1.39
+ 1365 buried     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -0.33   0.29   1.35 hp 2147484000.0 v  1.34
+ 1366 buried     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -0.34   0.29   1.40 hp 2147484000.0 v  1.30
+ 1367 buried     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -0.34   0.27   1.45 hp 2147484000.0 v  1.38
+ 1368 buried     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -0.34   0.27   1.48 hp 2147484000.0 v  1.51
+ 1369 buried     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -0.34   0.29   1.54 hp 2147484000.0 v  1.59
+ 1370 buried     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -0.34   0.29   1.60 hp 2147484000.0 v  1.54
+ 1371 buried     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -0.34   0.29   1.63 hp 2147484000.0 v  1.53
+ 1372 buried     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -0.34   0.27   1.69 hp 2147484000.0 v  1.59
+ 1373 buried     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -0.33   0.25   1.77 hp 2147484000.0 v  2.07
+ 1374 buried     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -0.32   0.26   1.80 hp 2147484000.0 v  1.81
+ 1375 buried     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -0.30   0.28   1.87 hp 2147484000.0 v  1.79
+ 1376 buried     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -0.28   0.29   1.94 hp 2147484000.0 v  1.69
+ 1377 buried     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -0.27   0.28   1.97 hp 2147484000.0 v  1.68
+ 1378 buried     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -0.25   0.26   2.03 hp 2147484000.0 v  1.71
+ 1379 buried     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -0.23   0.27   2.11 hp 2147484000.0 v  2.14
+ 1380 buried     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -0.21   0.27   2.15 hp 2147484000.0 v  2.11
+ 1381 buried     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -0.19   0.26   2.24 hp 2147484000.0 v  2.40
+ 1382 buried     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -0.17   0.26   2.33 hp 2147484000.0 v  2.34
+ 1383 buried     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -0.17   0.26   2.38 hp 2147484000.0 v  2.37
+ 1384 buried     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -0.16   0.27   2.47 hp 2147484000.0 v  2.30
+ 1385 buried     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -0.16   0.26   2.56 hp 2147484000.0 v  2.25
+ 1386 buried     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -0.16   0.25   2.60 hp 2147484000.0 v  2.25
+ 1387 buried     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -0.16   0.29   2.69 hp 2147484000.0 v  2.32
+ 1388 buried     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -0.17   0.30   2.78 hp 2147484000.0 v  2.16
+ 1389 buried     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -0.17   0.30   2.82 hp 2147484000.0 v  2.11
+ 1390 buried     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -0.18   0.29   2.90 hp 2147484000.0 v  2.07
+ 1391 buried     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -0.18   0.27   2.98 hp 2147484000.0 v  2.09
+ 1392 buried     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -0.19   0.28   3.04 hp 2147484000.0 v  2.63
+ 1393 buried     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -0.21   0.28   3.14 hp 2147484000.0 v  2.53
+ 1394 buried     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -0.22   0.29   3.23 hp 2147484000.0 v  2.66
+ 1395 buried     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -0.23   0.31   3.28 hp 2147484000.0 v  2.55
+ 1396 buried     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -0.25   0.32   3.37 hp 2147484000.0 v  2.38
+ 1397 buried     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -0.26   0.33   3.46 hp 2147484000.0 v  2.28
+ 1398 buried     NPC_STATE_COMBAT / RANGE_ATTACK1 [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -0.27   0.32   3.51 hp 2147484000.0 v  2.26
+ 1399 buried     NPC_STATE_COMBAT / NONE (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -0.37   0.47   3.37 hp 2147484000.0 v 11.10
+ 1400 buried     NPC_STATE_COMBAT / NONE (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -0.55   0.71   3.07 hp 2147484000.0 v 10.53
+ 1401 buried     NPC_STATE_COMBAT / NONE (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -0.63   0.82   2.92 hp 2147484000.0 v 10.25
+ 1402 buried     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -0.80   1.04   2.63 hp 2147484000.0 v  9.72
+ 1403 buried     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -0.97   1.22   2.35 hp 2147484000.0 v  9.22
+ 1404 buried     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -1.05   1.31   2.22 hp 2147484000.0 v  8.98
+ 1405 buried     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -1.20   1.46   1.95 hp 2147484000.0 v  8.52
+ 1406 buried     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -1.35   1.60   1.70 hp 2147484000.0 v  8.08
+ 1407 buried     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -1.43   1.66   1.57 hp 2147484000.0 v  7.88
+ 1408 buried     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -1.57   1.76   1.32 hp 2147484000.0 v  7.49
+ 1409 buried     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -1.71   1.85   1.09 hp 2147484000.0 v  7.13
+ 1410 buried     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -1.78   1.89   0.97 hp 2147484000.0 v  6.96
+ 1411 buried     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -1.91   1.95   0.74 hp 2147484000.0 v  6.65
+ 1412 buried     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -2.04   1.99   0.52 hp 2147484000.0 v  6.37
+ 1413 buried     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -2.10   2.01   0.42 hp 2147484000.0 v  6.24
+ 1414 buried     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -2.22   2.03   0.21 hp 2147484000.0 v  6.01
+ 1415 buried     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -2.34   2.03   0.01 hp 2147484000.0 v  5.81
+ 1416 buried     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -2.40   2.03  -0.09 hp 2147484000.0 v  5.72
+ 1417 buried     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -2.51   2.01  -0.29 hp 2147484000.0 v  5.56
+ 1418 buried     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -2.62   1.97  -0.47 hp 2147484000.0 v  5.44
+ 1419 buried     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -2.67   1.95  -0.56 hp 2147484000.0 v  5.39
+ 1420 buried     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -2.78   1.89  -0.74 hp 2147484000.0 v  5.32
+ 1421 buried     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -2.88   1.82  -0.91 hp 2147484000.0 v  5.27
+ 1422 buried     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -2.93   1.78  -0.99 hp 2147484000.0 v  5.25
+ 1423 buried     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -3.02   1.69  -1.16 hp 2147484000.0 v  5.24
+ 1424 buried     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -3.12   1.59  -1.32 hp 2147484000.0 v  5.26
+ 1425 buried     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -3.16   1.54  -1.39 hp 2147484000.0 v  5.27
+ 1426 buried     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -3.25   1.42  -1.54 hp 2147484000.0 v  5.31
+ 1427 buried     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -3.34   1.29  -1.69 hp 2147484000.0 v  5.38
+ 1428 buried     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -3.38   1.22  -1.76 hp 2147484000.0 v  5.41
+ 1429 buried     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -3.46   1.07  -1.90 hp 2147484000.0 v  5.50
+ 1430 buried     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -3.54   0.91  -2.04 hp 2147484000.0 v  5.59
+ 1431 buried     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -3.58   0.83  -2.10 hp 2147484000.0 v  5.64
+ 1432 buried     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -3.65   0.65  -2.23 hp 2147484000.0 v  5.75
+ 1433 buried     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -3.72   0.47  -2.36 hp 2147484000.0 v  5.87
+ 1434 buried     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -3.76   0.37  -2.42 hp 2147484000.0 v  5.93
+ 1435 buried     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -3.83   0.17  -2.53 hp 2147484000.0 v  6.05
+ 1436 buried     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -3.84   0.25  -2.60 hp 2147484000.0 v  1.35
+ 1437 buried     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -3.84   0.26  -2.62 hp 2147484000.0 v  1.23
+ 1438 buried     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -3.85   0.28  -2.66 hp 2147484000.0 v  1.07
+ 1439 buried     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -3.85   0.28  -2.70 hp 2147484000.0 v  0.97
+ 1440 buried     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -3.85   0.28  -2.72 hp 2147484000.0 v  0.95
+ 1441 buried     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -3.85   0.28  -2.75 hp 2147484000.0 v  0.92
+ 1442 buried     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -3.85   0.27  -2.79 hp 2147484000.0 v  0.94
+ 1443 buried     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -3.85   0.27  -2.81 hp 2147484000.0 v  0.97
+ 1444 buried     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -3.84   0.25  -2.85 hp 2147484000.0 v  1.04
+ 1445 buried     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -3.84   0.23  -2.88 hp 2147484000.0 v  1.15
+ 1446 buried     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -3.83   0.22  -2.89 hp 2147484000.0 v  0.62
+ 1447 buried     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -3.81   0.22  -2.91 hp 2147484000.0 v  0.54
+ 1448 buried     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -3.79   0.22  -2.92 hp 2147484000.0 v  0.57
+ 1449 buried     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -3.79   0.23  -2.92 hp 2147484000.0 v  0.35
+ 1450 buried     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -3.79   0.23  -2.93 hp 2147484000.0 v  0.23
+ 1451 buried     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -3.79   0.23  -2.94 hp 2147484000.0 v  0.17
+ 1452 buried     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -3.79   0.23  -2.94 hp 2147484000.0 v  0.14
+ 1453 buried     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -3.79   0.23  -2.94 hp 2147484000.0 v  0.08
+ 1454 buried     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -3.79   0.23  -2.95 hp 2147484000.0 v  0.04
+ 1455 buried     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -3.79   0.23  -2.95 hp 2147484000.0 v  0.02
+ 1456 buried     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -3.79   0.23  -2.95 hp 2147484000.0 v  0.02
+ 1457 buried     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -3.79   0.23  -2.94 hp 2147484000.0 v  0.06
+ 1458 buried     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -3.79   0.23  -2.94 hp 2147484000.0 v  0.08
+ 1459 buried     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -3.79   0.23  -2.94 hp 2147484000.0 v  0.12
+ 1460 buried     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -3.79   0.23  -2.93 hp 2147484000.0 v  0.17
+ 1461 buried     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -3.79   0.23  -2.93 hp 2147484000.0 v  0.20
+ 1462 buried     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -3.80   0.22  -2.92 hp 2147484000.0 v  0.25
+ 1463 buried     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -3.80   0.22  -2.91 hp 2147484000.0 v  0.31
+ 1464 buried     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -3.81   0.22  -2.90 hp 2147484000.0 v  0.35
+ 1465 buried     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -3.81   0.21  -2.89 hp 2147484000.0 v  0.43
+ 1466 buried     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -3.81   0.21  -2.89 hp 2147484000.0 v  0.05
+ 1467 buried     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -3.81   0.21  -2.89 hp 2147484000.0 v  0.04
+ 1468 buried     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -3.81   0.21  -2.89 hp 2147484000.0 v  0.04
+ 1469 buried     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -3.81   0.21  -2.89 hp 2147484000.0 v  0.01
+ 1470 buried     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -3.81   0.21  -2.89 hp 2147484000.0 v  0.01
+ 1471 buried     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -3.81   0.21  -2.89 hp 2147484000.0 v  0.00
+ 1472 buried     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -3.81   0.21  -2.89 hp 2147484000.0 v  0.00
+ 1473 buried     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -3.81   0.21  -2.89 hp 2147484000.0 v  0.00
+ 1474 buried     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -3.81   0.21  -2.89 hp 2147484000.0 v  0.00
+ 1475 buried     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -3.81   0.21  -2.89 hp 2147484000.0 v  0.00
+ 1476 buried     NPC_STATE_COMBAT / ALERT_STAND (stunned) [SeeEnemy, CanRangeAttack1, SeePlayer] pos  -3.81   0.21  -2.89 hp 2147484000.0 v  0.00
+ 1482 swimmer    NPC_STATE_NONE / NONE [None]                                 pos   0.00   0.50  20.00 hp   0.0 v  0.19

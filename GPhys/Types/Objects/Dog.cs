@@ -14,6 +14,7 @@
 // See the GPhys License for details.
 
 using GPhys.Abstracts;
+using GPhys.PhysNetwork;
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -64,8 +65,8 @@ namespace GPhys.Types.Objects
         public Animator animator;
         public NavMeshAgent agent;
 
-        public float walkSpeed = 1.7f;
-        public float runSpeed = 9f;
+        public float walkSpeed = 1.3f;
+        public float runSpeed = 6.9f;
 
         public bool canMove = true;
 
@@ -101,24 +102,24 @@ namespace GPhys.Types.Objects
             try
             {
                 Transform lbTarget = transform.FindBone("LBTarget");
-                if (lbTarget == null) Debug.LogError("LBTarget bone not found!");
+                if (lbTarget == null) Log.Error("LBTarget bone not found!");
                 else LeftBackFootIK = lbTarget.gameObject.AddComponent<DogFootIK>();
 
                 Transform lfTarget = transform.FindBone("LFTarget");
-                if (lfTarget == null) Debug.LogError("LFTarget bone not found!");
+                if (lfTarget == null) Log.Error("LFTarget bone not found!");
                 else LeftForwardFootIK = lfTarget.gameObject.AddComponent<DogFootIK>();
 
                 Transform rfTarget = transform.FindBone("RFTarget");
-                if (rfTarget == null) Debug.LogError("RFTarget bone not found!");
+                if (rfTarget == null) Log.Error("RFTarget bone not found!");
                 else RightForwardFootIK = rfTarget.gameObject.AddComponent<DogFootIK>();
 
                 Transform rbTarget = transform.FindBone("RBTarget");
-                if (rbTarget == null) Debug.LogError("RBTarget bone not found!");
+                if (rbTarget == null) Log.Error("RBTarget bone not found!");
                 else RightBackFootIK = rbTarget.gameObject.AddComponent<DogFootIK>();
 
                 if (LeftForwardFootIK == null || LeftBackFootIK == null || RightForwardFootIK == null || RightBackFootIK == null)
                 {
-                    Debug.LogError("Strider foot IK setup failed! One or more foot targets not found.");
+                    Log.Error("Strider foot IK setup failed! One or more foot targets not found.");
                 }
                 LeftForwardFootIK.Setup(LeftForwardFootIK.footConstraint, LeftForwardFootIK.transform, groundLayer, this, "f1", 0.03f);
                 LeftBackFootIK.Setup(LeftBackFootIK.footConstraint, LeftBackFootIK.transform, groundLayer, this, "f3", 0.01f);
@@ -127,7 +128,7 @@ namespace GPhys.Types.Objects
             }
             catch (Exception e)
             {
-                Debug.LogError("Error setting up DogFootIK: " + e.Message);
+                Log.Error("Error setting up DogFootIK: " + e.Message);
             }
 
             this.RagdollCounterpart = PrecacheAsset<GameObject>("DogRagdoll_P");
@@ -151,9 +152,7 @@ namespace GPhys.Types.Objects
                 float moveZ = localVelocity.z / agent.speed;
                 obj.GetComponentInChildren<Animator>().SetFloat("MoveX", moveX);
                 obj.GetComponentInChildren<Animator>().SetFloat("MoveZ", moveZ);
-                // play the clip at the same time as our animator
                 obj.GetComponentInChildren<Animator>().Play(animator.GetCurrentAnimatorStateInfo(0).fullPathHash, 0, animator.GetCurrentAnimatorStateInfo(0).normalizedTime);
-                // set the time to our animator
                 obj.GetComponentInChildren<Animator>().playbackTime = animator.playbackTime;
                 Destroy(obj.GetComponentInChildren<Animator>(), 0.01f);
                 this.DelayedAction(0.01f, () =>
@@ -210,7 +209,7 @@ namespace GPhys.Types.Objects
                 }
                 else
                 {
-                    Squad newSquad = new Squad(Squad.SquadType.HostedByPlayer, new Squad.Member(GlobalGorillaTransform, HEVSuit.Instance));
+                    Squad newSquad = Squad.CreateSquad(Squad.SquadType.HostedByPlayer, new Squad.Member(GlobalGorillaTransform, HEVSuit.Instance));
                     JoinSquad(newSquad);
                     HEVSuit.Instance.currentSquad = newSquad;
                 }
@@ -228,7 +227,7 @@ namespace GPhys.Types.Objects
 
         public override void FollowCommand(string action, string[] param)
         {
-            // first check if we're in any states were we're too busy
+            // is he busy? check that first
             if (currentState == State.PlayingFetch || currentState == State.Hunt || currentState == State.Flee)
             {
                 return;
@@ -305,6 +304,12 @@ namespace GPhys.Types.Objects
         public float boundCheckInterval = 0.012f;
         public void Update()
         {
+            if (isBeingMindControlled)
+            {
+                animator.SetFloat("Run", agent.speed == runSpeed ? 1f : 0f, .1f, Time.deltaTime);
+                AnimationUpdate();
+                return;
+            }
             if (!canMove)
             {
                 SetDestination(transform.position, movementType, lookAtType);
@@ -380,7 +385,7 @@ namespace GPhys.Types.Objects
             }
             else
             {
-                Debug.LogWarning($"Invalid state: {newState}");
+                Log.Warn($"Invalid state: {newState}");
             }
         }
 
@@ -497,21 +502,42 @@ namespace GPhys.Types.Objects
             HandleFindSquad();
         }
 
-        public void Melee()
+        protected internal override float PossessedAttackInterval => 1.2f;
+        protected internal override bool PossessedMoveExternally => !canMove;
+
+        protected internal override bool UsesNativePossessedGait => true;
+        protected internal override float PossessedGroundSpeed(float speed, bool sprint) => sprint ? runSpeed : walkSpeed;
+
+        protected internal override bool UsePossessedAbility(Vector3 aim, bool reload)
+        {
+            if (reload || !canMove) return false;
+            var victim = PossessionAimVictim(aim, 4f);
+            if (!victim) return false;
+            MeleeAt(victim);
+            return true;
+        }
+
+        public void Melee() => MeleeAt(currentTarget);
+
+        private void MeleeAt(Transform victim)
         {
             if (!canMove) return;
-            if (currentTarget == null) return;
+            if (!victim) return;
             this.EmitSound("dog_angry" +RandomInt(1,3));
             canMove = false;
             animator.CrossFade("Throw", 0.1f);
             RightForwardFootIK.stopConstraintMovement = true;
             this.DelayedAction(0.45f, () => {
             
-                if(currentTarget.transform.position.isCloseTo(transform.position, 2f))
+                if (victim && victim.position.isCloseTo(transform.position, 2f))
                 {
                     // do damage to the target
-                    if (currentTarget.TryGetComponent<GNPC>(out GNPC npc))
+                    if (isBeingMindControlled && RetroPlayerTargets.DamageRemote(
+                        victim, 500f, "Dog", this, GTHealth.DamageType.Slash)) return;
+                    if (victim.TryGetComponent<GNPC>(out GNPC npc) && !GNPC.AreFriendlyAllies(this, npc))
                     {
+                        if (isBeingMindControlled && PhysNetworking.RouteDamageToPossession(
+                            npc, npc.CurrentHealth + 1f, GTHealth.DamageType.Slash)) return;
                         this.EmitSound("body_medium_impact_hard"+RandomInt(1, 6));
                         if (npc.RagdollCounterpart != null)
                         {
@@ -543,7 +569,7 @@ namespace GPhys.Types.Objects
             float duration = 2f;
             float elapsed = 0f;
             float startSpeed = 0.01f;
-            float middleSpeed = walkSpeed + 2f; // when we're rolling
+            float middleSpeed = walkSpeed + 2f; // rolling rolling rolling
             float endSpeed = 0.001f; // back to slowing down
             // curve to simulate acceleration and deceleration
             AnimationCurve speedCurve = new AnimationCurve(
@@ -559,7 +585,7 @@ namespace GPhys.Types.Objects
                 agent.Move(transform.forward * speed * Time.deltaTime);
                 elapsed += Time.deltaTime;
                 RaycastHit[] hits = Physics.BoxCastAll(transform.position, new Vector3(0.5f, 0.5f, 0.5f), transform.forward, transform.rotation, 2f);
-                // check if we hit anything while rolling over
+                // did we run anybody over
                 for (int i = 0; i < hits.Length; i++)
                 {
                     RaycastHit hit = hits[i];
@@ -571,7 +597,7 @@ namespace GPhys.Types.Objects
                     {
                         if (agressive)
                         {
-                            if (npc.NpcClass == "Friendly")
+                            if (GNPC.AreFriendlyAllies(this, npc))
                                 continue;
                             this.EmitSound("body_medium_impact_hard" + RandomInt(1, 6));
                             if (npc.RagdollCounterpart != null)
@@ -602,7 +628,7 @@ namespace GPhys.Types.Objects
 
         public override bool CanTakeDamageOfType(GTHealth.DamageType type)
         {
-            return type == GTHealth.DamageType.Blast; // only take blast damage, everything else is deflected
+            return type == GTHealth.DamageType.Blast;
         }
 
         protected override void OnTakeDamage(float damage)
@@ -630,7 +656,7 @@ namespace GPhys.Types.Objects
             else
             {
                 Quaternion ricRotation = Quaternion.LookRotation(normalHit); // make the ricochet face away from the hit surface
-                // spawn ric
+                // ping!
                 SpawnRic(hitPoint, ricRotation);
             }
         }
@@ -643,14 +669,14 @@ namespace GPhys.Types.Objects
             lastLookCheck = Time.time;
             // looks for any targets to, yeah.
             // npc check first, closest and lowest health wins, dead get ignored.
-            GNPC[] allGNPCs = Plugin.SpawnedGNPCs_GNPCType.ToArray();
+            GNPC[] allGNPCs = GNPC.TargetableNPCs.ToArray();
             Transform closest = null;
             float closestDistance = float.MaxValue;
             float lowestHealth = float.MaxValue;
             for (int i = 0; i < allGNPCs.Length; i++)
             {
                 GNPC npc = allGNPCs[i];
-                if (npc == null || npc.NpcClass == "Friendly" || npc.IsDead)
+                if (npc == null || npc.IsDead || !(SourceMapCanTarget?.Invoke(npc.transform) ?? npc.NpcClass != "Friendly"))
                     continue;
                 if (!CanSee(npc.transform))
                 {

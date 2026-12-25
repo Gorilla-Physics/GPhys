@@ -1,0 +1,606 @@
+[
+  {
+    "output": "GPhys/Types/Monster/ChainsawMonster.cs",
+    "stripComments": true,
+    "sources": [
+      "GPhys/Types/Monster/ChainsawMonster.cs",
+      "GPhys/Types/Monster/Chainsaw.cs",
+      "GPhys/Types/Monster/MonsterModel.cs",
+      "GPhys/Types/Monster/MonsterLook.cs",
+      "GPhys/Types/Monster/MonsterAudio.cs",
+      "GPhys/Types/Monster/MonsterAssets.cs"
+    ]
+  },
+  {
+    "output": "GPhys/Types/Filmmaker/FilmData.cs",
+    "stripComments": true,
+    "sources": [
+      "GPhys/Types/Filmmaker/FilmProject.cs",
+      "GPhys/Types/Filmmaker/FilmRecording.cs",
+      "GPhys/Types/Filmmaker/FilmCurves.cs",
+      "GPhys/Types/Filmmaker/FilmJson.cs",
+      "GPhys/Types/Filmmaker/FilmLibrary.cs",
+      "GPhys/Types/Filmmaker/FilmMotion.cs",
+      "GPhys/Types/Filmmaker/FilmTemplates.cs",
+      "GPhys/Types/Filmmaker/FilmScene.cs",
+      "GPhys/Types/Filmmaker/FilmMaps.cs",
+      "GPhys/Types/Filmmaker/FilmAssets.cs"
+    ]
+  },
+  {
+    "output": "GPhys/Types/Filmmaker/FilmRuntime.cs",
+    "stripComments": true,
+    "sources": [
+      "GPhys/Types/Filmmaker/FilmHost.cs",
+      "GPhys/Types/Filmmaker/FilmRecorder.cs",
+      "GPhys/Types/Filmmaker/FilmPlayback.cs",
+      "GPhys/Types/Filmmaker/FilmClipCapture.cs",
+      "GPhys/Types/Filmmaker/FilmAudio.cs",
+      "GPhys/Types/Filmmaker/FilmAudioPatches.cs",
+      "GPhys/Types/Filmmaker/FilmVoice.cs",
+      "GPhys/Types/Filmmaker/FilmPreview.cs",
+      "GPhys/Types/Filmmaker/FilmExporter.cs",
+      "GPhys/Types/Filmmaker/FilmYouTube.cs",
+      "GPhys/Types/Filmmaker/FilmFileDialog.cs"
+    ]
+  },
+  {
+    "output": "GPhys/Types/Filmmaker/FilmEditor.cs",
+    "stripComments": true,
+    "sources": [
+      "GPhys/Types/Filmmaker/FilmmakerController.cs",
+      "GPhys/Types/Filmmaker/FilmEditorUI.cs",
+      "GPhys/Types/Filmmaker/FilmTimelineView.cs",
+      "GPhys/Types/Filmmaker/FilmViewportView.cs",
+      "GPhys/Types/Filmmaker/FilmInspector.cs"
+    ]
+  },
+  {
+    "output": "GPhys/Types/Filmmaker/FilmGPhysHost.cs",
+    "stripComments": true,
+    "sources": [
+      "GPhys/Types/Filmmaker/FilmGPhysHost.cs",
+      "GPhys/Types/Filmmaker/FilmUrpPostFx.cs"
+    ]
+  },
+  {
+    "output": "GPhys/Types/GameModes/BeTheMonster.cs",
+    "stripComments": true,
+    "sources": [
+      "GPhys/Types/GameModes/BeTheMonster.cs",
+      "GPhys/Types/GameModes/MonsterArena.cs",
+      "GPhys/Types/GameModes/MonsterArenaDressing.cs",
+      "GPhys/Types/GameModes/MonsterArenaRigLighting.cs",
+      "GPhys/Types/GameModes/MonsterMap.cs",
+      "GPhys/Types/GameModes/MonsterMapData.cs",
+      "GPhys/Types/GameModes/MonsterMapRuntime.cs",
+      "GPhys/Types/GameModes/MonsterMapPropSync.cs",
+      "GPhys/Types/GameModes/MonsterMapTextures.cs",
+      "GPhys/Types/GameModes/MonsterMapBaker.cs",
+      "GPhys/Types/GameModes/MonsterMapFacility.cs",
+      "GPhys/Types/GameModes/MonsterMapMeatCaves.cs",
+      "GPhys/Types/GameModes/MonsterMapBackrooms.cs"
+    ]
+  },
+  {
+    "output": "GPhys/Types/GibSystem.cs",
+    "stripComments": true,
+    "sources": [
+      "GPhys/Types/GibSystem.cs",
+      "GPhys/Types/Gore/GorillaGibber.cs",
+      "GPhys/Types/Gore/GibBody.cs",
+      "GPhys/Types/Gore/GibBody.Blast.cs",
+      "GPhys/Types/Gore/GibSlice.cs",
+      "GPhys/Types/Gore/GibPiece.cs",
+      "GPhys/Types/Gore/GibPrePull.cs",
+      "GPhys/Types/Gore/GibArmGrab.cs",
+      "GPhys/Types/Gore/GibRigCosmetics.cs",
+      "GPhys/Types/Gore/GoreTypes.cs",
+      "GPhys/Types/Gore/GoreAssets.cs",
+      "GPhys/Types/Gore/GoreFX.cs",
+      "GPhys/Types/Gore/GoreMesh.cs",
+      "GPhys/Types/Gore/GoreTendon.cs",
+      "GPhys/Types/Gore/RagdollCamera.cs"
+    ]
+  },
+  {
+    "output": "GPhys/Types/Networking/GhostSystem.cs",
+    "stripComments": true,
+    "sources": [
+      "GPhys/Types/Networking/GhostPlayers.cs",
+      "GPhys/Types/Networking/GhostRounds.cs",
+      "GPhys/Types/Networking/GhostMotion.cs",
+      "GPhys/Types/Networking/GhostInstincts.cs"
+    ]
+  },
+  {
+    "output": "GPhys/Types/Blobulator/BlobFastSphere.cs",
+    "stripComments": true,
+    "sources": [
+      "GPhys/Types/Blobulator/BlobFastSphere.cs"
+    ]
+  },
+  {
+    "output": "GPhys/Types/Blobulator/BlobJobCache.cs",
+    "stripComments": true,
+    "sources": [
+      "GPhys/Types/Blobulator/BlobJobCache.cs"
+    ]
+  },
+  {
+    "output": "GPhys/Types/Blobulator/BlobMeshBuffer.cs",
+    "stripComments": true,
+    "sources": [
+      "GPhys/Types/Blobulator/BlobMeshBuffer.cs"
+    ]
+  },
+  {
+    "output": "GPhys/Types/Blobulator/BlobPortalTransit.cs",
+    "stripComments": true,
+    "sources": [
+      "GPhys/Types/Blobulator/BlobPortalTransit.cs"
+    ]
+  },
+  {
+    "output": "GPhys/Types/Blobulator/BlobRender.cs",
+    "stripComments": true,
+    "sources": [
+      "GPhys/Types/Blobulator/BlobRender.cs"
+    ]
+  },
+  {
+    "output": "GPhys/Types/Blobulator/BlobSection.cs",
+    "stripComments": true,
+    "sources": [
+      "GPhys/Types/Blobulator/BlobSection.cs"
+    ]
+  },
+  {
+    "output": "GPhys/Types/Blobulator/BlobSectionRenderer.cs",
+    "stripComments": true,
+    "sources": [
+      "GPhys/Types/Blobulator/BlobSectionRenderer.cs"
+    ]
+  },
+  {
+    "output": "GPhys/Types/Blobulator/BlobulatorDefines.cs",
+    "stripComments": true,
+    "sources": [
+      "GPhys/Types/Blobulator/BlobulatorDefines.cs"
+    ]
+  },
+  {
+    "output": "GPhys/Types/Blobulator/BlobulatorSystem.cs",
+    "stripComments": true,
+    "sources": [
+      "GPhys/Types/Blobulator/BlobulatorSystem.cs"
+    ]
+  },
+  {
+    "output": "GPhys/Types/Blobulator/BlobulatorTables.cs",
+    "stripComments": true,
+    "sources": [
+      "GPhys/Types/Blobulator/BlobulatorTables.cs"
+    ]
+  },
+  {
+    "output": "GPhys/Types/Blobulator/Ep3BlobMaterial.cs",
+    "stripComments": true,
+    "sources": [
+      "GPhys/Types/Blobulator/Ep3BlobMaterial.cs"
+    ]
+  },
+  {
+    "output": "GPhys/Types/Blobulator/Ep3BlobSimulation.Network.cs",
+    "stripComments": true,
+    "sources": [
+      "GPhys/Types/Blobulator/Ep3BlobSimulation.Network.cs"
+    ]
+  },
+  {
+    "output": "GPhys/Types/Blobulator/Ep3BlobSimulation.cs",
+    "stripComments": true,
+    "sources": [
+      "GPhys/Types/Blobulator/Ep3BlobSimulation.cs"
+    ]
+  },
+  {
+    "output": "GPhys/Types/Blobulator/GelEraser.cs",
+    "stripComments": true,
+    "sources": [
+      "GPhys/Types/Blobulator/GelEraser.cs"
+    ]
+  },
+  {
+    "output": "GPhys/Types/Blobulator/GelSprayer.Network.cs",
+    "stripComments": true,
+    "sources": [
+      "GPhys/Types/Blobulator/GelSprayer.Network.cs"
+    ]
+  },
+  {
+    "output": "GPhys/Types/Blobulator/GelSprayer.cs",
+    "stripComments": true,
+    "sources": [
+      "GPhys/Types/Blobulator/GelSprayer.cs"
+    ]
+  },
+  {
+    "output": "GPhys/Types/Blobulator/ImpParticle.cs",
+    "stripComments": true,
+    "sources": [
+      "GPhys/Types/Blobulator/ImpParticle.cs"
+    ]
+  },
+  {
+    "output": "GPhys/Types/Blobulator/ImpTiler.cs",
+    "stripComments": true,
+    "sources": [
+      "GPhys/Types/Blobulator/ImpTiler.cs"
+    ]
+  },
+  {
+    "output": "GPhys/Types/Blobulator/PaintBlobMaterial.cs",
+    "stripComments": true,
+    "sources": [
+      "GPhys/Types/Blobulator/PaintBlobMaterial.cs"
+    ]
+  },
+  {
+    "output": "GPhys/Types/Blobulator/PaintBlobRenderer.cs",
+    "stripComments": true,
+    "sources": [
+      "GPhys/Types/Blobulator/PaintBlobRenderer.cs"
+    ]
+  },
+  {
+    "output": "GPhys/Types/Blobulator/PaintMapReceiver.cs",
+    "stripComments": true,
+    "sources": [
+      "GPhys/Types/Blobulator/PaintMapReceiver.cs"
+    ]
+  },
+  {
+    "output": "GPhys/Types/Blobulator/PaintMapSystem.cs",
+    "stripComments": true,
+    "sources": [
+      "GPhys/Types/Blobulator/PaintMapSystem.cs"
+    ]
+  },
+  {
+    "output": "GPhys/Types/Filmmaker/FilmProceduralSurface.cs",
+    "stripComments": true,
+    "sources": [
+      "GPhys/Types/Filmmaker/FilmProceduralSurface.cs"
+    ]
+  },
+  {
+    "output": "GPhys/Types/SourceDsp/DspAutoRoom.cs",
+    "stripComments": true,
+    "sources": [
+      "GPhys/Types/SourceDsp/DspAutoRoom.cs"
+    ]
+  },
+  {
+    "output": "GPhys/Types/SourceDsp/DspEngine.Delay.cs",
+    "stripComments": true,
+    "sources": [
+      "GPhys/Types/SourceDsp/DspEngine.Delay.cs"
+    ]
+  },
+  {
+    "output": "GPhys/Types/SourceDsp/DspEngine.Diffusor.cs",
+    "stripComments": true,
+    "sources": [
+      "GPhys/Types/SourceDsp/DspEngine.Diffusor.cs"
+    ]
+  },
+  {
+    "output": "GPhys/Types/SourceDsp/DspEngine.Envelope.cs",
+    "stripComments": true,
+    "sources": [
+      "GPhys/Types/SourceDsp/DspEngine.Envelope.cs"
+    ]
+  },
+  {
+    "output": "GPhys/Types/SourceDsp/DspEngine.Filter.cs",
+    "stripComments": true,
+    "sources": [
+      "GPhys/Types/SourceDsp/DspEngine.Filter.cs"
+    ]
+  },
+  {
+    "output": "GPhys/Types/SourceDsp/DspEngine.Lfo.cs",
+    "stripComments": true,
+    "sources": [
+      "GPhys/Types/SourceDsp/DspEngine.Lfo.cs"
+    ]
+  },
+  {
+    "output": "GPhys/Types/SourceDsp/DspEngine.ModDelay.cs",
+    "stripComments": true,
+    "sources": [
+      "GPhys/Types/SourceDsp/DspEngine.ModDelay.cs"
+    ]
+  },
+  {
+    "output": "GPhys/Types/SourceDsp/DspEngine.Pitch.cs",
+    "stripComments": true,
+    "sources": [
+      "GPhys/Types/SourceDsp/DspEngine.Pitch.cs"
+    ]
+  },
+  {
+    "output": "GPhys/Types/SourceDsp/DspEngine.Prc.cs",
+    "stripComments": true,
+    "sources": [
+      "GPhys/Types/SourceDsp/DspEngine.Prc.cs"
+    ]
+  },
+  {
+    "output": "GPhys/Types/SourceDsp/DspEngine.Pset.cs",
+    "stripComments": true,
+    "sources": [
+      "GPhys/Types/SourceDsp/DspEngine.Pset.cs"
+    ]
+  },
+  {
+    "output": "GPhys/Types/SourceDsp/DspEngine.Reverb.cs",
+    "stripComments": true,
+    "sources": [
+      "GPhys/Types/SourceDsp/DspEngine.Reverb.cs"
+    ]
+  },
+  {
+    "output": "GPhys/Types/SourceDsp/DspEngine.cs",
+    "stripComments": true,
+    "sources": [
+      "GPhys/Types/SourceDsp/DspEngine.cs"
+    ]
+  },
+  {
+    "output": "GPhys/Types/SourceDsp/DspMath.cs",
+    "stripComments": true,
+    "sources": [
+      "GPhys/Types/SourceDsp/DspMath.cs"
+    ]
+  },
+  {
+    "output": "GPhys/Types/SourceDsp/DspPresetFile.cs",
+    "stripComments": true,
+    "sources": [
+      "GPhys/Types/SourceDsp/DspPresetFile.cs"
+    ]
+  },
+  {
+    "output": "GPhys/Types/SourceDsp/DspPrimitives.cs",
+    "stripComments": true,
+    "sources": [
+      "GPhys/Types/SourceDsp/DspPrimitives.cs"
+    ]
+  },
+  {
+    "output": "GPhys/Types/SourceDsp/DspTypes.cs",
+    "stripComments": true,
+    "sources": [
+      "GPhys/Types/SourceDsp/DspTypes.cs"
+    ]
+  },
+  {
+    "output": "GPhys/Types/SourceDsp/SourceDspAudio.cs",
+    "stripComments": true,
+    "sources": [
+      "GPhys/Types/SourceDsp/SourceDspAudio.cs"
+    ]
+  },
+  {
+    "output": "GPhys/Types/SourceDsp/SourceDspClips.cs",
+    "stripComments": true,
+    "sources": [
+      "GPhys/Types/SourceDsp/SourceDspClips.cs"
+    ]
+  },
+  {
+    "output": "GPhys/Types/SourceDsp/SourceDspConsole.cs",
+    "stripComments": true,
+    "sources": [
+      "GPhys/Types/SourceDsp/SourceDspConsole.cs"
+    ]
+  },
+  {
+    "output": "GPhys/Types/SourceDsp/SourceDspProbeBindings.cs",
+    "stripComments": true,
+    "sources": [
+      "GPhys/Types/SourceDsp/SourceDspProbeBindings.cs"
+    ]
+  },
+  {
+    "output": "GPhys/Types/SourceDsp/SourceDspProbes.cs",
+    "stripComments": true,
+    "sources": [
+      "GPhys/Types/SourceDsp/SourceDspProbes.cs"
+    ]
+  },
+  {
+    "output": "GPhys/Types/SourceDsp/SourceDspSystem.cs",
+    "stripComments": true,
+    "sources": [
+      "GPhys/Types/SourceDsp/SourceDspSystem.cs"
+    ]
+  },
+  {
+    "output": "GPhys/PhysNetwork/NetworkedObject.cs",
+    "stripComments": true,
+    "sources": [
+      "GPhys/PhysNetwork/NetworkedObject.cs"
+    ]
+  },
+  {
+    "output": "GPhys/PhysNetwork/PhysNetworking.Blobulator.cs",
+    "stripComments": true,
+    "sources": [
+      "GPhys/PhysNetwork/PhysNetworking.Blobulator.cs"
+    ]
+  },
+  {
+    "output": "GPhys/PhysNetwork/PhysNetworking.ExplosiveWeapons.cs",
+    "stripComments": true,
+    "sources": [
+      "GPhys/PhysNetwork/PhysNetworking.ExplosiveWeapons.cs"
+    ]
+  },
+  {
+    "output": "GPhys/PhysNetwork/PhysNetworking.Fire.cs",
+    "stripComments": true,
+    "sources": [
+      "GPhys/PhysNetwork/PhysNetworking.Fire.cs"
+    ]
+  },
+  {
+    "output": "GPhys/PhysNetwork/PhysNetworking.GameModes.cs",
+    "stripComments": true,
+    "sources": [
+      "GPhys/PhysNetwork/PhysNetworking.GameModes.cs"
+    ]
+  },
+  {
+    "output": "GPhys/PhysNetwork/PhysNetworking.Gibs.cs",
+    "stripComments": true,
+    "sources": [
+      "GPhys/PhysNetwork/PhysNetworking.Gibs.cs"
+    ]
+  },
+  {
+    "output": "GPhys/PhysNetwork/PhysNetworking.MapProps.cs",
+    "stripComments": true,
+    "sources": [
+      "GPhys/PhysNetwork/PhysNetworking.MapProps.cs"
+    ]
+  },
+  {
+    "output": "GPhys/PhysNetwork/PhysNetworking.Monster.cs",
+    "stripComments": true,
+    "sources": [
+      "GPhys/PhysNetwork/PhysNetworking.Monster.cs"
+    ]
+  },
+  {
+    "output": "GPhys/PhysNetwork/PhysNetworking.NpcEffects.cs",
+    "stripComments": true,
+    "sources": [
+      "GPhys/PhysNetwork/PhysNetworking.NpcEffects.cs"
+    ]
+  },
+  {
+    "output": "GPhys/PhysNetwork/PhysNetworking.ObjectExplosion.cs",
+    "stripComments": true,
+    "sources": [
+      "GPhys/PhysNetwork/PhysNetworking.ObjectExplosion.cs"
+    ]
+  },
+  {
+    "output": "GPhys/PhysNetwork/PhysNetworking.ObjectLifetime.cs",
+    "stripComments": true,
+    "sources": [
+      "GPhys/PhysNetwork/PhysNetworking.ObjectLifetime.cs"
+    ]
+  },
+  {
+    "output": "GPhys/PhysNetwork/PhysNetworking.ObjectUpdates.cs",
+    "stripComments": true,
+    "sources": [
+      "GPhys/PhysNetwork/PhysNetworking.ObjectUpdates.cs"
+    ]
+  },
+  {
+    "output": "GPhys/PhysNetwork/PhysNetworking.Ownership.cs",
+    "stripComments": true,
+    "sources": [
+      "GPhys/PhysNetwork/PhysNetworking.Ownership.cs"
+    ]
+  },
+  {
+    "output": "GPhys/PhysNetwork/PhysNetworking.PlayerGrabs.cs",
+    "stripComments": true,
+    "sources": [
+      "GPhys/PhysNetwork/PhysNetworking.PlayerGrabs.cs"
+    ]
+  },
+  {
+    "output": "GPhys/PhysNetwork/PhysNetworking.Possession.cs",
+    "stripComments": true,
+    "sources": [
+      "GPhys/PhysNetwork/PhysNetworking.Possession.cs"
+    ]
+  },
+  {
+    "output": "GPhys/PhysNetwork/PhysNetworking.Sync.cs",
+    "stripComments": true,
+    "sources": [
+      "GPhys/PhysNetwork/PhysNetworking.Sync.cs"
+    ]
+  },
+  {
+    "output": "GPhys/PhysNetwork/PhysNetworking.Vehicles.cs",
+    "stripComments": true,
+    "sources": [
+      "GPhys/PhysNetwork/PhysNetworking.Vehicles.cs"
+    ]
+  },
+  {
+    "output": "GPhys/PhysNetwork/PhysNetworking.Weapons.cs",
+    "stripComments": true,
+    "sources": [
+      "GPhys/PhysNetwork/PhysNetworking.Weapons.cs"
+    ]
+  },
+  {
+    "output": "GPhys/Types/Objects/FlyingNPCs/CityScanner.cs",
+    "stripComments": true,
+    "sources": [
+      "GPhys/Types/Objects/FlyingNPCs/CityScanner.cs"
+    ]
+  },
+  {
+    "output": "GPhys/Types/Objects/AttackChopper.cs",
+    "stripComments": true,
+    "sources": [
+      "GPhys/Types/Objects/AttackChopper.cs"
+    ]
+  },
+  {
+    "output": "GPhys/Types/Objects/FlyingNPCs/GunShip.cs",
+    "stripComments": true,
+    "sources": [
+      "GPhys/Types/Objects/FlyingNPCs/GunShip.cs"
+    ]
+  },
+  {
+    "output": "GPhys/Types/Objects/Hunter.cs",
+    "stripComments": true,
+    "sources": [
+      "GPhys/Types/Objects/Hunter.cs"
+    ]
+  },
+  {
+    "output": "GPhys/Types/Objects/HunterFootIK.cs",
+    "stripComments": true,
+    "sources": [
+      "GPhys/Types/Objects/HunterFootIK.cs"
+    ]
+  },
+  {
+    "output": "GPhys/Types/Objects/Strider.cs",
+    "stripComments": true,
+    "sources": [
+      "GPhys/Types/Objects/Strider.cs"
+    ]
+  },
+  {
+    "output": "GPhys/Types/Objects/StriderFootIK.cs",
+    "stripComments": true,
+    "sources": [
+      "GPhys/Types/Objects/StriderFootIK.cs"
+    ]
+  }
+]

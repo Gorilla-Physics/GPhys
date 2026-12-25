@@ -64,7 +64,7 @@ namespace GPhys.Types
                         CurrentLanguage = Language.Hungarian;
                         break;
                     default:
-                        CurrentLanguage = Language.English; // Fallback 
+                        CurrentLanguage = Language.English;
                         break;
                 }
             }

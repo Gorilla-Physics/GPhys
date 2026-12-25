@@ -31,6 +31,8 @@ namespace GPhys.Types
 
         public static void KillPlayer()
         {
+            if (GameModes.BeTheMonster.Active?.ReportLocalDefeat() == true) return;
+            if (NpcPossession.Active) return;
             if (!ModdingLockedMeasures.isInModdedLobby)
             {
                 GTHealth.Instance.currentHealth = GTHealth.Instance.maxHealth;
@@ -53,18 +55,19 @@ namespace GPhys.Types
 
                 if (player == null || tagger == null)
                 {
-                    Debug.LogError("DeathMGR: GTPlayer or GorillaTagger instance is null.");
+                    Log.Error("DeathMGR: GTPlayer or GorillaTagger instance is null.");
                     return;
                 }
                 if (GorillaTagger.Instance.mainCamera.GetComponent<Camera>() == null)
                 {
-                    Debug.LogError("DeathMGR: Main camera component is null.");
+                    Log.Error("DeathMGR: Main camera component is null.");
                     return;
                 }
 
                 Camera.main.GetComponent<AudioListener>().enabled = false;
 
-                CreateDeathCamera(player, GorillaTagger.Instance.rigidbody.velocity * 2, GorillaTagger.Instance.mainCamera.GetComponent<Camera>());
+                if (!Gore.GorillaGibber.BeginLocalDeath(GorillaTagger.Instance.rigidbody.velocity))
+                    CreateDeathCamera(player, GorillaTagger.Instance.rigidbody.velocity * 2, GorillaTagger.Instance.mainCamera.GetComponent<Camera>());
 
                 TeleportPatch.TeleportGTPlayer(new Vector3(0, 300, 0), false);
 
@@ -80,7 +83,7 @@ namespace GPhys.Types
             }
             catch (Exception e)
             {
-                Debug.LogError($"DeathMGR: An error occurred while killing the player: {e.Message}");
+                Log.Error($"DeathMGR: An error occurred while killing the player: {e.Message}");
             }
         }
 
@@ -127,7 +130,7 @@ namespace GPhys.Types
             }
             catch (Exception e)
             {
-                Debug.LogError($"DeathMGR: An error occurred while creating the death camera: {e.Message}");
+                Log.Error($"DeathMGR: An error occurred while creating the death camera: {e.Message}");
             }
         }
 
@@ -138,7 +141,7 @@ namespace GPhys.Types
 
             if (player == null || tagger == null)
             {
-                Debug.LogError("DeathMGR: GTPlayer or GorillaTagger instance is null.");
+                Log.Error("DeathMGR: GTPlayer or GorillaTagger instance is null.");
                 yield break;
             }
 
@@ -151,6 +154,7 @@ namespace GPhys.Types
             }
 
             Camera.main.cullingMask = ogLayer;
+            Gore.GorillaGibber.EndLocalDeath();
 
             if (deathCameraObj != null)
             {
@@ -166,7 +170,7 @@ namespace GPhys.Types
             else if (GetNormalSpawnPosition() is Vector3 spawnPosition)
                 TeleportPatch.TeleportGTPlayer(spawnPosition, true);
             else
-                Debug.LogWarning("DeathMGR: Could not find the normal spawn point.");
+                Log.Warn("DeathMGR: Could not find the normal spawn point.");
 
             GTHealth.LastPlayerSpawnTime = Time.time;
 

@@ -107,17 +107,18 @@ namespace GPhys.Types
 
         public void DoLaunch(Vector3 launchVelocity)
         {
+            if (NpcPossession.Active) return;
             if (ModdingLockedMeasures.isInModdedLobby)
             {
                 GTPlayer.Instance.DoLaunch(launchVelocity);
             }
             else
             {
-                // if the velocity flings the player or moves them in a way that could be considered cheating, ignore it.
+                // a shove big enough to look like cheating gets ignored
                 // example: if the velocity is like 0.01f in all axis, its ok, but if its like 2+f in any axis, ignore it.
                 if (launchVelocity.magnitude > 1f)
                 {
-                    Debug.Log("GTHealth: Launch velocity too high, ignoring launch to prevent cheating.");
+                    Log.Info("GTHealth: Launch velocity too high, ignoring launch to prevent cheating.");
                     return;
                 }
                 GTPlayer.Instance.DoLaunch(launchVelocity);
@@ -158,7 +159,7 @@ namespace GPhys.Types
 
         private IEnumerator Bleedout()
         {
-            while (!DeathMGR.alreadyDed)
+            while (!DeathMGR.alreadyDed && GameModes.BeTheMonster.Active?.LocalWaiting != true)
             {
                 Damage(1, DamageType.SelfInflicted, LocalNickname());
                 yield return new WaitForSeconds(0.05f);
@@ -169,13 +170,13 @@ namespace GPhys.Types
         {
             if (amount < 0f || amount > maxHealth)
             {
-                Debug.LogError("GTHealth: Attempted to set health to an invalid value: " + amount);
+                Log.Error("GTHealth: Attempted to set health to an invalid value: " + amount);
                 return;
             }
 
             currentHealth = amount;
             VRGUI.Instance.UpdateHealth(currentHealth);
-            Debug.Log($"GTHealth: Health set to {currentHealth}");
+            Log.Info($"GTHealth: Health set to {currentHealth}");
         }
 
         public void Damage(float amount)
@@ -188,28 +189,98 @@ namespace GPhys.Types
             Damage(amount, DamageType.Normal, damager);
         }
 
-        public void Damage(float amount, DamageType type = DamageType.Normal, string damager = "")
+        public void Damage(float amount, DamageType type = DamageType.Normal, string damager = "") =>
+            Damage(amount, type, damager, null);
+
+        private float queuedShots;
+        private string queuedShooter;
+
+        // a shotgun lands all its pellets in one frame, and the cooldown would only let the first one count.
+        internal void DamageFromShot(float amount, string shooter)
         {
-            if (godMode.GetBool())
+            queuedShots += amount;
+            queuedShooter = shooter;
+        }
+
+        private bool lastHitKilled;
+        private int m_nPoisonDmg, m_nPoisonRestored, m_nPoisonTicks;
+        private float m_tbdPrev;
+        private bool m_bPoisoned;
+
+        // HL2: TakeDamage(m_iHealth - floor, DMG_POISON) if the hit before it left you alive and above the floor.
+        internal void PoisonDown(float floor, string damager)
+        {
+            if (lastHitKilled || currentHealth <= floor) return;
+            Damage(currentHealth - floor, DamageType.Poison, damager);
+        }
+
+        // HL2: the DMG_POISON bit of CBasePlayer::OnTakeDamage. a new dose restarts the clock and the tick count
+        private void AddPoison(float amount)
+        {
+            m_nPoisonDmg += (int)amount;
+            m_tbdPrev = Time.time;
+            m_nPoisonTicks = 0;
+            m_bPoisoned = true;
+        }
+
+        // HL2: CheckTimeBasedDamage, itbd_PoisonRecover. ten back every two seconds, ten goes at most.
+        // whatever's still owed after that waits for the next dose
+        private void CheckTimeBasedDamage()
+        {
+            if (!m_bPoisoned || Time.time - m_tbdPrev < 2f) return;
+            m_tbdPrev = Time.time;
+            int nDif = Math.Min(m_nPoisonDmg - m_nPoisonRestored, 10);
+            if (nDif > 0)
+            {
+                m_nPoisonRestored += nDif;
+                currentHealth = Mathf.Min(currentHealth + nDif, maxHealth);
+                VRGUI.Instance.UpdateHealth(currentHealth);
+            }
+            if (++m_nPoisonTicks >= 10) m_bPoisoned = false;
+        }
+
+        private void ClearPoison()
+        {
+            m_nPoisonDmg = m_nPoisonRestored = 0;
+            m_bPoisoned = false;
+        }
+
+        private void LateUpdate()
+        {
+            CheckTimeBasedDamage();
+            if (queuedShots <= 0f || Time.time - lastDamageTime < damageCooldown) return;
+            float amount = queuedShots;
+            queuedShots = 0f;
+            Damage(amount, DamageType.Bullet, queuedShooter);
+        }
+
+        internal void Damage(float amount, DamageType type, string damager, Action<bool> afterDamage)
+        {
+            if (NpcPossession.Active || godMode.GetBool() || GameModes.BeTheMonster.Active?.LocalWaiting == true)
                 return;
 
             lastAttacker = damager;
 
-            Debug.Log($"GTHealth: Current health before damage: {currentHealth}");
+            Log.Info($"GTHealth: Current health before damage: {currentHealth}");
 
-            if (Time.time - lastDamageTime < damageCooldown)
+            // poison always rides in right behind another hit, the cooldown would eat every dose
+            if (type != DamageType.Poison && Time.time - lastDamageTime < damageCooldown)
                 return;
+
+            amount = Lua.GLua.FilterDamage("PlayerTakeDamage", amount, amount, type.ToString(), damager);
+            if (amount <= 0f) return;
 
             VibrationManager.DamageVibration(amount);
 
-            // Add haptic feedback for damage
+            // buzz the controllers so it hurts a little
             EZBHaptic.GPhysHaptics.PlayDamageHaptic(type, amount);
 
             lastDamageTime = Time.time;
 
             float shieldAbsorb = 0f;
 
-            if (currentShield > 0f)
+            // HL2: armor does nothing for poison
+            if (currentShield > 0f && type != DamageType.Poison)
             {
                 float absorbAttempt = amount * 0.6f;
                 shieldAbsorb = Mathf.Min(currentShield, absorbAttempt);
@@ -218,21 +289,27 @@ namespace GPhys.Types
 
             float healthDamage = amount - shieldAbsorb;
 
-            if (!HEVSuit.Instance.hevEquiped)
-                healthDamage += healthDamage * 2f;
-
             currentHealth -= healthDamage;
             if (currentHealth < 0f)
                 currentHealth = 0f;
 
-            Debug.Log("GTHealth: Current health after damage: " + currentHealth);
+            Log.Info("GTHealth: Current health after damage: " + currentHealth);
 
             AudioClip clip = GetDamageSound(amount, type);
             if (clip != null)
                 soundPlayer.PlayOneShot(clip);
 
-            if (currentHealth <= 0f)
+            bool lethal = lastHitKilled = currentHealth <= 0f;
+            if (lethal) ClearPoison();
+            else if (type == DamageType.Poison) AddPoison(healthDamage);
+            if (afterDamage != null)
             {
+                try { afterDamage(lethal); }
+                catch (Exception ex) { Log.Exception(ex, "GTHealth afterDamage callback"); }
+            }
+            if (lethal)
+            {
+                Lua.GLua.RunHook("PlayerDeath", damager);
                 DeathMGR.KillPlayer();
 
                 if (type == DamageType.Slash)
@@ -282,7 +359,7 @@ namespace GPhys.Types
 
                     this.DelayedAction(0.1f, () =>
                     {
-                        // Morphine shot trigger
+                        // morphine time
                         if (autoMedEnabled && !morphineActive && Time.time - lastMorphineTime >= morphineCooldown)
                         {
                             if (currentHealth <= 30f)
@@ -320,7 +397,7 @@ namespace GPhys.Types
                 false
             );
 
-            Debug.Log("HEV: Morphine shot administered");
+            Log.Info("HEV: Morphine shot administered");
 
             StartCoroutine(MorphineEffect());
         }
@@ -334,7 +411,7 @@ namespace GPhys.Types
             }
 
             morphineActive = false;
-            Debug.Log("HEV: Morphine effect expired");
+            Log.Info("HEV: Morphine effect expired");
         }
 
         public void Heal(float amount)
@@ -350,7 +427,7 @@ namespace GPhys.Types
 
         public void PowerUpShield(float amount)
         {
-            HEVSuit.Instance.Heal(currentHealth + amount, currentHealth);
+            HEVSuit.Instance?.BatteryPickup();
 
             currentShield += amount;
 
@@ -388,7 +465,7 @@ namespace GPhys.Types
             if (currentHealth <= 0f)
                 return "";
 
-            // Damage-type specific logic
+            // each damage type gets its own little opinion
             switch (type)
             {
                 case DamageType.Acid:
@@ -429,7 +506,6 @@ namespace GPhys.Types
                         return HEVLines.MinorFracture;
             }
 
-            // Health threshold warnings
             if (currentHealth <= 15f || projectedHealth <= 15f)
                 return HEVLines.NearDeath;
 
@@ -439,7 +515,7 @@ namespace GPhys.Types
             if (currentHealth <= 50f)
                 return HEVLines.SeekMedic;
 
-            // Randomized general damage reactions
+            // random ouch lines
             if (amt >= 40f)
                 return UnityEngine.Random.value > 0.5f ? HEVLines.MajorLacerations : HEVLines.MajorFracture;
 

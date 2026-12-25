@@ -1,4 +1,4 @@
-﻿// GPhys - Gorilla Physics
+// GPhys - Gorilla Physics
 // Basically Garry's Mod in Gorilla Tag
 //
 // Copyright (C) 2024-2026  Rhosyn Celyn
@@ -13,216 +13,159 @@
 // THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND.
 // See the GPhys License for details.
 
-using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 
 namespace GPhys.Types.Objects
 {
     [RequireComponent(typeof(Rigidbody))]
-    [RequireComponent(typeof(Collider))]
     public class PortalObject : MonoBehaviour
     {
-        private GameObject cloneObject;
-
-        private int inPortalCount = 0;
+        public static List<PortalObject> allPortalObjects = new List<PortalObject>();
 
         public Portal inPortal;
         public Portal outPortal;
+        public float lastPortalSide;
+        public bool insidePortal;
+        public bool isWarping;
 
-        private new Rigidbody rigidbody;
+        private Rigidbody body;
+        private Collider[] colliders;
         protected new Collider collider;
+        private GameObject cloneObject;
+        private Collider ignoredWall;
+        private List<Collider> ignored;
+        private float warpUntil;
+        private float clearance;
 
-        private static readonly Quaternion halfTurn = Quaternion.Euler(0.0f, 180.0f, 0.0f);
-
-        public float lastPortalSide = 0f;
-
-        public static List<PortalObject> allPortalObjects = new List<PortalObject>();
-
-        private Coroutine cloneDisableCoroutine;
-        private bool isExitingPortal = false;
+        internal Rigidbody Body => body;
+        internal float Clearance => clearance;
 
         protected virtual void Awake()
         {
-            StartCoroutine(WaitForPrefabAndInitialize());
-        }
-
-        private IEnumerator WaitForPrefabAndInitialize()
-        {
-            GameObject prefab = null;
-            int tries = 0;
-            const int maxTries = 30;
-
-            while ((prefab = GetPrefab()) == null && tries < maxTries)
-            {
-                tries++;
-                yield return null;
-            }
-
-            if (prefab == null)
-            {
-                Debug.LogWarning($"PortalObject: Prefab not found after {maxTries} tries for '{gameObject.name}'. Clone will not be created.");
-                yield break;
-            }
-
-            cloneObject = Instantiate(prefab, new Vector3(-1000.0f, 1000.0f, -1000.0f), Quaternion.identity);
-            cloneObject.SetActive(false);
-
-            rigidbody = GetComponent<Rigidbody>();
+            ignored = new List<Collider>();
+            body = GetComponent<Rigidbody>();
             collider = GetComponent<Collider>();
-
-            for (int i = 0; i < cloneObject.transform.childCount; ++i)
-            {
-                var child = cloneObject.transform.GetChild(i);
-                var childMeshFilter = child.GetComponent<MeshFilter>();
-                var childMeshRenderer = child.GetComponent<MeshRenderer>();
-                foreach (var comp in child.GetComponents<Component>())
-                {
-                    if (comp != childMeshFilter && comp != childMeshRenderer && !(comp is Transform))
-                        Destroy(comp);
-                }
-            }
-            foreach (var comp in cloneObject.GetComponents<Component>())
-            {
-                if (comp != cloneObject.GetComponent<MeshFilter>() &&
-                    comp != cloneObject.GetComponent<MeshRenderer>() &&
-                    !(comp is Transform))
-                {
-                    Destroy(comp);
-                }
-            }
-            foreach (var rb in cloneObject.GetComponentsInChildren<Rigidbody>())
-                Destroy(rb);
-            foreach (var col in cloneObject.GetComponentsInChildren<Collider>())
-                Destroy(col);
-
-            allPortalObjects.Add(this);
+            colliders = GetComponentsInChildren<Collider>(true);
+            clearance = .05f;
+            foreach (var shape in colliders)
+                if (!shape.isTrigger && shape.attachedRigidbody == body)
+                    clearance = Mathf.Max(clearance, shape.bounds.extents.magnitude);
         }
 
-        private GameObject GetPrefab()
+        private void OnEnable() => allPortalObjects.Add(this);
+
+        private void OnDisable()
         {
-            string nameWithoutClone = gameObject.name.Replace("(Clone)", "").Trim();
-            var prefabEntry = Plugin.Instance.allPrefabs.Find(p => p.Prefab.name.Trim().Contains(nameWithoutClone));
-            return prefabEntry?.Prefab;
+            allPortalObjects.Remove(this);
+            ExitPortal();
         }
 
         public virtual void OnDestroy()
         {
-            allPortalObjects.Remove(this);
-            Portal.portalObjects.Remove(this);
-            if (cloneObject != null)
-                Destroy(cloneObject);
+            if (cloneObject) Destroy(cloneObject);
         }
 
         private void LateUpdate()
         {
-            if (inPortal == null || outPortal == null || cloneObject == null)
-            {
-                if (cloneObject != null)
-                    cloneObject.SetActive(false);
-                return;
-            }
-
-            if (cloneObject.activeSelf && inPortal.IsPlaced && outPortal.IsPlaced)
-            {
-                var inTransform = inPortal.transform;
-                var outTransform = outPortal.transform;
-
-                Vector3 relativePos = inTransform.InverseTransformPoint(transform.position);
-                relativePos = halfTurn * relativePos;
-                cloneObject.transform.position = outTransform.TransformPoint(relativePos);
-
-                Quaternion relativeRot = Quaternion.Inverse(inTransform.rotation) * transform.rotation;
-                relativeRot = halfTurn * relativeRot;
-                cloneObject.transform.rotation = outTransform.rotation * relativeRot;
-            }
-            else
-            {
-                cloneObject.transform.position = new Vector3(-1000.0f, 1000.0f, -1000.0f);
-            }
+            if (isWarping && Time.time >= warpUntil) isWarping = false;
+            if (insidePortal && (!inPortal || !outPortal || !inPortal.isActiveAndEnabled || !outPortal.isActiveAndEnabled))
+                ExitPortal();
+            if (!insidePortal || !inPortal || !outPortal || !cloneObject || isWarping) return;
+            var source = inPortal.Pose;
+            var destination = outPortal.Pose;
+            cloneObject.transform.SetPositionAndRotation(source.PointTo(destination, transform.position),
+                source.RotationTo(destination) * transform.rotation);
         }
 
-        public bool insidePortal = false;
-
-        public void SetIsInPortal(Portal inPortal, Portal outPortal)
+        public void SetIsInPortal(Portal entrance, Portal exit)
         {
-            this.inPortal = inPortal;
-            this.outPortal = outPortal;
+            if (!entrance || !exit || insidePortal || !body) return;
+            inPortal = entrance;
+            outPortal = exit;
             insidePortal = true;
-            lastPortalSide = inPortal.transform.InverseTransformPoint(transform.position).z;
-
-            collider.excludeLayers = LayerMask.GetMask("Gorilla Object", "Default", "NoMirror");
-            if (cloneObject != null && inPortal.IsPlaced && outPortal.IsPlaced)
-                cloneObject.SetActive(true);
-
-            ++inPortalCount;
-            StartCoroutine(DisableInterpolationTemporarily(3f));
-
-            if (cloneDisableCoroutine != null)
-            {
-                StopCoroutine(cloneDisableCoroutine);
-                cloneDisableCoroutine = null;
-            }
-            isExitingPortal = false;
+            Portal.portalObjects.Add(this);
+            lastPortalSide = entrance.Pose.Side(body.worldCenterOfMass);
+            IgnoreWall(entrance.Wall);
+            if (!cloneObject) CreateVisual();
+            if (cloneObject) cloneObject.SetActive(!isWarping);
         }
-        private IEnumerator DisableInterpolationTemporarily(float duration)
+
+        private void CreateVisual()
         {
-            var originalMode = rigidbody.interpolation;
-            rigidbody.interpolation = RigidbodyInterpolation.None;
-            yield return new WaitForSeconds(duration);
-            rigidbody.interpolation = originalMode;
+            cloneObject = new GameObject(gameObject.name + " portal preview") { hideFlags = HideFlags.DontSave };
+            cloneObject.SetActive(false);
+            cloneObject.transform.localScale = transform.lossyScale;
+            foreach (var renderer in GetComponentsInChildren<MeshRenderer>())
+            {
+                if (!renderer.enabled || !renderer.TryGetComponent<MeshFilter>(out var filter) || !filter.sharedMesh) continue;
+                var visual = new GameObject(renderer.name) { layer = renderer.gameObject.layer };
+                visual.transform.SetParent(cloneObject.transform, false);
+                visual.transform.SetLocalPositionAndRotation(transform.InverseTransformPoint(renderer.transform.position),
+                    Quaternion.Inverse(transform.rotation) * renderer.transform.rotation);
+                var scale = renderer.transform.lossyScale;
+                var rootScale = transform.lossyScale;
+                visual.transform.localScale = new Vector3(scale.x / rootScale.x, scale.y / rootScale.y, scale.z / rootScale.z);
+                visual.AddComponent<MeshFilter>().sharedMesh = filter.sharedMesh;
+                var copy = visual.AddComponent<MeshRenderer>();
+                copy.sharedMaterials = renderer.sharedMaterials;
+                copy.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            }
         }
+
+        private void IgnoreWall(Collider wall)
+        {
+            if (!wall) return;
+            ignoredWall = wall;
+            foreach (var shape in colliders)
+            {
+                if (!shape || shape.isTrigger || shape.attachedRigidbody != body || shape == wall ||
+                    Physics.GetIgnoreCollision(shape, wall)) continue;
+                Physics.IgnoreCollision(shape, wall, true);
+                ignored.Add(shape);
+            }
+        }
+
         public void ExitPortal()
         {
-            --inPortalCount;
-            if (inPortalCount <= 0)
-            {
-                inPortalCount = 0;
-                insidePortal = false;
-                inPortal = null;
-                outPortal = null;
-                lastPortalSide = 0f;
-                collider.excludeLayers = 0;
-            }
+            if (ignoredWall && ignored != null)
+                foreach (var shape in ignored)
+                    if (shape) Physics.IgnoreCollision(shape, ignoredWall, false);
+            ignored?.Clear();
+            ignoredWall = null;
+            insidePortal = false;
+            lastPortalSide = 0f;
+            inPortal = null;
+            outPortal = null;
+            Portal.portalObjects.Remove(this);
+            if (cloneObject) cloneObject.SetActive(false);
         }
 
-        public bool isWarping = false;
         public void Warp()
         {
-            if (inPortal == null || outPortal == null) return;
-            if (isWarping) return; 
+            if (!insidePortal || !inPortal || !outPortal || !body || isWarping) return;
+            var entrance = inPortal;
+            var exit = outPortal;
+            var source = entrance.Pose;
+            var destination = exit.Pose;
+            Quaternion rotate = source.RotationTo(destination);
+            Vector3 position = source.PointTo(destination, body.position);
+            float depth = destination.Side(source.PointTo(destination, body.worldCenterOfMass));
+            position += destination.Normal * Mathf.Max(0f, .045f - depth);
+
+            Vector3 velocity = rotate * body.linearVelocity;
+            Vector3 spin = rotate * body.angularVelocity;
+            ExitPortal();
             isWarping = true;
-
-            var inTransform = inPortal.transform;
-            var outTransform = outPortal.transform;
-
-            Vector3 relativePos = inTransform.InverseTransformPoint(transform.position);
-            relativePos = halfTurn * relativePos;
-            transform.position = outTransform.TransformPoint(relativePos);
-
-            Quaternion relativeRot = Quaternion.Inverse(inTransform.rotation) * transform.rotation;
-            relativeRot = halfTurn * relativeRot;
-            transform.rotation = outTransform.rotation * relativeRot;
-
-            Vector3 relativeVel = inTransform.InverseTransformDirection(rigidbody.velocity);
-            relativeVel = halfTurn * relativeVel;
-            rigidbody.velocity = outTransform.TransformDirection(relativeVel);
-
-            var tmp = inPortal;
-            inPortal = outPortal;
-            outPortal = tmp;
-
-            lastPortalSide = 0.1f;
-            collider.excludeLayers = LayerMask.GetMask("Gorilla Object", "Default", "NoMirror");
-            StartCoroutine(WarpCooldown());
+            warpUntil = Time.time + .08f;
+            SetIsInPortal(exit, entrance);
+            body.position = position;
+            body.rotation = rotate * body.rotation;
+            body.linearVelocity = velocity;
+            body.angularVelocity = spin;
+            body.WakeUp();
         }
 
-        private IEnumerator WarpCooldown()
-        {
-            yield return new WaitForSeconds(0.1f);
-            isWarping = false;
-            cloneObject.SetActive(false);
-        }
         public class PortalObjectWarpedFlag : MonoBehaviour { }
     }
 }

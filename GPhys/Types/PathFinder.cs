@@ -34,7 +34,7 @@ using Color = UnityEngine.Color;
 
 namespace GPhys.Types
 {
-    public class PathFinder : Singleton<PathFinder>
+    public partial class PathFinder : Singleton<PathFinder>
     {
         public class PathNode
         {
@@ -114,10 +114,8 @@ namespace GPhys.Types
             Path.Combine(Application.persistentDataPath, "GPhys",
                 $"nodes_{myCocksName}.gpnf");
 
-        private static GameObject navMeshParent;
         private static NavMeshSurface surface;
-        private static NavMeshAgent agent;
-        private static NavMeshDataInstance activeInstance;
+        private string lastZoneKey;
         private static GameObject navmeshVisualiser;
         private static Material navMeshMaterial;
 
@@ -142,14 +140,56 @@ namespace GPhys.Types
 
         public static Dictionary<string, string[]> SceneNavMeshOverrides = new Dictionary<string, string[]>()
         {
-            { "d2coast10", new string[] { "0.5", "550" } }
+            { "d2coast10", new string[] { "0.5", "550" } },
         };
 
         public bool doIExist() => true;
 
         public void Start()
         {
-            myCocksName = UnityEngine.SceneManagement.SceneManager.GetActiveScene().name;
+            myCocksName ??= SceneManager.GetActiveScene().name;
+        }
+
+        private void OnEnable()
+        {
+            ZoneManagement.OnZoneChange += OnZoneChange;
+            SceneManager.sceneUnloaded += OnSceneUnloaded;
+        }
+
+        private void OnDisable()
+        {
+            ZoneManagement.OnZoneChange -= OnZoneChange;
+            SceneManager.sceneUnloaded -= OnSceneUnloaded;
+        }
+
+        private void OnSceneUnloaded(Scene scene)
+        {
+            var maps = MapManager.Instance;
+            if (LoadingRoom.IsLoadingScene(scene) || !maps || !maps.CanChangeMap || maps.isInAMap ||
+                ActiveZoneKey() == null) return;
+            BakeOrLoadNavmesh();
+        }
+
+        internal static string ActiveZoneKey()
+        {
+            var zones = ZoneManagement.instance?.activeZones;
+            if (zones == null || zones.Count == 0 || zones.Contains(GTZone.customMaps) ||
+                SceneManager.GetActiveScene().name != "GorillaTag") return null;
+
+            return "GorillaTag_" + string.Join("_", zones);
+        }
+
+        private void OnZoneChange(ZoneData[] _)
+        {
+            var maps = MapManager.Instance;
+            if (maps.isInAMap || !maps.CanChangeMap) return;
+
+            string key = ActiveZoneKey();
+            if (key == null) { lastZoneKey = null; return; }
+            if (key == lastZoneKey) return;
+            lastZoneKey = key;
+            MapCubemapBaker.ZoneChanged(SceneManager.GetActiveScene(), key);
+            BakeOrLoadNavmesh();
         }
 
         public static void BakeOrLoadNavmesh(bool makeVisualiser = false)
@@ -159,49 +199,49 @@ namespace GPhys.Types
 
         public static void BakeNavmesh(bool makeVisualiser, bool autoSave = true, bool onlyForNav = false)
         {
-            if (myCocksName == "gp_gmc2026-1") return; // we dont need bkaing here
-            NavMesh.RemoveAllNavMeshData();
-            if (activeInstance.valid)
-                activeInstance.Remove();
+            myCocksName ??= SceneManager.GetActiveScene().name;
+            if (MapManager.Instance?.NavigationOwnedByMap == true) return;
+            Instance.StartCoroutine(BakeScene(++bakeRequest, makeVisualiser, autoSave, onlyForNav));
+        }
 
-            navMeshParent = new GameObject("NavMeshParent");
-            surface = navMeshParent.AddComponent<NavMeshSurface>();
+        private static IEnumerator BakeScene(int request, bool makeVisualiser, bool autoSave, bool onlyForNav)
+        {
+            if (myCocksName == "gp_gmc2026-1") yield break;
+
+            if (surface)
+            {
+                if (surface.navMeshData) surface.RemoveData();
+                UnityEngine.Object.Destroy(surface.gameObject);
+            }
+            surface = new GameObject("NavMeshParent").AddComponent<NavMeshSurface>();
             surface.useGeometry = NavMeshCollectGeometry.PhysicsColliders;
             surface.buildHeightMesh = true;
 
-            NavMeshBuildSettings settings = surface.GetBuildSettings();
-            settings.agentHeight = 1.5f;
-            settings.ledgeDropHeight = 95;
-
-            Debug.Log(SceneNavMeshOverrides.ContainsKey(myCocksName));
-
             surface.overrideTileSize = true;
             surface.overrideVoxelSize = true;
-            surface.tileSize = !SceneNavMeshOverrides.ContainsKey(myCocksName) ? 64 : int.Parse(SceneNavMeshOverrides[myCocksName][1]);
-            surface.voxelSize = !SceneNavMeshOverrides.ContainsKey(myCocksName) ? 0.1f : float.Parse(SceneNavMeshOverrides[myCocksName][0]);
+            bool hasOverride = SceneNavMeshOverrides.TryGetValue(myCocksName, out var settings);
+            surface.tileSize = hasOverride ? int.Parse(settings[1]) : 64;
+            surface.voxelSize = hasOverride ? float.Parse(settings[0], System.Globalization.CultureInfo.InvariantCulture) : 0.1f;
             surface.layerMask = LayerMask.GetMask("Gorilla Object", "Default", "NoMirror");
             surface.agentTypeID = 0;
 
-            agent = new GameObject("NavMeshAgent").AddComponent<NavMeshAgent>();
-            if (!myCocksName.Contains("gp_gmc2026"))
-            {
-                agent.height = 1.0f;
-                agent.radius = 0.3f;
-            }
-            else
-            {
-                agent.height = 2f;
-                agent.radius = 0.05f;
-            }
-            agent.avoidancePriority = 99;
-            agent.agentTypeID = 0;
+            Physics.SyncTransforms();
+            var target = surface;
+            try { LoadingRoom.BuildWithoutLoadingRoomColliders(target.BuildNavMesh); }
+            catch (Exception error) { Log.Warn($"[PathFinder] Collider bake failed: {error.Message}"); }
+            PublishSceneNavigation(target, NavMesh.CalculateTriangulation(), makeVisualiser, autoSave, onlyForNav);
+        }
 
-            Maps.LoadingRoom.BuildWithoutLoadingRoomColliders(surface.BuildNavMesh);
-
-            UnityEngine.AI.NavMeshData navMeshData = surface.navMeshData;
-            NavMeshTriangulation triangulation = NavMesh.CalculateTriangulation();
+        private static void PublishSceneNavigation(NavMeshSurface target, NavMeshTriangulation triangulation,
+            bool makeVisualiser, bool autoSave, bool onlyForNav)
+        {
             MeshVerts = triangulation.vertices;
             MeshIndecies = triangulation.indices;
+            Log.Info($"[PathFinder] Baked {myCocksName} ({MeshIndecies.Length / 3} triangles).");
+
+            foreach (var npc in Plugin.SpawnedGNPCs_GNPCType)
+                if (npc && npc.isActiveAndEnabled && !npc.IsDead)
+                    npc.PlaceNavMeshAgent();
 
             if (makeVisualiser)
             {
@@ -209,7 +249,7 @@ namespace GPhys.Types
                 MeshRenderer renderer = navmeshVisualiser.AddComponent<MeshRenderer>();
                 MeshFilter filter = navmeshVisualiser.AddComponent<MeshFilter>();
 
-                Mesh navMesh = new Mesh();
+                Mesh navMesh = new Mesh { indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
                 navMesh.SetVertices(MeshVerts);
                 navMesh.SetIndices(MeshIndecies, MeshTopology.Triangles, 0);
 
@@ -234,12 +274,7 @@ namespace GPhys.Types
                 navmeshVisualiser.SetActive(true);
             }
 
-            if(myCocksName == "gp_gmc2026")
-            {
-                GameObject.Find("Nav").SetActive(false);
-            }
-
-            activeInstance = NavMesh.AddNavMeshData(navMeshData);
+            if (myCocksName == "gp_gmc2026") GameObject.Find("Nav")?.SetActive(false);
 
             if (onlyForNav)
                 return;
@@ -248,25 +283,31 @@ namespace GPhys.Types
             //PathFinderMesh.Rebuild(Nodes, NeighborRadius);
 
             if (autoSave)
-                Instance.StartCoroutine(SaveNodesAsync(DefaultSavePath));
+                Instance.StartCoroutine(SaveSceneNodes(bakeRequest, DefaultSavePath));
         }    
+
+        private static IEnumerator SaveSceneNodes(int request, string path)
+        {
+            while (IsSaving && request == bakeRequest) yield return null;
+            yield return SaveNodesAsync(path);
+        }
 
         public static IEnumerator SaveNodesAsync(string filePath)
         {
             if (IsSaving)
             {
-                Debug.LogWarning("[PathFinder] Already saving – skipping duplicate save request.");
+                Log.Warn("[PathFinder] Already saving – skipping duplicate save request.");
                 yield break;
             }
 
             if (Nodes == null || Nodes.Count == 0)
             {
-                Debug.LogWarning("[PathFinder] No nodes to save.");
+                Log.Warn("[PathFinder] No nodes to save.");
                 yield break;
             }
 
             IsSaving = true;
-            Debug.Log($"[PathFinder] Saving {Nodes.Count} nodes to: {filePath}");
+            Log.Info($"[PathFinder] Saving {Nodes.Count} nodes to: {filePath}");
 
             PathNode[] snapshot = Nodes.ToArray();
 
@@ -296,7 +337,7 @@ namespace GPhys.Types
                 }
                 catch (Exception ex)
                 {
-                    Debug.LogError($"[PathFinder] Save failed: {ex}");
+                    Log.Error($"[PathFinder] Save failed: {ex}");
                 }
             });
 
@@ -306,27 +347,32 @@ namespace GPhys.Types
             IsSaving = false;
 
             if (saveTask.IsFaulted)
-                Debug.LogError($"[PathFinder] Save task faulted: {saveTask.Exception}");
+                Log.Error($"[PathFinder] Save task faulted: {saveTask.Exception}");
             else
-                Debug.Log($"[PathFinder] Nodes saved successfully to: {filePath}");
+                Log.Info($"[PathFinder] Nodes saved successfully to: {filePath}");
         }
 
-        public static IEnumerator LoadNodesFromFileAsync(string filePath, Action onComplete = null)
+        public static IEnumerator LoadNodesFromFileAsync(string filePath, Action onComplete = null) =>
+            ReadNodeFile(filePath, onComplete, false);
+
+        private static IEnumerator ReadNodeFile(string filePath, Action onComplete, bool validateScene)
         {
             if (IsLoading)
             {
-                Debug.LogWarning("[PathFinder] Already loading – skipping duplicate load request.");
+                Log.Warn("[PathFinder] Already loading – skipping duplicate load request.");
                 yield break;
             }
 
             if (!File.Exists(filePath))
             {
-                Debug.LogWarning($"[PathFinder] Node file not found: {filePath}");
+                Log.Warn($"[PathFinder] Node file not found: {filePath}");
                 yield break;
             }
 
+            int request = bakeRequest;
+            var dataAtStart = surface ? surface.navMeshData : null;
             IsLoading = true;
-            Debug.Log($"[PathFinder] Loading nodes from file: {filePath}");
+            Log.Info($"[PathFinder] Loading nodes from file: {filePath}");
 
             List<PathNode> loadedNodes = null;
             string errorMessage = null;
@@ -347,22 +393,32 @@ namespace GPhys.Types
                 yield return null;
 
             IsLoading = false;
+            if (request != bakeRequest || MapManager.Instance?.NavigationOwnedByMap == true ||
+                (surface && surface.navMeshData != dataAtStart)) yield break;
 
+            if (validateScene)
+            {
+                Log.Info($"[PathFinder] Rebuilding the node cache for {myCocksName} to match its verified surface.");
+                GenerateNodesFromMesh();
+                GenerateAirNodes();
+                yield return SaveSceneNodes(request, filePath);
+                yield break;
+            }
             if (errorMessage != null)
             {
-                Debug.LogError($"[PathFinder] Load failed: {errorMessage}");
+                Log.Error($"[PathFinder] Load failed: {errorMessage}");
                 yield break;
             }
 
             if (loadedNodes == null)
             {
-                Debug.LogError("[PathFinder] Load returned null node list.");
+                Log.Error("[PathFinder] Load returned null node list.");
                 yield break;
             }
 
             Nodes = loadedNodes;
             //PathFinderMesh.Rebuild(Nodes, NeighborRadius);
-            Debug.Log($"[PathFinder] Loaded {Nodes.Count} nodes from file.");
+            Log.Info($"[PathFinder] Loaded {Nodes.Count} nodes from file.");
             onComplete?.Invoke();
         }
 
@@ -370,12 +426,14 @@ namespace GPhys.Types
         {
             if (IsLoading)
             {
-                Debug.LogWarning("[PathFinder] Already loading – skipping duplicate load request.");
+                Log.Warn("[PathFinder] Already loading – skipping duplicate load request.");
                 yield break;
             }
 
+            int generation = bakeRequest;
+            var dataAtStart = surface ? surface.navMeshData : null;
             IsLoading = true;
-            Debug.Log($"[PathFinder] Downloading nodes from URL: {url}");
+            Log.Info($"[PathFinder] Downloading nodes from URL: {url}");
 
             using (UnityWebRequest request = UnityWebRequest.Get(url))
             {
@@ -384,7 +442,7 @@ namespace GPhys.Types
 
                 if (request.result != UnityWebRequest.Result.Success)
                 {
-                    Debug.LogError($"[PathFinder] URL load failed: {request.error}");
+                    Log.Error($"[PathFinder] URL load failed: {request.error}");
                     IsLoading = false;
                     yield break;
                 }
@@ -411,44 +469,55 @@ namespace GPhys.Types
 
                 IsLoading = false;
 
+                if (generation != bakeRequest || MapManager.Instance?.NavigationOwnedByMap == true ||
+                    (surface && surface.navMeshData != dataAtStart)) yield break;
                 if (errorMessage != null)
                 {
-                    Debug.LogError($"[PathFinder] URL parse failed: {errorMessage}");
+                    Log.Error($"[PathFinder] URL parse failed: {errorMessage}");
                     yield break;
                 }
 
                 if (loadedNodes == null)
                 {
-                    Debug.LogError("[PathFinder] URL load returned null node list.");
+                    Log.Error("[PathFinder] URL load returned null node list.");
                     yield break;
                 }
 
                 Nodes = loadedNodes;
                // PathFinderMesh.Rebuild(Nodes, NeighborRadius);
-                Debug.Log($"[PathFinder] Loaded {Nodes.Count} nodes from URL.");
+                Log.Info($"[PathFinder] Loaded {Nodes.Count} nodes from URL.");
                 onComplete?.Invoke();
             }
         }
 
         public static IEnumerator AutoLoadOrBake(bool makeVisualiser = false)
         {
+            int request = ++bakeRequest;
+            if (MapManager.Instance?.NavigationOwnedByMap == true) yield break;
             VRGUI.Instance.SetLoading(true);
-            yield return new WaitForSeconds(0.09f); 
+            yield return new WaitForSecondsRealtime(0.09f);
+            while (request == bakeRequest && (IsLoading ||
+                (ZoneManagement.instance && ZoneManagement.instance.AnyActiveLoadOps())))
+                yield return null;
+            if (request != bakeRequest || MapManager.Instance?.NavigationOwnedByMap == true) yield break;
+
+            var maps = MapManager.Instance;
+            Instance.lastZoneKey = !maps.isInAMap && maps.LoadingMap == null ? ActiveZoneKey() : null;
+            if (Instance.lastZoneKey != null) myCocksName = Instance.lastZoneKey;
+            else if (string.IsNullOrEmpty(myCocksName)) myCocksName = SceneManager.GetActiveScene().name;
             string path = DefaultSavePath;
-            if (File.Exists(path))
+            bool cached = File.Exists(path);
+            yield return BakeScene(request, makeVisualiser, autoSave: !cached, onlyForNav: cached);
+            if (request != bakeRequest || maps.NavigationOwnedByMap) yield break;
+            if (cached)
             {
-                Debug.Log("[PathFinder] Found saved nodes – loading instead of baking.");
-                BakeNavmesh(makeVisualiser, autoSave: false, onlyForNav: true); // actually, lets bake for navmeshagents
-                yield return Instance.StartCoroutine(LoadNodesFromFileAsync(path));
+                yield return ReadNodeFile(path, null, true);
             }
-            else
-            {
-                Debug.Log("[PathFinder] No saved nodes found – baking navmesh.");
-                BakeNavmesh(makeVisualiser, autoSave: true);
-            }
+            if (request != bakeRequest || MapManager.Instance?.NavigationOwnedByMap == true) yield break;
             VRGUI.Instance.SetLoading(false);
 
-            if (!MapManager.Instance.isInAMap && ZoneManagement.instance.activeZones[0] == GTZone.customMaps)
+            if (!maps.isInAMap && ZoneManagement.instance && ZoneManagement.instance.activeZones.Count > 0 &&
+                ZoneManagement.instance.activeZones[0] == GTZone.customMaps)
             {
                 Plugin.Instance.ParseObjectsBasedFromScene(Plugin.Instance.LastLoadedScene);
             }
@@ -532,7 +601,7 @@ namespace GPhys.Types
 
             if (MeshVerts == null || MeshIndecies == null || MeshVerts.Length == 0 || MeshIndecies.Length == 0)
             {
-                Debug.LogWarning("[PathFinder] No navmesh data to generate nodes from. Did you BakeNavmesh first?");
+                Log.Warn("[PathFinder] No navmesh data to generate nodes from. Did you BakeNavmesh first?");
                 return;
             }
 
@@ -552,7 +621,7 @@ namespace GPhys.Types
                 });
             }
 
-            Debug.Log($"[PathFinder] Generated {Nodes.Count} nodes from navmesh.");
+            Log.Info($"[PathFinder] Generated {Nodes.Count} nodes from navmesh.");
         }
 
         private static PathNode.NodeType ClassifyNormal(Vector3 normal)
@@ -574,7 +643,7 @@ namespace GPhys.Types
         {
             if (Nodes == null || Nodes.Count == 0)
             {
-                Debug.LogWarning("[PathFinder] No ground nodes to generate air nodes from. Did you GenerateNodesFromMesh first?");
+                Log.Warn("[PathFinder] No ground nodes to generate air nodes from. Did you GenerateNodesFromMesh first?");
                 return;
             }
 
@@ -625,7 +694,7 @@ namespace GPhys.Types
             }
 
             Nodes.AddRange(airNodes);
-            Debug.Log($"[PathFinder] Generated {airNodesAdded} air nodes.");
+            Log.Info($"[PathFinder] Generated {airNodesAdded} air nodes.");
         }
 
         public static PathNode GetRandomAirNode(float perferredHeight)
@@ -718,7 +787,6 @@ namespace GPhys.Types
 
         public static Vector3 GetNormalFromNodesNearby(Vector3 point)
         {
-            // get all the nodes in that area and calculate the normals based on the positions of the nodes, weighted by distance.
             Vector3 normal = Vector3.zero;
             float totalWeight = 0f;
 
@@ -738,13 +806,55 @@ namespace GPhys.Types
                 PathNode.NodeType? typeFilter = null, bool visualize = false)
             => FindBestPath(start, end, typeFilter, visualize, null);
 
-        internal static BestPathResult FindAirRoute(Vector3 start, Vector3 end, Func<Vector3, Vector3, bool> canFlyBetween)
-            => FindBestPath(start, end, PathNode.NodeType.Air, false, canFlyBetween);
+        internal static BestPathResult FindAirRoute(Vector3 start, Vector3 end, Func<Vector3, Vector3, bool> canFlyBetween, string cacheKey = null,
+            Func<Vector3, Vector3, bool> linkOpen = null)
+        {
+            EnsureAirGraph();
+            Dictionary<(PathNode, PathNode), bool> cache = null;
+            if (cacheKey != null && !_airEdges.TryGetValue(cacheKey, out cache)) _airEdges[cacheKey] = cache = new();
+            return FindBestPath(start, end, PathNode.NodeType.Air, false, canFlyBetween, cache, linkOpen);
+        }
+
+        public const int AirRouteCastsPerFrame = 48;
+        private static int _airCastFrame = -1, _airCastsThisFrame;
+        private static List<PathNode> _airGraphSource;
+        private static int _airGraphCount = -1;
+        private static Dictionary<PathNode, PathNode[]> _airNeighbors;
+        private static readonly Dictionary<string, Dictionary<(PathNode, PathNode), bool>> _airEdges = new();
+
+        private static void EnsureAirGraph()
+        {
+            if (_airNeighbors != null && _airGraphSource == Nodes && _airGraphCount == Nodes.Count) return;
+            _airNeighbors = new Dictionary<PathNode, PathNode[]>();
+            _airEdges.Clear();
+            _airGraphSource = Nodes;
+            _airGraphCount = Nodes.Count;
+        }
+
+        private static PathNode[] AirNeighbors(PathNode node, float stepDistance)
+        {
+            if (_airNeighbors.TryGetValue(node, out var list)) return list;
+            var found = new List<PathNode>();
+            float max = stepDistance * stepDistance;
+            foreach (var other in GetNearbyNodes(node.Position, stepDistance))
+                if (other != node && other.Type == PathNode.NodeType.Air && (other.Position - node.Position).sqrMagnitude <= max)
+                    found.Add(other);
+            return _airNeighbors[node] = found.ToArray();
+        }
+
+        private static bool TakeAirCast()
+        {
+            if (_airCastFrame != Time.frameCount) { _airCastFrame = Time.frameCount; _airCastsThisFrame = 0; }
+            if (_airCastsThisFrame >= AirRouteCastsPerFrame) return false;
+            _airCastsThisFrame++;
+            return true;
+        }
 
         private static BestPathResult FindBestPath(Vector3 start, Vector3 end,
-                PathNode.NodeType? typeFilter, bool visualize, Func<Vector3, Vector3, bool> canTraverse)
+                PathNode.NodeType? typeFilter, bool visualize, Func<Vector3, Vector3, bool> canTraverse,
+                Dictionary<(PathNode, PathNode), bool> edgeCache = null, Func<Vector3, Vector3, bool> linkOpen = null)
         {
-            float stepDistance = canTraverse == null ? 6f : 24f;
+            float stepDistance = canTraverse == null ? 6f : airLinkDistance;
             float agentHeight = canTraverse == null ? 1.6f : stepDistance;
             const int maxSteps = 512;
 
@@ -773,8 +883,9 @@ namespace GPhys.Types
             open.Enqueue(startRecord, startRecord.F);
 
             int steps = 0;
+            bool budgetSpent = false;
 
-            while (open.Count > 0 && steps < maxSteps)
+            while (open.Count > 0 && steps < maxSteps && !budgetSpent)
             {
                 steps++;
 
@@ -790,7 +901,7 @@ namespace GPhys.Types
                 Vector3 left = Vector3.Cross(Vector3.up, forward).normalized;
                 Vector3 right = -left;
 
-                foreach (var neighbor in GetNearbyNodes(current.Position, stepDistance + NeighborCellSize))
+                foreach (var neighbor in canTraverse != null ? AirNeighbors(current, stepDistance) : GetNearbyNodes(current.Position, stepDistance + NeighborCellSize))
                 {
                     if (neighbor == current)
                         continue;
@@ -808,8 +919,17 @@ namespace GPhys.Types
                     float dist = Vector3.Distance(current.Position, neighbor.Position);
                     if (dist > stepDistance)
                         continue;
-                    if (canTraverse != null && !canTraverse(current.Position, neighbor.Position))
-                        continue;
+                    if (canTraverse != null)
+                    {
+                        if (linkOpen != null && !linkOpen(current.Position, neighbor.Position)) continue;
+                        if (edgeCache == null || !edgeCache.TryGetValue((current, neighbor), out bool clear))
+                        {
+                            if (!TakeAirCast()) { budgetSpent = true; continue; }
+                            clear = canTraverse(current.Position, neighbor.Position);
+                            if (edgeCache != null) edgeCache[(current, neighbor)] = edgeCache[(neighbor, current)] = clear;
+                        }
+                        if (!clear) continue;
+                    }
 
                     Vector3 dir = (neighbor.Position - current.Position).normalized;
 
@@ -908,23 +1028,22 @@ namespace GPhys.Types
 
         private static PathNode ClosestReachableAirNode(Vector3 position, Func<Vector3, Vector3, bool> canTraverse)
         {
-            PathNode closest = null;
-            float best = 32f * 32f;
+            var candidates = new List<(float Distance, PathNode Node)>();
             foreach (var node in GetNearbyNodes(position, 32f))
             {
                 float distance = (node.Position - position).sqrMagnitude;
-                if (node.Type != PathNode.NodeType.Air || distance >= best || !canTraverse(position, node.Position))
-                    continue;
-                closest = node;
-                best = distance;
+                if (node.Type == PathNode.NodeType.Air && distance < 32f * 32f) candidates.Add((distance, node));
             }
-            return closest;
+            candidates.Sort((a, b) => a.Distance.CompareTo(b.Distance));
+            for (int i = 0; i < candidates.Count && i < 6; i++)
+                if (canTraverse(position, candidates[i].Node.Position)) return candidates[i].Node;
+            return null;
         }
         public static JumpArch GenerateJumpArch(PathNode startNode, PathNode endNode, float sphereRadius = 1.0f, float heightOffset = 10.0f)
         {
             if (startNode == null || endNode == null)
             {
-                Debug.LogWarning("[PathFinder] Cannot generate jump arch - start or end node is null");
+                Log.Warn("[PathFinder] Cannot generate jump arch - start or end node is null");
                 return null;
             }
 
@@ -960,7 +1079,7 @@ namespace GPhys.Types
                 return baseControlPoint;
             }
 
-            Debug.Log("[PathFinder] Base control point has collision, searching for alternative...");
+            Log.Info("[PathFinder] Base control point has collision, searching for alternative...");
 
             float searchRadius = Vector3.Distance(start, end) * 0.2f;
             int maxAttempts = 12;
@@ -981,12 +1100,12 @@ namespace GPhys.Types
 
                 if (!CheckControlPointCollision(start, end, testPoint, sphereRadius, groundLayer))
                 {
-                    Debug.Log($"[PathFinder] Found valid control point after {i + 1} attempts");
+                    Log.Info($"[PathFinder] Found valid control point after {i + 1} attempts");
                     return testPoint;
                 }
             }
 
-            Debug.LogWarning("[PathFinder] Could not find collision-free control point, using elevated fallback");
+            Log.Warn("[PathFinder] Could not find collision-free control point, using elevated fallback");
             optimalControlPoint.y += 20f;
             return optimalControlPoint;
         }
@@ -1056,14 +1175,14 @@ namespace GPhys.Types
         {
             if (Nodes.Count < 2)
             {
-                Debug.LogWarning("[PathFinder] Not enough nodes to test jump arch generation");
+                Log.Warn("[PathFinder] Not enough nodes to test jump arch generation");
                 return;
             }
 
             var groundNodes = new List<PathNode>(GetNodesOfType(PathNode.NodeType.Ground));
             if (groundNodes.Count < 2)
             {
-                Debug.LogWarning("[PathFinder] Not enough ground nodes to test jump arch generation");
+                Log.Warn("[PathFinder] Not enough ground nodes to test jump arch generation");
                 return;
             }
 
@@ -1078,7 +1197,7 @@ namespace GPhys.Types
             var jumpArch = GenerateJumpArch(startNode, endNode);
             if (jumpArch != null)
             {
-                Debug.Log($"[PathFinder] Generated jump arch: Distance = {Vector3.Distance(startNode.Position, endNode.Position):F2}m, Control Point Height = {jumpArch.ControlPoint.y:F2}");
+                Log.Info($"[PathFinder] Generated jump arch: Distance = {Vector3.Distance(startNode.Position, endNode.Position):F2}m, Control Point Height = {jumpArch.ControlPoint.y:F2}");
             }
         }
 

@@ -36,7 +36,7 @@ namespace GPhys.Types.Objects
         public static GameObject displacerCannonBoomPrefab;
         private static List<Transform> boneSearchList = new List<Transform>(32);
 
-        // Holdable component
+        // the holdable bit
         public GPhysHoldable holdable;
 
 
@@ -46,14 +46,14 @@ namespace GPhys.Types.Objects
         private bool hasPlayedTriggerSound = false;
         private Transform handTransform = null;
 
-        // Displacer effect fields
+        // the displacer bit
         public float displacerRadius = 10f;
 
-        public float displacerDamage = 120f;
+        public float displacerDamage = 250f;
 
         public void Init()
         {
-            Debug.Log("Displacer Cannon Initialized!");
+            Log.Info("Displacer Cannon Initialized!");
         }
 
         private void Start()
@@ -72,14 +72,8 @@ namespace GPhys.Types.Objects
 
             if (inHand)
             {
-
-                float triggerValue = !Keyboard.current.xKey.isPressed
-                    ? ControllerInputPoller.TriggerFloat(
-                        inLeftHand
-                            ? UnityEngine.XR.XRNode.LeftHand
-                            : UnityEngine.XR.XRNode.RightHand
-                    )
-                    : 1f;
+                float triggerValue = DesktopMouse.Attack || Keyboard.current?.xKey.isPressed == true ? 1f :
+                    ControllerInputPoller.TriggerFloat(inLeftHand ? UnityEngine.XR.XRNode.LeftHand : UnityEngine.XR.XRNode.RightHand);
 
                 if (triggerValue > 0.5f && !isCharging && canShoot)
                 {
@@ -110,23 +104,17 @@ namespace GPhys.Types.Objects
             if (isCharging)
                 yield break;
 
-            if (Photon.Pun.PhotonNetwork.InRoom && holdable != null)
-            {
-                GPhys.PhysNetwork.PhysNetworking.SendNetwEvent("holdableaction", "displacercharge",
-                    Photon.Pun.PhotonNetwork.LocalPlayer.UserId, leftHand.ToString());
-            }
+            GPhys.PhysNetwork.PhysNetworking.SendWeaponAction(holdable, "displacercharge");
             EZBHaptic.GPhysHaptics.PlayWeaponHaptic("displacer", "charge");
 
             isCharging = true;
             canShoot = false;
-            Debug.Log("Displacer Cannon Charging!");
+            Log.Info("Displacer Cannon Charging!");
             float duration = 1f;
             float elapsed = 0f;
-            charge?.Play();
+            PlayChargeEffects();
             if (animator != null)
                 animator.speed = 0f;
-            if (audioSource != null && chargeSound != null)
-                audioSource.PlayOneShot(chargeSound);
             while (elapsed < duration)
             {
                 elapsed += Time.deltaTime;
@@ -143,28 +131,61 @@ namespace GPhys.Types.Objects
             lastShotTime = Time.time;
         }
 
+        internal void PlayChargeEffects()
+        {
+            charge?.Play();
+            if (audioSource != null && chargeSound != null) audioSource.PlayOneShot(chargeSound);
+        }
+
+        private void OnDisable()
+        {
+            isCharging = false;
+            canShoot = true;
+            if (animator != null) animator.speed = 1f;
+        }
+
         public void Shoot(bool leftHand)
         {
-            Debug.Log("Displacer Cannon Fired!");
-            if (audioSource != null && shootSound != null)
-                audioSource.PlayOneShot(shootSound);
+            var mount = FindBone("Launch", transform) ?? transform;
+            var launch = GPhys.PhysNetwork.PhysNetworking.AnnounceExplosiveLaunch(holdable, "displacershoot",
+                mount.position, DesktopMouse.AimFrom(mount.position, -mount.up) * 30f);
+            Launch(mount, launch, null, leftHand);
+        }
+
+        internal void ReplayLaunch(string sender, GPhys.PhysNetwork.PhysNetworking.ExplosiveLaunch launch)
+        {
+            var mount = FindBone("Launch", transform) ?? transform;
+            if (launch.Seed == 0) launch = new(mount.position, -mount.up * 30f);
+            Launch(mount, launch, sender, false);
+        }
+
+        private void Launch(Transform mount, GPhys.PhysNetwork.PhysNetworking.ExplosiveLaunch launch, string sender, bool leftHand)
+        {
+            charge?.Stop();
+            if (audioSource && shootSound) audioSource.PlayOneShot(shootSound);
             shoot?.Play();
 
-            EZBHaptic.GPhysHaptics.PlayWeaponHaptic("displacer", "fire");
-
-            VibrationManager.GunshotVibration(leftHand);
-
-            if (displacerCannonProjectilePrefab != null)
+            if (sender == null)
             {
-                Transform launch = FindBone("Launch", this.transform) ?? this.transform;
-                GameObject projectile = GameObject.Instantiate(displacerCannonProjectilePrefab, launch.position, launch.rotation);
-                projectile.AddComponent<Projectile>().cannon = this;
-                Rigidbody prb = projectile.GetComponent<Rigidbody>();
-                if (prb != null)
-                {
-                    prb.AddForce(-launch.up * 30f, ForceMode.VelocityChange);
-                }
+                EZBHaptic.GPhysHaptics.PlayWeaponHaptic("displacer", "fire");
+                VibrationManager.GunshotVibration(leftHand);
             }
+            if (!displacerCannonProjectilePrefab) return;
+            var rotation = Quaternion.FromToRotation(-mount.up, launch.Velocity) * mount.rotation;
+            var projectile = Instantiate(displacerCannonProjectilePrefab, launch.Origin, rotation);
+            var flight = projectile.AddComponent<Projectile>();
+            flight.cannon = this;
+            flight.Authoritative = sender == null;
+            flight.WaitForDetonation = sender != null && launch.Seed != 0;
+            if (flight.Authoritative)
+                flight.PublishDetonation = point => GPhys.PhysNetwork.PhysNetworking.PublishExplosiveEvent(launch, "detonate", point);
+            else if (flight.WaitForDetonation)
+            {
+                foreach (var col in projectile.GetComponentsInChildren<Collider>()) col.enabled = false;
+                GPhys.PhysNetwork.PhysNetworking.TrackExplosiveReplica(sender, launch, projectile, flight.DetonateAt);
+            }
+            if (projectile.TryGetComponent<Rigidbody>(out var body)) body.linearVelocity = launch.Velocity;
+            Destroy(projectile, 25f);
         }
 
         public static Transform FindBone(string name, Transform targ)
@@ -190,59 +211,40 @@ namespace GPhys.Types.Objects
         public class Projectile : MonoBehaviour
         {
             public DisplacerCannon cannon;
-
-            public void Start()
-            {
-                Debug.Log("Displacer Cannon Projectile Launched!");
-            }
-
-            public void Update()
-            {
-            }
+            internal bool Authoritative = true, WaitForDetonation;
+            internal System.Action<Vector3> PublishDetonation;
+            private bool detonated;
 
             public void OnCollisionEnter(Collision collision)
             {
+                if (WaitForDetonation) return;
                 int layerMask = LayerMask.GetMask("Gorilla Object", "Default", "NoMirror");
-                if ((layerMask & (1 << collision.gameObject.layer)) != 0)
+                if ((layerMask & (1 << collision.gameObject.layer)) != 0) DetonateAt(transform.position);
+            }
+
+            internal void DetonateAt(Vector3 position)
+            {
+                if (detonated) return;
+                detonated = true;
+                if (displacerCannonBoomPrefab)
+                    Destroy(Instantiate(displacerCannonBoomPrefab, position, Quaternion.identity), 4f);
+                if (Authoritative)
                 {
-                    Debug.Log("Displacer Cannon Projectile Collided!");
-                    if (displacerCannonBoomPrefab != null)
+                    PublishDetonation?.Invoke(position);
+                    var damaged = new HashSet<GNPC>();
+                    foreach (var hit in Physics.OverlapSphere(position, cannon.displacerRadius))
                     {
-                        GameObject boom = GameObject.Instantiate(displacerCannonBoomPrefab, this.transform.position, Quaternion.identity);
-                        GameObject.Destroy(boom, 4f);
+                        var npc = hit.GetComponentInParent<GNPC>();
+                        if (!npc || !damaged.Add(npc)) continue;
+                        if (npc.maxHealth > 120 || npc.IsCombine || npc.isMachineryOrPowerful)
+                            npc.TakeDamage(cannon.displacerDamage, LocalNickname());
+                        else if (!GPhys.PhysNetwork.PhysNetworking.RouteDamageToPossession(npc, 120f, GTHealth.DamageType.Blast, "Displacer", "gib"))
+                            npc.Gib();
                     }
-
-                    Vector3 pos = transform.position;
-                    Collider[] hits = Physics.OverlapSphere(pos, cannon.displacerRadius);
-                    foreach (var hit in hits)
-                    {
-                        if (hit.TryGetComponent(out GNPC npc))
-                        {
-                            if (npc.maxHealth > 120 || npc.IsCombine || npc.isMachineryOrPowerful)
-                            {
-                                npc.TakeDamage(cannon.displacerDamage, LocalNickname());
-                            }
-                            else
-                            {
-                                BloodSystem.SplashBlood(npc.transform.position, 1f);
-                                GibSystem.SpawnGibExplosion("GorillaGib", npc.transform.position, UnityEngine.Random.Range(3, 4), 15, 10);
-                                npc.gameObject.Destroy();
-                            }
-                        }
-                    }
-
-                    ScentManager.CreateScent(
-                        ScentManager.ScentType.Position,
-                        ScentManager.Scents.Explosion,
-                        pos,
-                        3.5f,
-                        1.2f,
-                        true,
-                        transform
-                    );
-
-                    Destroy(this.gameObject, 0.001f);
+                    ScentManager.CreateScent(ScentManager.ScentType.Position, ScentManager.Scents.Explosion,
+                        position, 3.5f, 1.2f, true, transform);
                 }
+                Destroy(gameObject);
             }
         }
     }

@@ -78,9 +78,9 @@ namespace GPhys.Types.Objects
         {
             skinnedMeshRenderers = GetComponentsInChildren<SkinnedMeshRenderer>();
             if (skinnedMeshRenderers == null || skinnedMeshRenderers.Length == 0)
-                Debug.LogError("No SkinnedMeshRenderers found on Stalker!");
+                Log.Error("No SkinnedMeshRenderers found on Stalker!");
 
-            maxHealth = 45f;
+            maxHealth = 50f;
             currentHealth = maxHealth;
             agent = GetComponent<NavMeshAgent>();
             agent.speed = walkSpeed;
@@ -97,7 +97,7 @@ namespace GPhys.Types.Objects
             rightIK = transform.FindBone("RTarget").gameObject.AddComponent<StalkerFootIK>();
             if (leftIK == null || rightIK == null)
             {
-                Debug.LogError("Stalker foot IK setup failed! One or more foot targets not found.");
+                Log.Error("Stalker foot IK setup failed! One or more foot targets not found.");
             }
             leftIK.Setup(leftIK.footConstraint, groundLayer, this, transform.FindBone("ValveBiped.Bip01_L_Foot"), Vector3.zero);
             rightIK.Setup(rightIK.footConstraint, groundLayer, this, transform.FindBone("ValveBiped.Bip01_R_Foot"), Vector3.zero);
@@ -234,7 +234,7 @@ namespace GPhys.Types.Objects
         {
             if (headRotation == null)
                 return;
-            // Remove roll by constructing a rotation that only uses yaw and pitch
+            // yaw and pitch only, no roll, he gets dizzy
             Quaternion targetRot = Quaternion.LookRotation(dir);
             Vector3 euler = targetRot.eulerAngles;
             euler.z = 0f; // zero out roll
@@ -276,6 +276,7 @@ namespace GPhys.Types.Objects
 
         public void Update()
         {
+            if (isBeingMindControlled) return;
             UpdateBeam();
 
             if (Time.time - lastBoundCheck >= boundCheckInterval)
@@ -314,6 +315,19 @@ namespace GPhys.Types.Objects
                 agent.updateUpAxis = true;
                 agent.angularSpeed = 120;
             }
+        }
+
+        protected internal override float PossessedAttackInterval => .5f;
+
+        protected internal override float PossessedGroundSpeed(float speed, bool sprint) => walkSpeed;
+
+        protected internal override bool UsePossessedAbility(Vector3 aim, bool reload)
+        {
+            if (reload || !eyeTransform || !ShootLibrary.Instance) return false;
+            var start = eyeTransform.position;
+            var beam = ShootLibrary.Instance.FireLaser(BulletType.Laser, start, PossessionAimPoint(aim, 45f), transform, null, .1f);
+            if (beam != null) this.DelayedAction(.35f, beam.Deactivate);
+            return true;
         }
 
         public void StartAttackBeam()
@@ -380,7 +394,7 @@ namespace GPhys.Types.Objects
         {
             if (laser != null && currentTarget != null)
             {
-                // apply the centre of the laser to the eyes first
+                // laser starts between the eyes
                 laser.SetOrigin(eyeTransform.position);
 
                 float iRate = 0.95f;
@@ -388,8 +402,7 @@ namespace GPhys.Types.Objects
                 targetDir.Normalize();
 
                 // ----------------------------------------
-                // Add time-coherent noise to the position
-                // Must be scaled with distance
+                // wobble has to grow with distance
                 // ----------------------------------------
                 float targetDist = (GetAbsOrigin() - m_vLaserTargetPos).magnitude;
                 float noiseScale = Mathf.Atan(0.15f / targetDist);
@@ -406,7 +419,7 @@ namespace GPhys.Types.Objects
                 m_vLaserDir.y += 0.5f * noiseScale * Mathf.Sin(noiseModY * Time.time + noiseModY);
                 m_vLaserDir.z += 0.5f * noiseScale * Mathf.Sin(noiseModZ * Time.time + noiseModZ);
 
-                // apply the new direction to the laser
+                // point the laser the new way
                 laser.SetTarget(eyeTransform.position + m_vLaserDir * 15f);
             }
         }
@@ -516,7 +529,7 @@ namespace GPhys.Types.Objects
             }
             else
             {
-                if (currentTarget != null && CanSee(currentTarget))
+                if (currentTarget != null && SourceMapCanTarget?.Invoke(currentTarget) != false && CanSee(currentTarget))
                 {
                     if(laser == null)
                     {
@@ -548,16 +561,16 @@ namespace GPhys.Types.Objects
         {
             if (Time.time - lastCheckTime < checkInterval)
                 return;
-            List<GNPC> npcs = Plugin.SpawnedGNPCs_GNPCType;
+            List<GNPC> npcs = GNPC.TargetableNPCs;
             if (npcs != null)
             {
-                lastCheckTime = Time.time; // if we were null, we shouldnt check because there is no point.
+                lastCheckTime = Time.time;
 
                 Transform closest = null;
                 float closestDist = float.MaxValue;
                 for (int i = 0; i < npcs.Count; i++)
                 {
-                    if (npcs[i] != this && npcs[i].NpcClass != "Combine" && CanSee(npcs[i].transform) && !npcs[i].IsDead)
+                    if (npcs[i] != this && (SourceMapCanTarget?.Invoke(npcs[i].transform) ?? npcs[i].NpcClass != "Combine") && CanSee(npcs[i].transform) && !npcs[i].IsDead)
                     {
                         float dist = Vector3.Distance(transform.position, npcs[i].transform.position);
                         if (dist < closestDist)
@@ -569,7 +582,7 @@ namespace GPhys.Types.Objects
                 }
 
                 // lets also check GlobalGorillaTransform just in case
-                if (CanSee(GlobalGorillaTransform))
+                if (SourceMapCanTarget?.Invoke(GlobalGorillaTransform) != false && CanSee(GlobalGorillaTransform))
                 {
                     float dist = Vector3.Distance(transform.position, GlobalGorillaTransform.position);
                     if (dist < closestDist)
@@ -590,7 +603,6 @@ namespace GPhys.Types.Objects
         {
             if (patrolPoint == Vector3.zero || Vector3.Distance(transform.position, patrolPoint) < 1.5f)
             {
-                // find the farthest reachable point on the NavMesh within a reasonable radius
                 float searchRadius = 40f;
                 Vector3 farthestPoint = transform.position;
                 float maxDist = 0f;

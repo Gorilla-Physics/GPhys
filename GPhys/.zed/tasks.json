@@ -1,0 +1,9 @@
+[
+  {
+    "label": "Build BepInEx Mod",
+    "command": "dotnet",
+    "args": ["build"],
+    "cwd": "$ZED_WORKTREE_ROOT",
+    "hide": "on_success"
+  }
+]

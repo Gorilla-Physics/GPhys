@@ -23,11 +23,10 @@ namespace GPhys.Types
 {
     public class ErrorPopup : Singleton<ErrorPopup>
     {
-        // Import MessageBoxW (Unicode version) to support special characters and symbols
         [DllImport("user32.dll", EntryPoint = "MessageBoxW", CharSet = CharSet.Unicode, SetLastError = true)]
         private static extern int MessageBox(IntPtr hwnd, string lpText, string lpCaption, uint uType);
 
-        // Win32 Constants for styling the popup
+        // magic windows numbers
         private const uint MB_OK = 0x00000000;
         private const uint MB_ICONERROR = 0x00000010;
         private const uint MB_TOPMOST = 0x00040000;

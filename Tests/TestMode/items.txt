@@ -1,0 +1,18 @@
+# Battery, medkit and scanner gibs: textured and resting on the ground
+wait_ready 300
+spawn Battery 0 1 2
+spawn "Health Kit" 0.6 1 2
+spawn City_Scanner 1.5 2 4
+spawn Shield_Scanner -1.5 2 4
+wait 2
+hurt CityScanner 1000 Bullet
+hurt ShieldScanner 1000 Bullet
+wait 4
+camera pos 0.3 1.3 0.6 0 0
+camera lookat 0.3 0.1 2.6
+screenshot items/items.png
+camera pos 0 3 0.5 0 0
+camera lookat 0 0 5
+screenshot items/gibs.png
+errors 5
+quit

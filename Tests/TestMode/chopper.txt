@@ -1,0 +1,20 @@
+# Hunter Chopper death: separate HL2 pieces with their own materials, landing in the arena
+wait_ready 300
+spawn "Hunter Chopper" 0 0 25
+wait 2
+hurt AttackChopper 2000 Blast
+hurt AttackChopper 2000 Blast
+hurt AttackChopper 2000 Blast
+hurt AttackChopper 2000 Blast
+hurt AttackChopper 2000 Blast
+wait 0.4
+camera follow helicopter_brokenpiece_06_body 14 3
+screenshot chopper/falling.png
+wait 6
+find helicopter_brokenpiece_06_body
+find helicopter_brokenpiece_04_cockpit
+find helicopter_brokenpiece_05_tailfan
+camera follow helicopter_brokenpiece_06_body 12 5
+screenshot chopper/landed.png
+errors 10
+quit

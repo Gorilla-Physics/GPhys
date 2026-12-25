@@ -1,0 +1,29 @@
+# HL2 prop models from the bundle: battery, medkit, scanner gibs, chopper pieces
+wait_ready 300
+spawn Battery 0 1 3
+spawn "Health Kit" 1 1 3
+spawn City_Scanner 2 3 6
+spawn Shield_Scanner -2 3 6
+wait 2
+hurt CityScanner 1000 Bullet
+hurt ShieldScanner 1000 Bullet
+spawn "Hunter Chopper" 0 0 25
+wait 2
+hurt AttackChopper 2000 Blast
+hurt AttackChopper 2000 Blast
+hurt AttackChopper 2000 Blast
+hurt AttackChopper 2000 Blast
+hurt AttackChopper 2000 Blast
+hurt AttackChopper 2000 Blast
+wait 8
+find helicopter_brokenpiece_06_body
+find helicopter_brokenpiece_04_cockpit
+find helicopter_brokenpiece_05_tailfan
+find scanner_gib01
+find Battery_P(Clone)
+camera pos 0.5 1.4 1 0 35
+screenshot props/items.png
+camera pos 0 8 -4 0 20
+screenshot props/gibs.png
+errors 30
+quit

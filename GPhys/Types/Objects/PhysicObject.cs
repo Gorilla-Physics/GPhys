@@ -13,30 +13,39 @@
 // THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND.
 // See the GPhys License for details.
 
-using GorillaLocomotion;
 using GPhys.Abstracts;
+using GPhys.Types.Gore;
+using GPhys.Types.Maps.GoldSrc;
 using UnityEngine;
 using UnityEngine.AI;
 
 namespace GPhys.Types.Objects
 {
-    public class PhysicObject : MonoBehaviour
+    public partial class PhysicObject : MonoBehaviour
     {
         public AudioSource source;
         public AudioSource scrapeSource;
         public Rigidbody rb;
         public ImpactSoundManager.SurfaceType surfaceType = ImpactSoundManager.SurfaceType.Concrete;
         public bool loopDragSound = false;
+        internal bool ImportedMapBody { get; set; }
+        internal bool GibDebris { get; set; }
+        private float nextSpark;
 
         public void Start()
         {
-            if (!ModdingLockedMeasures.isInModdedLobby)
+            if (!rb) TryGetComponent(out rb);
+            if (!rb || GibDebris) return;
+            if (!source && !TryGetComponent(out source))
             {
-                Plugin.Instance.IgnoreAllPlayerColliders(GTPlayer.Instance.gameObject, this.gameObject.GetComponent<Collider>());
-                this.gameObject.layer = 18;
+                source = gameObject.AddComponent<AudioSource>();
+                source.spatialBlend = 1f;
+                source.playOnAwake = false;
             }
-            this.gameObject.AddComponent<NavMeshObstacle>();
-            this.gameObject.AddComponent<PortalObject>();
+            initialized = true;
+            RegisterProp();
+            if (!TryGetComponent<NavMeshObstacle>(out _)) gameObject.AddComponent<NavMeshObstacle>();
+            if (!TryGetComponent<PortalObject>(out _)) gameObject.AddComponent<PortalObject>();
             scrapeSource = new GameObject("ScrapeSource").AddComponent<AudioSource>();
             scrapeSource.transform.SetParent(this.transform, false);
             scrapeSource.volume = source.volume;
@@ -62,11 +71,12 @@ namespace GPhys.Types.Objects
                 return;
             }
 
-            ImpactSoundManager.SurfaceSoundData surfaceData = ImpactSoundManager.Instance.GetSurfaceData(surfaceType);
+            ImpactSoundManager.SurfaceSoundData surfaceData = ImpactSoundManager.Instance?.GetSurfaceData(surfaceType);
             if (surfaceData == null)
                 return;
 
             AudioClip[] clips = speed > 2f ? surfaceData.ScrapeRoughLoop : surfaceData.ScrapeSmoothLoop;
+            if (clips == null || clips.Length == 0) return;
             AudioClip clip = clips[Random.Range(0, clips.Length)];
 
             if (scrapeSource.clip != clip)
@@ -84,10 +94,20 @@ namespace GPhys.Types.Objects
 
         public void OnCollisionEnter(Collision collision)
         {
+            if (!rb || !scrapeSource || collision.contactCount == 0) return;
             ImpactSoundManager.ImpactType impactType = rb.linearVelocity.magnitude > 2f ? ImpactSoundManager.ImpactType.ImpactHard : ImpactSoundManager.ImpactType.ImpactSoft;
-            // send a ray between the contact point and the object's center to determine the surface type
+            // poke a ray towards the middle to find out what its made of
             RaycastHit hit;
-            Vector3 contactPoint = collision.contacts[0].point;
+            Vector3 contactPoint = collision.GetContact(0).point;
+            if (!rb.isKinematic && !PlayerPropCarry.IsLocallyHeld(rb) &&
+                (GameBindings.IsPlayer(collision.collider.gameObject) || PlayerPhysicsHand.IsPlayerHand(collision.collider)))
+            {
+                Vector3 direction = -collision.GetContact(0).normal;
+                var velocity = rb.GetPointVelocity(contactPoint);
+                float speed = Mathf.Abs(Vector3.Dot(collision.relativeVelocity, direction));
+                if (Vector3.Dot(velocity, direction) < speed * .5f) velocity = direction * speed;
+                GorillaGibber.TryPropImpact(contactPoint, velocity, collision.impulse.magnitude);
+            }
             Vector3 directionToCenter = (rb.worldCenterOfMass - contactPoint).normalized;
             if (Physics.Raycast(contactPoint + directionToCenter * 0.01f, -directionToCenter, out hit, 0.02f))
             {
@@ -95,13 +115,15 @@ namespace GPhys.Types.Objects
                 gameObject.PlayImpactSound(impactType);
             }
 
+            if (surfaceType == ImpactSoundManager.SurfaceType.Metal) RicManager.MetalContact(collision, rb, ref nextSpark, false);
+
             // if or its root has GNPC, call its OnHitByObject(float mass, Vector3 basePos)
             if (collision.gameObject.GetComponent<GNPC>() != null)
             {
                 collision.gameObject.GetComponent<GNPC>().OnHitByObject(rb.mass, contactPoint);
             }
 
-            // start scrape sound
+            // skrrrrt
             if (!loopDragSound)
             {
                 UpdateScrapeAudio(collision);
@@ -120,6 +142,7 @@ namespace GPhys.Types.Objects
 
         public void OnCollisionStay(Collision collision)
         {
+            if (surfaceType == ImpactSoundManager.SurfaceType.Metal) RicManager.MetalContact(collision, rb, ref nextSpark, true);
             if (loopDragSound)
             {
                 UpdateScrapeAudio(collision);

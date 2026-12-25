@@ -66,6 +66,11 @@ namespace GPhys.Types
 
         void Update()
         {
+            if (NpcPossession.Active || GameModes.BeTheMonster.Active?.LocalChainsawChosen == true)
+            {
+                Hide(false);
+                return;
+            }
             if(!showing && (Plugin.GetJoystickDown_NTS(false) || Keyboard.current.jKey.isPressed))
             {
                 Show();
@@ -79,6 +84,18 @@ namespace GPhys.Types
             UpdateHover();
         }
 
+        internal static bool CanAddItems => FindObjectOfType<GWeaponSelect>() is { } wheel && wheel && wheel.hexButton_Template;
+
+        public void RemoveItem(int hevIndex)
+        {
+            int at = items.FindIndex(i => i.hevIndex == hevIndex);
+            if (at < 0) return;
+            if (items[at].button) Destroy(items[at].button);
+            items.RemoveAt(at);
+            hoveredIndex = -1;
+            ReflowItems();
+        }
+
         public void AddItem(string name, int hevIndex)
         {
             Item item = new Item(name, hevIndex, hexButton_Template);
@@ -89,6 +106,7 @@ namespace GPhys.Types
 
         public void Show()
         {
+            if (NpcPossession.Active || GameModes.BeTheMonster.Active?.LocalChainsawChosen == true) return;
             hoveredIndex = -1;
             showing = true;
 
@@ -111,16 +129,11 @@ namespace GPhys.Types
 
             EmitSound(GTPlayer.Instance.RightHand.controllerTransform.position, "wpn_select");
 
-            if ( picked < items.Count && items[picked].hevIndex == -1)
-            {
-                HEVSuit.Instance.NoHoldable();
-                return;
-            }
+            if (!autoSelect || picked < 0 || picked >= items.Count) return;
 
-            if (autoSelect && picked >= 0 && picked < items.Count)
-            {
-                HEVSuit.Instance.SetHoldable(HEVSuit.Instance.allHoldables[items[picked].hevIndex]);
-            }
+            int slot = items[picked].hevIndex;
+            if (slot == -1) HEVSuit.Instance.NoHoldable();
+            else HEVSuit.Instance.SetHoldable(HEVSuit.Instance.allHoldables[slot]);
         }
 
         private void UpdateHover()
@@ -161,7 +174,7 @@ namespace GPhys.Types
 
         private void SetSelected(int index)
         {
-            // play sound if hovered index changed
+            // little tick noise when you hover something new
             if (hoveredIndex != index && index >= 0 && index < items.Count)
             {
                 EmitSound(GTPlayer.Instance.RightHand.controllerTransform.position, "wpn_moveselect");

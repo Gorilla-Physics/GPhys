@@ -1,0 +1,21 @@
+# Scanner spotlight beam, halo and ground light in TestArena
+wait_ready 300
+spawn City_Scanner 0 5 12
+wait 6
+npcs
+camera follow CityScanner 6 1
+wait 2
+screenshot beam/side1.png
+wait 3
+screenshot beam/side2.png
+camera follow CityScanner 3 -3
+wait 2
+screenshot beam/under.png
+camera off
+wait 1
+screenshot beam/player.png
+wait 8
+screenshot beam/player2.png
+perf
+errors
+quit

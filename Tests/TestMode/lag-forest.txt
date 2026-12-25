@@ -1,0 +1,22 @@
+# Scanner lag in the Gorilla Tag forest (heavier scene than TestArena)
+enable lobby
+wait_ready 300
+wait 10
+perf reset
+hitches 0 25
+spawn City_Scanner
+wait 3
+hitches 4 25
+perf
+wait 40
+hitches 41 25
+perf
+spawn Shield_Scanner
+wait 3
+hitches 4 25
+wait 40
+hitches 41 25
+perf
+npcs
+errors
+quit

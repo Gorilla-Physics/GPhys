@@ -128,7 +128,7 @@ namespace GPhys.Types
                 }
                 catch (WebException e)
                 {
-                    Debug.LogError("Failed to download captions: " + e.Message);
+                    Log.Error("Failed to download captions: " + e.Message);
                 }
             }
 
@@ -147,29 +147,28 @@ namespace GPhys.Types
             }
             catch (Exception e)
             {
-                Debug.LogError($"Failed to read captions file: {e.Message}");
+                Log.Error($"Failed to read captions file: {e.Message}");
                 return;
             }
 
-            // lets make sure the captions from the web are the same as the ones in the streaming assets, if not then we should use the ones from the web
             if (content == null)
             {
-                Debug.LogError("Failed to read captions file: content is null");
+                Log.Error("Failed to read captions file: content is null");
                 return;
             }
 
             if(content.Length == 0)
             {
-                Debug.LogError("Failed to read captions file: content is empty");
+                Log.Error("Failed to read captions file: content is empty");
                 return;
             }
 
-            // now, lets check
+            // ok check
             //content = LetsHitTheCheckk(ref content, path); // if this fails we can just use the old captions, if it succeeds then content will be updated to the new captions
 
-            // lets parse the captions file, if it fails we can just use the old captions, if it succeeds then currentCaptions will be updated to the new captions
+            // parse it. if that blows up we still have the old captions
 
-            _ = RestOfLoad(path); // we can do the rest of the loading asynchronously since it involves web requests and file writing, we just need to make sure to update currentCaptions on the main thread when we're done
+            _ = RestOfLoad(path);
             /*try
             {
                 var lexer = new Lexer(content);
@@ -178,7 +177,7 @@ namespace GPhys.Types
             }
             catch (Exception e)
             {
-                Debug.LogError($"Failed to parse captions: {e.Message}");
+                Log.Error($"Failed to parse captions: {e.Message}");
             }*/
         }
 
@@ -191,7 +190,7 @@ namespace GPhys.Types
             }
             catch (Exception e)
             {
-                Debug.LogError($"Failed to read captions file: {e.Message}");
+                Log.Error($"Failed to read captions file: {e.Message}");
                 return;
             }
             content = await LetsHitTheCheckkAsync(content, path);
@@ -203,7 +202,7 @@ namespace GPhys.Types
             }
             catch (Exception e)
             {
-                Debug.LogError($"Failed to parse captions: {e.Message}");
+                Log.Error($"Failed to parse captions: {e.Message}");
             }
         }
 
@@ -224,22 +223,22 @@ namespace GPhys.Types
                 }
                 catch (WebException e)
                 {
-                    Debug.LogError("Failed to download captions for comparison: " + e.Message);
+                    Log.Error("Failed to download captions for comparison: " + e.Message);
                 }
             }
             if (webContent == null)
             {
-                Debug.LogError("Failed to download captions for comparison: content is null");
+                Log.Error("Failed to download captions for comparison: content is null");
                 return localContent;
             }
             if (webContent.Length == 0)
             {
-                Debug.LogError("Failed to download captions for comparison: content is empty");
+                Log.Error("Failed to download captions for comparison: content is empty");
                 return localContent;
             }
             if (content != webContent)
             {
-                Debug.Log("Captions file is outdated, updating...");
+                Log.Info("Captions file is outdated, updating...");
                 try
                 {
                     await File.WriteAllTextAsync(path, webContent);
@@ -247,7 +246,7 @@ namespace GPhys.Types
                 }
                 catch (Exception e)
                 {
-                    Debug.LogError($"Failed to update captions file: {e.Message}");
+                    Log.Error($"Failed to update captions file: {e.Message}");
                     return localContent;
                 }
             }
@@ -262,9 +261,7 @@ namespace GPhys.Types
             return currentCaptions.Tokens[token];
         }
 
-        // -------------------
-        // Lexer
-        // -------------------
+        // --- the lexer ---
         private class Lexer
         {
             private readonly string _source;
@@ -344,14 +341,14 @@ namespace GPhys.Types
 
             private Token ReadString()
             {
-                _pos++; // skip opening quote
+                _pos++; // hop over the opening quote
                 int start = _pos;
                 while (_pos < _source.Length && _source[_pos] != '"')
                     _pos++;
                 if (_pos >= _source.Length)
                     throw new Exception("Unterminated string literal");
                 string value = _source.Substring(start, _pos - start);
-                _pos++; // skip closing quote
+                _pos++; // hop over the closing quote
                 return new Token(TokenType.String, value);
             }
         }
@@ -377,9 +374,7 @@ namespace GPhys.Types
             }
         }
 
-        // -------------------
-        // Parser
-        // -------------------
+        // --- the parser ---
         private class Parser
         {
             private readonly Lexer _lexer;

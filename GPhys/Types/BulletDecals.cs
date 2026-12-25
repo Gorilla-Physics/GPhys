@@ -92,7 +92,7 @@ namespace GPhys.Types
             return color;
         }
 
-        internal static bool IsAntlion(GNPC npc) => npc != null && npc.NpcClass == "Xen-AntlionSpecies";
+        internal static bool IsAntlion(GNPC npc) => npc != null && (npc.NpcClass == "Xen-AntlionSpecies" || npc.HasAntlionBlood);
 
         internal static bool TryFindBloodReceiver(Vector3 point, Vector3 direction, Transform victim, Transform projectile,
             out RaycastHit hit, Transform avatar = null)

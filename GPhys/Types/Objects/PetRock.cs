@@ -181,9 +181,9 @@ namespace GPhys.Types.Objects
             float minDistSqr = float.MaxValue;
             float attackRangeSqr = 4f * 4f;     
 
-            for (int i = 0; i < Plugin.SpawnedGNPCs_GNPCType.Count; i++)
+            for (int i = 0; i < GNPC.TargetableNPCs.Count; i++)
             {
-                var npc = Plugin.SpawnedGNPCs_GNPCType[i];
+                var npc = GNPC.TargetableNPCs[i];
                 if (npc == null || npc.IsDead || npc == this) continue;
 
                 float distSqr = (npc.transform.position - selfPos).sqrMagnitude;
@@ -195,6 +195,20 @@ namespace GPhys.Types.Objects
             }
 
             return nearest;
+        }
+
+        protected internal override bool UsePossessedAbility(Vector3 aim, bool reload)
+        {
+            if (reload) return false;
+            var victim = PossessionAimVictim(aim, 1.5f);
+            if (!victim) return false;
+            RetroPlayerTargets.DamageTarget(victim, 5f, GTHealth.DamageType.Normal, "Pet Rock", this);
+            return true;
+        }
+
+        protected internal override void HitWithPossessedMelee(GNPC target, Vector3 point, Vector3 direction)
+        {
+            target.TakeDamage(5f);
         }
 
         private void PerformMindControlAttack()

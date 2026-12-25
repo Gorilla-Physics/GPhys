@@ -30,7 +30,7 @@ namespace GPhys.Types.Patches
                 }
                 catch (Exception ex)
                 {
-                    UnityEngine.Debug.LogError($"GorillaQuitBoxPatches: Exception in Prefix: {ex}");
+                    Log.Error($"GorillaQuitBoxPatches: Exception in Prefix: {ex}");
                 }
                 return false;
             }

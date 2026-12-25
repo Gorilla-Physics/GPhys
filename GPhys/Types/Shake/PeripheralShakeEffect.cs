@@ -80,7 +80,7 @@ namespace GPhys.Types.Shake
                 material.SetFloat(EdgeFalloffId, settings.edgeFalloff);
                 material.SetFloat(CenterSafeZoneId, settings.centerSafeZone);
 
-                Debug.Log($"Recording PeripheralShakePass with shake amount: {settings.currentShake}");
+                Log.Info($"Recording PeripheralShakePass with shake amount: {settings.currentShake}");
 
                 int eyeIndex = 0;
                 if (cameraData.xrRendering && cameraData.xr != null)

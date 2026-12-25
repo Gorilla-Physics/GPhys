@@ -13,6 +13,7 @@
 // THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND.
 // See the GPhys License for details.
 
+using GorillaLocomotion;
 using GPhys.Abstracts;
 using System;
 using System.Collections;
@@ -57,6 +58,12 @@ namespace GPhys.Types.Objects
             {
                 firstTargetPoint = GameObject.Find("AttackChopperFirstTarget");
                 secondObjectPoint = GameObject.Find("AttackChopperSecondTarget");
+                if (!firstTargetPoint)
+                {
+                    Log.Warn("[AttackChopper] tech demo sequence has no AttackChopperFirstTarget in this map, so it's just gonna hunt you normally");
+                    sequenceCompleted = true;
+                    return;
+                }
                 _ = ManageThis();
             }
 
@@ -76,12 +83,13 @@ namespace GPhys.Types.Objects
 
             public override void OnUpdate()
             {
-                if (sequenceCompleted)
+                if (sequenceCompleted || !firstTargetPoint)
                 {
                     chopper.overrideTargetPosition = false;
                     chopper.overrideFaceDirection = false;
                     chopper.currentTarget = GlobalGorillaTransform;
-                } return;
+                    return;
+                }
                 chopper.overrideTargetPosition = true;
                 chopper.overrideFaceDirection = true;
                 chopper.overridePosition = firstTargetPoint.transform.position;
@@ -93,7 +101,6 @@ namespace GPhys.Types.Objects
                 return !sequenceCompleted;
             }
         }
-
 
         public abstract class AttackChopper_TargetArea : MonoBehaviour
         {
@@ -230,7 +237,7 @@ namespace GPhys.Types.Objects
 
         public State currentState = State.Patrol;
 
-        public const float UNIT = 0.048f;  // ~2.5x the original 0.019; scales Source velocity into Unity space
+        public const float UNIT = HL2Props.HU;
         public const float CHOPPER_MAX_SPEED = 60f * 17.6f;       
         public const float CHOPPER_MAX_FIRING_SPEED = 250f;           
         public const float CHOPPER_ACCEL_RATE = 500f;
@@ -320,8 +327,8 @@ namespace GPhys.Types.Objects
         public int currentPathIndex = 0;
         public Vector3 currentPathTarget;
         public float pathPointSmoothingDistance = 15f;
-        public float pathNodeAdvanceRadius = 20f;   // how close to a node before we skip to the next
-        public float pathStaleTimeout = 15f;        // force a new path after this many seconds
+        public float pathNodeAdvanceRadius = 20f;
+        public float pathStaleTimeout = 15f;
         public bool isFollowingPath = false;
         public float lastPathUpdateTime = -100f;
 
@@ -366,10 +373,50 @@ namespace GPhys.Types.Objects
         public GameObject RotorWash;
         public FanManager.ParticleFan rotorWashFan;
 
+        public static GConsole.ConVar sk_helicopter_health = new GConsole.ConVar("sk_helicopter_health", "5600", "Attack chopper health.");
+        public static GConsole.ConVar sk_helicopter_firingcone = new GConsole.ConVar("sk_helicopter_firingcone", "20.0", "The angle in degrees of the cone in which the chopper's shots will be fired");
+        public static GConsole.ConVar sk_helicopter_burstcount = new GConsole.ConVar("sk_helicopter_burstcount", "12", "How many shot bursts to fire after charging up. The bigger the number, the longer the firing is");
+        public static GConsole.ConVar sk_helicopter_roundsperburst = new GConsole.ConVar("sk_helicopter_roundsperburst", "5", "How many shots to fire in a single burst");
+        public static GConsole.ConVar sk_helicopter_num_bombs2 = new GConsole.ConVar("sk_helicopter_num_bombs2", "5", "Explosive hits it takes to bring the chopper down (HL2: its own bombs punted back at it).");
+        public static GConsole.ConVar sk_npc_dmg_helicopter_to_plr = new GConsole.ConVar("sk_npc_dmg_helicopter_to_plr", "3", "Damage helicopter shots deal to the player");
+        public static GConsole.ConVar sk_npc_dmg_helicopter = new GConsole.ConVar("sk_npc_dmg_helicopter", "6", "Damage helicopter shots deal to everything but the player");
+        public static GConsole.ConVar g_helicopter_chargetime = new GConsole.ConVar("g_helicopter_chargetime", "2.0", "How much time we have to wait (on average) between the time we start hearing the charging sound + the chopper fires");
+        public static GConsole.ConVar g_helicopter_idletime = new GConsole.ConVar("g_helicopter_idletime", "3.0", "How much time we have to wait (on average) after we fire before we can charge up again");
+        public static GConsole.ConVar g_helicopter_maxfiringdist = new GConsole.ConVar("g_helicopter_maxfiringdist", "2500.0", "The maximum distance (HL2 units) the enemy can be from the chopper before it stops firing");
+
+        public const int CHOPPER_BOMB_DROP_COUNT = 6;
+        private const int MAX_SMOKE_TRAILS = 5;
+        private const int MAX_EXPLOSIONS = 13;
+        private const float BASECHOPPER_WASH_ALTITUDE = 1024f;
+        private const float BASECHOPPER_WASH_RADIUS = 256f;
+
+        public enum GunState { Idle, Charging, Firing }
+        public GunState m_nGunState = GunState.Idle;
+        private float m_flNextAttack;
+        private float m_flChargeTime;
+        private int m_nRemainingBursts;
+        private float m_flIdleTimeDelay;
+        private int m_nMaxBurstHits;
+        private int m_nBurstHits;
+        private Vector2 m_angGun;
+        private float m_flLastSeen = -100f;
+        private float m_flPrevSeen = -100f;
+        private Transform m_lastEnemy;
+        public float m_flGracePeriod = 2.0f;
+        private int m_nSmokeTrailCount;
+        private Vector3 m_vecLastDamagePos;
+        private int m_lastBlastFrame = -1;
+        private readonly List<GameObject> m_ownBombs = new List<GameObject>();
+
+        public AudioSource m_pRotorBlast;
+        public AudioSource m_pGunFiringSound;
+        private float m_flGunLoopTarget;
+        private float m_flRotorBlastTarget;
+
         protected override void Start()
         {
             isCombine = true;
-            maxHealth = 5600f;
+            maxHealth = Mathf.Max(1f, sk_helicopter_health.GetFloat());
             isDangerous = true;
             isMachineryOrPowerful = true;
 
@@ -377,6 +424,7 @@ namespace GPhys.Types.Objects
 
             InitializeComponents();
             SetupWeaponMounts();
+            SetupGunPose();
             SetupEffects();
 
             SetRandomPatrolTarget();
@@ -410,9 +458,26 @@ namespace GPhys.Types.Objects
 
             animator = GetComponentInChildren<Animator>();
 
-            rotorAudioSource = GetComponent<AudioSource>();
+            gameObject.SplitEmitters();
+            var seenClips = new HashSet<AudioClip>();
+            foreach (var src in GetComponentsInChildren<AudioSource>(true))
+            {
+                if (src.clip == null || !src.loop) continue;
+                if (!seenClips.Add(src.clip)) { src.Stop(); src.enabled = false; continue; }
+                string clipName = src.clip.name;
+                if (rotorAudioSource == null && clipName.Contains("rotor")) rotorAudioSource = src;
+                else if (m_pRotorBlast == null && clipName.Contains("wash")) m_pRotorBlast = src;
+            }
+            if (rotorAudioSource == null)
+                rotorAudioSource = GetComponent<AudioSource>();
             if (rotorAudioSource == null)
                 rotorAudioSource = gameObject.AddComponent<AudioSource>();
+            rotorAudioSource.dopplerLevel = 0f;
+            if (m_pRotorBlast != null)
+            {
+                m_pRotorBlast.dopplerLevel = 0f;
+                m_pRotorBlast.volume = 0f;
+            }
             if (weaponAudioSource == null)
             {
                 var weaponAudio = new GameObject("WeaponAudio");
@@ -424,6 +489,20 @@ namespace GPhys.Types.Objects
                 weaponAudioSource.maxDistance = rotorAudioSource.maxDistance;
                 weaponAudioSource.rolloffMode = rotorAudioSource.rolloffMode;
                 weaponAudioSource.volume = rotorAudioSource.volume;
+            }
+            if (m_pGunFiringSound == null)
+            {
+                var gunLoop = new GameObject("GunFiringLoop");
+                gunLoop.transform.SetParent(weaponAudioSource.transform, false);
+                m_pGunFiringSound = gunLoop.AddComponent<AudioSource>();
+                m_pGunFiringSound.spatialBlend = rotorAudioSource.spatialBlend;
+                m_pGunFiringSound.minDistance = rotorAudioSource.minDistance;
+                m_pGunFiringSound.maxDistance = rotorAudioSource.maxDistance;
+                m_pGunFiringSound.rolloffMode = rotorAudioSource.rolloffMode;
+                m_pGunFiringSound.outputAudioMixerGroup = rotorAudioSource.outputAudioMixerGroup;
+                m_pGunFiringSound.loop = true;
+                m_pGunFiringSound.playOnAwake = false;
+                m_pGunFiringSound.volume = 0f;
             }
 
             SetupRigidbody();
@@ -607,10 +686,19 @@ namespace GPhys.Types.Objects
                 return;
             }
 
+            if (m_flGoalRollDmg != 0f)
+                m_flGoalRollDmg = UTIL_Approach(0f, m_flGoalRollDmg, 2.0f);
+
             UpdateGlobalTargetCache();
             UpdateTargetDetection();
-            UpdateState();
-            HandleCurrentState();
+            UpdateSeenTimes();
+            if (MapPath?.Steering != true)
+            {
+                UpdateState();
+                HandleCurrentState();
+            }
+            FireWeapons();
+            UpdateRotorWashSound();
             UpdateSmokeEffects();
         }
         public void AddSequence(AttackChopperSequence sequence)
@@ -649,7 +737,19 @@ namespace GPhys.Types.Objects
             }
             if (isDead) return;
 
+            if (HoldsNetworkedFlight(rb))
+            {
+                UpdateGunPose();
+                UpdateLoopVolumes();
+                return;
+            }
+
             base.Update();
+            UpdateGunPose();
+            UpdateLoopVolumes();
+            if (gunneryPossession != null && !gunneryPossession.CanContinuePrimaryAttack)
+                StopAttackSequence();
+            if (isBeingMindControlled) return;
 
             UpdateSequences();
 
@@ -711,15 +811,16 @@ namespace GPhys.Types.Objects
                 return;
             }
 
-            // Advance the patrol every frame, in every state — the chopper never stops moving.
-            AdvancePatrol();
+            if (MapPath?.Steering != true) AdvancePatrol();
 
-            if (!debugMovement && !overrideTargetPosition)
+            if (MapPath is { Steering: true })
+                m_vecTargetPosition = MapPath.Goal;
+            else if (!debugMovement && !overrideTargetPosition)
             {
                 if (isBombing)
-                    m_vecTargetPosition = bombingDestination;
+                    m_vecTargetPosition = ClearOfTerrain(bombingDestination);
                 else
-                    m_vecTargetPosition = GetPatrolPosition();
+                    m_vecTargetPosition = ClearOfTerrain(GetPatrolPosition());
             }
             else if (overrideTargetPosition)
             {
@@ -730,31 +831,43 @@ namespace GPhys.Types.Objects
                 UpdateFacingDirection(overrideFaceDir, true);
             else if (isBombing)
                 UpdateFacingDirection(bombingDestination, true);
-            else if (currentTarget == null)
-                UpdateFacingDirection(m_vecTargetPosition, true);
+            else if (currentTarget != null)
+            {
+                if (m_flLastSeen + 5f > Time.time)
+                    UpdateFacingDirection(currentTarget.position, true);
+            }
             else
-                UpdateFacingDirection(currentTarget.position, true);
+            {
+                Vector2 flat = new Vector2(m_vecTargetPosition.x - transform.position.x, m_vecTargetPosition.z - transform.position.z);
+                if (flat.sqrMagnitude > (50f * UNIT) * (50f * UNIT))
+                    UpdateFacingDirection(m_vecTargetPosition, true);
+            }
 
             Flight();
         }
 
-        /// Returns the world position the chopper should fly toward right now.
         public Vector3 GetPatrolPosition()
         {
             return patrolTarget;
         }
 
-        /// Fly toward the current random air node. When close, pick a new one.
         public virtual void AdvancePatrol()
         {
             float dist = Vector3.Distance(transform.position, patrolTarget);
-            if (dist < pathNodeAdvanceRadius)
+            if (dist < pathNodeAdvanceRadius || patrolProgress.Stalled(patrolTarget, transform.position, 8f))
                 SetRandomPatrolTarget();
         }
 
+        private readonly AirPatrol.Progress patrolProgress = new AirPatrol.Progress();
+        public float patrolHeightRange = 30f;
+        public float patrolMaxDistance = 80f;
+
+        public Vector3 ClearOfTerrain(Vector3 target) =>
+            AirPatrol.AvoidTerrain(transform, rb != null ? rb.velocity : Vector3.zero, target, hoverHeight * 0.66f, 4f, AirPatrol.DefaultMask);
+
         public virtual void FixedUpdate()
         {
-            if (isDead || rb == null) return;
+            if (isDead || rb == null || HoldsNetworkedFlight(rb)) return;
 
             if (mindControl && currentState == State.MindControlled && mindControlCamera != null)
             {
@@ -878,24 +991,22 @@ namespace GPhys.Types.Objects
 
             EnsureAnglesInitialized();
 
-            // Always fly at the no-target speed, even while charging/firing/hunting.
-            float maxSpeed = CHOPPER_MAX_SPEED;
-            float accelRate = CHOPPER_ACCEL_RATE;
-
-            Vector3 origin_src = transform.position / UNIT;
-            Vector3 vel_src = rb.velocity / UNIT;
-            Vector3 desired_src = m_vecTargetPosition / UNIT;
-
-            float flCurrentSpeed = vel_src.magnitude;
-            float flDist = Mathf.Min(flCurrentSpeed + accelRate, maxSpeed);
-
-            Vector3 deltaPos = ComputeActualTargetPosition_Source(desired_src, origin_src, flDist, 1.0f, true);
+            bool onTrack = !mindControl && !isBeingMindControlled && MapPath is { Steering: true };
+            float unit = onTrack ? Maps.Source.SourceBsp.Units : UNIT;
+            float maxSpeed = onTrack && MapPath.Speed > 0 ? MapPath.Speed / unit : CHOPPER_MAX_SPEED;
+            Vector3 origin_src = transform.position / unit;
+            Vector3 vel_src = rb.velocity / unit;
+            float flDist = Mathf.Min(vel_src.magnitude + CHOPPER_ACCEL_RATE, maxSpeed);
+            Vector3 deltaPos = onTrack ? MapPath.FlightTarget(flDist * unit) / unit :
+                ComputeActualTargetPosition_Source(m_vecTargetPosition / unit, origin_src, flDist, 1.0f, true);
             deltaPos -= origin_src;
 
             Vector3 accel;
             accel.x = 2.0f * (deltaPos.x - vel_src.x);
             accel.z = 2.0f * (deltaPos.z - vel_src.z);
             accel.y = 2.0f * (deltaPos.y - vel_src.y) + HELICOPTER_GRAVITY;
+            if (SourceMapCanTarget != null && !mindControl && !isBeingMindControlled && ((ulong)SpawnFlags & 0x80000ul) == 0)
+                accel += Maps.Source.SourceEntityIO.HelicopterAvoidance(WorldSpaceCenter(), rb.velocity) / unit;
 
             accel.y = Mathf.Clamp(accel.y, HELICOPTER_GRAVITY * 0.2f, HELICOPTER_GRAVITY * 2.0f);
 
@@ -927,7 +1038,7 @@ namespace GPhys.Types.Objects
 
             vecImpulse.y += -HELICOPTER_GRAVITY * HELICOPTER_DT;
 
-            rb.velocity += vecImpulse * UNIT;
+            rb.velocity += vecImpulse * unit;
 
             Vector3 goalUp = accel.normalized;
 
@@ -1072,10 +1183,9 @@ namespace GPhys.Types.Objects
             const float chargeDuration = 8f;
             const float sphereRadius = 8f;
             const float forwardCheckDistance = 12f;
-            const float bombInterval = 0.7f;
-
             float startTime = Time.time;
-            float lastBombTime = Time.time - bombInterval;
+            float flNextBomb = Time.time;
+            int nGrenadeCount = CHOPPER_BOMB_DROP_COUNT;
 
             Vector3 startPosition = transform.position;
 
@@ -1114,7 +1224,7 @@ namespace GPhys.Types.Objects
                 }
             }
 
-            while (isBombing)
+            while (isBombing && MapPath?.Steering != true)
             {
                 if (Time.time - startTime >= chargeDuration)
                 {
@@ -1138,10 +1248,15 @@ namespace GPhys.Types.Objects
                 bombingDestination = crossEnd;
                 m_vecTargetPosition = crossEnd;
 
-                if (Time.time - lastBombTime >= bombInterval)
+                if (Time.time >= flNextBomb)
                 {
                     FireBomb();
-                    lastBombTime = Time.time;
+                    flNextBomb = Time.time + 0.5f + UnityEngine.Random.Range(0.3f, 0.6f);
+                    if (--nGrenadeCount <= 0)
+                    {
+                        nGrenadeCount = CHOPPER_BOMB_DROP_COUNT;
+                        flNextBomb += UnityEngine.Random.Range(1.5f, 3.0f);
+                    }
                 }
 
                 yield return null;
@@ -1181,7 +1296,6 @@ namespace GPhys.Types.Objects
         public virtual void Hunt()
         {
             if (isDead) return;
-
         }
 
         public static void UpdateGlobalTargetCache()
@@ -1204,10 +1318,7 @@ namespace GPhys.Types.Objects
             for (int i = 0; i < cachedNPCs.Count; i++)
             {
                 var npc = cachedNPCs[i];
-                if (npc == null || npc.IsDead || npc.IsCombine) continue;
-
-                 if (npc.NpcClass != "Combine")
-                    sharedPotentialTargets.Add(npc.transform);
+                if (npc && !npc.IsDead) sharedPotentialTargets.Add(npc.transform);
             }
 
             lastGlobalTargetScanTime = Time.time;
@@ -1247,7 +1358,7 @@ namespace GPhys.Types.Objects
             for (int i = 0; i < sharedPotentialTargets.Count; i++)
             {
                 var target = sharedPotentialTargets[i];
-                if (target == null) continue;
+                if (!IsCombineEnemy(target, true)) continue;
                 float distance = Vector3.Distance(transform.position, target.position);
                 if (CanSee(target) && distance < closestDistance)
                 {
@@ -1274,6 +1385,7 @@ namespace GPhys.Types.Objects
             }
             else if (currentTarget != null)
             {
+                if (SourceMapCanTarget?.Invoke(currentTarget) == false) currentTarget = null;
                 canSeeTarget = false;
             }
 
@@ -1335,35 +1447,14 @@ namespace GPhys.Types.Objects
                     else 
                     {
                         UpdatePathFollowing();
-                       
                     }
                     break;
 
                 case State.Hunt:
-                    if (currentTarget == null)
-                        newState = State.Patrol;
-                    else if (Time.time >= cooldownUntil && Vector3.Distance(transform.position, currentTarget.position) <= attackRange && UnityEngine.Random.RandomRange(0, ChopperChanceBomb) != UnityEngine.Random.RandomRange(0, ChopperChanceBomb))
-                        newState = State.Charging;
-                    else if (currentTarget != null && Vector3.Distance(transform.position, currentTarget.position) <= bombRange && isAllowedToFireBomb && !(lastBombRunTime + 30f > Time.time))
-                        newState = State.Bombing;
-                    break;
-
                 case State.Charging:
-                    if (currentTarget == null)
-                        newState = State.Hunt;
-                    else if (timeSinceStateChange > chargeTime)
-                        newState = State.Firing;
-                    break;
-
                 case State.Firing:
                     if (currentTarget == null)
-                        newState = State.Hunt;
-                    else if (!isAttacking)
-                    {
-                        cooldownUntil = Time.time + UnityEngine.Random.Range(burstCooldownMin, burstCooldownMax);
-                        bool canBomb = isAllowedToFireBomb && lastBombRunTime + 30f <= Time.time;
-                        newState = canBomb && UnityEngine.Random.value < bombCrossChance ? State.Bombing : State.Hunt;
-                    }
+                        newState = State.Patrol;
                     break;
 
                 case State.Evade:
@@ -1384,14 +1475,7 @@ namespace GPhys.Types.Objects
             if (currentState == State.Bombing && newState != State.Hunt && newState != State.Evade)
                 return;
 
-            StopNamedCoroutine("AttackSequence");
-
-            if (weaponAudioSource != null && weaponAudioSource.isPlaying && weaponAudioSource.loop)
-            {
-                weaponAudioSource.loop = false;
-                weaponAudioSource.Stop();
-            }
-            isAttacking = false;
+            StopAttackSequence();
 
             currentState = newState;
             lastStateChangeTime = Time.time;
@@ -1404,10 +1488,13 @@ namespace GPhys.Types.Objects
 
                 case State.Charging:
                     chargeStartTime = Time.time;
+                    if (currentTarget != null) BeginGunCharge();
+                    currentState = currentTarget != null ? State.Hunt : State.Patrol;
                     break;
 
                 case State.Firing:
-                    StartNamedCoroutine("AttackSequence", AttackSequence());
+                    if (currentTarget != null) { BeginGunCharge(); m_flChargeTime = Time.time; }
+                    currentState = currentTarget != null ? State.Hunt : State.Patrol;
                     break;
 
                 case State.Evade:
@@ -1423,7 +1510,6 @@ namespace GPhys.Types.Objects
             }
         }
 
-
         protected override void HandleStateChange()
         {
         }
@@ -1432,94 +1518,445 @@ namespace GPhys.Types.Objects
         {
         }
 
-        public float burstCooldownMin = 2f;
-        public float burstCooldownMax = 4f;
+        public float burstCooldownMin = 2.7f;
+        public float burstCooldownMax = 3.3f;
         public float bombCrossChance = 0.5f;
         public float bombCrossOverDistance = 60f;
         public float bombAltitudeAboveTarget = 9f;
 
         float cooldownUntil = -100f;
+        private NpcPossession gunneryPossession;
 
-        float GetFireDuration() => gunSound != null ? gunSound.length : 1.94f;
+        private void StartBurstCooldown(float idleTimeDelay = 0f) =>
+            cooldownUntil = Time.time + idleTimeDelay + UnityEngine.Random.Range(burstCooldownMin, burstCooldownMax);
 
-        public IEnumerator AttackSequence()
+        private float SinCone => Mathf.Sin(sk_helicopter_firingcone.GetFloat() * 0.5f * Mathf.Deg2Rad);
+        private float MaxFiringDistance => g_helicopter_maxfiringdist.GetFloat() * UNIT;
+        private bool EnemyIsPlayer => currentTarget != null && currentTarget == GlobalGorillaTransform;
+
+        private void UpdateSeenTimes()
         {
-            isAttacking = true;
-
-            if (chargeUp != null && weaponAudioSource != null)
+            if (currentTarget != m_lastEnemy)
             {
+                m_lastEnemy = currentTarget;
+                m_flLastSeen = m_flPrevSeen = Time.time;
+            }
+            if (currentTarget != null && canSeeTarget)
+            {
+                if (m_flLastSeen < Time.time - 2f)
+                    m_flPrevSeen = Time.time;
+                m_flLastSeen = Time.time;
+            }
+        }
+
+        private static Vector3 WorldSpaceCenter(Transform t)
+        {
+            if (t == null) return Vector3.zero;
+            if (t == GlobalGorillaTransform) return t.position;
+            var col = t.GetComponentInChildren<Collider>();
+            return col != null && col.enabled ? col.bounds.center : t.position;
+        }
+
+        private void FireWeapons()
+        {
+            bool canUseGun = currentTarget != null && !mindControl && gunneryPossession == null && !isBombing
+                && currentState != State.Bombing && currentState != State.MindControlled;
+            if (canUseGun)
+                FireGunHL2();
+            else if (m_nGunState != GunState.Idle && gunneryPossession == null && !mindControl)
+                ShutdownGun();
+        }
+
+        private bool FireGunHL2()
+        {
+            if (gunMounts == null || gunMounts.Length == 0 || gunMounts[0] == null) return false;
+
+            if (m_nGunState == GunState.Idle)
+            {
+                if ((m_flLastSeen + 1f <= Time.time) || (m_flPrevSeen + m_flGracePeriod > Time.time))
+                    return false;
+            }
+
+            Vector3 vBasePos = GunBasePosition;
+            Vector3 vecFireAtPosition = WorldSpaceCenter(currentTarget);
+            Vector3 vTargetDir = (vecFireAtPosition - vBasePos).normalized;
+            PoseGunTowardTargetDirection(vTargetDir);
+
+            if (m_nGunState == GunState.Charging)
+            {
+                if (!DoGunCharging())
+                    return false;
+            }
+
+            Vector3 vTipPos = gunMounts[0].position;
+            Vector3 vGunDir = GunDirection();
+            if (m_nGunState == GunState.Firing)
+                return DoGunFiring(vTipPos, vGunDir);
+
+            return DoGunIdle(vGunDir, vTargetDir, vecFireAtPosition);
+        }
+
+        private void PoseGunTowardTargetDirection(Vector3 vTargetDir)
+        {
+            Vector3 local = transform.InverseTransformDirection(vTargetDir);
+            float yaw = Mathf.Atan2(local.x, local.z) * Mathf.Rad2Deg;
+            float pitch = -Mathf.Asin(Mathf.Clamp(local.y, -1f, 1f)) * Mathf.Rad2Deg;
+            m_angGun.x = Mathf.MoveTowards(m_angGun.x, pitch, 12f);
+            m_angGun.y = Mathf.MoveTowards(m_angGun.y, yaw, 12f);
+        }
+
+        private const float GUN_POSE_PITCH_UP = 20f, GUN_POSE_PITCH_DOWN = 90f, GUN_POSE_YAW = 40f;
+        private Vector2 PosedGunAngles => new(Mathf.Clamp(m_angGun.x, -GUN_POSE_PITCH_UP, GUN_POSE_PITCH_DOWN),
+                                              Mathf.Clamp(m_angGun.y, -GUN_POSE_YAW, GUN_POSE_YAW));
+
+        private Transform m_gunBase;
+        private Transform m_gunAimTarget;
+        private Vector2 m_angGunShown;
+
+        private void SetupGunPose()
+        {
+            m_gunBase = FindBone("Chopper.Gun");
+            var aim = FindBone("Gun");
+            m_gunAimTarget = aim && aim.GetComponent<MultiAimConstraint>() ? aim : null;
+        }
+
+        private static Vector3 GunAngleDirection(Transform body, Vector2 angles) =>
+            body.rotation * Quaternion.Euler(angles.x, angles.y, 0f) * Vector3.forward;
+
+        private Vector3 GunDirection()
+        {
+            if (m_gunAimTarget && m_gunBase && gunMounts != null && gunMounts.Length > 0 && gunMounts[0])
+            {
+                Vector3 barrel = gunMounts[0].position - m_gunBase.position;
+                if (barrel.sqrMagnitude > 1e-6f) return barrel.normalized;
+            }
+            return GunAngleDirection(transform, PosedGunAngles);
+        }
+
+        private Vector3 GunBasePosition => m_gunBase ? m_gunBase.position : gunMounts[0].position;
+
+        private void UpdateGunPose()
+        {
+            if (!m_gunAimTarget || !m_gunBase) return;
+            m_angGunShown = Vector2.MoveTowards(m_angGunShown, PosedGunAngles, 120f * Time.deltaTime);
+            m_gunAimTarget.position = m_gunBase.position + GunAngleDirection(transform, m_angGunShown) * 20f;
+        }
+
+        private void BeginGunCharge()
+        {
+            if (weaponAudioSource != null && chargeUp != null)
+            {
+                weaponAudioSource.pitch = UnityEngine.Random.Range(0.95f, 1.05f);
                 weaponAudioSource.PlayOneShot(chargeUp);
             }
+            float flChargeTime = g_helicopter_chargetime.GetFloat();
+            float flVariance = flChargeTime * 0.1f;
+            m_flChargeTime = Time.time + UnityEngine.Random.Range(flChargeTime - flVariance, flChargeTime + flVariance);
+            m_nGunState = GunState.Charging;
+        }
 
-            yield return new WaitForSeconds(1.59f);
+        private bool DoGunIdle(Vector3 vGunDir, Vector3 vTargetDir, Vector3 vecFireAtPosition)
+        {
+            if (m_flNextAttack > Time.time)
+                return false;
 
-            float burstEndTime = Time.time + GetFireDuration() * 4f;
+            if ((vecFireAtPosition - transform.position).sqrMagnitude > MaxFiringDistance * MaxFiringDistance)
+                return false;
 
-            while (mindControl || (currentState == State.Firing && currentTarget != null && Time.time < burstEndTime))
+            float flChargeCone = Mathf.Max(sk_helicopter_firingcone.GetFloat() * 0.5f, 15.0f);
+            if (Vector3.Dot(vGunDir, vTargetDir) < Mathf.Cos(flChargeCone * Mathf.Deg2Rad))
+                return false;
+
+            BeginGunCharge();
+            return true;
+        }
+
+        private bool DoGunCharging()
+        {
+            if (m_flChargeTime > Time.time)
+                return false;
+
+            m_nGunState = GunState.Firing;
+
+            int nBurstCount = sk_helicopter_burstcount.GetInt();
+            m_nRemainingBursts = UnityEngine.Random.Range(nBurstCount, 2 * nBurstCount + 1);
+            m_flIdleTimeDelay = 0.1f * (m_nRemainingBursts - nBurstCount);
+            m_nMaxBurstHits = UnityEngine.Random.Range(6, 10);
+            m_nBurstHits = 0;
+            return true;
+        }
+
+        private bool DoGunFiring(Vector3 vBasePos, Vector3 vGunDir)
+        {
+            m_flGunLoopTarget = 1f;
+
+            if (EnemyIsPlayer)
+                ShootAtPlayer(vBasePos, vGunDir);
+            else
+                ShootAtFacingDirection(vBasePos, vGunDir);
+
+            --m_nRemainingBursts;
+            if (m_nRemainingBursts > 0)
+                return true;
+
+            m_flGunLoopTarget = 0f;
+            float flIdleTime = g_helicopter_idletime.GetFloat();
+            float flVariance = flIdleTime * 0.1f;
+            m_flNextAttack = Time.time + m_flIdleTimeDelay + UnityEngine.Random.Range(flIdleTime - flVariance, flIdleTime + flVariance);
+            m_nGunState = GunState.Idle;
+            lastGunTime = Time.time;
+
+            if (MapPath?.Steering != true && currentTarget != null && isAllowedToFireBomb && lastBombRunTime + 30f <= Time.time
+                && Vector3.Distance(transform.position, currentTarget.position) <= bombRange
+                && UnityEngine.Random.value < bombCrossChance)
+                ChangeState(State.Bombing);
+            return true;
+        }
+
+        private void ShutdownGun()
+        {
+            m_flGunLoopTarget = 0f;
+            if (m_nGunState == GunState.Firing)
+                m_flNextAttack = Time.time + UnityEngine.Random.Range(burstCooldownMin, burstCooldownMax);
+            m_nGunState = GunState.Idle;
+        }
+
+        private Vector3 Spread(Vector3 dir, float sinCone)
+        {
+            Vector3 right = Vector3.Cross(Vector3.up, dir);
+            if (right.sqrMagnitude < 1e-4f) right = transform.right;
+            right.Normalize();
+            Vector3 up = Vector3.Cross(dir, right);
+            float x, y;
+            do
             {
-                if (gunSound != null && weaponAudioSource != null && !weaponAudioSource.isPlaying)
+                x = UnityEngine.Random.Range(-0.5f, 0.5f) + UnityEngine.Random.Range(-0.5f, 0.5f);
+                y = UnityEngine.Random.Range(-0.5f, 0.5f) + UnityEngine.Random.Range(-0.5f, 0.5f);
+            } while (x * x + y * y > 1f);
+            return (dir + right * (x * sinCone) + up * (y * sinCone)).normalized;
+        }
+
+        private void DoMuzzleFlash(Vector3 dir)
+        {
+            var fx = hl2fx;
+            if (fx != null && gunMounts != null && gunMounts.Length > 0 && gunMounts[0] != null)
+            {
+                fx.ChopperMuzzleFlash(gunMounts[0], dir);
+                GPhys.PhysNetwork.NpcParticleRelay.Publish(this, GPhys.PhysNetwork.NpcParticleRelay.ChopperMuzzleKind, gunMounts[0], dir);
+            }
+            else if (muzzleFlashEffect != null)
+                GPhys.PhysNetwork.NpcParticleRelay.Play(this, muzzleFlashEffect);
+        }
+
+        private void FireRound(Vector3 vBasePos, Vector3 dir)
+        {
+            if (!ShootLibrary.Instance || gunMounts == null || gunMounts.Length == 0 || gunMounts[0] == null) return;
+
+            bool bIsPlayer = EnemyIsPlayer;
+            float damage = bIsPlayer ? sk_npc_dmg_helicopter_to_plr.GetFloat() : sk_npc_dmg_helicopter.GetFloat();
+            var ignore = new List<Transform> { transform };
+            if (bIsPlayer && m_nBurstHits >= m_nMaxBurstHits && GorillaTagger.Instance != null)
+                ignore.Add(GorillaTagger.Instance.transform);
+
+            float range = Mathf.Max(gunRange, MaxFiringDistance);
+            ShootLibrary.Instance.FireShot(ammoType, vBasePos, vBasePos + dir * range, gunMounts[0],
+                (t, f, p) =>
                 {
-                    weaponAudioSource.clip = gunSound;
-                    weaponAudioSource.loop = true;
-                    weaponAudioSource.Play();
-                }
-                FireGun();
+                    if (bIsPlayer && t != null && GorillaTagger.Instance != null && t.root == GorillaTagger.Instance.transform.root)
+                        ++m_nBurstHits;
+                },
+                ShootLibrary.Instance.ShotDamageMultiplier(ammoType, damage), ignore);
+        }
 
-                yield return new WaitForSeconds(gunFireRate);
-            }
+        private void ShootAtFacingDirection(Vector3 vBasePos, Vector3 vGunDir)
+        {
+            DoMuzzleFlash(vGunDir);
+            float sinCone = SinCone;
+            int nShotCount = sk_helicopter_roundsperburst.GetInt();
+            for (int i = 0; i < nShotCount; i++)
+                FireRound(vBasePos, Spread(vGunDir, sinCone));
+        }
 
-            if (weaponAudioSource != null)
+        private Vector3 AimCloseToTargetButMiss(Vector3 vecCenter, float flMinDist, float flMaxDist, Vector3 shootOrigin)
+        {
+            Vector3 vecDirection = vecCenter - shootOrigin;
+            float flDist = vecDirection.magnitude;
+            if (flDist < 0.001f) return transform.forward;
+            vecDirection /= flDist;
+            float flRadius = 0.5f + UnityEngine.Random.Range(flMinDist, flMaxDist);
+            float flMinRadius = flDist > flRadius ? flDist * flRadius / Mathf.Sqrt(flDist * flDist - flRadius * flRadius) : flRadius;
+            Vector3 vecRandomDir = Vector3.ProjectOnPlane(UnityEngine.Random.insideUnitSphere, vecDirection).normalized * flMinRadius;
+            return (vecCenter + vecRandomDir - shootOrigin).normalized;
+        }
+
+        private void ShootAtPlayer(Vector3 vBasePos, Vector3 vGunDir)
+        {
+            DoMuzzleFlash(vGunDir);
+            Vector3 vecCenter = WorldSpaceCenter(currentTarget);
+            FireRound(vBasePos, AimCloseToTargetButMiss(vecCenter, 20f * UNIT, 60f * UNIT, vBasePos));
+
+            float sinCone = SinCone;
+            int nDesiredHitCount = (int)(((float)(m_nMaxBurstHits - m_nBurstHits) / Mathf.Max(1, m_nRemainingBursts)) + 0.5f);
+            int nPlayerShotCount = 0;
+            for (int i = sk_helicopter_roundsperburst.GetInt() - 1; --i >= 0;)
             {
-                weaponAudioSource.loop = false;
-                weaponAudioSource.Stop();
+                if (nPlayerShotCount < nDesiredHitCount)
+                {
+                    Vector3 point = vecCenter + new Vector3(UnityEngine.Random.Range(-0.25f, 0.25f), UnityEngine.Random.Range(-0.6f, 0.2f), UnityEngine.Random.Range(-0.25f, 0.25f));
+                    FireRound(vBasePos, (point - vBasePos).normalized);
+                    ++nPlayerShotCount;
+                    continue;
+                }
+                FireRound(vBasePos, Spread(vGunDir, sinCone));
+            }
+        }
+
+        private void UpdateLoopVolumes()
+        {
+            if (m_pGunFiringSound != null)
+            {
+                if (m_pGunFiringSound.clip != gunSound) m_pGunFiringSound.clip = gunSound;
+                m_pGunFiringSound.volume = Mathf.MoveTowards(m_pGunFiringSound.volume, m_flGunLoopTarget, Time.deltaTime / 0.01f);
+                if (m_pGunFiringSound.volume > 0f) { if (!m_pGunFiringSound.isPlaying && m_pGunFiringSound.clip != null) m_pGunFiringSound.Play(); }
+                else if (m_pGunFiringSound.isPlaying) m_pGunFiringSound.Stop();
             }
 
+            if (m_pRotorBlast != null)
+            {
+                m_pRotorBlast.volume = Mathf.MoveTowards(m_pRotorBlast.volume, m_flRotorBlastTarget * 0.4f, Time.deltaTime * 0.4f);
+                if (m_pRotorBlast.volume > 0f) { if (!m_pRotorBlast.isPlaying && m_pRotorBlast.enabled) m_pRotorBlast.Play(); }
+                else if (m_pRotorBlast.isPlaying) m_pRotorBlast.Stop();
+            }
+
+            Camera cam = Camera.main;
+            if (cam != null && rb != null && rotorAudioSource != null)
+            {
+                Vector3 dir = (cam.transform.position - transform.position).normalized;
+                Vector3 playerVel = GTPlayer.Instance != null && GTPlayer.Instance.playerRigidBody != null ? GTPlayer.Instance.playerRigidBody.velocity : Vector3.zero;
+                const float SPEED_OF_SOUND = 13049f * UNIT;
+                float velReceiver = Vector3.Dot(playerVel, dir);
+                float velTransmitter = -Vector3.Dot(rb.velocity, dir);
+                int iPitch = Mathf.Clamp(Mathf.RoundToInt(100f * ((1f - velReceiver / SPEED_OF_SOUND) / (1f + velTransmitter / SPEED_OF_SOUND))), 50, 250);
+                rotorAudioSource.pitch = Mathf.Lerp(rotorAudioSource.pitch, iPitch / 100f, 1f - Mathf.Exp(-10f * Time.deltaTime));
+            }
+        }
+
+        private void UpdateRotorWashSound()
+        {
+            m_flRotorBlastTarget = 0f;
+            if (!Physics.Raycast(transform.position, Vector3.down, out RaycastHit hit, BASECHOPPER_WASH_ALTITUDE * UNIT, groundLayer, QueryTriggerInteraction.Ignore))
+                return;
+            float radius = BASECHOPPER_WASH_RADIUS * UNIT;
+            Transform player = GlobalGorillaTransform;
+            if (player != null && (player.position - hit.point).sqrMagnitude < radius * radius)
+            {
+                m_flRotorBlastTarget = 1f;
+                return;
+            }
+            foreach (var col in Physics.OverlapSphere(hit.point, radius, ~0, QueryTriggerInteraction.Ignore))
+            {
+                var body = col.attachedRigidbody;
+                if (body != null && !body.isKinematic && !body.transform.IsChildOf(transform))
+                {
+                    m_flRotorBlastTarget = 1f;
+                    return;
+                }
+            }
+        }
+
+        private void StopLoopingSounds()
+        {
+            m_flGunLoopTarget = 0f;
+            foreach (var src in new[] { rotorAudioSource, m_pRotorBlast, m_pGunFiringSound })
+                if (src != null) src.Stop();
+        }
+
+        public IEnumerator AttackSequence() => AttackSequence(null);
+
+        private IEnumerator AttackSequence(NpcPossession possession)
+        {
+            isAttacking = true;
+            BeginGunCharge();
+            yield return new WaitForSeconds(Mathf.Max(0f, m_flChargeTime - Time.time));
+            m_nGunState = GunState.Firing;
+
+            int nBurstCount = sk_helicopter_burstcount.GetInt();
+            int bursts = UnityEngine.Random.Range(nBurstCount, 2 * nBurstCount + 1);
+            float idleDelay = 0.1f * (bursts - nBurstCount);
+
+            while (!IsDead && bursts-- > 0 && (possession != null
+                ? possession.CanContinuePrimaryAttack
+                : !isBeingMindControlled && mindControl))
+            {
+                m_flGunLoopTarget = 1f;
+                FireGun();
+                yield return new WaitForSeconds(0.1f);
+            }
+
+            StartBurstCooldown(idleDelay);
+            EndGunFire();
+        }
+
+        private void StopAttackSequence()
+        {
+            StopNamedCoroutine("AttackSequence");
+            if (gunneryPossession != null && !IsDead) StartBurstCooldown();
+            if (isAttacking || m_flGunLoopTarget > 0f) EndGunFire();
+        }
+
+        private void EndGunFire()
+        {
+            m_flGunLoopTarget = 0f;
+            if (m_nGunState != GunState.Idle && (gunneryPossession != null || mindControl || isAttacking))
+                m_nGunState = GunState.Idle;
+            gunneryPossession = null;
             isAttacking = false;
         }
 
         public BulletType ammoType = BulletType.AR2;
 
+        protected internal override float PossessedCameraDistance => 16f;
+
+        protected internal override bool DrivePossessedFlight(Vector3 input, Vector3 forward, bool sprint)
+        {
+            if (!rb) return false;
+            m_vecTargetPosition = rb.position + input * (sprint ? 22f : 12f);
+            m_vecDesiredFaceDir = forward;
+            Flight();
+            UpdateStabilization();
+            UpdateTailAimConstraints();
+            return true;
+        }
+
+        protected internal override bool UsePossessedAbility(Vector3 aim, bool reload)
+        {
+            if (reload || Time.time < cooldownUntil || !ShootLibrary.Instance ||
+                gunMounts == null || gunMounts.Length == 0 || !gunMounts[0]) return false;
+
+            var possession = NpcPossession.Active;
+            if (!possession || gunneryPossession == possession) return false;
+            if (isAttacking) StopAttackSequence();
+            gunneryPossession = possession;
+            StartNamedCoroutine("AttackSequence", AttackSequence(possession));
+            return true;
+        }
+
+        protected internal override bool UsePossessedSecondary(Vector3 aim)
+        {
+            FireBomb();
+            return true;
+        }
+
         public virtual void FireGun()
         {
+            if (gunMounts == null || gunMounts.Length == 0 || gunMounts[0] == null) return;
+            Vector3 target = gunneryPossession != null
+                ? gunneryPossession.AimPoint(gunneryPossession.PrimaryAimDirection, gunRange)
+                : currentTarget && !mindControl ? WorldSpaceCenter(currentTarget) : transform.position + transform.forward * 50f;
             lastGunTime = Time.time;
-
-            Vector3 targetPos =  (currentTarget != null && !mindControl) ? currentTarget.position : transform.position + transform.forward * 50f;
-
-            if (gunMounts.Length > 0 && gunMounts[0] != null)
-            {
-                Vector3 gunPosition = gunMounts[0].position;
-                Vector3 toTarget = (targetPos - gunPosition).normalized;
-
-                int bulletsPerShot = 6;
-                float coneAngle = 4f;
-
-                for (int i = 0; i < bulletsPerShot; i++)
-                {
-                    float angle = UnityEngine.Random.Range(-coneAngle * 0.5f, coneAngle * 0.5f);
-                    Quaternion rot = Quaternion.AngleAxis(angle, Vector3.up);
-                    Vector3 coneDir = rot * toTarget;
-
-                    float vAngle = UnityEngine.Random.Range(-coneAngle * 0.25f, coneAngle * 0.25f);
-                    rot = Quaternion.AngleAxis(vAngle, Vector3.right);
-                    coneDir = rot * coneDir;
-
-                    coneDir.Normalize();
-                    Vector3 endPosition = gunPosition + coneDir * gunRange;
-
-                    ShootLibrary.Instance.FireShot(
-                        ammoType,
-                        gunPosition,
-                        endPosition,
-                        gunMounts[0],
-                        null,
-                        1,
-                        new List<Transform>() { this.transform }
-                    );
-                }
-
-                if (muzzleFlashEffect != null)
-                    muzzleFlashEffect.Play();
-            }
+            Vector3 vBasePos = gunMounts[0].position;
+            PoseGunTowardTargetDirection((target - GunBasePosition).normalized);
+            ShootAtFacingDirection(vBasePos, (target - vBasePos).normalized);
         }
 
         public bool isAllowedToFireBomb = true;
@@ -1528,67 +1965,116 @@ namespace GPhys.Types.Objects
         {
             lastBombTime = Time.time;
 
-            if (bombMounts.Length > 0 && bombMounts[0] != null)
+            if (bombMounts != null && bombMounts.Length > 0 && bombMounts[0] != null)
             {
                 Vector3 bombPosition = bombMounts[0].position;
+                if (SourceMapCanTarget != null && !Maps.Source.SourceEntityIO.HelicopterCanBomb(bombPosition)) return;
+                Vector3 vecActualVelocity = rb != null ? rb.velocity : Vector3.zero;
+                Vector3 vecAcross = Vector3.Cross(vecActualVelocity, Vector3.up);
+                vecAcross = vecAcross.sqrMagnitude > 1e-6f ? vecAcross.normalized : transform.right;
+                vecAcross *= UnityEngine.Random.Range(10f, 30f) * UNIT;
+                vecAcross *= UnityEngine.Random.value < 0.5f ? 1f : -1f;
+                if (vecActualVelocity.y > 0f) vecActualVelocity.y = 0f;
+                vecActualVelocity += vecAcross;
 
                 GameObject bomb = Plugin.Instance.SpawnHelicopterBomb(bombPosition, Quaternion.identity);
+                if (bomb != null)
+                {
+                    if (bomb.TryGetComponent<ExplosiveObject>(out var bombExplosive)) bombExplosive.ownerNpc = this;
+                    if (bomb.TryGetComponent<Rigidbody>(out var bombBody)) bombBody.velocity = vecActualVelocity;
+                    m_ownBombs.RemoveAll(b => b == null);
+                    m_ownBombs.Add(bomb);
+                }
+
+                var drop = PrecacheAsset<AudioClip>("aheli_mine_drop1");
+                if (drop != null && weaponAudioSource != null)
+                {
+                    weaponAudioSource.pitch = UnityEngine.Random.Range(0.9f, 1.15f);
+                    weaponAudioSource.PlayOneShot(drop, 0.75f);
+                }
             }
         }
 
         public virtual void UpdateSmokeEffects()
         {
+            if (hl2fx != null)
+            {
+                UpdateHL2SmokeTrails();
+                return;
+            }
             if (smokeEffects == null) return;
 
-            float healthPercentage = GetHealthPercentage();
-            int newSmokeLevel = 0;
+            int newSmokeLevel = Mathf.Min(m_nSmokeTrailCount, smokeEffects.Length);
+            if (newSmokeLevel == smokeLevel) return;
+            smokeLevel = newSmokeLevel;
 
-            if (healthPercentage < 0.25f)
-                newSmokeLevel = 2;
-            else if (healthPercentage < 0.5f)
-                newSmokeLevel = 1;
-
-            if (newSmokeLevel != smokeLevel)
+            for (int i = 0; i < smokeEffects.Length; i++)
             {
-                smokeLevel = newSmokeLevel;
+                var effect = smokeEffects[i];
+                if (effect == null) continue;
+                if (i < smokeLevel) { if (!effect.isPlaying) effect.Play(); }
+                else if (effect.isPlaying) effect.Stop();
+            }
+        }
 
-                for (int i = 0; i < smokeEffects.Length; i++)
+        private HL2FXLibrary hl2fx => GetType() == typeof(AttackChopper) && HL2FXLibrary.Ready ? HL2FXLibrary.Instance : null;
+        private readonly List<HL2FXLibrary.FireTrail> hl2FireTrails = new List<HL2FXLibrary.FireTrail>();
+        private readonly List<HL2FXLibrary.SmokeTrail> hl2SmokeTrails = new List<HL2FXLibrary.SmokeTrail>();
+        private int hl2TrailCount;
+
+        private void UpdateHL2SmokeTrails()
+        {
+            if (smokeEffects != null)
+                foreach (var effect in smokeEffects)
+                    if (effect != null && effect.isPlaying) effect.Stop();
+
+            if (m_nSmokeTrailCount < hl2TrailCount)
+                DestroyHL2SmokeTrails();
+
+            var fx = hl2fx;
+            while (hl2TrailCount < m_nSmokeTrailCount)
+            {
+                int n = hl2TrailCount++;
+                Transform attachment = smokeEffects != null && smokeEffects.Length > 0 && smokeEffects[n % smokeEffects.Length] != null
+                    ? smokeEffects[n % smokeEffects.Length].transform : transform;
+                if (n == 0 || n % 2 != 0)
                 {
-                    var effect = smokeEffects[i];
-                    if (effect == null) continue;
-
-                    if (i < smokeLevel)
-                    {
-                        if (!effect.isPlaying)
-                        {
-                            int explosionCount = 2;
-                            for (int s = 0; s < explosionCount; s++)
-                            {
-                                float delay = UnityEngine.Random.Range(1f, 8f);
-                                StartCoroutine(ScheduleDamageExplosion(delay));
-                            }
-                            effect.Play();
-                        }
-                    }
-                    else
-                    {
-                        if (effect.isPlaying)
-                            effect.Stop();
-                    }
+                    var fire = fx.CreateFireTrail(attachment);
+                    fire.SetLifetime(-1);
+                    hl2FireTrails.Add(fire);
+                }
+                else
+                {
+                    var smoke = fx.CreateSmokeTrail(attachment);
+                    smoke.spawnRate = 48;
+                    smoke.particleLifetime = 0.5f;
+                    smoke.startColor = new Color(0.15f, 0.15f, 0.15f);
+                    smoke.startSize = 24;
+                    smoke.endSize = 80;
+                    smoke.spawnRadius = 8;
+                    smoke.opacity = 0.2f;
+                    smoke.minSpeed = 16;
+                    smoke.maxSpeed = 64;
+                    smoke.SetLifetime(-1);
+                    hl2SmokeTrails.Add(smoke);
                 }
             }
+        }
+
+        private void DestroyHL2SmokeTrails()
+        {
+            foreach (var t in hl2FireTrails) t.Remove();
+            foreach (var t in hl2SmokeTrails) t.Remove();
+            hl2FireTrails.Clear();
+            hl2SmokeTrails.Clear();
+            hl2TrailCount = 0;
         }
 
         public virtual void SetRandomPatrolTarget()
         {
             lastPathUpdateTime = Time.time;
 
-            // Just pick a random air node and fly straight to it. No pathfinding needed.
-            var node = PathFinder.GetRandomAirNode(transform.position.y);
-            if (node != null)
-                patrolTarget = node.Position;
-            else
-                patrolTarget = transform.position + new Vector3(0f, hoverHeight, 60f);
+            patrolTarget = AirPatrol.PickPoint(transform.position, 2f * pathNodeAdvanceRadius, patrolMaxDistance, hoverHeight, hoverHeight + patrolHeightRange, AirPatrol.DefaultMask, transform, 4f);
 
             isFollowingPath = false;
             currentPath = null;
@@ -1598,7 +2084,7 @@ namespace GPhys.Types.Objects
         public virtual void FallbackToSimplePatrol(PathFinder.PathNode endNode)
         {
             if (endNode != null)
-                patrolTarget = endNode.Position;
+                patrolTarget = AirPatrol.ClampToBand(endNode.Position, hoverHeight, hoverHeight + patrolHeightRange, AirPatrol.DefaultMask);
             else
                 SetRandomPatrolTarget();
 
@@ -1617,7 +2103,6 @@ namespace GPhys.Types.Objects
             currentPathTarget = currentPath[currentPathIndex].Position;
         }
 
-        // Legacy — kept so nothing breaks, but AdvancePatrol() is the real driver now.
         public virtual void UpdatePathFollowing()
         {
             AdvancePatrol();
@@ -1634,6 +2119,8 @@ namespace GPhys.Types.Objects
 
         public override string GetCurrentState()
         {
+            if (currentState == State.Hunt && m_nGunState != GunState.Idle)
+                return m_nGunState == GunState.Charging ? State.Charging.ToString() : State.Firing.ToString();
             return currentState.ToString();
         }
 
@@ -1645,33 +2132,70 @@ namespace GPhys.Types.Objects
             }
         }
 
+        public override bool CanBleed => false;
+
+        public override bool CanTakeDamageOfType(GTHealth.DamageType type) => type == GTHealth.DamageType.Blast;
+
         public override void TakeDamage(float damage)
         {
-            if (UnityEngine.Random.value < 0.3f && currentState != State.Evade && currentState != State.MindControlled)
-            {
-                ChangeState(State.Evade);
-            }
+        }
 
-            base.TakeDamage(damage);
+        public override void TakeDamage(float damage, GTHealth.DamageType type)
+        {
+            if (!PrepareBlastDamage(ref damage, transform.position + UnityEngine.Random.onUnitSphere, type)) return;
+            base.TakeDamage(damage, type);
+        }
+
+        public override void TakeDamage(float damage, GTHealth.DamageType type, Vector3 hitPoint, Vector3 normalHit)
+        {
+            if (!PrepareBlastDamage(ref damage, hitPoint, type)) return;
+            base.TakeDamage(damage, type, hitPoint, normalHit);
+        }
+
+        private bool PrepareBlastDamage(ref float damage, Vector3 damagePos, GTHealth.DamageType type)
+        {
+            if (isDead || type != GTHealth.DamageType.Blast) return false;
+
+            foreach (var bomb in m_ownBombs)
+                if (bomb != null && bomb.TryGetComponent<ExplosiveObject>(out var ex) && ex.hasExploded)
+                    return false;
+
+            if (Time.frameCount == m_lastBlastFrame) return false;
+            m_lastBlastFrame = Time.frameCount;
+
+            damage = Mathf.Ceil(maxHealth / Mathf.Max(1f, sk_helicopter_num_bombs2.GetFloat()));
+
+            Vector3 damageDir = transform.position - damagePos;
+            damageDir = damageDir.sqrMagnitude > 1e-6f ? damageDir.normalized : Vector3.up;
+            if (rb != null) rb.velocity += damageDir * (500f * UNIT);
+            float flDot = Vector3.Dot(damageDir, transform.right);
+            m_flGoalRollDmg = UnityEngine.Random.Range(10f, 30f);
+            if (flDot <= 0f) m_flGoalRollDmg *= -1f;
+
+            m_vecLastDamagePos = damagePos;
+            return true;
+        }
+
+        private bool ShouldTriggerDamageEffect(float prevHealth, int nEffectCount)
+        {
+            int nPrevRange = (int)((prevHealth / maxHealth) * nEffectCount);
+            int nRange = (int)((Mathf.Max(0f, currentHealth) / maxHealth) * nEffectCount);
+            return nRange != nPrevRange;
         }
 
         protected override void OnTakeDamage(float damage)
         {
             base.OnTakeDamage(damage);
+            float prevHealth = currentHealth + damage;
 
-            if (UnityEngine.Random.value < 0.2f)
+            if (ShouldTriggerDamageEffect(prevHealth, MAX_SMOKE_TRAILS) && m_nSmokeTrailCount < MAX_SMOKE_TRAILS)
             {
-                PlaySound(alertSounds);
+                m_nSmokeTrailCount++;
+                UpdateSmokeEffects();
             }
-            if (GetHealthPercentage() < 0.75f)
-            {
-                int explosionCount = Mathf.Clamp(Mathf.CeilToInt((1f - GetHealthPercentage()) * 3f), 1, 3);
-                for (int i = 0; i < explosionCount; i++)
-                {
-                    float delay = UnityEngine.Random.Range(1f, 8f);
-                    StartCoroutine(ScheduleDamageExplosion(delay));
-                }
-            }
+
+            if (ShouldTriggerDamageEffect(prevHealth, MAX_EXPLOSIONS))
+                MegaBomb(m_vecLastDamagePos);
         }
 
         public IEnumerator ScheduleDamageExplosion(float delay)
@@ -1702,19 +2226,9 @@ namespace GPhys.Types.Objects
             }
 
             StopNamedCoroutine("RotorSounds");
-            StopNamedCoroutine("AttackSequence");
-
-            if (rotorAudioSource != null)
-                rotorAudioSource.Stop();
-
-            if (smokeEffects != null)
-            {
-                foreach (var smoke in smokeEffects)
-                {
-                    if (smoke != null)
-                        smoke.Stop();
-                }
-            }
+            StopAttackSequence();
+            m_nGunState = GunState.Idle;
+            StopLoopingSounds();
 
             if (rb != null)
             {
@@ -1724,44 +2238,214 @@ namespace GPhys.Types.Objects
                 rb.AddTorque(UnityEngine.Random.insideUnitSphere * 100f, ForceMode.Impulse);
             }
 
-            PlaySound(deathSounds);
+            SourceShotDown?.Invoke();
+            var crash = SourceMapCanTarget != null ? Maps.Source.SourceEntityIO.HelicopterCrashTarget() : null;
+            if (crash != null && rb != null)
+            {
+                rb.useGravity = false;
+                StartNamedCoroutine("DeathSequence", FlyToCrash(crash));
+                return;
+            }
+            FinishDeath();
+        }
+
+        internal System.Action SourceShotDown;
+
+        private IEnumerator FlyToCrash(Maps.Source.SourceEntityIO.CrashTarget crash)
+        {
+            float until = Time.time + 30f, nextThink = 0f;
+            while (rb != null && Time.time < until && crash.Usable)
+            {
+                m_vecTargetPosition = desiredPosition = crash.Position;
+                UpdateFacingDirection(crash.Position, true);
+                Flight();
+                UpdateStabilization();
+                transform.Rotate(Vector3.up, 200f * Time.deltaTime, Space.World);
+                m_localAngles.y = AngleNormalize(transform.eulerAngles.y);
+                if (Time.time >= nextThink)
+                {
+                    nextThink = Time.time + .1f;
+                    if (UnityEngine.Random.Range(0, 5) == 0)
+                    {
+                        Vector3 at = WorldSpaceCenter() + UnityEngine.Random.insideUnitSphere * (90f * HU);
+                        MegaBomb(at);
+                        CreateChunk(at, rb.linearVelocity);
+                    }
+                }
+                if ((crash.Position - WorldSpaceCenter()).sqrMagnitude < 200f * HU * (200f * HU)) break;
+                yield return null;
+            }
+            crash.Crashed();
+            FinishDeath();
+        }
+
+        // the bang from CNPC_AttackHelicopter::ExplodeAndThrowChunk
+        private static void MegaBomb(Vector3 at)
+        {
+            if (ExplosionLibrary.Instance != null) ExplosionLibrary.Instance.Explode("VisualMegaBomb", at);
+            GlobalEffects.ScreenEffects.Instance?.INTERN_SCREENSHAKE(at, 25f, 150f, 1f, 750f * HU, false);
+        }
+
+        private void FinishDeath()
+        {
+            if (rb != null) rb.useGravity = true;
+            if (ExplosionLibrary.Instance != null)
+                ExplosionLibrary.Instance.Explode("VisualGunship", transform);
+
+            if (GetType() == typeof(AttackChopper) && HL2Props.Has(HL2Props.ChopperBody))
+            {
+                BecomeChunks();
+                var explode = PrecacheAsset<AudioClip>("gunship_explode2");
+                if (explode) AudioSource.PlayClipAtPoint(explode, transform.position);
+                DestroyHL2SmokeTrails();
+                foreach (var r in GetComponentsInChildren<Renderer>()) r.enabled = false;
+                foreach (var c in GetComponentsInChildren<Collider>()) c.enabled = false;
+                if (rb) rb.isKinematic = true;
+                Destroy(gameObject, 0.1f);
+                return;
+            }
 
             StartNamedCoroutine("DeathSequence", DeathSequence());
+        }
+
+        private const float HU = HL2Props.HU;
+
+        private void BecomeChunks()
+        {
+            Quaternion angles = transform.rotation;
+            Vector3 forward = transform.forward, up = transform.up, right = transform.right;
+            Vector3 velocity = Vector3.ClampMagnitude(rb ? rb.linearVelocity : Vector3.zero, CHOPPER_MAX_SPEED * HU);
+            Vector3 origin = transform.position;
+
+            var pieces = new List<GameObject>();
+            var body = HelicopterChunk.Create(HL2Props.ChopperBody, origin, angles, velocity, 450f, null);
+            if (body) pieces.Add(body.gameObject);
+            pieces.Add(CreateChunk(origin, velocity));
+            Vector3 pos = origin + forward * (100f * HU) + up * (-38f * HU);
+            pieces.Add(HelicopterChunk.Create(HL2Props.ChopperCockpit, pos, angles, velocity + right * (-800f * HU), 150f, body)?.gameObject);
+            pieces.Add(CreateChunk(pos, velocity));
+            pos = origin + forward * (-175f * HU);
+            pieces.Add(HelicopterChunk.Create(HL2Props.ChopperTail, pos, angles, velocity + right * (800f * HU), 100f, body)?.gameObject);
+            pieces.Add(CreateChunk(pos, velocity));
+
+            var colliders = new List<Collider>();
+            foreach (var piece in pieces) if (piece) colliders.AddRange(piece.GetComponentsInChildren<Collider>());
+            for (int i = 0; i < colliders.Count; i++)
+                for (int j = i + 1; j < colliders.Count; j++)
+                    if (colliders[i].attachedRigidbody != colliders[j].attachedRigidbody)
+                        Physics.IgnoreCollision(colliders[i], colliders[j]);
+        }
+
+        private GameObject CreateChunk(Vector3 position, Vector3 chopperVelocity)
+        {
+            string model = HL2Props.ChopperChunks[UnityEngine.Random.Range(0, HL2Props.ChopperChunks.Length)];
+            var chunk = HL2Props.Spawn(model, position, UnityEngine.Random.rotation, 20f, debris: true);
+            if (!chunk) return null;
+            HL2Props.MakeDebris(chunk);
+            Vector3 dir = Quaternion.Euler(UnityEngine.Random.Range(-70f, 20f), UnityEngine.Random.Range(0f, 360f), 0f) * Vector3.forward;
+            var body = chunk.GetComponent<Rigidbody>();
+            body.linearVelocity = dir * (UnityEngine.Random.Range(550f, 800f) * HU) + chopperVelocity;
+            body.angularVelocity = UnityEngine.Random.insideUnitSphere * (180f * Mathf.Deg2Rad);
+            chunk.AddComponent<HL2Props.HL2Gib>().lifetime = 5f;
+            if (HL2FXLibrary.Ready)
+            {
+                var fire = HL2FXLibrary.Instance.CreateFireTrail(chunk.transform);
+                fire.SetLifetime(5f);
+            }
+            return chunk;
+        }
+
+        public sealed class HelicopterChunk : MonoBehaviour
+        {
+            public HelicopterChunk master;
+            private HL2FXLibrary.SmokeTrail smoke;
+            private bool landed;
+
+            public static HelicopterChunk Create(string model, Vector3 position, Quaternion angles, Vector3 velocity, float mass, HelicopterChunk master)
+            {
+                var obj = HL2Props.Spawn(model, position, angles, mass, debris: true);
+                if (!obj) return null;
+                var body = obj.GetComponent<Rigidbody>();
+                body.linearVelocity = velocity;
+                body.angularVelocity = Vector3.zero;
+                var chunk = obj.AddComponent<HelicopterChunk>();
+                chunk.master = master;
+                if (HL2FXLibrary.Ready)
+                {
+                    var smoke = chunk.smoke = HL2FXLibrary.Instance.CreateSmokeTrail(obj.transform);
+                    smoke.spawnRate = 4;
+                    smoke.particleLifetime = 2f;
+                    smoke.startColor = new Color(0.7f, 0.7f, 0.7f);
+                    smoke.startSize = 32;
+                    smoke.endSize = 64;
+                    smoke.spawnRadius = 8;
+                    smoke.minSpeed = 0;
+                    smoke.maxSpeed = 8;
+                    smoke.opacity = 0.35f;
+                    smoke.SetLifetime(-1);
+                }
+                chunk.StartCoroutine(chunk.FallThink());
+                return chunk;
+            }
+
+            private IEnumerator FallThink()
+            {
+                yield return new WaitForSeconds(0.1f);
+                while (!landed)
+                {
+                    if (UnityEngine.Random.Range(0, 9) == 0 && ExplosionLibrary.Instance != null)
+                        ExplosionLibrary.Instance.Explode("VisualMegaBomb",
+                            transform.position + new Vector3(UnityEngine.Random.Range(-64f, 64f), UnityEngine.Random.Range(-64f, 64f), UnityEngine.Random.Range(-64f, 64f)) * HU);
+                    yield return new WaitForSeconds(0.1f);
+                }
+                yield return new WaitForSeconds(60f);
+                yield return HL2Props.FadeOut(this, gameObject);
+            }
+
+            private void OnCollisionEnter(Collision collision)
+            {
+                if (landed) return;
+                var other = collision.collider;
+                if (other.attachedRigidbody && !other.attachedRigidbody.isKinematic) return;
+                if (other.GetComponentInParent<GNPC>() || other.transform.root == GorillaTagger.Instance?.transform.root) return;
+                CollisionCallback();
+                landed = true;
+            }
+
+            private void CollisionCallback()
+            {
+                if (landed) return;
+                landed = true;
+                if (master) return;
+                if (ExplosionLibrary.Instance != null) ExplosionLibrary.Instance.Explode("VisualDefault", transform.position);
+            }
+
+            private void OnDestroy() => smoke?.Remove();
         }
 
         public virtual void OnDestroy()
         {
             Destroy(RotorWash);
+            DestroyHL2SmokeTrails();
         }
 
         public IEnumerator DeathSequence()
         {
             float deathTime = 0f;
+            bool landed = false;
 
             while (deathTime < 10f)
             {
-                if (UnityEngine.Random.value < 0.1f)
+                if (!landed && Physics.Raycast(transform.position, Vector3.down, out RaycastHit hit, 3f, groundLayer, QueryTriggerInteraction.Ignore)
+                    && !hit.collider.transform.IsChildOf(transform))
                 {
-                    Vector3 explosionPos = transform.position + UnityEngine.Random.insideUnitSphere * 5f;
-                    ExplosionLibrary.Instance.Explode("VisualGunship", this.transform);
+                    landed = true;
+                    if (ExplosionLibrary.Instance != null)
+                        ExplosionLibrary.Instance.Explode("VisualDefault", hit.point);
                 }
 
                 deathTime += Time.deltaTime;
                 yield return null;
-            }
-
-            Vector3 finalExplosionPos = transform.position;
-            Collider[] nearby = Physics.OverlapSphere(finalExplosionPos, 15f);
-            foreach (var collider in nearby)
-            {
-                if (collider.GetComponent<GNPC>() != null)
-                {
-                    collider.GetComponent<GNPC>().TakeDamage(200f, "Exploded");
-                }
-                else if (collider.transform.root == GorillaTagger.Instance.transform.root)
-                {
-                    GTHealth.Instance.Damage(100f, GTHealth.DamageType.Blast, "Exploded");
-                }
             }
 
             Destroy(gameObject, 0.1f);
@@ -1788,10 +2472,11 @@ namespace GPhys.Types.Objects
 
         public class CBaseHeliBomb : MonoBehaviour
         {
-            public const float BOMB_RAMP_SOUND_TIME = 5.5f;
+            public const float BOMB_RAMP_SOUND_TIME = 1.0f;
             public AudioSource audioSource;
             public float BOMB_SPAWN_TIME = 0f;
-            public float BOMB_LIFETIME = 3f;
+            public float BOMB_LIFETIME = 2.5f;
+            public bool isActive = false;
             public Renderer bombRenderer;
 
             public Coroutine bombFlicker;
@@ -1801,13 +2486,20 @@ namespace GPhys.Types.Objects
                 bombRenderer = GetComponentInChildren<Renderer>();
                 BOMB_SPAWN_TIME = Time.time;
                 audioSource = getFirstLoopingSourceOnMe();
+            }
+
+            public virtual void BecomeActive()
+            {
+                if (isActive) return;
+                isActive = true;
+                BOMB_SPAWN_TIME = Time.time;
                 StartCoroutine(BombLifecycle());
             }
 
             public AudioSource getFirstLoopingSourceOnMe()
             {
-                List<AudioSource> sources = new List<AudioSource>(GetComponents<AudioSource>());
-                for (int i = 0; i < sources.Count; i++)
+                var sources = gameObject.SplitEmitters();
+                for (int i = 0; i < sources.Length; i++)
                 {
                     if (sources[i].isPlaying && sources[i].loop)
                         return sources[i];
@@ -1815,10 +2507,8 @@ namespace GPhys.Types.Objects
                 return null;
             }
 
-            // if we touch the player or an NPC just blow up instantly
             public virtual void OnTriggerEnter(Collider other)
             {
-                // lets make sure we arent a chopper
                 if (other.GetComponent<AttackChopper>() != null)
                 {
                     return;
@@ -1832,11 +2522,11 @@ namespace GPhys.Types.Objects
 
             public virtual void OnCollisionEnter(Collision collision)
             {
-                // lets make sure we arent a chopper
                 if(collision.gameObject.GetComponent<AttackChopper>() != null)
                 {
                     return;
                 }
+                BecomeActive();
                 if (collision.gameObject.GetComponent<GNPC>() != null || collision.gameObject.transform.root == GorillaTagger.Instance.transform.root)
                 {
                     GetComponent<ExplosiveObject>()?.Explode();
@@ -1846,24 +2536,26 @@ namespace GPhys.Types.Objects
 
             public IEnumerator BombLifecycle()
             {
-                yield return new WaitForSeconds(BOMB_RAMP_SOUND_TIME);
+                yield return new WaitForSeconds(BOMB_LIFETIME - BOMB_RAMP_SOUND_TIME);
 
-                while (this.gameObject != null)
+                float rampEnd = Time.time + BOMB_RAMP_SOUND_TIME;
+                float startPitch = audioSource != null ? audioSource.pitch : 1f;
+                while (Time.time < rampEnd)
                 {
                     if (audioSource != null)
-                    {
-                        audioSource.SoundChangePitch(140f, Time.deltaTime);
-                    }
-
+                        audioSource.pitch = Mathf.Lerp(startPitch, 1.4f, 1f - (rampEnd - Time.time) / BOMB_RAMP_SOUND_TIME);
                     yield return null;
                 }
 
+                var explosive = GetComponent<ExplosiveObject>();
+                if (explosive != null && !explosive.hasExploded)
+                    explosive.Explode();
                 Destroy(gameObject);
             }
 
             public virtual void Update()
             {
-                FlickerMaterial();
+                if (isActive) FlickerMaterial();
             }
 
             public virtual void FlickerMaterial()
@@ -1874,7 +2566,6 @@ namespace GPhys.Types.Objects
 
             public IEnumerator FlickerMaterial_IE()
             {
-                yield return new WaitForSeconds(BOMB_RAMP_SOUND_TIME);
                 float endTime = BOMB_SPAWN_TIME + Mathf.Max(0.0f, BOMB_LIFETIME);
                 float blinkStart = endTime - 2.0f;
                 float fastBlinkStart = endTime - 1.0f;

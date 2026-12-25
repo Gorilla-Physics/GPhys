@@ -1,0 +1,38 @@
+PASS
+rpg-moving: 45 frames
+rpg-gunship: 50 frames
+gallery: 70 frames
+lipsync: 217 frames
+lookat: 382 frames
+scene: 44 frames
+chatter: 150 frames
+locomotion: 404 frames
+combat: 540 frames
+squad: 386 frames
+death: 204 frames
+flexvalidate: 75 faces, 17813 shapes, 16 shape-driving controllers, 2 source-unbound
+rpg-moving: launch 9, impact 29, contact Enemy dummy, HP 800, updates 10, initial angle 0.0, turn 10.6
+rpg-gunship: launch 9, impact 34, contact Gunship_P(Clone), HP 800, updates 13, initial angle 20.0, turn 40.3
+RPG: held fire near player, lost and regained guidance, diverted upward after launch
+gallery: 75 faces, 375 skinned meshes, 17813 V44 shapes, textures 375
+lipsync: npc_citizen.question01 male 1.83s, female 1.92s, 21/25 phonemes
+lookat: eye lead 42 frames, body turned 107 deg, expressions 2, blinks 7, max head yaw 58.0
+scene: TLK_HELLO -> scenes/npc/male01/hi01.vcd (0.65s, 1 speak, 1 look, 0 gesture, 2 flex)
+chatter: question scenes/npc/$gender01/question09.vcd -> answer scenes/npc/$gender01/answer11.vcd (answer 0.30s after A)
+locomotion: walk 1.52 m/s, run 3.99 m/s, crouch 1.14 m/s, turn 180 deg, planted foot slide median 0.000 m over 221 contact frames
+combat SMG1: 20 shots, Pistol, 71 attack frames
+combat AR2: 17 shots, AR2, 71 attack frames
+combat Pistol: 8 shots, Pistol, 71 attack frames
+combat RPG vs Strider: rocket launched, Strider hp 350 -> 150
+combat reload: reload activity True, cover True, refilled at frame 70
+combat kick: ACT_MELEE_ATTACK_SWING, enemy hp 500 -> 490
+combat medic: player 20 -> 45 first, ally 15 -> 40
+combat ammo: gunner clip 2 -> 45/45
+combat flee: downtrodden 2.3m -> 17.2m from zombie
+squad follow: A=2 B=3 Medic=4 Refused=4
+squad goto: goals spread 1.29m, ack by closest Citizen fixture
+squad heal: player first at frame 21 -> 45, ally at frame 77 -> 40
+squad: A=2, B=3, Medic=4, Refused=4, dismissed A=3; player squad members at end 3
+death Bullet: Bullet -> 15 ragdoll bodies, no drop
+death Blast: Blast -> 15 ragdoll bodies, no drop
+death RPG: Blast -> 15 ragdoll bodies, no drop

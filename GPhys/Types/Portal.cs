@@ -1,4 +1,4 @@
-﻿// GPhys - Gorilla Physics
+// GPhys - Gorilla Physics
 // Basically Garry's Mod in Gorilla Tag
 //
 // Copyright (C) 2024-2026  Rhosyn Celyn
@@ -15,11 +15,8 @@
 
 using GorillaLocomotion;
 using GPhys.Types.Objects;
-using GPhys.Types.Patches;
-using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
-using static GPhys.Types.Objects.PortalObject;
 
 namespace GPhys.Types
 {
@@ -29,11 +26,14 @@ namespace GPhys.Types
         public Portal OtherPortal;
         public Color PortalColour;
 
-        private LayerMask placementMask = LayerMask.GetMask("Gorilla Object", "Default", "NoMirror");
+        private LayerMask placementMask;
 
         private Transform testTransform;
 
         public static List<PortalObject> portalObjects = new List<PortalObject>();
+        private static readonly List<Portal> activePortals = new();
+        internal static IReadOnlyList<Portal> ActivePortals => activePortals;
+        private static readonly RaycastHit[] handHits = new RaycastHit[16];
 
         public bool IsPlaced = false;
         private Collider wallCollider;
@@ -41,165 +41,157 @@ namespace GPhys.Types
         private new BoxCollider collider;
         public MirrorReflection mirrorReflection;
 
-        private static Vector2 portalHalfExtents = new Vector2(1.0f, 2.0f);
-
         public PortalChecker thisPCheck;
 
-        private GTPlayer cachedGTPlayer;
-        private float gtPlayerWarpCooldown = 0f;
-        private const float gtPlayerWarpDebounceTime = 0.2f; // seconds
+        private Dictionary<PortalObject, Vector3> nearby;
+        private GTPlayer trackedPlayer;
+        private Vector3 lastPlayerPoint;
+        private bool playerSampled;
+
+        internal PortalPose Pose => new PortalPose(transform);
+        internal Collider Wall => wallCollider;
+
+        internal Vector2 Radius => new Vector2(
+            Mathf.Max(.01f, Mathf.Abs(collider.size.x * transform.lossyScale.x) * .5f),
+            Mathf.Max(.01f, Mathf.Abs(collider.size.z * transform.lossyScale.z) * .5f));
 
         private void Awake()
         {
+            nearby = new Dictionary<PortalObject, Vector3>();
+            placementMask = LayerMask.GetMask("Gorilla Object", "Default", "NoMirror");
             collider = GetComponent<BoxCollider>();
-        }
-
-        private void Start()
-        {
-            portalHalfExtents = new Vector2(collider.size.x, collider.size.y);
             collider.enabled = false;
-            collider.isTrigger = true;
-            /*thisPCheck = new GameObject("PortalChecker").AddComponent<PortalChecker>();
-            thisPCheck.transform.SetParent(transform);
-            // set thisPCCheck to half the size of the portal
-            var checkCollider = thisPCheck.gameObject.AddComponent<BoxCollider>();
-            checkCollider.size = new Vector3(portalHalfExtents.x, portalHalfExtents.y, 0.1f);
-            checkCollider.isTrigger = true;
-
-            thisPCheck.transform.localPosition = Vector3.zero;
-            thisPCheck.transform.localRotation = Quaternion.identity;*/
         }
 
-        private void Update()
+        private void FixedUpdate()
         {
-            Vector3 portalPos = transform.position;
-
-            for (int i = portalObjects.Count - 1; i >= 0; --i)
+            if (mirrorReflection && mirrorReflection.linkedPortal && mirrorReflection.linkedPortal.tuffrender)
+                OtherPortal = mirrorReflection.linkedPortal.tuffrender.GetComponent<Portal>();
+            if (!IsPlaced || !OtherPortal || !OtherPortal.IsPlaced || !OtherPortal.isActiveAndEnabled)
             {
-                var obj = portalObjects[i];
+                ClearContacts();
+                return;
+            }
 
-                if (obj == null)
+            var pose = Pose;
+            Vector2 radius = Radius;
+            if (!wallCollider && Physics.Raycast(pose.Center + pose.Normal * .16f, -pose.Normal, out var support,
+                .22f, placementMask, QueryTriggerInteraction.Ignore) && (!support.rigidbody || support.rigidbody.isKinematic) &&
+                Vector3.Dot(support.normal, pose.Normal) > .8f)
+                wallCollider = support.collider;
+
+            for (int i = PortalObject.allPortalObjects.Count - 1; i >= 0; --i)
+            {
+                var obj = PortalObject.allPortalObjects[i];
+                if (!obj || !obj.isActiveAndEnabled || !obj.Body || obj.Body.isKinematic) continue;
+                Vector3 point = obj.Body.worldCenterOfMass;
+                Vector3 previous = nearby.TryGetValue(obj, out var last)
+                    ? last : point - obj.Body.linearVelocity * Time.fixedDeltaTime;
+                float side = pose.Side(point);
+                bool near = Mathf.Abs(side) <= obj.Clearance + .2f && pose.Contains(point, radius);
+                bool crossed = pose.Crosses(previous, point, radius);
+                if ((near && side >= -.04f || crossed) && !obj.insidePortal)
+                    obj.SetIsInPortal(this, OtherPortal);
+                if (obj.inPortal == this && !obj.isWarping && crossed)
                 {
-                    portalObjects.RemoveAt(i);
+                    nearby.Remove(obj);
+                    obj.Warp();
                     continue;
                 }
-
-                if (obj.inPortal != this)
-                    continue;
-
-                Vector3 localPos = transform.InverseTransformPoint(obj.transform.position);
-
-                float currentSide = localPos.z;
-
-                Vector3 objPos = transform.InverseTransformPoint(portalObjects[i].transform.position);
-
-                if (objPos.z > 0.0f)
-                {
-                    portalObjects[i].Warp();
-                    Vector3 newLocalPos = transform.InverseTransformPoint(obj.transform.position);
-                    obj.lastPortalSide = newLocalPos.z;
-                }
+                if (near)
+                    nearby[obj] = point;
                 else
                 {
-                    obj.lastPortalSide = currentSide;
+                    nearby.Remove(obj);
+                    if (obj.inPortal == this) obj.ExitPortal();
                 }
             }
-
-            if (mirrorReflection != null && mirrorReflection.linkedPortal != null && !collider.enabled)
-            {
-                OtherPortal = mirrorReflection.linkedPortal.transform.FindBone("View").GetComponent<Portal>();
-                collider.enabled = true;
-            }
+            UpdatePlayer(pose, radius);
         }
 
-        private void OnTriggerEnter(Collider other)
+        private void UpdatePlayer(PortalPose pose, Vector2 radius)
         {
-            if (other == GTPlayer.Instance.bodyCollider || other == GTPlayer.Instance.headCollider)
+            var player = GTPlayer.Instance;
+            if (!player || !player.bodyCollider || !player.bodyCollider.enabled || !player.bodyCollider.gameObject.activeInHierarchy)
             {
-                GTPlayer.Instance.WarpThroughPortal(this, OtherPortal);
-            }
-            PortalObject obj = other.GetComponent<PortalObject>();
-            if (obj == null) return;
-            if (!portalObjects.Contains(obj))
-                portalObjects.Add(obj);
-
-            if (!obj.insidePortal)
-                obj.SetIsInPortal(this, OtherPortal);
-
-            Vector3 portalNormal = transform.forward;
-            Vector3 portalPosition = transform.position;
-            obj.lastPortalSide = Vector3.Dot(obj.transform.position - portalPosition, portalNormal);
-
-            if (other == null)
+                playerSampled = false;
                 return;
-
-            /*GTPlayer gtplayer = other.transform.root.GetComponentInChildren<GTPlayer>();
-            if (gtplayer != null)
-            {
-                if (other.transform == gtplayer.LeftHand.handFollower || other.transform == gtplayer.LeftHand.controllerTransform)
-                {
-                    GTHandPatch.DisableLeftHand = true;
-                }
-                else if (other.transform == gtplayer.RightHand.handFollower || other.transform == gtplayer.RightHand.controllerTransform)
-                {
-                    GTHandPatch.DisableRightHand = true;
-                }
-                Vector3 localPos = transform.InverseTransformPoint(gtplayer.transform.position);
-
-                // if its close enough, disable body and head collider
-                if (localPos.z > -0.2f)
-                {
-                    gtplayer.headCollider.enabled = false;
-                    gtplayer.bodyCollider.enabled = false;
-                }
-
-                if (localPos.z > 0.0f)
-                {
-                    gtplayer.WarpThroughPortal(this, OtherPortal);
-                    GTHandPatch.DisableLeftHand = false;
-                    GTHandPatch.DisableRightHand = false;
-                    gtplayer.headCollider.enabled = true;
-                    gtplayer.bodyCollider.enabled = true;
-                }
-            }*/
-        }
-
-        private IEnumerator RemoveWarpFlagAfterDelay(GameObject obj, float delay)
-        {
-            yield return new WaitForSeconds(delay);
-            var flag = obj.GetComponent<PortalObjectWarpedFlag>();
-            if (flag != null)
-                Destroy(flag);
-        }
-
-        private void OnTriggerExit(Collider other)
-        {
-            PortalObject obj = other.GetComponent<PortalObject>();
-            if (obj == null) return;
-
-            if (obj.inPortal == this || obj.inPortal == OtherPortal)
-            {
-                portalObjects.Remove(obj);
-                obj.ExitPortal();
             }
-
-            /*GTPlayer gtplayer = other.transform.root.GetComponentInChildren<GTPlayer>();
-            if (gtplayer != null)
+            Vector3 point = player.bodyCollider.bounds.center;
+            if (trackedPlayer != player)
             {
-                // Re-enable hand when it exits the portal
-                if (other.transform == gtplayer.LeftHand.handFollower || other.transform == gtplayer.LeftHand.controllerTransform)
-                {
-                    GTHandPatch.DisableLeftHand = false;
-                }
-                else if (other.transform == gtplayer.RightHand.handFollower || other.transform == gtplayer.RightHand.controllerTransform)
-                {
-                    GTHandPatch.DisableRightHand = false;
-                }
-            }*/
+                trackedPlayer = player;
+                playerSampled = false;
+            }
+            var normal = pose.Normal;
+            var absoluteNormal = new Vector3(Mathf.Abs(normal.x), Mathf.Abs(normal.y), Mathf.Abs(normal.z));
+            float skin = wallCollider ? Vector3.Dot(absoluteNormal, player.bodyCollider.bounds.extents) + .06f : .035f;
+            Vector2 aperture = new Vector2(Mathf.Max(.01f, radius.x - .2f), Mathf.Max(.01f, radius.y - .2f));
+            if (playerSampled && pose.Crosses(lastPlayerPoint, point, aperture, skin))
+            {
+                player.WarpThroughPortal(this, OtherPortal);
+                point = player.bodyCollider.bounds.center;
+            }
+            playerSampled = true;
+            lastPlayerPoint = point;
+        }
+
+        private void OnEnable() => activePortals.Add(this);
+
+        private void OnDisable()
+        {
+            activePortals.Remove(this);
+            ClearContacts();
+        }
+
+        internal static bool CanTrackHand(Vector3 head, Vector3 previous, Vector3 tracked, float size, LayerMask mask)
+        {
+            foreach (var portal in activePortals)
+            {
+                if (!portal.IsPlaced || !portal.OtherPortal || !portal.OtherPortal.IsPlaced ||
+                    !portal.OtherPortal.isActiveAndEnabled || !portal.wallCollider) continue;
+                var radius = portal.Radius - Vector2.one * size;
+                if (radius.x <= 0f || radius.y <= 0f || !portal.Pose.Crosses(head, tracked, radius)) continue;
+                var movement = tracked - previous;
+                if (movement.sqrMagnitude < .000001f) return true;
+                int count = Physics.SphereCastNonAlloc(previous, size, movement.normalized, handHits, movement.magnitude,
+                    mask, QueryTriggerInteraction.Ignore);
+                if (count == handHits.Length) continue;
+                bool blocked = false;
+                for (int i = 0; i < count; ++i)
+                    if (handHits[i].collider != portal.wallCollider)
+                    {
+                        blocked = true;
+                        break;
+                    }
+                if (!blocked) return true;
+            }
+            return false;
+        }
+
+        // it's on a different wall now, so whatever it knew about the old one is wrong.
+        internal void Moved()
+        {
+            ClearContacts();
+            wallCollider = null;
+        }
+
+        private void ClearContacts()
+        {
+            if (nearby == null) return;
+            foreach (var obj in nearby.Keys)
+                if (obj && obj.inPortal == this) obj.ExitPortal();
+            nearby.Clear();
+            playerSampled = false;
         }
 
         public bool PlacePortal(Collider wallCollider, Vector3 pos, Quaternion rot)
         {
+            if (!testTransform)
+            {
+                testTransform = new GameObject("Portal placement").transform;
+                testTransform.SetParent(transform.parent, false);
+            }
             testTransform.position = pos;
             testTransform.rotation = rot;
             testTransform.position -= testTransform.forward * 0.001f;
@@ -331,32 +323,11 @@ namespace GPhys.Types
             IsPlaced = false;
         }
 
-        public class PortalChecker : MonoBehaviour
+        private void OnDestroy()
         {
-            private Portal portal;
-
-            private void Awake()
-            {
-                portal = GetComponentInParent<Portal>();
-            }
-
-            private void OnTriggerEnter(Collider other)
-            {
-                Debug.Log("PortalChecker trigger entered by: " + other.name);
-                PortalObject obj = other.GetComponent<PortalObject>();
-                if (obj == null) return;
-                // a replacement to the half extents thing
-                Vector3 portalNormal = transform.forward;
-                Vector3 portalPosition = transform.position;
-                Vector3 objPosition = obj.transform.position;
-                float currentSide = Vector3.Dot(objPosition - portalPosition, portalNormal);
-
-                Vector3 localPos = transform.InverseTransformPoint(objPosition);
-                portalNormal = portalNormal - localPos;
-
-                obj.lastPortalSide = currentSide;
-                obj.Warp();
-            }
+            if (testTransform) Destroy(testTransform.gameObject);
         }
+
+        public class PortalChecker : MonoBehaviour { }
     }
 }

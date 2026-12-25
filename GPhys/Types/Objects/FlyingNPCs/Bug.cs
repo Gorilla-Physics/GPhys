@@ -87,7 +87,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
         public override void HandleForceChangeState(string newState)
         {
-            // find the state enum value
+            // which state did they mean
             if (Enum.TryParse<State>(newState, out State parsedState))
             {
                 currentState = parsedState;
@@ -142,12 +142,22 @@ namespace GPhys.Types.Objects.FlyingNPCs
                 flyDirection.y = 0.5f;
             }
 
-            Vector3 targetVelocity = (flyDirection.normalized * flySpeed) + (bobDirection * 0.5f);
+            FlyStep((flyDirection.normalized * flySpeed) + bobDirection * .5f, flyDirection);
+        }
+
+        protected internal override bool DrivePossessedFlight(Vector3 input, Vector3 forward, bool sprint)
+        {
+            FlyStep(input * flySpeed * (sprint ? 1.6f : 1f), forward);
+            return true;
+        }
+
+        private void FlyStep(Vector3 targetVelocity, Vector3 heading)
+        {
             velocity = Vector3.Lerp(velocity, targetVelocity, Time.deltaTime * 2f);
 
-            if (flyDirection != Vector3.zero)
+            if (heading != Vector3.zero)
             {
-                Quaternion targetRotation = Quaternion.LookRotation(flyDirection);
+                Quaternion targetRotation = Quaternion.LookRotation(heading);
                 transform.rotation = Quaternion.Slerp(transform.rotation, targetRotation, turnSpeed * Time.deltaTime);
             }
 
@@ -168,18 +178,6 @@ namespace GPhys.Types.Objects.FlyingNPCs
             if (rb != null)
             {
                 rb.velocity = velocity;
-            }
-        }
-
-        public override void TakeDamage(float damage)
-        {
-            if (isDead) return;
-
-            currentHealth -= damage;
-
-            if (currentHealth <= 0)
-            {
-                Die();
             }
         }
 

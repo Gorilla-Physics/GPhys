@@ -28,6 +28,18 @@ namespace GPhys.Types.Objects.FishNPCs
 {
     public class Leech : GNPC
     {
+        private static AudioClip[] _AlertSoundsClips;
+        internal static AudioClip[] AlertSounds => _AlertSoundsClips ??= new AudioClip[]
+        {
+            GSounds.Get("leech_alert"),
+        };
+        private static AudioClip[] _AttackSoundsClips;
+        internal static AudioClip[] AttackSounds => _AttackSoundsClips ??= new AudioClip[]
+        {
+            GSounds.Get("leech_bite1"),
+            GSounds.Get("leech_bite2"),
+        };
+
         public override string NpcClass => "Hostile";
 
         private enum State
@@ -53,7 +65,7 @@ namespace GPhys.Types.Objects.FishNPCs
         public float detectRange = 10f;
         public float loseTargetRange = 15f;
         public float attackRange = 2f;
-        public float attackDamage = 15f;
+        public float attackDamage = 2f;
         public float attackCooldown = 1.5f;
 
         public float surfaceBuffer = 1f;
@@ -117,7 +129,7 @@ namespace GPhys.Types.Objects.FishNPCs
 
         protected override void Start()
         {
-            maxHealth = 15f;
+            maxHealth = 2f;
             base.Start();
 
             detectRangeSqr = detectRange * detectRange;
@@ -166,7 +178,6 @@ namespace GPhys.Types.Objects.FishNPCs
 
         public override void HandleForceChangeState(string newState)
         {
-            // find the state enum value
             if (Enum.TryParse<State>(newState, out State parsedState))
             {
                 ChangeState(parsedState);
@@ -258,7 +269,7 @@ namespace GPhys.Types.Objects.FishNPCs
             if (Time.time - lastNPCCacheTime > npcCacheInterval)
             {
                 cachedNPCs.Clear();
-                var npcs = Plugin.EmulateFindGNPC();
+                var npcs = GNPC.FindTargets();
                 cachedNPCs.AddRange(npcs);
                 lastNPCCacheTime = Time.time;
             }
@@ -438,9 +449,13 @@ namespace GPhys.Types.Objects.FishNPCs
 
         #region Movement System
 
-        public void FixedUpdate() => UpdateMovement();
+        public override void FixedUpdate() { if (!isBeingMindControlled) UpdateMovement(); }
 
-        public void LateUpdate() => UpdateMovement();
+        public void LateUpdate()
+        {
+            if (isBeingMindControlled) ConstrainToWater();
+            else UpdateMovement();
+        }
 
         private void UpdateMovement()
         {
@@ -523,15 +538,15 @@ namespace GPhys.Types.Objects.FishNPCs
                 {
                     neighborCount++;
 
-                    // Separation
+                    // separation
                     Vector3 diff = transform.position - leech.transform.position;
                     if (diff.magnitude > 0)
                         separation += diff.normalized / diff.magnitude;
 
-                    // Cohesion
+                    // cohesion
                     cohesion += leech.transform.position;
 
-                    // Alignment
+                    // alignment
                     if (leech.rb != null)
                         alignment += leech.rb.velocity;
                 }
@@ -539,15 +554,12 @@ namespace GPhys.Types.Objects.FishNPCs
 
             if (neighborCount > 0)
             {
-                // Separation
                 flockForce += separation.normalized * separationForce;
 
-                // Cohesion
                 cohesion /= neighborCount;
                 Vector3 cohesionSteer = (cohesion - transform.position).normalized * cohesionForce;
                 flockForce += cohesionSteer;
 
-                // Alignment
                 alignment /= neighborCount;
                 Vector3 alignmentSteer = (alignment - rb.velocity).normalized * alignmentForce;
                 flockForce += alignmentSteer;
@@ -796,6 +808,18 @@ namespace GPhys.Types.Objects.FishNPCs
 
         #region Combat
 
+        protected internal override float PossessedAttackInterval => 1f;
+
+        protected internal override bool UsePossessedAbility(Vector3 aim, bool reload)
+        {
+            if (reload) return false;
+            var target = PossessionAimVictim(aim, attackRange * 1.2f);
+            if (!target) return false;
+            PlaySound(attackSounds);
+            RetroPlayerTargets.DamageTarget(target, attackDamage, GTHealth.DamageType.Normal, "Leech", this);
+            return true;
+        }
+
         private IEnumerator PerformAttack()
         {
             lastAttackTime = Time.time;
@@ -875,7 +899,7 @@ namespace GPhys.Types.Objects.FishNPCs
 
         protected override void OnTakeDamage(float damage)
         {
-            // Nudge away from damage
+            // flinch away from whatever hurt it
             if (rb != null)
             {
                 Vector3 nudgeDirection = Random.insideUnitSphere;

@@ -1,0 +1,39 @@
+ZombieClassic | 0.10s | acquired target
+ZombieClassic | 0.67s | prop swatted toward target
+ZombieClassic | 0.73s | prop travelled through scene
+ZombieClassic | 5.33s | zombie damaged target
+ZombieClassic | 5.93s | body and head bullet damage
+ZombieClassic | 6.33s | ragdoll created
+ZombieClassic | 8.17s | ragdoll physics
+ZombieClassicTorso | 0.10s | acquired target
+ZombieClassicTorso | 2.07s | zombie damaged target
+ZombieClassicTorso | 2.67s | body and head bullet damage
+ZombieClassicTorso | 3.07s | ragdoll created
+ZombieClassicTorso | 4.90s | ragdoll physics
+ZombiePoison | 0.10s | acquired target
+ZombiePoison | 2.43s | threw poison headcrab
+ZombiePoison | 2.50s | thrown crab in flight
+ZombiePoison | 10.63s | zombie damaged target
+ZombiePoison | 11.23s | body and head bullet damage
+ZombiePoison | 11.63s | released both remaining headcrabs
+ZombiePoison | 11.63s | ragdoll created
+ZombiePoison | 13.47s | ragdoll physics
+ZombieFast | 0.10s | acquired target
+ZombieFast | 0.90s | leap left ground
+ZombieFast | 1.43s | landed after leap
+ZombieFast | 1.43s | zombie damaged target
+ZombieFast | 2.03s | body and head bullet damage
+ZombieFast | 2.43s | ragdoll created
+ZombieFast | 4.27s | ragdoll physics
+ZombieFastTorso | 0.10s | acquired target
+ZombieFastTorso | 1.20s | zombie damaged target
+ZombieFastTorso | 1.80s | body and head bullet damage
+ZombieFastTorso | 2.20s | ragdoll created
+ZombieFastTorso | 4.03s | ragdoll physics
+Zombine | 0.13s | acquired target
+Zombine | 0.57s | started sprinting
+Zombine | 0.57s | body and head bullet damage
+Zombine | 6.80s | pulled grenade
+Zombine | 10.30s | grenade exploded
+Zombine | 10.30s | target caught in the blast
+Zombine | 10.30s | zombine ragdolled by its own frag

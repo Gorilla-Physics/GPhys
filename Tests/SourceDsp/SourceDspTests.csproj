@@ -1,0 +1,40 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <AssemblyName>SourceDspTests</AssemblyName>
+    <RootNamespace>GPhys.Tests.SourceDsp</RootNamespace>
+    <NoWarn>$(NoWarn);CS0162;CS0414;CS0649</NoWarn>
+  </PropertyGroup>
+
+  <!-- the ported dsp core, compiled straight out of the mod. these files touch no unity api,
+       so the offline render runs the exact same code the game does. -->
+  <ItemGroup>
+    <Compile Include="../../GPhys/Types/SourceDsp/DspMath.cs" />
+    <Compile Include="../../GPhys/Types/SourceDsp/DspTypes.cs" />
+    <Compile Include="../../GPhys/Types/SourceDsp/DspPrimitives.cs" />
+    <Compile Include="../../GPhys/Types/SourceDsp/DspPresetFile.cs" />
+    <Compile Include="../../GPhys/Types/SourceDsp/DspEngine.cs" />
+    <Compile Include="../../GPhys/Types/SourceDsp/DspEngine.Filter.cs" />
+    <Compile Include="../../GPhys/Types/SourceDsp/DspEngine.Delay.cs" />
+    <Compile Include="../../GPhys/Types/SourceDsp/DspEngine.ModDelay.cs" />
+    <Compile Include="../../GPhys/Types/SourceDsp/DspEngine.Reverb.cs" />
+    <Compile Include="../../GPhys/Types/SourceDsp/DspEngine.Diffusor.cs" />
+    <Compile Include="../../GPhys/Types/SourceDsp/DspEngine.Lfo.cs" />
+    <Compile Include="../../GPhys/Types/SourceDsp/DspEngine.Pitch.cs" />
+    <Compile Include="../../GPhys/Types/SourceDsp/DspEngine.Envelope.cs" />
+    <Compile Include="../../GPhys/Types/SourceDsp/DspEngine.Prc.cs" />
+    <Compile Include="../../GPhys/Types/SourceDsp/DspEngine.Pset.cs" />
+    <Compile Include="../../GPhys/Types/SourceDsp/DspAutoRoom.cs" />
+    <Compile Include="LogShim.cs" />
+    <Compile Include="Wav.cs" />
+    <Compile Include="Program.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="../../GPhys/ThirdParty/SourceDsp/dsp_presets.txt" LogicalName="GPhys.SourceDspPresets" />
+  </ItemGroup>
+</Project>

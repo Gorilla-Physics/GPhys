@@ -30,10 +30,12 @@ namespace GPhys.Types
 
         private const int ChunkSize = 4 * 1024 * 1024;
         private const int MaxParallelDownloads = 12; // may cause stress on some systems, but those "some systems" probably cant run gphys anyway so who cares?
+        private static readonly string[] LocalDevelopmentBundles = { "camp_scenes", "bethemonster", "bethemonsterscenes" };
 
         public static async Task<(AssetBundle bundle, float estimatedSeconds)> LoadAssetBundleFromServerAsync(
             string url, ProgressCallback progressCallback = null, bool isMainBundle = false)
         {
+            DeleteStaleDownloads();
             string configBundlePath = Path.Combine(Paths.ConfigPath, "gphysbundle.dat");
             string versionUrl = Plugin.Instance.buildType.bundleURL + "gphysversion.json";
 
@@ -44,17 +46,19 @@ namespace GPhys.Types
                     // I was desperate, ok?
                     if (File.Exists($"C:\\Users\\{Environment.UserName}\\GPhysUnity\\Assets\\StreamingAssets\\gphys"))
                     {
-                        AssetBundle localBundle = AssetBundle.LoadFromFile($"C:\\Users\\{Environment.UserName}\\GPhysUnity\\Assets\\StreamingAssets\\gphys");
+                        string mainPath = $"C:\\Users\\{Environment.UserName}\\GPhysUnity\\Assets\\StreamingAssets\\gphys";
+                        AssetBundle localBundle = AssetBundle.LoadFromFile(mainPath);
                         progressCallback?.Invoke(1f, 0f);
-                        Debug.Log("Loaded local gphys bundle from StreamingAssets.");
+                        Log.Info($"Loaded local gphys bundle from StreamingAssets, built " +
+                            $"{File.GetLastWriteTime(mainPath):yyyy-MM-dd HH:mm}. Delete it to use the server bundle.");
                         return (localBundle, 0f);
                     }
                 }
 
                 // request to quantumleapstudios.org/gt_bundles/gphysversion.json
-                // if the version is equal to the current version, then dont redownload
+                // same version as ours? then there is nothing to download, lovely
 
-                // Check for cached version first
+                // maybe we already have it
                 if (File.Exists(Path.Combine(Paths.ConfigPath, "gphysversion.json")) && File.Exists(configBundlePath))
                 {
                     try
@@ -71,7 +75,6 @@ namespace GPhys.Types
                                 AssetBundleInfo info = JsonConvert.DeserializeObject<AssetBundleInfo>(jsonResponse);
                                 if (info != null && info.Version == Plugin.currentBundleInfo.Version)
                                 {
-                                    // Load bundle from disk file instead of memory
                                     float startTime = Time.realtimeSinceStartup;
                                     AssetBundle bundle2 = AssetBundle.LoadFromFile(configBundlePath);
                                     float totalTime2 = Time.realtimeSinceStartup - startTime;
@@ -79,12 +82,12 @@ namespace GPhys.Types
 
                                     if (bundle2 != null)
                                     {
-                                        Debug.Log($"Loaded cached bundle from disk. Size: {new FileInfo(configBundlePath).Length} bytes");
+                                        Log.Info($"Loaded cached bundle from disk. Size: {new FileInfo(configBundlePath).Length} bytes");
                                         return (bundle2, totalTime2);
                                     }
                                     else
                                     {
-                                        Debug.LogWarning("Failed to load cached bundle, proceeding with download.");
+                                        Log.Warn("Failed to load cached bundle, proceeding with download.");
                                     }
                                 }
                             }
@@ -92,20 +95,22 @@ namespace GPhys.Types
                     }
                     catch (Exception ex)
                     {
-                        Debug.LogError($"Failed to load cached bundle: {ex.Message}. Proceeding with download.");
+                        Log.Error($"Failed to load cached bundle: {ex.Message}. Proceeding with download.");
                     }
                 }
             }
-            else if (url == Plugin.Instance.buildType.bundleURL + "camp_scenes")
+            else if (Array.Exists(LocalDevelopmentBundles, name => url == Plugin.Instance.buildType.bundleURL + name))
             {
+                string name = url.Substring(Plugin.Instance.buildType.bundleURL.Length);
                 if (!Plugin.IsRunningProton())
                 {
-                    string localPath = $"C:\\Users\\{Environment.UserName}\\GPhysUnity\\Assets\\StreamingAssets\\camp_scenes";
+                    string localPath = $"C:\\Users\\{Environment.UserName}\\GPhysUnity\\Assets\\StreamingAssets\\{name}";
                     if (File.Exists(localPath))
                     {
                         AssetBundle localBundle = AssetBundle.LoadFromFile(localPath);
                         progressCallback?.Invoke(1f, 0f);
-                        Debug.Log("Loaded local camp_scenes bundle from StreamingAssets.");
+                        Log.Info($"Loaded local {name} bundle from StreamingAssets, built " +
+                            $"{File.GetLastWriteTime(localPath):yyyy-MM-dd HH:mm}. Delete it to use the server bundle.");
                         return (localBundle, 0f);
                     }
                 }
@@ -128,14 +133,13 @@ namespace GPhys.Types
             if (fileSize <= 0)
                 throw new Exception("Could not determine file size for parallel download.");
 
-            // For very large files (>1GB), reduce parallel downloads to avoid memory pressure
+            // over a gig? fewer downloads at once or somebody's pc starts crying
             int adjustedMaxParallel = fileSize > 1_073_741_824 ? 6 : MaxParallelDownloads;
 
-            Debug.Log($"Starting download of {fileSize / (1024 * 1024)}MB bundle with {adjustedMaxParallel} parallel connections.");
+            Log.Info($"Starting download of {fileSize / (1024 * 1024)}MB bundle with {adjustedMaxParallel} parallel connections.");
 
             int totalChunks = (int)((fileSize + ChunkSize - 1) / ChunkSize);
 
-            // Write directly to file instead of loading entire bundle into memory
             string tempFilePath = Path.Combine(Paths.ConfigPath, $"gphys-{Guid.NewGuid():N}.bundle.tmp");
             bool keepDownloadFile = false;
             long downloadedBytes = 0;
@@ -209,19 +213,18 @@ namespace GPhys.Types
                             GC.WaitForPendingFinalizers();
                         }
                     }
-                    // Validate all bytes downloaded
+                    // did we actually get all of it
                     if (downloadedBytes != fileSize)
                     {
-                        Debug.LogError($"Downloaded bytes ({downloadedBytes}) do not match file size ({fileSize})");
+                        Log.Error($"Downloaded bytes ({downloadedBytes}) do not match file size ({fileSize})");
                         progressCallback?.Invoke(1f, Time.realtimeSinceStartup - startTimeDownload);
                         return (null, Time.realtimeSinceStartup - startTimeDownload);
                     }
                 }
 
                 float totalTime = Time.realtimeSinceStartup - startTimeDownload;
-                Debug.Log($"Download complete. Size: {fileSize} bytes. Time: {totalTime} seconds.");
+                Log.Info($"Download complete. Size: {fileSize} bytes. Time: {totalTime} seconds.");
 
-                // Move temp file to final location
                 if (isMainBundle)
                 {
                     if (File.Exists(configBundlePath))
@@ -229,39 +232,42 @@ namespace GPhys.Types
                     File.Move(tempFilePath, configBundlePath);
                 }
 
-                // Load bundle from file instead of memory to avoid memory issues
                 AssetBundle bundle = null;
                 try
                 {
                     string bundlePath = isMainBundle ? configBundlePath : tempFilePath;
                     bundle = AssetBundle.LoadFromFile(bundlePath);
-                    Debug.Log($"Trying to load AssetBundle from: {bundlePath}");
-                    Debug.Log($"File exists: {File.Exists(bundlePath)}");
+                    Log.Info($"Trying to load AssetBundle from: {bundlePath}");
+                    Log.Info($"File exists: {File.Exists(bundlePath)}");
                     if (File.Exists(bundlePath))
-                        Debug.Log($"File size: {new FileInfo(bundlePath).Length} bytes");
+                        Log.Info($"File size: {new FileInfo(bundlePath).Length} bytes");
                 }
                 catch (Exception ex)
                 {
-                    Debug.LogError($"AssetBundle.LoadFromFile failed: {ex.Message}");
+                    Log.Error($"AssetBundle.LoadFromFile failed: {ex.Message}");
                 }
 
                 if (bundle == null)
                 {
-                    Debug.LogError("AssetBundle.LoadFromFile returned null.");
+                    Log.Error("AssetBundle.LoadFromFile returned null.");
                     progressCallback?.Invoke(1f, totalTime);
                     return (null, totalTime);
                 }
 
                 if (!isMainBundle)
                 {
-                    // Chunk-compressed bundles still read from disk when their scenes load later.
                     keepDownloadFile = true;
-                    Application.quitting += () => DeleteDownloadFile(tempFilePath);
+                    var loaded = bundle;
+                    Application.quitting += () =>
+                    {
+                        if (loaded) loaded.Unload(true);
+                        DeleteDownloadFile(tempFilePath);
+                    };
                 }
 
                 if (isMainBundle)
                 {
-                    // Save version info
+                    // remember which version this was
                     try
                     {
                         using (UnityWebRequest versionRequest = UnityWebRequest.Get(versionUrl))
@@ -289,7 +295,7 @@ namespace GPhys.Types
                     }
                     catch (Exception ex)
                     {
-                        Debug.LogError($"Failed to save version info: {ex.Message}");
+                        Log.Error($"Failed to save version info: {ex.Message}");
                     }
                 }
 
@@ -298,13 +304,30 @@ namespace GPhys.Types
             }
             catch (Exception ex)
             {
-                Debug.LogError($"Bundle download failed: {ex.Message}");
+                Log.Error($"Bundle download failed: {ex.Message}");
                 return (null, Time.realtimeSinceStartup - startTimeDownload);
             }
             finally
             {
                 if (!keepDownloadFile)
                     DeleteDownloadFile(tempFilePath);
+            }
+        }
+
+        private static bool staleDownloadsDeleted;
+
+        private static void DeleteStaleDownloads()
+        {
+            if (staleDownloadsDeleted) return;
+            staleDownloadsDeleted = true;
+            try
+            {
+                foreach (string path in Directory.GetFiles(Paths.ConfigPath, "gphys-*.bundle.tmp"))
+                    DeleteDownloadFile(path);
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+            {
+                Log.Warn($"Could not clean old bundle downloads: {ex.Message}");
             }
         }
 
@@ -316,7 +339,7 @@ namespace GPhys.Types
             }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
             {
-                Debug.LogWarning($"Could not delete bundle download '{path}': {ex.Message}");
+                Log.Warn($"Could not delete bundle download '{path}': {ex.Message}");
             }
         }
         private static async Task<long> GetFileSizeAsync(string url)

@@ -65,7 +65,8 @@ namespace GPhys.Types.Objects
                 {
                     finalPos = hit.point;
                 }
-                ShootLibrary.Instance.FireShot(BulletType.Pistol, shootPoint.position, finalPos, GorillaTagger.Instance.transform, null, 1, new List<Transform>() { this.transform });
+                ShootLibrary.Instance.FireShot(BulletType.Pistol, shootPoint.position, finalPos, owner ? owner.transform : transform,
+                    null, ShootLibrary.Instance.ShotDamageMultiplier(BulletType.Pistol, 3f), new List<Transform> { transform });
             }
 
             if (currentAmmo <= 0)

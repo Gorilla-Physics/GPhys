@@ -39,6 +39,8 @@ namespace GPhys.Types.Objects
         private GraphicRaycaster currentRaycaster;
         private GameObject lastHovered;
         private bool triggerPressed;
+        private Canvas[] canvasCache;
+        private float nextCanvasScan;
 
         private void Start()
         {
@@ -107,10 +109,15 @@ namespace GPhys.Types.Objects
             Vector3 rayOrigin = handTransform.position;
             Vector3 rayDirection = handTransform.forward;
 
-            var canvases = FindObjectsOfType<Canvas>();
-
-            foreach (var canvas in canvases)
+            if (canvasCache == null || Time.unscaledTime >= nextCanvasScan)
             {
+                canvasCache = FindObjectsOfType<Canvas>();
+                nextCanvasScan = Time.unscaledTime + .5f;
+            }
+
+            foreach (var canvas in canvasCache)
+            {
+                if (!canvas) continue;
                 if (canvas.renderMode == RenderMode.WorldSpace)
                 {
                     var raycaster = canvas.GetComponent<GraphicRaycaster>();

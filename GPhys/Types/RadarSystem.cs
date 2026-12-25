@@ -13,59 +13,36 @@
 // THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND.
 // See the GPhys License for details.
 
-using System;
 using System.Collections.Generic;
 using UnityEngine;
 
 namespace GPhys.Types
 {
+    // hl2_vehicle_radar.h, same order. info_radar_target's "type" key is one of these.
+    public enum RadarContact { None = -1, Generic, MagnussonRdu, Dog, AllyInstallation, Enemy, LargeEnemy }
+
     public interface IRadarTrackable
     {
         Vector3 Position { get; }
-        string RadarTag { get; }
+        RadarContact Contact { get; }
+        // meters. below zero means the whole map.
+        float Reach { get; }
         GameObject GameObject { get; }
+        void Spotted();
     }
 
-    public class RadarSystem : Singleton<RadarSystem>
+    // everything that wants to be a dot on the jalopy's dashboard signs up here.
+    public static class RadarSystem
     {
-        private readonly List<IRadarTrackable> _targets = new List<IRadarTrackable>();
+        private static readonly List<IRadarTrackable> targets = new();
 
-        public event Action<IRadarTrackable> TargetRegistered;
+        public static IReadOnlyList<IRadarTrackable> Targets => targets;
 
-        public event Action<IRadarTrackable> TargetUnregistered;
-
-        public void RegisterTarget(IRadarTrackable target)
+        public static void RegisterTarget(IRadarTrackable target)
         {
-            if (target == null || _targets.Contains(target))
-                return;
-
-            _targets.Add(target);
-            TargetRegistered?.Invoke(target);
+            if (target != null && !targets.Contains(target)) targets.Add(target);
         }
 
-        public void UnregisterTarget(IRadarTrackable target)
-        {
-            if (target == null || !_targets.Remove(target))
-                return;
-
-            TargetUnregistered?.Invoke(target);
-        }
-
-        public IReadOnlyList<IRadarTrackable> GetAllTargets() => _targets;
-
-        public IEnumerable<IRadarTrackable> GetTargetsByTag(string tag)
-        {
-            foreach (var t in _targets)
-                if (t.RadarTag == tag)
-                    yield return t;
-        }
-
-        public IEnumerable<IRadarTrackable> GetTargetsInRange(Vector3 center, float radius)
-        {
-            float sqrRadius = radius * radius;
-            foreach (var t in _targets)
-                if ((t.Position - center).sqrMagnitude <= sqrRadius)
-                    yield return t;
-        }
+        public static void UnregisterTarget(IRadarTrackable target) => targets.Remove(target);
     }
 }

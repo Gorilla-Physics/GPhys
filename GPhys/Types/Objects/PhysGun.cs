@@ -14,7 +14,9 @@
 // See the GPhys License for details.
 
 using UnityEngine;
-using Valve.VR;
+using GPhys.PhysNetwork;
+using UnityEngine.InputSystem;
+using UnityEngine.XR;
 
 namespace GPhys.Types.Objects
 {
@@ -38,6 +40,7 @@ namespace GPhys.Types.Objects
 
         private Rigidbody grabbedRigidbody;
         private Vector3 grabOffset;
+        private bool originalGravity;
 
         private bool launchCooldownActive = false;
         private float launchCooldownTime = 4f;
@@ -48,255 +51,185 @@ namespace GPhys.Types.Objects
             if (launchCooldownActive)
             {
                 launchCooldownTimer -= Time.deltaTime;
-                if (launchCooldownTimer <= 0f)
-                {
-                    launchCooldownActive = false;
-                }
+                if (launchCooldownTimer <= 0f) launchCooldownActive = false;
             }
 
-            var devHoldable = gameObject.GetComponent<GPhysHoldable>();
-            bool inHand = devHoldable.isHeld && devHoldable.isMine;
-            bool inLeftHand = false;
-
-            if (inHand)
+            var holdable = GetComponent<GPhysHoldable>();
+            if (holdable && !holdable.isMine)
             {
-                float triggerValue = ControllerInputPoller.TriggerFloat(inLeftHand ? UnityEngine.XR.XRNode.LeftHand : UnityEngine.XR.XRNode.RightHand);
-                if (triggerValue > 0.5f && !isGrabbing && !launchCooldownActive)
-                {
-                    if (!hasPlayedOpenSound)
-                    {
-                        sfxSource.clip = Plugin.Instance.PhysGunSFX[3];
-                        sfxSource.Play();
+                holdable.DrawRemoteUtilityBeam(gunPoint, lineRenderer);
+                return;
+            }
+            if (!gunPoint || !holdable || !holdable.isHeld)
+            {
+                if (lineRenderer) lineRenderer.enabled = false;
+                if (isGrabbing) Release();
+                return;
+            }
 
-                        hasPlayedOpenSound = true;
-                        hasPlayedCloseSound = false;
-                    }
-                    TryGrab();
+            bool desktop = HEVSuit.IsDesktop;
+            var mouse = Mouse.current;
+            var poller = ControllerInputPoller.instance;
+            var leftHand = GorillaLocomotion.GTPlayer.Instance?.LeftHand.controllerTransform;
+            bool left = leftHand && transform.IsChildOf(leftHand);
+            bool firing = desktop ? DesktopMouse.Attack :
+                poller && ControllerInputPoller.TriggerFloat(left ? XRNode.LeftHand : XRNode.RightHand) > .5f;
+            bool launch = desktop ? DesktopMouse.Attack2Pressed :
+                poller && (left ? poller.leftControllerSecondaryButton : poller.rightControllerSecondaryButton);
+            float distanceInput = desktop ? (mouse?.scroll.ReadValue().y ?? 0f) * .008f :
+                poller ? (left ? poller.leftControllerPrimary2DAxis.y : poller.rightControllerPrimary2DAxis.y) * Time.deltaTime : 0f;
+            holdDistance = Mathf.Clamp(holdDistance + distanceInput, 1f, 30f);
+
+            var view = desktop && Camera.main ? Camera.main.transform : gunPoint;
+            var ray = new Ray(view.position, view.forward);
+            if (isGrabbing && (!firing || !grabbedRigidbody && !PhysNetworking.IsGrabbingPlayer(holdable) ||
+                grabbedRigidbody && PhysNetworking.LostGrabbedBody(grabbedRigidbody))) Release();
+            if (firing && !launchCooldownActive)
+            {
+                if (!hasPlayedOpenSound) PlayClaw(3, true);
+                if (!isGrabbing) TryGrab(holdable, ray);
+
+                if (PhysNetworking.UpdateGrabbedPlayer(holdable,
+                    ray.GetPoint(Mathf.Min(holdDistance, PhysNetworking.PhysicsGunPlayerReach)), out var playerPoint))
+                    DrawLine(playerPoint);
+                else if (grabbedRigidbody)
+                {
+                    grabbedRigidbody.linearVelocity = (ray.GetPoint(holdDistance) - grabOffset - grabbedRigidbody.position) * moveSpeed;
+                    DrawLine(grabbedRigidbody.position + grabOffset);
                 }
-                else if (triggerValue < 0.5f && isGrabbing)
-                {
-                    if (!hasPlayedCloseSound)
-                    {
-                        sfxSource.clip = Plugin.Instance.PhysGunSFX[2];
-                        sfxSource.Play();
-
-                        loopsfxSource.Stop();
-
-                        hasPlayedOpenSound = false;
-                        hasPlayedCloseSound = true;
-                    }
-                    Release();
-                }
-
-                if (triggerValue > 0.5f && !launchCooldownActive)
-                {
-                    if (!hasPlayedOpenSound)
-                    {
-                        sfxSource.clip = Plugin.Instance.PhysGunSFX[3];
-                        sfxSource.Play();
-
-                        hasPlayedOpenSound = true;
-                        hasPlayedCloseSound = false;
-                    }
-                }
-                else if (triggerValue < 0.5f && !launchCooldownActive)
-                {
-                    if (!hasPlayedCloseSound)
-                    {
-                        sfxSource.clip = Plugin.Instance.PhysGunSFX[2];
-                        sfxSource.Play();
-
-                        loopsfxSource.Stop();
-
-                        hasPlayedOpenSound = false;
-                        hasPlayedCloseSound = true;
-                    }
-                }
-
-                // Whoever is reading this, please forgive me for this thumbstick code.
-                // I know it's not the best way to handle thumbstick input, but it works for now.
-                // I am in debbuging hell right now.
-
-                float thumbstickY = inLeftHand ? SteamVR_Actions.gorillaTag_LeftJoystick2DAxis.GetAxis(inLeftHand ? SteamVR_Input_Sources.LeftHand : SteamVR_Input_Sources.RightHand).y : SteamVR_Actions.gorillaTag_RightJoystick2DAxis.GetAxis(inLeftHand ? SteamVR_Input_Sources.LeftHand : SteamVR_Input_Sources.RightHand).y;
-                if (thumbstickY != 0)
-                {
-                    holdDistance = Mathf.Clamp(holdDistance + thumbstickY * Time.deltaTime, 1f, 30f);
-                }
-
-                if (grabbedRigidbody != null)
-                {
-                    MoveObject();
-                    DrawLine();
-                }
-
-                if (grabbedRigidbody == null && isGrabbing)
-                {
-                    Release();
-                }
-
-                if (isGrabbing)
-                {
-                    if (!loopsfxSource.isPlaying)
-                    {
-                        loopsfxSource.clip = Plugin.Instance.PhysGunSFX[8];
-                        loopsfxSource.Play();
-                    }
-                    if ((inLeftHand ? ControllerInputPoller.instance.leftControllerSecondaryButton : ControllerInputPoller.instance.rightControllerSecondaryButton) && !launchCooldownActive)
-                    {
-                        LaunchObject();
-                    }
-                }
-                else
-                {
-                    if (loopsfxSource.isPlaying)
-                    {
-                        loopsfxSource.Stop();
-                    }
-                }
-
-                if (triggerValue > 0.5f && !launchCooldownActive)
-                {
-                    Ray ray = new Ray(gunPoint.position, gunPoint.forward);
-                    if (!isGrabbing)
-                    {
-                        if (Physics.Raycast(ray, out RaycastHit hit, maxDistance))
-                        {
-                            lineRenderer.enabled = true;
-                            lineRenderer.SetPosition(0, gunPoint.position);
-                            lineRenderer.SetPosition(1, hit.point);
-                        }
-                        else
-                        {
-                            lineRenderer.enabled = false;
-                        }
-                    }
-                }
-                else if (!isGrabbing)
-                {
+                else if (Physics.Raycast(ray, out var hit, maxDistance))
+                    DrawLine(hit.point);
+                else if (lineRenderer)
                     lineRenderer.enabled = false;
+
+                if (isGrabbing && loopsfxSource && !loopsfxSource.isPlaying)
+                    loopsfxSource.Play();
+                if (isGrabbing && launch)
+                {
+                    if (grabbedRigidbody) LaunchObject(ray.direction);
+                    else
+                    {
+                        PhysNetworking.ReleaseGrabbedPlayer(holdable, ray.direction);
+                        Release();
+                        PlayLaunchEffects();
+                    }
                 }
             }
             else
             {
-                lineRenderer.enabled = false;
-                if (isGrabbing)
-                {
-                    Release();
-                }
+                if (lineRenderer) lineRenderer.enabled = false;
+                if (!launchCooldownActive && !hasPlayedCloseSound) PlayClaw(2, false);
             }
+            holdable.UpdateUtilityBeam("physbeam", lineRenderer);
         }
 
-        private void TryGrab()
+        private void TryGrab(GPhysHoldable holdable, Ray ray)
         {
-            if (launchCooldownActive)
+            bool hitSomething = Physics.Raycast(ray, out var hit, maxDistance, Physics.DefaultRaycastLayers,
+                QueryTriggerInteraction.Ignore);
+            float playerRange = Mathf.Min(maxDistance, PhysNetworking.PhysicsGunPlayerReach);
+            if (PhysNetworking.TryGrabPlayer(holdable, ray, playerRange, Mathf.Min(holdDistance, playerRange), hit))
+            {
+                isGrabbing = true;
                 return;
-
-            Ray ray = new Ray(gunPoint.position, gunPoint.forward);
-            if (Physics.Raycast(ray, out RaycastHit hit, maxDistance))
-            {
-                Rigidbody rb = hit.collider.attachedRigidbody;
-                if (rb != null && !rb.isKinematic)
-                {
-                    if (!ModdingLockedMeasures.isInModdedLobby && rb.transform.root == GorillaTagger.Instance.transform.root)
-                    {
-                        return;
-                    }
-
-                    grabbedRigidbody = rb;
-                    grabbedRigidbody.useGravity = false;
-                    grabOffset = hit.point - rb.position;
-                    isGrabbing = true;
-
-                    if (grabbedRigidbody.transform.root.gameObject.GetComponent<CombineMine>())
-                    {
-                        grabbedRigidbody.transform.root.gameObject.GetComponent<CombineMine>().launchedByPhysGun = false;
-                        grabbedRigidbody.transform.root.gameObject.GetComponent<CombineMine>().TryPickupPhysgun();
-                    }
-                    if (grabbedRigidbody.transform.root.gameObject.GetComponent<StriderBuster>() != null)
-                    {
-                        grabbedRigidbody.transform.root.gameObject.GetComponent<StriderBuster>().GrabbedByPlayer();
-                    }
-                }
             }
+
+            if (hitSomething) Maps.Source.SourceFrozenProp.Grabbed(hit.collider);
+            var body = Vehicles.Jalopy.PullCargo(ray, hit);
+            bool cargo = body;
+            if (!cargo && (!hitSomething || IsPlayerCollider(hit.collider))) return;
+            if (!cargo) body = hit.rigidbody;
+            if (!body || !PhysNetworking.TakeForGrab(body)) return;
+            grabbedRigidbody = body;
+            originalGravity = body.useGravity;
+            body.useGravity = false;
+            grabOffset = cargo ? Vector3.zero : hit.point - body.position;
+            isGrabbing = true;
+
+            var root = body.transform.root;
+            if (root.TryGetComponent<CombineMine>(out var mine))
+            {
+                mine.launchedByPhysGun = false;
+                mine.TryPickupPhysgun();
+            }
+            if (root.TryGetComponent<RollerMine>(out var roller)) roller.OnPhysGunPickup();
+            if (root.TryGetComponent<StriderBuster>(out var buster))
+                buster.GrabbedByPlayer(Release);
+            Maps.Source.SourceEntityIO.WeaponHands(body, Maps.Source.SourceEntityIO.HandUse.Grab);
         }
 
-        private void LaunchObject()
+        internal static bool IsPlayerCollider(Collider collider) => collider &&
+            (collider.GetComponentInParent<VRRig>() || collider.GetComponentInParent<GorillaLocomotion.GTPlayer>());
+
+        internal void ReplayClaw(bool open) => PlayClaw(open ? 3 : 2, open);
+
+        private void PlayClaw(int clip, bool open)
         {
-            if (grabbedRigidbody != null)
-            {
-                Vector3 launchDirection = gunPoint.forward;
-                float launchForce = 270f;
-
-                grabbedRigidbody.useGravity = true;
-                grabbedRigidbody.velocity = Vector3.zero;
-                grabbedRigidbody.AddForce(launchDirection * launchForce, ForceMode.Impulse);
-
-                if (grabbedRigidbody.transform.root.gameObject.GetComponent<ExplosiveObject>() != null)
-                {
-                    grabbedRigidbody.transform.root.gameObject.GetComponent<ExplosiveObject>().destructOnTouch = true;
-                }
-
-                if(grabbedRigidbody.transform.root.gameObject.GetComponent<CombineMine>())
-                {
-                    grabbedRigidbody.transform.root.gameObject.GetComponent<CombineMine>().launchedByPhysGun = true;
-                }
-
-                if (grabbedRigidbody.transform.root.gameObject.GetComponent<StriderBuster>() != null)
-                {
-                    grabbedRigidbody.transform.root.gameObject.GetComponent<StriderBuster>().launchedByPlayer = true;
-                }
-
-                Release();
-
-                launchParticles.Play();
-
-                grabbedRigidbody = null;
-                isGrabbing = false;
-
-                if (sfxSource != null)
-                {
-                    sfxSource.clip = Plugin.Instance.PhysGunSFX[9];
-                    sfxSource.Play();
-                }
-
-                launchCooldownActive = true;
-                launchCooldownTimer = launchCooldownTime;
-            }
+            PhysNetworking.SendWeaponAction(GetComponent<GPhysHoldable>(), "physclaws", open ? "1" : "0");
+            hasPlayedOpenSound = open;
+            hasPlayedCloseSound = !open;
+            if (!sfxSource || Plugin.Instance.PhysGunSFX.Length <= clip) return;
+            sfxSource.clip = Plugin.Instance.PhysGunSFX[clip];
+            sfxSource.Play();
         }
 
-        private void MoveObject()
+        private void LaunchObject(Vector3 direction)
         {
-            Vector3 targetPos = gunPoint.position + gunPoint.forward * holdDistance - grabOffset;
-            Vector3 direction = targetPos - grabbedRigidbody.position;
-            grabbedRigidbody.velocity = direction * moveSpeed;
+            var body = grabbedRigidbody;
+            var root = body.transform.root;
+            Release();
+            body.useGravity = true;
+            body.linearVelocity = Vector3.zero;
+            body.AddForce(direction * 270f, ForceMode.Impulse);
+            if (root.TryGetComponent<ExplosiveObject>(out var explosive)) explosive.destructOnTouch = true;
+            if (root.TryGetComponent<CombineMine>(out var mine)) mine.launchedByPhysGun = true;
+            if (root.TryGetComponent<RollerMine>(out var roller)) roller.OnPhysGunDrop(true);
+            if (root.TryGetComponent<StriderBuster>(out var buster)) buster.launchedByPlayer = true;
+            Maps.Source.SourceEntityIO.WeaponHands(body, Maps.Source.SourceEntityIO.HandUse.Launch);
+            PlayLaunchEffects();
+        }
+
+        private void PlayLaunchEffects()
+        {
+            if (launchParticles) launchParticles.Play();
+            if (sfxSource && Plugin.Instance.PhysGunSFX.Length > 9)
+            {
+                sfxSource.clip = Plugin.Instance.PhysGunSFX[9];
+                sfxSource.Play();
+            }
+            launchCooldownActive = true;
+            launchCooldownTimer = launchCooldownTime;
         }
 
         private void Release()
         {
-            if (grabbedRigidbody.transform.root.gameObject.GetComponent<CombineMine>())
+            PhysNetworking.ReleaseGrabbedPlayer(GetComponent<GPhysHoldable>());
+            if (grabbedRigidbody)
             {
-                grabbedRigidbody.transform.root.gameObject.GetComponent<CombineMine>().TryDropPhysgun();
+                var root = grabbedRigidbody.transform.root;
+                if (root.TryGetComponent<CombineMine>(out var mine)) mine.TryDropPhysgun();
+                if (root.TryGetComponent<RollerMine>(out var roller) && roller.m_bHeld) roller.OnPhysGunDrop(false);
+                if (root.TryGetComponent<StriderBuster>(out var buster)) buster.ReleasedByPlayer();
+                grabbedRigidbody.useGravity = originalGravity;
+                Maps.Source.SourceEntityIO.WeaponHands(grabbedRigidbody, Maps.Source.SourceEntityIO.HandUse.Drop);
             }
-
-            if (grabbedRigidbody.transform.root.gameObject.GetComponent<StriderBuster>() != null)
-            {
-                grabbedRigidbody.transform.root.gameObject.GetComponent<StriderBuster>().ReleasedByPlayer();
-            }
-
-            if (grabbedRigidbody != null)
-            {
-                grabbedRigidbody.useGravity = true;
-                grabbedRigidbody = null;
-            }
-
+            grabbedRigidbody = null;
             isGrabbing = false;
+            if (loopsfxSource) loopsfxSource.Stop();
         }
 
-        private void DrawLine()
+        private void OnDisable()
         {
+            if (isGrabbing) Release();
+            if (lineRenderer) lineRenderer.enabled = false;
+        }
+
+        private void DrawLine(Vector3 point)
+        {
+            if (!lineRenderer) return;
             lineRenderer.enabled = true;
             lineRenderer.SetPosition(0, gunPoint.position);
-            lineRenderer.SetPosition(1, grabbedRigidbody.position + grabOffset);
+            lineRenderer.SetPosition(1, point);
         }
     }
 }

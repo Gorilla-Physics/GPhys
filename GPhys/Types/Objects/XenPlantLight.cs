@@ -27,6 +27,21 @@ namespace GPhys.Types.Objects
 {
     public class XenPlantLight : GNPC
     {
+        private static AudioClip[] _ActivationSoundsClips;
+        internal static AudioClip[] ActivationSounds => _ActivationSoundsClips ??= new AudioClip[]
+        {
+            GSounds.Get("xpl_activation1"),
+            GSounds.Get("xpl_activation2"),
+            GSounds.Get("xpl_activation3"),
+        };
+        private static AudioClip[] _AmbientSoundsClips;
+        internal static AudioClip[] AmbientSounds => _AmbientSoundsClips ??= new AudioClip[]
+        {
+            GSounds.Get("xpl_ambient1"),
+            GSounds.Get("xpl_ambient2"),
+            GSounds.Get("xpl_ambient3"),
+        };
+
         public override string NpcClass => "Friendly";
 
         private enum State
@@ -217,7 +232,7 @@ namespace GPhys.Types.Objects
 
         public override void HandleForceChangeState(string newState)
         {
-            // find the state enum value
+            // which state did they mean
             if (Enum.TryParse<State>(newState, out State parsedState))
             {
                 ChangeState(parsedState);
@@ -279,6 +294,18 @@ namespace GPhys.Types.Objects
 
             var stateInfo = animator.GetCurrentAnimatorStateInfo(0);
             return stateInfo.normalizedTime >= 1.0f && !animator.IsInTransition(0);
+        }
+
+        private bool possessedLightOn = true;
+        protected internal override float PossessedAttackInterval => .65f;
+
+        protected internal override bool UsePossessedAbility(Vector3 aim, bool reload)
+        {
+            if (reload) return false;
+            possessedLightOn = !possessedLightOn;
+            if (possessedLightOn) LightOn();
+            else LightOff();
+            return true;
         }
 
         private void LightOn()

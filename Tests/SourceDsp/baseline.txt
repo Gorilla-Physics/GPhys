@@ -1,0 +1,167 @@
+preset   0 peak    -6.02 rms   -55.48 rt60     10.0 tail     0
+preset   1 peak    -6.02 rms   -55.48 rt60     10.0 tail     0
+preset   2 peak    -6.57 rms   -55.78 rt60     10.0 tail   880
+preset   3 peak    -7.22 rms   -56.33 rt60     10.0 tail  1340
+preset   4 peak   -10.03 rms   -58.35 rt60    390.0 tail  1999
+preset   5 peak    -8.80 rms   -57.43 rt60     90.0 tail   551
+preset   6 peak    -9.20 rms   -57.57 rt60    150.0 tail  1995
+preset   7 peak   -13.78 rms   -61.64 rt60    350.0 tail  1999
+preset   8 peak    -7.57 rms   -56.34 rt60     80.0 tail  1999
+preset   9 peak    -7.57 rms   -56.29 rt60    130.0 tail  1999
+preset  10 peak    -7.45 rms   -56.22 rt60     80.0 tail  1999
+preset  11 peak   -10.73 rms   -59.37 rt60    130.0 tail   880
+preset  12 peak   -10.22 rms   -59.33 rt60     10.0 tail   836
+preset  13 peak   -21.00 rms   -64.37 rt60    250.0 tail  1200
+preset  14 peak   -21.16 rms   -61.11 rt60    200.0 tail  1999
+preset  15 peak   -33.33 rms   -69.53 rt60   2000.0 tail  1999
+preset  16 peak   -36.16 rms   -70.57 rt60   2000.0 tail  1999
+preset  17 peak    -7.57 rms   -56.38 rt60     80.0 tail  1999
+preset  18 peak    -7.59 rms   -56.45 rt60     60.0 tail  1999
+preset  19 peak    -7.52 rms   -56.39 rt60     80.0 tail  1999
+preset  20 peak    -7.93 rms   -56.84 rt60    340.0 tail  1832
+preset  21 peak    -7.93 rms   -56.87 rt60    440.0 tail  1651
+preset  22 peak    -7.93 rms   -56.91 rt60    790.0 tail  1570
+preset  23 peak   -15.49 rms   -63.96 rt60    310.0 tail  1050
+preset  24 peak   -14.56 rms   -63.39 rt60    410.0 tail  1800
+preset  25 peak   -14.82 rms   -63.05 rt60   2000.0 tail  1999
+preset  26 peak   -10.85 rms   -59.79 rt60    440.0 tail  1651
+preset  27 peak   -10.85 rms   -59.79 rt60    440.0 tail  1651
+preset  28 peak   -10.85 rms   -59.79 rt60    440.0 tail  1651
+preset  29 peak   -10.85 rms   -59.79 rt60    440.0 tail  1651
+preset  30 peak   -22.30 rms   -65.27 rt60     10.0 tail     0
+preset  31 peak   -31.69 rms   -70.03 rt60     90.0 tail    81
+preset  32 peak   -44.38 rms   -82.01 rt60   2000.0 tail   110
+preset  33 peak   -44.38 rms   -82.01 rt60   2000.0 tail   110
+preset  34 peak   -44.38 rms   -82.01 rt60   2000.0 tail   110
+preset  35 peak   -18.06 rms   -22.33 rt60   2000.0 tail  1999
+preset  36 peak   -18.06 rms   -22.33 rt60   2000.0 tail  1999
+preset  37 peak   -18.06 rms   -22.33 rt60   2000.0 tail  1999
+preset  38 peak   -30.25 rms   -72.58 rt60     10.0 tail     1
+preset  39 peak   -26.04 rms   -29.03 rt60   2000.0 tail  1993
+preset  40 peak    -6.02 rms   -55.48 rt60    110.0 tail   100
+preset  41 peak    -6.02 rms   -55.48 rt60     10.0 tail     0
+preset  42 peak    -6.02 rms   -55.48 rt60     10.0 tail     0
+preset  43 peak    -6.02 rms   -55.48 rt60     10.0 tail     0
+preset  44 peak  -144.00 rms  -144.00 rt60      0.0 tail     0
+preset  45 peak    -6.02 rms   -55.48 rt60    110.0 tail   100
+preset  46 peak  -144.00 rms  -144.00 rt60      0.0 tail     0
+preset  47 peak   -12.04 rms   -58.48 rt60    110.0 tail   100
+preset  48 peak  -144.00 rms  -144.00 rt60      0.0 tail     0
+preset  49 peak    -6.02 rms   -55.48 rt60     10.0 tail     0
+preset  50 peak    -6.02 rms   -55.48 rt60     10.0 tail     0
+preset  51 peak    -6.02 rms   -55.48 rt60     10.0 tail     0
+preset  52 peak    -6.02 rms   -55.48 rt60     10.0 tail     0
+preset  53 peak    -6.02 rms   -55.48 rt60     10.0 tail     0
+preset  54 peak    -6.02 rms   -55.48 rt60     10.0 tail     0
+preset  55 peak    -6.54 rms   -52.48 rt60     10.0 tail     0
+preset  56 peak   -13.25 rms   -55.34 rt60     10.0 tail     0
+preset  57 peak   -12.87 rms   -57.07 rt60    370.0 tail  1980
+preset  58 peak   -11.65 rms   -57.59 rt60     10.0 tail     0
+preset  59 peak   -15.19 rms   -57.27 rt60     10.0 tail     0
+preset  60 peak    -6.02 rms   -55.48 rt60     10.0 tail     0
+preset  61 peak    -6.02 rms   -55.48 rt60     10.0 tail     0
+preset  62 peak    -6.02 rms   -55.48 rt60     10.0 tail     0
+preset  63 peak    -6.02 rms   -55.48 rt60     10.0 tail     0
+preset  64 peak    -6.02 rms   -55.48 rt60     10.0 tail     0
+preset  65 peak    -6.02 rms   -55.48 rt60     10.0 tail     0
+preset  66 peak    -6.02 rms   -55.48 rt60     10.0 tail     0
+preset  67 peak    -6.02 rms   -55.48 rt60     10.0 tail     0
+preset  68 peak    -6.02 rms   -55.48 rt60     10.0 tail     0
+preset  69 peak    -6.02 rms   -55.48 rt60     10.0 tail     0
+preset  70 peak    -6.02 rms   -55.48 rt60     10.0 tail     0
+preset  71 peak    -6.02 rms   -55.48 rt60     10.0 tail     0
+preset  72 peak    -6.02 rms   -55.48 rt60     10.0 tail     0
+preset  73 peak    -6.02 rms   -55.48 rt60     10.0 tail     0
+preset  74 peak    -6.02 rms   -55.48 rt60     10.0 tail     0
+preset  75 peak    -6.02 rms   -55.48 rt60     10.0 tail     0
+preset  76 peak    -6.02 rms   -55.48 rt60     10.0 tail     0
+preset  77 peak    -6.02 rms   -55.48 rt60     10.0 tail     0
+preset  78 peak    -6.02 rms   -55.48 rt60     10.0 tail     0
+preset  79 peak    -6.02 rms   -55.48 rt60     10.0 tail     0
+preset  80 peak    -6.02 rms   -55.48 rt60     10.0 tail     0
+preset  81 peak    -6.02 rms   -55.48 rt60     10.0 tail     0
+preset  82 peak    -6.02 rms   -55.48 rt60     10.0 tail     0
+preset  83 peak    -6.02 rms   -55.48 rt60     10.0 tail     0
+preset  84 peak    -6.02 rms   -55.48 rt60     10.0 tail     0
+preset  85 peak    -6.02 rms   -55.48 rt60     10.0 tail     0
+preset  86 peak    -6.02 rms   -55.48 rt60     10.0 tail     0
+preset  87 peak    -6.02 rms   -55.48 rt60     10.0 tail     0
+preset  88 peak    -6.02 rms   -55.48 rt60     10.0 tail     0
+preset  89 peak    -6.02 rms   -55.48 rt60     10.0 tail     0
+preset  90 peak    -6.02 rms   -55.48 rt60     10.0 tail     0
+preset  91 peak    -6.02 rms   -55.48 rt60     10.0 tail     0
+preset  92 peak    -6.02 rms   -55.48 rt60     10.0 tail     0
+preset  93 peak    -6.02 rms   -55.48 rt60     10.0 tail     0
+preset  94 peak    -6.02 rms   -55.48 rt60     10.0 tail     0
+preset  95 peak    -6.02 rms   -55.48 rt60     10.0 tail     0
+preset  96 peak    -6.02 rms   -55.48 rt60     10.0 tail     0
+preset  97 peak    -6.02 rms   -55.48 rt60     10.0 tail     0
+preset  98 peak    -6.02 rms   -55.48 rt60     10.0 tail     0
+preset  99 peak    -6.02 rms   -55.48 rt60     10.0 tail     0
+preset 100 peak    -7.22 rms   -56.33 rt60     10.0 tail  1340
+preset 101 peak  -144.00 rms  -144.00 rt60      0.0 tail     0
+preset 102 peak    -5.73 rms   -54.68 rt60     10.0 tail   715
+preset 103 peak    -8.41 rms   -57.10 rt60     60.0 tail  1999
+preset 104 peak    -3.85 rms   -52.66 rt60    100.0 tail  1999
+preset 105 peak    -8.36 rms   -57.05 rt60     60.0 tail  1999
+preset 106 peak    -3.10 rms   -52.17 rt60     10.0 tail   640
+preset 107 peak    -2.89 rms   -51.86 rt60     40.0 tail  1997
+preset 108 peak    -3.10 rms   -52.17 rt60     10.0 tail   640
+preset 109 peak    -2.89 rms   -51.86 rt60     40.0 tail  1997
+preset 110 peak    -5.46 rms   -53.67 rt60     30.0 tail   224
+preset 111 peak    -4.02 rms   -53.34 rt60     10.0 tail   400
+preset 112 peak    -5.85 rms   -53.67 rt60     80.0 tail  1999
+preset 113 peak    -2.89 rms   -51.87 rt60     40.0 tail  1999
+preset 114 peak    -6.70 rms   -54.51 rt60     90.0 tail  1999
+preset 115 peak    -4.52 rms   -53.15 rt60     60.0 tail  1999
+preset 116 peak    -6.62 rms   -54.28 rt60    130.0 tail  1999
+preset 117 peak    -4.36 rms   -52.78 rt60    280.0 tail  1999
+preset 118 peak    -6.94 rms   -56.00 rt60     60.0 tail   400
+preset 119 peak    -6.94 rms   -56.32 rt60     10.0 tail   500
+preset 120 peak    -7.33 rms   -56.00 rt60     90.0 tail  1999
+preset 121 peak    -7.33 rms   -56.32 rt60    140.0 tail  1999
+preset 122 peak    -6.94 rms   -55.71 rt60    110.0 tail   450
+preset 123 peak    -6.94 rms   -56.07 rt60     60.0 tail   400
+preset 124 peak    -7.33 rms   -55.72 rt60    140.0 tail  1997
+preset 125 peak    -7.33 rms   -56.07 rt60     90.0 tail  1986
+preset 126 peak    -4.44 rms   -53.61 rt60     10.0 tail     9
+preset 127 peak    -4.44 rms   -53.85 rt60     10.0 tail     6
+preset 128 peak    -4.83 rms   -53.61 rt60     40.0 tail  1999
+preset 129 peak    -4.83 rms   -53.88 rt60     40.0 tail  1999
+preset 130 peak   -30.03 rms   -68.07 rt60   2000.0 tail  1999
+preset 131 peak   -36.54 rms   -69.76 rt60   2000.0 tail  1999
+preset 132 peak   -30.03 rms   -68.05 rt60   2000.0 tail  1999
+preset 133 peak   -36.54 rms   -69.74 rt60   2000.0 tail  1999
+room duct         preset  60 shape  1 size 1 refl 3 diff 0
+room duct         peak    -3.57 rms   -20.35 rt60    680.0 tail  1999
+room hall         preset  61 shape  2 size 1 refl 2 diff 0
+room hall         peak     2.17 rms   -15.46 rt60    330.0 tail  1999
+room tunnel       preset  62 shape  3 size 3 refl 3 diff 0
+room tunnel       peak     0.43 rms   -16.85 rt60   1670.0 tail  1999
+room shaft        preset  63 shape  2 size 1 refl 2 diff 0
+room shaft        peak     2.44 rms   -14.75 rt60    320.0 tail  1999
+room closet       preset  64 shape  0 size 0 refl 2 diff 0
+room closet       peak    -2.03 rms   -18.77 rt60    610.0 tail  1999
+room small room   preset  65 shape  0 size 2 refl 2 diff 0
+room small room   peak    -1.69 rms   -19.93 rt60   1100.0 tail  1999
+room big room     preset  66 shape  0 size 4 refl 2 diff 0
+room big room     peak    -2.78 rms   -19.98 rt60   2000.0 tail  1999
+room tiled bath   preset  67 shape  0 size 0 refl 3 diff 0
+room tiled bath   peak    -1.85 rms   -18.56 rt60    670.0 tail  1999
+room carpeted     preset  68 shape  0 size 2 refl 0 diff 0
+room carpeted     peak    -2.66 rms   -20.86 rt60    900.0 tail  1999
+room courtyard    preset  69 shape  6 size 3 refl 2 diff 0
+room courtyard    peak    -7.14 rms   -22.35 rt60   1380.0 tail  1934
+room alley        preset  70 shape  5 size 1 refl 2 diff 0
+room alley        peak    -4.99 rms   -21.53 rt60    500.0 tail   750
+room street       preset  71 shape  4 size 3 refl 2 diff 0
+room street       peak    -6.78 rms   -23.34 rt60    570.0 tail   780
+room open yard    preset  72 shape 10 size 3 refl 2 diff 0
+room open yard    peak    -7.14 rms   -22.35 rt60   1380.0 tail  1934
+room open street  preset  73 shape  9 size 3 refl 2 diff 0
+room open street  peak    -6.78 rms   -23.34 rt60    570.0 tail   780
+room open wall    preset  74 shape  8 size 3 refl 2 diff 0
+room open wall    peak   -11.78 rms   -29.37 rt60   2000.0 tail  1999
+room open field   preset  75 shape  7 size 4 refl 0 diff 0
+room open field   peak   -14.57 rms   -31.49 rt60   2000.0 tail  1999
+facingaway preset 30 keeps 0.901 at 1 khz, 0.059 at 10 khz

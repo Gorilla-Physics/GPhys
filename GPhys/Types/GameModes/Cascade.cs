@@ -24,9 +24,11 @@ using UnityEngine;
 
 namespace GPhys.Types.GameModes
 {
-    /// <summary>
-    /// A gamemode where a residence cascade of events occurs, and the player has to fight off a ton of enemies.
-    /// </summary>
+    internal sealed class CascadeArena : Maps.BuiltInMapCatalog.SceneMap
+    {
+        public CascadeArena() : base("Cascade", "gp_cascade") { }
+    }
+
     public class Cascade : CGPhysGameMode
     {
         public int initialWaveSize = 5;
@@ -93,7 +95,7 @@ namespace GPhys.Types.GameModes
                 return;
             }
 
-            // Remove dead enemies from list
+            // dead ones dont get to count
             spawnedEnemies.RemoveAll(e => e == null || e.IsDead);
 
             enemiesAlive = spawnedEnemies.Count;
@@ -114,18 +116,7 @@ namespace GPhys.Types.GameModes
 
         public override void IntermissionUpdate()
         {
-            // Could show UI or countdown here
-        }
-
-        public override void StartGame()
-        {
-            base.StartGame();
-        }
-
-        public override void EndGame()
-        {
-            base.EndGame();
-            CleanupEnemies();
+            // a countdown would be cute here. tomorrow. its 1am
         }
 
         private void StartNextWave()
@@ -147,7 +138,7 @@ namespace GPhys.Types.GameModes
 
         private void OnEnemyDeath(GNPC npc)
         {
-            // Will be cleaned up in GameUpdate
+            // GameUpdate sweeps up the bodies, zzz
         }
 
         private void CleanupEnemies()

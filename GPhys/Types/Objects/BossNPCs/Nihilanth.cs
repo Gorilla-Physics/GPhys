@@ -144,7 +144,7 @@ namespace GPhys.Types.Objects.BossNPCs
                 distance = local;
             }
             Consider(GlobalGorillaTransform);
-            foreach (var npc in Plugin.SpawnedGNPCs_GNPCType)
+            foreach (var npc in GNPC.TargetableNPCs)
                 if (npc != null) Consider(npc.transform);
             if (GlobalPlayerManager.Instance != null)
                 foreach (var rig in GlobalPlayerManager.Instance.ActiveRigs)
@@ -340,25 +340,45 @@ namespace GPhys.Types.Objects.BossNPCs
         {
             base.FixedUpdate();
             if (body == null || state == State.Dead || (!canThink && !isDead)) return;
+            FlyNihilanth(new Vector3(spawn.x, requestedHeight, spawn.z));
+            Transform focus = state == State.Recharge && recharger != null ? recharger.transform : enemy;
+            if (!isDead && focus != null) RotateFlight(Vector3.ProjectOnPlane(focus.position - body.position, Vector3.up));
+        }
+
+        protected internal override bool DrivePossessedFlight(Vector3 input, Vector3 forward, bool sprint)
+        {
+            if (!body) return false;
+            var position = body.position;
+            var horizontal = Vector3.ProjectOnPlane(input, Vector3.up) * (Time.fixedDeltaTime * (sprint ? 5f : 3f));
+            if (horizontal.sqrMagnitude > .00001f && WorldRay(position, horizontal.normalized, horizontal.magnitude + .3f, out _))
+                horizontal = Vector3.zero;
+            var goal = position + horizontal;
+            goal.y = position.y + input.y * (sprint ? 4f : 2.5f);
+            FlyNihilanth(goal);
+            RotateFlight(forward);
+            return true;
+        }
+
+        private void FlyNihilanth(Vector3 destination)
+        {
             if (Time.time >= nextFlightScan)
                 SurveyFlightBounds();
             Vector3 pos = body.position;
-            float goal = isDead ? upper : Mathf.Clamp(requestedHeight, lower, upper);
+            float goal = isDead ? upper : Mathf.Clamp(destination.y, lower, upper);
             float targetSpeed = Mathf.Clamp((goal - pos.y) * 1.7f, -6f, isDead ? 10f : 6f);
             verticalSpeed = Mathf.MoveTowards(verticalSpeed, targetSpeed, 14f * Time.fixedDeltaTime);
             float height = Mathf.Clamp(pos.y + verticalSpeed * Time.fixedDeltaTime, lower, upper);
             if (height < pos.y && WorldRay(pos + Vector3.up * HullBottom, Vector3.down,
                 pos.y - height + FloorClearance, out var imminentFloor))
                 height = Mathf.Min(pos.y, imminentFloor.point.y - HullBottom + FloorClearance);
-            body.MovePosition(new Vector3(spawn.x, height, spawn.z));
+            body.MovePosition(new Vector3(destination.x, height, destination.z));
             if (height == lower || height == upper) verticalSpeed = 0f;
-            Transform focus = state == State.Recharge && recharger != null ? recharger.transform : enemy;
-            if (!isDead && focus != null)
-            {
-                Vector3 direction = Vector3.ProjectOnPlane(focus.position - pos, Vector3.up);
-                if (direction.sqrMagnitude > .01f)
-                    body.MoveRotation(Quaternion.RotateTowards(body.rotation, Quaternion.LookRotation(direction), 95f * Time.fixedDeltaTime));
-            }
+        }
+
+        private void RotateFlight(Vector3 direction)
+        {
+            if (direction.sqrMagnitude > .01f)
+                body.MoveRotation(Quaternion.RotateTowards(body.rotation, Quaternion.LookRotation(direction), 95f * Time.fixedDeltaTime));
         }
 
         private void SurveyFlightBounds()
@@ -370,7 +390,8 @@ namespace GPhys.Types.Objects.BossNPCs
             float radius = Mathf.Max(flightEnvelope.size.x, flightEnvelope.size.z) * .45f;
             float floor = float.NegativeInfinity;
             float ceiling = float.PositiveInfinity;
-            Vector3 origin = new Vector3(spawn.x, position.y + (below + above) * .5f, spawn.z);
+            var column = isBeingMindControlled ? position : spawn;
+            Vector3 origin = new Vector3(column.x, position.y + (below + above) * .5f, column.z);
             for (int i = 0; i < 9; i++)
             {
                 float angle = i * Mathf.PI * .25f;
@@ -659,6 +680,19 @@ namespace GPhys.Types.Objects.BossNPCs
             PlaySound(beamSound);
         }
 
+        protected internal override float PossessedAttackInterval => .55f;
+
+        protected internal override bool UsePossessedAbility(Vector3 aim, bool reload)
+        {
+            if (reload) return false;
+            var target = PossessionAimVictim(aim, 70f);
+            if (!target || !IsEnemy(target)) return true;
+            var shot = new GameObject("Nihilanth zap orb");
+            shot.transform.position = EyePosition() + aim;
+            shot.AddComponent<NihilanthOrb>().Launch(this, target, Vector3.zero, false, zapMaterial, warpSound);
+            return true;
+        }
+
         private bool LaunchBall(Vector3 origin, bool teleport)
         {
             if (!IsEnemy(enemy)) return false;
@@ -700,8 +734,7 @@ namespace GPhys.Types.Objects.BossNPCs
                     npc.TakeDamage(30f, DamageType.Shock, "Nihilanth");
                 else if (target == GlobalGorillaTransform && GTHealth.Instance != null)
                     GTHealth.Instance.Damage(30f, DamageType.Shock, "Nihilanth");
-                else if (target.GetComponentInParent<VRRig>() is VRRig rig && rig.Creator != null)
-                    PhysNetworking.SendNetwEvent("harmplayer", rig.Creator.UserId, "30", "Nihilanth");
+                else RetroPlayerTargets.DamageRemote(target, 30f, "Nihilanth", this, DamageType.Shock);
                 DrawBeam(position, AGrunt.AimPoint(target), new Color(.45f, .6f, 1f), .14f, .18f);
             }
             var flash = Controller.CreateSprite("Nihilanth orb impact", flashMaterial, position, .85f * QuadScale);
@@ -714,8 +747,7 @@ namespace GPhys.Types.Objects.BossNPCs
             if (friends.Count >= 3) return;
             Vector3 from = position + Vector3.up * 2f;
             GNPC friend;
-            if (reinforcements % 2 == 0 && WorldRay(from, Vector3.down, 12f, out var ground) &&
-                Plugin.Instance.VortigauntPrefab != null)
+            if (reinforcements % 2 == 0 && WorldRay(from, Vector3.down, 12f, out var ground))
                 friend = Plugin.Instance.SpawnVortigaunt(ground.point + Vector3.up * .15f, Quaternion.identity);
             else
                 friend = Plugin.Instance.SpawnAlienController(from, Quaternion.identity);
@@ -810,7 +842,7 @@ namespace GPhys.Types.Objects.BossNPCs
             light.intensity = 1.5f;
             if (teleport && warpSound != null)
             {
-                var hum = gameObject.AddComponent<AudioSource>();
+                var hum = gameObject.AddEmitter();
                 hum.clip = warpSound;
                 hum.spatialBlend = 1f;
                 hum.loop = true;

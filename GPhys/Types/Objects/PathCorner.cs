@@ -22,7 +22,9 @@ namespace GPhys.Types.Objects
 {
     public class PathCorner : MonoBehaviour
     {
-        private float m_flWait = 0f;
+        internal float Wait, Speed;
+        internal string Activity;
+        internal GameObject PassingEntity { get; private set; }
         private PathCorner m_target;
         public UnityEvent m_OnPass = new UnityEvent();
         private bool m_debugDraw = false;
@@ -48,7 +50,7 @@ namespace GPhys.Types.Objects
             m_params[paramName] = value;
         }
 
-        public float GetDelay() => m_flWait;
+        public float GetDelay() => Wait;
 
         public void SetNextPathCorner(PathCorner nextCorner)
         {
@@ -70,6 +72,13 @@ namespace GPhys.Types.Objects
         }
         public void InputSetNextPathCorner(PathCorner nextCorner) => SetNextPathCorner(nextCorner);
         public void InputPass() => InputInPass();
+
+        internal void Pass(GameObject npc)
+        {
+            PassingEntity = npc;
+            try { InputPass(); }
+            finally { PassingEntity = null; }
+        }
     }
 
     public class PathCornerCrash : PathCorner

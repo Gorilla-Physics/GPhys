@@ -15,23 +15,37 @@
 
 using GorillaLocomotion;
 using GPhys.Abstracts;
-
-using GPhys.Abstracts;
 using GPhys.PhysNetwork;
 using System;
 using System.Collections;
 using System.Collections.Generic;
-using System.IO;
 using System.Linq;
 using UnityEngine;
-using UnityEngine.Animations.Rigging;
 using UnityEngine.InputSystem;
-using UnityEngine.UIElements;
 
 namespace GPhys.Types.Objects.FlyingNPCs
 {
     public class GunShip : GNPC
     {
+        private static AudioClip[] _GSalertSoundsClips;
+        internal static AudioClip[] GSalertSounds => _GSalertSoundsClips ??= new AudioClip[]
+        {
+            GSounds.Get("see_enemy"),
+        };
+        private static AudioClip[] _GSengineSoundsClips;
+        internal static AudioClip[] GSengineSounds => _GSengineSoundsClips ??= new AudioClip[]
+        {
+            GSounds.Get("dropship_dropping_pod_loop1"),
+            GSounds.Get("dropship_engine_distant_loop1"),
+            GSounds.Get("dropship_onground_loop1"),
+        };
+        private static AudioClip[] _GSmachineGunSoundsClips;
+        internal static AudioClip[] GSmachineGunSounds => _GSmachineGunSoundsClips ??= new AudioClip[]
+        {
+            GSounds.Get("attack_start2"),
+            GSounds.Get("attack_stop2"),
+        };
+
         public abstract class GunShipSequence
         {
             protected GunShip gunShip;
@@ -42,7 +56,6 @@ namespace GPhys.Types.Objects.FlyingNPCs
             }
 
             public virtual void OnStart() { }
-
             public virtual void OnUpdate() { }
             public virtual void OnEnd() { }
             public virtual bool ShouldTrigger() => false;
@@ -51,28 +64,65 @@ namespace GPhys.Types.Objects.FlyingNPCs
         public override string NpcClass => "Combine";
         public static GunShip onlyOneGunShipInstance;
 
-        public float maxSpeed = 25f;
-        public float acceleration = 6f;
-        public float turnSpeed = 550f;
-        public float stabilizationForce = 9f;
-        public float uprightForce = 23f;
+        public const float HU = 0.019f;
+        private const float UNIT = HU;
 
-        public float detectionRange = 300f;
-        public float loseTargetRange = 9999f;
-        public float attackRange = float.MaxValue;
+        private const float HELICOPTER_THINK_INTERVAL = 0.1f;
+        private const float GUNSHIP_ACCEL_RATE = 500f;
+        private const float GUNSHIP_GRAVITY = 384f;
+        private const float GUNSHIP_MAX_SPEED = 1056.0f;
+        private const float GUNSHIP_MAX_FIRING_SPEED = 200.0f;
+        private const float GUNSHIP_ARRIVE_DIST = 128.0f;
+        private const float GUNSHIP_HEAD_MAX_UP = -65f;
+        private const float GUNSHIP_HEAD_MAX_DOWN = 60f;
+        private const float GUNSHIP_HEAD_MAX_LEFT = 60f;
+        private const float GUNSHIP_HEAD_MAX_RIGHT = -60f;
+        private const float BASE_STITCH_VELOCITY = 800f;
+        private const float GUNSHIP_LEAD_DISTANCE = 800.0f;
+        private const float GUNSHIP_STITCH_MIN = 512.0f;
+        private const float MIN_GROUND_ATTACK_DIST = 500.0f;
+        private const float MIN_GROUND_ATTACK_HEIGHT_DIFF = 128.0f;
+        private const float GUNSHIP_WASH_ALTITUDE = 1024.0f;
+        private const float GUNSHIP_MIN_DAMAGE_THRESHOLD = 50.0f;
+        private const float GUNSHIP_INNER_NAV_DIST = 400.0f;
+        private const float GUNSHIP_OUTER_NAV_DIST = 800.0f;
+        private const float GUNSHIP_BELLYBLAST_TARGET_HEIGHT = 512.0f;
+        private const float GUNSHIP_MISSILE_MAX_RESPONSE_TIME = 0.4f;
+        private const int GUNSHIP_MAX_HITS_PER_BURST = 5;
+        private const float GUNSHIP_BELLY_BLAST_RADIUS = 256.0f;
+        private const int BELLY_BLAST_MAX_PUNCH = 5;
+        private const float GUNSHIP_GROUND_ATTACK_CHARGE = 3.0f;
+        private const float GUNSHIP_CRASH_ARRIVE_DIST = 384.0f;
+        private const float GUNSHIP_DESTRUCT_DELAY = 3.0f;
+        private const float ENEMY_SEARCH_DISTANCE = 4092f;
+        private const float GUNSHIP_FIELD_OF_VIEW = -0.707f;
+        private const float GUNSHIP_BURST_DELAY = 2.0f;
+        private const float GUNSHIP_ELUDED_TIME = 3.0f;
+        private const float GUNSHIP_SEE_ENEMY_SOUND_DELAY = 5.0f;
+        private const float GUNSHIP_PING_DELAY = 3.0f;
 
-        public float machineGunDamage = 8f;
-        public static GConsole.ConVar sk_gunship_burst_rate_min = new GConsole.ConVar("sk_gunship_burst_rate", "0.01", "Minimum time before attacking again");
-        public static GConsole.ConVar sk_gunship_burst_rate_max = new GConsole.ConVar("sk_gunship_burst_rate_max", "0.03", "Maximum time before attacking again");
-        public static GConsole.ConVar sk_gunship_burst_size = new GConsole.ConVar("sk_gunship_burst_size", "35", "How many bullets can the gunship shoot when attacking?");
-        public static GConsole.ConVar g_debug_gunship = new GConsole.ConVar("g_debug_gunship", "0", "Debugging information for the GunShip");
-        public static GConsole.ConVar Omniscient = new GConsole.ConVar("gunship_omniscient", "0", "If enabled, the gunship can see through walls and will always know where the player is.");
-        public static GConsole.ConVar Blindfire = new GConsole.ConVar("gunship_blindfire", "0", "If enabled, the gunship will shoot at the player's last known position for a short time after losing sight of them.");
+        public static GConsole.ConVar sk_gunship_burst_size = new GConsole.ConVar("sk_gunship_burst_size", "15", "Rounds in one gunship cannon burst (HL2 skill.cfg)");
+        public static GConsole.ConVar sk_gunship_burst_min = new GConsole.ConVar("sk_gunship_burst_min", "800", "Distance the gunship keeps from its enemy while leading it (HL2 units)");
+        public static GConsole.ConVar sk_gunship_burst_dist = new GConsole.ConVar("sk_gunship_burst_dist", "768", "Length of the gunship's stitching run (HL2 units)");
+        public static GConsole.ConVar sk_gunship_health_increments = new GConsole.ConVar("sk_gunship_health_increments", "5", "Explosive hits needed to kill a gunship (HL2 skill.cfg)");
+        public static GConsole.ConVar sk_npc_dmg_gunship = new GConsole.ConVar("sk_npc_dmg_gunship", "40", "Gunship cannon damage to NPCs");
+        public static GConsole.ConVar sk_npc_dmg_gunship_to_plr = new GConsole.ConVar("sk_npc_dmg_gunship_to_plr", "3", "Gunship cannon damage to the player");
+        public static GConsole.ConVar g_debug_gunship = new GConsole.ConVar("g_debug_gunship", "0", "1 leading, 2 path, 3 stitching, 4 bellyblast");
+        public static GConsole.ConVar Omniscient = new GConsole.ConVar("gunship_omniscient", "0", "InputOmniscientOn: the gunship always knows where its enemy is (but won't fire through cover unless blindfire is on).");
+        public static GConsole.ConVar Blindfire = new GConsole.ConVar("gunship_blindfire", "0", "InputBlindfireOn: the gunship fires at an occluded enemy.");
+        public static GConsole.ConVar Bellyblast = new GConsole.ConVar("gunship_bellyblast", "1", "Let the gunship pick ground attacks itself (HL2 only compiles CheckGroundAttack with BELLYBLAST defined).");
+
+        private const int GUNSHIP_DEBUG_PATH = 2;
+        private const int GUNSHIP_DEBUG_STITCHING = 3;
+        private const int GUNSHIP_DEBUG_BELLYBLAST = 4;
+
+        public float maxSpeed = GUNSHIP_MAX_SPEED * HU;
+        public float detectionRange = ENEMY_SEARCH_DISTANCE * HU;
+        public float attackRange = 900f;
+        public float machineGunDamage = 40f;
 
         public ParticleSystem muzzleFlashParticleSystem;
         public Transform[] gunMounts;
-        public LineRenderer gunLineRenderer;
-        public float lineDisplayTime = 0.07f;
 
         public AudioClip[] engineSounds;
         public AudioClip[] machineGunSounds;
@@ -81,225 +131,154 @@ namespace GPhys.Types.Objects.FlyingNPCs
         public AudioClip attack_belly;
         public AudioSource audioSource;
         public AudioSource weaponAudioSource;
+        public AudioSource rotor;
+        public AudioSource exhaust;
 
         public Rigidbody rb;
         public ParticleSystem engineEffect;
         public Light searchLight;
+        public Animator Animator;
+        public ParticleSystem smokeEffect;
+        public GameObject RotorWash;
+        public FanManager.ParticleFan rotorWashFan;
+        public Transform bellyCannon;
+        public ParticleSystem bellyCannonEffect;
 
-        [ExtremelyDeprecated] public Transform leftArmBone;
-        [ExtremelyDeprecated] public Transform rightArmBone;
-        [ExtremelyDeprecated] public Transform middleBodyTransform;
-        [ExtremelyDeprecated] public Transform propellerRotator;
-
-        private Vector3 previousLookAtPosition;
-        private bool hasValidLookAtTarget = false;
-        public float lookAtSmoothSpeed = 15f;
-        public float minForwardDot = -0.6f;
-
-        public float propellerSpeed = 720f;
-        public float armTrackingSpeed = 6f;
-        public float middleBodyTrackingSpeed = 3f;
-
-        public float maxArmRotationAngle = 60f;
-        public float maxBodyRotationAngle = 45f;
-
-        public float targetDetectionInterval = 0.3f;
+        private HL2FXLibrary hl2fx => !isPlasmaGunship && HL2FXLibrary.Ready ? HL2FXLibrary.Instance : null;
+        private HL2FXLibrary.GunshipCannon cannonFX;
+        private HL2FXLibrary.SmokeTrail smokeTrail;
+        private Transform exhaustAttachment;
 
         public bool isLiveEventShip = false;
-
-        private enum State
-        { Patrol, Hunt, Attack, Dead, BellyCannonAttack, BellyCannonAttack2 }
-
-        private State currentState = State.Patrol;
-
-        private Transform currentTarget;
-        private Vector3 patrolTarget;
-        private Vector3 lastKnownTargetPosition;
-
-        private float lastMachineGunTime;
-        private float evasionTimer;
-        private float searchTimer;
-        private int currentBurstCount;
-        private bool isAttacking;
-        private bool hasLostTarget;
-
-        private Vector3 targetVelocity;
-        private float engineSoundInterval = 2f;
-
-        private Quaternion initialLeftArmRotation;
-        private Quaternion initialRightArmRotation;
-        private Quaternion initialMiddleBodyRotation;
-
-        private Quaternion targetRotation;
-        private float detectionRangeSqr;
-        private float loseTargetRangeSqr;
+        public bool dontPlayMusic = false;
+        public bool noTargeting = false;
+        public bool isPlasmaGunship = false;
+        public float hoverHeight = 5f;
 
         public List<GameObject> ActiveTargets;
-
-        private float lastTargetDetectionTime;
-        private Vector3 cachedPosition;
-        private bool isInitialized = false;
-
-        private float desiredAttackY = 0f;
-        public float attackAltitudeTolerance = 6f;
-        public float obstacleAvoidanceRange = 12f;
-        public float obstacleAvoidanceForce = 18f;
-        public LayerMask obstacleLayer = LayerMask.GetMask("Gorilla Object", "Default", "NoMirror");
-
-        public Vector3 boundaryMin = new Vector3(-9000f, -9000f, -9000f);
-        public Vector3 boundaryMax = new Vector3(9000f, 9000f, 9000f);
-        public float boundaryForce = 10f;
-
-        private float patrolWaitTime = 2.5f;
-        private float patrolWaitTimer = 0f;
-        private bool waitingAtPatrol = false;
-        private Vector3 patrolDriftOffset;
-
-        private Vector2 _visualTilt;
-
-        public float minFlightHeight = 30f;
-        public float maxFlightHeight = 250f;
-        public float flightVerticalOscillation = 20f;
-
-        public MultiRotationConstraint Forward;
-        public MultiRotationConstraint Backward;
-        public MultiRotationConstraint Left;
-        public MultiRotationConstraint Right;
-        public Transform rotationConstraintObj;
-
-        private float desiredPitch = 0f;
-        private float desiredRoll = 0f;
-        private float tiltResponse = 6f;      
-        private float maxPitch = 4f;          
-        private float maxRoll = 8f;          
-
-        private Vector3 mindControlMovementInput = Vector3.zero;
-        private float mindControlSpeed = 20f;
-        private bool mindControlAttacking = false;
-        private Transform fallbackTarget;
-        private bool mindControlAttackDebounce = false;
-        private Vector3 mindControlVelocity = Vector3.zero;
-        private float mindControlAcceleration = 25f;
-        private float mindControlDeceleration = 15f;
-        private float mindControlMaxSpeed = 30f;
-        private float mindControlBoostMultiplier = 1.8f;
-
-        private bool isIn2DMode = false;
-        private float lockedYPosition = 0f;
-
-        private float aimBlendSpeed = 5f;
-
-        public bool dontPlayMusic = false;
-
-        public Animator Animator;
-
-        private int shotsFired = 0;
-        private bool isReloading = false;
-        public float reloadDuration = 2.12f;
-
-        private Vector3 previousPosition;
-        private float currentBankAngle = 0f;
-        private float currentPitchAngle = 0f;
-
-        public float hoverHeight = 30f;
-
-        private const float UNIT = 0.019f;                           
-        private const float GUNSHIP_MAX_SPEED = 1056.0f;         
-        private const float GUNSHIP_ACCEL_RATE = 500f;           
-        private const float GUNSHIP_GRAVITY = 384f;                 
-        private const float HELICOPTER_THINK_INTERVAL = 0.1f;      
-
-        private Vector3 m_vecAngAcceleration = Vector3.zero;      
-        private Vector3 m_localAngularVelocity = Vector3.zero;    
-        private Vector3 m_localAngles = Vector3.zero;             
-        private bool m_bAnglesInitialized = false;
-        private float m_flFlightTickAccum = 0f;
-        private float m_finAccelTarget = 0f;                         
-        private float m_finSwayTarget = 0f;                          
-
-        public float maxBankAngle = 21f;
-        public float maxPitchAngle = 60.18f;
-        public float bankSensitivity = -1.8f;
-        public float stabilizationSpeed = 2f;
-        public float rotationDamping = 5f;
-
-        private Vector3 m_vecDesiredFaceDir = Vector3.forward;
-        private Vector3 m_vecTargetPosition;
-        private float m_flGoalSpeed = 0f;
-        private Vector3 m_vecRandomOffset = Vector3.zero;
-        private float m_flRandomOffsetTime = -100f;
-
-        private Vector3 storedPos = Vector3.zero;
-        private Vector3 storedVel = Vector3.zero;
-        private float storedPitch = 0f;
-        private float storedYaw = 0f;
+        public List<Transform> allLastTargets = new List<Transform>();
+        public List<Vector3> allLastTargetPositions = new List<Vector3>();
 
         public const string m_poseFin_Sway = "Sway";
         public const string m_poseFin_Accel = "Accel";
         public const string m_poseNeck_Up = "Up";
         public const string m_poseNeck_Right = "Right";
 
-        private Transform lastNonRocketTarget;
-        private Rocket currentRocketTarget;
-        private float rocketAvoidanceRange = 30f;
-        private float rocketAvoidanceSpeed = 7f;
+        private enum State
+        { Patrol, Hunt, Attack, Dead, BellyCannonAttack, BellyCannonAttack2 }
 
-        public GameObject RotorWash;
-        public FanManager.ParticleFan rotorWashFan;
+        private enum LifeState { Alive, Dying, Dead }
 
+        private State currentState = State.Patrol;
+        private LifeState m_lifeState = LifeState.Alive;
+
+        private bool isInitialized = false;
+        private Vector3 cachedPosition;
+        private float m_flLastThinkTime;
+        private float m_flDeltaT;
+
+        private Transform currentTarget;
+        private GNPC enemyNpc;
+        private Rocket enemyRocket;
+        private bool m_bNewEnemy;
+        private bool m_bEnemyDead;
+        private bool m_bEnemyOccluded;
+        private float m_flLastSeen = -100f;
+        private float m_flPrevSeen = -100f;
+        private float lastTargetDetectionTime;
+        private Transform pendingBestEnemy;
+        public float targetDetectionInterval = 0.3f;
+
+        private Vector3 m_vecDesiredPosition;
+        private Vector3 m_vecTargetPosition;
+        private Vector3 m_vecDesiredFaceDir = Vector3.forward;
+        private Vector3 m_vecRandomOffset = Vector3.zero;
+        private float m_flRandomOffsetTime = -1f;
+        private Vector3 m_vecAngAcceleration = Vector3.zero;
+        private Vector3 m_localAngularVelocity = Vector3.zero;
+        private Vector3 m_localAngles = Vector3.zero;
+        private bool m_bAnglesInitialized = false;
+        private float m_flFlightTickAccum = 0f;
+        private float m_finAccelTarget = 0f;
+        private float m_finSwayTarget = 0f;
+        private float m_flGoalSpeed = 0f;
+        public float m_flForce = 0;
+        public Vector3 LastVecImpulse;
+        public Vector3 lastVel = Vector3.zero;
+
+        private Vector3 patrolTarget;
+        public bool didSetTrack = false;
+
+        public Vector3 overrideTargetPosition = Vector3.zero;
+        public bool useOverrideTargetPosition = false;
+        public Vector3 overrideTargetRotation = Vector3.zero;
+        public bool useOverrideTargetRotation = false;
+        public bool overrideHasSpeed = false;
+
+        private bool m_bIsFiring;
+        private bool m_bPreFire;
+        private int m_iBurstSize;
+        private int m_iBurstHits;
+        private float m_flTimeNextAttack;
+        private float m_flNextSeeEnemySound;
+        private Vector3 m_vecAttackPosition;
+        private Vector3 m_vecAttackVelocity;
+        public Vector3 currentInaccurateShootPoint;
+        public bool isToggledWeaponLoop = false;
+        private NpcPossession gunneryPossession;
+
+        private float m_flHeadYaw;
+        private float m_flHeadPitch;
+        public Quaternion lastRotation;
+        public float currentTailSway = 0f;
+
+        private bool m_bCanGroundAttack = true;
+        private bool m_bIsGroundAttacking;
+        private bool m_bGroundAttackSuper;
+        private float m_flGroundAttackTime;
+        private float m_flNextGroundAttack;
+        private Transform m_hGroundAttackTarget;
+        private Vector3 m_vecHitPos;
+        private float m_flNextWarningBeamDamage;
+
+        private bool m_bInvulnerable;
+        private Transform m_hCrashTarget;
+        private Maps.Source.SourceEntityIO.CrashTarget mapCrash;
+        private float m_flNextGunshipCrashFind;
+        private float m_flEndDestructTime;
+        private float m_flDyingThinkAccum;
+        private GameObject m_hRagdoll;
+        public Vector3 bestDeathPos = Vector3.zero;
+        public bool isUsingDeathTarget;
+
+        public float lastPing = 0f;
+        public float pingDelay = GUNSHIP_PING_DELAY;
+        private float m_flTimeNextPing;
         private List<GunShipSequence> sequences = new List<GunShipSequence>();
         private GunShipSequence activeSequence;
 
-        public Transform bellyCannon;
-        public ParticleSystem bellyCannonEffect;
+        private Vector3 mindControlMovementInput = Vector3.zero;
+        private Vector3 mindControlTargetPosition = Vector3.zero;
+        private Vector3 mindControlVelocity = Vector3.zero;
+        private float mindControlSpeed = 20f;
+        private float mindControlAcceleration = 25f;
+        private float mindControlDeceleration = 15f;
+        private float mindControlMaxSpeed = 30f;
+        private float mindControlBoostMultiplier = 1.8f;
+        private bool mindControlAttacking = false;
+        private bool mindControlAttackDebounce = false;
+        private Transform fallbackTarget;
+        public bool isBellyControlMind = false;
+        public bool isBellyControlMindDebounce = false;
 
-        private float lastBellyCannonTime = -100f;
-        private List<Transform> bellyCannonTargets = new List<Transform>();
-        private float bellyCannonCooldown = 30f;
-        private float bellyCannonChargeTime = 1.254444f;
-        private float bellyCannonPatrolChanceInterval = 25f;
-        private float lastBellyCannonPatrolCheck = 0f;
-        private System.Random bellyCannonRandom = new System.Random();
-
-        private float desperacyToKill = 0f;
-        private float bellyAttackDesperacyThreshold = 8f;
-        private float lastDesperacyUpdateTime = 0f;
-
-        public float velocityOvershootStrength = 1.2f;
-        public float velocityCorrectionStrength = 0.7f;
-
-        public float angularOvershootStrength = 1.1f;
-        public float angularCorrectionStrength = 0.6f;
-
-        private Vector3 velocityIntegral = Vector3.zero;
-        private Vector3 angularIntegral = Vector3.zero;
-
-        private Vector3[] patrolAirNodes = new Vector3[3];
-        private int currentPatrolNodeIndex = 0;
-        private float airNodeSwitchDistance = 24f;
-
-        public ParticleSystem smokeEffect;
-
-        private const float MIN_GROUND_ATTACK_DIST = 500f * 0.0254f;
-        private const float MIN_GROUND_ATTACK_HEIGHT_DIFF = 350f;
-        private bool m_bCanGroundAttack = true;
-        private float m_flNextGroundAttack = 0f;
-        private float groundAttackCooldown = 10f;
-
-        public bool noTargeting = false;
-
-        public bool isPlasmaGunship = false;
         protected override void Start()
         {
             isCombine = true;
-            maxHealth = 750f;
+            maxHealth = 100f;
             base.Start();
 
             InitializeGunShip();
         }
-
-        public AudioSource rotor;
-        public AudioSource exhaust;
 
         private void InitializeGunShip()
         {
@@ -310,52 +289,47 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
             if (onlyOneGunShipInstance != null)
             {
-                Debug.LogWarning("Multiple GunShip instances detected, only one will be used.");
+                Log.Warn("Multiple GunShip instances detected, only one will be used.");
                 Destroy(gameObject);
                 return;
             }
 
-            if (!dontPlayMusic)
-            {
-            }
-
             rotor = findBone("Whine").GetComponent<AudioSource>();
             exhaust = findBone("RotorLoop").GetComponent<AudioSource>();
+            airBlast = findBone("Machine")?.GetComponent<AudioSource>();
             rotor.dopplerLevel = 0f;
             exhaust.dopplerLevel = 0f;
-            rotor.AddComponent<NearFarSourceManager>();
-            rotor.GetComponent<NearFarSourceManager>().nearDistance = 0f;
-            rotor.GetComponent<NearFarSourceManager>().farDistance = 25f;
-            rotor.GetComponent<NearFarSourceManager>().farVolumeDistance = 200f;
+            exhaust.volume = 0f;
+            if (airBlast != null) { airBlast.dopplerLevel = 0f; airBlast.volume = 0f; }
+            var nearFar = rotor.AddComponent<NearFarSourceManager>();
+            nearFar.nearDistance = 0f;
+            nearFar.farDistance = 25f;
+            nearFar.farVolumeDistance = 200f;
 
             findBone("gunship.qc_skeleton").localRotation = Quaternion.Euler(270f, 270f, 0f);
 
             isMachineryOrPowerful = true;
 
-            detectionRangeSqr = detectionRange * detectionRange;
-            loseTargetRangeSqr = loseTargetRange * loseTargetRange;
-
             rb = GetComponent<Rigidbody>();
             if (rb == null)
                 rb = gameObject.AddComponent<Rigidbody>();
 
-            rb.angularDamping = 0.2f;
             rb.mass = 100;
-
-            bellyCannon = findBone("Ilovevore123");          
-            bellyCannonEffect = bellyCannon.GetComponentInChildren<ParticleSystem>();
-
             rb.collisionDetectionMode = CollisionDetectionMode.Continuous;
             rb.includeLayers = groundLayer;
             GetComponent<Collider>().includeLayers = groundLayer;
 
-            audioSource = GetComponents<AudioSource>()[0];
-            if (audioSource == null)
-                audioSource = gameObject.AddComponent<AudioSource>();
+            bellyCannon = findBone("Ilovevore123");
+            bellyCannonEffect = bellyCannon.GetComponentInChildren<ParticleSystem>();
+
+            exhaustAttachment = findBone("exhaustl") ?? findBone("Steam") ?? transform;
+
+            var sources = gameObject.SplitEmitters();
+            audioSource = sources.Length > 0 ? sources[0] : gameObject.AddComponent<AudioSource>();
 
             ExplosiveObject.ignoreColliders_Global.Add(this.GetComponent<Collider>());
 
-            weaponAudioSource = GetComponents<AudioSource>().Length > 1 ? GetComponents<AudioSource>()[1] : null;
+            weaponAudioSource = sources.Length > 1 ? sources[1] : null;
             if (weaponAudioSource == null)
             {
                 GameObject weaponAudio = new GameObject("WeaponAudio");
@@ -363,21 +337,16 @@ namespace GPhys.Types.Objects.FlyingNPCs
                 weaponAudioSource = weaponAudio.AddComponent<AudioSource>();
             }
 
-            previousPosition = transform.position;
-
             SetupGunMounts();
-            SetupBones();
 
             SetRandomPatrolTarget();
-            targetRotation = transform.rotation;
+            m_vecDesiredPosition = patrolTarget;
             cachedPosition = transform.position;
 
             Animator = GetComponentInChildren<Animator>();
 
             if (searchLight != null)
                 searchLight.enabled = true;
-
-            InitializeLineRenderer();
 
             if (ActiveTargets == null)
                 ActiveTargets = new List<GameObject>();
@@ -401,43 +370,51 @@ namespace GPhys.Types.Objects.FlyingNPCs
                 true
             );
 
-            isInitialized = true;
-
             rb.linearDamping = 0f;
             rb.angularDamping = 0.05f;
             rb.maxAngularVelocity = 999f;
             rb.useGravity = false;
-            maxSpeed = 900;
 
             Animator.SetLayerWeight(2, 1);
 
             Transform smokeOwner = findBone("Steam");
             if (smokeOwner != null)
-            {
                 smokeEffect = smokeOwner.GetComponent<ParticleSystem>();
-            }
+
+            m_flTimeNextAttack = Time.time;
+            m_flNextSeeEnemySound = Time.time;
+            m_flTimeNextPing = Time.time + 2f;
+            m_flLastThinkTime = Time.time;
+            m_flGoalSpeed = GUNSHIP_MAX_SPEED;
+
+            isInitialized = true;
         }
+
+        private AudioSource airBlast;
 
         public void UpdateRotor(int iPitch)
         {
-            if(rotor == null || exhaust == null) return;
-            exhaust.pitch = Mathf.Lerp(exhaust.pitch, iPitch / 100, 1f - Mathf.Exp(-10f * Time.deltaTime));
+            if (rotor == null || exhaust == null) return;
+            float lerp = 1f - Mathf.Exp(-10f * Time.deltaTime);
+            float pitch = Mathf.Clamp(iPitch / 100f, 0.5f, 2.5f);
+            exhaust.pitch = Mathf.Lerp(exhaust.pitch, pitch, lerp);
+            rotor.pitch = Mathf.Lerp(rotor.pitch, pitch, lerp);
+            if (!isDead) rotor.volume = Mathf.Lerp(rotor.volume, 1f, lerp);
 
-            if (Camera.main.transform != null)
+            Camera cam = Camera.main;
+            if (cam == null) return;
+
+            Vector3 delta = cam.transform.position - transform.position;
+            delta.y = 0f;
+            float distSqr = delta.sqrMagnitude / (HU * HU);
+
+            float flVolume = Mathf.Clamp01(Mathf.InverseLerp(1800f * 1800f, 900f * 900f, distSqr));
+            exhaust.volume = Mathf.Lerp(exhaust.volume, flVolume, lerp);
+
+            if (airBlast != null)
             {
-                Vector3 velocity = rb?.linearVelocity ?? Vector3.zero;
-                float dopplerFactor = 1f + Vector3.Dot(velocity, (Camera.main.transform.position - transform.position).normalized) / 343f;
-                float pitch = Mathf.Clamp(iPitch / 100f * dopplerFactor, 0.5f, 2.5f);
-                rotor.pitch = Mathf.Lerp(rotor.pitch, pitch, 1f - Mathf.Exp(-10f * Time.deltaTime));
-
-                Transform cam = Camera.main.transform;
-                float dist = Vector3.Distance(cam.position, transform.position);
-
-                float flVolume = Mathf.Clamp01(Mathf.InverseLerp(900f * 0.019f, 1800f * 0.019f, dist));
-                exhaust.volume = Mathf.Lerp(exhaust.volume, flVolume * 0.8f, 1f - Mathf.Exp(-10f * Time.deltaTime));
-
-                flVolume = Mathf.Clamp01(Mathf.InverseLerp(600f * 0.019f, 700f * 0.019f, dist));
-                rotor.volume = Mathf.Lerp(rotor.volume, flVolume * 0.8f, 1f - Mathf.Exp(-10f * Time.deltaTime));
+                flVolume = Mathf.Clamp01(Mathf.InverseLerp(700f * 700f, 600f * 600f, distSqr));
+                airBlast.volume = Mathf.Lerp(airBlast.volume, flVolume, lerp);
             }
         }
 
@@ -445,429 +422,81 @@ namespace GPhys.Types.Objects.FlyingNPCs
         {
             if (isDead) return;
             if (bellyCannon != null)
-            {
                 bellyCannon.rotation = Quaternion.Euler(359.993f, 0.002732762f, -0.001194001f);
-            }
 
-            Transform cam = Camera.main.transform;
+            Camera cam = Camera.main;
             if (cam == null) return;
-            Vector3 dir = (cam.position - transform.position).normalized;
+            Vector3 dir = (cam.transform.position - transform.position).normalized;
             Vector3 playerVelocity = GTPlayer.Instance.playerRigidBody?.linearVelocity ?? Vector3.zero;
             Vector3 myVelocity = rb?.linearVelocity ?? Vector3.zero;
             float velReceiver = Vector3.Dot(playerVelocity, dir);
             float velTransmitter = -Vector3.Dot(myVelocity, dir);
-            const float SPEED_OF_SOUND = 13049f * 0.019f;
-            float pitchFraction = (1f - velReceiver / SPEED_OF_SOUND) / (1f + velTransmitter / SPEED_OF_SOUND);
-            int iPitch = Mathf.RoundToInt(100f * pitchFraction);
-            iPitch = Mathf.Clamp(iPitch, 50, 250);
-            UpdateRotor(iPitch);
+            const float SPEED_OF_SOUND = 13049f * HU;
+            int iPitch = Mathf.RoundToInt(100f * ((1f - velReceiver / SPEED_OF_SOUND) / (1f + velTransmitter / SPEED_OF_SOUND)));
+            UpdateRotor(Mathf.Clamp(iPitch, 50, 250));
         }
 
-        public override void HandleMindControlCameraInput()
+        private void PlaySound(AudioClip[] clips, float[] pitchRange = null)
         {
-            if (!mindControl || mindControlCamera == null)
-                return;
-
-            var mouse = UnityEngine.InputSystem.Mouse.current;
-            if (mouse == null)
-                return;
-
-            Vector2 mouseDelta = mouse.delta.ReadValue();
-
-            cameraYaw += mouseDelta.x * mouseSensitivity * Time.deltaTime * 10f;
-            cameraPitch -= mouseDelta.y * mouseSensitivity * Time.deltaTime * 10f;
-
-            cameraPitch = Mathf.Clamp(cameraPitch, -75f, 85f);
-
-            CalculateTargetCameraPosition();
-
-            float scroll = mouse.scroll.ReadValue().y;
-            if (scroll != 0f)
+            if (clips != null && clips.Length > 0 && audioSource != null)
             {
-                cameraDistance = Mathf.Clamp(cameraDistance - scroll * 2f, 15f, 50f);
+                audioSource.pitch = pitchRange != null && pitchRange.Length == 2 ? UnityEngine.Random.Range(pitchRange[0], pitchRange[1]) : 1f;
+                AudioClip clip = clips[UnityEngine.Random.Range(0, clips.Length)];
+                if (clip != null)
+                    audioSource.PlayOneShot(clip);
             }
         }
 
-        public bool isBellyControlMind = false;
-        public bool isBellyControlMindDebounce = false;
+        private void PlaySound(string clip) => PlaySound(new[] { PrecacheAsset<AudioClip>(clip) });
 
-        private void HandleMindControlInput()
+        private void PlayWeaponSound(AudioClip clip)
         {
-            if (!mindControl) return;
+            if (clip != null && weaponAudioSource != null)
+                weaponAudioSource.PlayOneShot(clip);
+        }
 
-            var keyboard = UnityEngine.InputSystem.Keyboard.current;
-            if (keyboard == null) return;
-
-            if (mindControlCamera != null && mindControlMovementInput.magnitude > 0.1f)
+        public void ToggleWeaponShootLoop(bool on)
+        {
+            if (cannonLoopSource == null)
             {
-                Vector3 cameraForward = mindControlCamera.transform.forward;
-                Vector3 cameraRight = mindControlCamera.transform.right;
-                Vector3 cameraUp = Vector3.up;
-
-                cameraForward.y = 0;
-                cameraForward.Normalize();
-
-                Vector3 worldMovement = (cameraForward * mindControlMovementInput.z +
-                                       cameraRight * mindControlMovementInput.x +
-                                       cameraUp * mindControlMovementInput.y) * mindControlSpeed;
-
-                mindControlTargetPosition = transform.position + worldMovement;
+                if (!on || weaponAudioSource == null) { isToggledWeaponLoop = false; return; }
+                cannonLoopSource = weaponAudioSource.gameObject.AddEmitter();
+                cannonLoopSource.spatialBlend = weaponAudioSource.spatialBlend;
+                cannonLoopSource.rolloffMode = weaponAudioSource.rolloffMode;
+                cannonLoopSource.minDistance = weaponAudioSource.minDistance;
+                cannonLoopSource.maxDistance = weaponAudioSource.maxDistance;
+                cannonLoopSource.outputAudioMixerGroup = weaponAudioSource.outputAudioMixerGroup;
+                cannonLoopSource.playOnAwake = false;
+                cannonLoopSource.loop = true;
+                cannonLoopSource.pitch = 0.9f;
+                cannonLoopSource.clip = PrecacheAsset<AudioClip>(isPlasmaGunship ? "plasmaship_gunship_fire_loop1" : "gunship_weapon_fire_loop6");
+            }
+            if (on)
+            {
+                if (!cannonLoopSource.isPlaying) cannonLoopSource.Play();
+                isToggledWeaponLoop = true;
             }
             else
             {
-                mindControlTargetPosition = transform.position;
-            }
-
-            Vector3 movementInput = Vector3.zero;
-
-            if (keyboard.wKey.isPressed) movementInput.z += 1f;
-            if (keyboard.sKey.isPressed) movementInput.z -= 1f;
-            if (keyboard.aKey.isPressed) movementInput.x -= 1f;
-            if (keyboard.dKey.isPressed) movementInput.x += 1f;
-            if (keyboard.spaceKey.isPressed) movementInput.y += 1f;
-            if (keyboard.leftCtrlKey.isPressed) movementInput.y -= 1f;
-
-            mindControlMovementInput = movementInput.normalized;
-
-            bool isShiftHeld = keyboard.leftShiftKey.isPressed || keyboard.rightShiftKey.isPressed;
-            float currentMaxSpeed = isShiftHeld ? mindControlMaxSpeed * mindControlBoostMultiplier : mindControlMaxSpeed;
-
-            isBellyControlMind = Mouse.current.middleButton.wasPressedThisFrame;
-
-            if (mindControlMovementInput.magnitude > 0.1f)
-            {
-                mindControlSpeed = currentMaxSpeed;
-                if (isShiftHeld)
-                {
-                    currentState = State.Hunt;
-                }
-                else
-                {
-                    currentState = State.Patrol;
-                }
-            }
-            else if (!isAttacking)
-            {
-                currentState = State.Patrol;
-            }
-
-            var mouse = UnityEngine.InputSystem.Mouse.current;
-            if (mouse != null)
-            {
-                mindControlAttacking = mouse.leftButton.isPressed;
-
-                if (mindControlAttacking && !mindControlAttackDebounce)
-                {
-                    mindControlAttackDebounce = true;
-                    currentState = State.Attack;
-                    StartNamedCoroutine("MachineGunBurst", FireMachineGunBurst());
-                }
-                else if (!mindControlAttacking)
-                {
-                    mindControlAttackDebounce = false;
-                }
-
-                if (isBellyControlMind && !isBellyControlMindDebounce)
-                {
-                    StartCoroutine(BellyCannonAttackRoutine());
-                }
-                else if (!isBellyControlMind)
-                {
-                    isBellyControlMindDebounce = false;
-                }
-            }
-        }
-        private Vector3 mindControlTargetPosition = Vector3.zero;
-        private void HandleMindControlMovement()
-        {
-            if (!mindControl) return;
-            if (mindControlCamera == null) return;
-
-            Vector3 cameraForward = mindControlCamera.transform.forward;
-            Vector3 cameraRight = mindControlCamera.transform.right;
-            Vector3 cameraUp = mindControlCamera.transform.up;
-
-            if (mindControlMovementInput.magnitude > 0.1f)
-            {
-                Vector3 direction = (mindControlTargetPosition - transform.position).normalized;
-                m_vecTargetPosition = mindControlTargetPosition + direction * 12f;
-            }
-            else
-            {
-                m_vecTargetPosition = transform.position;
-            }
-
-            Vector3 targetVelocity = Vector3.zero;
-
-            if (mindControlMovementInput.magnitude > 0.1f)
-            {
-                Vector3 worldMovement = (cameraForward * mindControlMovementInput.z +
-                                       cameraRight * mindControlMovementInput.x +
-                                       cameraUp * mindControlMovementInput.y);
-
-                targetVelocity = worldMovement.normalized * mindControlSpeed;
-            }
-
-            if (mindControlCamera != null)
-            {
-                float CameraYaw = mindControlCamera.transform.eulerAngles.y;
-                float targetYaw = CameraYaw;
-                float currentYaw = transform.eulerAngles.y;
-                float angleDifference = Mathf.DeltaAngle(currentYaw, targetYaw);
-
-                float rotationSpeed = Mathf.Clamp(angleDifference * 2f, -60, 60);
-                Vector3 currentAngularVelocity = rb.angularVelocity;
-                currentAngularVelocity.y = rotationSpeed * Mathf.Deg2Rad;
-                rb.angularVelocity = currentAngularVelocity;
-
-                UpdateFacingDirection(this.transform.position + mindControlCamera.transform.forward * 6f, true);
-
-            }
-
-            if (targetVelocity.magnitude > 0.1f)
-            {
-                mindControlVelocity = Vector3.MoveTowards(mindControlVelocity, targetVelocity,
-                                                         mindControlAcceleration * Time.deltaTime);
-            }
-            else
-            {
-                mindControlVelocity = Vector3.MoveTowards(mindControlVelocity, Vector3.zero,
-                                                         mindControlDeceleration * Time.deltaTime);
-            }
-
-            if (mindControlVelocity.magnitude > 0.01f)
-            {
-                rb.velocity = Vector3.Lerp(rb.velocity, mindControlVelocity, Time.deltaTime * 8f);
+                cannonLoopSource.Stop();
+                isToggledWeaponLoop = false;
             }
         }
 
-        private Transform FindNearestGNPCForAttack()
+        private AudioSource cannonLoopSource;
+
+        private void StopLoopingSounds()
         {
-            Vector3 selfPos = transform.position;
-            Transform nearest = null;
-            float minDistSqr = float.MaxValue;
-            float attackRangeSqr = attackRange * attackRange;
-
-            for (int i = 0; i < Plugin.SpawnedGNPCs_GNPCType.Count; i++)
-            {
-                var npc = Plugin.SpawnedGNPCs_GNPCType[i];
-                if (npc == null || npc.IsDead || npc == this) continue;
-
-                float distSqr = (npc.transform.position - selfPos).sqrMagnitude;
-                if (distSqr < minDistSqr && distSqr < attackRangeSqr)
-                {
-                    minDistSqr = distSqr;
-                    nearest = npc.transform;
-                }
-            }
-
-            return nearest;
-        }
-
-        protected override void OnDestroy()
-        {
-            if (fallbackTarget != null)
-            {
-                Destroy(fallbackTarget.gameObject);
-            }
-            Destroy(RotorWash);
-            if (!dontPlayMusic)
-            {
-            }
-            GameObject.Destroy(findBone("deathAndPain"));
-            base.OnDestroy();
-        }
-
-        public Quaternion lastRotation;
-        public float currentTailSway = 0f;
-        private float tailSwayVelocity;
-
-        private void UpdateTailAimConstraints()
-        {
-            if (Animator != null)
-            {
-                float rawYawDelta = Mathf.DeltaAngle(lastRotation.eulerAngles.y, transform.rotation.eulerAngles.y);
-
-                float normalizedDelta = rawYawDelta / 120f;
-
-                float splineMappedDelta = Mathf.Sign(normalizedDelta) * Mathf.Pow(Mathf.Abs(normalizedDelta), 0.5f);
-
-                float targetTailSway = splineMappedDelta * 1.8f;
-                if (Mathf.Abs(rawYawDelta) < 0.1f)
-                {
-                    targetTailSway = Mathf.Lerp(targetTailSway, 0f, Time.deltaTime * 1.5f);
-                }
-
-                currentTailSway = Mathf.SmoothDamp(currentTailSway, targetTailSway, ref tailSwayVelocity, 0.08f, 4f, Time.deltaTime);
-
-                currentTailSway = Mathf.Clamp(currentTailSway, -1f, 1f);
-
-                lastRotation = transform.rotation;
-            }
-        }
-
-        private void UpdateDesiredTilt()
-        {
-            if (rb == null) return;
-
-            Vector3 localVel = transform.InverseTransformDirection(rb.velocity);
-
-            float forwardPitch = Mathf.Clamp(localVel.z, 0f, 1f) * -maxPitch;
-            float backwardPitch = Mathf.Clamp(-localVel.z, 0f, 1f) * maxPitch;
-            desiredPitch = forwardPitch + backwardPitch;
-
-            float rightRoll = Mathf.Clamp(localVel.x, 0f, 1f) * -maxRoll;
-            float leftRoll = Mathf.Clamp(-localVel.x, 0f, 1f) * maxRoll;
-            desiredRoll = rightRoll + leftRoll;
-        }
-
-        public float distToStop = huntAirNodeRadius;
-        public bool isCloseTo = false;
-
-        private Vector3 GetDesiredHoverPosition(Transform overrideTarget = null)
-        {
-            if (pathTrack != null)
-            {
-                var nextTrack = pathTrack.GetNext();
-                if (nextTrack != null)
-                {
-                    if (nextTrack.transform.position.isCloseTo(transform.position, 22f))
-                    {
-                        pathTrack.InputPass();
-                        SetPathTrack(nextTrack);
-                    }
-                    huntAirNodeTarget = nextTrack.transform.position;
-                    return nextTrack.transform.position;
-                }
-                else
-                {
-                    return pathTrack.transform.position;
-                }
-            }
-            Transform currentTarget = overrideTarget ?? this.currentTarget;
-            if (currentState == State.BellyCannonAttack || currentState == State.BellyCannonAttack2)
-            {
-                if (currentTarget != null)
-                    return currentTarget.position + Vector3.up * hoverHeight;
-                else if (bellyCannonTargets.Count > 0)
-                    return bellyCannonTargets[0].position + Vector3.up * hoverHeight;
-                else
-                    return transform.position;
-            }
-            else
-            {
-                if (currentTarget != null)
-                {
-                    if (!huntAirNodeTarget.HasValue || Vector3.Distance(transform.position, huntAirNodeTarget.Value) < huntAirNodeSwitchDistance)
-                    {
-                        var airNodes = new List<GPhys.Types.PathFinder.PathNode>();
-                        foreach (var node in GPhys.Types.PathFinder.GetNodesOfType(GPhys.Types.PathFinder.PathNode.NodeType.Air))
-                        {
-                            if (Vector3.Distance(currentTarget.position, node.Position) <= huntAirNodeRadius)
-                                airNodes.Add(node);
-                        }
-                        if (airNodes.Count > 0)
-                        {
-                            var chosen = airNodes[UnityEngine.Random.Range(0, airNodes.Count)];
-                            huntAirNodeTarget = chosen.Position;
-                        }
-                        else
-                        {
-                            Vector3 randomOffset = UnityEngine.Random.insideUnitSphere * hoverHeight;
-                            if (randomOffset.y < 0f)
-                                randomOffset.y = -randomOffset.y;
-
-                            huntAirNodeTarget = currentTarget.position + Vector3.up * hoverHeight + randomOffset;
-                        }
-                        if (huntAirNodeTarget.HasValue)
-                        {
-                            Debug.Log("Chosen air node target at position: " + huntAirNodeTarget.Value);
-                            return huntAirNodeTarget.Value;
-                        }
-                    }
-                    else
-                    {
-                        return huntAirNodeTarget.Value;
-                    }
-                    isCloseTo = currentTarget.position.isCloseTo(this.transform.position, distToStop);
-                    if (!isCloseTo)
-                        return currentTarget.position + Vector3.up * hoverHeight;
-                    else
-                        return transform.position;
-                }
-                else
-                {
-                    return new Vector3(patrolTarget.x, hoverHeight, patrolTarget.z);
-                }
-            }
-        }
-
-        public IEnumerator BellyCannonAttackRoutine(Vector3 targetPosition, bool isSupersplode = false)
-        {
-            currentState = isSupersplode ? State.BellyCannonAttack2 : State.BellyCannonAttack;
-            if (!isSupersplode)
-            {
-                if (bellyCannonEffect != null)
-                    bellyCannonEffect.Play();
-            }
-            else
-            {
-                Transform bone = findBone("supercharge");
-                if (bone != null)
-                {
-                    ParticleSystem superchargeEffect = bone.GetComponent<ParticleSystem>();
-                    if (superchargeEffect != null)
-                    {
-                        superchargeEffect.Play();
-                    }
-                }
-            }
-            PlaySound(new[] { isSupersplode ? PrecacheAsset<AudioClip>("plasma_gunship_supercharge") : chargeUp_belly });
-
-            yield return new WaitForSeconds(isSupersplode ? 6f : bellyCannonChargeTime);
-
-            if (!isSupersplode)
-            {
-                PlaySound(new[] { attack_belly });
-            }
-
-            if (bellyCannon != null)
-            {
-                if (Physics.Raycast(bellyCannon.position, Vector3.down, out RaycastHit hit, int.MaxValue, groundLayer))
-                {
-                    if (!isSupersplode)
-                    {
-                        OnBellyCannonHit(hit);
-                    }
-                    else
-                    {
-                        ExplosionLibrary.Instance.Explode("PlasmaBelly_Supersplode", hit.point);
-                    }
-                    rb.AddForce(Vector3.up * (isSupersplode ? 1200f : 900f), ForceMode.Impulse);  
-                }
-            }
-
-            lastBellyCannonTime = Time.time;
-            currentState = State.Hunt;
-        }
-
-        private IEnumerator BellyCannonAttackRoutine()
-        {
-            StartCoroutine(BellyCannonAttackRoutine(currentTarget != null ? currentTarget.position : transform.position));
-            yield return null;
-        }
-
-        public void OnBellyCannonHit(RaycastHit hit)
-        {
-            ExplosionLibrary.Instance.Explode(isPlasmaGunship ? "PlasmaBelly_Explode" : "GunshipBelly_Explode", hit.point);
+            ToggleWeaponShootLoop(false);
+            if (rotor) rotor.Stop();
+            if (exhaust) exhaust.Stop();
+            if (airBlast) airBlast.Stop();
         }
 
         private void SetupGunMounts()
         {
             if (gunMounts == null || gunMounts.Length == 0)
-            {
                 gunMounts = new Transform[1];
-            }
 
             Transform pewpewpart = findBone("pewpewpart");
             if (pewpewpart != null)
@@ -876,92 +505,57 @@ namespace GPhys.Types.Objects.FlyingNPCs
             }
             else
             {
-                Debug.LogWarning("Could not find 'pewpewpart' bone, creating placeholder gun mount");
+                Log.Warn("Could not find 'pewpewpart' bone, creating placeholder gun mount");
                 GameObject gunMount = new GameObject("GunMount");
                 gunMount.transform.SetParent(transform);
                 gunMounts[0] = gunMount.transform;
             }
 
-            if (gunMounts[0] != null)
+            if (gunMounts[0] != null && gunMounts[0].childCount > 0)
                 muzzleFlashParticleSystem = gunMounts[0].GetChild(0).gameObject.GetComponent<ParticleSystem>();
-        }
-
-        private void SetupBones()
-        {
-            }
-
-        private void InitializeLineRenderer()
-        {
-            if (gunLineRenderer == null)
-            {
-                gunLineRenderer = GetComponentInChildren<LineRenderer>();
-
-                if (gunLineRenderer == null)
-                {
-                    GameObject lineObj = new GameObject("GunLineRenderer");
-                    lineObj.transform.SetParent(gunMounts[0]);
-                    gunLineRenderer = lineObj.AddComponent<LineRenderer>();
-                }
-            }
-
-            if (gunLineRenderer != null)
-            {
-                gunLineRenderer.enabled = false;
-                gunLineRenderer.positionCount = 2;
-                gunLineRenderer.startWidth = 0.05f;
-                gunLineRenderer.endWidth = 0.02f;
-
-                gunLineRenderer.material = new Material(Shader.Find("GUI/Text Shader"));
-
-                Gradient gradient = new Gradient();
-                gradient.SetKeys(
-                    new GradientColorKey[]
-                    {
-                       new GradientColorKey(Color.cyan, 0f),
-                       new GradientColorKey(Color.blue, 1f)
-                    },
-                    new GradientAlphaKey[]
-                    {
-                       new GradientAlphaKey(1f, 0f),
-                       new GradientAlphaKey(1f, 1f)
-                    }
-                );
-                gunLineRenderer.colorGradient = gradient;
-            }
         }
 
         private Transform findBone(string name)
         {
             var stack = new Stack<Transform>();
             stack.Push(transform);
-
             while (stack.Count > 0)
             {
                 var current = stack.Pop();
                 if (current.name == name)
                     return current;
-
                 for (int i = 0; i < current.childCount; i++)
-                {
                     stack.Push(current.GetChild(i));
-                }
             }
             return null;
         }
 
-        private Transform[] findBones(string[] names)
+        private const float PATROL_MIN_AGL = 10f, PATROL_MAX_AGL = 25f, TERRAIN_CLEARANCE = 8f, HULL_RADIUS = 3f;
+        private const float PATROL_ARRIVE_RADIUS = 6f, PATROL_PATIENCE = 8f, PATROL_MAX_DIST = 80f;
+        private readonly AirPatrol.Progress patrolProgress = new AirPatrol.Progress();
+
+        private void SetRandomPatrolTarget()
         {
-            List<Transform> foundBones = new List<Transform>();
-            foreach (var name in names)
+            patrolTarget = AirPatrol.PickPoint(transform.position, 4f * PATROL_ARRIVE_RADIUS, PATROL_MAX_DIST, PATROL_MIN_AGL, PATROL_MAX_AGL, AirPatrol.DefaultMask, transform, HULL_RADIUS);
+        }
+
+        private Vector3 ClearOfTerrain(Vector3 target) =>
+            AirPatrol.AvoidTerrain(transform, rb != null ? rb.linearVelocity : Vector3.zero, target, TERRAIN_CLEARANCE, HULL_RADIUS, AirPatrol.DefaultMask);
+
+        private IEnumerator UpdateActiveTargets()
+        {
+            while (!isDead)
             {
-                var bone = findBone(name);
-                if (bone != null)
-                    foundBones.Add(bone);
+                ActiveTargets.Clear();
+                var allNPCs = Plugin.EmulateFindGNPC();
+                for (int i = 0; i < allNPCs.Length; i++)
+                {
+                    var npc = allNPCs[i];
+                    if (npc != null && npc.gameObject.activeInHierarchy && npc != this)
+                        ActiveTargets.Add(npc.gameObject);
+                }
+                yield return new WaitForSeconds(10f);
             }
-            if (foundBones.Count > 0)
-                return foundBones.ToArray();
-            else
-                return null;
         }
 
         protected override void Think()
@@ -971,320 +565,1113 @@ namespace GPhys.Types.Objects.FlyingNPCs
             if (mindControl)
             {
                 if (mindControlCamera == null)
-                {
                     CreateMindControlCamera();
-                }
                 HandleMindControlCameraInput();
                 HandleMindControlInput();
                 return;
             }
+            else if (mindControlCamera != null)
+            {
+                DestroyMindControlCamera();
+            }
+
+            m_flDeltaT = Time.time - m_flLastThinkTime;
+            m_flLastThinkTime = Time.time;
+            cachedPosition = transform.position;
+
+            if (isBeingMindControlled || disableThinking)
+                return;
+
+            PrescheduleThink();
+
+            Hunt();
+
+            if (currentTarget != null && !IsEnemyAlive())
+                SetEnemy(null);
+
+            HelicopterPostThink();
+        }
+
+        private void PrescheduleThink()
+        {
+            Ping();
+            DoCombat();
+            MoveHead();
+        }
+
+        private void Hunt()
+        {
+            UpdateEnemy();
+            UpdateTrackNavigation();
+            UpdateDesiredPosition();
+            UpdateFacingDirection();
+            FireWeapons();
+        }
+
+        private void HelicopterPostThink()
+        {
+            if (m_bEnemyDead)
+            {
+                if (m_bIsFiring && m_iBurstSize > 8)
+                    m_iBurstSize = 8;
+                m_bEnemyDead = false;
+            }
+        }
+
+        private void Ping()
+        {
+            if (m_lifeState != LifeState.Alive || Time.time <= m_flTimeNextPing) return;
+
+            if (currentTarget != null)
+            {
+                if (!m_bEnemyOccluded && HasSeenEnemyThisThink()) return;
+                PlaySound(isPlasmaGunship ? "plasmaship_ping_search" : "ping_search");
+            }
             else
             {
-                if (mindControlCamera != null)
-                {
-                    DestroyMindControlCamera();
-                }
+                PlaySound("ping_search");
             }
-
-            if(currentTarget == null && allLastTargets.Count > 0)
-            {
-                UpdatePing();   
-            }
-
-            if (CanDoGroundAttack())
-            {
-                m_flNextGroundAttack = Time.time + groundAttackCooldown + RandomInt(10, 45);
-                StartCoroutine(BellyCannonAttackRoutine(currentTarget.position, (isPlasmaGunship && RandomFloat(1, 100) >= RandomFloat(1, 100))));
-            }
-
-            cachedPosition = transform.position;
-            UpdateTargetDetectionThrottled();
-
-            switch (currentState)
-            {
-                case State.Patrol:
-                    HandlePatrol();
-                    break;
-
-                case State.Hunt:
-                    HandleHunt();
-                    break;
-
-                case State.Attack:
-                    HandleAttack();
-                    break;
-            }
+            lastPing = Time.time;
+            m_flTimeNextPing = Time.time + pingDelay;
         }
 
-        public float lastPing = 0f;
-        public float pingDelay = 3f;
+        public void UpdatePing() => Ping();
 
-        public void UpdatePing()
+        private bool HasSeenEnemyThisThink() => m_flLastSeen >= Time.time - HELICOPTER_THINK_INTERVAL * 1.5f;
+
+        private bool HasEnemy => currentTarget != null;
+
+        private bool IsTargettingMissile() => enemyRocket != null;
+
+        private bool IsPlayerTransform(Transform t) =>
+            t != null && GorillaTagger.Instance != null && t.root == GorillaTagger.Instance.transform.root;
+
+        private bool IsEnemyAlive()
         {
-            if (Time.time - lastPing >= pingDelay)
-            {
-                lastPing = Time.time;
-                if (currentTarget == null)
-                {
-                    PlaySound(new[] { PrecacheAsset<AudioClip>(isPlasmaGunship ? "plasmaship_ping_search" : "ping_search") });
-                }
-            }
+            if (currentTarget == null || !currentTarget.gameObject.activeInHierarchy) return false;
+            if (SourceMapCanTarget?.Invoke(currentTarget) == false) return false;
+            if (enemyNpc != null) return !enemyNpc.IsDead;
+            if (enemyRocket != null) return enemyRocket.isActiveAndEnabled && !enemyRocket.isAuger;
+            if (IsPlayerTransform(currentTarget)) return GlobalGorillaTransform != null;
+            return true;
         }
 
-        public bool overrideHasSpeed = false;
-
-        private void Update()
+        private void SetEnemy(Transform enemy)
         {
-            if (RotorWash != null)
+            if (enemy == currentTarget) return;
+            if (currentTarget != null && enemy == null && enemyNpc == null && enemyRocket == null)
             {
-                if (rotorWashFan != null)
-                {
-                    rotorWashFan.SetBasePosition(transform.position + Vector3.down * 1.5f);
-                }
+                allLastTargets.Add(currentTarget);
+                allLastTargetPositions.Add(currentTarget.position);
             }
+            currentTarget = enemy;
+            enemyNpc = enemy ? enemy.GetComponentInParent<GNPC>() : null;
+            enemyRocket = enemy ? enemy.GetComponent<Rocket>() : null;
+            m_bEnemyOccluded = false;
+        }
 
-            if (isDead)
+        private void UpdateEnemy()
+        {
+            if (m_lifeState != LifeState.Alive)
             {
-                GunShipHuntMovement();
-                UpdateStabilization();
-                UpdateTailAimConstraints();
-                NewNeckTracking();
+                SetEnemy(null);
                 return;
             }
-            UpdateSequences();
 
-            if (mindControl)
+            if (Time.time - lastTargetDetectionTime >= targetDetectionInterval)
             {
-                HandleMindControlMovement();
-
-                if (mindControlCamera != null)
-                {
-                    Vector3 forwardPosition = transform.position + transform.forward * 8f;
-                    if (fallbackTarget != null)
-                    {
-                        fallbackTarget.position = forwardPosition;
-                        currentTarget = fallbackTarget;
-                    }
-                }
-
-                if (mindControlAttacking)
-                {
-                    var nearestGNPC = FindNearestGNPCForAttack();
-                    if (nearestGNPC != null)
-                    {
-                        currentTarget = nearestGNPC;
-                    }
-                }
+                lastTargetDetectionTime = Time.time;
+                pendingBestEnemy = BestEnemy();
             }
 
-            if (!disableThinking)
+            ChooseEnemy();
+
+            if (HasEnemy)
             {
-                GunShipHuntMovement();
+                GatherEnemyConditions();
+                if (!HasEnemy) return;
+
+                if (FVisible(currentTarget))
+                {
+                    if (m_flLastSeen < Time.time - 2f)
+                        m_flPrevSeen = Time.time;
+                    m_flLastSeen = Time.time;
+                    m_vecTargetPosition = EnemyWorldSpaceCenter();
+                }
             }
             else
             {
-                rb.velocity = Vector3.zero;
-                rb.angularVelocity = Vector3.zero; 
+                m_vecTargetPosition = m_vecDesiredPosition;
             }
-
-            if (currentRocketTarget != null && currentRocketTarget.isActiveAndEnabled)
-            {
-                if (currentRocketTarget.isAuger)
-                {
-                    if (lastNonRocketTarget != null)
-                    {
-                        currentTarget = lastNonRocketTarget;
-                        currentRocketTarget = null;
-                    }
-                }
-                else
-                {
-                    if (currentState != State.Attack)
-                    {
-                        currentState = State.Attack;
-                        HandleStateChange();
-                    }
-                }
-            }
-
-            if(currentState == State.Hunt && currentTarget == null)
-            {
-                currentState = State.Patrol;
-                HandleStateChange();
-            }
-
-            UpdateStabilization();
-            UpdateTailAimConstraints();
-            NewNeckTracking();
         }
 
-        public Vector3 overrideTargetPosition = Vector3.zero;
-        public bool useOverrideTargetPosition = false;
-        public Vector3 overrideTargetRotation = Vector3.zero;
-        public bool useOverrideTargetRotation = false;
+        private void ChooseEnemy()
+        {
+            if (m_bIsFiring)
+                return;
+
+            Transform pNewEnemy = pendingBestEnemy;
+            if (pNewEnemy != null && !pNewEnemy.gameObject.activeInHierarchy) pNewEnemy = null;
+
+            if (pNewEnemy != currentTarget)
+            {
+                SetEnemy(pNewEnemy);
+                if (pNewEnemy != null)
+                {
+                    m_bNewEnemy = true;
+                    m_flLastSeen = m_flPrevSeen = Time.time;
+                }
+            }
+        }
+
+        private void GatherEnemyConditions()
+        {
+            if (!IsEnemyAlive())
+            {
+                m_bEnemyDead = true;
+                return;
+            }
+
+            if (!FVisible(currentTarget) && Time.time - m_flLastSeen >= GUNSHIP_ELUDED_TIME && !m_bIsFiring)
+            {
+                pendingBestEnemy = null;
+                SetEnemy(null);
+            }
+        }
+
+        private Transform BestEnemy()
+        {
+            if (noTargeting) return null;
+
+            float searchSqr = detectionRange * detectionRange;
+
+            Rocket bestRocket = null;
+            float bestRocketDist = float.MaxValue;
+            foreach (var rocket in Rocket.activeRockets)
+            {
+                if (rocket == null || !rocket.isActiveAndEnabled || rocket.isAuger) continue;
+                float d = (rocket.transform.position - cachedPosition).sqrMagnitude;
+                if (d < searchSqr && d < bestRocketDist && InViewCone(rocket.transform.position))
+                {
+                    bestRocket = rocket;
+                    bestRocketDist = d;
+                }
+            }
+            if (bestRocket != null)
+                return bestRocket.transform;
+
+            Transform best = null;
+            float bestDist = float.MaxValue;
+
+            var npcs = Plugin.SpawnedGNPCs_GNPCType;
+            for (int i = 0; i < npcs.Count; i++)
+            {
+                var npc = npcs[i];
+                if (npc == null || npc == this || !npc.gameObject.activeInHierarchy || npc.IsDead ||
+                    !(SourceMapCanTarget?.Invoke(npc.transform) ?? (!npc.IsCombine && npc.NpcClass != "Combine")))
+                    continue;
+                float d = (npc.transform.position - cachedPosition).sqrMagnitude;
+                if (d < searchSqr && d < bestDist && InViewCone(npc.transform.position) && CanSee(npc.transform) == SeeResult.SawNormally)
+                {
+                    best = npc.transform;
+                    bestDist = d;
+                }
+            }
+
+            var player = GlobalGorillaTransform;
+            if (player != null)
+            {
+                float d = (player.position - cachedPosition).sqrMagnitude;
+                if (d < searchSqr && d <= bestDist && SourceMapCanTarget?.Invoke(player) != false && InViewCone(player.position) && CanSee(player) == SeeResult.SawNormally)
+                {
+                    best = player;
+                    bestDist = d;
+                }
+            }
+
+            if (best == null && HasEnemy && Time.time - m_flLastSeen < GUNSHIP_ELUDED_TIME)
+                return currentTarget;
+
+            return best;
+        }
+
+        private bool InViewCone(Vector3 pos)
+        {
+            Vector3 dir = (pos - cachedPosition).normalized;
+            return Vector3.Dot(transform.forward, dir) > GUNSHIP_FIELD_OF_VIEW;
+        }
+
+        private bool FVisible(Transform target)
+        {
+            if (target == null) return false;
+            bool fReturn = enemyRocket != null && target == enemyRocket.transform
+                ? !Physics.Linecast(MuzzlePosition(), target.position, groundLayer)
+                : CanSee(target) == SeeResult.SawNormally;
+
+            m_bEnemyOccluded = !fReturn;
+            return fReturn || Omniscient.GetInt() == 1;
+        }
+
+        public enum SeeResult
+        {
+            SawNormally,
+            DidNotSee
+        }
+
+        public new SeeResult CanSee(Transform target)
+        {
+            if (target == null) return SeeResult.DidNotSee;
+
+            Vector3 baseOrigin = skinnedMeshRenderers != null && skinnedMeshRenderers.Length > 0 && skinnedMeshRenderers[0] != null
+                ? skinnedMeshRenderers[0].bounds.ClosestPoint(target.position)
+                : transform.position;
+
+            const float gridSize = 0.5f;
+            for (int row = 0; row < 3; row++)
+            {
+                for (int col = 0; col < 3; col++)
+                {
+                    Vector3 origin = baseOrigin + transform.TransformDirection(new Vector3((col - 1) * gridSize, (row - 1) * gridSize, 0f));
+                    Vector3 toTarget = target.position - origin;
+                    if (!Physics.Raycast(origin, toTarget.normalized, out RaycastHit hit, toTarget.magnitude, groundLayer))
+                        return SeeResult.SawNormally;
+                    if (hit.transform.root == target.root)
+                        return SeeResult.SawNormally;
+                }
+            }
+            return SeeResult.DidNotSee;
+        }
+
+        private Vector3 EnemyWorldSpaceCenter()
+        {
+            if (currentTarget == null) return m_vecAttackPosition;
+            if (enemyNpc != null) return enemyNpc.WorldSpaceCenter();
+            if (IsPlayerTransform(currentTarget) && GorillaTagger.Instance.bodyCollider != null)
+                return GorillaTagger.Instance.bodyCollider.bounds.center;
+            return currentTarget.position;
+        }
+
+        private Vector3 EnemyEyePosition()
+        {
+            if (currentTarget == null) return m_vecAttackPosition;
+            if (enemyNpc != null) return enemyNpc.EyePosition();
+            return currentTarget.position;
+        }
+
+        private Vector3 EnemyAbsOrigin()
+        {
+            if (currentTarget == null) return m_vecAttackPosition;
+            if (enemyNpc != null) return enemyNpc.GetAbsOrigin();
+            if (IsPlayerTransform(currentTarget) && GorillaTagger.Instance.bodyCollider != null)
+                return new Vector3(currentTarget.position.x, GorillaTagger.Instance.bodyCollider.bounds.min.y, currentTarget.position.z);
+            return currentTarget.position;
+        }
+
+        private static Vector3 EntityVelocity(Transform t)
+        {
+            if (t == null) return Vector3.zero;
+            if (GorillaTagger.Instance != null && t.root == GorillaTagger.Instance.transform.root)
+                return GTPlayer.Instance?.playerRigidBody?.linearVelocity ?? Vector3.zero;
+            var agent = t.GetComponentInParent<UnityEngine.AI.NavMeshAgent>();
+            if (agent != null && agent.enabled) return agent.velocity;
+            var body = t.GetComponentInParent<Rigidbody>();
+            return body != null ? body.linearVelocity : Vector3.zero;
+        }
+
+        private static Vector3 PredictedPosition(Transform t, float time) => t.position + EntityVelocity(t) * time;
+
+        private void UpdateTrackNavigation()
+        {
+            if (OnMapTrack)
+            {
+                m_vecDesiredPosition = MapPath.Goal;
+                return;
+            }
+
+            if (useOverrideTargetPosition)
+            {
+                m_vecDesiredPosition = overrideTargetPosition;
+                return;
+            }
+
+            if (pathTrack != null && MapPath == null)
+            {
+                var nextTrack = pathTrack.GetNext();
+                Vector3 trackPos = (nextTrack ?? pathTrack).transform.position;
+                float arrive = Mathf.Max(GUNSHIP_ARRIVE_DIST * HU, PATROL_ARRIVE_RADIUS, nextTrack != null ? nextTrack.m_flRadius : 0f);
+                bool reached = (trackPos - cachedPosition).magnitude < arrive || patrolProgress.Stalled(trackPos, cachedPosition, PATROL_PATIENCE);
+                if (reached && nextTrack != null)
+                {
+                    pathTrack.InputPass();
+                    SetPathTrack(nextTrack);
+                }
+                else if (reached)
+                {
+                    RemovePathTrack();
+                    SetRandomPatrolTarget();
+                    m_vecDesiredPosition = ClearOfTerrain(patrolTarget);
+                    return;
+                }
+                m_vecDesiredPosition = ClearOfTerrain(trackPos);
+                return;
+            }
+
+            if (HasEnemy && enemyRocket == null && Plugin.Instance.gayTrack != null && !didSetTrack)
+            {
+                this.DelayedAction(5f, () => SetPathTrack(Plugin.Instance.gayTrack));
+                didSetTrack = true;
+            }
+
+            if ((patrolTarget - cachedPosition).sqrMagnitude <= PATROL_ARRIVE_RADIUS * PATROL_ARRIVE_RADIUS
+                || patrolProgress.Stalled(patrolTarget, cachedPosition, PATROL_PATIENCE))
+                SetRandomPatrolTarget();
+
+            m_vecDesiredPosition = ClearOfTerrain(patrolTarget);
+        }
+
+        private bool OnMapTrack => m_lifeState == LifeState.Alive && !mindControl && !isBeingMindControlled &&
+            !m_hCrashTarget && MapPath is { Steering: true };
+
+        private void UpdateDesiredPosition()
+        {
+            if (m_hCrashTarget != null)
+                m_vecDesiredPosition = m_hCrashTarget.position + Vector3.up * (128f * HU);
+            else if (!OnMapTrack && m_hGroundAttackTarget != null)
+                m_vecDesiredPosition = m_hGroundAttackTarget.position + Vector3.up * (GUNSHIP_BELLYBLAST_TARGET_HEIGHT * HU);
+        }
+
+        private void UpdateFacingDirection()
+        {
+            if (HasEnemy)
+            {
+                if (m_lifeState == LifeState.Alive && m_flLastSeen + 5f > Time.time)
+                    m_vecDesiredFaceDir = m_vecTargetPosition - transform.position;
+            }
+            else
+            {
+                if ((m_vecDesiredPosition - transform.position).sqrMagnitude > HU * HU)
+                    m_vecDesiredFaceDir = m_vecDesiredPosition - transform.position;
+                else
+                    m_vecDesiredFaceDir = transform.forward;
+            }
+            if (m_vecDesiredFaceDir.sqrMagnitude < 1e-6f) m_vecDesiredFaceDir = transform.forward;
+            m_vecDesiredFaceDir.Normalize();
+        }
 
         public void SetTargetPosition(Vector3 targetPosition, float speed)
         {
             overrideTargetPosition = targetPosition;
             useOverrideTargetPosition = true;
-            m_flGoalSpeed = speed;
-        }
-        private Vector3? huntAirNodeTarget = null;
-        private const float huntAirNodeRadius = 30f;
-        private const float huntAirNodeSwitchDistance = 5f;
-        public Vector3 bestDeathPos = Vector3.zero;
-        public bool isUsingDeathTarget;
-
-        public void TryFindDeathPosition(float radius, out Vector3 pos)
-        {
-            Hint[] hints = Hint.activeHints.Where(h => h.hintType == Hint.Hint_e.HINT_GUNSHIP_DEATH).ToArray();
-            List<Vector3> positions = new List<Vector3>();
-            for(int i = 0; i < hints.Length; i++)
-            {
-                if (Vector3.Distance(hints[i].transform.position, transform.position) <= radius)
-                {
-                    positions.Add(hints[i].transform.position);
-                    isUsingDeathTarget = true;
-                }
-            }
-            if (positions.Count == 0)
-            {
-                var groundNode = GPhys.Types.PathFinder.GetClosestNode(transform.position, PathFinder.PathNode.NodeType.Ground);
-                if (groundNode != null)
-                {
-                    pos = groundNode.Position;
-                }
-                else
-                {
-                    pos = Vector3.zero;
-                }
-                return;
-            }
-            else
-            {
-                pos = positions.OrderBy(p => Vector3.Distance(p, transform.position)).First();
-                return;
-            }
+            m_flGoalSpeed = speed / HU;
         }
 
-        public bool didSetTrack = false;
-
-        private void GunShipHuntMovement()
+        private void DoCombat()
         {
-            if (IsDead)
+            if (HasEnemy && m_bNewEnemy)
             {
-                if (bestDeathPos == Vector3.zero)
+                m_bNewEnemy = false;
+                if (IsPlayerTransform(currentTarget) && m_flNextSeeEnemySound < Time.time)
                 {
-                    TryFindDeathPosition(100f, out bestDeathPos);
-                }
-                m_vecTargetPosition = bestDeathPos;
-                UpdateFacingDirection(bestDeathPos, true);
-
-                Flight();
-                return;
-            }
-
-            if (mindControl)
-            {
-                Flight();
-                return;
-            }
-
-            if (currentState == State.Patrol && bellyCannonTargets.Count > 0)
-            {
-                if (Time.time - lastBellyCannonPatrolCheck > bellyCannonPatrolChanceInterval)
-                {
-                    lastBellyCannonPatrolCheck = Time.time;
-                    if (bellyCannonRandom.NextDouble() < 0.005)
+                    m_flNextSeeEnemySound = Time.time + GUNSHIP_SEE_ENEMY_SOUND_DELAY;
                     {
-                        var target = bellyCannonTargets[bellyCannonRandom.Next(bellyCannonTargets.Count)];
-                        StartCoroutine(BellyCannonAttackRoutine(target.position));
-                        return;
+                        AudioClip[] clips = !isPlasmaGunship
+                            ? (alertSounds != null && alertSounds.Length > 0 ? alertSounds : new[] { PrecacheAsset<AudioClip>("see_enemy") })
+                            : new[]
+                            {
+                                PrecacheAsset<AudioClip>("plasmaship_gunship_alert1"),
+                                PrecacheAsset<AudioClip>("plasmaship_gunship_alert2."),
+                                PrecacheAsset<AudioClip>("plasmaship_gunship_alert3"),
+                            };
+                        PlaySound(clips);
                     }
                 }
-            }
 
-            if (!useOverrideTargetPosition)
-            {
-                if (currentRocketTarget == null)
+                if (IsTargettingMissile())
                 {
-                    if (currentTarget != null)
+                    PlaySound(isPlasmaGunship ? "plasmaship_forget_flare-temp2" : "gunship_moan");
+                    if (m_flTimeNextAttack > Time.time && m_flTimeNextAttack - Time.time > GUNSHIP_MISSILE_MAX_RESPONSE_TIME)
                     {
-                        m_vecTargetPosition = GetDesiredHoverPosition();
-                        if (Plugin.Instance.gayTrack != null && !didSetTrack)
-                        {
-                            this.DelayedAction(5f, () => SetPathTrack(Plugin.Instance.gayTrack));
-                            didSetTrack = true;
-                        }
+                        m_flTimeNextAttack = Time.time + GUNSHIP_MISSILE_MAX_RESPONSE_TIME;
+                        m_iBurstSize = sk_gunship_burst_size.GetInt();
                     }
-                    else
-                    {
-                        m_vecTargetPosition = patrolTarget;
-                    }
-                }
-                else
-                {
-                    Vector3 awayFromRocket = (cachedPosition - currentRocketTarget.transform.position).normalized;
-                    Vector3 avoidPosition = cachedPosition + awayFromRocket * rocketAvoidanceRange;
-                    m_vecTargetPosition = Vector3.Lerp(m_vecTargetPosition, avoidPosition, Time.deltaTime * rocketAvoidanceSpeed);
                 }
             }
             else
             {
-                m_vecTargetPosition = overrideTargetPosition;
+                m_bNewEnemy = false;
             }
 
-            if (g_debug_gunship.GetInt() == 1)
+            if (m_hGroundAttackTarget != null && !m_bIsGroundAttacking)
             {
-                VisualDebug.Instance.DrawLine(transform.position, m_vecTargetPosition, Color.blue);
-                VisualDebug.Instance.DrawSphere(m_vecTargetPosition, 0.5f, Color.blue);
+                Vector3 vecTarget = m_hGroundAttackTarget.position + Vector3.up * (GUNSHIP_BELLYBLAST_TARGET_HEIGHT * HU);
+                float flDistance = (vecTarget - transform.position).magnitude;
+                Vector3 vec2DVelocity = rb.linearVelocity;
+                Vector3 vec2DTargetVelocity = EntityVelocity(m_hGroundAttackTarget);
+                vec2DVelocity.y = vec2DTargetVelocity.y = 0f;
+                float flVelocityDiff = (vec2DVelocity - vec2DTargetVelocity).magnitude;
+                if (flDistance < 100f * HU && flVelocityDiff < 200f * HU)
+                    StartGroundAttack();
             }
 
-            UpdateFacingDirection(m_vecTargetPosition, currentTarget == null);
-
-            Flight();
-        }
-
-        private bool CanDoGroundAttack()
-        {
-            if (!m_bCanGroundAttack) return false;
-            if (Time.time < m_flNextGroundAttack) return false;
-            if (currentRocketTarget != null) return false;
-            if (currentTarget == null) return false;
-            if(RandomInt(0, 5) != RandomInt(0, 5)) return false;       
-            if (Physics.Raycast(bellyCannon.position, Vector3.down, out RaycastHit hit, int.MaxValue, groundLayer))
+            if (m_bIsFiring)
             {
-                float distToGround = hit.distance;
-                if(distToGround < 20) return false;         
+                if (m_iBurstSize > 0 && Time.time > m_flTimeNextAttack)
+                {
+                    UpdateEnemyTarget();
+                    FireCannonRound();
+                }
+                else if (m_iBurstSize < 1)
+                {
+                    bool missile = IsTargettingMissile();
+                    StopCannonBurst();
+                    if (missile)
+                        m_flTimeNextAttack = Time.time + 0.5f;
+                }
             }
             else
             {
-                return false;               
+                if (HasEnemy)
+                    m_vecAttackPosition = EnemyEyePosition();
+
+                if (Bellyblast.GetInt() == 1 && CheckGroundAttack())
+                    StartGroundAttack(isPlasmaGunship && UnityEngine.Random.value < 0.5f);
+
+                if (m_bIsGroundAttacking)
+                {
+                    m_vecHitPos = GetGroundAttackHitPosition();
+                    if (cannonFX != null) cannonFX.Target = m_vecHitPos;
+                    ManageWarningBeam();
+
+                    if (m_flGroundAttackTime < Time.time)
+                        StopGroundAttack(true);
+                }
             }
+
+            if (m_bIsFiring) currentState = State.Attack;
+            else if (m_bIsGroundAttacking) currentState = m_bGroundAttackSuper ? State.BellyCannonAttack2 : State.BellyCannonAttack;
+            else currentState = HasEnemy ? State.Hunt : State.Patrol;
+        }
+
+        private void FireWeapons()
+        {
+            if (FireGun())
+            {
+                if (m_flGoalSpeed > GetMaxSpeedFiring())
+                    m_flGoalSpeed = GetMaxSpeedFiring();
+            }
+        }
+
+        private float GetMaxSpeed() => SourcePathSpeed > 0 ? SourcePathSpeed / HU : GUNSHIP_MAX_SPEED;
+        private float GetMaxSpeedFiring() => GUNSHIP_MAX_SPEED;
+
+        private float GroundDistToPosition(Vector3 pos)
+        {
+            Vector3 vecDiff = transform.position - pos;
+            vecDiff.y = 0f;
+            return vecDiff.magnitude;
+        }
+
+        private bool FireGun()
+        {
+            if (m_lifeState != LifeState.Alive || m_bIsGroundAttacking)
+                return false;
+
+            if (!HasEnemy || m_bIsFiring || Time.time <= m_flTimeNextAttack)
+                return false;
+
+            if (m_flGoalSpeed > GetMaxSpeedFiring())
+                m_flGoalSpeed = GetMaxSpeedFiring();
+
+            bool bTargetingMissile = IsTargettingMissile();
+            if (!bTargetingMissile && !m_bPreFire)
+            {
+                m_bPreFire = true;
+                m_flTimeNextAttack = Time.time + 0.5f;
+                PlayWeaponSound(machineGunSounds != null && machineGunSounds.Length > 0 ? machineGunSounds[0] : null);
+                return false;
+            }
+
+            if (m_bEnemyOccluded && Blindfire.GetInt() != 1)
+                return false;
+
+            if (!bTargetingMissile && GroundDistToPosition(EnemyAbsOrigin()) < GUNSHIP_STITCH_MIN * HU)
+                return false;
+
+            Vector3 vecToEnemy = (GetEnemyTarget() - MuzzlePosition()).normalized;
+            if (Vector3.Dot(vecToEnemy, AimDirection()) > 0.9f)
+            {
+                StartCannonBurst(sk_gunship_burst_size.GetInt());
+                return true;
+            }
+
+            return false;
+        }
+
+        private void FireCannonRound()
+        {
+            Vector3 vecMuzzle = MuzzlePosition();
+            Vector3 vecAimDir = AimDirection();
+            Vector3 vecEnemyTarget = GetEnemyTarget();
+            Vector3 vecToEnemy = (vecEnemyTarget - vecMuzzle).normalized;
+
+            if (g_debug_gunship.GetInt() == GUNSHIP_DEBUG_STITCHING)
+            {
+                VisualDebug.Instance.DrawLine(vecMuzzle, vecEnemyTarget, Color.yellow);
+                VisualDebug.Instance.DrawLine(vecMuzzle, vecMuzzle + vecAimDir * (64f * HU), Color.red);
+            }
+
+            Vector3 vecDotCheck = vecToEnemy;
+            if (HasEnemy)
+                vecDotCheck = (EnemyAbsOrigin() - vecMuzzle).normalized;
+
+            if (Vector3.Dot(vecDotCheck, vecAimDir) < 0.8f)
+            {
+                StopCannonBurst();
+                return;
+            }
+
+            m_flTimeNextAttack = Time.time + 0.05f;
+
+            if (IsTargettingMissile())
+            {
+                Vector3 coneDir = (vecToEnemy + UnityEngine.Random.insideUnitSphere * Mathf.Tan(5f * Mathf.Deg2Rad)).normalized;
+                FireShot(vecMuzzle, coneDir, 1f, null);
+
+                Rocket pMissile = enemyRocket;
+                Vector3 missileDir = pMissile.rb != null && pMissile.rb.linearVelocity.sqrMagnitude > 0.01f
+                    ? pMissile.rb.linearVelocity.normalized
+                    : pMissile.transform.forward;
+                Vector3 threatDir = WorldSpaceCenter() - pMissile.transform.position;
+                float threatDist = threatDir.magnitude;
+                threatDir /= Mathf.Max(threatDist, 0.0001f);
+
+                if (Vector3.Dot(threatDir, missileDir) > 0.95f && threatDist < 1024f * HU)
+                {
+                    if (UnityEngine.Random.Range(0, 2) == 0)
+                        pMissile.ShotDown();
+                }
+            }
+            else
+            {
+                m_iBurstSize--;
+
+                bool targettingPlayer = IsPlayerTransform(currentTarget);
+                float damage = targettingPlayer
+                    ? (m_iBurstHits >= GUNSHIP_MAX_HITS_PER_BURST ? 1f : sk_npc_dmg_gunship_to_plr.GetFloat())
+                    : sk_npc_dmg_gunship.GetFloat();
+
+                Transform enemyRoot = currentTarget ? currentTarget.root : null;
+                FireShot(vecMuzzle, vecToEnemy, damage, enemyRoot);
+            }
+        }
+
+        private void FireShot(Vector3 origin, Vector3 dir, float damage, Transform countHitsOn)
+        {
+            if (!ShootLibrary.Instance) return;
+
+            BulletType type = isPlasmaGunship ? BulletType.PlasmaGunshipFlechette : BulletType.AR2;
+            Vector3 end = Physics.Raycast(origin, dir, out RaycastHit hit, attackRange, groundLayer) ? hit.point : origin + dir * attackRange;
+
+            if (hl2fx != null)
+            {
+                hl2fx.GunshipMuzzleFlash(gunMounts[0], dir);
+                GPhys.PhysNetwork.NpcParticleRelay.Publish(this, GPhys.PhysNetwork.NpcParticleRelay.GunshipMuzzleKind, gunMounts[0], dir);
+            }
+            else if (muzzleFlashParticleSystem != null)
+            {
+                muzzleFlashParticleSystem.transform.rotation = Quaternion.LookRotation(dir);
+                GPhys.PhysNetwork.NpcParticleRelay.Play(this, muzzleFlashParticleSystem, orient: true);
+            }
+
+            ShootLibrary.Instance.FireShot(type, origin, origin + dir * attackRange, gunMounts[0],
+                (t, f, p) =>
+                {
+                    if (countHitsOn != null && t != null && t.root == countHitsOn)
+                        m_iBurstHits++;
+                },
+                ShootLibrary.Instance.ShotDamageMultiplier(type, damage),
+                new List<Transform> { transform });
+            currentInaccurateShootPoint = end;
+        }
+
+        private void StartCannonBurst(int iBurstSize)
+        {
+            m_iBurstSize = iBurstSize;
+            m_iBurstHits = 0;
+            m_flTimeNextAttack = Time.time;
+
+            ToggleWeaponShootLoop(true);
+            m_bIsFiring = true;
+
+            if (HasEnemy)
+            {
+                Vector3 enemyPos = PredictedPosition(currentTarget, 2.0f);
+
+                Vector3 offsetDir = WorldSpaceCenter() - enemyPos;
+                float yaw = Yaw2D(offsetDir);
+                int angleOffset = UnityEngine.Random.Range(15, 31);
+                if (UnityEngine.Random.Range(0, 2) == 1)
+                    angleOffset *= -1;
+                offsetDir = YawToDir(yaw + angleOffset);
+
+                float enemyDist = GroundDistToPosition(EnemyAbsOrigin());
+                float stitchOffset = enemyDist < (sk_gunship_burst_dist.GetFloat() + GUNSHIP_STITCH_MIN) * HU
+                    ? GUNSHIP_STITCH_MIN * HU
+                    : sk_gunship_burst_dist.GetFloat() * HU;
+
+                m_vecAttackPosition = enemyPos + offsetDir * stitchOffset;
+                m_vecAttackPosition.y = enemyPos.y;
+
+                m_vecAttackVelocity = -offsetDir * (BASE_STITCH_VELOCITY * HU);
+            }
+        }
+
+        private void StopCannonBurst()
+        {
+            m_iBurstHits = 0;
+            m_bIsFiring = false;
+            m_bPreFire = false;
+
+            float flPerc = maxHealth > 0f ? currentHealth / maxHealth : 1f;
+            float flDelay = Mathf.Clamp(flPerc * GUNSHIP_BURST_DELAY, 0.5f, GUNSHIP_BURST_DELAY);
+
+            flPerc = 1.0f - (m_iBurstSize / Mathf.Max(1f, sk_gunship_burst_size.GetFloat()));
+            flDelay *= flPerc;
+
+            m_flTimeNextAttack = Time.time + flDelay;
+            m_iBurstSize = 0;
+
+            if (isToggledWeaponLoop)
+            {
+                ToggleWeaponShootLoop(false);
+                PlayWeaponSound(machineGunSounds != null && machineGunSounds.Length > 1 ? machineGunSounds[1] : null);
+            }
+        }
+
+        private void UpdateEnemyTarget()
+        {
+            Vector3 enemyPos;
+            bool bTargettingPlayer;
+            if (HasEnemy)
+            {
+                enemyPos = EnemyEyePosition();
+                bTargettingPlayer = IsPlayerTransform(currentTarget);
+            }
+            else
+            {
+                enemyPos = m_vecAttackPosition;
+                bTargettingPlayer = false;
+            }
+
+            Vector3 targetDir = enemyPos - m_vecAttackPosition;
+            float lastSpeed = m_vecAttackVelocity.magnitude;
+            Vector3 lastDir = lastSpeed > 0f ? m_vecAttackVelocity / lastSpeed : Vector3.zero;
+
+            float chaseYaw = Yaw2D(targetDir);
+            float lastChaseYaw = Yaw2D(lastDir);
+
+            if (g_debug_gunship.GetInt() == GUNSHIP_DEBUG_STITCHING)
+                VisualDebug.Instance.DrawSphere(m_vecAttackPosition, 2f * HU, Color.blue);
+
+            float yawDiff = Mathf.DeltaAngle(chaseYaw, lastChaseYaw);
+            float maxYaw = bTargettingPlayer ? 6f : 30f;
+            yawDiff = Mathf.Clamp(yawDiff, -maxYaw, maxYaw);
+
+            bool bMaxHits = m_iBurstHits >= GUNSHIP_MAX_HITS_PER_BURST || (HasEnemy && !IsEnemyAlive());
+            if (bMaxHits)
+            {
+                chaseYaw = lastChaseYaw;
+                lastSpeed = BASE_STITCH_VELOCITY * HU;
+            }
+            else
+            {
+                chaseYaw = lastChaseYaw - yawDiff;
+            }
+
+            if (bMaxHits || (m_vecAttackPosition - enemyPos).sqrMagnitude > (64f * HU) * (64f * HU))
+            {
+                m_vecAttackVelocity = YawToDir(chaseYaw) * lastSpeed;
+                m_vecAttackPosition += m_vecAttackVelocity * 0.1f;
+                m_vecAttackPosition.y = enemyPos.y;
+            }
+            else
+            {
+                m_vecAttackPosition = enemyPos;
+            }
+        }
+
+        private Vector3 GetEnemyTarget()
+        {
+            if (!HasEnemy) return m_vecAttackPosition;
+            if (IsTargettingMissile()) return currentTarget.position;
+            return m_vecAttackPosition;
+        }
+
+        private static float Yaw2D(Vector3 v) => (v.x == 0f && v.z == 0f) ? 0f : Mathf.Atan2(v.z, v.x) * Mathf.Rad2Deg;
+        private static Vector3 YawToDir(float yaw) => new Vector3(Mathf.Cos(yaw * Mathf.Deg2Rad), 0f, Mathf.Sin(yaw * Mathf.Deg2Rad));
+
+        private Vector3 MuzzlePosition() => gunMounts != null && gunMounts.Length > 0 && gunMounts[0] ? gunMounts[0].position : transform.position;
+
+        private Vector3 AimDirection() => transform.rotation * Quaternion.Euler(-m_flHeadPitch, -m_flHeadYaw, 0f) * Vector3.forward;
+
+        private void MoveHead()
+        {
+            float flYaw = m_flHeadYaw;
+            float flPitch = m_flHeadPitch;
+            bool lookedAtEnemy = false;
+
+            if (HasEnemy)
+            {
+                Vector3 vGunPosition = MuzzlePosition();
+                Vector3 vTargetPos = GetEnemyTarget();
+                Vector3 vecToEnemy = (vTargetPos - vGunPosition).normalized;
+
+                if (Vector3.Dot(transform.forward, vecToEnemy) > 0.3f)
+                {
+                    Vector3 local = Quaternion.Inverse(transform.rotation) * (vTargetPos - vGunPosition);
+                    float flDesiredYaw = -Mathf.Atan2(local.x, local.z) * Mathf.Rad2Deg;
+                    float flDesiredPitch = Mathf.Atan2(local.y, new Vector2(local.x, local.z).magnitude) * Mathf.Rad2Deg;
+
+                    float flDiff = Mathf.DeltaAngle(flYaw, flDesiredYaw) * 0.90f;
+                    flYaw = UTIL_Approach(flYaw + flDiff, flYaw, 5.0f);
+                    flDiff = Mathf.DeltaAngle(flPitch, flDesiredPitch) * 0.90f;
+                    flPitch = UTIL_Approach(flPitch + flDiff, flPitch, 5.0f);
+                    lookedAtEnemy = true;
+                }
+            }
+
+            if (!lookedAtEnemy)
+            {
+                flYaw = UTIL_Approach(-m_localAngularVelocity.y, flYaw, 2.0f * 10f * m_flDeltaT);
+                flPitch = UTIL_Approach(-m_localAngularVelocity.x, flPitch, 2.0f * 10f * m_flDeltaT);
+            }
+
+            m_flHeadYaw = Mathf.Clamp(flYaw, GUNSHIP_HEAD_MAX_RIGHT, GUNSHIP_HEAD_MAX_LEFT);
+            m_flHeadPitch = Mathf.Clamp(flPitch, -GUNSHIP_HEAD_MAX_DOWN, -GUNSHIP_HEAD_MAX_UP);
+        }
+
+        private Vector3 GetGroundAttackHitPosition()
+        {
+            Vector3 vecShootPos = bellyCannon ? bellyCannon.position : transform.position;
+            Vector3 endpos = Physics.Raycast(vecShootPos, Vector3.down, out RaycastHit tr, 4096f, groundLayer)
+                ? tr.point
+                : vecShootPos + Vector3.down * 4096f;
+
+            if (m_hGroundAttackTarget != null)
+                return new Vector3(endpos.x, m_hGroundAttackTarget.position.y, endpos.z);
+            return endpos;
+        }
+
+        private bool CheckGroundAttack()
+        {
+            if (!m_bCanGroundAttack || m_bIsGroundAttacking || !HasEnemy)
+                return false;
+
+            if (m_flNextGroundAttack > Time.time)
+                return false;
+
+            Vector3 predPos = PredictedPosition(currentTarget, 1.0f);
+            Vector3 predDest = transform.position + rb.linearVelocity * 1.0f;
+            Vector3 predGap = predDest - predPos;
+            predGap.y = 0f;
+
+            if (predGap.magnitude > MIN_GROUND_ATTACK_DIST * HU)
+                return false;
+
+            if (IsTargettingMissile())
+                return false;
+
+            if (Mathf.Abs(GetGroundAttackHitPosition().y - EnemyWorldSpaceCenter().y) > MIN_GROUND_ATTACK_HEIGHT_DIFF * HU)
+                return false;
 
             return true;
         }
 
-        private Vector3 ComputeActualTargetPosition_Source(Vector3 desired_src, Vector3 origin_src, float flSpeed, float flTime, bool bApplyNoise)
+        private void StartGroundAttack(bool super = false)
         {
-            if (bApplyNoise && Time.time >= m_flRandomOffsetTime)
+            m_bIsGroundAttacking = true;
+            m_bGroundAttackSuper = super;
+            m_flGroundAttackTime = Time.time + (super ? 6f : GUNSHIP_GROUND_ATTACK_CHARGE);
+
+            if (!super)
+            {
+                if (hl2fx != null)
+                    (cannonFX ??= hl2fx.CreateGunshipCannon()).Start(bellyCannon, GetGroundAttackHitPosition());
+                else if (bellyCannonEffect != null)
+                    bellyCannonEffect.Play();
+                PlaySound(new[] { chargeUp_belly });
+            }
+            else
+            {
+                Transform bone = findBone("supercharge");
+                bone?.GetComponent<ParticleSystem>()?.Play();
+                PlaySound("plasma_gunship_supercharge");
+            }
+            currentState = super ? State.BellyCannonAttack2 : State.BellyCannonAttack;
+        }
+
+        private void ManageWarningBeam()
+        {
+            if (Time.time < m_flNextWarningBeamDamage) return;
+            m_flNextWarningBeamDamage = Time.time + HELICOPTER_THINK_INTERVAL;
+
+            Vector3 vecSrc = bellyCannon ? bellyCannon.position : transform.position;
+            Vector3 dir = m_vecHitPos - vecSrc;
+            float len = dir.magnitude;
+            if (len < 0.01f) return;
+            dir /= len;
+
+            var hits = Physics.RaycastAll(vecSrc, dir, len);
+            Array.Sort(hits, (a, b) => a.distance.CompareTo(b.distance));
+            int iPunch = 0;
+            var damaged = new HashSet<Transform>();
+            foreach (var hit in hits)
+            {
+                if (hit.transform.root == transform.root || (m_hGroundAttackTarget && hit.transform.root == m_hGroundAttackTarget.root))
+                    continue;
+                if (++iPunch > BELLY_BLAST_MAX_PUNCH)
+                    break;
+                if (!damaged.Add(hit.transform.root)) continue;
+
+                var npc = hit.transform.GetComponentInParent<GNPC>();
+                if (npc != null && npc != this) npc.TakeDamage(1f, GTHealth.DamageType.EnergyBeam, hit.point, hit.normal);
+                else if (IsPlayerTransform(hit.transform)) GTHealth.Instance?.Damage(1f, GTHealth.DamageType.EnergyBeam, "GunShip");
+            }
+
+            if (hl2fx == null) return;
+
+            float flTimeLeft = m_flGroundAttackTime - Time.time;
+            var exits = Physics.RaycastAll(m_vecHitPos, -dir, len, groundLayer, QueryTriggerInteraction.Ignore);
+            Array.Sort(exits, (a, b) => b.distance.CompareTo(a.distance));
+            int iExit = 0;
+            foreach (var exit in exits)
+            {
+                if (exit.distance < 0.01f || exit.transform.root == transform.root || (m_hGroundAttackTarget && exit.transform.root == m_hGroundAttackTarget.root))
+                    continue;
+                if (++iExit > BELLY_BLAST_MAX_PUNCH)
+                    break;
+                if (flTimeLeft <= 2.0f)
+                    hl2fx.EnergySplash(exit.point + dir * (8f * HU), exit.normal);
+                hl2fx.Sparks(exit.point, (int)(3.0f - flTimeLeft), (int)(3.5f - flTimeLeft), exit.normal);
+            }
+        }
+
+        private void StopGroundAttack(bool bDoAttack)
+        {
+            if (!m_bIsGroundAttacking)
+                return;
+
+            m_bIsGroundAttacking = false;
+            m_flNextGroundAttack = Time.time + 4.0f;
+            m_flTimeNextAttack = Time.time + 2.0f;
+
+            cannonFX?.BigShot();
+
+            if (bDoAttack)
+            {
+                if (!m_bGroundAttackSuper)
+                    PlaySound(new[] { attack_belly });
+
+                rb.linearVelocity += Vector3.up * (200.0f * HU);
+                DoGroundAttackExplosion();
+            }
+
+            m_hGroundAttackTarget = null;
+            m_bGroundAttackSuper = false;
+        }
+
+        private void DoGroundAttackExplosion()
+        {
+            Vector3 vecAttachmentOrigin = bellyCannon ? bellyCannon.position : transform.position;
+            Vector3 vecSrc = m_hGroundAttackTarget != null ? m_hGroundAttackTarget.position : vecAttachmentOrigin;
+
+            if (!Physics.Raycast(vecSrc, Vector3.down, out RaycastHit tr, 4096f, groundLayer))
+                return;
+
+            if (m_bGroundAttackSuper)
+            {
+                ExplosionLibrary.Instance.Explode("PlasmaBelly_Supersplode", tr.point);
+                return;
+            }
+
+            var data = ExplosionLibrary.Instance.GetExplosionData(isPlasmaGunship ? "PlasmaBelly_Explode" : "GunshipBelly_Explode");
+            if (data != null)
+            {
+                var visual = data.WithDamage(0f);
+                visual.doWeDamageAtAllOrAreWeVisible = false;
+                if (hl2fx != null)
+                {
+                    visual.ParticlePrefab = null;
+                    visual.HL2Effect = ExplosionLibrary.HL2Visual.None;
+                }
+                ExplosionLibrary.Instance.Explode(visual, tr.point);
+            }
+
+            if (hl2fx != null)
+                hl2fx.AR2Explosion(tr.point, tr.normal, GUNSHIP_BELLY_BLAST_RADIUS);
+
+            float flZLength = vecAttachmentOrigin.y - tr.point.y;
+            DoBellyBlastDamage(tr, new Vector3(16f * HU, 0f, 16f * HU), new Vector3(16f * HU, flZLength, 16f * HU));
+            DoBellyBlastDamage(tr, new Vector3(GUNSHIP_BELLY_BLAST_RADIUS * HU, 0f, GUNSHIP_BELLY_BLAST_RADIUS * HU),
+                new Vector3(GUNSHIP_BELLY_BLAST_RADIUS * HU, 96f * HU, GUNSHIP_BELLY_BLAST_RADIUS * HU));
+        }
+
+        public void OnBellyCannonHit(RaycastHit hit)
+        {
+            m_bGroundAttackSuper = false;
+            DoBellyBlastDamage(hit, new Vector3(GUNSHIP_BELLY_BLAST_RADIUS * HU, 0f, GUNSHIP_BELLY_BLAST_RADIUS * HU),
+                new Vector3(GUNSHIP_BELLY_BLAST_RADIUS * HU, 96f * HU, GUNSHIP_BELLY_BLAST_RADIUS * HU));
+        }
+
+        private void DoBellyBlastDamage(RaycastHit tr, Vector3 vMinsAbs, Vector3 vMaxs)
+        {
+            Vector3 center = tr.point + Vector3.up * (vMaxs.y * 0.5f);
+            Vector3 half = new Vector3(vMaxs.x, Mathf.Max(vMaxs.y * 0.5f, 0.01f), vMaxs.z);
+
+            if (g_debug_gunship.GetInt() == GUNSHIP_DEBUG_BELLYBLAST)
+                VisualDebug.Instance.DrawSphere(center, half.x, Color.yellow);
+
+            var done = new HashSet<Transform>();
+            foreach (var col in Physics.OverlapBox(center, half))
+            {
+                Transform root = col.transform.root;
+                if (root == transform.root || !done.Add(root)) continue;
+
+                if (IsPlayerTransform(col.transform))
+                {
+                    float damageDist = (col.transform.position - tr.point).magnitude;
+                    float damage = Mathf.Lerp(200f, 0f, Mathf.Clamp01(damageDist / (300f * HU)));
+                    if (damage > 0f) GTHealth.Instance?.Damage(damage, GTHealth.DamageType.EnergyBeam, "GunShip");
+                    BellyBlastFloorEffect(col.transform);
+                    continue;
+                }
+
+                var npc = col.GetComponentInParent<GNPC>();
+                if (npc != null && npc != this && !npc.IsDead)
+                {
+                    npc.TakeDamage(150f, GTHealth.DamageType.EnergyBeam, tr.point, tr.normal, "GunShip");
+                    BellyBlastFloorEffect(npc.transform);
+                    continue;
+                }
+
+                var body = col.attachedRigidbody;
+                if (body != null && !body.isKinematic)
+                {
+                    Vector3 vTargetDir = (body.worldCenterOfMass - tr.point).normalized;
+                    body.AddForce(vTargetDir * (25000f * HU), ForceMode.Impulse);
+                }
+            }
+        }
+
+        private void BellyBlastFloorEffect(Transform entity)
+        {
+            if (hl2fx == null || entity == null) return;
+            Vector3 origin = entity.position;
+            if (Physics.Raycast(origin, Vector3.down, out RaycastHit ground, 256f * HU, groundLayer, QueryTriggerInteraction.Ignore))
+                hl2fx.AR2Explosion(ground.point, ground.normal, GUNSHIP_BELLY_BLAST_RADIUS * 0.5f);
+            else
+                hl2fx.AR2Explosion(origin + Vector3.down * (256f * HU), Vector3.zero, GUNSHIP_BELLY_BLAST_RADIUS * 0.5f);
+        }
+
+        public IEnumerator BellyCannonAttackRoutine(Vector3 targetPosition, bool isSupersplode = false)
+        {
+            if (m_bIsGroundAttacking || isDead) yield break;
+            StartGroundAttack(isSupersplode);
+            while (m_bIsGroundAttacking && !isDead)
+            {
+                m_vecHitPos = GetGroundAttackHitPosition();
+                if (cannonFX != null) cannonFX.Target = m_vecHitPos;
+                if (m_flGroundAttackTime < Time.time)
+                    StopGroundAttack(true);
+                yield return null;
+            }
+        }
+
+        private IEnumerator BellyCannonAttackRoutine()
+        {
+            yield return BellyCannonAttackRoutine(currentTarget != null ? currentTarget.position : transform.position);
+        }
+
+        private void Update()
+        {
+            if (rotorWashFan != null)
+                rotorWashFan.SetBasePosition((m_hRagdoll ? m_hRagdoll.transform.position : transform.position) + Vector3.down * 1.5f);
+
+            if (HoldsNetworkedFlight(rb))
+            {
+                UpdateHeadAnimation();
+                return;
+            }
+
+            if (isDead)
+            {
+                if (m_lifeState == LifeState.Dead) return;
+                DyingUpdate();
+                Flight();
+                UpdateStabilization();
+                UpdateHeadAnimation();
+                return;
+            }
+
+            if (gunneryPossession != null && !gunneryPossession.CanContinuePrimaryAttack)
+                StopPossessionBurst();
+            if (isBeingMindControlled) return;
+            UpdateSequences();
+
+            if (mindControl)
+            {
+                HandleMindControlMovement();
+                if (mindControlCamera != null && fallbackTarget != null)
+                {
+                    fallbackTarget.position = transform.position + transform.forward * 8f;
+                    if (!mindControlAttacking) SetEnemy(fallbackTarget);
+                }
+            }
+
+            if (!disableThinking)
+            {
+                Flight();
+            }
+            else
+            {
+                rb.linearVelocity = Vector3.zero;
+                rb.angularVelocity = Vector3.zero;
+            }
+
+            UpdateStabilization();
+            UpdateHeadAnimation();
+        }
+
+        private void Flight()
+        {
+            if (rb == null) return;
+
+            m_flFlightTickAccum += Time.deltaTime;
+            int guard = 0;
+            while (m_flFlightTickAccum >= HELICOPTER_THINK_INTERVAL && guard++ < 5)
+            {
+                m_flFlightTickAccum -= HELICOPTER_THINK_INTERVAL;
+                FlightTick();
+            }
+        }
+
+        private Vector3 ComputeActualTargetPosition(float flSpeed, float flTime, bool bApplyNoise)
+        {
+            if (bApplyNoise && m_flRandomOffsetTime <= Time.time)
             {
                 m_vecRandomOffset = new Vector3(
                     UnityEngine.Random.Range(-25.0f, 25.0f),
                     UnityEngine.Random.Range(-25.0f, 25.0f),
-                    UnityEngine.Random.Range(-25.0f, 25.0f)
-                );
+                    UnityEngine.Random.Range(-25.0f, 25.0f));
                 m_flRandomOffsetTime = Time.time + 1.0f;
             }
 
-            Vector3 dest = desired_src - origin_src;
+            Vector3 origin = transform.position / HU;
+            Vector3 dest = m_vecDesiredPosition / HU - origin;
             float flDistToDesired = dest.magnitude;
             if (flDistToDesired > flSpeed * flTime)
-            {
-                float scale = (flSpeed * flTime) / flDistToDesired;
-                dest *= scale;
-            }
-            dest += origin_src;
+                dest *= flSpeed * flTime / flDistToDesired;
+            dest += origin;
 
             if (bApplyNoise)
                 dest += m_vecRandomOffset;
@@ -1292,76 +1679,75 @@ namespace GPhys.Types.Objects.FlyingNPCs
             return dest;
         }
 
-        private void UpdateFacingDirection(Vector3 vecActualDesiredPosition, bool forceDesiredDir = false)
+        private bool ClosestPointToCurrentPath(out Vector3 point)
         {
-            Vector3 desiredDir = vecActualDesiredPosition - transform.position;
-            desiredDir.Normalize();
-
-            if (forceDesiredDir)
+            if (OnMapTrack)
             {
-                m_vecDesiredFaceDir = desiredDir;
-                return;
+                point = MapPath.ClosestPoint(transform.position);
+                return true;
             }
-
-            if (currentTarget != null && !isDead)
-            {
-                m_vecDesiredFaceDir = (currentTarget.position - transform.position).normalized;
-            }
-            else
-            {
-                m_vecDesiredFaceDir = desiredDir;
-            }
-
-            if (m_vecDesiredFaceDir.sqrMagnitude < 1e-6f)
-                m_vecDesiredFaceDir = transform.forward;
+            point = Vector3.zero;
+            if (pathTrack == null || pathTrack.m_pprevious == null) return false;
+            Vector3 a = pathTrack.m_pprevious.transform.position, b = pathTrack.transform.position;
+            Vector3 ab = b - a;
+            float t = ab.sqrMagnitude > 0f ? Mathf.Clamp01(Vector3.Dot(transform.position - a, ab) / ab.sqrMagnitude) : 0f;
+            point = a + ab * t;
+            return true;
         }
-
-        public Vector3 lastVel = Vector3.zero;
 
         private void FlightTick()
         {
-            if (rb == null) return;
-
             EnsureAnglesInitialized();
 
-            lastVel = rb.velocity;
+            lastVel = rb.linearVelocity;
 
-            bool dying = isDead;
-            bool hasCrashTarget = dying && bestDeathPos != Vector3.zero;
+            bool dying = m_lifeState != LifeState.Alive;
+            bool hasCrashTarget = m_hCrashTarget != null;
 
+            float dt = 1.0f;
             float accelRate = GUNSHIP_ACCEL_RATE;
-            float maxSpeed = GUNSHIP_MAX_SPEED;
+            float maxSpeed = GetMaxSpeed();
             if (dying && hasCrashTarget)
             {
                 accelRate *= 2.0f;
                 maxSpeed *= 4.0f;
             }
 
-            Vector3 origin_src = transform.position / UNIT;
-            Vector3 vel_src = rb.velocity / UNIT;
-            Vector3 desired_src = m_vecTargetPosition / UNIT;
+            Vector3 origin = transform.position / HU;
+            Vector3 vel = rb.linearVelocity / HU;
 
-            float flCurrentSpeed = vel_src.magnitude;
+            float flCurrentSpeed = vel.magnitude;
             float flDist = Mathf.Min(flCurrentSpeed + accelRate, maxSpeed);
 
             Vector3 deltaPos;
-            if (dying || useOverrideTargetPosition)
-            {
-                deltaPos = desired_src;
-            }
+            if (OnMapTrack)
+                deltaPos = MapPath.FlightTarget(flDist * dt * HU) / HU;
+            else if (dying || m_hGroundAttackTarget != null || useOverrideTargetPosition)
+                deltaPos = m_vecDesiredPosition / HU;
             else
-            {
-                deltaPos = ComputeActualTargetPosition_Source(desired_src, origin_src, flDist, 1.0f, true);
-            }
-            deltaPos -= origin_src;
+                deltaPos = ComputeActualTargetPosition(flDist, dt, MapPath?.Steering != true);
+            deltaPos -= origin;
 
-            float dt = 1.0f;
             Vector3 accel;
-            accel.x = 2.0f * (deltaPos.x - vel_src.x * dt) / (dt * dt);
-            accel.z = 2.0f * (deltaPos.z - vel_src.z * dt) / (dt * dt);
-            accel.y = 2.0f * (deltaPos.y - vel_src.y * dt + 0.5f * GUNSHIP_GRAVITY * dt * dt) / (dt * dt);
+            accel.x = 2.0f * (deltaPos.x - vel.x * dt) / (dt * dt);
+            accel.z = 2.0f * (deltaPos.z - vel.z * dt) / (dt * dt);
+            accel.y = 2.0f * (deltaPos.y - vel.y * dt + 0.5f * GUNSHIP_GRAVITY * dt * dt) / (dt * dt);
 
-            if (!dying)
+            float flDistFromPath = 0.0f;
+            Vector3 vecDelta = Vector3.zero;
+            if (!dying && ClosestPointToCurrentPath(out Vector3 vecPoint))
+            {
+                vecDelta = vecPoint / HU - origin;
+                flDistFromPath = vecDelta.magnitude;
+                if (flDistFromPath > 0f) vecDelta /= flDistFromPath;
+                if (flDistFromPath > GUNSHIP_OUTER_NAV_DIST)
+                {
+                    float flAmount = Mathf.Clamp01((flDistFromPath - GUNSHIP_OUTER_NAV_DIST) / 200.0f);
+                    accel += vecDelta * (flAmount * 200.0f);
+                }
+            }
+
+            if (!dying || !hasCrashTarget)
             {
                 accel.y = Mathf.Clamp(accel.y, GUNSHIP_GRAVITY * 0.2f, GUNSHIP_GRAVITY * 2.0f);
             }
@@ -1390,62 +1776,89 @@ namespace GPhys.Types.Objects.FlyingNPCs
             goalAngAccel.z = Mathf.Clamp(goalAngAccel.z, -300f, 300f);
 
             dt = 0.1f;
-            Vector3 angAccelAccel;
-            angAccelAccel.x = (goalAngAccel.x - m_vecAngAcceleration.x) / dt;
-            angAccelAccel.y = (goalAngAccel.y - m_vecAngAcceleration.y) / dt;
-            angAccelAccel.z = (goalAngAccel.z - m_vecAngAcceleration.z) / dt;
-
+            Vector3 angAccelAccel = (goalAngAccel - m_vecAngAcceleration) / dt;
             angAccelAccel.x = Mathf.Clamp(angAccelAccel.x, -1000f, 1000f);
             angAccelAccel.y = Mathf.Clamp(angAccelAccel.y, -1000f, 1000f);
             angAccelAccel.z = Mathf.Clamp(angAccelAccel.z, -1000f, 1000f);
 
             m_vecAngAcceleration += angAccelAccel * 0.1f;
 
-            ApplySidewaysDrag(right, dying);
+            ApplySidewaysDrag(right);
             ApplyGeneralDrag();
 
-            Vector3 angVel = m_localAngularVelocity;
-            angVel += m_vecAngAcceleration * 0.1f;
+            Vector3 angVel = m_localAngularVelocity + m_vecAngAcceleration * 0.1f;
             angVel.y = Mathf.Clamp(angVel.y, -120f, 120f);
             m_localAngularVelocity = angVel;
 
             m_flForce = m_flForce * 0.8f + (accel.y + Mathf.Abs(accel.x) * 0.1f + Mathf.Abs(accel.z) * 0.1f) * 0.1f * 0.2f;
 
             Vector3 vecImpulse = m_flForce * up;
-            vecImpulse.y -= 38.4f;         
+
+            if (!hasCrashTarget && dying)
+            {
+                vecImpulse.y = -10f;
+            }
+            else
+            {
+                vecImpulse.y -= 38.4f;
+            }
+
+            Vector3 vecVelDir = rb.linearVelocity.normalized;
+
+            if (flDistFromPath > GUNSHIP_INNER_NAV_DIST)
+            {
+                float flDot = Vector3.Dot(vecImpulse, vecDelta);
+                if (flDot < 0.0f)
+                    vecImpulse += vecDelta * (-flDot * 0.1f);
+
+                flDot = Vector3.Dot(vecVelDir, vecDelta);
+                if (flDot < 0.0f)
+                    vecImpulse += vecDelta * (-flDot * 0.1f);
+            }
 
             LastVecImpulse = vecImpulse;
 
+            Vector3 vecAccelDir = vecImpulse.normalized;
+            vecAccelDir.y = 0f;
+            vecVelDir.y = 0f;
+            right.y = 0f;
+
+            float speed = m_flForce * Vector3.Dot(vecVelDir, vecAccelDir);
+            m_finAccelTarget = SimpleSplineRemapVal(speed, -60f, 60f, -1f, 1f);
+
+            speed = m_flForce * Vector3.Dot(vecVelDir, right);
+            m_finSwayTarget = SimpleSplineRemapVal(speed, -60f, 60f, -1f, 1f);
+
+            if (g_debug_gunship.GetInt() == GUNSHIP_DEBUG_PATH)
             {
-                Vector3 vecVelDir = rb.velocity.normalized;    
-                Vector3 vecAccelDir = vecImpulse.normalized;
-
-                vecAccelDir.y = 0f;
-                vecVelDir.y = 0f;
-                Vector3 rightFlat = right; rightFlat.y = 0f;
-
-                float speed = m_flForce * Vector3.Dot(vecVelDir, vecAccelDir);
-                m_finAccelTarget = SimpleSplineRemapVal(speed, -60f, 60f, -1f, 1f);
-
-                speed = m_flForce * Vector3.Dot(vecVelDir, rightFlat);
-                m_finSwayTarget = SimpleSplineRemapVal(speed, -60f, 60f, -1f, 1f);
+                VisualDebug.Instance.DrawLine(transform.position, m_vecDesiredPosition, Color.blue);
+                VisualDebug.Instance.DrawLine(transform.position, transform.position + vecImpulse * HU, Color.red);
             }
 
-            rb.velocity += vecImpulse * UNIT;
+            rb.linearVelocity += vecImpulse * HU;
         }
 
-        private void UpdateFins()
+        private void ApplySidewaysDrag(Vector3 vecRight)
         {
-            if (Animator == null) return;
+            Vector3 v = rb.linearVelocity;
+            if (m_lifeState == LifeState.Alive)
+            {
+                v.x *= 1.0f - Mathf.Abs(vecRight.x) * 0.04f;
+                v.y *= 1.0f - Mathf.Abs(vecRight.y) * 0.04f;
+                v.z *= 1.0f - Mathf.Abs(vecRight.z) * 0.04f;
+            }
+            else
+            {
+                v.x *= 1.0f - Mathf.Abs(vecRight.x) * 0.03f;
+                v.z *= 1.0f - Mathf.Abs(vecRight.z) * 0.03f;
+                v.y *= 1.0f - Mathf.Abs(vecRight.y) * 0.09f;
+            }
+            rb.linearVelocity = v;
+        }
 
-            const float finRatePerSecond = 0.5f / HELICOPTER_THINK_INTERVAL;
-            float step = finRatePerSecond * Time.deltaTime;
-
-            float curFinAccel = Mathf.MoveTowards(Animator.GetFloat(m_poseFin_Accel), m_finAccelTarget, step);
-            Animator.SetFloat(m_poseFin_Accel, curFinAccel, 0.15f, Time.deltaTime);
-
-            float curFinSway = Mathf.MoveTowards(Animator.GetFloat(m_poseFin_Sway), m_finSwayTarget, step);
-            Animator.SetFloat(m_poseFin_Sway, curFinSway, 0.15f, Time.deltaTime);
+        private void ApplyGeneralDrag()
+        {
+            rb.linearVelocity *= m_bIsGroundAttacking ? 0.95f : 0.995f;
         }
 
         private void EnsureAnglesInitialized()
@@ -1458,103 +1871,9 @@ namespace GPhys.Types.Objects.FlyingNPCs
             m_bAnglesInitialized = true;
         }
 
-        private void ApplySidewaysDrag(Vector3 vecRight, bool dying)
-        {
-            Vector3 v = rb.velocity;
-            if (!dying)
-            {
-                v.x *= (1.0f - Mathf.Abs(vecRight.x) * 0.04f);
-                v.y *= (1.0f - Mathf.Abs(vecRight.y) * 0.04f);
-                v.z *= (1.0f - Mathf.Abs(vecRight.z) * 0.04f);
-            }
-            else
-            {
-                v.x *= (1.0f - Mathf.Abs(vecRight.x) * 0.03f);
-                v.z *= (1.0f - Mathf.Abs(vecRight.z) * 0.03f);
-                v.y *= (1.0f - Mathf.Abs(vecRight.y) * 0.09f);
-            }
-            rb.velocity = v;
-        }
-
-        private void ApplyGeneralDrag()
-        {
-            rb.velocity *= 0.995f;
-        }
-
-        private static float AngleNormalize(float angle)
-        {
-            angle = angle % 360f;
-            if (angle > 180f) angle -= 360f;
-            if (angle < -180f) angle += 360f;
-            return angle;
-        }
-
-        private static float UTIL_Approach(float target, float value, float speed)
-        {
-            float delta = target - value;
-            if (delta > speed) value += speed;
-            else if (delta < -speed) value -= speed;
-            else value = target;
-            return value;
-        }
-
-        private static float SimpleSpline(float value)
-        {
-            float valueSquared = value * value;
-            return (3f * valueSquared - 2f * valueSquared * value);
-        }
-
-        private static float SimpleSplineRemapVal(float val, float A, float B, float C, float D)
-        {
-            if (A == B) return val >= B ? D : C;
-            float cVal = (val - A) / (B - A);
-            return C + (D - C) * SimpleSpline(cVal);
-        }
-
-        public Vector3 LastVecImpulse;
-
-        private void Flight()
-        {
-            if (rb == null) return;
-
-            if (exp != null && bestDeathPos != Vector3.zero &&
-                Vector3.Distance(transform.position, bestDeathPos) < 5f)
-            {
-                exp.Explode();
-            }
-
-            m_flFlightTickAccum += Time.deltaTime;
-
-            int guard = 0;
-            while (m_flFlightTickAccum >= HELICOPTER_THINK_INTERVAL && guard++ < 5)
-            {
-                m_flFlightTickAccum -= HELICOPTER_THINK_INTERVAL;
-                FlightTick();
-            }
-        }
-
-        public AnimationCurve m_poseFin_Accel_Curve = new AnimationCurve(
-            new Keyframe(-60f, -1f, 0f, 0f),
-            new Keyframe(0f, 0f, 0f, 0f),
-            new Keyframe(60f, 1f, 0f, 0f)
-        );
-
-        public AnimationCurve m_poseFin_Sway_Curve = new AnimationCurve(
-            new Keyframe(-60f, -1f, 0f, 0f),
-            new Keyframe(0f, 0f, 0f, 0f),
-            new Keyframe(60f, 1f, 0f, 0f)
-        );
-        public AnimationCurve yawSmoothCurve = new AnimationCurve(
-    new Keyframe(0f, 0f),
-    new Keyframe(0.5f, 1.1f),
-    new Keyframe(1f, 1.2f)    
-);
-
         private void UpdateStabilization()
         {
-            if (rb == null)
-                return;
-
+            if (rb == null) return;
             EnsureAnglesInitialized();
 
             m_localAngles += m_localAngularVelocity * Time.deltaTime;
@@ -1564,33 +1883,84 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
             UpdateFins();
 
-            currentPitchAngle = m_localAngles.x;
-            currentBankAngle = m_localAngles.z;
-
             transform.rotation = Quaternion.Euler(m_localAngles.x, m_localAngles.y, m_localAngles.z);
-
             rb.angularVelocity = Vector3.zero;
-
-            previousPosition = transform.position;
 
             if (g_debug_gunship.GetInt() == 1)
             {
-                VisualDebug.Instance.DrawLine(transform.position, transform.position + LastVecImpulse, Color.red);
+                VisualDebug.Instance.DrawLine(transform.position, transform.position + LastVecImpulse * HU, Color.red);
                 VisualDebug.Instance.DrawLine(transform.position, transform.position + transform.forward * 5f, Color.blue);
-                VisualDebug.Instance.DrawLine(transform.position, transform.position + transform.right * 5f, Color.yellow);
             }
         }
 
-        public Vector3 GetAbsVelocity()
+        private void UpdateFins()
         {
-            if (rb == null)
-                return Vector3.zero;
-            return rb.linearVelocity;
+            if (Animator == null) return;
+            const float responseTime = 0.18f;
+            float accel = Mathf.SmoothDamp(Animator.GetFloat(m_poseFin_Accel), m_finAccelTarget, ref finAccelVelocity, responseTime);
+            float sway = Mathf.SmoothDamp(Animator.GetFloat(m_poseFin_Sway), m_finSwayTarget, ref finSwayVelocity, responseTime);
+            Animator.SetFloat(m_poseFin_Accel, accel);
+            Animator.SetFloat(m_poseFin_Sway, sway);
+        }
+
+        private float finAccelVelocity;
+        private float finSwayVelocity;
+
+        private void UpdateHeadAnimation()
+        {
+            if (Animator == null) return;
+
+            float yaw = m_flHeadYaw, pitch = m_flHeadPitch;
+            if (isBeingMindControlled && NpcPossession.Active != null && !isDead)
+            {
+                var possession = NpcPossession.Active;
+                Vector3 look = gunneryPossession == possession && isToggledWeaponLoop
+                    ? currentInaccurateShootPoint
+                    : transform.position + possession.PrimaryAimDirection * 50f;
+                Vector3 local = Quaternion.Inverse(transform.rotation) * (look - MuzzlePosition());
+                yaw = Mathf.Clamp(-Mathf.Atan2(local.x, local.z) * Mathf.Rad2Deg, GUNSHIP_HEAD_MAX_RIGHT, GUNSHIP_HEAD_MAX_LEFT);
+                pitch = Mathf.Clamp(Mathf.Atan2(local.y, new Vector2(local.x, local.z).magnitude) * Mathf.Rad2Deg, -GUNSHIP_HEAD_MAX_DOWN, -GUNSHIP_HEAD_MAX_UP);
+                m_flHeadYaw = yaw;
+                m_flHeadPitch = pitch;
+            }
+            else if (mindControl && mindControlCamera != null)
+            {
+                Vector3 local = Quaternion.Inverse(transform.rotation) * mindControlCamera.transform.forward;
+                yaw = Mathf.Clamp(-Mathf.Atan2(local.x, local.z) * Mathf.Rad2Deg, GUNSHIP_HEAD_MAX_RIGHT, GUNSHIP_HEAD_MAX_LEFT);
+                pitch = Mathf.Clamp(Mathf.Atan2(local.y, new Vector2(local.x, local.z).magnitude) * Mathf.Rad2Deg, -GUNSHIP_HEAD_MAX_DOWN, -GUNSHIP_HEAD_MAX_UP);
+                m_flHeadYaw = yaw;
+                m_flHeadPitch = pitch;
+            }
+
+            float yawNorm = yaw / GUNSHIP_HEAD_MAX_LEFT;
+            float pitchNorm = pitch >= 0f ? pitch / -GUNSHIP_HEAD_MAX_UP : pitch / GUNSHIP_HEAD_MAX_DOWN;
+            Animator.SetFloat("Horz", yawNorm, 0.05f, Time.deltaTime);
+            Animator.SetFloat("Vert", pitchNorm, 0.05f, Time.deltaTime);
+
+            float rawYawDelta = Mathf.DeltaAngle(lastRotation.eulerAngles.y, transform.rotation.eulerAngles.y);
+            float normalizedDelta = rawYawDelta / 120f;
+            float targetTailSway = Mathf.Sign(normalizedDelta) * Mathf.Sqrt(Mathf.Abs(normalizedDelta)) * 1.8f;
+            currentTailSway = Mathf.Clamp(Mathf.Lerp(currentTailSway, targetTailSway, 1f - Mathf.Exp(-12f * Time.deltaTime)), -1f, 1f);
+            lastRotation = transform.rotation;
+            Animator.SetFloat("TailSway", yawNorm, 0.05f, Time.deltaTime);
+        }
+
+        public void NewNeckTracking() => UpdateHeadAnimation();
+
+        public Vector3 GetAbsVelocity() => rb == null ? Vector3.zero : rb.linearVelocity;
+
+        public float GetPoseParameter(string name) => Animator == null ? 0f : Animator.GetFloat(name);
+
+        public bool SetPoseParameter(string name, float value)
+        {
+            if (Animator == null) return false;
+            Animator.SetFloat(name, value);
+            return true;
         }
 
         public override void FixedUpdate()
         {
-            if (isDead) return;
+            if (isDead || isBeingMindControlled || HoldsNetworkedFlight(rb)) return;
 
             base.FixedUpdate();
 
@@ -1605,435 +1975,120 @@ namespace GPhys.Types.Objects.FlyingNPCs
                 return;
             }
 
-            if (isIn2DMode)
-            {
-                Vector3 pos = transform.position;
-                pos.y = lockedYPosition;
-                transform.position = pos;
-
-                Vector3 vel = rb.velocity;
-                vel.y = 0f;
-                rb.velocity = vel;
-            }
-
             if (g_debug_gunship.GetInt() == 1)
             {
-                VisualDebug.Instance.DrawText($"State: {currentState}\nTarget: {(currentTarget != null ? currentTarget.name : "None")}\nVel: {rb.velocity.magnitude:F2}\nAccel: {LastVecImpulse.magnitude:F2}\nPitch: {currentPitchAngle:F2}\nBank: {currentBankAngle:F2}", transform.position + Vector3.up * 2f);
-            }
-
-        }
-
-        Quaternion startRotation = Quaternion.identity;
-
-        private bool rotationInitialized;
-
-        private void UpdateVisualRotation()
-        {
-            if (rotationConstraintObj == null)
-                return;
-
-            if (!rotationInitialized)
-            {
-                startRotation = rotationConstraintObj.localRotation;
-                rotationInitialized = true;
-            }
-
-
-            Vector3 localVel = transform.InverseTransformDirection(rb.velocity);
-
-            float pitch = -localVel.z * 4f;
-            float roll = -localVel.x * 4f;
-
-            Quaternion targetRot = Quaternion.Euler(pitch, 0f, roll);
-            rotationConstraintObj.localRotation = Quaternion.Slerp(
-                rotationConstraintObj.localRotation,
-                targetRot,
-                Time.deltaTime * 5f
-            );
-        }
-
-        public float m_flForce = 0;
-        public float speed;
-        public float speed_right;
-        public Vector3 previousVelocity = Vector3.zero;
-        private float accelResponsiveness = 5f;
-        private float swayResponsiveness = 5f;
-
-        private void FinMovement()
-        {
-            if (!rb || !Animator)
-                return;
-
-            float thing = UnityEngine.Vector3.Dot(rb.velocity, transform.forward);
-            float thing2 = UnityEngine.Vector3.Dot(rb.velocity, transform.right);
-            SetPoseParameter(GPhys.Types.Objects.FlyingNPCs.GunShip.m_poseFin_Accel, thing);
-            SetPoseParameter(GPhys.Types.Objects.FlyingNPCs.GunShip.m_poseFin_Sway, thing2);
-        }
-
-        public float GetPoseParameter(string name)
-        {
-            if (Animator == null)
-                return 0f;
-
-            return Animator.GetFloat(name);
-        }
-
-        public bool SetPoseParameter(string name, float value)
-        {
-            Animator.SetFloat(name, value);
-            return true;
-        }
-
-        public void NewNeckTracking()
-        {
-            if (Animator == null) return;
-            Vector3 targetLookAtPosition;
-            bool shouldTrack = false;
-
-
-            if (!isDead)
-            {
-                if (currentTarget != null)
-                {
-                    if(isAttacking)
-                    {
-                        targetLookAtPosition = currentInaccurateShootPoint;
-                        shouldTrack = true;
-                    }
-                    else if (mindControl && mindControlCamera != null)
-                    {
-                        targetLookAtPosition = transform.position + mindControlCamera.transform.forward * 50f;
-                        shouldTrack = true;
-                    }
-                    else if (mindControl && currentTarget == fallbackTarget)
-                    {
-                        targetLookAtPosition = transform.position + mindControlCamera.transform.forward * 8f;
-                        shouldTrack = true;
-                    }
-                    else
-                    {
-                        targetLookAtPosition = currentTarget.position;
-                        shouldTrack = true;
-                    }
-                }
-                else
-                {
-                    if (mindControl && mindControlCamera != null)
-                    {
-                        targetLookAtPosition = transform.position + mindControlCamera.transform.forward * 50f;
-                    }
-                    else
-                    {
-                        Vector3 localTargetPos = transform.InverseTransformPoint(transform.position + m_vecDesiredFaceDir * 50f);
-
-                        Vector3 cappedLocal = new Vector3(
-                            localTargetPos.x,
-                            Mathf.Clamp(localTargetPos.y, -6.67f, 6.67f),
-                            Mathf.Max(localTargetPos.z, 7.36f)
-                        );
-
-                        targetLookAtPosition = transform.TransformPoint(cappedLocal.normalized * 50f);
-                    }
-                    shouldTrack = true;
-                }
-            }
-            else
-            {
-                if (bestDeathPos != Vector3.zero)
-                {
-                    targetLookAtPosition = bestDeathPos;
-                }
-                else
-                {
-                    targetLookAtPosition = transform.position + rb.linearVelocity * 50f;
-                }
-            }
-
-            float smoothSpeed = mindControl ? lookAtSmoothSpeed * 1.5f : lookAtSmoothSpeed;
-
-            if (shouldTrack)
-            {
-                previousLookAtPosition = targetLookAtPosition;
-                hasValidLookAtTarget = true;
-            }
-
-                float maxYaw = 90f;
-            float maxPitch = 90f;
-
-            float yawNorm = 0f;
-            float pitchNorm = 0f;
-            Vector3 direction = targetLookAtPosition - transform.position;
-            direction = Quaternion.Inverse(transform.rotation) * direction;
-
-            if (direction.sqrMagnitude > 0.001f)
-            {
-                float yaw = -Mathf.Atan2(direction.x, direction.z) * Mathf.Rad2Deg;
-                float pitch = Mathf.Atan2(direction.y, new Vector2(direction.x, direction.z).magnitude) * Mathf.Rad2Deg;
-
-                yawNorm = Mathf.Clamp(yaw / maxYaw, -1f, 1f);
-                pitchNorm = Mathf.Clamp(pitch / maxPitch, -1f, 1f);
-            }
-            Animator.SetFloat("Horz", yawNorm, 0.05f, Time.deltaTime);
-            Animator.SetFloat("Vert", pitchNorm, 0.05f, Time.deltaTime);
-            Animator.SetFloat("TailSway", yawNorm, 0.05f, Time.deltaTime);
-        }
-
-        private void UpdateTargetDetectionThrottled()
-        {
-            if (mindControl) return;       
-
-            if (Time.time - lastTargetDetectionTime < targetDetectionInterval)
-                return;
-
-            lastTargetDetectionTime = Time.time;
-            UpdateTargetDetection();
-        }
-
-        public ExplosiveObject exp;
-
-        protected override void OnDie()
-        {
-            currentState = State.Dead;
-
-            if (mindControlCamera != null)
-            {
-                DestroyMindControlCamera();
-            }
-
-            StopNamedCoroutine("EngineSound");
-            StopNamedCoroutine("MachineGunBurst");
-
-            if (rb != null)
-            {
-                rb.useGravity = false;
-                rb.drag = 0.5f;
-                rb.AddForce(rb.velocity * 2f, ForceMode.VelocityChange);
-            }
-
-            if (engineEffect != null)
-                engineEffect.Stop();
-
-            if (searchLight != null)
-                searchLight.enabled = false;
-
-            PlaySound(new AudioClip[] { PrecacheAsset<AudioClip>("gunship_crashing1") });
-
-            SmokeEffect(true, 999f);
-
-            if (!dontPlayMusic)
-            {
-                MusicPlayer.StopMusic();
-            }
-
-            StartCoroutine(DeathStuff());
-
-            this.DelayedAction(0.02f, () => {
-                var explosive = gameObject.AddComponent<ExplosiveObject>();
-                exp = explosive;
-                explosive.manualDetonation = isUsingDeathTarget;
-                explosive.destructOnTouch = !isUsingDeathTarget;
-                explosive.explosionData = ExplosionLibrary.Instance.GetExplosionData("VisualGunshipDeath");
-                explosive.explosionDelay = !isUsingDeathTarget ? 8f : int.MaxValue;
-                explosive.dontDestroy = true;
-                explosive.ignoreColliders.Add(this.gameObject.GetComponent<Collider>());
-                explosive.onExplode += () =>
-                {
-                    isDeadFully = true;
-
-                    smokeEffect.transform.SetParent(null);
-                    smokeEffect.Stop(true, ParticleSystemStopBehavior.StopEmitting);
-
-                    if (IsCoroutineRunning("TimedSmokeEffect"))
-                    {
-                        StopCoroutine("TimedSmokeEffect");
-                    }
-
-                    foreach (var col in this.GetComponents<Collider>())
-                    {
-                        Destroy(col);
-                    }
-
-                    if (isUsingDeathTarget)
-                    {
-                        Transform ragdoll = this.FindBone("ragdoll");
-                        ragdoll.gameObject.SetActive(true);
-                        ragdoll.AddComponent<Ragdoll>();
-                        ragdoll.gameObject.GetComponent<Animator>().SetFloat("Horz", Animator.GetFloat("Horz"));
-                        ragdoll.gameObject.GetComponent<Animator>().SetFloat("Vert", Animator.GetFloat("Vert"));
-                        ragdoll.gameObject.GetComponent<Animator>().SetFloat("TailSway", Animator.GetFloat("TailSway"));
-                        ragdoll.gameObject.GetComponent<Animator>().SetFloat("Accel", Animator.GetFloat("Accel"));
-                        ragdoll.gameObject.GetComponent<Animator>().SetFloat("Sway", Animator.GetFloat("Sway"));
-                        this.DelayedActionFrames(5, () =>
-                        {
-                            ragdoll.gameObject.GetComponent<Animator>().enabled = false;
-                            ragdoll.SetParent(null);
-                            foreach (var rb in ragdoll.GetComponentsInChildren<Rigidbody>())
-                            {
-                                rb.isKinematic = false;
-                                rb.AddForce(lastVel, ForceMode.VelocityChange);
-                                rb.includeLayers = groundLayer;
-                            }
-                        });         
-                        Plugin.Instance.createdObjects.Add(ragdoll.gameObject);
-                    }
-                    else
-                    {
-                        this.findBone("gibs").gameObject.SetActive(true);
-                        foreach (var rb in this.findBone("gibs").GetComponentsInChildren<Rigidbody>())
-                        {
-                            rb.AddExplosionForce(20000f, explosive.transform.position, 15f);
-                            rb.AddForce(rb.velocity.normalized * 500f, ForceMode.Force);
-                            rb.includeLayers = groundLayer;
-                        }
-                        foreach (var col in this.findBone("gibs").GetComponentsInChildren<Collider>())
-                        {
-                            col.includeLayers = groundLayer;
-                        }
-                        Plugin.Instance.createdObjects.Add(this.findBone("gibs").gameObject);
-                        this.findBone("gibs").SetParent(null);
-                    }
-
-                    Destroy(RotorWash);
-                    Destroy(this.gameObject.transform.GetChild(0));
-                    gameObject.GetComponentInChildren<SkinnedMeshRenderer>().enabled = false;
-                };
-                if (audioSource != null) explosive.source = audioSource;
-                if (engineEffect != null) explosive.effect = engineEffect;
-            });
-        }
-
-        bool isDeadFully = false;
-
-        public IEnumerator DeathStuff()
-        {
-            float timer = 0f;
-            while (true)
-            {
-                if (isDeadFully)
-                {
-                    yield break;
-                }
-                ExplosionLibrary.Instance.Explode("VisualGunship", transform.position + new Vector3(UnityEngine.Random.Range(-3f, 3f), UnityEngine.Random.Range(-2f, 2f), UnityEngine.Random.Range(-3f, 3f)));
-                yield return new WaitForSeconds(RandomFloat(0.1f, 0.3f));
+                VisualDebug.Instance.DrawText($"State: {currentState}\nTarget: {(currentTarget != null ? currentTarget.name : "None")}\nBurst: {m_iBurstSize} hits {m_iBurstHits}\nVel: {rb.linearVelocity.magnitude:F2}\nHealth: {currentHealth}", transform.position + Vector3.up * 2f);
             }
         }
 
-        protected override void HandleStateChange()
+        private static float AngleNormalize(float angle)
         {
+            angle %= 360f;
+            if (angle > 180f) angle -= 360f;
+            if (angle < -180f) angle += 360f;
+            return angle;
         }
 
-        public override string GetCurrentState()
+        private static float UTIL_Approach(float target, float value, float speed)
         {
-            return currentState.ToString();
+            float delta = target - value;
+            if (delta > speed) value += speed;
+            else if (delta < -speed) value -= speed;
+            else value = target;
+            return value;
         }
 
-        private void PlayAnimation(string animName, float crossFadeTime = 0.15f, int layer = 0)
+        private static float SimpleSplineRemapVal(float val, float A, float B, float C, float D)
         {
-            if (Animator != null)
-            {
-                Animator.CrossFadeInFixedTime(animName, crossFadeTime, layer);
-            }
+            if (A == B) return val >= B ? D : C;
+            float cVal = Mathf.Clamp01((val - A) / (B - A));
+            float sq = cVal * cVal;
+            return C + (D - C) * (3f * sq - 2f * sq * cVal);
         }
 
-        public void AddSequence(GunShipSequence sequence)
-        {
-            sequences.Add(sequence);
-        }
+        public override bool DeflectProjectiles() => true;
 
-        private void UpdateSequences()
-        {
-            if (activeSequence != null)
-            {
-                activeSequence.OnUpdate();
-            }
-            else
-            {
-                foreach (var seq in sequences)
-                {
-                    if (seq.ShouldTrigger())
-                    {
-                        activeSequence = seq;
-                        seq.OnStart();
-                        break;
-                    }
-                }
-            }
-        }
-
-        public override bool DeflectProjectiles()
-        {
-            return true;
-        }
+        public override bool CanBleed => false;
 
         public override void TakeDamage(float damage)
         {
-            Debug.Log("GunShip took damage: " + damage);
         }
 
-
-        public override bool CanTakeDamageOfType(GTHealth.DamageType type)
-        {
-            bool canWe = false;
-            switch (type)
-            {
-                case GTHealth.DamageType.Blast:
-                    canWe = true;
-                    break;
-            }
-            return canWe;
-        }
+        public override bool CanTakeDamageOfType(GTHealth.DamageType type) => type == GTHealth.DamageType.Blast;
 
         public override void TakeDamage(float damage, GTHealth.DamageType type)
         {
-            if (CanTakeDamageOfType(type))
-            {
-                base.TakeDamage(damage, type);
-                if (damage > 50)
-                {
-                    PlaySound(new AudioClip[] { PrecacheAsset<AudioClip>("gunship_pain") });
-                    SmokeEffect(true, 5f * damage / 70f);            
-                }
-            }
-            else
-            {
-                Debug.Log("Gunship ignored damage of type: " + type);
-            }
+            if (!CanTakeDamageOfType(type)) return;
+            if (!OnTakeDamage_Alive(ref damage, transform.position + UnityEngine.Random.onUnitSphere)) return;
+            base.TakeDamage(damage, type);
         }
 
         public override void TakeDamage(float damage, GTHealth.DamageType type, Vector3 hitPoint, Vector3 normalHit)
         {
-            if (CanTakeDamageOfType(type))
+            if (!CanTakeDamageOfType(type))
             {
-                base.TakeDamage(damage, type, hitPoint, normalHit);
-                if (damage > 50)
-                {
-                    PlaySound(new AudioClip[] { PrecacheAsset<AudioClip>("gunship_pain") });
-                    SmokeEffect(true, 5f * damage / 70f);            
-                }
-                Quaternion ricRotation = Quaternion.LookRotation(normalHit);          
-                SpawnRic(hitPoint, ricRotation);
+                if ((type == GTHealth.DamageType.Bullet || type == GTHealth.DamageType.Normal) && UnityEngine.Random.Range(0, 3) == 0)
+                    SpawnRic(hitPoint, normalHit.sqrMagnitude > 0f ? Quaternion.LookRotation(normalHit) : Quaternion.identity);
+                return;
             }
-            else
-            {
-                Debug.Log("Gunship ignored damage of type: " + type);
-            }
+            if (!OnTakeDamage_Alive(ref damage, hitPoint)) return;
+            base.TakeDamage(damage, type, hitPoint, normalHit);
         }
 
-
-        public void SmokeEffect(bool on, float length = 0f)          
+        private bool OnTakeDamage_Alive(ref float damage, Vector3 damageOrigin)
         {
+            if (isDead) return false;
+
+            if (damage < GUNSHIP_MIN_DAMAGE_THRESHOLD)
+                return false;
+
+            PlaySound("gunship_pain");
+
+            Vector3 damageDir = (transform.position - damageOrigin).normalized;
+
+            if (!m_bIsGroundAttacking)
+                rb.linearVelocity += damageDir * (200.0f * HU);
+
+            if (m_bInvulnerable)
+            {
+                damage = 0f;
+                return false;
+            }
+
+            int iHealthIncrements = Mathf.Max(1, sk_gunship_health_increments.GetInt());
+            float increment = maxHealth / iHealthIncrements;
+            damage = increment + 1;
+
+            int healthIncrement = iHealthIncrements - (int)(currentHealth / increment);
+            SmokeEffect(true, healthIncrement < 2 ? 8f : 0f);
+
+            return true;
+        }
+
+        public void SmokeEffect(bool on, float length = 0f)
+        {
+            if (hl2fx != null)
+            {
+                if (!on)
+                {
+                    smokeTrail?.SetLifetime(0.1f);
+                    smokeTrail = null;
+                    return;
+                }
+                var trail = CreateSmokeTrail();
+                if (length > 0f)
+                    trail.SetLifetime(length);
+                trail.follow = exhaustAttachment;
+                return;
+            }
+
             if (smokeEffect == null) return;
+            StopNamedCoroutine("TimedSmokeEffect");
             if (on)
             {
-                if (IsCoroutineRunning("TimedSmokeEffect"))
-                {
-                    StopCoroutine("TimedSmokeEffect");
-                }
                 smokeEffect.Play();
                 if (length > 0f)
-                {
-                    StartCoroutine(TimedSmokeEffect(length));
-                }
+                    StartNamedCoroutine("TimedSmokeEffect", TimedSmokeEffect(length));
             }
             else
             {
@@ -2041,857 +2096,606 @@ namespace GPhys.Types.Objects.FlyingNPCs
             }
         }
 
-        public IEnumerator TimedSmokeEffect(float duration)         
+        private HL2FXLibrary.SmokeTrail CreateSmokeTrail()
+        {
+            if (smokeTrail != null && !smokeTrail.Removed)
+                return smokeTrail;
+
+            smokeTrail = hl2fx.CreateSmokeTrail();
+            smokeTrail.spawnRate = 48;
+            smokeTrail.particleLifetime = 2.5f;
+            smokeTrail.startColor = new Color(0.25f, 0.25f, 0.25f);
+            smokeTrail.startSize = 24;
+            smokeTrail.endSize = 128;
+            smokeTrail.spawnRadius = 4;
+            smokeTrail.minSpeed = 8;
+            smokeTrail.maxSpeed = 64;
+            smokeTrail.opacity = 0.2f;
+            smokeTrail.SetLifetime(-1);
+            return smokeTrail;
+        }
+
+        private void SmokeTrailDying(Transform follow)
+        {
+            var trail = CreateSmokeTrail();
+            trail.SetLifetime(-1f);
+            if (follow != null) trail.follow = follow;
+            else if (trail.follow == null) trail.follow = exhaustAttachment;
+            trail.startSize = 64f;
+            trail.endSize = 128f;
+            trail.opacity = 0.5f;
+        }
+
+        public IEnumerator TimedSmokeEffect(float duration)
         {
             smokeEffect.Play();
             yield return new WaitForSeconds(duration);
             smokeEffect.Stop(true, ParticleSystemStopBehavior.StopEmitting);
         }
 
-        public enum SeeResult
+        protected override void OnDie()
         {
-            SawNormally,
-            DidNotSee
-        }
-        public SeeResult CanSee(Transform target)
-        {
-            if (Omniscient.GetInt() == 1)
-                return SeeResult.SawNormally;
+            currentState = State.Dead;
 
-            Vector3 baseOrigin;
-            if (skinnedMeshRenderers != null && skinnedMeshRenderers.Length > 0 && skinnedMeshRenderers[0] != null)
-            {
-                baseOrigin = skinnedMeshRenderers[0].bounds.ClosestPoint(target.position);
-            }
+            if (mindControlCamera != null)
+                DestroyMindControlCamera();
+
+            StopCannonBurst();
+            StopPossessionBurst();
+
+            if (rotor != null) rotor.Stop();
+            PlaySound("gunship_crashing1");
+
+            if (engineEffect != null) engineEffect.Stop();
+            if (searchLight != null) searchLight.enabled = false;
+
+            if (!dontPlayMusic)
+                MusicPlayer.StopMusic();
+
+            BeginCrash();
+        }
+
+        private void BeginCrash()
+        {
+            m_lifeState = LifeState.Dying;
+            StopGroundAttack(false);
+            SetEnemy(null);
+
+            if (hl2fx != null)
+                SmokeTrailDying(null);
             else
+                SmokeEffect(true);
+
+            if (!FindNearestGunshipCrash())
             {
-                Debug.LogWarning("GunShip has no skinned mesh renderer for line of sight checks! Defaulting to transform position.");
-                baseOrigin = transform.position;
-            }
-
-            float gridSize = 0.5f; 
-            int gridRows = 3, gridCols = 3;
-            float halfGrid = gridSize * (gridRows - 1) / 2f;
-
-            for (int row = 0; row < gridRows; row++)
-            {
-                for (int col = 0; col < gridCols; col++)
-                {
-                    Vector3 offset = new Vector3(
-                        (col - 1) * gridSize,
-                        (row - 1) * gridSize,
-                        0f 
-                    );
-                    Vector3 origin = baseOrigin + transform.TransformDirection(offset);
-
-                    float dist = Vector3.Distance(origin, target.position);
-                    Vector3 direction = (target.position - origin).normalized;
-
-                    if (!Physics.Raycast(origin, direction, out RaycastHit hit, dist, groundLayer))
-                        return SeeResult.SawNormally;
-
-                    if (hit.transform.root == target.root)
-                        return SeeResult.SawNormally;
-                }
-            }
-
-            return SeeResult.DidNotSee;
-        }
-
-        public List<Transform> allLastTargets = new List<Transform>();
-        public List<Vector3> allLastTargetPositions = new List<Vector3>();
-
-        private void UpdateTargetDetection()
-        {
-            if (mindControl) return;     
-            if (noTargeting) return;      
-
-            Transform bestTarget = null;
-            float closestDistanceSqr = float.MaxValue;
-            Rocket nearestRocket = null;
-            float nearestRocketDistSqr = float.MaxValue;
-
-            if (ActiveTargets != null && ActiveTargets.Count > 0)
-            {
-                for (int i = ActiveTargets.Count - 1; i >= 0; i--)
-                {
-                    var npc = ActiveTargets[i];
-                    if (npc == null || !npc.activeInHierarchy)
-                    {
-                        ActiveTargets.RemoveAt(i);
-                        continue;
-                    }
-
-                    if (npc.gameObject == this.gameObject) continue;
-
-                    var npcTransform = npc.transform;
-                    if (npcTransform == null) continue;
-
-                    if (npc.TryGetComponent<Rocket>(out Rocket rocket))
-                    {
-                        float rocketDistSqr = (cachedPosition - npcTransform.position).sqrMagnitude;
-                        if (rocketDistSqr < rocketAvoidanceRange * rocketAvoidanceRange && rocketDistSqr < nearestRocketDistSqr)
-                        {
-                            nearestRocket = rocket;
-                            nearestRocketDistSqr = rocketDistSqr;
-                        }
-                        continue;        
-                    }
-
-                    float distanceSqr = (cachedPosition - npcTransform.position).sqrMagnitude;
-                    if (distanceSqr < detectionRangeSqr && distanceSqr < closestDistanceSqr)
-                    {
-                        var collider = npc.GetComponent<Collider>();
-                        if (collider != null)
-                        {
-                            int targetScore = GetTargetScore(collider);
-                            if (targetScore > 0 && CanSee(npcTransform) == SeeResult.SawNormally)
-                            {
-                                closestDistanceSqr = distanceSqr;
-                                bestTarget = npcTransform;
-                            }
-                        }
-                    }
-                }
-            }
-
-            if (nearestRocket != null)
-            {
-                Debug.Log("GunShip detected rocket for avoidance!");
-                currentRocketTarget = nearestRocket;
-                currentTarget = nearestRocket.transform;
-                if (lastNonRocketTarget == null || lastNonRocketTarget != currentTarget)
-                    lastNonRocketTarget = bestTarget;
-                lastKnownTargetPosition = currentTarget.position;
-                hasLostTarget = false;
-                return;
-            }
-            else
-            {
-                currentRocketTarget = null;
-            }
-
-            if (bestTarget == null)
-            {
-                var npcs = Plugin.SpawnedGNPCs_GNPCType;
-                for (int i = 0; i < npcs.Count; i++)
-                {
-                    var npc = npcs[i];
-                    if (npc == null || !npc.gameObject.activeInHierarchy || npc.IsDead || npc == this || npc.NpcClass == "Combine")
-                        continue;
-
-                    float distSqr = (cachedPosition - npc.transform.position).sqrMagnitude;
-                    if (distSqr <= detectionRangeSqr && CanSee(npc.transform) == SeeResult.SawNormally)
-                    {
-                        bestTarget = npc.transform;
-                        closestDistanceSqr = distSqr;
-                    }
-                }
-
-                var player = GlobalGorillaTransform;
-                if (player != null)
-                {
-                    float distSqr = (cachedPosition - player.transform.position).sqrMagnitude;
-                    if (distSqr <= detectionRangeSqr && CanSee(player.transform) == SeeResult.SawNormally)
-                    {
-                        bestTarget = player.transform;
-                        closestDistanceSqr = distSqr;
-                    }
-                }
-            }
-
-            if (bestTarget != null)
-            {
-                currentTarget = bestTarget;
-                lastNonRocketTarget = bestTarget;
-                lastKnownTargetPosition = bestTarget.position;
-                hasLostTarget = false;
-
-                if (currentState == State.Patrol)
-                {
-                    currentState = State.Hunt;
-                    isIn2DMode = false;
-                    if (allLastTargets != null && !allLastTargets.Contains(currentTarget))
-                    {
-                        AudioClip[] potentialClips = !isPlasmaGunship ? new AudioClip[]
-                        {
-                            PrecacheAsset<AudioClip>("see_enemy"),
-                            PrecacheAsset<AudioClip>("gunship_moan"),
-                            PrecacheAsset<AudioClip>("ping_patrol")
-                        } : new AudioClip[] {
-                            PrecacheAsset<AudioClip>("plasmaship_forget_flare-temp2"),
-                            PrecacheAsset<AudioClip>("plasmaship_gunship_alert1"),
-                            PrecacheAsset<AudioClip>("plasmaship_gunship_alert2."),
-                            PrecacheAsset<AudioClip>("plasmaship_gunship_alert3"),
-                        };
-                        PlaySound(potentialClips, new float[] { 0.8f, 1.2f });
-                    }
-                }
-            }
-            else if (currentTarget != null)
-            {
-                lastKnownTargetPosition = currentTarget.position;
-                if (CanSee(currentTarget) == SeeResult.DidNotSee && Blindfire.GetInt() != 1)
-                {
-                    allLastTargets?.Add(currentTarget);
-                    allLastTargetPositions?.Add(lastKnownTargetPosition);
-                    currentTarget = null;
-                    hasLostTarget = true;
-                    searchTimer = 5f;
-                }
+                BeginDestruct();
             }
         }
 
-        private bool CanSeeTarget(Transform target)
+        internal System.Action SourceCrashed;
+
+        private bool FindNearestGunshipCrash()
         {
+            bool bFoundAnyCrashTargets = false;
+            float flNearest = float.MaxValue;
+            Transform pNearest = null;
+            Vector3 center = WorldSpaceCenter();
+            var authored = SourceMapCanTarget != null ?
+                Maps.Source.SourceEntityIO.GunshipCrashTarget(center, groundLayer, out bFoundAnyCrashTargets) : null;
+            if (authored != null)
+            {
+                pNearest = authored.Actor.Object.transform;
+                flNearest = (pNearest.position - center).sqrMagnitude;
+            }
+
+            foreach (var hint in Hint.activeHints)
+            {
+                if (hint == null || !hint.isActiveAndEnabled || hint.hintType != Hint.Hint_e.HINT_GUNSHIP_DEATH)
+                    continue;
+
+                bFoundAnyCrashTargets = true;
+
+                float flDist = (hint.transform.position - center).sqrMagnitude;
+                if (flDist < flNearest && !Physics.Linecast(center, hint.transform.position, groundLayer))
+                {
+                    pNearest = hint.transform;
+                    authored = null;
+                    flNearest = flDist;
+                }
+            }
+
+            if (pNearest == null)
+            {
+                if (m_hCrashTarget == null && bFoundAnyCrashTargets)
+                {
+                    m_flNextGunshipCrashFind = Time.time + 0.5f;
+                    m_flEndDestructTime = Time.time + GUNSHIP_DESTRUCT_DELAY;
+                    return true;
+                }
+                return false;
+            }
+
+            m_hCrashTarget = pNearest;
+            mapCrash = authored;
+            m_flNextGunshipCrashFind = Time.time + 0.5f;
+            m_flEndDestructTime = 0;
+            bestDeathPos = pNearest.transform.position;
+            isUsingDeathTarget = true;
+
+            if (g_debug_gunship.GetInt() != 0)
+                VisualDebug.Instance.DrawLine(transform.position, bestDeathPos, Color.green);
+
             return true;
         }
 
-        private void HandlePatrol()
+        public void TryFindDeathPosition(float radius, out Vector3 pos)
         {
-            if (mindControl)
-                return;
-
-            float distanceToNode = Vector3.Distance(cachedPosition, patrolTarget);
-
-            if (distanceToNode < airNodeSwitchDistance)
-            {
-                currentPatrolNodeIndex = (currentPatrolNodeIndex + 1) % 3;
-
-                var newAirNode = GPhys.Types.PathFinder.GetRandomAirNode(transform.position.y);
-                if (newAirNode != null)
-                    patrolAirNodes[(currentPatrolNodeIndex + 2) % 3] = newAirNode.Position;
-                else
-                    patrolAirNodes[(currentPatrolNodeIndex + 2) % 3] = transform.position + UnityEngine.Random.insideUnitSphere * 120f;
-            }
-
-            Vector3 nextNode = patrolAirNodes[currentPatrolNodeIndex];
-            patrolTarget = Vector3.Lerp(patrolTarget, nextNode, Time.deltaTime * 0.7f);
-
-            m_vecTargetPosition = patrolTarget;
-            UpdateFacingDirection(patrolTarget, false);
+            var hint = Hint.activeHints
+                .Where(h => h != null && h.hintType == Hint.Hint_e.HINT_GUNSHIP_DEATH && Vector3.Distance(h.transform.position, transform.position) <= radius)
+                .OrderBy(h => Vector3.Distance(h.transform.position, transform.position))
+                .FirstOrDefault();
+            isUsingDeathTarget = hint != null;
+            pos = hint != null ? hint.transform.position : Vector3.zero;
         }
 
-        private void HandleHunt()
+        private void DyingUpdate()
         {
-            if (mindControl)
+            m_flDyingThinkAccum += Time.deltaTime;
+            int guard = 0;
+            while (m_flDyingThinkAccum >= HELICOPTER_THINK_INTERVAL && guard++ < 5 && m_lifeState == LifeState.Dying)
             {
+                m_flDyingThinkAccum -= HELICOPTER_THINK_INTERVAL;
+                DyingThink();
+            }
+        }
+
+        private void DyingThink()
+        {
+            m_flDeltaT = HELICOPTER_THINK_INTERVAL;
+
+            if (m_flEndDestructTime != 0 && Time.time > m_flEndDestructTime)
+            {
+                SelfDestruct();
                 return;
             }
 
-            desiredAttackY = 0f;
-            if (currentTarget == null)
-            {
-                if (hasLostTarget)
-                {
-                    searchTimer -= Time.deltaTime;
-                    SetTargetMovement(lastKnownTargetPosition, maxSpeed * 0.8f);
+            float flTimeLeft = m_flEndDestructTime - Time.time;
+            bool bCreateExplosion = flTimeLeft > 1.5f ? UnityEngine.Random.Range(0, 4) == 0 : UnityEngine.Random.Range(0, 3) == 0;
 
-                    if (searchTimer <= 0f)
+            if (bCreateExplosion)
+            {
+                Bounds bounds = m_hRagdoll ? RendererBounds(m_hRagdoll) : RendererBounds(gameObject);
+                Vector3 explodePoint = bounds.min + Vector3.Scale(bounds.size, new Vector3(
+                    UnityEngine.Random.Range(0.25f, 0.75f), UnityEngine.Random.Range(0.25f, 0.75f), UnityEngine.Random.Range(0.25f, 0.75f)));
+
+                if (!m_hRagdoll && m_hCrashTarget == null)
+                    rb.linearVelocity += (transform.position - explodePoint).normalized * (128f * HU);
+
+                GunshipExplosion("VisualGunship", explodePoint);
+            }
+
+            if (m_flNextGunshipCrashFind != 0 && !m_hRagdoll)
+            {
+                if (m_flNextGunshipCrashFind < Time.time)
+                    FindNearestGunshipCrash();
+
+                if (m_hCrashTarget != null)
+                {
+                    UpdateDesiredPosition();
+
+                    if ((m_vecDesiredPosition - transform.position).sqrMagnitude < (GUNSHIP_CRASH_ARRIVE_DIST * HU) * (GUNSHIP_CRASH_ARRIVE_DIST * HU))
                     {
-                        currentState = State.Patrol;
-                        hasLostTarget = false;
-                        isIn2DMode = true;
-                        lockedYPosition = transform.position.y;
-                        SetRandomPatrolTarget();
+                        BeginDestruct();
+                        SourceCrashed?.Invoke();
+                        mapCrash?.Crashed();
+                        return;
                     }
                 }
-                else
+            }
+
+            UpdateFacingDirection();
+            MoveHead();
+        }
+
+        private static Bounds RendererBounds(GameObject go)
+        {
+            var renderers = go.GetComponentsInChildren<Renderer>();
+            if (renderers.Length == 0) return new Bounds(go.transform.position, Vector3.one * 4f);
+            Bounds b = renderers[0].bounds;
+            for (int i = 1; i < renderers.Length; i++) b.Encapsulate(renderers[i].bounds);
+            return b;
+        }
+
+        private void BeginDestruct()
+        {
+            m_flEndDestructTime = Time.time + GUNSHIP_DESTRUCT_DELAY;
+
+            if (m_hCrashTarget == null)
+                return;
+
+            Transform ragdoll = findBone("ragdoll");
+            if (ragdoll == null)
+            {
+                SelfDestruct();
+                return;
+            }
+
+            ragdoll.gameObject.SetActive(true);
+            ragdoll.AddComponent<Ragdoll>();
+            var ragAnim = ragdoll.gameObject.GetComponent<Animator>();
+            if (ragAnim != null && Animator != null)
+            {
+                foreach (var p in new[] { "Horz", "Vert", "TailSway", m_poseFin_Accel, m_poseFin_Sway })
+                    ragAnim.SetFloat(p, Animator.GetFloat(p));
+            }
+            Vector3 inherit = lastVel;
+            this.DelayedActionFrames(5, () =>
+            {
+                if (ragdoll == null) return;
+                if (ragAnim != null) ragAnim.enabled = false;
+                ragdoll.SetParent(null);
+                foreach (var body in ragdoll.GetComponentsInChildren<Rigidbody>())
                 {
-                    currentState = State.Patrol;
-                    isIn2DMode = true;
-                    lockedYPosition = transform.position.y;
-                    SetRandomPatrolTarget();
+                    body.isKinematic = false;
+                    body.AddForce(inherit, ForceMode.VelocityChange);
+                    body.includeLayers = groundLayer;
                 }
+            });
+            Plugin.Instance.createdObjects.Add(ragdoll.gameObject);
+            m_hRagdoll = ragdoll.gameObject;
+
+            if (hl2fx != null)
+            {
+                SmokeTrailDying(ragdoll);
+            }
+            else if (smokeEffect != null)
+            {
+                smokeEffect.transform.SetParent(ragdoll, true);
+                SmokeEffect(true);
+            }
+
+            HideSelf();
+        }
+
+        private void GunshipExplosion(string libraryName, Vector3 position, bool hl2Visual = true)
+        {
+            if (hl2fx == null)
+            {
+                ExplosionLibrary.Instance.Explode(libraryName, position);
                 return;
             }
 
-            isIn2DMode = true;
-            lockedYPosition = transform.position.y;
-
-            float distanceToTarget = Vector3.Distance(cachedPosition, currentTarget.position);
-
-            if (distanceToTarget <= attackRange)
+            var data = ExplosionLibrary.Instance.GetExplosionData(libraryName);
+            if (data != null)
             {
-                currentState = State.Attack;
-                isIn2DMode = false;
+                var sound = data.WithDamage(data.DamageAmount);
+                sound.ParticlePrefab = null;
+                sound.HL2Effect = ExplosionLibrary.HL2Visual.None;
+                ExplosionLibrary.Instance.Explode(sound, position);
             }
-            else
-            {
-                SetTargetMovement(currentTarget.position, maxSpeed);
-            }
+            if (hl2Visual)
+                hl2fx.Explosion(position, 10f);
         }
 
-        private void SetTargetRotationYawOnly(Vector3 lookPosition)
+        private void HideSelf()
         {
-            Vector3 direction = (lookPosition - cachedPosition);
-            direction.x = 0f;
-            direction.z = 0f;
-            if (direction.sqrMagnitude > 0.001f)
-            {
-                Quaternion desiredRotation = Quaternion.LookRotation(direction.normalized, Vector3.up);
-                float rotationSpeed = 1f;
-                targetRotation = Quaternion.Slerp(targetRotation, desiredRotation, rotationSpeed * Time.deltaTime);
-            }
+            foreach (var col in GetComponents<Collider>())
+                col.enabled = false;
+            foreach (var r in GetComponentsInChildren<SkinnedMeshRenderer>())
+                if (m_hRagdoll == null || !r.transform.IsChildOf(m_hRagdoll.transform)) r.enabled = false;
+            rb.isKinematic = true;
         }
 
-        private void HandleAttack()
+        private void SelfDestruct()
         {
-            if (currentTarget == null)
+            m_lifeState = LifeState.Dead;
+
+            StopLoopingSounds();
+            StopCannonBurst();
+
+            Vector3 v = rb.linearVelocity;
+            v.y = 0f;
+            if (!rb.isKinematic) rb.linearVelocity = v;
+
+            Vector3 vecOrigin = m_hRagdoll ? RendererBounds(m_hRagdoll).center : transform.position;
+
+            GunshipExplosion("VisualGunshipDeath", vecOrigin, false);
+
+            for (int i = 0; i < 6; i++)
             {
-                currentState = State.Hunt;
-                return;
+                Vector3 vecDelta = new Vector3(UnityEngine.Random.Range(-200f, 200f), UnityEngine.Random.Range(-200f, 200f), UnityEngine.Random.Range(-200f, 200f));
+                GunshipExplosion("VisualGunship", vecOrigin + vecDelta * HU);
             }
 
-            if (mindControl)
+            if (hl2fx != null)
             {
-                float min2 = sk_gunship_burst_rate_min.GetInt();
-                float max2 = sk_gunship_burst_rate_max.GetInt();
-                float rate2 = UnityEngine.Random.Range(min2, max2);
-                if (Time.time - lastMachineGunTime >= rate2 && !isAttacking)
+                hl2fx.AR2DustCloud(vecOrigin);
+                cannonFX?.Shutdown();
+
+                smokeTrail?.SetLifetime(m_hRagdoll ? 3.0f : 0.1f);
+                smokeTrail = null;
+            }
+            else if (smokeEffect != null)
+            {
+                var smoke = smokeEffect;
+                smoke.transform.SetParent(m_hRagdoll ? m_hRagdoll.transform : null, true);
+                if (m_hRagdoll) this.DelayedAction(3f, () => { if (smoke) smoke.Stop(true, ParticleSystemStopBehavior.StopEmitting); });
+                else smoke.Stop(true, ParticleSystemStopBehavior.StopEmitting);
+            }
+
+            if (m_hCrashTarget == null)
+            {
+                Transform gibs = findBone("gibs");
+                if (gibs != null)
                 {
-                    if (currentBurstCount <= 0)
+                    gibs.gameObject.SetActive(true);
+                    gibs.SetParent(null);
+                    foreach (var body in gibs.GetComponentsInChildren<Rigidbody>())
                     {
-                        StartNamedCoroutine("MachineGunBurst", FireMachineGunBurst());
+                        body.isKinematic = false;
+                        body.linearVelocity = lastVel + UnityEngine.Random.insideUnitSphere * (800f * HU);
+                        body.AddExplosionForce(20000f, vecOrigin, 15f);
+                        body.includeLayers = groundLayer;
                     }
-                }
-                return;
-            }
-
-            if (desiredAttackY == 0f)
-                desiredAttackY = transform.position.y;
-
-            float distanceToTarget = Vector3.Distance(cachedPosition, currentTarget.position);
-
-            if (distanceToTarget > attackRange + 15f)
-            {
-                currentState = State.Hunt;
-                desiredAttackY = 0f;     
-                return;
-            }
-
-            Vector3 toTarget = currentTarget.position - cachedPosition;
-            Vector3 strafeDirection = Vector3.Cross(toTarget.normalized, Vector3.up).normalized;
-
-            float circleRadius = attackRange * 0.8f;
-            float strafeOffset = Mathf.Sin(Time.time * 0.7f) * 15f;
-            float targetY = transform.position.y;
-
-            Vector3 idealPosition = currentTarget.position +
-                                   (cachedPosition - currentTarget.position).normalized * circleRadius +
-                                   strafeDirection * strafeOffset;
-            idealPosition.y = targetY;
-            Vector3 avoidance = AvoidObstacles();
-            if (avoidance != Vector3.zero)
-                idealPosition += avoidance;
-
-            SetTargetMovement(idealPosition, maxSpeed * 0.7f);
-
-            Vector3 lookDirection = new Vector3(
-                currentTarget.position.x - cachedPosition.x,
-                rb != null ? rb.velocity.y : 0f,
-                currentTarget.position.z - cachedPosition.z
-            );
-            if (lookDirection.sqrMagnitude > 0.001f)
-            {
-                SetTargetRotation(cachedPosition + lookDirection);
-            }
-            float min = sk_gunship_burst_rate_min.GetInt();
-            float max = sk_gunship_burst_rate_max.GetInt();
-            float rate = UnityEngine.Random.Range(min, max);
-            if (Time.time - lastMachineGunTime >= rate && !isAttacking)
-            {
-                if (currentBurstCount <= 0)
-                {
-                    StartNamedCoroutine("MachineGunBurst", FireMachineGunBurst());
-                }
-            }
-        }
-        private Vector3 AvoidObstacles()
-        {
-            Vector3 avoidance = Vector3.zero;
-            Vector3[] directions = {
-        transform.forward,
-        transform.forward + transform.right * 0.5f,
-        transform.forward - transform.right * 0.5f,
-        transform.forward + transform.up * 0.3f,
-        transform.forward - transform.up * 0.3f
-    };
-
-            foreach (Vector3 dir in directions)
-            {
-                if (Physics.Raycast(transform.position, dir, out RaycastHit hit, obstacleAvoidanceRange, obstacleLayer))
-                {
-                    Vector3 avoidDir = Vector3.Reflect(dir, hit.normal);
-                    float strength = (obstacleAvoidanceRange - hit.distance) / obstacleAvoidanceRange;
-                    avoidance += avoidDir * strength * obstacleAvoidanceForce;
-                }
-            }
-            return avoidance;
-        }
-
-        private void HandleEvade()
-        {
-            desiredAttackY = 0f;
-            evasionTimer -= Time.deltaTime;
-
-            Vector3 evasionDirection = Vector3.zero;
-            if (currentTarget != null)
-            {
-                Vector3 toTarget = (cachedPosition - currentTarget.position).normalized;
-                Vector3 lateralDirection = Vector3.Cross(toTarget, Vector3.up);
-
-                evasionDirection = toTarget * 0.6f +
-                                  lateralDirection * UnityEngine.Random.Range(-1f, 1f) * 0.8f +
-                                  Vector3.up * UnityEngine.Random.Range(-0.3f, 0.7f);
-            }
-            else
-            {
-                evasionDirection = UnityEngine.Random.insideUnitSphere;
-                evasionDirection.y = Mathf.Abs(evasionDirection.y) * 0.5f;
-            }
-
-            Vector3 evasionTarget = cachedPosition + evasionDirection * 25f;
-            SetTargetMovement(evasionTarget, maxSpeed * 1.2f);
-
-            if (evasionTimer <= 0f)
-            {
-                currentState = currentTarget != null ? State.Attack : State.Patrol;
-            }
-        }
-
-        private void SetTargetMovement(Vector3 targetPosition, float speed)
-        {
-            Vector3 direction = (targetPosition - cachedPosition).normalized;
-
-            if (isIn2DMode)
-            {
-                targetPosition.y = lockedYPosition;
-                direction = (targetPosition - cachedPosition);
-                direction.y = 0f;
-                direction.Normalize();
-            }
-
-            targetVelocity = direction * Mathf.Min(speed, maxSpeed);
-        }
-
-        private void SetTargetRotation(Vector3 lookPosition)
-        {
-            Vector3 direction = (lookPosition - cachedPosition).normalized;
-            if (direction != Vector3.zero)
-            {
-                targetRotation = Quaternion.LookRotation(direction);
-            }
-        }
-
-        private void OnCollisionEnter()
-        {
-            if (IsDead)
-            {
-                this.gameObject.GetComponent<ExplosiveObject>()?.Explode();
-
-                var audioSources = this.gameObject.GetComponents<AudioSource>();
-                var aSChildren = this.gameObject.GetComponentsInChildren<AudioSource>();
-                var animators = this.gameObject.GetComponentsInChildren<Animator>();
-
-                StartNamedCoroutine("SlowAndDestroyAudioAnim", SlowAndDestroyAudioAnim(audioSources, aSChildren, animators));
-            }
-        }
-
-        private IEnumerator SlowAndDestroyAudioAnim(AudioSource[] audioSources, AudioSource[] aSChildren, Animator[] animators)
-        {
-            float duration = 10f;
-            float elapsed = 0f;
-
-            float[] origPitches = new float[audioSources.Length];
-            for (int i = 0; i < audioSources.Length; i++)
-                origPitches[i] = audioSources[i] != null ? audioSources[i].pitch : 1f;
-
-            float[] origChildPitches = new float[aSChildren.Length];
-            for (int i = 0; i < aSChildren.Length; i++)
-                origChildPitches[i] = aSChildren[i] != null ? aSChildren[i].pitch : 1f;
-
-            float[] origAnimSpeeds = new float[animators.Length];
-            for (int i = 0; i < animators.Length; i++)
-                origAnimSpeeds[i] = animators[i] != null ? animators[i].speed : 1f;
-
-            while (elapsed < duration)
-            {
-                float t = 1f - (elapsed / duration);
-                for (int i = 0; i < audioSources.Length; i++)
-                {
-                    if (audioSources[i] != null)
-                        audioSources[i].pitch = Mathf.Lerp(0f, origPitches[i], t);
-                }
-                for (int i = 0; i < aSChildren.Length; i++)
-                {
-                    if (aSChildren[i] != null)
-                        aSChildren[i].pitch = Mathf.Lerp(0f, origChildPitches[i], t);
-                }
-                for (int i = 0; i < animators.Length; i++)
-                {
-                    if (animators[i] != null)
-                        animators[i].speed = Mathf.Lerp(0f, origAnimSpeeds[i], t);
-                }
-                elapsed += Time.deltaTime;
-                yield return null;
-            }
-
-            for (int i = 0; i < audioSources.Length; i++)
-            {
-                if (audioSources[i] != null)
-                    audioSources[i].pitch = 0f;
-            }
-            for (int i = 0; i < aSChildren.Length; i++)
-            {
-                if (aSChildren[i] != null)
-                    aSChildren[i].pitch = 0f;
-            }
-            for (int i = 0; i < animators.Length; i++)
-            {
-                if (animators[i] != null)
-                    animators[i].speed = 0f;
-            }
-
-            for (int i = 0; i < audioSources.Length; i++)
-            {
-                if (audioSources[i] != null)
-                {
-                    Destroy(audioSources[i]);
+                    foreach (var col in gibs.GetComponentsInChildren<Collider>())
+                        col.includeLayers = groundLayer;
+                    Plugin.Instance.createdObjects.Add(gibs.gameObject);
                 }
             }
 
-            for (int i = 0; i < aSChildren.Length; i++)
-            {
-                if (aSChildren[i] != null)
-                {
-                    Destroy(aSChildren[i]);
-                }
-            }
-
-            for (int i = 0; i < animators.Length; i++)
-            {
-                if (animators[i] != null)
-                {
-                    Destroy(animators[i]);
-                }
-            }
+            if (RotorWash != null) Destroy(RotorWash);
+            HideSelf();
         }
 
-        private void ApplyMovementForces()
-        {
-            if (rb == null || targetVelocity.magnitude < 0.001f)
-                return;
-
-            Vector3 currentVelocity = rb.velocity;
-            Vector3 velocityDifference = targetVelocity - currentVelocity;
-
-            Vector3 thrustForce = velocityDifference * acceleration;
-
-            float maxThrustForce = acceleration * rb.mass;
-            if (thrustForce.magnitude > maxThrustForce)
-            {
-                thrustForce = thrustForce.normalized * maxThrustForce;
-            }
-
-            if (isIn2DMode)
-            {
-                targetVelocity.y = 0f;
-            }
-
-            rb.AddForce(thrustForce, ForceMode.Force);
-
-            Vector3 horizontalVelocity = new Vector3(currentVelocity.x, 0, currentVelocity.z);
-            if (horizontalVelocity.magnitude > 1f)
-            {
-                Vector3 bankDirection = Vector3.Cross(horizontalVelocity.normalized, Vector3.up);
-                float bankAmount = Vector3.Dot(velocityDifference, bankDirection) * 0.5f;
-
-                Vector3 bankTorque = transform.forward * bankAmount * turnSpeed;
-                rb.AddTorque(bankTorque, ForceMode.Force);
-            }
-
-            if (targetRotation != Quaternion.identity)
-            {
-                Vector3 targetForward = targetRotation * Vector3.forward;
-                Vector3 currentForward = transform.forward;
-
-                Vector3 rotationAxis = Vector3.Cross(currentForward, targetForward);
-                float rotationAngle = Vector3.Angle(currentForward, targetForward);
-
-                if (rotationAngle > 0.1f)
-                {
-                    Vector3 torque = rotationAxis.normalized * rotationAngle * turnSpeed * rb.mass;
-                    rb.AddTorque(torque, ForceMode.Force);
-                }
-            }
-
-            Debug.Log($"GunShip Thrust: {thrustForce.magnitude:F2}, Velocity: {currentVelocity.magnitude:F2}");
-        }
-
-        private void ApplyStabilizationForces()
-        {
-            Vector3 angularVel = rb.angularVelocity;
-
-            Vector3 currentUp = transform.up;
-            Vector3 targetUp = Vector3.up;
-            Vector3 uprightTorque = Vector3.Cross(currentUp, targetUp) * uprightForce;
-            rb.AddTorque(uprightTorque, ForceMode.Force);
-
-            if (angularVel.magnitude > 0.1f)
-            {
-                Vector3 dampingTorque = -angularVel * stabilizationForce;
-                rb.AddTorque(dampingTorque, ForceMode.Force);
-            }
-
-            Vector3 linearVel = rb.velocity;
-            if (linearVel.magnitude > 0.1f)
-            {
-                Vector3 dragForce = -linearVel * rb.drag * linearVel.magnitude;
-                rb.AddForce(dragForce, ForceMode.Force);
-            }
-
-            if (currentState == State.Attack || currentState == State.Patrol)
-            {
-                Vector3 stabilityForce = -rb.velocity * 0.5f;
-
-                if (isIn2DMode)
-                    stabilityForce.y = 0f;
-                else
-                    stabilityForce.y *= 0.1f;
-
-                rb.AddForce(stabilityForce, ForceMode.Force);
-            }
-        }
-
-        [ExtremelyDeprecated]
-        private void UpdateArmTracking()
+        protected override void HandleStateChange()
         {
         }
 
-        [ExtremelyDeprecated]
-        private void UpdatePropeller()
-        {
-        }
-
-        private void ResetBoneRotations()
-        {
-        }
-
-        private void SetRandomPatrolTarget()
-        {
-            for (int i = 0; i < 3; i++)
-            {
-                var airNode = GPhys.Types.PathFinder.GetRandomAirNode(transform.position.y);
-                if (airNode != null)
-                    patrolAirNodes[i] = airNode.Position;
-                else
-                    patrolAirNodes[i] = transform.position + UnityEngine.Random.insideUnitSphere * 120f;
-            }
-            currentPatrolNodeIndex = 0;
-            patrolTarget = patrolAirNodes[currentPatrolNodeIndex];
-        }
-
-        protected override void OnTakeDamage(float damage)
-        {
-            base.OnTakeDamage(damage);
-        }
-
-        public Vector3 currentInaccurateShootPoint;
-
-        private IEnumerator FireMachineGunBurst()
-        {
-            isAttacking = true;
-            int max = sk_gunship_burst_size.GetInt();
-            int min = sk_gunship_burst_size.GetInt() / 2;
-            int burstRounds = UnityEngine.Random.Range(min, max + 1);
-            int totalRounds = burstRounds;
-            Vector3 randomOffset = new Vector3(
-                UnityEngine.Random.Range(-8f, 8f),
-                UnityEngine.Random.Range(-5f, 5f),
-                UnityEngine.Random.Range(-8f, 8f)
-            );
-
-            PlayWeaponSound(new AudioClip[] { machineGunSounds[0] });
-            yield return new WaitForSeconds(machineGunSounds[0].length);
-
-            ToggleWeaponShootLoop(true);
-
-            while (burstRounds > 0 && currentTarget != null && (currentState == State.Attack || mindControl))
-            {
-                float accuracy = (burstRounds <= 3) ? 1f : 1f - ((float)(burstRounds - 3) / (totalRounds - 3));
-                Vector3 targetPos = currentTarget.position;
-                Vector3 inaccurateTargetPos = Vector3.Lerp(targetPos + randomOffset, targetPos, accuracy);
-                FireMachineGun(inaccurateTargetPos);
-                burstRounds--;
-                yield return new WaitForSeconds(0.1f);
-            }
-
-            ToggleWeaponShootLoop(false);
-
-            PlayWeaponSound(new AudioClip[] { machineGunSounds[1] });
-            yield return new WaitForSeconds(machineGunSounds[1].length);
-
-            isAttacking = false;
-            currentBurstCount = 0;
-        }
-
-        public bool isToggledWeaponLoop = false;
-
-        public void ToggleWeaponShootLoop(bool on)
-        {
-            if (on)
-            {
-                weaponAudioSource.clip = PrecacheAsset<AudioClip>(isPlasmaGunship ? "plasmaship_gunship_fire_loop1" : "gunship_weapon_fire_loop6");
-                weaponAudioSource.loop = true;
-                weaponAudioSource.Play();
-                isToggledWeaponLoop = true;
-            }
-            else
-            {
-                weaponAudioSource.loop = false;
-                weaponAudioSource.Stop();
-                isToggledWeaponLoop = false;
-            }
-        }
-
-        private void FireMachineGun(Vector3 targetPosition)
-        {
-            if (gunMounts == null || gunMounts.Length == 0) return;
-
-            Transform gunMountTransform = gunMounts[0];
-            if (gunMountTransform == null) return;
-
-            Vector3 shootDirection = (targetPosition - gunMountTransform.position).normalized;
-            lastMachineGunTime = Time.time;
-
-            if (muzzleFlashParticleSystem != null)
-            {
-                muzzleFlashParticleSystem.transform.rotation = Quaternion.LookRotation(shootDirection);
-                muzzleFlashParticleSystem.Play();
-            }
-
-            Vector3 finalPos;
-            if (Physics.Raycast(gunMountTransform.position, shootDirection, out RaycastHit hitInfo, attackRange))
-            {
-                finalPos = hitInfo.point;
-            }
-            else
-            {
-                finalPos = gunMountTransform.position + shootDirection * attackRange;
-            }
-
-            List<Transform> ignoredTransforms = new List<Transform>() { this.transform };
-
-            ShootLibrary.Instance.FireShot(isPlasmaGunship ? BulletType.PlasmaGunshipFlechette : BulletType.AR2,
-                gunMountTransform.position,
-                finalPos,
-                gunMountTransform,
-                (t, f, r) => { if (currentRocketTarget != null) { if (t == currentRocketTarget.transform) { currentRocketTarget.ShotDown(); } } },
-                1,
-                ignoredTransforms);
-            currentInaccurateShootPoint = finalPos;
-        }
-
-        private IEnumerator ShowLineRenderer(LineRenderer lineRenderer, Vector3 startPos, Vector3 endPos)
-        {
-            if (lineRenderer == null) yield break;
-
-            lineRenderer.enabled = true;
-            lineRenderer.SetPosition(0, startPos);
-            lineRenderer.SetPosition(1, endPos);
-
-            yield return new WaitForSeconds(lineDisplayTime);
-
-            lineRenderer.enabled = false;
-        }
-
-        private void DealDamageToTarget(float damage)
-        {
-            if (currentTarget == null) return;
-
-            if (currentTarget.root == GorillaTagger.Instance.bodyCollider.transform.root)
-            {
-                GTHealth.Instance.Damage(damage);
-            }
-            else if (currentTarget.TryGetComponent(out Headcrab headcrab))
-            {
-                headcrab.TakeDamage(damage);
-            }
-            else if (currentTarget.TryGetComponent(out Houndeye houndeye))
-            {
-                houndeye.TakeDamage(damage);
-            }
-            else if (currentTarget.TryGetComponent(out ClassicBullSquid bullSquid))
-            {
-                bullSquid.TakeDamage(damage);
-            }
-        }
-
-        private IEnumerator PlayEngineSounds()
-        {
-            while (!isDead)
-            {
-                if (rb.velocity.magnitude > 1f)
-                {
-                    PlaySound(engineSounds);
-                }
-                yield return new WaitForSeconds(engineSoundInterval);
-            }
-        }
+        public override string GetCurrentState() => currentState.ToString();
 
         public override void HandleForceChangeState(string newState)
         {
-            if (Enum.TryParse<State>(newState, out State parsedState))
+            if (!Enum.TryParse(newState, out State parsedState)) return;
+            switch (parsedState)
             {
-                currentState = parsedState;
-                HandleStateChange();
+                case State.BellyCannonAttack: StartGroundAttack(false); break;
+                case State.BellyCannonAttack2: StartGroundAttack(true); break;
+                case State.Dead: ForceKill(); break;
+                case State.Patrol: SetEnemy(null); StopCannonBurst(); break;
             }
         }
 
-        private IEnumerator UpdateActiveTargets()
+        public void AddSequence(GunShipSequence sequence) => sequences.Add(sequence);
+
+        private void UpdateSequences()
         {
-            while (!isDead)
+            if (activeSequence != null)
             {
-                ActiveTargets.Clear();
-                var allNPCs = Plugin.EmulateFindGNPC();
-                int count = allNPCs.Length;
-                for (int i = 0; i < count; i++)
+                activeSequence.OnUpdate();
+                return;
+            }
+            foreach (var seq in sequences)
+            {
+                if (seq.ShouldTrigger())
                 {
-                    var npc = allNPCs[i];
-                    if (npc != null && npc.gameObject.activeInHierarchy && npc != this)
-                    {
-                        ActiveTargets.Add(npc.gameObject);
-                    }
+                    activeSequence = seq;
+                    seq.OnStart();
+                    break;
                 }
-                Rocket.activeRockets.ForEach(r =>
+            }
+        }
+
+        protected override void OnDestroy()
+        {
+            if (fallbackTarget != null)
+                Destroy(fallbackTarget.gameObject);
+            if (RotorWash != null)
+                Destroy(RotorWash);
+            var deathAndPain = findBone("deathAndPain");
+            if (deathAndPain != null) Destroy(deathAndPain.gameObject);
+            base.OnDestroy();
+        }
+
+        protected internal override float PossessedCameraDistance => 15f;
+
+        protected internal override bool DrivePossessedFlight(Vector3 input, Vector3 forward, bool sprint)
+        {
+            if (!rb || !isInitialized || isDead) return false;
+            m_vecDesiredPosition = rb.position + input * (sprint ? 20f : 11f);
+            m_vecDesiredFaceDir = forward;
+            Flight();
+            UpdateStabilization();
+            UpdateHeadAnimation();
+            return true;
+        }
+
+        protected internal override bool UsePossessedAbility(Vector3 aim, bool reload)
+        {
+            if (reload || !ShootLibrary.Instance || gunMounts == null || gunMounts.Length == 0 || !gunMounts[0])
+                return false;
+
+            var possession = NpcPossession.Active;
+            if (!possession || gunneryPossession == possession || Time.time < m_flTimeNextAttack) return false;
+            StopPossessionBurst();
+            gunneryPossession = possession;
+            StartNamedCoroutine("MachineGunBurst", PossessionBurst(possession));
+            return true;
+        }
+
+        private IEnumerator PossessionBurst(NpcPossession possession)
+        {
+            PlayWeaponSound(machineGunSounds != null && machineGunSounds.Length > 0 ? machineGunSounds[0] : null);
+            yield return new WaitForSeconds(0.5f);
+
+            if (possession.CanContinuePrimaryAttack && !isDead)
+                ToggleWeaponShootLoop(true);
+
+            int rounds = sk_gunship_burst_size.GetInt();
+            int fired = 0;
+            while (fired < rounds && possession.CanContinuePrimaryAttack && !isDead)
+            {
+                Vector3 muzzle = MuzzlePosition();
+                Vector3 target = possession.AimPoint(possession.PrimaryAimDirection, attackRange);
+                FireShot(muzzle, (target - muzzle).normalized, sk_npc_dmg_gunship.GetFloat(), null);
+                fired++;
+                yield return new WaitForSeconds(HELICOPTER_THINK_INTERVAL);
+            }
+
+            if (isToggledWeaponLoop)
+            {
+                ToggleWeaponShootLoop(false);
+                PlayWeaponSound(machineGunSounds != null && machineGunSounds.Length > 1 ? machineGunSounds[1] : null);
+            }
+
+            m_flTimeNextAttack = Time.time + GUNSHIP_BURST_DELAY * (fired / (float)Mathf.Max(1, rounds));
+            gunneryPossession = null;
+        }
+
+        private void StopPossessionBurst()
+        {
+            if (gunneryPossession == null) return;
+            StopNamedCoroutine("MachineGunBurst");
+            ToggleWeaponShootLoop(false);
+            gunneryPossession = null;
+        }
+
+        public override void HandleMindControlCameraInput()
+        {
+            if (!mindControl || mindControlCamera == null)
+                return;
+
+            var mouse = Mouse.current;
+            if (mouse == null)
+                return;
+
+            Vector2 mouseDelta = mouse.delta.ReadValue();
+            cameraYaw += mouseDelta.x * mouseSensitivity * Time.deltaTime * 10f;
+            cameraPitch -= mouseDelta.y * mouseSensitivity * Time.deltaTime * 10f;
+            cameraPitch = Mathf.Clamp(cameraPitch, -75f, 85f);
+
+            CalculateTargetCameraPosition();
+
+            float scroll = mouse.scroll.ReadValue().y;
+            if (scroll != 0f)
+                cameraDistance = Mathf.Clamp(cameraDistance - scroll * 2f, 15f, 50f);
+        }
+
+        private void HandleMindControlInput()
+        {
+            var keyboard = Keyboard.current;
+            var mouse = Mouse.current;
+            if (keyboard == null) return;
+
+            Vector3 movementInput = Vector3.zero;
+            if (keyboard.wKey.isPressed) movementInput.z += 1f;
+            if (keyboard.sKey.isPressed) movementInput.z -= 1f;
+            if (keyboard.aKey.isPressed) movementInput.x -= 1f;
+            if (keyboard.dKey.isPressed) movementInput.x += 1f;
+            if (keyboard.spaceKey.isPressed) movementInput.y += 1f;
+            if (keyboard.leftCtrlKey.isPressed) movementInput.y -= 1f;
+            mindControlMovementInput = movementInput.normalized;
+
+            bool isShiftHeld = keyboard.leftShiftKey.isPressed || keyboard.rightShiftKey.isPressed;
+            mindControlSpeed = isShiftHeld ? mindControlMaxSpeed * mindControlBoostMultiplier : mindControlMaxSpeed;
+
+            if (mindControlCamera != null && mindControlMovementInput.magnitude > 0.1f)
+            {
+                Vector3 camForward = mindControlCamera.transform.forward;
+                camForward.y = 0;
+                camForward.Normalize();
+                Vector3 worldMovement = (camForward * mindControlMovementInput.z +
+                                         mindControlCamera.transform.right * mindControlMovementInput.x +
+                                         Vector3.up * mindControlMovementInput.y) * mindControlSpeed;
+                mindControlTargetPosition = transform.position + worldMovement;
+            }
+            else
+            {
+                mindControlTargetPosition = transform.position;
+            }
+
+            if (mouse == null) return;
+
+            isBellyControlMind = mouse.middleButton.wasPressedThisFrame;
+            mindControlAttacking = mouse.leftButton.isPressed;
+
+            if (mindControlAttacking && !mindControlAttackDebounce)
+            {
+                mindControlAttackDebounce = true;
+                var victim = FindNearestGNPCForAttack();
+                SetEnemy(victim != null ? victim : fallbackTarget);
+                m_flTimeNextAttack = 0f;
+                m_bPreFire = true;
+                StartCannonBurst(sk_gunship_burst_size.GetInt());
+            }
+            else if (!mindControlAttacking)
+            {
+                mindControlAttackDebounce = false;
+            }
+
+            if (m_bIsFiring && m_iBurstSize > 0 && Time.time > m_flTimeNextAttack)
+            {
+                UpdateEnemyTarget();
+                FireCannonRound();
+            }
+            else if (m_bIsFiring && m_iBurstSize < 1)
+            {
+                StopCannonBurst();
+            }
+
+            if (isBellyControlMind && !isBellyControlMindDebounce)
+            {
+                isBellyControlMindDebounce = true;
+                StartCoroutine(BellyCannonAttackRoutine());
+            }
+            else if (!isBellyControlMind)
+            {
+                isBellyControlMindDebounce = false;
+            }
+        }
+
+        private void HandleMindControlMovement()
+        {
+            if (mindControlCamera == null) return;
+
+            Vector3 targetVelocity = Vector3.zero;
+            if (mindControlMovementInput.magnitude > 0.1f)
+            {
+                Vector3 worldMovement = mindControlCamera.transform.forward * mindControlMovementInput.z +
+                                        mindControlCamera.transform.right * mindControlMovementInput.x +
+                                        mindControlCamera.transform.up * mindControlMovementInput.y;
+                targetVelocity = worldMovement.normalized * mindControlSpeed;
+                m_vecDesiredPosition = mindControlTargetPosition + (mindControlTargetPosition - transform.position).normalized * 12f;
+            }
+            else
+            {
+                m_vecDesiredPosition = transform.position;
+            }
+
+            m_vecDesiredFaceDir = mindControlCamera.transform.forward;
+
+            mindControlVelocity = Vector3.MoveTowards(mindControlVelocity, targetVelocity,
+                (targetVelocity.magnitude > 0.1f ? mindControlAcceleration : mindControlDeceleration) * Time.deltaTime);
+
+            if (mindControlVelocity.magnitude > 0.01f)
+                rb.linearVelocity = Vector3.Lerp(rb.linearVelocity, mindControlVelocity, Time.deltaTime * 8f);
+        }
+
+        private Transform FindNearestGNPCForAttack()
+        {
+            Transform nearest = null;
+            float minDistSqr = attackRange * attackRange;
+            for (int i = 0; i < Plugin.SpawnedGNPCs_GNPCType.Count; i++)
+            {
+                var npc = Plugin.SpawnedGNPCs_GNPCType[i];
+                if (npc == null || npc.IsDead || npc == this) continue;
+                float distSqr = (npc.transform.position - transform.position).sqrMagnitude;
+                if (distSqr < minDistSqr)
                 {
-                    if (r != null && r.gameObject.activeInHierarchy)
-                        ActiveTargets.Add(r.gameObject);
-                });
-                yield return new WaitForSeconds(10f);
+                    minDistSqr = distSqr;
+                    nearest = npc.transform;
+                }
             }
-        }
-
-        private void PlaySound(AudioClip[] clips, float[] pitchRange = null)
-        {
-            if (clips != null && clips.Length > 0 && audioSource != null)
-            {
-                audioSource.pitch = pitchRange != null && pitchRange.Length == 2 ? UnityEngine.Random.Range(pitchRange[0], pitchRange[1]) : 1f;
-                AudioClip clip = clips[UnityEngine.Random.Range(0, clips.Length)];
-                if (clip != null)
-                    audioSource.PlayOneShot(clip);
-            }
-        }
-
-        private void PlayWeaponSound(AudioClip[] clips)
-        {
-            if (clips != null && clips.Length > 0 && weaponAudioSource != null)
-            {
-                AudioClip clip = clips[UnityEngine.Random.Range(0, clips.Length)];
-                if (clip != null)
-                    weaponAudioSource.PlayOneShot(clip);
-            }
+            return nearest;
         }
     }
 }

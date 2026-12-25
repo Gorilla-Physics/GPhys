@@ -23,6 +23,8 @@ namespace GPhys.Types
     [Obsolete("Use GPhys.Plugin instead.")]
     public static class Input
     {
+        // 319 lines of switch statement, pasted three times, one per method. claudes plan, claudes plan (drake voice).
+        // whoever did this found ctrl+v and never looked back. it does work tho so nobody is allowed to breathe near it
         public static bool GetKeyDown(KeyCode key)
         {
             if (Keyboard.current == null)
@@ -344,6 +346,7 @@ namespace GPhys.Types
             }
         }
 
+        // hi again. yes its the same switch. no im not okay
         public static bool GetKey(KeyCode key)
         {
             if (Keyboard.current == null)
@@ -665,6 +668,7 @@ namespace GPhys.Types
             }
         }
 
+        // three nickels. isnt it weird that it happened three times
         public static bool GetKeyUp(KeyCode key)
         {
             if (Keyboard.current == null)

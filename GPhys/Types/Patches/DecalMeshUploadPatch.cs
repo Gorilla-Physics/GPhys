@@ -30,7 +30,7 @@ namespace GPhys.Types.Patches
             }
             catch (Exception exception)
             {
-                Debug.LogWarning($"Decal mesh snapshot failed for {__instance.name}: {exception.Message}");
+                Log.Warn($"Decal mesh snapshot failed for {__instance.name}: {exception.Message}");
             }
         }
     }

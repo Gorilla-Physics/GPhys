@@ -17,6 +17,7 @@ using GorillaLocomotion;
 using GPhys.Abstracts;
 
 using GPhys.Abstracts;
+using GPhys.PhysNetwork;
 using GPhys.Types.Achievements;
 using GPhys.Types.Objects.FlyingNPCs;
 using System;
@@ -30,6 +31,7 @@ namespace GPhys.Types.Objects
     {
         public AudioSource source;
         public ParticleSystem effect;
+        public GNPC ownerNpc;
         public bool manualDetonation = false;
         public bool destructOnTouch = false;
 
@@ -39,6 +41,20 @@ namespace GPhys.Types.Objects
         public float Health = 20f;
 
         public float explosionDelay = 3f;
+
+        internal bool Authoritative = true;
+        internal bool WaitForNetworkDetonation;
+        internal Action<Vector3> PublishDetonation;
+
+        internal bool OwnsDetonation
+        {
+            get
+            {
+                if (!Authoritative) return false;
+                var owner = GetComponentInParent<NetworkedObject>();
+                return !owner || owner.isMine;
+            }
+        }
 
         public bool hasExploded = false;
         public bool dontDestroy = false;
@@ -53,24 +69,43 @@ namespace GPhys.Types.Objects
 
         public bool isOnFire => FlameManager.IsEntityBurning(gameObject);
 
-        public ExplosionLibrary.ExplosionData explosionData = ExplosionLibrary.Instance.GetExplosionData("Default");
+        public ExplosionLibrary.ExplosionData explosionData = OwnExplosion();
+
+        // everybody edits theirs, so nobody gets handed the shared one.
+        private static ExplosionLibrary.ExplosionData OwnExplosion()
+        {
+            var shared = ExplosionLibrary.Instance.GetExplosionData("Default");
+            return shared?.WithDamage(shared.DamageAmount);
+        }
 
         private void Start()
         {
             Health = MaxHealth;
-            if (!manualDetonation)
-                Invoke(nameof(TryExplode), explosionDelay);
+            if (!manualDetonation && !WaitForNetworkDetonation && (OwnsDetonation || !Authoritative))
+                Invoke(nameof(FuseElapsed), explosionDelay);
+        }
+
+        private void FuseElapsed()
+        {
+            if (OwnsDetonation || !Authoritative) TryExplode();
         }
 
         public void CatchOnFire()
         {
-            FlameManager.IgniteEntity(gameObject, false, true);
+            if (hasExploded || !Authoritative) return;
+            if (OwnsDetonation) FlameManager.IgniteEntity(gameObject, false, true);
+            else PhysNetworking.RequestExplosiveDamage(this, "ignite");
         }
 
         public void TryExplode()
         {
-            if (hasExploded) return;
-            if (catchOnFire)
+            if (hasExploded || WaitForNetworkDetonation) return;
+            if (Authoritative && !OwnsDetonation)
+            {
+                PhysNetworking.RequestExplosiveDamage(this, "impact");
+                return;
+            }
+            if (Authoritative && catchOnFire)
             {
                 if (Health > 0f)
                 {
@@ -85,19 +120,34 @@ namespace GPhys.Types.Objects
 
         public void Explode()
         {
+            if (hasExploded || WaitForNetworkDetonation) return;
+            if (Authoritative && !OwnsDetonation)
+            {
+                PhysNetworking.RequestExplosiveDamage(this, "impact");
+                return;
+            }
+            DetonateAt(transform.position);
+        }
+
+        internal void DetonateAt(Vector3 position)
+        {
             if (hasExploded) return;
             hasExploded = true;
-
-            frameBeforeDestroy?.Invoke();
-
-            ExplosionLibrary.Instance.Explode(explosionData, transform);
+            bool owner = OwnsDetonation;
+            if (owner)
+            {
+                if (PublishDetonation != null) PublishDetonation(position);
+                else PhysNetworking.PublishObjectExplosion(this, position);
+                frameBeforeDestroy?.Invoke();
+            }
+            ExplosionLibrary.Instance.Explode(explosionData, position, ownerNpc, owner);
 
             if (!dontDestroy)
             {
                 Destroy(gameObject, 0.1f);
             }
 
-            onExplode?.Invoke();
+            if (owner) onExplode?.Invoke();
         }
 
         private void OnCollisionEnter(Collision collision)
@@ -117,7 +167,7 @@ namespace GPhys.Types.Objects
             {
                 return;
             }
-            if (destructOnTouch && !manualDetonation && !hasExploded)
+            if (destructOnTouch && !manualDetonation && !hasExploded && !WaitForNetworkDetonation && (OwnsDetonation || !Authoritative))
             {
                 if(!doShootLibProjectilesExplodeMe && collision.collider.TryGetComponent(out ShootLibraryProjectile _))
                 {

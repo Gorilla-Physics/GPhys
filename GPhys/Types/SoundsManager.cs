@@ -14,6 +14,7 @@
 // See the GPhys License for details.
 
 using System;
+using System.Globalization;
 using System.Collections.Generic;
 using System.IO;
 using System.Text.RegularExpressions;
@@ -88,7 +89,7 @@ namespace GPhys.Types
         {
             if (!File.Exists(path))
             {
-                Debug.LogWarning($"Soundscript file not found: {path}");
+                Log.Warn($"Soundscript file not found: {path}");
                 return;
             }
 
@@ -99,7 +100,7 @@ namespace GPhys.Types
             }
             catch (Exception e)
             {
-                Debug.LogError($"Failed to read soundscript file: {e.Message}");
+                Log.Error($"Failed to read soundscript file: {e.Message}");
                 return;
             }
 
@@ -110,10 +111,11 @@ namespace GPhys.Types
                 var entries = parser.Parse();
                 foreach (var entry in entries)
                     _entries[entry.Name] = entry;
+                Log.Info($"Loaded {entries.Count} soundscript entries from {Path.GetFileName(path)}.");
             }
             catch (Exception e)
             {
-                Debug.LogError($"Failed to parse soundscripts: {e.Message}");
+                Log.Error($"Failed to parse soundscripts: {e.Message}");
             }
         }
 
@@ -121,7 +123,7 @@ namespace GPhys.Types
         {
             if (!_entries.TryGetValue(entryName, out var entry))
             {
-                Debug.LogWarning($"Soundscript entry '{entryName}' not found.");
+                Log.Warn($"Soundscript entry '{entryName}' not found.");
                 return;
             }
             string wave = entry.IsRandomWave
@@ -129,15 +131,14 @@ namespace GPhys.Types
                 : entry.Waves.Count > 0 ? entry.Waves[0] : null;
             if (string.IsNullOrEmpty(wave))
             {
-                Debug.LogWarning($"No wave defined for soundscript entry '{entryName}'.");
+                Log.Warn($"No wave defined for soundscript entry '{entryName}'.");
                 return;
             }
-            // Remove sound characters (e.g. *, #, etc.) for asset loading
             string cleanWave = Regex.Replace(wave, @"^[\*\#@\>\<\^\)\$\!\?\&\~\`\+\%\(\)]*", "");
             var clip = Usings.PrecacheAsset<AudioClip>(cleanWave);
             if (clip == null)
             {
-                Debug.LogWarning($"AudioClip '{cleanWave}' not found in bundle for soundscript '{entryName}'.");
+                Log.Warn($"AudioClip '{cleanWave}' not found in bundle for soundscript '{entryName}'.");
                 return;
             }
             source.clip = clip;
@@ -146,14 +147,11 @@ namespace GPhys.Types
             source.Play();
         }
 
-        /// <summary>
-        /// Play a sound by entry name. Loads the AudioClip using Usings.PrecacheAsset.
-        /// </summary>
         public void PlayGameSound(string entryName, Vector3 position, float? volumeOverride = null, float? pitchOverride = null)
         {
             if (!_entries.TryGetValue(entryName, out var entry))
             {
-                Debug.LogWarning($"Soundscript entry '{entryName}' not found.");
+                Log.Warn($"Soundscript entry '{entryName}' not found.");
                 return;
             }
 
@@ -163,17 +161,16 @@ namespace GPhys.Types
 
             if (string.IsNullOrEmpty(wave))
             {
-                Debug.LogWarning($"No wave defined for soundscript entry '{entryName}'.");
+                Log.Warn($"No wave defined for soundscript entry '{entryName}'.");
                 return;
             }
 
-            // Remove sound characters (e.g. *, #, etc.) for asset loading
             string cleanWave = Regex.Replace(wave, @"^[\*\#@\>\<\^\)\$\!\?\&\~\`\+\%\(\)]*", "");
 
             var clip = Usings.PrecacheAsset<AudioClip>(cleanWave);
             if (clip == null)
             {
-                Debug.LogWarning($"AudioClip '{cleanWave}' not found in bundle for soundscript '{entryName}'.");
+                Log.Warn($"AudioClip '{cleanWave}' not found in bundle for soundscript '{entryName}'.");
                 return;
             }
 
@@ -276,12 +273,12 @@ namespace GPhys.Types
 
             private Token ReadString()
             {
-                _pos++; // skip opening quote
+                _pos++; // hop over the opening quote
                 int start = _pos;
                 while (_pos < _src.Length && _src[_pos] != '"')
                     _pos++;
                 string value = _src.Substring(start, _pos - start);
-                _pos++; // skip closing quote
+                _pos++; // hop over the closing quote
                 return new Token(TokenType.String, value);
             }
         }
@@ -294,6 +291,15 @@ namespace GPhys.Types
             public SoundscriptParser(SoundscriptLexer lexer)
             {
                 _lexer = lexer;
+                _cur = _lexer.NextToken();
+            }
+
+            private bool IsWord => _cur.Type == TokenType.Identifier || _cur.Type == TokenType.String;
+
+            private void EatWord()
+            {
+                if (!IsWord)
+                    throw new Exception($"Expected a name, got {_cur.Type} ('{_cur.Value}')");
                 _cur = _lexer.NextToken();
             }
 
@@ -321,16 +327,15 @@ namespace GPhys.Types
             {
                 var entry = new SoundscriptEntry();
                 entry.Name = _cur.Value;
-                Eat(TokenType.Identifier);
+                EatWord();
                 Eat(TokenType.LeftBrace);
 
                 while (_cur.Type != TokenType.RightBrace && _cur.Type != TokenType.EOF)
                 {
-                    if (_cur.Type == TokenType.Identifier)
+                    if (IsWord)
                     {
                         string key = _cur.Value.ToLowerInvariant();
-                        entry.Name = _cur.Value;
-                        Eat(_cur.Type);
+                        EatWord();
 
                         switch (key)
                         {
@@ -354,9 +359,9 @@ namespace GPhys.Types
                                 entry.IsRandomWave = true;
                                 while (_cur.Type != TokenType.RightBrace && _cur.Type != TokenType.EOF)
                                 {
-                                    if (_cur.Type == TokenType.Identifier && _cur.Value.ToLowerInvariant() == "wave")
+                                    if (IsWord && _cur.Value.ToLowerInvariant() == "wave")
                                     {
-                                        Eat(TokenType.Identifier);
+                                        EatWord();
                                         entry.Waves.Add(ReadValue());
                                     }
                                     else
@@ -367,7 +372,7 @@ namespace GPhys.Types
                                 Eat(TokenType.RightBrace);
                                 break;
                             case "soundentry_version":
-                                entry.SoundEntryVersion = int.Parse(ReadValue());
+                                entry.SoundEntryVersion = int.TryParse(ReadValue(), NumberStyles.Integer, CultureInfo.InvariantCulture, out int version) ? version : 0;
                                 break;
                             case "operator_stacks":
                                 Eat(TokenType.LeftBrace);
@@ -375,12 +380,12 @@ namespace GPhys.Types
                                 {
                                     var stack = new OperatorStack();
                                     stack.Name = _cur.Value;
-                                    Eat(TokenType.Identifier);
+                                    EatWord();
                                     Eat(TokenType.LeftBrace);
                                     while (_cur.Type != TokenType.RightBrace && _cur.Type != TokenType.EOF)
                                     {
                                         string prop = _cur.Value;
-                                        Eat(TokenType.Identifier);
+                                        EatWord();
                                         string val = ReadValue();
                                         stack.Properties[prop] = val;
                                     }
@@ -390,16 +395,15 @@ namespace GPhys.Types
                                 Eat(TokenType.RightBrace);
                                 break;
                             case "attenuation":
-                                entry.Attenuation = float.Parse(ReadValue());
+                                entry.Attenuation = float.TryParse(ReadValue(), NumberStyles.Float, CultureInfo.InvariantCulture, out float att) ? att : 0f;
                                 break;
                             case "play_to_owner_only":
                                 entry.PlayToOwnerOnly = ReadValue() == "1";
                                 break;
                             case "delay_msec":
-                                entry.DelayMsec = int.Parse(ReadValue());
+                                entry.DelayMsec = int.TryParse(ReadValue(), NumberStyles.Integer, CultureInfo.InvariantCulture, out int delay) ? delay : 0;
                                 break;
                             default:
-                                // skip unknown key
                                 ReadValue();
                                 break;
                         }
@@ -426,23 +430,24 @@ namespace GPhys.Types
 
             private ValueOrRange<T> ParseValueOrRange<T>() where T : IConvertible
             {
-                string val = ReadValue();
-                if (val.Contains(","))
+                string[] parts = ReadValue().Split(',');
+                float min = Number(parts[0]);
+                float max = parts.Length > 1 ? Number(parts[1]) : min;
+                T Convert(float v) => typeof(T) == typeof(int) ? (T)(object)Mathf.RoundToInt(v) : (T)(object)v;
+                return parts.Length > 1 ? new ValueOrRange<T>(Convert(min), Convert(max)) : new ValueOrRange<T>(Convert(min));
+            }
+
+            private static float Number(string text)
+            {
+                text = text.Trim();
+                switch (text.ToUpperInvariant())
                 {
-                    var parts = val.Split(',');
-                    if (typeof(T) == typeof(float))
-                        return new ValueOrRange<T>((T)(object)float.Parse(parts[0]), (T)(object)float.Parse(parts[1]));
-                    if (typeof(T) == typeof(int))
-                        return new ValueOrRange<T>((T)(object)int.Parse(parts[0]), (T)(object)int.Parse(parts[1]));
+                    case "VOL_NORM": return 1f;
+                    case "PITCH_NORM": return 100f;
+                    case "PITCH_LOW": return 95f;
+                    case "PITCH_HIGH": return 120f;
                 }
-                else
-                {
-                    if (typeof(T) == typeof(float))
-                        return new ValueOrRange<T>((T)(object)float.Parse(val));
-                    if (typeof(T) == typeof(int))
-                        return new ValueOrRange<T>((T)(object)int.Parse(val));
-                }
-                throw new Exception("Invalid value/range");
+                return float.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out float v) ? v : 0f;
             }
         }
 

@@ -74,7 +74,7 @@ namespace GPhys.Types
                 }
                 else
                 {
-                    Debug.LogWarning($"No GNPC factory registered for '{npcName}'");
+                    Log.Warn($"No GNPC factory registered for '{npcName}'");
                 }
             }
         }

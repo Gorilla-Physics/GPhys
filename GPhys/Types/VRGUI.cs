@@ -29,12 +29,14 @@ namespace GPhys.Types
 {
     public class VRGUI : Singleton<VRGUI>
     {
+        internal static AudioClip achiveGotten => GSounds.Get("achievement");
+
         public class Caption
         {
             public string text;
             public Color color;
             public float visibleTime; // full opacity duration
-            public float fadeTime;    // time to fade out
+            public float fadeTime;    // how long it takes to disappear
             private float timer;
 
             public Caption(string text, Color color, float visibleTime, float fadeTime)
@@ -60,12 +62,12 @@ namespace GPhys.Types
             {
                 if (timer > fadeTime)
                 {
-                    // Still in full visible time
+                    // still fully here
                     return new Color(color.r, color.g, color.b, 1f);
                 }
                 else
                 {
-                    // Fading out
+                    // going...
                     float alpha = Mathf.Clamp01(timer / fadeTime);
                     return new Color(color.r, color.g, color.b, alpha);
                 }
@@ -116,7 +118,7 @@ namespace GPhys.Types
         public RawImage achievementImage;
         public GameObject achievementRoot;
 
-        // Chapter text state tracking
+        // chapter text bits
         private bool isChapterTextVisible = false;
 
         private bool lastIsChapterTextVisible = false;
@@ -171,7 +173,7 @@ namespace GPhys.Types
                 canvasGroup.alpha = isVRGuiEnabled ? 1f : 0f;
             }
 
-            // Initialize chapter text canvas group
+            // the chapter text wants a canvas group
             if (chapterTextCanvas != null)
             {
                 chapterCanvasGroup = chapterTextCanvas.GetComponent<CanvasGroup>();
@@ -185,15 +187,15 @@ namespace GPhys.Types
 
             StartCoroutine(thingyfgdsg());
 
-            // Set healthType from Plugin config if available
+            // ask the config what kind of health bar we're doing
             if (Plugin.HealthDisplayType != null)
             {
                 healthType = Plugin.HealthDisplayType.Value;
             }
 
-            Debug.Log(vrGuiObject == null);
-            Debug.Log(vrGuiCanvas == null);
-            Debug.Log("higdfg");
+            Log.Info(vrGuiObject == null);
+            Log.Info(vrGuiCanvas == null);
+            Log.Info("higdfg");
         }
         private void InitializeIntroElements()
         {
@@ -224,7 +226,6 @@ namespace GPhys.Types
             introCanvasGroup.alpha = 1f;
             introCanvasGroup.gameObject.SetActive(true);
 
-            // Animate title, description, and standby text
             StartCoroutine(TypewriteEffect(findBone("TitleHEV")?.GetComponent<TextMeshProUGUI>(), 0.03f));
             StartCoroutine(TypewriteEffect(findBone("DescHEV")?.GetComponent<TextMeshProUGUI>(), 0.02f));
             StartCoroutine(TypewriteEffect(findBone("Standby")?.GetComponent<TextMeshProUGUI>(), 0.1f));
@@ -256,7 +257,6 @@ namespace GPhys.Types
         {
             if (introStage1 == null || introStage2 == null) return;
 
-            // The prefab has all four panels enabled. Reveal them as their voice cues play.
             findBone("ReactiveArmorSys")?.gameObject.SetActive(false);
             findBone("ACS")?.gameObject.SetActive(false);
             findBone("AMSC")?.gameObject.SetActive(false);
@@ -275,7 +275,7 @@ namespace GPhys.Types
             Transform hevCalc = findBone("HEVCalc");
             if (hevCalc != null)
             {
-                // Show "Calculating..." for 5 seconds
+                // sit there going "Calculating..." for 5 whole seconds. it calculates nothing. its lying to you
                 TextMeshProUGUI calculateHEV = findBone("CalculateHEV")?.GetComponent<TextMeshProUGUI>();
                 findBone("CalculateHEVFinished").gameObject.SetActive(false);
                 findBone("HeightHEV").gameObject.SetActive(false);
@@ -307,7 +307,6 @@ namespace GPhys.Types
             rasSystem.gameObject.SetActive(true);
             yield return StartCoroutine(FadeCanvasGroup(rasGroup, 1f, 0.5f));
 
-            // Update status to READY with delays
             yield return StartCoroutine(UpdateStatusWithDelay(findBone("ReadyRAS1")?.GetComponent<TextMeshProUGUI>(), "READY", 0.5f));
             yield return StartCoroutine(UpdateStatusWithDelay(findBone("ReadyRAS2")?.GetComponent<TextMeshProUGUI>(), "READY", 0.5f));
             yield return StartCoroutine(UpdateStatusWithDelay(findBone("ReadyRAS3")?.GetComponent<TextMeshProUGUI>(), "READY", 0.5f));
@@ -315,7 +314,7 @@ namespace GPhys.Types
 
         public IEnumerator ShowAtmosphericControlSystem()
         {
-            // Hide reactive armor first
+            // reactive armor hides first
             Transform rasSystem = findBone("ReactiveArmorSys");
             if (rasSystem != null)
             {
@@ -342,7 +341,7 @@ namespace GPhys.Types
 
         public IEnumerator ShowAutoMedicSystem()
         {
-            // Hide atmospheric system first
+            // then the atmospheric thing
             Transform acsSystem = findBone("ACS");
             if (acsSystem != null)
             {
@@ -388,7 +387,7 @@ namespace GPhys.Types
             }
         }
 
-        // Helper methods
+        // little helpers
         private IEnumerator TypewriteEffect(TextMeshProUGUI textComponent, float charDelay)
         {
             if (textComponent == null) yield break;
@@ -403,7 +402,7 @@ namespace GPhys.Types
                 textComponent.text = fullText.Substring(0, i) + "..."; // example: someth...
                 yield return new WaitForSeconds(charDelay);
             }
-            textComponent.text = fullText; // ensure full text is shown at the end
+            textComponent.text = fullText; // whole thing visible by the end
         }
 
         private IEnumerator FadeCanvasGroup(CanvasGroup group, float targetAlpha, float duration)
@@ -445,6 +444,7 @@ namespace GPhys.Types
             yield return new WaitForSeconds(delay);
             statusText.text = newText;
         }
+        // 378 lines and its called thingyfgdsg. claude would've called it InitializeVRGuiAsync, i just headbutted the keyboard and it stuck
         public IEnumerator thingyfgdsg()
         {
             yield return new WaitForSeconds(1f);
@@ -461,11 +461,11 @@ namespace GPhys.Types
             }
             else
             {
-                Debug.LogError("[VRGUI] vrGuiObject is not assigned! Please assign it in the Inspector.");
+                Log.Error("[VRGUI] vrGuiObject is not assigned! Please assign it in the Inspector.");
             }
             if (achievementsCanvas != null)
             {
-                Debug.Log("[VRGUI] achievementsCanvas found.");
+                Log.Info("[VRGUI] achievementsCanvas found.");
                 var canvasGroup = achievementsCanvas.AddComponent<CanvasGroup>();
                 if (canvasGroup != null)
                 {
@@ -517,7 +517,7 @@ namespace GPhys.Types
                 if (bone != null)
                     healthDict[type] = bone.gameObject;
                 else
-                    Debug.LogWarning($"Bone '{name}' not found for {type}");
+                    Log.Warn($"Bone '{name}' not found for {type}");
             }
 
             NotificationParent = findBone("Array");
@@ -561,7 +561,7 @@ namespace GPhys.Types
                 }
 
                 RectTransform loadRect = LoadingCanvas.transform as RectTransform;
-                // just centre of the screen.
+                // dead centre
                 if (loadRect != null)
                 {
                     loadRect.anchorMin = new Vector2(0.5f, 0.5f);
@@ -585,19 +585,18 @@ namespace GPhys.Types
 
                 if (healthRect != null)
                 {
-                    // Set anchor to bottom-left
+                    // pin it bottom left
                     healthRect.anchorMin = new Vector2(0f, 0f);
                     healthRect.anchorMax = new Vector2(0f, 0f);
                     healthRect.pivot = new Vector2(0f, 0f);
 
-                    // Offset from screen edges
+                    // dont touch the edges
                     float offsetX = 30f;
                     float offsetY = 30f;
 
-                    // Apply position relative to screen size
+                    // and put it there
                     healthRect.anchoredPosition = new Vector2(offsetX, offsetY);
 
-                    // Dynamic scaling based on screen size, 4x bigger than before
                     float referenceWidth = 1920f;
                     float referenceHeight = 1080f;
                     float scaleX = Screen.width / referenceWidth;
@@ -612,19 +611,18 @@ namespace GPhys.Types
                 if (shieldRect != null)
                 {
                     // be right next to health rect (which would be -170.71696 change in x axis, and the end result normally (on vr) is -68.97014)
-                    // now lets make that work on PC
 
-                    // Set anchor to bottom-left
+                    // pin it bottom left (again)
                     shieldRect.anchorMin = new Vector2(0f, 0f);
                     shieldRect.anchorMax = new Vector2(0f, 0f);
 
                     shieldRect.pivot = new Vector2(0f, 0f);
-                    // Offset from screen edges
+                    // dont touch the edges (again)
                     float offsetX = 30f + (310.71696f * (Screen.width / 1920f));
                     float offsetY = 30f;
-                    // Apply position relative to screen size
+                    // and put it there (again)
                     shieldRect.anchoredPosition = new Vector2(offsetX, offsetY);
-                    // Dynamic scaling based on screen size, 4x bigger than before
+                    // you've seen this block before. you will see it again. AGHHHH
                     float referenceWidth = 1920f;
                     float referenceHeight = 1080f;
                     float scaleX = Screen.width / referenceWidth;
@@ -635,20 +633,18 @@ namespace GPhys.Types
 
                 // exactly the same as healthbar, but its on the right instead of the left
                 RectTransform achievementRect = findBone("Achived") as RectTransform;
-                Debug.Log("[VRGUI] achievementRect: " + achievementRect);
+                Log.Info("[VRGUI] achievementRect: " + achievementRect);
 
                 if (achievementRect != null)
                 {
-                    // Set anchor to bottom-right
                     achievementRect.anchorMin = new Vector2(1f, 0f);
                     achievementRect.anchorMax = new Vector2(1f, 0f);
                     achievementRect.pivot = new Vector2(1f, 0f);
-                    // Offset from screen edges
+                    // dont touch the edges
                     float offsetX = -30f;
                     float offsetY = 30f;
-                    // Apply position relative to screen size
+                    // and put it there
                     achievementRect.anchoredPosition = new Vector2(offsetX, offsetY);
-                    // Dynamic scaling based on screen size, 4x bigger than before
                     float referenceWidth = 1920f;
                     float referenceHeight = 1080f;
                     float scaleX = Screen.width / referenceWidth;
@@ -661,19 +657,16 @@ namespace GPhys.Types
 
                 if (sexRect != null)
                 {
-                    // Set anchor to bottom-left
                     sexRect.anchorMin = new Vector2(0f, 0f);
                     sexRect.anchorMax = new Vector2(0f, 0f);
                     sexRect.pivot = new Vector2(0f, 0f);
 
-                    // Offset from screen edges
                     float offsetX = 30f;
                     float offsetY = 30f;
 
-                    // Apply position relative to screen size
+                    // and put it there
                     sexRect.anchoredPosition = new Vector2(offsetX, offsetY);
 
-                    // Dynamic scaling based on screen size, 4x bigger than before
                     float referenceWidth = 1920f;
                     float referenceHeight = 1080f;
                     float scaleX = Screen.width / referenceWidth;
@@ -683,54 +676,50 @@ namespace GPhys.Types
                     sexRect.localScale = new Vector3(scale, scale, 1f);
                 }
 
-                // Warning setup above health bar
+                // warnings live above the health bar. yes its called goonRect. no we will not be taking questions
                 RectTransform goonRect = findBone("Warnings") as RectTransform;
-                // Warning setup
                 RectTransform goonRect2 = findBone("Warning") as RectTransform;
 
                 if (goonRect2 != null && healthRect != null)
                 {
-                    // Ensure canvas overlay
+                    // has to be an overlay canvas
                     Canvas canvas = goonRect2.GetComponentInParent<Canvas>();
                     if (canvas != null) canvas.renderMode = RenderMode.ScreenSpaceOverlay;
 
-                    // Anchor bottom-left
                     goonRect2.anchorMin = new Vector2(0f, 0f);
                     goonRect2.anchorMax = new Vector2(0f, 0f);
                     goonRect2.pivot = new Vector2(0f, 0f);
 
-                    // Calculate offsets based on your manual placement
-                    // Your editor local position: (-616.8593, -191.619) at 1920x1080
+                    // i dragged this around by hand until it looked right
+                    // editor said (-616.8593, -191.619) at 1920x1080. the number down there says -516 and idk why ???
                     float manualX = -516.8593f;
                     float manualY = -191.619f;
 
-                    // Convert to bottom-left anchored position
-                    // Health bar offset is already 30,30, so we offset relative to that
+                    // make that bottom left
                     float scaleX = Screen.width / 1920f;
                     float scaleY = Screen.height / 1080f;
 
                     goonRect2.anchoredPosition = new Vector2(manualX * scaleX + 30f, manualY * scaleY + 30f);
 
-                    // Match scaling
+                    // same scale as the rest
                     float scale = Mathf.Min(scaleX, scaleY);
                     goonRect2.localScale = new Vector3(scale, scale, 1f);
                 }
-                // Calculate NotificationParent anchoredPosition based on screen size
+                // figure out where notifications go on this screen
+                // ran out of variable names so they all end in 67 now. six sevennnn
                 float referenceWidth67 = 1920f;
                 float referenceHeight67 = 1080f;
                 float scaleX67 = Screen.width / referenceWidth67;
                 float scaleY67 = Screen.height / referenceHeight67;
                 float scale67 = Mathf.Min(scaleX67, scaleY67);
 
-                // Original position at 1920x1080: (816.5002f, -481.7444f)
                 Vector2 referencePosition = new Vector2(816.5002f, -481.7444f);
 
-                // Cast to RectTransform
+                // give me the rect
                 RectTransform rect = NotificationParent.GetComponent<RectTransform>();
 
                 rect.anchoredPosition = referencePosition * scale67;
 
-                // Adjust scale based on screen size
                 Vector3 referenceScale = new Vector3(2.1f, 2.1f, 1f);
                 rect.localScale = new Vector3(
                     referenceScale.x * scale67,
@@ -743,17 +732,16 @@ namespace GPhys.Types
 
                 if (chapterRect != null)
                 {
-                    // Keep existing anchors, pivot, and position
+                    // leave the anchors and pivot where they are
                     Vector2 originalAnchoredPos = chapterRect.anchoredPosition;
 
-                    // Move captions down 2x
                     float moveDownAmount = 1.5f * Mathf.Abs(originalAnchoredPos.y);
                     Vector2 newAnchoredPos = new Vector2(
                         originalAnchoredPos.x,
                         originalAnchoredPos.y - moveDownAmount
                     );
 
-                    // Dynamic scaling based on screen size, 1.8x bigger
+                    // 1.8x bigger because 2x was too much and 1.5x was too little
                     float referenceWidth = 1920f;
                     float referenceHeight = 1080f;
                     float scaleX = Screen.width / referenceWidth;
@@ -762,7 +750,6 @@ namespace GPhys.Types
 
                     chapterRect.localScale = new Vector3(scale, scale, 1f);
 
-                    // Reapply original position in case scaling affects layout
                     chapterRect.anchoredPosition = newAnchoredPos;
                 }
 
@@ -772,17 +759,16 @@ namespace GPhys.Types
 
                 if (captionsRect != null)
                 {
-                    // Keep existing anchors and pivot
+                    // leave the anchors and pivot alone
                     Vector2 originalAnchoredPos = captionsRect.anchoredPosition;
 
-                    // Move captions down 2x
                     float moveDownAmount = 2f * Mathf.Abs(originalAnchoredPos.y);
                     Vector2 newAnchoredPos = new Vector2(
                         originalAnchoredPos.x,
                         originalAnchoredPos.y - moveDownAmount
                     );
 
-                    // Dynamic scaling based on screen size, 3x bigger
+                    // 3x bigger on this one
                     float referenceWidth = 1920f;
                     float referenceHeight = 1080f;
                     float scaleX = Screen.width / referenceWidth;
@@ -791,14 +777,14 @@ namespace GPhys.Types
 
                     captionsRect.localScale = new Vector3(scale, scale, 1f);
 
-                    // Apply new position
+                    // go there
                     captionsRect.anchoredPosition = newAnchoredPos;
                 }
 
                 RectTransform introRect = introCanvasGroup.gameObject.GetComponent<RectTransform>();
                 if (introRect != null)
                 {
-                    // Dynamic scaling based on screen size, 2x bigger
+                    // 2x bigger
                     float referenceWidth = 1920f;
                     float referenceHeight = 1080f;
                     float scaleX = Screen.width / referenceWidth;
@@ -829,7 +815,7 @@ namespace GPhys.Types
         {
             if (vrGuiObject == null)
             {
-                Debug.LogError("[VRGUI] vrGuiObject is not assigned.");
+                Log.Error("[VRGUI] vrGuiObject is not assigned.");
                 return;
             }
             if (!isVRGuiEnabled)
@@ -845,7 +831,7 @@ namespace GPhys.Types
         private int autofillIndex = 0;
         public void Update()
         {
-            // Update healthType from Plugin config if it changes at runtime
+            // config might've changed while we were playing
             if (Plugin.HealthDisplayType != null)
             {
                 healthType = Plugin.HealthDisplayType.Value;
@@ -939,7 +925,7 @@ namespace GPhys.Types
                 }
             }
 
-            // Determine isVRGuiEnabled based on healthType
+            // does this health type want the vr gui
             if (HEVSuit.Instance.hevEquiped)
             {
                 if (
@@ -992,17 +978,17 @@ namespace GPhys.Types
             }
             else
             {
-                // If HEV suit is not equipped, dont show health
+                // no suit no health bar
                 isVRGuiEnabled = false;
             }
 
             if (vrGuiObject == null)
             {
-                Debug.LogError("[VRGUI] vrGuiObject is not assigned.");
+                Log.Error("[VRGUI] vrGuiObject is not assigned.");
                 return;
             }
 
-            // Handle chapter text timer
+            // count down the chapter text
             if (isChapterTextVisible && chapterTextTimer > 0f)
             {
                 chapterTextTimer -= Time.deltaTime;
@@ -1021,7 +1007,6 @@ namespace GPhys.Types
                 }
             }
 
-            // Detect change in isVRGuiEnabled and start fade
             if (isVRGuiEnabled != lastIsVRGuiEnabled)
             {
                 if (fadeCoroutine != null)
@@ -1032,7 +1017,6 @@ namespace GPhys.Types
                 lastIsVRGuiEnabled = isVRGuiEnabled;
             }
 
-            // Detect change in chapter text visibility and start fade
             if (isChapterTextVisible != lastIsChapterTextVisible)
             {
                 if (chapterFadeCoroutine != null)
@@ -1045,7 +1029,6 @@ namespace GPhys.Types
                 lastIsChapterTextVisible = isChapterTextVisible;
             }
 
-            // Detect change in captions visibility and start fade
             if (isCaptionsVisible != lastIsCaptionsVisible)
             {
                 if (captionsFadeCoroutine != null)
@@ -1095,7 +1078,7 @@ namespace GPhys.Types
             achievementsCanvas.gameObject.SetActive(true);
 
             Plugin.Instance.gameObject.GetComponent<AudioSource>().PlayOneShot(
-                Plugin.Instance.achiveGotten
+                VRGUI.achiveGotten
             );
 
             StartCoroutine(FadeAchievement(1f, 0.5f));
@@ -1139,8 +1122,11 @@ namespace GPhys.Types
                 }
             }
 
-            vrGuiObject.transform.position = CameraTarget.position;
-            vrGuiObject.transform.rotation = CameraTarget.rotation;
+            if (vrGuiObject != null && CameraTarget != null)
+            {
+                vrGuiObject.transform.position = CameraTarget.position;
+                vrGuiObject.transform.rotation = CameraTarget.rotation;
+            }
 
             if (activeCaptions.Count == 0)
             {
@@ -1196,14 +1182,20 @@ namespace GPhys.Types
 
         public void UpdateHealth(float health)
         {
-            healthMeter.text = ((int)health).ToString();
+            float maximum = 100f;
+            if (NpcPossession.TryGetHealth(out var possessedHealth, out var possessedMaximum))
+            {
+                health = possessedHealth;
+                maximum = Mathf.Max(1f, possessedMaximum);
+            }
+            if (!healthMeter) return;
+            healthMeter.text = health < int.MaxValue ? ((int)health).ToString() : "∞";
             wasHealthJustChanged = true;
             healthChangedTimer = healthChangedDuration;
 
-            // Clamp health between 0 and 100
-            float t = Mathf.Clamp01(health / 100f);
+            // 0 to 100 only please
+            float t = Mathf.Clamp01(health / maximum);
 
-            // Blend color: red at 0 health, yellow at full health
             Color normalColor = new Color(245f / 255f, 221f / 255f, 54f / 255f);
             Color lowHealthColor = Color.red;
             healthMeter.color = Color.Lerp(lowHealthColor, normalColor, t);
@@ -1219,7 +1211,7 @@ namespace GPhys.Types
             wasShieldJustChanged = true;
             shieldChangedTimer = shieldChangedDuration;
 
-            // Clamp shield between 0 and 100
+            // 0 to 100 only please
             float t = Mathf.Clamp01(shield / 100f);
             // EXACTLY the same as health
             Color normalColor = new Color(245f / 255f, 221f / 255f, 54f / 255f);
@@ -1363,18 +1355,18 @@ namespace GPhys.Types
             string text = isToken ? CaptionsManager.Instance.GetCaption(token) : token;
             if (string.IsNullOrEmpty(text) || !Plugin.ShouldUseCaptions.Value) return;
 
-            // Split caption if it exceeds 3 lines
+            // more than 3 lines gets chopped up
             var captionParts = SplitCaptionIfTooLong(text, duration);
 
             if (captionParts.Count > 1)
             {
-                // Queue sequential captions
+                // line them up one after another
                 foreach (var part in captionParts)
                 {
                     captionQueue.Enqueue(new Caption(part.text, color, part.duration, 0.4f));
                 }
 
-                // Start sequential display if not already running
+                // get the queue moving if it wasnt already
                 if (!isDisplayingSequentialCaptions)
                 {
                     if (sequentialCaptionCoroutine != null)
@@ -1384,7 +1376,6 @@ namespace GPhys.Types
             }
             else
             {
-                // Single caption, add directly
                 activeCaptions.Add(new Caption(text, color, duration, 0.4f));
             }
         }
@@ -1396,18 +1387,18 @@ namespace GPhys.Types
             string text = isToken ? CaptionsManager.Instance.GetCaption(token) : token;
             if (string.IsNullOrEmpty(text)) return;
 
-            // Split caption if it exceeds 3 lines
+            // more than 3 lines gets chopped up. yes its the same code again
             var captionParts = SplitCaptionIfTooLong(text, visibleTime);
 
             if (captionParts.Count > 1)
             {
-                // Queue sequential captions
+                // line them up one after another
                 foreach (var part in captionParts)
                 {
                     captionQueue.Enqueue(new Caption(part.text, color, part.duration, fadeTime));
                 }
 
-                // Start sequential display if not already running
+                // get the queue moving if it wasnt already
                 if (!isDisplayingSequentialCaptions)
                 {
                     if (sequentialCaptionCoroutine != null)
@@ -1417,7 +1408,6 @@ namespace GPhys.Types
             }
             else
             {
-                // Single caption, add directly
                 activeCaptions.Add(new Caption(text, color, visibleTime, fadeTime));
             }
         }
@@ -1431,11 +1421,10 @@ namespace GPhys.Types
                 Caption currentCaption = captionQueue.Dequeue();
                 activeCaptions.Add(currentCaption);
 
-                // Wait for this caption to finish (visible time + fade time)
+                // wait for this one to finish and fade
                 float totalTime = currentCaption.visibleTime + currentCaption.fadeTime;
                 yield return new WaitForSeconds(totalTime);
 
-                // Remove the caption (it should already be expired, but ensure it's removed)
                 activeCaptions.Remove(currentCaption);
             }
 
@@ -1447,7 +1436,6 @@ namespace GPhys.Types
         {
             var result = new List<(string text, float duration)>();
 
-            // Split text into lines by \n, then further split each line into 72-char chunks without cutting words
             List<string> allLines = new List<string>();
             string[] lines = text.Split('\n');
             foreach (var line in lines)
@@ -1458,19 +1446,18 @@ namespace GPhys.Types
                     int maxLen = Mathf.Min(72, line.Length - start);
                     string chunk = line.Substring(start, maxLen);
 
-                    // If chunk is not the end of the line and doesn't end with whitespace, avoid splitting a word
                     if (start + maxLen < line.Length && !char.IsWhiteSpace(line[start + maxLen]))
                     {
                         int lastSpace = chunk.LastIndexOf(' ');
                         if (lastSpace > 0)
                         {
                             chunk = chunk.Substring(0, lastSpace);
-                            // Move start to after the last space
+                            // carry on after that space
                             start += lastSpace + 1;
                         }
                         else
                         {
-                            // No space found, just take the chunk as is
+                            // no spaces at all?? fine, take the whole thing
                             start += maxLen;
                         }
                     }
@@ -1483,7 +1470,7 @@ namespace GPhys.Types
                 }
             }
 
-            // Group lines into chunks of 3
+            // three lines each
             var captionParts = new List<string>();
             for (int i = 0; i < allLines.Count; i += 3)
             {
@@ -1495,7 +1482,7 @@ namespace GPhys.Types
                 captionParts.Add(string.Join("\n", chunk));
             }
 
-            // Calculate duration for each part
+            // how long each part stays up
             float totalParts = captionParts.Count;
             float baseDurationPerPart = originalDuration / totalParts;
             float minimumDuration = 2f;
@@ -1574,7 +1561,7 @@ namespace GPhys.Types
                 }
             }
 
-            // Activate canvas when fading in
+            // canvas on before it fades in
             if (targetAlpha > 0f && !chapterTextCanvas.gameObject.activeSelf)
             {
                 chapterTextCanvas.gameObject.SetActive(true);
@@ -1590,7 +1577,6 @@ namespace GPhys.Types
             }
             chapterCanvasGroup.alpha = targetAlpha;
 
-            // Deactivate canvas when fully faded out
             if (targetAlpha <= 0f)
             {
                 chapterTextCanvas.gameObject.SetActive(false);
@@ -1609,7 +1595,7 @@ namespace GPhys.Types
                     captionsCanvasGroup = captionsCanvas.gameObject.AddComponent<CanvasGroup>();
                 }
             }
-            // Activate canvas when fading in
+            // canvas on before it fades in
             if (targetAlpha > 0f && !captionsCanvas.gameObject.activeSelf)
             {
                 captionsCanvas.gameObject.SetActive(true);
@@ -1623,7 +1609,6 @@ namespace GPhys.Types
                 yield return null;
             }
             captionsCanvasGroup.alpha = targetAlpha;
-            // Deactivate canvas when fully faded out
             if (targetAlpha <= 0f)
             {
                 captionsCanvas.gameObject.SetActive(false);

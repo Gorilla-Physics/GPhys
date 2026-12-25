@@ -1,4 +1,4 @@
-﻿// GPhys - Gorilla Physics
+// GPhys - Gorilla Physics
 // Basically Garry's Mod in Gorilla Tag
 //
 // Copyright (C) 2024-2026  Rhosyn Celyn
@@ -13,3667 +13,1324 @@
 // THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND.
 // See the GPhys License for details.
 
-using BepInEx.Logging;
-using GorillaLocomotion;
-using GPhys.Abstracts;
-
-using GPhys.Abstracts;
-using GPhys.Types.Achievements;
-using GPhys.Types.Maps;
-using GPhys.Types.Maps.Xen;
-using GPhys.Types.Patches;
-using Photon.Realtime;
 using System;
 using System.Collections;
 using System.Collections.Generic;
-using System.Linq;
+using GorillaLocomotion;
+using GPhys.Abstracts;
+using GPhys.Types.Maps;
+using GPhys.Types.Studio;
 using UnityEngine;
 using UnityEngine.AI;
-using UnityEngine.Animations.Rigging;
-using UnityEngine.InputSystem.HID;
-using Valve.VR.InteractionSystem;
+using DamageType = GPhys.Types.GTHealth.DamageType;
 using Random = UnityEngine.Random;
 
 namespace GPhys.Types.Objects
 {
     /// <summary>
-    /// Name: Gonarch - Large, tank-like alien boss enemy ("Big Momma").
+    /// Black Mesa's Gonarch, as Lawrence's XEN NPC addon plays her (npc_vj_xen_gonarch), with what it gets from VJ Base.
     /// </summary>
-    public class Gonarch : GNPC
+    public partial class Gonarch : GNPC
     {
-        public static Gonarch CampaignInstance = null;
+        const float HU = StudioAnimLibrary.HU;
+        const float FullHealth = 14000f;
+        const float SecondPhase = 8000f;
+        const float HullWidth = 120f * HU;
+        const float HullHeight = 220f * HU;
+        const float Step = 50f * HU;
+        const float WalkSpeed = 223f * HU;
+        const float RunSpeed = 603f * HU;
+        const float YawSpeed = 200f;
+        const float SightDistance = 8000f * HU;
+        const float SightAngle = 200f;
+        const float EnemyTimeout = 15f;
+        const float MeleeStart = 230f * HU;
+        const float MeleeReach = 400f * HU;
+        const float ChargeMin = 500f * HU;
+        const float ChargeMax = 1800f * HU;
+        const float ChargeHit = 240f * HU;
+        const float MortarRange = 4000f * HU;
+        const float BusyRange = 3000f * HU; // taunts and babies
+        const float SpitHeight = 200f * HU;
+        const float SourceGravity = 600f * HU;
+        const int Shell = 4097;
+        const float ShellDamage = .23f;
+        const int NpcLayer = 18;
+        static readonly float AttackCos = Mathf.Cos(100f * Mathf.Deg2Rad);
+
+        static readonly GConsole.ConVar babyLimit = new GConsole.ConVar("vj_xen_gonarch_babylimit", "20", "How many babies one Gonarch can have out at once.");
+        static readonly GConsole.ConVar music = new GConsole.ConVar("vj_xen_gonarch_music", "0", "Whether a spawned Gonarch brings her own music.");
+
+        static AudioClip[] Clips(params string[] names) => Array.ConvertAll(names, GSounds.Get);
+
+        static AudioClip[] Clips(string name, int count)
+        {
+            var clips = new AudioClip[count];
+            for (int i = 0; i < count; i++) clips[i] = GSounds.Get(name + (i + 1));
+            return clips;
+        }
+
+        static AudioClip[] footstepClips, chargeClips, sackClips, deathClips, attackClips, attackHitClips, attackMissClips, birthClips, alertClips, painClips, chatClips, moanClips, breathClips, tauntClips;
+        internal static AudioClip Intro => GSounds.Get("gonarch_roar1");
+        internal static AudioClip[] FootstepSounds => footstepClips ??= Clips("gonarch_step", 3);
+        internal static AudioClip[] ChargeSteps => chargeClips ??= Clips("gonarch_step4", "gonarch_step5", "gonarch_step6");
+        internal static AudioClip[] SackSounds => sackClips ??= Clips("gonarch_spit1");
+        internal static AudioClip[] DeathSounds => deathClips ??= Clips("gonarch_death");
+        internal static AudioClip[] AttackSounds => attackClips ??= Clips("gonarch_attack", 5);
+        internal static AudioClip[] AttackHitSounds => attackHitClips ??= Clips("gonarch_impact1");
+        internal static AudioClip[] AttackMissSounds => attackMissClips ??= Clips("gonarch_swish1");
+        internal static AudioClip[] BirthSounds => birthClips ??= Clips("gonarch_birth", 3);
+        internal static AudioClip[] AlertSounds => alertClips ??= Clips("gonarch_roar_hiss", 3);
+        internal static AudioClip[] PainSounds => painClips ??= Clips("gonarch_pain", 8);
+        internal static AudioClip[] ChatSounds => chatClips ??= Clips("gonarch_chat", 9);
+        internal static AudioClip[] MoanSounds => moanClips ??= Clips("gonarch_moan", 6);
+        internal static AudioClip[] BreathSounds => breathClips ??= Clips("gonarch_breath", 4);
+        internal static AudioClip[] TauntSounds => tauntClips ??= Clips("gonarch_screech1", "gonarch_roar1");
+
+        public AudioClip[] footstepSounds, sackSounds, deathSounds, attackSounds, attackHitSounds, birthSounds, alertSounds, painSounds;
 
         public override string NpcClass => "Xen-Headcrab";
+        public override bool CanBleed => true;
 
-        private enum State
-        {
-            Intro,
-            Idle,
-            Patrol,
-            Hunt,
-            Attack,
-            MortarAttack,
-            LayCrab,
-            Damaged,
-            ScurryingToWeb,
-            DamagingWeb,
-            ForceWalkTo,
-            ThrowObject,
-            Dead,
-            LaunchChildAttack,
-            SlamAttack,
-            BallsackMortarAttack,
-            HeadcrabSwarm,
-            ChargeAttack,
-            Taunt,
-            IncrementalFollow,
-            Nothing,
-        }
+        enum Move { None, Taunt, Melee, Range, Birth, Charge, Hurt }
 
-        private State currentState = State.Intro;
-        private State previousState;
-
-		private const float SourceToUnityUnit = 0.01905f; 
-
-		public float walkSpeed = 7f;
-        public float runSpeed = 14f;
-        public float turnSpeed = 61f;
-        public float attackRange = 7f;
-        public float mortarRange = 30f;
-        public float meleeDamage = 60f;
-        public float mortarDamage = 80f;
-        public float mortarCooldown = 18f;
-        public float layCrabCooldown = 2.5f;
-        public float crabSpawnRadius = 2.5f;
-        public int maxChildren = 300;
-        public float healthPerNode = 400f;
-        public float nodeWaitTime = 3f;
-
-        public AudioClip[] footstepSounds;
-        public AudioClip[] sackSounds;
-        public AudioClip[] deathSounds;
-        public AudioClip[] attackSounds;
-        public AudioClip[] attackHitSounds;
-        public AudioClip[] birthSounds;
-        public AudioClip[] alertSounds;
-        public AudioClip[] painSounds;
-        public static AudioClip gaySex1;
-        public static AudioClip gaySex2; // amazing names :3
-
-        private Vector3 mindControlMovementInput = Vector3.zero;
-        private float mindControlSpeed = 8f;
-        private bool mindControlMeleeAttacking = false;
-        private bool mindControlMortarAttacking = false;
-        private bool mindControlSpawnCrabAttacking = false;
-        private Transform fallbackTarget;
-        private bool mindControlMeleeDebounce = false;
-        private bool mindControlMortarDebounce = false;
-        private bool mindControlSpawnDebounce = false;
-        private bool mindControlLaunchChildAttacking = false;
-        private bool mindControlSlamAttacking = false;
-        private bool mindControlBallsackMortarAttacking = false;
-        private bool mindControlHeadcrabSwarmAttacking = false;
-        private bool mindControlChargeAttacking = false;
-        private bool mindControlTauntAttacking = false;
-        private bool mindControlLaunchChildDebounce = false;
-        private bool mindControlSlamDebounce = false;
-        private bool mindControlBallsackMortarDebounce = false;
-        private bool mindControlHeadcrabSwarmDebounce = false;
-        private bool mindControlChargeDebounce = false;
-        private bool mindControlTauntDebounce = false;
-
-        public bool hasBeenAttackedYet = false;
-
-        public GameObject mortarPrefab;
-        public Transform[] crabSpawnPoints;
-        public Transform mortarSpawnPoint;
-        public Animator animator;
+        public StudioAnimator animator;
+        public StudioRig Rig { get; private set; }
         public AudioSource audioSource;
-        public Rigidbody rb;
-        public Collider bodyCollider;
-
-        private Transform playerTransform;
-        private float lastMortarTime = -100f;
-        private float lastLayCrabTime = -100f;
-        private int crabCount = 0;
-        private Vector3 patrolTarget;
-        private Vector3 lastKnownTargetPosition;
-        private float nodeWaitTimer = 0f;
-        private bool waitingAtNode = false;
-        private bool isAttacking = false;
-        private bool isLayingCrab = false;
-        private bool isMortaring = false;
-        private float nextStateChangeTime = 0f;
-
-        public bool stayInPlace = false; // limits attacks to all ranged attacks, and the gonarch will not move.
-        public bool incrementalFollow = false;
-        public Transform currentIFTarget;
-        public Dictionary<Transform, string> IFTargets = new Dictionary<Transform, string>(); // transform is target, string is the animation that plays once reaching
-        public Dictionary<Transform, float> IFTargetTimes = new Dictionary<Transform, float>(); // length of anims
-        public Dictionary<Transform, Action> IFTargetActions = new Dictionary<Transform, Action>(); // action to perform after reaching target
-        public Dictionary<Transform, float> IFTargetAttackSections = new Dictionary<Transform, float>(); // once reaching the point, it will turn on stay in place and then once the health is below this value, it will continue
-
-        public string idleAnimString = "gonarch_reference_skeleton_idle";
-        public string walkAnimString = "gonarchfattywalk";
-        public string runAnimString = "gonarch_reference_skeleton_a_run_N";
-        public string attackAnimString = "gonarch_reference_skeleton_SACK_WHACK_ATTACK";
-        public string mortarAnimString = "gonarch_reference_skeleton_MortarSpit";
-        public string layCrabAnimString = "gonarch_reference_skeleton_BebcrabSpawn";
-        public string painAnimString = "gonarch_reference_skeleton_PhysHit_FL";
-        public string deathAnimString = "gonarch_reference_skeleton_death_gas";
-        public string MeleStab1String = "gonarch_reference_skeleton_MeleeStab1";
-        public string MeleStab2String = "gonarch_reference_skeleton_MeleeStab2";
-        public string introAnimString = "gonarch_reference_skeleton_Intro 1";
-        public string destroyWebAnimString = "gonarch_reference_skeleton_web_slash";
-        public string chargeStartAnimString = "gonarch_reference_skeleton_idletoCharge";
-        public string chargeHitAnimString = "gonarch_reference_skeleton_ChargeCrash_Long_quick";
-        public string chargeRunAnimString = "gonarch_reference_skeleton_charge";
-        public string lairJump = "gonarch_reference_skeleton_c4a2c_final_lair_jump"; // when going into the 4th phase and jumping into the lair
-
-        public string[] tauntAnimStrings = new string[] {
-            "gonarch_reference_skeleton_Taunt",
-            "gonarch_reference_skeleton_Taunt_OnDeath_Laugh",
-            "gonarch_reference_skeleton_Taunt_Quick",
-        };
-
-        public Dictionary<string, float> tauntAnimationLengths = new Dictionary<string, float>() {
-            { "gonarch_reference_skeleton_Taunt", 3.018f },
-            { "gonarch_reference_skeleton_Taunt_OnDeath_Laugh", 3.018f },
-            { "gonarch_reference_skeleton_Taunt_Quick", 3.018f },
-        };
-
-        private Vector3 forceWalkToTarget;
-        private bool hasForceWalkToTarget = false;
-
-        public enum NonCampaignStages
-        {
-            Phase1,
-            Phase2,
-            Phase3,
-            Phase4,
-        }
-        public NonCampaignStages CurrentNCPhase;
-
-        public class GonarchIKFoot : MonoBehaviour
-        {
-            public Transform footTransform;
-            public Transform ikTarget;
-            public LayerMask groundMask;
-            public float rayDistance = 12f;
-            public float stickSpeed = 12f;
-            public Gonarch parentGonarch;
-
-            private Vector3 lastGroundedPos;
-            private Vector3 parentOffset;
-
-            private void Start()
-            {
-                if (ikTarget == null || footTransform == null)
-                {
-                    Debug.LogError($"[GonarchIKFoot] Missing ikTarget or footTransform on {gameObject.name} in scene {gameObject.scene.name}");
-                    enabled = false;
-                    return;
-                }
-                lastGroundedPos = ikTarget.position;
-                parentOffset = ikTarget.position - footTransform.parent.position;
-                PhysicsScene physicsScene = parentGonarch.gameObject.scene.GetPhysicsScene();
-            }
-
-            private void FixedUpdate()
-            {
-                RaycastHit hit;
-
-                // do a spherecast instead of a raycast
-                // only update ikTarget's Y position if we hit something
-                if (Physics.Raycast(footTransform.position, Vector3.down, out hit, int.MaxValue, groundMask))
-                {
-                    Vector3 targetPos = new Vector3(ikTarget.position.x, hit.point.y, ikTarget.position.z);
-                    ikTarget.position = targetPos;
-                    lastGroundedPos = ikTarget.position;
-                    /*  VisualDebug.Instance.DrawSphere(name + "_GonarchFootIK", hit.point, 0.3f, Color.green, 0.05f);
-                      VisualDebug.Instance.DrawSphere(name + "_GonarchFootIK_HitNormal", hit.point + hit.normal * 0.5f, 0.1f, Color.blue, 0.05f);
-                      VisualDebug.Instance.DrawLine(name + "_GonarchFootIK_Ray", footTransform.position, hit.point, Color.yellow, 0.05f);
-                      VisualDebug.Instance.DrawSphere(name + "_GonarchFootIK_RayEnd", footTransform.position + Vector3.down * rayDistance, 0.2f, Color.cyan, 0.05f);
-                      // draw start
-                      VisualDebug.Instance.DrawSphere(name + "_GonarchFootIK_RayStart", footTransform.position, 0.2f, Color.magenta, 0.05f);*/
-                }
-                else
-                {
-                    // no ground detected, slowly return to last grounded position
-                    ikTarget.position = lastGroundedPos;
-                    //  VisualDebug.Instance.DrawSphere(name + "_GonarchFootIK", ikTarget.position, 0.3f, Color.red, 0.05f);
-                }
-            }
-        }
-
-        public enum GonarchFootType
-        {
-            FLeft,
-            BLeft,
-            FRight,
-            BRight
-        }
-
-        public Dictionary<GonarchFootType, GonarchIKFoot> ikFeet = new Dictionary<GonarchFootType, GonarchIKFoot>();
-        public List<GonarchIKFoot> ikFeetList = new List<GonarchIKFoot>();
-
-        public AudioClip introClip;
-
-        public string currentAnimation = string.Empty;
-
         public List<Headcrab> childrenGonarch = new List<Headcrab>();
-        public bool finishedPlayingIntroAnimation = false;
 
-        public float throwRange = 12f;
-        public float throwForce = 25f;
-        public float throwCooldown = 10f;
-        private float lastThrowTime = -100f;
-        private bool isThrowing = false;
+        AudioSource stepSource, breathSource, musicSource, deathSource;
+        float deathSoundEnds;
+        BoxCollider body;
+        Move move;
+        float busyUntil;
+        Transform enemy;
+        Vector3 enemySeenAt;
+        float enemySeenTime;
+        bool alerted;
+        float alertedUntil;
+        float nextTick, nextRange, nextBirth, nextTaunt, nextCharge, nextBarrage, barrageUntil, nextIdleSound, nextPain, nextWander, nextPath;
+        bool charging, chargeLanded, hurt, protectedNow, wentDown, barrages;
+        Vector3? possessedAim;
+        Vector3? wanderTo;
+        Vector3 wish;
+        Vector3 faceDirection;
+        Vector3? travelTo;
+        float travelSpeed, nextPlace, nextLook, swerve, heading, headingSpeed, yawSpeed;
+        bool grounded;
+        float blockedTime, detourUntil, detourSide, fallSpeed;
+        DamageType lastDamage;
+        bool gibbed;
+        NavMeshAgent agent;
+        readonly RaycastHit[] hits = new RaycastHit[24];
 
-        private GonarchThrowable targetThrowable;
-        private GonarchThrowable lastAttemptedThrowable;
-        private float throwApproachStartTime;
-        private const float throwApproachTimeout = 10f;
-        private bool isApproachingThrowable = false;
+        internal int Babies { get; private set; }
+        internal Transform Enemy => enemy;
+        internal bool Grounded => grounded;
+        internal Vector3 Velocity { get; private set; }
+        internal bool Busy => Time.time < busyUntil;
+        internal string Doing => Busy ? move.ToString() : wish.sqrMagnitude > .01f ? wish.magnitude > WalkSpeed + 1f ? "Chase" : "Wander" : "Idle";
 
-        #region Campaign Variables
-
-        public enum CampaignState
-        {
-            None,
-            Phase1,
-            Phase2,
-            Phase3,
-            Phase4,
-        }
-
-        public class GonarchPatrolNode
-        {
-            public Vector3 position;
-            public CampaignState state;
-
-            public GonarchPatrolNode(Vector3 pos, CampaignState state)
-            {
-                this.position = pos;
-                this.state = state;
-            }
-        }
-
-        public class GonarchWebNode
-        {
-            public Vector3 position;
-            public float healthNeededToScareGonarch = 0f; // if the gonarchs health is below this value, it will go to this node and break the web. Similar to the hl1 gonarch fight
-            public GameObject webObject = null; // the web object to destroy when the gonarch reaches this node
-            public Transform warpPosition; // failsafe position to teleport to if it gets stuck trying to reach the web
-
-            public GonarchWebNode(
-                Vector3 pos,
-                float healthNeededToScareGonarch,
-                GameObject webObject,
-                Transform warpPosition
-            )
-            {
-                this.position = pos;
-                this.healthNeededToScareGonarch = healthNeededToScareGonarch;
-                this.webObject = webObject;
-                this.warpPosition = warpPosition;
-            }
-        }
-
-        public class GonarchSpawnNode : MonoBehaviour
-        {
-            public bool isUsed = false;
-            public Animator animator;
-            public Gonarch parentGonarch;
-            public bool finalNode = false;
-            public Action OnButtonPress;
-
-            public void Update()
-            {
-                if (!isUsed)
-                {
-                    if ((HEVSuit.Instance.leftHEVHand.manager.GetInput(HEVSuit.HEVHand.HEVInput.HEVHandInputType.Trigger) > 0.5f
-                        && Vector3.Distance(HEVSuit.Instance.leftHEVHand.handTransform.position, this.transform.position) < 2f) || (HEVSuit.Instance.rightHEVHand.manager.GetInput(HEVSuit.HEVHand.HEVInput.HEVHandInputType.Trigger) > 0.5f
-                        && Vector3.Distance(HEVSuit.Instance.rightHEVHand.handTransform.position, this.transform.position) < 2f))
-                    {
-                        Activate();
-                    }
-                }
-            }
-
-            public void Activate()
-            {
-                isUsed = true;
-                animator.Play("ActivateCrystal");
-                OnButtonPress?.Invoke();
-                parentGonarch.spawnNodes.Remove(this);
-            }
-        }
-
-        public List<GonarchSpawnNode> spawnNodes = new List<GonarchSpawnNode>();
-
-        public CampaignState campaignState = CampaignState.None;
-        public List<GonarchPatrolNode> patrolNodes = new List<GonarchPatrolNode>();
-        public GonarchPatrolNode currentPatrolNode = null;
-
-        public Dictionary<CampaignState, List<GonarchWebNode>> webNodes =
-            new Dictionary<CampaignState, List<GonarchWebNode>>();
-
-        private bool isScurryingToWeb = false;
-        private bool isDamagingWeb = false;
-        private GonarchWebNode targetWebNode = null;
-        private float webDamageTimer = 0f;
-        private const float webDamageTime = 3f;
-        public bool noNoAttacky = false; // completely ignores the player and focuses on whatever the current campaign objective is
-        public AudioClip[] GonarchLairSounds;
-        public List<Transform> Feet;
-        public GameObject FootstepPrefab;
-        public ParticleSystem IntroParticle;
-
-        #endregion Campaign Variables
+        public override Vector3 GetHullMins() => new Vector3(-60f, 0f, -60f) * HU;
+        public override Vector3 GetHullMaxs() => new Vector3(60f, 220f, 60f) * HU;
+        public override float StepHeight() => Step;
+        public override Vector3 EyePosition() => transform.position + Vector3.up * (160f * HU);
+        public override Vector3 GetAbsOrigin() => WorldSpaceCenter();
+        public override Vector3 WorldSpaceCenter() => transform.position + Vector3.up * (100f * HU);
 
         protected override void Start()
         {
-            maxHealth = 15000f;
-
-            introClip = Plugin.Instance.gonarchIntro;
-
-            rb = GetComponent<Rigidbody>();
-            if (rb == null)
-                rb = gameObject.AddComponent<Rigidbody>();
-            audioSource = GetComponent<AudioSource>();
-            if (audioSource == null)
-                audioSource = gameObject.AddComponent<AudioSource>();
-            animator = GetComponentInChildren<Animator>();
-
-            mortarPrefab = Plugin.Instance.mortarPrefab;
-            mortarSpawnPoint = findBone("Mortar");
-            crabSpawnPoints = new Transform[3];
-            crabSpawnPoints[0] = findBone("Birther1");
-            crabSpawnPoints[1] = findBone("Birther2");
-            crabSpawnPoints[2] = findBone("Birther3");
-
-            cameraDistance = 25f;
-            cameraHeight = 2f;
-
-            fallbackTarget = new GameObject("GonarchFallbackTarget").transform;
-            fallbackTarget.position = new Vector3(9999f, -999f, 9999f);
-
-            IntroParticle = findBone("Escape").GetComponent<ParticleSystem>();
-
-            for (int i = 0; i < PoolSize; i++)
-            {
-                var obj = Instantiate(FootstepPrefab, Vector3.zero, _identity);
-                obj.SetActive(false);
-                _pool.Enqueue(obj);
-            }
-
-            if (animator == null)
-                Debug.LogError("[Gonarch] Initialization error: Animator component is missing from this GameObject or its children. Gonarch will not animate properly without it.");
-
-            if (audioSource == null)
-                Debug.LogError("[Gonarch] Initialization error: AudioSource component is missing from this GameObject. Gonarch will not play sounds (footsteps, attacks, etc.).");
-
-            if (rb == null)
-                Debug.LogError("[Gonarch] Initialization error: Rigidbody component is missing from this GameObject. Gonarch will not move physically and may fall through the ground.");
-
-            if (GorillaTagger.Instance != null)
-                playerTransform = GorillaTagger.Instance.transform;
-
-            // find all children (and deeper) named "Foot"
-            Feet = new List<Transform>();
-
-            var targets = transform.GetComponentsInChildren<Transform>();
-
-            for (int i = 0; i < targets.Length; i++)
-            {
-                var child = targets[i];
-                if (child == null) continue;
-
-                if (child.name.IndexOf("foot", StringComparison.OrdinalIgnoreCase) >= 0)
-                {
-                    var col = child.GetComponent<Collider>();
-                    if (col != null) col.enabled = true;
-
-                    if (bodyCollider != null && col != null)
-                    {
-                        Physics.IgnoreCollision(bodyCollider, col);
-                    }
-                    else if (this.GetComponent<Collider>() != null && col != null)
-                    {
-                        Physics.IgnoreCollision(this.GetComponent<Collider>(), col);
-                    }
-
-                    var rb = child.GetComponent<Rigidbody>();
-                    if (rb == null)
-                    {
-                        rb = child.gameObject.AddComponent<Rigidbody>();
-                        rb.isKinematic = true;
-                    }
-
-                    var foot = child.gameObject.AddComponent<GonarchFoot>();
-                    foot.gonarch = this;
-                    foot.gameObject.layer = 2; // Ignore Raycast layer
-
-                    var source = child.gameObject.AddComponent<AudioSource>();
-                    source.playOnAwake = false;
-                    source.volume = 5f;
-                    source.spatialBlend = 1f;
-                    source.maxDistance = 40f;
-                    foot.audioSource = source;
-
-                    Feet.Add(child);
-                }
-                if (child.name.IndexOf("target", StringComparison.OrdinalIgnoreCase) >= 0)
-                {
-                    try
-                    {
-                        string footStart = child.name.Replace("_target", "");
-                        var ikFoot = child.gameObject.AddComponent<GonarchIKFoot>();
-                        ikFoot.ikTarget = child;
-                        int mixedLayers = ~(1 << 2); // everything except Ignore Raycast layer
-                        ikFoot.groundMask = mixedLayers;
-                        ikFoot.footTransform = this.FindBone(footStart + "Caster", ikFoot.transform.parent.parent);
-                        string casterName = footStart + "Caster";
-
-                        // Type 1: Search entire gonarch
-                        ikFoot.footTransform = this.FindBone(casterName, this.transform);
-
-                        // Type 2: Alternative Find method
-                        if (ikFoot.footTransform == null)
-                            ikFoot.footTransform = findBone(casterName);
-
-                        // Type 3: Search children of the foot's parent
-                        if (ikFoot.footTransform == null && child.parent != null)
-                            ikFoot.footTransform = this.FindBone(casterName, child.parent);
-
-                        // Type 4: Search siblings of the foot
-                        if (ikFoot.footTransform == null && child.parent != null)
-                        {
-                            foreach (Transform sibling in child.parent)
-                            {
-                                if (sibling.name.Contains("Caster"))
-                                {
-                                    ikFoot.footTransform = sibling;
-                                    break;
-                                }
-                            }
-                        }
-
-                        // Type 5: Search ancestors recursively
-                        if (ikFoot.footTransform == null)
-                        {
-                            Transform current = child.parent;
-                            while (current != null)
-                            {
-                                Transform found = current.Find(casterName);
-                                if (found != null)
-                                {
-                                    ikFoot.footTransform = found;
-                                    break;
-                                }
-                                current = current.parent;
-                            }
-                        }
-
-                        // Type 6: Partial name match anywhere in hierarchy
-                        if (ikFoot.footTransform == null)
-                        {
-                            Transform[] allChildren = this.GetComponentsInChildren<Transform>();
-                            foreach (Transform t in allChildren)
-                            {
-                                if (t.name.Contains("Caster"))
-                                {
-                                    ikFoot.footTransform = t;
-                                    break;
-                                }
-                            }
-                        }
-
-                        ikFeetList.Add(ikFoot);
-
-                        if (ikFoot.footTransform != null)
-                            Debug.Log("[Gonarch] Added GonarchIKFoot to " + child.name + " Foot Start: " + footStart);
-                        else
-                            Debug.LogWarning("[Gonarch] Failed to find foot caster for " + child.name + " Foot Start: " + footStart);
-                    }
-                    catch (Exception e)
-                    {
-                        Debug.LogError("[Gonarch] Failed to add GonarchIKFoot to " + child.name + ": " + e.Message);
-                    }
-                }
-            }
-
-            if (MapManager.IsInAMap())
-            {
-                campaignState = CampaignState.Phase1;
-                patrolNodes = MapManager.Instance.GetGonarchPatrolNodes();
-                if (patrolNodes != null && patrolNodes.Count > 0)
-                    currentPatrolNode = patrolNodes[0];
-                else
-                    currentPatrolNode = null;
-
-                CampaignInstance = this;
-
-                // find web nodes in the scene
-                webNodes = MapManager.Instance.GetGonarchWebNodes();
-            }
-            else
-            {
-                hasBeenAttackedYet = true; // if not in campaign mode, gonarch is always aggressive
-            }
-
-            if (!MapManager.Instance.isInAMap)
-            {
-                CurrentNCPhase = NonCampaignStages.Phase1;
-                PlayAnim(introAnimString);
-                finishedPlayingIntroAnimation = false;
-                MusicPlayer.PlayMusic(9, true);
-                this.DelayedAction(6f, () => PlaySound(new AudioClip[] { GonarchLairSounds[7] }));
-                StartCoroutine(
-    WaitAndInvoke(
-        () =>
-        {
-            finishedPlayingIntroAnimation = true;
-        },
-        10f
-    )
-);
-            }
-            else
-            {
-                // do not play intro animation in campaign mode, we have a thing where the gonarch needs to be summoned and then it starts the intro
-                PlayAnim("gonarch_reference_skeleton_Intro_Before");
-                spawnNodes = MapManager.Instance.GetSpawnNodes(this);
-                spawnNodes.First((n) => n.finalNode).OnButtonPress += () =>
-                {
-                    this.DelayedAction(0.1f, () => CameraMovement());
-                };
-            }
-
-            SetRandomPatrolTarget();
+            maxHealth = FullHealth;
+            deathCreatesRagdoll = false;
+            isMachineryOrPowerful = true;
+            BuildBody();
             base.Start();
+            nextIdleSound = Time.time + Random.Range(1f, 4f);
+            Play("idle");
+            StartMusic();
         }
 
-        public void CampaignStart()
+        void BuildBody()
         {
-            MusicPlayer.PlayMusic(9, true);
-            PlayAnim("thegoon", true, 15.417f);
-            finishedPlayingIntroAnimation = false;
-            StartCoroutine(
-    WaitAndInvoke(
-        () =>
-        {
-            finishedPlayingIntroAnimation = true;
-        },
-        15.417f
-    )
-);
-        }
-
-        public bool skibidiSkibidiHawkTuahRizz = false;
-        public override void HandleMindControlCameraInput()
-        {
-            if (!mindControl || mindControlCamera == null)
-                return;
-
-            var mouse = UnityEngine.InputSystem.Mouse.current;
-            if (mouse == null)
-                return;
-
-            Vector2 mouseDelta = mouse.delta.ReadValue();
-
-            cameraYaw += mouseDelta.x * mouseSensitivity * Time.deltaTime * 10f;
-            cameraPitch -= mouseDelta.y * mouseSensitivity * Time.deltaTime * 10f;
-
-            cameraPitch = Mathf.Clamp(cameraPitch, minPitch, maxPitch);
-
-            CalculateTargetCameraPosition();
-
-            float scroll = mouse.scroll.ReadValue().y;
-            if (scroll != 0f)
+            // bundles from before the agent still have one, and it would pull her off it.
+            if (TryGetComponent<Rigidbody>(out var old))
             {
-                cameraDistance = Mathf.Clamp(cameraDistance - scroll * 2f, 15f, 50f);
+                old.isKinematic = true;
+                Destroy(old);
             }
-        }
-
-        private void HandleMindControlInput()
-        {
-            if (!mindControl) return;
-            if (!finishedPlayingIntroAnimation) return;
-            if (isAttacking || isMortaring || isLayingCrab) return;
-
-            var keyboard = UnityEngine.InputSystem.Keyboard.current;
-            if (keyboard == null) return;
-
-            Vector3 movementInput = Vector3.zero;
-
-            if (keyboard.wKey.isPressed) movementInput.z += 1f;
-            if (keyboard.sKey.isPressed) movementInput.z -= 1f;
-            if (keyboard.aKey.isPressed) movementInput.x -= 1f;
-            if (keyboard.dKey.isPressed) movementInput.x += 1f;
-
-            mindControlMovementInput = movementInput.normalized;
-
-            bool isShiftHeld = keyboard.leftShiftKey.isPressed || keyboard.rightShiftKey.isPressed;
-
-            if (mindControlMovementInput.magnitude > 0.1f)
+            audioSource = GetComponent<AudioSource>();
+            if (!audioSource) audioSource = gameObject.AddComponent<AudioSource>();
+            stepSource = gameObject.AddEmitter();
+            breathSource = gameObject.AddEmitter();
+            deathSource = gameObject.AddEmitter();
+            foreach (var source in new[] { audioSource, stepSource, breathSource, deathSource })
             {
-                if (isShiftHeld)
-                {
-                    currentState = State.Hunt;
-                    mindControlSpeed = runSpeed;
-                }
-                else
-                {
-                    currentState = State.Patrol;
-                    mindControlSpeed = walkSpeed;
-                }
-            }
-            else if (!mindControlMeleeAttacking && !mindControlMortarAttacking && !mindControlSpawnCrabAttacking &&
-                     !mindControlLaunchChildAttacking && !mindControlSlamAttacking && !mindControlBallsackMortarAttacking &&
-                     !mindControlHeadcrabSwarmAttacking && !mindControlChargeAttacking && !mindControlTauntAttacking)
-            {
-                currentState = State.Idle;
+                source.playOnAwake = false;
+                source.spatialBlend = 1f;
+                source.rolloffMode = AudioRolloffMode.Linear;
+                source.minDistance = 4f;
+                source.maxDistance = 60f;
+                source.dopplerLevel = 0f;
             }
 
-            // Keyboard bindings for new attacks
-            mindControlLaunchChildAttacking = keyboard.qKey.isPressed;
-            mindControlSlamAttacking = keyboard.eKey.isPressed;
-            mindControlBallsackMortarAttacking = keyboard.rKey.isPressed;
-            mindControlHeadcrabSwarmAttacking = keyboard.tKey.isPressed;
-            mindControlChargeAttacking = keyboard.fKey.isPressed;
-            mindControlTauntAttacking = keyboard.gKey.isPressed;
+            // she steps over anything under 50 units, so only the hull above that pushes on the world. shots go for the hitboxes.
+            body = GetComponent<BoxCollider>();
+            if (!body) body = gameObject.AddComponent<BoxCollider>();
+            body.center = Vector3.up * ((HullHeight + Step) * .5f);
+            body.size = new Vector3(HullWidth, HullHeight - Step, HullWidth);
 
-            var mouse = UnityEngine.InputSystem.Mouse.current;
-            if (mouse != null)
+            agent = GetComponent<NavMeshAgent>();
+            if (!agent)
             {
-                mindControlMeleeAttacking = mouse.leftButton.isPressed;
-                mindControlMortarAttacking = mouse.rightButton.isPressed;
-                mindControlSpawnCrabAttacking = mouse.middleButton.isPressed;
-
-                // Existing mouse attacks
-                if (mindControlMeleeAttacking && !mindControlMeleeDebounce)
-                {
-                    mindControlMeleeDebounce = true;
-                    currentState = State.Attack;
-                    StartNamedCoroutine("GonarchAttack", PerformMeleeAttack());
-                }
-                else if (!mindControlMeleeAttacking)
-                {
-                    mindControlMeleeDebounce = false;
-                }
-
-                if (mindControlMortarAttacking && !mindControlMortarDebounce)
-                {
-                    mindControlMortarDebounce = true;
-                    currentState = State.MortarAttack;
-                    StartNamedCoroutine("GonarchMortar", PerformMortarAttack());
-                }
-                else if (!mindControlMortarAttacking)
-                {
-                    mindControlMortarDebounce = false;
-                }
-
-                if (mindControlSpawnCrabAttacking && !mindControlSpawnDebounce)
-                {
-                    mindControlSpawnDebounce = true;
-                    currentState = State.LayCrab;
-                    StartNamedCoroutine("GonarchLayCrab", PerformLayCrab());
-                }
-                else if (!mindControlSpawnCrabAttacking)
-                {
-                    mindControlSpawnDebounce = false;
-                }
+                agent = gameObject.AddComponent<NavMeshAgent>();
+                agent.radius = HullWidth * .5f;
+                agent.height = HullHeight;
             }
+            agent.enabled = false;
+            // every map bakes for the first agent type, and a new agent doesnt always get that one.
+            agent.agentTypeID = 0;
+            agent.updatePosition = false;
+            agent.updateRotation = false;
+            agent.autoTraverseOffMeshLink = false;
+            agent.autoBraking = false;
+            agent.acceleration = 60f;
+            // small things get out of her way before she gets out of theirs.
+            agent.avoidancePriority = 20;
 
-            // New keyboard attack handlers
-            if (mindControlLaunchChildAttacking && !mindControlLaunchChildDebounce)
+            var face = StudioAssets.Face("GonarchFace");
+            var library = StudioAssets.Library("GonarchAnims");
+            if (face == null || library == null)
             {
-                mindControlLaunchChildDebounce = true;
-                currentState = State.LaunchChildAttack;
-                StartNamedCoroutine("GonarchLaunchChild", PerformLaunchChildAttack());
-            }
-            else if (!mindControlLaunchChildAttacking)
-            {
-                mindControlLaunchChildDebounce = false;
-            }
-
-            if (mindControlSlamAttacking && !mindControlSlamDebounce)
-            {
-                mindControlSlamDebounce = true;
-                currentState = State.SlamAttack;
-                StartNamedCoroutine("GonarchSlam", PerformSlamAttack());
-            }
-            else if (!mindControlSlamAttacking)
-            {
-                mindControlSlamDebounce = false;
-            }
-
-            if (mindControlBallsackMortarAttacking && !mindControlBallsackMortarDebounce)
-            {
-                mindControlBallsackMortarDebounce = true;
-                currentState = State.BallsackMortarAttack;
-                StartNamedCoroutine("GonarchBallsackMortar", PerformBallsackMortarAttack());
-            }
-            else if (!mindControlBallsackMortarAttacking)
-            {
-                mindControlBallsackMortarDebounce = false;
-            }
-
-            if (mindControlHeadcrabSwarmAttacking && !mindControlHeadcrabSwarmDebounce)
-            {
-                mindControlHeadcrabSwarmDebounce = true;
-                currentState = State.HeadcrabSwarm;
-                StartNamedCoroutine("GonarchHeadcrabSwarm", PerformHeadcrabSwarm());
-            }
-            else if (!mindControlHeadcrabSwarmAttacking)
-            {
-                mindControlHeadcrabSwarmDebounce = false;
-            }
-
-            if (mindControlChargeAttacking && !mindControlChargeDebounce)
-            {
-                mindControlChargeDebounce = true;
-                currentState = State.ChargeAttack;
-                StartNamedCoroutine("GonarchChargeAttack", PerformChargeAttack());
-            }
-            else if (!mindControlChargeAttacking)
-            {
-                mindControlChargeDebounce = false;
-            }
-
-            if (mindControlTauntAttacking && !mindControlTauntDebounce)
-            {
-                mindControlTauntDebounce = true;
-                currentState = State.Taunt;
-                StartNamedCoroutine("GonarchTaunt", PerformTaunt());
-            }
-            else if (!mindControlTauntAttacking)
-            {
-                mindControlTauntDebounce = false;
-            }
-        }
-        private void HandleMindControlMovement()
-        {
-            if (!mindControl) return;
-            if (isAttacking || isMortaring || isLayingCrab) return;
-
-            if (mindControlMovementInput.magnitude > 0.1f && mindControlCamera != null)
-            {
-                Vector3 cameraForward = mindControlCamera.transform.forward;
-                Vector3 cameraRight = mindControlCamera.transform.right;
-
-                cameraForward.y = 0;
-                cameraForward.Normalize();
-                cameraRight.y = 0;
-                cameraRight.Normalize();
-
-                Vector3 worldMovement = (cameraForward * mindControlMovementInput.z +
-                                       cameraRight * mindControlMovementInput.x);
-
-                if (rb != null && worldMovement.sqrMagnitude > 0.01f)
-                {
-                    Vector3 movement = worldMovement * mindControlSpeed;
-                    rb.linearVelocity = new Vector3(movement.x, rb.linearVelocity.y, movement.z);
-
-                    // Clear the base GNPC rotation system to prevent conflicts
-                    currentTargetLookAt = Vector3.zero;
-                    currentLookAtTime = 0f;
-
-                    Quaternion targetRotation = Quaternion.LookRotation(worldMovement, Vector3.up);
-                    transform.rotation = Quaternion.Slerp(transform.rotation, targetRotation, turnSpeed * Time.deltaTime);
-                }
-            }
-            else if (rb != null)
-            {
-                rb.linearVelocity = new Vector3(0, rb.linearVelocity.y, 0);
-            }
-        }
-
-        private Transform FindNearestGNPCForAttack()
-        {
-            Vector3 selfPos = transform.position;
-            Transform nearest = null;
-            float minDistSqr = float.MaxValue;
-            float attackRangeSqr = attackRange * attackRange;
-
-            for (int i = 0; i < Plugin.SpawnedGNPCs_GNPCType.Count; i++)
-            {
-                var npc = Plugin.SpawnedGNPCs_GNPCType[i];
-                if (npc == null || npc.IsDead || npc == this) continue;
-
-                float distSqr = (npc.transform.position - selfPos).sqrMagnitude;
-                if (distSqr < minDistSqr && distSqr < attackRangeSqr)
-                {
-                    minDistSqr = distSqr;
-                    nearest = npc.transform;
-                }
-            }
-
-            return nearest;
-        }
-        public override void HandleForceChangeState(string newState)
-        {
-            // find the state enum value
-            if (Enum.TryParse<State>(newState, out State parsedState))
-            {
-                ChangeState(parsedState);
-            }
-        }
-
-        public void CameraMovement()
-        {
-            Transform cam = MapManager.Instance.findGonarchCamera();
-            cam.GetChild(0).transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
-            GlobalEffects.ScreenEffects.Instance.FollowObject(cam.transform.GetChild(0).gameObject, true);
-            GameObject gonTele = GameObject.Find("TempTelle");
-            gonTele.GetComponent<AudioSource>().PlayOneShot(GonarchLairSounds[2]);
-            gonTele.GetComponent<AudioSource>().volume = 0.7f;
-
-            // get all children named something like "Flame-2-Particles"
-
-            ParticleSystem[] parts = gonTele.GetComponentsInChildren<ParticleSystem>();
-            ParticleSystem explosion = null;
-            for (int i = 0; parts != null && i < parts.Length; i++)
-            {
-                if (parts[i].gameObject.name.IndexOf("Flame-2-Particles", StringComparison.OrdinalIgnoreCase) >= 0)
-                {
-                    parts[i].Play();
-                }
-                else if (parts[i].gameObject.name.IndexOf("BigExplosion", StringComparison.OrdinalIgnoreCase) >= 0)
-                {
-                    explosion = parts[i];
-                }
-            }
-
-            this.DelayedAction(0.5f, () =>
-            {
-                gonTele.GetComponent<AudioSource>().Play();
-            });
-            this.DelayedAction(1f, () =>
-            {
-                PlaySound(new AudioClip[] { attackSounds[1] });
-            });
-            this.DelayedAction(3f, () =>
-            {
-                CampaignStart();
-                this.DelayedAction(6f, () => PlaySound(new AudioClip[] { GonarchLairSounds[7] }));
-
-                this.DelayedAction(5.91f, () =>
-                {
-                    gonTele.GetComponent<AudioSource>().PlayOneShot(GonarchLairSounds[3]);
-                });
-
-                this.DelayedAction(9.21f, () =>
-                {
-                    if (cam == null)
-                    {
-                        Debug.Log("Camera was destroyed before callback");
-                        return;
-                    }
-                    Debug.Log("Applying physics to cam");
-                    GlobalEffects.ScreenEffects.Instance.HidePlayerAndCosmetics();
-
-                    Animator anim = cam.GetComponent<Animator>();
-                    if (anim != null) Destroy(anim);
-
-                    Rigidbody rb = cam.AddComponent<Rigidbody>();
-                    if (rb == null)
-                    {
-                        Debug.Log("Failed to add Rigidbody");
-                        return;
-                    }
-
-                    gonTele.GetComponent<AudioSource>().Stop();
-                    gonTele.GetComponent<AudioSource>().PlayOneShot(GonarchLairSounds[4]);
-
-                    gonTele.transform.GetChild(0).gameObject.SetActive(true);
-                    gonTele.transform.GetChild(1).gameObject.SetActive(false);
-                    // get all of the rigidbodies in gontele child 0 and add a bit of force to them out from the center
-                    List<Rigidbody> ls = gonTele.transform.GetChild(0).GetComponentsInChildren<Rigidbody>().ToList();
-                    //foreach (Rigidbody r in gonTele.transform.GetChild(0).GetComponentsInChildren<Rigidbody>())
-                    for (int i = 0; i < ls.Count; i++)
-                    {
-                        Rigidbody r = ls[i];
-                        Vector3 dir = (r.transform.position - gonTele.transform.position).normalized;
-                        r.AddForce(dir * 5f, ForceMode.VelocityChange);
-                    }
-
-                    BoxCollider sc = cam.AddComponent<BoxCollider>();
-                    sc.size = new Vector3(0.2f, 0.2f, 0.2f);
-
-                    rb.mass = 2f;
-                    rb.velocity = Vector3.zero;
-                    rb.angularVelocity = Vector3.zero;
-                    rb.includeLayers = ~0;
-
-                    Plugin.Instance.IgnoreAllPlayerColliders(GorillaTagger.Instance.gameObject, sc);
-
-                    Vector3 forceDirection = (cam.right + cam.up * 0.4f + (-cam.GetChild(0).forward * 0.9f)).normalized;
-                    rb.AddForce(forceDirection * 5.6f, ForceMode.VelocityChange);
-
-                    skibidiSkibidiHawkTuahRizz = true;
-                    Debug.Log("Physics applied successfully");
-                    GlobalEffects.ScreenEffects.Instance.FlashScreen(0.8f, Color.red);
-                    GlobalEffects.ScreenEffects.Instance.RestartFollowing(true);
-
-                    PlaySound(new AudioClip[] { painSounds[3] });
-                    explosion.Play();
-
-                    this.DelayedAction(3f, () =>
-                    {
-                        GlobalEffects.ScreenEffects.Instance.StopFollowingObject();
-                        skibidiSkibidiHawkTuahRizz = false;
-                        GlobalEffects.ScreenEffects.Instance.ShowPlayerAndCosmetics();
-                    });
-                });
-            });
-        }
-
-        public void WaitInvoke(Action action, float delay)
-        {
-            StartCoroutine(WaitAndInvoke(action, delay));
-        }
-
-        private IEnumerator WaitAndInvoke(Action action, float delay)
-        {
-            yield return new WaitForSeconds(delay);
-            action?.Invoke();
-        }
-
-        private Transform findBone(string name)
-        {
-            var stack = new Stack<Transform>();
-            stack.Push(transform);
-
-            while (stack.Count > 0)
-            {
-                var current = stack.Pop();
-                if (current.name == name)
-                    return current;
-
-                for (int i = 0; i < current.childCount; i++)
-                {
-                    stack.Push(current.GetChild(i));
-                }
-            }
-            return null;
-        }
-
-        protected override void Think()
-        {
-            if (isDead)
-                return;
-
-            if (!MapManager.IsInAMap())
-            {
-                NonCampaignHealthManager();
-            }
-
-            if (mindControl)
-            {
-                if (mindControlCamera == null)
-                {
-                    CreateMindControlCamera();
-                }
-                HandleMindControlCameraInput();
-                HandleMindControlInput();
-
-                // Set fallback target for mind control
-                if (mindControlCamera != null)
-                {
-                    Vector3 forwardPosition = transform.position + transform.forward * 8f;
-                    if (fallbackTarget != null)
-                    {
-                        fallbackTarget.position = forwardPosition;
-                        playerTransform = fallbackTarget;
-                    }
-                }
-
-                // Handle mind control attack targeting
-                if (mindControlMeleeAttacking || mindControlMortarAttacking)
-                {
-                    var nearestGNPC = FindNearestGNPCForAttack();
-                    if (nearestGNPC != null)
-                    {
-                        playerTransform = nearestGNPC;
-                    }
-                }
-
-                HandleCurrentState();
+                Log.Error("[Gonarch] GonarchFace or GonarchAnims isnt in the bundle, rebuild it.");
                 return;
             }
-            else
+            Rig = BakedRig(face) ?? face.Build(transform);
+            animator = Rig.gameObject.AddComponent<StudioAnimator>();
+            animator.Init(library, Rig);
+            // feet look for the floor a step height up and down, and hers is 50 units.
+            animator.FootReach = Step / .45f;
+            animator.SmoothFeet = true;
+            // her own hull is in the way of her feet otherwise.
+            animator.GroundMask = Physics.DefaultRaycastLayers & ~(1 << NpcLayer);
+            animator.IgnoreGround = c => !IsGround(c);
+            animator.AnimEvent += OnAnimEvent;
+            BuildHitboxes();
+            // the old entrance burst starts by itself. in gmod she just shows up.
+            if (transform.Find("Escape") is { } burst) burst.gameObject.SetActive(false);
+            foreach (var renderer in Rig.Renderers)
+                if (renderer) renderer.localBounds = new Bounds(Vector3.up * (HullHeight * .5f), Vector3.one * (HullHeight * 2.5f));
+        }
+
+        // valve's own boxes on the bones, so a leg can be shot where the leg is.
+        void BuildHitboxes()
+        {
+            foreach (var box in Rig.Face.Hitboxes)
             {
-                if (mindControlCamera != null)
+                var part = new GameObject("hitbox") { layer = NpcLayer };
+                part.transform.SetParent(Rig.Bones[box.bone], false);
+                var col = part.AddComponent<BoxCollider>();
+                col.center = (box.min + box.max) * .5f;
+                col.size = box.max - box.min;
+                col.excludeLayers = ~0;
+            }
+        }
+
+        void StartMusic()
+        {
+            if (music.GetInt() == 0 || GSounds.Get("gonarch_music") is not { } tune) return;
+            musicSource = gameObject.AddEmitter();
+            // score, not a sound in the room.
+            musicSource.bypassEffects = true;
+            musicSource.clip = tune;
+            musicSource.loop = true;
+            musicSource.volume = .5f;
+            musicSource.Play();
+        }
+
+        // the prefab already carries her, so previews can show her. use that one.
+        StudioRig BakedRig(StudioFace face)
+        {
+            var model = transform.Find("model");
+            if (!model) return null;
+            var named = new Dictionary<string, Transform>();
+            foreach (var t in model.GetComponentsInChildren<Transform>(true)) named[t.name] = t;
+            var bones = new Transform[face.Bones.Length];
+            for (int i = 0; i < bones.Length; i++)
+                if (!named.TryGetValue(face.Bones[i].name, out bones[i]))
                 {
-                    DestroyMindControlCamera();
+                    Destroy(model.gameObject);
+                    return null;
                 }
-
-                if (GorillaTagger.Instance != null)
-                    playerTransform = GorillaTagger.Instance.transform;
-            }
-
-            UpdateTargetDetection();
-            UpdateState();
-            HandleCurrentState();
+            var rig = model.gameObject.AddComponent<StudioRig>();
+            rig.Init(face, bones, model.GetComponentsInChildren<SkinnedMeshRenderer>(true));
+            return rig;
         }
-        public void NonCampaignHealthManager()
+
+        bool IsGround(Collider c) => c && !c.transform.IsChildOf(transform) && !c.GetComponentInParent<GNPC>() &&
+            !(GTPlayer.Instance && c.transform.IsChildOf(GTPlayer.Instance.transform)) && !(c.attachedRigidbody && !c.attachedRigidbody.isKinematic);
+
+        bool Play(string sequence, bool restart = false) => animator && animator.SetSequence(sequence, restart);
+
+        float PlayMove(Move kind, string clip)
         {
-            // this just plays music and advances the gonarch through phases based on health, doesnt actually do anything fancy
-            if (isDead)
-                return;
-
-            if (CurrentNCPhase == NonCampaignStages.Phase1 && currentHealth <= maxHealth * 0.75f) // health would be under 11250
-            {
-                CurrentNCPhase = NonCampaignStages.Phase2;
-                MusicPlayer.FadeOut(5, true);
-            }
-            if (CurrentNCPhase == NonCampaignStages.Phase2 && currentHealth <= maxHealth * 0.5f) // health would be under 7500
-            {
-                CurrentNCPhase = NonCampaignStages.Phase3;
-                MusicPlayer.PlayMusic(67, false);
-                MusicPlayer.FadeIn(3, 1f);
-            }
-            if (CurrentNCPhase == NonCampaignStages.Phase3 && currentHealth <= maxHealth * 0.25f) // health would be under 3750
-            {
-                CurrentNCPhase = NonCampaignStages.Phase4;
-                MusicPlayer.CrossFade(4, 5);
-            }
+            move = kind;
+            wish = Vector3.zero;
+            if (!Play(clip, true)) return 0f;
+            float length = animator.SequenceDuration();
+            busyUntil = Time.time + length;
+            return length;
         }
 
-        public override void FixedUpdate()
+        void OnAnimEvent(StudioAnimLibrary.Event e)
         {
-            if (skibidiSkibidiHawkTuahRizz)
+            switch (e.name)
             {
-                ManageCameraRigidbodyMovement();
-            }
-
-            base.FixedUpdate();
-
-            if (isDead) return;
-
-            if (mindControl && mindControlCamera != null)
-            {
-                CalculateTargetCameraPosition();
-                UpdateMindControlCameraPosition();
+                case "AE_GONARCH_FOOTSTEP_LIGHT":
+                case "AE_GONARCH_FOOTSTEP_HEAVY":
+                    Sound(charging ? ChargeSteps : footstepSounds, stepSource);
+                    break;
+                case "AE_GONARCH_SCREENSHAKE":
+                    Shake(4f, .5f, 1024f);
+                    break;
+                case "AE_CL_CREATE_PARTICLE_EFFECT":
+                    // "gonarch_footstep start_at_attachment flfoot"
+                    var words = e.options.Split(' ');
+                    Vector3 at = transform.position;
+                    Quaternion facing = transform.rotation;
+                    if (words[0] == "") break;
+                    if (words.Length > 2 && Rig) Rig.Attachment(words[2], out at, out facing);
+                    if (words.Length > 2 && words[1].StartsWith("follow") && Rig && Array.Find(Rig.Face.Attachments, a => string.Equals(a.name, words[2], StringComparison.OrdinalIgnoreCase)) is { } spot)
+                        SourceEffects.Attach(words[0], Rig.Bones[spot.bone], Rig.Bones[spot.bone].InverseTransformPoint(at));
+                    else SourceEffects.Play(words[0], at, facing);
+                    break;
             }
         }
 
-        public void ManageCameraRigidbodyMovement()
+        void Shake(float amplitude, float duration, float radius) =>
+            GlobalEffects.ScreenEffects.Instance?.INTERN_SCREENSHAKE(transform.position, amplitude, 100f, duration, radius * HU, false);
+
+        float Sound(AudioClip[] clips, AudioSource source = null)
         {
-            Transform thing = MapManager.Instance.findGonarchCamera();
-            thing.transform.GetChild(0).LookAt(new Vector3(-22.654f, -1.8f, 4.255f));
+            if (clips == null || clips.Length == 0) return 0f;
+            var clip = clips[Random.Range(0, clips.Length)];
+            if (!clip) return 0f;
+            (source ? source : audioSource).PlayOneShot(clip);
+            return clip.length;
         }
 
-        public void AntiStuck()
+        static Transform Player => GlobalGorillaTransform;
+
+        bool Hostile(Transform target)
         {
-            // Only check if Gonarch is moving (playing walk or run animation) and velocity is low
-            if (rb == null || rb.linearVelocity.magnitude >= 3f)
-                return;
-
-            // Directions to check: forward, backward, left, right
-            Vector3[] directions = new Vector3[]
-            {
-                transform.forward,
-                -transform.forward,
-                transform.right,
-                -transform.right,
-            };
-            float[] distances = new float[] { 9.5f, 2f, 4f, 4f }; // forward, backward, left, right
-
-            for (int i = 0; i < directions.Length; i++)
-            {
-                RaycastHit hit;
-                Vector3 origin = transform.position + Vector3.up * 1f;
-                bool isStuck = Physics.Raycast(origin, directions[i], out hit, distances[i]);
-                if (isStuck)
-                {
-                    // Move away from the obstacle
-                    transform.position += directions[i] * 2f;
-                    break; // Only move once per frame
-                }
-            }
+            if (!target || !target.gameObject.activeInHierarchy) return false;
+            var npc = target.GetComponentInParent<GNPC>();
+            if (npc && (npc == this || npc.IsDead || !npc.CanBeTargeted)) return false;
+            if (SourceMapCanTarget?.Invoke(target) is bool hostile) return hostile;
+            if (npc) return npc.NpcClass != NpcClass && npc.NpcClass != "Zombie";
+            return !RetroPlayerTargets.IsPlayer(target) || target != Player || (GTHealth.Instance && GTHealth.Instance.currentHealth > 0f);
         }
 
-        private void UpdateTargetDetection()
+        IEnumerable<Transform> Targets()
         {
-            if (currentState == State.Intro || currentState == State.IncrementalFollow || currentState == State.Nothing)
-                return;
-
-            if (mindControl)
-            {
-                if (fallbackTarget != null)
-                {
-                    Vector3 forwardPosition = transform.position + transform.forward * 8f;
-                    fallbackTarget.position = forwardPosition;
-                    playerTransform = fallbackTarget;
-                    lastKnownTargetPosition = forwardPosition;
-                }
-                return;
-            }
-
-            if (playerTransform == null && GorillaTagger.Instance != null)
-                playerTransform = GorillaTagger.Instance.transform;
-
-            if (playerTransform == null)
-            {
-                if (
-                    currentState == State.Hunt
-                    || currentState == State.Attack
-                    || currentState == State.MortarAttack
-                )
-                    ChangeState(State.Patrol);
-                return;
-            }
-
-            float dist = Vector3.Distance(transform.position, playerTransform.position);
-            if (dist < 25f)
-            {
-                lastKnownTargetPosition = playerTransform.position;
-                if (currentState == State.Idle || currentState == State.Patrol)
-                    ChangeState(State.Hunt);
-            }
-            else if (currentState == State.Hunt || currentState == State.Attack)
-            {
-                ChangeState(State.Patrol);
-            }
+            if (Hostile(Player)) yield return Player;
+            foreach (var head in RetroPlayerTargets.RemoteHeads()) if (Hostile(head)) yield return head;
+            foreach (var npc in FindTargets()) if (npc && Hostile(npc.transform)) yield return npc.transform;
         }
 
-        private void UpdateState()
+        // GetPos() in source is where they stand, a headset is where they look from.
+        static Vector3 FeetOf(Transform target)
         {
-            previousState = currentState;
-            float dist =
-                playerTransform != null
-                    ? Vector3.Distance(transform.position, playerTransform.position)
-                    : float.MaxValue;
-
-            if(isSpooking)
-            {
-                return;
-            }
-
-            // Check if we should scurry to web based on health
-            if (
-                currentState != State.ScurryingToWeb
-                && currentState != State.DamagingWeb
-                && campaignState != CampaignState.None
-                && ShouldScurryToWeb() && currentState != State.Intro
-            )
-            {
-                ChangeState(State.ScurryingToWeb);
-                return;
-            }
-
-            if (currentState != State.Intro && currentState != State.Nothing)
-            {
-                if (playerTransform != null && dist < 9 && previousState != State.DamagingWeb)
-                {
-                    hasBeenAttackedYet = true;
-                    // I know we technically havent been attacked yet, but if the player is close enough to the gonarch, it should be aggressive
-                    // if you were a mom would you just let a stranger walk up to you and poke you?
-                }
-            }
-
-            if (incrementalFollow && IFTargets.Count > 0 && currentState != State.IncrementalFollow &&
-    currentState != State.Intro && currentState != State.Dead)
-            {
-                if (currentIFTarget == null)
-                {
-                    SetNextIncrementalTarget();
-                }
-                if (currentIFTarget != null)
-                {
-                    ChangeState(State.IncrementalFollow);
-                }
-            }
-
-            switch (currentState)
-            {
-                case State.Intro:
-                    if (finishedPlayingIntroAnimation)
-                    {
-                        if (campaignState != CampaignState.None)
-                            ChangeState(State.Patrol);
-                        else
-                            ChangeState(State.Idle);
-                    }
-                    break;
-
-                case State.Idle:
-                    if (playerTransform != null && dist < 25f)
-                        ChangeState(State.Hunt);
-                    else if (UnityEngine.Random.value < 0.3f)
-                        ChangeState(State.Patrol);
-                    break;
-
-                case State.Patrol:
-                    if (playerTransform != null && dist < 25f)
-                        ChangeState(State.Hunt);
-                    break;
-
-                case State.Hunt:
-                    // terrible if statment, checking health twice for some reason? whatever, it prevents spawn camping hopefully
-                    if (playerTransform == null || dist > 35f || (GTHealth.Instance.currentHealth < 0 || GTHealth.Instance.currentHealth == 0))
-                    {
-                        ChangeState(State.Patrol);
-                    }
-                    else if (isInAlert)
-                    {
-                        // 25 percent chance to taunt when first spotting the player
-                        if (UnityEngine.Random.value < 0.25f)
-                        {
-                            ChangeState(State.Taunt);
-                        }
-                        isInAlert = false;
-                        return;
-                    }
-                    else if (dist < attackRange)
-                    {
-                        ChangeState(State.Attack);
-                        // Randomly pick between melee, slam, or launch child
-                        /*float roll = UnityEngine.Random.value;
-                        if (roll < 0.2f)
-                            ChangeState(State.SlamAttack);
-                        else if (roll < 0.4f)
-                            ChangeState(State.LaunchChildAttack);
-                        else
-                            ChangeState(State.Attack);*/
-                    }
-                    else if (dist < attackRange * 3 && UnityEngine.Random.value < 0.4f)
-                    {
-                        float roll = UnityEngine.Random.value;
-                        if (roll < 0.1f)
-                            ChangeState(State.SlamAttack);
-                        else if (roll < 0.4f)
-                            ChangeState(State.LaunchChildAttack);
-                    }
-                    else if (
-                        Time.time - lastLayCrabTime > layCrabCooldown
-                        && crabCount < maxChildren
-                        && UnityEngine.Random.value < 0.4f
-                    )
-                    {
-                        ChangeState(State.LayCrab);
-                    }
-                    else if (dist < attackRange * 2 && UnityEngine.Random.value < 0.2f)
-                        ChangeState(State.HeadcrabSwarm);
-                    else if (dist < 18f && UnityEngine.Random.value < 0.15f)
-                        ChangeState(State.ChargeAttack);
-                    else if (dist < mortarRange && Time.time - lastMortarTime > mortarCooldown)
-                    {
-                        if (Random.Range(0, 3) == Random.Range(0, 3))
-                            ChangeState(State.BallsackMortarAttack);
-                        else
-                            ChangeState(State.MortarAttack);
-                    }
-                    else if (
-                        Time.time - lastThrowTime > throwCooldown &&
-                        FindNearestThrowable() != null &&
-                        dist < throwRange && FindNearestThrowable() != lastAttemptedThrowable &&
-                        UnityEngine.Random.value < 0.3f
-                    )
-                    {
-                        targetThrowable = FindNearestThrowable();
-                        throwApproachStartTime = Time.time;
-                        isApproachingThrowable = true;
-                        ChangeState(State.ThrowObject);
-                    }
-
-                    break;
-
-                case State.Attack:
-                    if (playerTransform == null || dist > attackRange * 1.5f)
-                        ChangeState(State.Hunt);
-                    break;
-
-                case State.MortarAttack:
-                    if (playerTransform == null || dist > mortarRange * 1.5f)
-                        ChangeState(State.Hunt);
-                    break;
-
-                case State.LayCrab:
-                    if (Time.time - lastLayCrabTime > layCrabCooldown && crabCount < maxChildren)
-                        ChangeState(State.LayCrab);
-                    else
-                        ChangeState(State.Hunt);
-                    break;
-
-                case State.Damaged:
-                    if (Time.time > nextStateChangeTime)
-                        ChangeState(playerTransform != null ? State.Hunt : State.Patrol);
-                    break;
-
-                case State.ScurryingToWeb:
-                    if (
-                        targetWebNode != null
-                        && Vector3.Distance(transform.position, targetWebNode.position) < 3f
-                    )
-                        ChangeState(State.DamagingWeb);
-                    break;
-
-                case State.DamagingWeb:
-                    if (webDamageTimer <= 0f)
-                    {
-                        // Web destroyed, advance to next campaign phase
-                        // ChangeState(State.Hunt);
-                    }
-                    break;
-
-                case State.ForceWalkTo:
-                    if (!hasForceWalkToTarget)
-                    {
-                        ChangeState(State.Patrol);
-                    }
-                    else
-                    {
-                        float distToTarget = Vector3.Distance(transform.position, forceWalkToTarget);
-                        if (distToTarget < 3f)
-                        {
-                            if (campaignState != CampaignState.Phase4)
-                            {
-                                hasForceWalkToTarget = false;
-                                noNoAttacky = false;
-                                didDamageWebThisFrame = false;
-                                ChangeState(State.Hunt);
-                            }
-                            else
-                            {
-                                PlayAnim(lairJump, true, 3.18f);
-                                stupid = true;
-                            }
-                        }
-                    }
-                    break;
-            }
+            if (target.GetComponentInParent<GNPC>() is { } npc) return npc.transform.position;
+            return target.position - Vector3.up * (64f * HU);
         }
 
-        public bool stupid = false; // im running out of time so im not gonna name this anything
-
-        private void ChangeState(State newState)
+        bool InView(Transform target, float angle)
         {
-            if (currentState == newState)
-                return;
-
-            if (isSpooking)
-            {
-                return;
-            }
-
-            if (stayInPlace && (newState == State.Attack || newState == State.ChargeAttack || newState == State.SlamAttack))
-            {
-                // Stay in current state or switch to Hunt if valid ranged attacks are available
-                return;
-            }
-
-            if (MapManager.IsInAMap())
-            {
-                // make it so if it hasnt been attacked yet, it cant hunt or attack
-                if (
-                    !hasBeenAttackedYet
-                    && (
-                        newState == State.Hunt
-                        || newState == State.Attack
-                        || newState == State.MortarAttack
-                        || newState == State.LayCrab
-                    )
-                )
-                {
-                    return;
-                }
-
-                if (noNoAttacky)
-                {
-                    if (
-                        newState == State.Hunt
-                        || newState == State.Attack
-                        || newState == State.MortarAttack
-                        || newState == State.LayCrab
-                    )
-                    {
-                        ChangeState(State.Patrol);
-                        return;
-                    }
-                }
-            }
-
-            if (
-    playerTransform != null
-    && Time.time - GTHealth.LastPlayerSpawnTime < GTHealth.PlayerSpawnProtectionDuration
-)
-            {
-                // Don't change to attack/hunt states
-                if (newState == State.Hunt || newState == State.Attack)
-                    return;
-            }
-
-            previousState = currentState;
-            currentState = newState;
-            HandleStateChange();
+            Vector3 to = Flat(target.position - transform.position);
+            return to.sqrMagnitude < .01f || Vector3.Dot(transform.forward, to.normalized) > Mathf.Cos(angle * .5f * Mathf.Deg2Rad);
         }
 
-        private int PoolSize = 32;
-        private readonly Queue<GameObject> _pool = new Queue<GameObject>();
-        private static readonly Quaternion _identity = Quaternion.identity;
-
-        public void Footstep(Vector3 position)
+        // bounds to bounds, the way VJ.GetNearestDistance has it.
+        float NearestDistance(Transform target)
         {
-            if (_pool.Count == 0) return;
-
-            var obj = _pool.Dequeue();
-            obj.transform.position = position;
-            obj.SetActive(true);
-
-            this.DelayedAction(2f, () =>
-            {
-                obj.SetActive(false);
-                _pool.Enqueue(obj);
-            });
+            var npc = target.GetComponentInParent<GNPC>();
+            var col = npc ? npc.GetComponentInChildren<Collider>() : null;
+            var mine = body.bounds;
+            mine.Encapsulate(transform.position);
+            if (!col) return Mathf.Max(0f, Vector3.Distance(mine.ClosestPoint(target.position), target.position) - 16f * HU);
+            Vector3 theirs = col.bounds.ClosestPoint(mine.center);
+            return Vector3.Distance(mine.ClosestPoint(theirs), theirs);
         }
 
-        public float currentScurryTime = 0f;
-        public bool isInAlert = false;
-
-        protected override void HandleStateChange()
+        void UpdateEnemy()
         {
-            isInAlert = false;
-            switch (currentState)
+            float now = Time.time;
+            if (enemy && (!Hostile(enemy) || now - enemySeenTime > EnemyTimeout)) enemy = null;
+            Transform best = null;
+            float nearest = SightDistance;
+            foreach (var target in Targets())
             {
-                case State.Intro:
-                    break;
-
-                case State.Patrol:
-                    SetRandomPatrolTarget();
-                    break;
-
-                case State.Hunt:
-                    if (previousState == State.Patrol || previousState == State.Idle)
-                    {
-                        isInAlert = true;
-                    }
-                    break;
-
-                case State.Attack:
-                    isAttacking = false;
-                    break;
-
-                case State.MortarAttack:
-                    isMortaring = false;
-                    break;
-
-                case State.LayCrab:
-                    isLayingCrab = false;
-                    break;
-
-                case State.Damaged:
-                    nextStateChangeTime = Time.time + 2f;
-                    break;
-
-                case State.ScurryingToWeb:
-                    isScurryingToWeb = true;
-                    // basically what this does is if the gonarch doesnt reach the web in 20 seconds, it teleports to it
-                    currentScurryTime = Time.time + 8f;
-                    SetWebTarget();
-                    break;
-
-                case State.DamagingWeb:
-                    isDamagingWeb = true;
-                    webDamageTimer = webDamageTime;
-                    didDamageWebThisFrame = false; 
-                    break;
-
-                case State.Dead:
-                    break;
-
-                case State.ForceWalkTo:
-                    break;
-
-                case State.LaunchChildAttack:
-                    isAttacking = false;
-                    break;
-
-                case State.SlamAttack:
-                    isAttacking = false;
-                    break;
-
-                case State.BallsackMortarAttack:
-                    isMortaring = false;
-                    break;
-
-                case State.IncrementalFollow:
-                    break;
+                float distance = Vector3.Distance(transform.position, target.position);
+                if (distance >= nearest || (!InView(target, SightAngle) && target != enemy) || !CanSee(target)) continue;
+                nearest = distance;
+                best = target;
             }
+            if (best)
+            {
+                enemy = best;
+                enemySeenAt = FeetOf(best);
+                enemySeenTime = now;
+            }
+            if (enemy)
+            {
+                if (!alerted) OnAlert();
+                alertedUntil = now + Random.Range(14f, 16f);
+            }
+            else if (now > alertedUntil) alerted = false;
         }
 
-        private void HandleCurrentState()
+        void OnAlert()
         {
-            switch (currentState)
-            {
-                case State.Intro:
-                    HandleIntro();
-                    break;
-
-                case State.Idle:
-                    HandleIdle();
-                    break;
-
-                case State.Patrol:
-                    HandlePatrol();
-                    break;
-
-                case State.Hunt:
-                    HandleHunt();
-                    break;
-
-                case State.Attack:
-                    HandleAttack();
-                    break;
-
-                case State.MortarAttack:
-                    HandleMortarAttack();
-                    break;
-
-                case State.LayCrab:
-                    HandleLayCrab();
-                    break;
-
-                case State.Damaged:
-                    HandleDamaged();
-                    break;
-
-                case State.ScurryingToWeb:
-                    HandleScurryingToWeb();
-                    break;
-
-                case State.DamagingWeb:
-                    HandleDamagingWeb();
-                    break;
-
-                case State.ForceWalkTo:
-                    HandleForceWalkTo();
-                    break;
-
-                case State.ThrowObject:
-                    HandleThrowObject();
-                    break;
-
-                case State.LaunchChildAttack:
-                    if (!isAttacking)
-                        StartNamedCoroutine("GonarchLaunchChild", PerformLaunchChildAttack());
-                    break;
-
-                case State.SlamAttack:
-                    if (!isAttacking)
-                        StartNamedCoroutine("GonarchSlam", PerformSlamAttack());
-                    break;
-
-                case State.BallsackMortarAttack:
-                    if (!isMortaring)
-                        StartNamedCoroutine("GonarchBallsackMortar", PerformBallsackMortarAttack());
-                    break;
-
-                case State.HeadcrabSwarm:
-                    if (!isAttacking)
-                        StartNamedCoroutine("GonarchHeadcrabSwarm", PerformHeadcrabSwarm());
-                    break;
-
-                case State.ChargeAttack:
-                    if (!isAttacking)
-                        StartNamedCoroutine("GonarchChargeAttack", PerformChargeAttack());
-                    break;
-
-                case State.IncrementalFollow:
-                    HandleIncrementalFollow();
-                    break;
-
-                case State.Taunt:
-                    HandleTaunt();
-                    break;
-            }
+            alerted = true;
+            Sound(alertSounds);
         }
 
-        public bool isSpooking = false;
-        public bool didSpookFirst = false;
-        public bool didSpookLast = false;
-        public void Spook(bool isSecond)
-        {
-            GameObject Spook = MapManager.Instance.getSpookNodes(isSecond);
-            if(!isSecond)
-            {
-                if (didSpookFirst)
-                {
-                    return;
-                }
-                didSpookFirst = true;
-                this.rb.isKinematic = true;
-                // teleport to spook
-                Warp(new Vector3(22.5735f, -1.508f, -99.33f), false);
-                this.transform.rotation = Spook.transform.rotation;
-                PlayAnim("gonarch_reference_skeleton_c4a2c_finalchase_reach1");
-                isSpooking = true;
-                stayInPlace = true;          
-            }
-            else
-            {
-                if (didSpookLast)
-                {
-                    return;
-                }
-                didSpookLast = true;
-                this.rb.isKinematic = true;
-                // teleport to spook
-                Warp(Spook.transform, false);
-                this.transform.rotation = Spook.transform.rotation;
-                float delay = 2.03f;
-                this.DelayedAction(delay, () => PlaySound(alertSounds));
-                this.DelayedAction(delay, () => MusicPlayer.PlayMusic(67));
-                PlayAnim("gonarch_reference_skeleton_c4a2b_crystal_ambush", true, 4.04f);
-                isSpooking = true;
-                stayInPlace = true;
-            }
-        }
+        // vj thinks ten times a second, so that happens in Update.
+        protected override void Think() { }
 
-        public void StartAscension()
-        {
-            // using incremental follow to go through the ascension sequence
-            incrementalFollow = true;
-            // set stuff
-            IFTargets.Clear();
-            IFTargetTimes.Clear();
-            currentIFTarget = null;
-
-            Transform firstPoint = GameObject.Find("tnum1")?.transform;
-            Transform secondPoint = GameObject.Find("tnum2")?.transform;
-            Transform thirdPoint = GameObject.Find("tnum3")?.transform;
-            Transform fourthPoint = GameObject.Find("tnum4")?.transform;
-
-            // Add null checks
-            if (firstPoint == null || secondPoint == null || thirdPoint == null || fourthPoint == null)
-            {
-                Debug.LogError("[Gonarch] StartAscension: One or more target points not found in scene!");
-                Debug.LogError($"tnum1: {(firstPoint != null ? "Found" : "NULL")}");
-                Debug.LogError($"tnum2: {(secondPoint != null ? "Found" : "NULL")}");
-                Debug.LogError($"tnum3: {(thirdPoint != null ? "Found" : "NULL")}");
-                Debug.LogError($"tnum4: {(fourthPoint != null ? "Found" : "NULL")}");
-                incrementalFollow = false;
-                return;
-            }
-
-            IFTargets.Add(firstPoint, "gonarch_reference_skeleton_c4a2b_crystal_jump");
-            IFTargetTimes.Add(firstPoint, 3.18f);
-            IFTargets.Add(secondPoint, "gonarch_reference_skeleton_c4a2b_ledge_exit");
-            IFTargetTimes.Add(secondPoint, 4.14f);
-            IFTargets.Add(thirdPoint, "gonarch_reference_skeleton_c4a2b_crystal_enter");
-            IFTargetTimes.Add(thirdPoint, 3.13f);
-            IFTargets.Add(fourthPoint, "gonarch_reference_skeleton_c4a2c_final_fall");
-            IFTargetTimes.Add(fourthPoint, 8.18f);
-
-            PlayAnimBeforeFirst = true;
-
-            Debug.Log("[Gonarch] StartAscension: Setup complete, starting incremental follow");
-            // start at the beginning
-            ChangeState(State.IncrementalFollow);
-            SetNextIncrementalTarget();
-        }
-
-        public float lastTimeIncrementalFollowCheck = 0f;
-        public bool PlayAnimBeforeFirst = true;
-        private bool isPlayingTargetAnimation = false;
-        private float animationEndTime = 0f;
-        private bool waitingForTeleport = false; // ADD THIS LINE
-
-        /// chatgpt cuz im LAZY
-        private void HandleIncrementalFollow()
-        {
-            if (currentIFTarget == null || rb == null)
-            {
-                Debug.Log("[Gonarch] HandleIncrementalFollow: Setting next target");
-                SetNextIncrementalTarget();
-                if (currentIFTarget == null)
-                {
-                    Debug.Log("[Gonarch] HandleIncrementalFollow: No targets available, switching to Patrol");
-                    ChangeState(State.Patrol);
-                    return;
-                }
-            }
-
-            // Handle initial animation
-            if (PlayAnimBeforeFirst)
-            {
-                // teleport and rotate and play anim
-                Warp(currentIFTarget.position);
-                transform.rotation = currentIFTarget.rotation;
-                rb.linearVelocity = Vector3.zero;
-
-                string animToPlay = IFTargets[currentIFTarget];
-                if (!string.IsNullOrEmpty(animToPlay))
-                {
-                    Debug.Log($"[Gonarch] Playing initial animation: {animToPlay}");
-                    PlayAnim(animToPlay, true, IFTargetTimes[currentIFTarget]);
-                    isPlayingTargetAnimation = true;
-                    waitingForTeleport = true; // ADD THIS LINE
-                                               // Don't set animationEndTime here since TeleportToRootAfterAnim will handle it
-                }
-                PlayAnimBeforeFirst = false;
-                return; // EXIT HERE - don't do movement logic
-            }
-
-            // If we're waiting for teleport or playing animation, don't do anything
-            if (waitingForTeleport || (isPlayingTargetAnimation && Time.time < animationEndTime))
-            {
-                rb.linearVelocity = Vector3.zero; // Stay still during animation
-                return;
-            }
-            else if (isPlayingTargetAnimation && Time.time >= animationEndTime)
-            {
-                // Animation finished, move to next target
-                isPlayingTargetAnimation = false;
-                SetNextIncrementalTarget();
-                if (currentIFTarget == null)
-                {
-                    Debug.Log("[Gonarch] HandleIncrementalFollow: Sequence complete, switching to Patrol");
-                    incrementalFollow = false;
-                    ChangeState(State.Patrol);
-                    return;
-                }
-            }
-
-            Vector3 dir = (currentIFTarget.position - transform.position);
-            dir.y = 0;
-            float dist = dir.magnitude;
-
-            Debug.Log($"[Gonarch] HandleIncrementalFollow: Target: {currentIFTarget.name}, Distance: {dist:F2}");
-
-            if (dist < 3f)
-            {
-                Debug.Log($"[Gonarch] HandleIncrementalFollow: Reached target {currentIFTarget.name}");
-
-                // Stop movement and play target animation
-                rb.linearVelocity = Vector3.zero;
-                Warp(currentIFTarget.position);
-                transform.rotation = currentIFTarget.rotation;
-
-                string animToPlay = IFTargets[currentIFTarget];
-                if (!string.IsNullOrEmpty(animToPlay))
-                {
-                    Debug.Log($"[Gonarch] Playing animation: {animToPlay}");
-                    PlayAnim(animToPlay, true, IFTargetTimes[currentIFTarget]);
-                    isPlayingTargetAnimation = true;
-                    waitingForTeleport = true; // ADD THIS LINE
-                                               // Don't set animationEndTime here since TeleportToRootAfterAnim will handle it
-                }
-                return; // EXIT HERE - don't play walk animation
-            }
-
-            // Only play walk animation if we're actually moving
-            if (!isPlayingTargetAnimation && !waitingForTeleport)
-            {
-                // Timeout check
-                if (Time.time - lastTimeIncrementalFollowCheck > 10f)
-                {
-                    lastTimeIncrementalFollowCheck = Time.time;
-                    Debug.Log($"[Gonarch] HandleIncrementalFollow: Timeout, warping to {currentIFTarget.name}");
-                    Warp(currentIFTarget.position);
-                }
-
-                dir.Normalize();
-                rb.linearVelocity = dir * walkSpeed;
-                this.transform.rotation = Quaternion.LookRotation(dir);
-                PlayAnim(walkAnimString); // Only play walk anim when moving
-            }
-        }
-
-        private void SetNextIncrementalTarget()
-        {
-            if (IFTargets.Count == 0)
-            {
-                currentIFTarget = null;
-                incrementalFollow = false;
-                isPlayingTargetAnimation = false;
-                waitingForTeleport = false;
-                return;
-            }
-            GetComponentsInChildren<TwoBoneIKConstraint>().ForEach(c => c.weight = 0); // reset ik constraints to prevent weird limb stuff after teleport
-            GetComponentInChildren<Rig>().weight = 0; // often re-enabled during animations, so reset it too
-            var targets = IFTargets.Keys.ToList();
-
-            if (currentIFTarget == null)
-            {
-                currentIFTarget = targets[0];
-                Debug.Log($"[Gonarch] SetNextIncrementalTarget: Starting with {currentIFTarget.name}");
-            }
-            else
-            {
-                int currentIndex = targets.IndexOf(currentIFTarget);
-                if (currentIndex >= 0)
-                {
-                    int nextIndex = (currentIndex + 1);
-                    if (nextIndex >= targets.Count)
-                    {
-                        // Sequence complete
-                        Debug.Log("[Gonarch] SetNextIncrementalTarget: Sequence complete");
-                        currentIFTarget = null;
-                        incrementalFollow = false;
-                        isPlayingTargetAnimation = false;
-                        waitingForTeleport = false;
-                        return;
-                    }
-                    currentIFTarget = targets[nextIndex];
-                    Debug.Log($"[Gonarch] SetNextIncrementalTarget: Moving to {currentIFTarget.name}");
-                }
-                else
-                {
-                    currentIFTarget = targets[0];
-                    Debug.Log($"[Gonarch] SetNextIncrementalTarget: Resetting to {currentIFTarget.name}");
-                }
-            }
-
-            lastTimeIncrementalFollowCheck = Time.time;
-        }
-
-        private bool isTaunting = false; // to lazy to move this to the top with the other variables
-
-        private void HandleTaunt()
-        {
-            if (isTaunting)
-                return;
-
-            StartNamedCoroutine("GonarchTaunt", PerformTaunt());
-        }
-
-        public string forceTaunt = "";
-
-        private IEnumerator PerformTaunt()
-        {
-            isTaunting = true;
-            if (tauntAnimStrings != null && tauntAnimStrings.Length > 0)
-            {
-                if (!string.IsNullOrEmpty(forceTaunt))
-                {
-                    PlayAnim(forceTaunt);
-                    yield return new WaitForSeconds(tauntAnimationLengths[forceTaunt]);
-                    forceTaunt = "";
-                }
-                else
-                {
-                    string tauntAnim = tauntAnimStrings[Random.Range(0, tauntAnimStrings.Length)];
-                    PlayAnim(tauntAnim);
-                    yield return new WaitForSeconds(tauntAnimationLengths[tauntAnim]);
-                }
-            }
-            isTaunting = false;
-            ChangeState(State.Hunt);
-        }
-
-        private IEnumerator PerformHeadcrabSwarm()
-        {
-            isAttacking = true;
-            PlayAnim(layCrabAnimString); // Or a unique swarm animation
-            PlaySound(birthSounds);
-            yield return new WaitForSeconds(0.3f);
-
-            int swarmCount = 5; // Number of headcrabs to launch
-            for (int i = 0; i < swarmCount && crabCount < maxChildren; i++)
-            {
-                Transform spawnPoint = crabSpawnPoints[Random.Range(0, crabSpawnPoints.Length)];
-                Headcrab crab = (Headcrab)Plugin.Instance.SpawnHeadcrab(
-                    spawnPoint.position,
-                    Quaternion.identity,
-                    HeadcrabType.Baby
-                );
-                childrenGonarch.Add(crab);
-                crabCount++;
-                yield return new WaitForSeconds(0.1f); // Small delay between launches
-            }
-
-            yield return new WaitForSeconds(1.0f);
-            isAttacking = false;
-            ChangeState(State.Hunt);
-        }
-
-        public Quaternion lookRotation = Quaternion.identity;
-
-        private IEnumerator PerformChargeAttack()
-        {
-            isAttacking = true;
-            PlayAnim(chargeStartAnimString);
-            PlaySound(alertSounds);
-            yield return new WaitForSeconds(3.007f);
-            lookRotation = Quaternion.LookRotation((playerTransform.position - transform.position).normalized);
-            Vector3 dir = (playerTransform.position - transform.position).normalized;
-            dir.y = 0; // so it doesnt magically fly upwards
-
-            float chargeDuration = 8f;
-            float chargeSpeed = runSpeed * 1.2f;
-            float chargeRange = 20f;
-            bool hitSomething = false;
-            bool hitPlayer = false;
-            bool exceededRange = false;
-
-            PlayAnim(chargeRunAnimString);
-
-            float startTime = Time.time;
-            while (Time.time - startTime < chargeDuration && !hitSomething)
-            {
-                if (playerTransform != null)
-                {
-                    rb.linearVelocity = dir * chargeSpeed;
-
-                    // make dir slowly adjust to face the player over time
-                    Vector3 toPlayer = (playerTransform.position - transform.position).normalized;
-                    dir = Vector3.Slerp(dir, toPlayer, Time.deltaTime * 0.5f);
-
-                    // Check direct collision with player
-                    if (Vector3.Distance(transform.position, playerTransform.position) < 3f)
-                    {
-                        hitSomething = true;
-                        hitPlayer = true;
-                        break;
-                    }
-
-                    // if the gonarch passed the player, stop the charge and play "gonarch_reference_skeleton_ChargeStop" (looks like its stumbling and cant stop until it finally does)
-                    if (Vector3.Dot(dir, toPlayer) < 0)
-                    {
-                        exceededRange = true;
-                        break;
-                    }
-
-                    // Raycast ahead for any obstacle
-                    Vector3 rayOrigin = transform.position + Vector3.up * 1.2f;
-                    // set ray distance to scale of gonarch * 1.3
-                    float rayDistance = transform.localScale.magnitude * 2.5f;
-                    if (Physics.Raycast(rayOrigin, dir, out RaycastHit hitInfo, rayDistance))
-                    {
-                        hitSomething = true;
-
-                        break;
-                    }
-                }
-                yield return null;
-            }
-
-            rb.linearVelocity = Vector3.zero;
-            PlaySound(attackHitSounds);
-
-            if (hitPlayer && playerTransform != null)
-            {
-                GTHealth.Instance.Damage(80f, "Gonarch"); // Heavy damage only if player was hit
-                Vector3 knockbackDir = (playerTransform.position - transform.position).normalized;
-                GTHealth.Instance.DoLaunch(knockbackDir * 25f);
-                PlayAnim(attackAnimString);
-            }
-            else if (hitSomething)
-            {
-                // do nothing
-                PlayAnim(chargeHitAnimString);
-            }
-            else if (exceededRange)
-            {
-                PlayAnim("gonarch_reference_skeleton_ChargeStop");
-                // anim length is 4.04f, add force to rb to simulate it sliding from the speed
-                rb.AddForce(dir * (chargeSpeed * 0.5f), ForceMode.VelocityChange);
-                yield return new WaitForSeconds(4.04f);
-            }
-            else
-            {
-                PlayAnim("gonarch_reference_skeleton_ChargeCancel");
-            }
-
-            if (!exceededRange)
-            {
-                yield return new WaitForSeconds(3f);
-            }
-            isAttacking = false;
-            ChangeState(State.Hunt);
-        }
-
-        private void HandleThrowObject()
-        {
-            if (isThrowing || playerTransform == null || targetThrowable == null)
-                return;
-
-            // If not close enough, move toward the throwable
-            float distToThrowable = Vector3.Distance(transform.position, targetThrowable.transform.position);
-
-            if (isApproachingThrowable)
-            {
-                // Timeout check
-                if (Time.time - throwApproachStartTime > throwApproachTimeout)
-                {
-                    // Give up
-                    isApproachingThrowable = false;
-                    targetThrowable = null;
-                    ChangeState(State.Hunt);
-                    lastAttemptedThrowable = targetThrowable; // if it didnt work this time, dont even bother trying again
-                    return;
-                }
-
-                // Move toward the throwable
-                Vector3 dir = (targetThrowable.transform.position - transform.position);
-                dir.y = 0;
-                float dist = dir.magnitude;
-
-                if (dist > 4f)
-                {
-                    rb.linearVelocity = dir.normalized * runSpeed;
-                    SmoothLookAt(targetThrowable.transform.position, turnSpeed);
-                    PlayAnim(runAnimString);
-                    return;
-                }
-                else
-                {
-                    // Arrived near the throwable, now position behind it
-                    isApproachingThrowable = false;
-                }
-            }
-
-            // Position behind the throwable (relative to player)
-            Vector3 toPlayer = (playerTransform.position - targetThrowable.transform.position).normalized;
-            Vector3 behindPos = targetThrowable.transform.position - toPlayer * 2.5f; // 2.5 units behind
-
-            // check if the behind position is reachable (not inside a wall)
-            RaycastHit hitInfo;
-            if (Physics.Linecast(transform.position + Vector3.up * 1f, behindPos + Vector3.up * 1f, out hitInfo))
-            {
-                // If linecast hits something, adjust behindPos to be in front of the obstacle
-                behindPos = hitInfo.point + hitInfo.normal * 1f;
-            }
-
-            float distToBehind = Vector3.Distance(transform.position, behindPos);
-
-            if (distToBehind > 4f)
-            {
-                // Move to behind position
-                Vector3 dir = (behindPos - transform.position);
-                dir.y = 0;
-                rb.linearVelocity = dir.normalized * walkSpeed;
-                SmoothLookAt(behindPos, turnSpeed);
-                PlayAnim(walkAnimString);
-                // Timeout check
-                if (Time.time - throwApproachStartTime > throwApproachTimeout)
-                {
-                    // Give up
-                    isApproachingThrowable = false;
-                    targetThrowable = null;
-                    ChangeState(State.Hunt);
-                    lastAttemptedThrowable = targetThrowable; // if it didnt work this time, dont even bother trying again
-                    return;
-                }
-                return;
-            }
-            else
-            {
-                // At behind position, face player and throw
-                rb.linearVelocity = Vector3.zero;
-                SmoothLookAt(playerTransform.position, turnSpeed);
-                PlayAnim(attackAnimString);
-
-                StartNamedCoroutine("GonarchThrow", PerformThrowObject());
-            }
-        }
-
-        private IEnumerator PerformLaunchChildAttack()
-        {
-            isAttacking = true;
-            PlayAnim(attackAnimString); // Use your unique animation name
-            PlaySound(birthSounds);
-            yield return new WaitForSeconds(0.2f);
-
-            if (crabSpawnPoints != null && crabSpawnPoints.Length > 0 && crabCount < maxChildren)
-            {
-                Transform spawnPoint = crabSpawnPoints[UnityEngine.Random.Range(0, crabSpawnPoints.Length)];
-                Headcrab crab = (Headcrab)Plugin.Instance.SpawnHeadcrab(
-                    spawnPoint.position,
-                    Quaternion.identity,
-                    HeadcrabType.Baby
-                );
-                childrenGonarch.Add(crab);
-                crabCount++;
-
-                // Launch toward player
-                if (playerTransform != null)
-                {
-                    Rigidbody crabRb = crab.GetComponent<Rigidbody>();
-                    Physics.IgnoreCollision(crab.GetComponent<Collider>(), this.GetComponent<Collider>());
-                    Vector3 launchDir = (playerTransform.position - spawnPoint.position).normalized;
-                    // Replace this block in PerformLaunchChildAttack
-                    float power = Vector3.Distance(playerTransform.position, spawnPoint.position) * 2f;
-                    if (float.IsNaN(power) || float.IsInfinity(power))
-                        power = 25f; // fallback to a reasonable default
-                    crabRb.AddForce(launchDir * power, ForceMode.Impulse); // Adjust force as needed
-                }
-            }
-            yield return new WaitForSeconds(1.0f);
-            isAttacking = false;
-            ChangeState(State.Hunt);
-        }
-
-        private IEnumerator PerformSlamAttack()
-        {
-            isAttacking = true;
-            PlayAnim("gonarch_reference_skeleton_Shockwave"); // Use your unique slam animation
-            PlaySound(alertSounds);
-            yield return new WaitForSeconds(1.65f);
-            PlaySound(attackSounds);
-            PlaySound(attackHitSounds);
-
-            if (playerTransform != null)
-            {
-                float dist = Vector3.Distance(transform.position, playerTransform.position);
-                if (dist < attackRange * 1.9f)
-                {
-                    float damage = Mathf.Lerp(50f, 20f, dist / 8); // 50 dmg close, 20 far
-                    GTHealth.Instance.Damage(damage, "Gonarch");
-
-                    Vector3 launchDir = (playerTransform.position - transform.position).normalized * 2f + Vector3.up * 1.6f;
-                    GTHealth.Instance.DoLaunch(launchDir);
-                }
-            }
-            yield return new WaitForSeconds(1.27f);
-            isAttacking = false;
-            ChangeState(State.Hunt);
-        }
-
-        private IEnumerator PerformBallsackMortarAttack()
-        {
-            isMortaring = true;
-            PlayAnim("gonarch_reference_skeleton_a_BallSpit"); // too lazy to make it a varible
-            PlaySound(sackSounds);
-            yield return new WaitForSeconds(0.17f);
-
-            if (playerTransform != null && crabSpawnPoints != null && crabSpawnPoints.Length > 0)
-            {
-                Transform birthPoint = crabSpawnPoints[UnityEngine.Random.Range(0, crabSpawnPoints.Length)];
-                Vector3 target = playerTransform.position + Vector3.up * 1.5f;
-                for (int i = 0; i < 5; i++)
-                {
-                    Vector3 offset = birthPoint.up * ((i - 2) * 1.2f); // Spread mortars in X
-                    SpawnBallsackMortar(birthPoint.position + offset, target);
-                }
-            }
-            lastMortarTime = Time.time;
-            yield return new WaitForSeconds(2.0f);
-            isMortaring = false;
-            ChangeState(State.Hunt);
-        }
-
-        private void SpawnBallsackMortar(Vector3 spawnPos, Vector3 target)
-        {
-            if (mortarPrefab != null)
-            {
-                GameObject mortarObj = Instantiate(mortarPrefab, spawnPos, Quaternion.identity);
-                mortarObj.transform.localScale = mortarObj.transform.localScale * 0.6f;
-                Rigidbody mortarRb = mortarObj.GetComponent<Rigidbody>();
-                GonarchMortar mortarScript = mortarObj.AddComponent<GonarchMortar>();
-                Vector3 velocity = (target - spawnPos).normalized * 18f;
-                mortarRb.AddForce(velocity, ForceMode.VelocityChange);
-                mortarScript.baseGon = this;
-                mortarScript.Init();
-            }
-        }
-
-        private IEnumerator PerformThrowObject()
-        {
-            isThrowing = true;
-            yield return new WaitForSeconds(0.3f);
-
-            if (targetThrowable != null && playerTransform != null)
-            {
-                Vector3 toPlayer = (playerTransform.position - this.transform.position).normalized;
-                targetThrowable.Throw(toPlayer + new Vector3(0, 0.2f, 0), Vector3.Distance(playerTransform.position, this.transform.position) * 1.7f, this);
-            }
-
-            lastThrowTime = Time.time;
-            yield return new WaitForSeconds(1.0f);
-            isThrowing = false;
-            targetThrowable = null;
-            ChangeState(State.Hunt);
-        }
-
-        private GonarchThrowable FindNearestThrowable()
-        {
-            var all = GonarchThrowable.Instances;
-            int count = all.Count;
-            if (count == 0)
-                return null;
-
-            Vector3 selfPos = transform.position;
-            float minDistSqr = throwRange * throwRange;
-            GonarchThrowable nearest = null;
-
-            for (int i = 0; i < count; i++)
-            {
-                var diff = all[i].transform.position - selfPos;
-                float dSqr = diff.sqrMagnitude;
-                if (dSqr < minDistSqr)
-                {
-                    minDistSqr = dSqr;
-                    nearest = all[i];
-                }
-            }
-
-            return nearest;
-        }
-
-        private void HandleIdle()
-        {
-            if (mindControl)
-            {
-                if (rb != null)
-                    rb.linearVelocity = new Vector3(0, rb.linearVelocity.y, 0);
-            }
-            else
-            {
-                if (rb != null)
-                    rb.linearVelocity = Vector3.zero;
-            }
-            PlayAnim(idleAnimString);
-        }
-
-        private void HandlePatrol()
-        {
-            if (rb == null)
-                return;
-
-            if (stayInPlace && !mindControl)
-            {
-                if (rb != null)
-                    rb.linearVelocity = Vector3.zero;
-                PlayAnim(idleAnimString);
-                return;
-            }
-
-            if (mindControl)
-            {
-                // Movement handled by HandleMindControlMovement
-                if (mindControlMovementInput.magnitude > 0.1f)
-                {
-                    PlayAnim(walkAnimString);
-                }
-                else
-                {
-                    PlayAnim(idleAnimString);
-                }
-                return;
-            }
-
-            if (waitingAtNode)
-            {
-                nodeWaitTimer -= Time.deltaTime;
-                if (nodeWaitTimer <= 0f)
-                {
-                    waitingAtNode = false;
-                    SetRandomPatrolTarget();
-                }
-                PlayAnim(idleAnimString);
-                return;
-            }
-
-            Vector3 dir = (patrolTarget - transform.position);
-            dir.y = 0;
-            float dist = dir.magnitude;
-            if (dist < 3f)
-            {
-                waitingAtNode = true;
-                nodeWaitTimer = nodeWaitTime;
-                PlayAnim(idleAnimString);
-                return;
-            }
-            dir.Normalize();
-            rb.linearVelocity = dir * walkSpeed;
-            SmoothLookAt(patrolTarget, turnSpeed);
-            PlayAnim(walkAnimString);
-        }
-
-        private void HandleHunt()
-        {
-            if (mindControl)
-            {
-                if (mindControlMovementInput.magnitude > 0.1f)
-                {
-                    PlayAnim(mindControlSpeed >= runSpeed ? runAnimString : walkAnimString);
-                }
-                else
-                {
-                    PlayAnim(idleAnimString);
-                }
-                return;
-            }
-
-            if (playerTransform == null)
-            {
-                ChangeState(State.Patrol);
-                return;
-            }
-
-            Vector3 dir = (playerTransform.position - transform.position);
-            float dist = dir.magnitude;
-
-            if (dist < attackRange)
-            {
-                ChangeState(State.Attack);
-                return;
-            }
-            else if (dist < mortarRange && Time.time - lastMortarTime > mortarCooldown)
-            {
-                ChangeState(State.MortarAttack);
-                return;
-            }
-
-            dir.Normalize();
-
-            if (!stayInPlace && rb != null)
-            {
-                Vector3 horizontalVelocity = new Vector3(
-                    dir.x * runSpeed,
-                    rb.linearVelocity.y,
-                    dir.z * runSpeed
-                );
-                rb.linearVelocity = horizontalVelocity;
-                PlayAnim(runAnimString);
-            }
-            else if (stayInPlace && rb != null)
-            {
-                rb.linearVelocity = Vector3.zero;
-                PlayAnim(idleAnimString);
-            }
-
-            SmoothLookAt(playerTransform.position, turnSpeed);
-            PlayAnim(runAnimString);
-        }
-
-        private void HandleAttack()
-        {
-            if (isAttacking || playerTransform == null)
-                return;
-            StartNamedCoroutine("GonarchAttack", PerformMeleeAttack());
-        }
-
-        private void HandleMortarAttack()
-        {
-            if (isMortaring || playerTransform == null)
-                return;
-            StartNamedCoroutine("GonarchMortar", PerformMortarAttack());
-        }
-
-        private void HandleLayCrab()
-        {
-            if (isLayingCrab)
-                return;
-            StartNamedCoroutine("GonarchLayCrab", PerformLayCrab());
-        }
-
-        private void HandleDamaged()
-        {
-            if (rb != null)
-                rb.linearVelocity = Vector3.zero;
-            PlayAnim(painAnimString);
-        }
-
-        private void SetRandomPatrolTarget()
-        {
-            if (campaignState != CampaignState.None && currentPatrolNode != null)
-            {
-                // get the next patrol node in the list that matches the current campaign state, if its at the end of the list, loop back to the start
-                int currentIndex = patrolNodes.IndexOf(currentPatrolNode);
-                for (int i = 1; i <= patrolNodes.Count; i++)
-                {
-                    int nextIndex = (currentIndex + i) % patrolNodes.Count;
-                    if (patrolNodes[nextIndex].state == campaignState)
-                    {
-                        currentPatrolNode = patrolNodes[nextIndex];
-                        break;
-                    }
-                }
-
-                patrolTarget = currentPatrolNode.position;
-                return;
-            }
-            Vector2 rand = UnityEngine.Random.insideUnitCircle.normalized * 15f;
-            patrolTarget = transform.position + new Vector3(rand.x, 0, rand.y);
-        }
-
-        private void PlayAnim(string animName, bool teleportToRootAfter = false, float lengthOfAnim = 0f)
-        {
-            if (animator != null && !string.IsNullOrEmpty(animName))
-            {
-                if (currentAnimation == animName)
-                    return;
-
-                if (animName == introAnimString || currentAnimation == lairJump || currentAnimation == "gonarch_reference_skeleton_Intro_Before" || currentAnimation == "thegoon" || currentAnimation == "gonarch_reference_skeleton_c4a2c_chase_jump" || incrementalFollow || currentState == State.IncrementalFollow)
-                {
-                    // play intro anim without crossfade, so it doesnt look like it fades into the ground
-                    // or if the anim is lairjump, it shouldnt crossfade either
-                    animator.Play(animName);
-                }
-                else
-                {
-                    animator.CrossFade(animName, 0.2f);
-                }
-                if (teleportToRootAfter)
-                {
-                    StartCoroutine(TeleportToRootAfterAnim(animName, lengthOfAnim));
-                }
-                currentAnimation = animName;
-            }
-        }
-
-        public IEnumerator TeleportToRootAfterAnim(string animName, float length = 0f)
-        {
-            if (animator == null)
-            {
-                waitingForTeleport = false;
-                yield break;
-            }
-
-            yield return new WaitForSeconds(length);
-
-            Transform root = animator.gameObject.transform.Find("gonarch_reference_skeleton").Find("ROOT");
-            if (root != null)
-            {
-                Vector3 rootPos = root.position - new Vector3(0, 2.577155f, 0);
-                Warp(rootPos);
-
-                Debug.Log("Teleported Gonarch to ROOT position after animation: " + animName);
-
-                if (animName.Contains(lairJump))
-                {
-                    forceTaunt = tauntAnimStrings[0];
-                    hasForceWalkToTarget = false;
-                    noNoAttacky = false;
-                    didDamageWebThisFrame = false;
-                }
-            }
-
-            if(animName == "gonarch_reference_skeleton_c4a2b_crystal_ambush")
-            {
-                isSpooking = false;
-                stayInPlace = false;
-                this.rb.isKinematic = false;
-                noNoAttacky = false;
-            }
-
-            // ADD THIS: Move to next target after teleport
-            if (incrementalFollow && IFTargets.Count > 0)
-            {
-                SetNextIncrementalTarget();
-                Debug.Log($"[Gonarch] Moving to next target after teleport: {(currentIFTarget != null ? currentIFTarget.name : "SEQUENCE COMPLETE")}");
-            }
-
-            // Reset flags
-            waitingForTeleport = false;
-            isPlayingTargetAnimation = false;
-            Debug.Log($"[Gonarch] Animation and teleport complete for: {animName}");
-        }
-
-        private void PlaySound(AudioClip[] clips)
-        {
-            if (clips == null || clips.Length == 0 || audioSource == null)
-                return;
-
-            float randomPitch = Random.Range(0.8f, 1.2f);
-            audioSource.pitch = randomPitch;
-
-            AudioClip clip = clips[UnityEngine.Random.Range(0, clips.Length)];
-            if (clip != null)
-                audioSource.PlayOneShot(clip);
-        }
-
-        // too lazy to put this at the top :P
-        public enum AttackType
-        {
-            Testicle, // like 20% chance
-            Hit1, // like 40% chance
-            Hit2, // like 40% chance
-        }
-
-        private IEnumerator PerformMeleeAttack()
-        {
-            isAttacking = true;
-
-            AttackType attackType;
-            float roll = UnityEngine.Random.value;
-            if (roll < 0.2f)
-                attackType = AttackType.Testicle;
-            else if (roll < 0.6f)
-                attackType = AttackType.Hit1;
-            else
-                attackType = AttackType.Hit2;
-
-            string animToPlay = "";
-            float damage = 0f;
-            float delayBeforeCanHitAgain = 0f;
-            float knockbackForce = 13f;
-            float attackRange = this.attackRange;
-            Vector3 specialLaunchDirectionMult = this.transform.forward + Vector3.up * 2f;
-            switch (attackType)
-            {
-                case AttackType.Testicle:
-                    animToPlay = attackAnimString;
-                    damage = meleeDamage * 1.5f;
-                    delayBeforeCanHitAgain = 1.2f;
-                    knockbackForce = 20f;
-                    // completely forward launch, no vertical component
-                    specialLaunchDirectionMult = this.transform.forward;
-                    // attack range stays the same
-                    break;
-
-                case AttackType.Hit1:
-                    animToPlay = MeleStab1String;
-                    damage = meleeDamage;
-                    delayBeforeCanHitAgain = 0.8f;
-                    specialLaunchDirectionMult = (this.transform.forward * 2) + Vector3.down * 0.2f;
-                    attackRange += 2f;
-                    break;
-
-                case AttackType.Hit2:
-                    animToPlay = MeleStab2String;
-                    damage = meleeDamage;
-                    delayBeforeCanHitAgain = 0.8f;
-                    attackRange += 2f;
-                    specialLaunchDirectionMult = (this.transform.forward * 2) + Vector3.down * 0.2f;
-                    break;
-            }
-
-            PlayAnim(animToPlay);
-            PlaySound(attackSounds);
-            PlaySound(alertSounds);
-            yield return new WaitForSeconds(0.5f);
-            if (
-                playerTransform != null
-                && Vector3.Distance(transform.position, playerTransform.position) < attackRange + 1f
-            )
-            {
-                GTHealth.Instance.Damage(damage, "Gonarch");
-                PlaySound(attackHitSounds);
-
-                Vector3 knockbackDir = (playerTransform.position - transform.position).normalized;
-                // add specialLaunchDirectionMult to knockbackDir
-                knockbackDir += specialLaunchDirectionMult;
-                GTHealth.Instance.DoLaunch(knockbackDir * knockbackForce);
-            }
-            yield return new WaitForSeconds(delayBeforeCanHitAgain);
-            isAttacking = false;
-            if (mindControl)
-            {
-                currentState = State.Idle;
-            }
-            else
-            {
-                ChangeState(State.Hunt);
-            }
-        }
-
-        private IEnumerator PerformMortarAttack()
-        {
-            isMortaring = true;
-            PlayAnim(mortarAnimString);
-            PlaySound(sackSounds);
-            yield return new WaitForSeconds(0.7f);
-            // spawn multiple mortars in a spread
-            int mortarCount = UnityEngine.Random.Range(8, 19);
-            for (int i = 0; i < mortarCount; i++)
-            {
-                SpawnMortar();
-                yield return new WaitForSeconds(0.02f);
-            }
-            lastMortarTime = Time.time;
-            isMortaring = false;
-            if (mindControl)
-            {
-                currentState = State.Idle;
-            }
-            else
-            {
-                ChangeState(State.Hunt);
-            }
-        }
-
-        public void SpawnMortar()
-        {
-            if (playerTransform != null && mortarPrefab != null && mortarSpawnPoint != null)
-            {
-                Quaternion randomRot = Quaternion.Euler(
-                    UnityEngine.Random.Range(0f, 360f),
-                    UnityEngine.Random.Range(0f, 360f),
-                    UnityEngine.Random.Range(0f, 360f)
-                );
-                GameObject mortarObj = Instantiate(
-                    mortarPrefab,
-                    mortarSpawnPoint.position,
-                    randomRot
-                );
-                Rigidbody mortarRb = mortarObj.GetComponent<Rigidbody>();
-                GonarchMortar mortarScript = mortarObj.AddComponent<GonarchMortar>();
-                if (mortarRb != null)
-                {
-                    // random chance to just be up and have a bit of a random dir velocity
-                    if (Random.Range(0, 5) == Random.Range(0, 5))
-                    {
-                        Vector3 randomDir = (
-                            playerTransform.position - mortarSpawnPoint.position
-                        ).normalized;
-                        randomDir += new Vector3(
-                            UnityEngine.Random.Range(-1f, 1f),
-                            UnityEngine.Random.Range(0f, 1f),
-                            UnityEngine.Random.Range(-1f, 1f)
-                        );
-                        mortarRb.AddForce(
-                            randomDir.normalized * 15f + Vector3.up * 10f,
-                            ForceMode.VelocityChange
-                        );
-                        mortarScript.baseGon = this;
-                        mortarScript.Init();
-                        return;
-                    }
-
-                    Vector3 velocity = CalculateMortarVelocity(
-                        mortarSpawnPoint.position,
-                        playerTransform.position + Vector3.up * 1.5f,
-                        5f
-                    );
-
-                    // add a bit of random spread to the velocity
-                    velocity += new Vector3(
-                        UnityEngine.Random.Range(-2f, 2f),
-                        UnityEngine.Random.Range(-1f, 1f),
-                        UnityEngine.Random.Range(-2f, 2f)
-                    );
-
-                    mortarRb.AddForce(velocity, ForceMode.VelocityChange);
-                }
-                mortarScript.baseGon = this;
-                mortarScript.Init();
-            }
-        }
-
-        private IEnumerator PerformLayCrab()
-        {
-            isLayingCrab = true;
-            PlayAnim(layCrabAnimString);
-            PlaySound(birthSounds);
-            yield return new WaitForSeconds(0.6f);
-            if (crabSpawnPoints != null && crabSpawnPoints.Length > 0 && crabCount < maxChildren)
-            {
-                Transform spawnPoint = crabSpawnPoints[
-                    UnityEngine.Random.Range(0, crabSpawnPoints.Length)
-                ];
-                Headcrab crab = (Headcrab)
-                    Plugin.Instance.SpawnHeadcrab(
-                        spawnPoint.position,
-                        Quaternion.identity,
-                        HeadcrabType.Baby
-                    );
-                crab.onDeathOrDestroyed += () =>
-                {
-                    crabCount--;
-                    childrenGonarch.Remove(crab);
-                    Scream();
-                };
-                childrenGonarch.Add(crab);
-                crabCount++;
-            }
-            lastLayCrabTime = Time.time;
-            yield return new WaitForSeconds(1.2f);
-            isLayingCrab = false;
-            if (mindControl)
-            {
-                currentState = State.Idle;
-            }
-            else
-            {
-                ChangeState(State.Hunt);
-            }
-        }
-
-        // when a baby headcrab dies, the mother gonarch screams in mourning
-        public void Scream()
-        {
-            PlaySound(alertSounds);
-            hasBeenAttackedYet = true;
-        }
-
-        private Vector3 CalculateMortarVelocity(Vector3 start, Vector3 target, float arcHeight)
-        {
-            Vector3 toTarget = target - start;
-            Vector3 toTargetXZ = new Vector3(toTarget.x, 0, toTarget.z);
-            float y = toTarget.y;
-            float xz = toTargetXZ.magnitude;
-
-            // Prevent NaN by ensuring we have valid input values
-            if (xz < 0.1f)
-            {
-                // Target is too close horizontally, use a simple upward trajectory
-                return Vector3.up * 10f + transform.forward * 5f;
-            }
-
-            // Ensure arcHeight is reasonable
-            arcHeight = Mathf.Max(arcHeight, 1f);
-
-            // Calculate time of flight with safety checks
-            float gravity = Mathf.Abs(Physics.gravity.y);
-            if (gravity < 0.1f)
-                gravity = 9.81f; // Fallback gravity
-
-            float sqrtTerm1 = Mathf.Sqrt(2 * arcHeight / gravity);
-            float sqrtTerm2 = Mathf.Sqrt(2 * Mathf.Max(y - arcHeight, 0.1f) / gravity);
-
-            float t = sqrtTerm1 + sqrtTerm2;
-
-            // Prevent division by very small numbers
-            if (t < 0.1f)
-                t = 0.5f;
-
-            Vector3 velocityY = Vector3.up * Mathf.Sqrt(2 * gravity * arcHeight);
-            Vector3 velocityXZ = toTargetXZ / t;
-
-            Vector3 result = velocityXZ + velocityY;
-
-            // Final safety check for NaN values
-            if (float.IsNaN(result.x) || float.IsNaN(result.y) || float.IsNaN(result.z))
-            {
-                // Fallback to a simple trajectory
-                Vector3 fallbackDirection = (target - start).normalized;
-                return fallbackDirection * 15f + Vector3.up * 10f;
-            }
-
-            return result;
-        }
-
-        private void SmoothLookAt(Vector3 targetPosition, float turnSpeed)
-        {
-            Vector3 direction = (targetPosition - transform.position).normalized;
-            direction.y = 0f;
-            if (direction.sqrMagnitude < 0.01f)
-                return;
-
-            Quaternion targetRotation = Quaternion.LookRotation(direction);
-            transform.rotation = Quaternion.RotateTowards(
-                transform.rotation,
-                targetRotation,
-                turnSpeed * Time.deltaTime * 100f
-            );
-        }
-
-        private void SmoothLookAt(Quaternion targetRotation, float turnSpeed)
-        {
-            Quaternion UpdatedTargDir = targetRotation;
-            UpdatedTargDir.y = 0f;
-            if (UpdatedTargDir.ToEuler().sqrMagnitude < 0.01f)
-                return;
-
-            transform.rotation = Quaternion.RotateTowards(
-                transform.rotation,
-                targetRotation,
-                turnSpeed * Time.deltaTime * 100f
-            );
-        }
         protected override void Update()
         {
-            if (isDead) return;
-
             base.Update();
+            if (!IsNetworkReplica) Go();
+            if (isDead || !canThink || IsNetworkReplica || Time.time < nextTick) return;
+            nextTick = Time.time + .1f;
+            Brain();
+        }
 
-            if (mindControl)
+        void Brain()
+        {
+            float now = Time.time;
+            UpdateEnemy();
+            Mutter();
+            if (currentHealth <= SecondPhase && !hurt)
             {
-                HandleMindControlMovement();
-                HandleCurrentState();
+                hurt = true;
+                protectedNow = true;
+            }
+            if (enemy && !charging && move != Move.Hurt) faceDirection = Flat(enemy.position - transform.position);
+            if (Busy) return;
+            travelTo = null;
+            move = Move.None;
+            if (protectedNow && !wentDown)
+            {
+                wentDown = true;
+                StartCoroutine(Collapse());
+                return;
+            }
+            if (!enemy)
+            {
+                Wander();
+                return;
+            }
+            wanderTo = null;
+            bool visible = enemySeenTime == now;
+            float near = NearestDistance(enemy), distance = Vector3.Distance(transform.position, enemy.position);
+            if (!barrages && distance <= BusyRange && now > nextTaunt) { StartTaunt(); return; }
+            if (!barrages && distance <= BusyRange && now > nextBirth) { TryBirth(); return; }
+            if (barrages && now > nextBarrage && distance <= MortarRange) StartCoroutine(Barrage());
+            bool ahead = Vector3.Dot(transform.forward, faceDirection.normalized) > AttackCos;
+            if (visible && ahead && now > nextCharge && distance > ChargeMin && near < ChargeMax) { StartCoroutine(ChargeAttack()); return; }
+            if (visible && ahead && near < MeleeStart) { StartMelee(); return; }
+            if (visible && ahead && now > nextRange && now > barrageUntil && distance < MortarRange) { StartRange(); return; }
+            if (visible && near < MeleeStart)
+            {
+                wish = Vector3.zero;
+                Play("idle");
+                return;
+            }
+            Travel(enemySeenAt, RunSpeed);
+        }
+
+        void Mutter()
+        {
+            if (!breathSource.isPlaying) Sound(BreathSounds, breathSource);
+            if (Time.time < nextIdleSound || Busy || SuppressSourceIdleVoice) return;
+            nextIdleSound = Time.time + Sound(enemy ? MoanSounds : ChatSounds) + Random.Range(2f, 6f);
+        }
+
+        void Wander()
+        {
+            if (wanderTo is { } goal)
+            {
+                if (Time.time < nextWander && Flat(goal - transform.position).magnitude > 1.5f)
+                {
+                    Travel(goal, WalkSpeed);
+                    return;
+                }
+                wanderTo = null;
+                nextWander = Time.time + Random.Range(3f, 7f);
+            }
+            wish = Vector3.zero;
+            faceDirection = Vector3.zero;
+            if (animator && animator.Current?.activity != "ACT_IDLE") animator.SetActivity("ACT_IDLE");
+            if (Time.time < nextWander) return;
+            nextWander = Time.time + Random.Range(3f, 7f);
+            if (Random.Range(1, 4) != 1) return;
+            Vector2 way = Random.insideUnitCircle.normalized * Random.Range(4f, 10f);
+            wanderTo = transform.position + new Vector3(way.x, 0f, way.y);
+            nextWander = Time.time + 8f;
+        }
+
+        void Travel(Vector3 goal, float speed)
+        {
+            travelTo = goal;
+            travelSpeed = speed;
+            Steer();
+        }
+
+        // the agent works out where to go, her body and her clips do the going.
+        void Steer()
+        {
+            if (travelTo is not { } goal) return;
+            Vector3 way = Flat(NextStep(goal));
+            if (way.sqrMagnitude < .04f) { wish = Vector3.zero; Play("idle"); return; }
+            bool going = wish != Vector3.zero;
+            way = FitThrough(way.normalized, Flat(goal - transform.position).magnitude);
+            if (Time.time < detourUntil) way = Quaternion.Euler(0f, 70f * detourSide, 0f) * way;
+            // the way ahead changes in jumps. she curves into it, as fast as ever.
+            float toward = Quaternion.LookRotation(way).eulerAngles.y;
+            if (!going) { heading = toward; headingSpeed = 0f; }
+            else heading = Mathf.SmoothDampAngle(heading, toward, ref headingSpeed, .04f, Mathf.Infinity, Time.deltaTime);
+            way = Quaternion.Euler(0f, heading, 0f) * Vector3.forward;
+            wish = way * travelSpeed;
+            faceDirection = way;
+            Play(travelSpeed > WalkSpeed + 1f ? "run" : "walk");
+        }
+
+        Vector3 NextStep(Vector3 goal)
+        {
+            Vector3 straight = goal - transform.position;
+            if (!Navigating) return straight;
+            if (agent.isOnOffMeshLink)
+            {
+                Vector3 over = Flat(agent.currentOffMeshLinkData.endPos - transform.position);
+                if (over.magnitude > 1.5f) return over;
+                agent.CompleteOffMeshLink();
+            }
+            agent.isStopped = false;
+            agent.speed = travelSpeed;
+            if (Time.time >= nextPath)
+            {
+                nextPath = Time.time + .4f;
+                if (NavMesh.SamplePosition(goal, out var to, 6f, Walkable)) agent.SetDestination(to.position);
+                else agent.ResetPath();
+            }
+            if (!agent.hasPath || agent.remainingDistance < 1.5f) return straight;
+            Vector3 way = Flat(agent.desiredVelocity);
+            return way.sqrMagnitude > .04f ? way : agent.steeringTarget - transform.position;
+        }
+
+        // maps bake their navmesh for somebody a lot thinner, so the path cuts corners she would hang on.
+        // she looks ahead with her own size and takes the nearest way that she fits through.
+        Vector3 FitThrough(Vector3 way, float distance)
+        {
+            if (Time.time >= nextLook)
+            {
+                nextLook = Time.time + .1f;
+                distance = Mathf.Min(distance, 3f);
+                float best = -1f, side = swerve < 0f ? -1f : 1f;
+                for (int i = 0; i < 13; i++)
+                {
+                    float angle = (i + 1) / 2 * 15f * (i % 2 == 1 ? side : -side);
+                    float clear = Clearance(Vector3.zero, Quaternion.Euler(0f, angle, 0f) * way, distance, out _);
+                    if (clear <= best + .05f) continue;
+                    best = clear;
+                    swerve = angle;
+                    if (clear >= distance) break;
+                }
+            }
+            return Quaternion.Euler(0f, swerve, 0f) * way;
+        }
+
+        float Clearance(Vector3 from, Vector3 way, float distance, out Vector3 wall, bool people = false)
+        {
+            const float radius = HullWidth * .5f - .04f;
+            Vector3 low = transform.position + from + Vector3.up * (Step + radius), high = transform.position + from + Vector3.up * (HullHeight - radius);
+            int count = Physics.CapsuleCastNonAlloc(low, high, radius, way, hits, distance, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            float clear = distance;
+            wall = Vector3.zero;
+            for (int i = 0; i < count; i++)
+                if (hits[i].distance > 0f && hits[i].distance < clear && hits[i].normal.y < .6f && InTheWay(hits[i].collider, people))
+                {
+                    clear = hits[i].distance;
+                    wall = hits[i].normal;
+                }
+            if (!people) return clear;
+
+            // that shape is round underneath and she isnt, so people get checked from the ground up. what fits under her can stay there.
+            low = transform.position + from + Vector3.up * radius;
+            count = Physics.CapsuleCastNonAlloc(low, high, radius, way, hits, distance, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < count; i++)
+            {
+                var c = hits[i].collider;
+                if (hits[i].distance >= clear || c.bounds.max.y < transform.position.y + Step || !IsPerson(c)) continue;
+                Vector3 to = Flat(c.bounds.center - transform.position - from);
+                if (Vector3.Dot(to, way) <= 0f) continue;
+                clear = hits[i].distance;
+                wall = -to.normalized;
+            }
+            return clear;
+        }
+
+        bool IsPerson(Collider c) => !c.transform.IsChildOf(transform) &&
+            ((GTPlayer.Instance && c.transform.IsChildOf(GTPlayer.Instance.transform)) || c.GetComponentInParent<GNPC>());
+
+        // loose props get shoved. whoever she is after is where she wants to be, but she still cant walk through them.
+        bool InTheWay(Collider c, bool people)
+        {
+            if (c.transform.IsChildOf(transform)) return false;
+            if (GTPlayer.Instance && c.transform.IsChildOf(GTPlayer.Instance.transform)) return people;
+            var npc = c.GetComponentInParent<GNPC>();
+            if (npc) return people || !(enemy && enemy.IsChildOf(npc.transform));
+            return !(c.attachedRigidbody && !c.attachedRigidbody.isKinematic);
+        }
+
+        NavMeshQueryFilter Walkable => new NavMeshQueryFilter { agentTypeID = agent.agentTypeID, areaMask = agent.areaMask };
+
+        bool Navigating => agent && agent.enabled && agent.isOnNavMesh;
+
+        // the agent only takes her where she says, so it never fights the charge and the lunges.
+        void SyncAgent()
+        {
+            if (!agent) return;
+            if (Navigating && Flat(agent.nextPosition - transform.position).magnitude < 1.5f)
+            {
+                if (agent.isOnOffMeshLink) return;
+                agent.nextPosition = transform.position;
+                if (Busy || wish == Vector3.zero || isBeingMindControlled || !canThink) agent.isStopped = true;
+                return;
+            }
+            if (Time.time < nextPlace) return;
+            nextPlace = Time.time + .5f;
+            agent.enabled = false;
+            if (!NavMesh.SamplePosition(transform.position, out _, 1.5f, Walkable)) return;
+            agent.enabled = true;
+            nextPath = 0f;
+        }
+
+        static Vector3 Flat(Vector3 v) => new Vector3(v.x, 0f, v.z);
+
+        static readonly (string clip, float at, Vector2 damage, float angle, bool knock)[] Melees =
+        {
+            ("MeleeStab1", .4f, new Vector2(30f, 38f), 50f, false),
+            ("Shockwave", 1.6f, new Vector2(60f, 70f), 180f, true),
+            ("web_slash", 1.3f, new Vector2(30f, 38f), 50f, false),
+        };
+
+        static readonly string[] Stabs = { "MeleeStab1", "MeleeStab2", "SACK_WHACK_ATTACK" };
+
+        // seconds into the clip that each ball leaves, and how long until she may do it again.
+        static readonly (string clip, SpitKind kind, float wide, float[] at, Vector2 rest)[] Volleys =
+        {
+            ("BallSpit", SpitKind.Spit, 300f, new[] { .8f, .8f, .8f, .8f }, new Vector2(5f, 8f)),
+            ("BallSpit_3x", SpitKind.Spit, 300f, new[] { .8f, .8f, .8f, 1.9f, 1.9f, 1.9f, 3.5f, 3.5f, 3.5f }, new Vector2(10f, 16f)),
+            ("MortarSpit", SpitKind.Bomb, 200f, new[] { 2.2f, 2.2f, 2.2f, 2.2f, 2.2f }, new Vector2(7f, 10f)),
+            ("MortarSpit_Rapid", SpitKind.Bomb, 700f, new[] { 1f, 1f, 1f, 1.6f, 1.6f, 1.6f, 2.3f, 2.3f, 2.3f }, new Vector2(10f, 18f)),
+        };
+
+        void StartMelee() => StartMelee(Random.Range(0, Melees.Length));
+
+        void StartMelee(int which)
+        {
+            var melee = Melees[which];
+            Sound(attackSounds);
+            PlayMove(Move.Melee, which == 0 ? Stabs[Random.Range(0, Stabs.Length)] : melee.clip);
+            StartCoroutine(MeleeLands(which));
+        }
+
+        IEnumerator MeleeLands(int which)
+        {
+            var melee = Melees[which];
+            yield return new WaitForSeconds(melee.at);
+            if (isDead || move != Move.Melee) yield break;
+            if (melee.knock) Thump();
+            MeleeHit(Random.Range(melee.damage.x, melee.damage.y), melee.angle, melee.knock ? transform.forward * (560f * HU) + Vector3.up * (Random.Range(200f, 280f) * HU) : Vector3.zero);
+        }
+
+        void StartRange() => StartRange(barrages ? 3 : Random.Range(0, Volleys.Length));
+
+        void StartRange(int which)
+        {
+            Sound(attackSounds);
+            PlayMove(Move.Range, Volleys[which].clip);
+            StartCoroutine(Volley(which));
+        }
+
+        IEnumerator Volley(int which)
+        {
+            var volley = Volleys[which];
+            float began = Time.time;
+            nextRange = began + volley.at[0] + Random.Range(volley.rest.x, volley.rest.y);
+            foreach (float at in volley.at)
+            {
+                while (Time.time - began < at) yield return null;
+                if (isDead || move != Move.Range) yield break;
+                Spit(barrages ? SpitKind.Acid : volley.kind, volley.wide);
+            }
+        }
+
+        // she sheds pools of acid for a while without stopping whatever else she was doing.
+        IEnumerator Barrage()
+        {
+            nextBarrage = Time.time + 19f + 12f * .6f;
+            barrageUntil = float.MaxValue;
+            for (int i = 0; i < 12; i++)
+            {
+                yield return new WaitForSeconds(Random.Range(.4f, .8f));
+                if (isDead) yield break;
+                if (!enemy) continue;
+                Spit(SpitKind.Acid, 1100f);
+                Spit(SpitKind.Acid, 1100f);
+            }
+            barrageUntil = Time.time + 2f;
+        }
+
+        void StartTaunt()
+        {
+            nextTaunt = Time.time + Random.Range(8f, 16f);
+            if (nextBirth == 0f) nextBirth = Time.time + 3f;
+            Sound(TauntSounds);
+            PlayMove(Move.Taunt, Random.Range(0, 2) == 0 ? "Taunt" : "Taunt_OnDeath_Laugh");
+        }
+
+        // seven seconds on the floor where nothing hurts, then she gets up looking worse and only spits acid.
+        IEnumerator Collapse()
+        {
+            float length = PlayMove(Move.Hurt, "c4a2a_injured");
+            faceDirection = Vector3.zero;
+            ShowDamage();
+            GPhys.PhysNetwork.PhysNetworking.PublishNpcEffect(this, "gonarchhurt", transform.position, Vector3.zero);
+            Sound(TauntSounds);
+            yield return new WaitForSeconds(.4f);
+            Thump();
+            yield return new WaitForSeconds(Mathf.Max(0f, length - .4f));
+            barrages = true;
+            protectedNow = false;
+        }
+
+        void ShowDamage()
+        {
+            var skin = StudioAssets.Material("gonarch_gonarch_dmg1_d");
+            if (!skin || !Rig) return;
+            foreach (var renderer in Rig.Renderers) if (renderer) renderer.sharedMaterial = skin;
+        }
+
+        IEnumerator ChargeAttack()
+        {
+            nextCharge = Time.time + Random.Range(26f, 30f);
+            PlayMove(Move.Charge, "idletoCharge");
+            busyUntil = float.MaxValue;
+            yield return new WaitForSeconds(.8f);
+            Sound(Clips("gonarch_roar_sing1"));
+            yield return new WaitForSeconds(1.87f);
+            if (isDead) yield break;
+            charging = true;
+            chargeLanded = false;
+            Vector3 way = faceDirection.sqrMagnitude > .01f ? faceDirection.normalized : transform.forward;
+            faceDirection = way;
+            Play("charge", true);
+            float began = Time.time, nextShake = 0f;
+            while (Time.time - began < 1.7f && !chargeLanded && !isDead)
+            {
+                if (Time.time > nextShake)
+                {
+                    nextShake = Time.time + .45f;
+                    Shake(16f, 1f, 2000f);
+                }
+                if (blockedTime > .25f) break;
+                ChargeInto();
+                yield return new WaitForFixedUpdate();
+            }
+            if (isDead) yield break;
+            Thump();
+            Play("ChargeStop", true);
+            charging = false;
+            // she keeps sliding, and still flattens whoever is in the way.
+            for (float stop = Time.time + animator.SequenceDuration(); Time.time < stop && !isDead;)
+            {
+                if (!chargeLanded && Time.time - began < 5f && animator.Cycle < .4f) ChargeInto();
+                yield return new WaitForFixedUpdate();
+            }
+            busyUntil = 0f;
+        }
+
+        void ChargeInto()
+        {
+            Vector3 middle = transform.position + transform.forward * (60f * HU);
+            foreach (var target in new List<Transform>(Targets()))
+            {
+                if (Vector3.Distance(FeetOf(target), middle) > ChargeHit || !CanSee(target)) continue;
+                chargeLanded = true;
+                Hurt(target, Random.Range(70f, 80f), transform.forward * (1000f * HU) + Vector3.up * (400f * HU), DamageType.Crush);
                 return;
             }
         }
 
-        public override string GetCurrentState()
+        void Thump()
         {
-            return currentState.ToString();
+            Shake(16f, 1f, 2000f);
+            Sound(Clips("gonarch_thump1"));
         }
 
-        protected override void OnDie()
+        void Hurt(Transform target, float damage, Vector3 knock, DamageType type)
         {
-            currentState = State.Dead;
-
-            PlayAnim(deathAnimString);
-            PlaySound(deathSounds);
-
-            AchievementsManager.Instance.UnlockAchievement("ach_the_nutcracker");
-
-            if (rb != null)
-                rb.isKinematic = true;
-            if (bodyCollider != null)
-                bodyCollider.enabled = false;
-            MusicPlayer.StopMusic();
-
-            if (MapManager.IsInAMap())
+            if (target == Player)
             {
-                StartCoroutine(AfterDeathCampaign());
+                GTHealth.Instance.Damage(damage, type, "Gonarch");
+                if (knock != Vector3.zero) GTHealth.Instance.DoLaunch(knock);
+                return;
             }
+            RetroPlayerTargets.DamageTarget(target, damage, type, "Gonarch", this);
+            var npc = target.GetComponentInParent<GNPC>();
+            if (knock != Vector3.zero && npc && npc.TryGetComponent<Rigidbody>(out var push) && !push.isKinematic && !npc.isMachineryOrPowerful) push.linearVelocity += knock;
         }
 
-        public IEnumerator AfterDeathCampaign()
+        void MeleeHit(float damage, float angle, Vector3 knock)
         {
-            MusicPlayer.PlayMusic(5, false);
-            // spawns 5 vortigaunts after 5 seconds in a circle around 1353, -463, -1227
-            yield return new WaitForSeconds(20f);
-            Vector3 spawnCenter = new Vector3(51.83247f, 1.291058f, -27.76326f);
-            float spawnRadius = 11f;
-            int vortCount = 5;
-            for (int i = 0; i < vortCount; i++)
+            Transform aimed = possessedAim is { } aim ? PossessionAimVictim(aim, MeleeReach + HullWidth) : enemy;
+            var mine = body.bounds;
+            mine.Encapsulate(transform.position);
+            Vector3 origin = aimed ? mine.ClosestPoint(aimed.position) : transform.position + transform.forward;
+            float cos = Mathf.Cos(angle * Mathf.Deg2Rad);
+            bool hit = false;
+            foreach (var target in new List<Transform>(Targets()))
             {
-                float angle = i * Mathf.PI * 2f / vortCount;
-                Vector3 spawnPos = spawnCenter + new Vector3(Mathf.Cos(angle), 0, Mathf.Sin(angle)) * spawnRadius;
-                Plugin.Instance.SpawnVortigaunt(spawnPos, Quaternion.identity);
-                GameObject tpEffect = Instantiate(Plugin.Instance.TPTPrtedPrefab, spawnPos, Quaternion.identity);
-                AudioSource source = tpEffect.AddComponent<AudioSource>();
-                source.clip = Plugin.Instance.TeleportSound;
-                source.spatialBlend = 1f;
-                source.Play();
-                yield return new WaitForSeconds(Random.Range(0.01f, 0.2f));
+                var npc = target.GetComponentInParent<GNPC>();
+                var col = npc ? npc.GetComponentInChildren<Collider>() : null;
+                Vector3 closest = col ? col.bounds.ClosestPoint(origin) : target.position;
+                if (Vector3.Distance(origin, closest) > MeleeReach) continue;
+                Vector3 to = Flat(target.position - transform.position);
+                if (angle < 180f && to.sqrMagnitude > .01f && Vector3.Dot(transform.forward, to.normalized) <= cos) continue;
+                hit = true;
+                Hurt(target, damage, knock, DamageType.Slash);
             }
-
-            // then, spawn 2 houndeyes after another 0.5 seconds
-            yield return new WaitForSeconds(0.5f);
-            int houndCount = 2;
-            for (int i = 0; i < houndCount; i++)
-            {
-                float angle = i * Mathf.PI * 2f / houndCount;
-                Vector3 spawnPos = spawnCenter + new Vector3(Mathf.Cos(angle), 0, Mathf.Sin(angle)) * (spawnRadius + 2f);
-                Plugin.Instance.SpawnHoundeye(spawnPos, Quaternion.identity);
-                GameObject tpEffect = Instantiate(Plugin.Instance.TPTPrtedPrefab, spawnPos, Quaternion.identity);
-                AudioSource source = tpEffect.AddComponent<AudioSource>();
-                source.clip = Plugin.Instance.TeleportSound;
-                source.spatialBlend = 1f;
-                source.Play();
-                yield return new WaitForSeconds(Random.Range(0.01f, 0.2f));
-            }
-
-            // spawn 2 alien grunts after another 0.5 seconds
-            yield return new WaitForSeconds(0.5f);
-            int gruntCount = 2;
-            for (int i = 0; i < gruntCount; i++)
-            {
-                float angle = i * Mathf.PI * 2f / gruntCount;
-                Vector3 spawnPos = spawnCenter + new Vector3(Mathf.Cos(angle), 0, Mathf.Sin(angle)) * (spawnRadius + 3f);
-                Plugin.Instance.SpawnAlienGrunt(spawnPos, Quaternion.identity);
-                GameObject tpEffect = Instantiate(Plugin.Instance.TPTPrtedPrefab, spawnPos, Quaternion.identity);
-                AudioSource source = tpEffect.AddComponent<AudioSource>();
-                source.clip = Plugin.Instance.TeleportSound;
-                source.spatialBlend = 1f;
-                source.Play();
-                yield return new WaitForSeconds(Random.Range(0.01f, 0.2f));
-            }
-
-            // spawn 7 headcrabs right after, no delay
-            int crabCount = 7;
-            for (int i = 0; i < crabCount; i++)
-            {
-                float angle = i * Mathf.PI * 2f / crabCount;
-                Vector3 spawnPos = spawnCenter + new Vector3(Mathf.Cos(angle), 0, Mathf.Sin(angle)) * (spawnRadius + 1f);
-                Headcrab crab = (Headcrab)
-                    Plugin.Instance.SpawnHeadcrab(
-                        spawnPos,
-                        Quaternion.identity,
-                        HeadcrabType.Normal
-                    );
-                GameObject tpEffect = Instantiate(Plugin.Instance.TPTPrtedPrefab, spawnPos, Quaternion.identity);
-                AudioSource source = tpEffect.AddComponent<AudioSource>();
-                source.clip = Plugin.Instance.TeleportSound;
-                source.spatialBlend = 1f;
-                source.Play();
-                yield return new WaitForSeconds(Random.Range(0.01f, 0.2f));
-            }
-
-            yield return new WaitForSeconds(15f);
-
-            Vector3 spawnCenter2 = new Vector3(25.10227f, 1.203231f, 4.68182f);
-            float spawnRadius2 = 8f;
-            int vortCount2 = 18;
-
-            for (int i = 0; i < vortCount2; i++)
-            {
-                float angle = i * Mathf.PI * 2f / vortCount2;
-                Vector3 spawnPos = spawnCenter2 + new Vector3(Mathf.Cos(angle), 0, Mathf.Sin(angle)) * spawnRadius2;
-                Plugin.Instance.SpawnVortigaunt(spawnPos, Quaternion.identity);
-                GameObject tpEffect = Instantiate(Plugin.Instance.TPTPrtedPrefab, spawnPos, Quaternion.identity);
-                AudioSource source = tpEffect.AddComponent<AudioSource>();
-                source.clip = Plugin.Instance.TeleportSound;
-                source.spatialBlend = 1f;
-                source.Play();
-                yield return new WaitForSeconds(Random.Range(0.01f, 0.2f));
-            }
-
-            // spawn 12 headcrabs right after, no delay
-            int crabCount2 = 12;
-            for (int i = 0; i < crabCount2; i++)
-            {
-                float angle = i * Mathf.PI * 2f / crabCount2;
-                Vector3 spawnPos = spawnCenter2 + new Vector3(Mathf.Cos(angle), 0, Mathf.Sin(angle)) * (spawnRadius2 + 1f);
-                Headcrab crab = (Headcrab)
-                    Plugin.Instance.SpawnHeadcrab(
-                        spawnPos,
-                        Quaternion.identity,
-                        HeadcrabType.Normal
-                    );
-                GameObject tpEffect = Instantiate(Plugin.Instance.TPTPrtedPrefab, spawnPos, Quaternion.identity);
-                AudioSource source = tpEffect.AddComponent<AudioSource>();
-                source.clip = Plugin.Instance.TeleportSound;
-                source.spatialBlend = 1f;
-                source.Play();
-                yield return new WaitForSeconds(Random.Range(0.01f, 0.2f));
-            }
-
-            // then, spawn 5 houndeyes after another 0.5 seconds
-            yield return new WaitForSeconds(0.5f);
-            int houndCount2 = 5;
-            for (int i = 0; i < houndCount2; i++)
-            {
-                float angle = i * Mathf.PI * 2f / houndCount2;
-                Vector3 spawnPos = spawnCenter2 + new Vector3(Mathf.Cos(angle), 0, Mathf.Sin(angle)) * (spawnRadius2 + 2f);
-                Plugin.Instance.SpawnHoundeye(spawnPos, Quaternion.identity);
-                GameObject tpEffect = Instantiate(Plugin.Instance.TPTPrtedPrefab, spawnPos, Quaternion.identity);
-                AudioSource source = tpEffect.AddComponent<AudioSource>();
-                source.clip = Plugin.Instance.TeleportSound;
-                source.spatialBlend = 1f;
-                source.Play();
-                yield return new WaitForSeconds(Random.Range(0.01f, 0.2f));
-            }
-
-            // spawn 1 bullsquid in the center
-            yield return new WaitForSeconds(1f);
-            Plugin.Instance.SpawnBullSquid(spawnCenter2 + Vector3.up * 0.5f, Quaternion.identity);
-
-            // spawn 2 alien grunts after another 0.5 seconds
-            yield return new WaitForSeconds(0.5f);
-            int gruntCount2 = 2;
-            for (int i = 0; i < gruntCount2; i++)
-            {
-                float angle = i * Mathf.PI * 2f / gruntCount2;
-                Vector3 spawnPos = spawnCenter2 + new Vector3(Mathf.Cos(angle), 0, Mathf.Sin(angle)) * (spawnRadius2 + 3f);
-                Plugin.Instance.SpawnAlienGrunt(spawnPos, Quaternion.identity);
-                GameObject tpEffect = Instantiate(Plugin.Instance.TPTPrtedPrefab, spawnPos, Quaternion.identity);
-                AudioSource source = tpEffect.AddComponent<AudioSource>();
-                source.clip = Plugin.Instance.TeleportSound;
-                source.spatialBlend = 1f;
-                source.Play();
-                yield return new WaitForSeconds(Random.Range(0.01f, 0.2f));
-            }
-
-            yield return new WaitForSeconds(3);
-            // make the portal to the next campaign map at -25.47554, 2.4, -0.04038858
-            var obj = GameObject.Instantiate(Plugin.Instance.TeleporterPrefab);
-            obj.transform.position = new Vector3(-25.47554f, 2.4f, -0.04038858f);
-            var teleporter = obj.AddComponent<Teleporter>();
-            teleporter.teleporterType = Teleporter.TeleporterType.CampaignRoom;
-            teleporter.campaignMapRoom = new XenMines();
-            AudioSource audioSource = teleporter.AddComponent<AudioSource>();
-            audioSource.clip = Plugin.Instance.TeleportSound;
-
-            BoxCollider collider = teleporter.AddComponent<BoxCollider>();
-            collider.isTrigger = true;
-            collider.size = new Vector3(2f, 2f, 2f);
+            Sound(hit ? attackHitSounds : AttackMissSounds);
         }
 
-        protected override void OnDestroy()
+        // where she aims is off by a random corner of her own space, more sideways the faster she fires.
+        void Spit(SpitKind kind, float wide)
         {
-            MusicPlayer.StopMusic();
-            base.OnDestroy();
+            Vector3 goal;
+            if (possessedAim is { } aim) goal = PossessionAimPoint(aim, MortarRange);
+            else if (enemy) goal = FeetOf(enemy);
+            else return;
+            bool small = kind == SpitKind.Spit;
+            Vector3 miss = small ? new Vector3(Random.Range(-60f, 20f), Random.Range(-wide, wide), Random.Range(20f, 60f))
+                : wide > 1000f ? new Vector3(Random.Range(-wide, wide), Random.Range(-wide, wide), Random.Range(-100f, 500f))
+                : new Vector3(Random.Range(-300f, 500f), Random.Range(-wide, wide), Random.Range(-300f, 500f));
+            Vector3 from = transform.position + Vector3.up * (small ? SpitHeight * .5f : SpitHeight);
+            Vector3 velocity = (goal - transform.position - transform.rotation * FromSource(miss)) * (small ? 1.2f : .42f) + Vector3.up * ((small ? 180f : 600f) * HU);
+            GonarchSpit.Launch(this, kind, from, velocity, true);
+            GPhys.PhysNetwork.PhysNetworking.PublishNpcEffect(this, "gonarchspit", from, velocity, new Vector3((int)kind, 0f, 0f));
+        }
+
+        internal override void ReplayNpcEffect(string effect, Vector3 point, Vector3 direction, Vector3 extra)
+        {
+            if (effect == "gonarchspit") GonarchSpit.Launch(this, (SpitKind)Mathf.Clamp((int)extra.x, 0, 2), point, direction, false);
+            else if (effect == "gonarchhurt") ShowDamage();
+            else base.ReplayNpcEffect(effect, point, direction, extra);
+        }
+
+        bool CanBirth() => Time.time > nextBirth && Babies < babyLimit.GetInt();
+
+        bool TryBirth()
+        {
+            nextBirth = Time.time + Random.Range(28f, 38f);
+            Sound(birthSounds);
+            if (PlayMove(Move.Birth, "BebcrabSpawn") <= 0f) return false;
+            StartCoroutine(GiveBirth());
+            return true;
+        }
+
+        static readonly Vector3[] Litter = { new Vector3(-26f, 26f, 10f), new Vector3(26f, -26f, 10f), new Vector3(-26f, 0f, 10f), new Vector3(26f, 0f, 10f) };
+
+        IEnumerator GiveBirth()
+        {
+            yield return new WaitForSeconds(.9f);
+            if (isDead || move != Move.Birth) yield break;
+            foreach (var spot in Litter)
+                if (Babies < babyLimit.GetInt()) SpawnBaby(transform.position + transform.rotation * FromSource(spot));
+        }
+
+        Headcrab SpawnBaby(Vector3 at)
+        {
+            var baby = Plugin.Instance.SpawnHeadcrab(at, transform.rotation, HeadcrabType.Baby) as Headcrab;
+            if (!baby) return null;
+            foreach (var theirs in baby.GetComponentsInChildren<Collider>())
+                foreach (var mine in GetComponents<Collider>()) Physics.IgnoreCollision(theirs, mine);
+            Babies++;
+            childrenGonarch.Add(baby);
+            baby.onDeathOrDestroyed += () =>
+            {
+                Babies--;
+                childrenGonarch.Remove(baby);
+            };
+            return baby;
+        }
+
+        // where the ground under the four legs and the middle averages out. the foot ik covers the difference.
+        bool FindSupport(out float height)
+        {
+            height = 0f;
+            int found = 0;
+            for (int i = 0; i < 5; i++)
+            {
+                Vector3 offset = i == 4 ? Vector3.zero : new Vector3(i % 2 == 0 ? 1.4f : -1.4f, 0f, i < 2 ? 1.4f : -1.4f);
+                Vector3 from = transform.position + transform.rotation * offset + Vector3.up * (Step + .3f);
+                int count = Physics.RaycastNonAlloc(from, Vector3.down, hits, Step * 2f + .6f, groundLayer, QueryTriggerInteraction.Ignore);
+                float top = float.MinValue;
+                for (int k = 0; k < count; k++)
+                    if (hits[k].normal.y > .6f && hits[k].point.y > top && IsGround(hits[k].collider)) top = hits[k].point.y;
+                if (top == float.MinValue) continue;
+                height += top;
+                found++;
+            }
+            if (found == 0) return false;
+            height /= found;
+            return true;
+        }
+
+        void Stand(ref Vector3 at)
+        {
+            // she never leaves the ground on purpose, so once she has it she keeps it, or stepping up onto something would count as flying.
+            bool floor = FindSupport(out float height);
+            if (!grounded)
+            {
+                fallSpeed += 600f * HU * Time.deltaTime;
+                at.y -= fallSpeed * Time.deltaTime;
+            }
+            grounded = floor && (grounded || height > at.y - .02f);
+            if (!grounded) return;
+            fallSpeed = 0f;
+            at.y = Mathf.MoveTowards(at.y, height, Mathf.Min(9f, Mathf.Abs(height - at.y) * 12f) * Time.deltaTime);
+        }
+
+        // how fast the clip itself carries her right now.
+        Vector3 Stride()
+        {
+            if (!animator || animator.Current == null) return Vector3.zero;
+            float at = Mathf.Clamp(animator.Cycle, 0f, .96f), length = animator.SequenceDuration();
+            if (length <= 0f || !animator.SequenceMovement(at, at + .04f, out Vector3 delta, out _)) return Vector3.zero;
+            return transform.rotation * Flat(delta) * (animator.PlaybackRate / (.04f * length));
+        }
+
+        void Turn()
+        {
+            if (faceDirection.sqrMagnitude < .01f) { yawSpeed = 0f; return; }
+            // same top speed, it just eases in and out of it.
+            float yaw = Mathf.SmoothDampAngle(transform.eulerAngles.y, Quaternion.LookRotation(faceDirection).eulerAngles.y, ref yawSpeed, .05f, YawSpeed, Time.deltaTime);
+            transform.rotation = Quaternion.Euler(0f, yaw, 0f);
+        }
+
+        // no rigidbody. the agent carries her, and where there is no navmesh she goes by her own hull.
+        void Go()
+        {
+            float dt = Time.deltaTime;
+            if (dt <= 0f) return;
+            Vector3 was = transform.position, at = was;
+            Stand(ref at);
+            if (isDead)
+            {
+                transform.position = at;
+                return;
+            }
+            SyncAgent();
+            if (isBeingMindControlled && !Busy)
+            {
+                transform.position = at;
+                return;
+            }
+            if (!canThink) wish = Vector3.zero;
+            else if (!Busy) Steer();
+            if (canThink) Turn();
+            var velocity = Busy ? Stride() : wish;
+            if (velocity.sqrMagnitude > .01f && grounded)
+            {
+                Vector3 step = Slide(velocity * dt);
+                if (Navigating && !agent.isOnOffMeshLink)
+                {
+                    agent.Move(step);
+                    step = Flat(agent.nextPosition - was);
+                }
+                at += step;
+                blockedTime = step.magnitude < velocity.magnitude * dt * .3f ? blockedTime + dt : 0f;
+                if (blockedTime > .8f && !Busy)
+                {
+                    blockedTime = 0f;
+                    detourUntil = Time.time + 1.2f;
+                    detourSide = Random.value < .5f ? -1f : 1f;
+                }
+            }
+            else blockedTime = 0f;
+            transform.position = at;
+            Velocity = (at - was) / dt;
+        }
+
+        // as far as her hull goes, then along whatever stopped it.
+        Vector3 Slide(Vector3 step)
+        {
+            Vector3 gone = Vector3.zero;
+            for (int i = 0; i < 2 && step.sqrMagnitude > .000001f; i++)
+            {
+                float length = step.magnitude;
+                Vector3 way = step / length;
+                float clear = Clearance(gone, way, length + .05f, out Vector3 wall, true);
+                if (clear >= length + .05f) return gone + step;
+                float moved = Mathf.Max(0f, clear - .05f);
+                gone += way * moved;
+                step = Vector3.ProjectOnPlane(way * (length - moved), Flat(wall).normalized);
+            }
+            return gone;
+        }
+
+        public override void TakeDamage(float damage, DamageType type)
+        {
+            lastDamage = type;
+            base.TakeDamage(damage, type);
+        }
+
+        public override void TakeDamage(float damage, DamageType type, Vector3 hitPoint, Vector3 normalHit)
+        {
+            lastDamage = type;
+            base.TakeDamage(GroupAt(hitPoint) == Shell ? damage * ShellDamage : damage, type, hitPoint, normalHit);
+        }
+
+        protected override void ApplyDamageAmount(float amount, string context)
+        {
+            if (isDead || protectedNow || lastDamage is DamageType.Acid or DamageType.NerveGas or DamageType.Radiation) return;
+            if (string.Equals(context, "explosion", StringComparison.OrdinalIgnoreCase)) lastDamage = DamageType.Blast;
+            base.ApplyDamageAmount(amount, context);
         }
 
         protected override void OnTakeDamage(float damage)
         {
-            PlaySound(painSounds);
-            hasBeenAttackedYet = true;
-
-            switch (campaignState)
+            if (Time.time > nextPain && currentHealth > 0f)
+                nextPain = Time.time + Mathf.Max(.5f, Sound(painSounds));
+            // VJ's DamageResponse: hurt with nobody to blame, so turn around and look.
+            if (!enemy && !Busy && FindAttacker() is { } attacker)
             {
-                case CampaignState.Phase2:
-                    // take a bit more damage
-                    currentHealth -= damage * 2f;
-                    break;
-
-                case CampaignState.Phase3:
-                    currentHealth -= damage * 4f;
-                    break;
-
-                case CampaignState.Phase4:
-                    currentHealth -= damage * 6f;
-                    break;
-            }
-
-            if (currentState != State.ForceWalkTo)
-            {
-                if (currentState != State.Damaged && (UnityEngine.Random.value < 0.3f || damage > 80))
-                    ChangeState(State.Damaged);
+                enemy = attacker;
+                enemySeenAt = FeetOf(attacker);
+                enemySeenTime = Time.time;
             }
         }
 
-        private void HandleIntro()
+        Transform FindAttacker()
         {
-            if (rb != null)
-                rb.linearVelocity = Vector3.zero;
+            Transform best = null;
+            float nearest = SightDistance;
+            foreach (var target in Targets())
+            {
+                float distance = Vector3.Distance(transform.position, target.position);
+                if (distance >= nearest || !CanSee(target)) continue;
+                nearest = distance;
+                best = target;
+            }
+            return best;
         }
 
-        public NavMeshAgent tempAgent;
-
-        private void HandleScurryingToWeb()
+        protected override void OnDie()
         {
-            if (rb == null || targetWebNode == null)
-            {
-                ChangeState(State.Hunt);
-                return;
-            }
-
-            Vector3 targetPos = campaignState == CampaignState.Phase4 ? targetWebNode.warpPosition.position : targetWebNode.position;
-
-            if (campaignState == CampaignState.Phase4)
-            {
-                targetPos = targetPos - new Vector3(targetPos.x - 2.4f, targetPos.y, targetPos.z);
-            }
-
-            Vector3 dir = (targetPos - transform.position);
-            dir.y = 0;
-            float dist = dir.magnitude;
-
-            if (Time.time > currentScurryTime)
-            {
-                // teleport to the web node
-                Warp(campaignState == CampaignState.Phase4 ? targetPos : targetWebNode.warpPosition.position);
-                ChangeState(State.DamagingWeb);
-            }
-
-            if (dist < 3f)
-            {
-                ChangeState(State.DamagingWeb);
-                return;
-            }
-
-            Vector3 desiredDir = dir.normalized;
-            Vector3 avoidance = Vector3.zero;
-
-            Vector3 origin = transform.position + Vector3.up * 0.5f;
-            float sphereRadius = 0.5f;
-            float sphereDist = 2f;
-
-            // SphereCast forward
-            if (Physics.SphereCast(origin, sphereRadius, transform.forward, out RaycastHit hit, sphereDist))
-            {
-                // steer away from obstacle
-                avoidance += hit.normal;
-            }
-
-            // Slight left SphereCast
-            if (Physics.SphereCast(origin, sphereRadius, Quaternion.AngleAxis(-30, Vector3.up) * transform.forward, out RaycastHit hitL, sphereDist))
-            {
-                avoidance += hitL.normal;
-            }
-
-            // Slight right SphereCast
-            if (Physics.SphereCast(origin, sphereRadius, Quaternion.AngleAxis(30, Vector3.up) * transform.forward, out RaycastHit hitR, sphereDist))
-            {
-                avoidance += hitR.normal;
-            }
-
-            Vector3 finalDir = desiredDir;
-
-            if (avoidance != Vector3.zero)
-            {
-                Vector3 avoidDir = avoidance.normalized;
-                finalDir = Vector3.Lerp(desiredDir, avoidDir, 0.7f).normalized;
-            }
-            // Apply movement
-            if (rb != null)
-            {
-                Vector3 horizontalVelocity = new Vector3(
-                    finalDir.x * runSpeed,
-                    rb.linearVelocity.y,
-                    finalDir.z * runSpeed
-                );
-                rb.linearVelocity = horizontalVelocity;
-            }
-
-            SmoothLookAt(targetWebNode.position, turnSpeed);
-            PlayAnim(runAnimString);
+            wish = Vector3.zero;
+            busyUntil = 0f;
+            charging = false;
+            if (agent) agent.enabled = false;
+            if (musicSource) musicSource.Stop();
+            if (breathSource) breathSource.Stop();
+            DeathSound(deathSounds);
+            Play("death", true);
+            StartCoroutine(FallApart());
         }
 
-        public void Warp(Vector3 position, bool ResetKinematic = true) => StartCoroutine(FrameWarp(position, ResetKinematic));
+        void DeathSound(AudioClip[] clips) => deathSoundEnds = Mathf.Max(deathSoundEnds, Time.time + Sound(clips, deathSource));
 
-        public void Warp(Transform t, bool ResetKinematic = true) => Warp(t.position, ResetKinematic);
-
-        public IEnumerator FrameWarp(Vector3 p, bool ResetKinematic = true)
+        IEnumerator FallApart()
         {
-            if (rb == null)
-                yield break;
-
-            rb.isKinematic = true;
-            rb.velocity = Vector3.zero;
-            rb.angularVelocity = Vector3.zero;
-
-            float timer = 0f;
-
-            while (timer < 0.3f)
-            {
-                rb.transform.position = p;
-
-                yield return new WaitForFixedUpdate();
-                timer += Time.fixedDeltaTime;
-            }
-
-            rb.transform.position = p;
-            if (ResetKinematic)
-            {
-                rb.isKinematic = false;
-            }
-            rb.velocity = Vector3.zero;
-            rb.angularVelocity = Vector3.zero;
+            yield return new WaitForSeconds(1.5f);
+            Thump();
+            DeathSound(Clips("gonarch_explode"));
+            yield return new WaitForSeconds(.3f);
+            Gib();
         }
 
-        public bool didDamageWebThisFrame = false;
-
-        private void HandleDamagingWeb()
+        // where each piece starts and how hard it may be thrown, forward, right and up.
+        static readonly (string model, Vector3 at, Vector2 forward, Vector2 right, Vector2 up)[] Pieces =
         {
-            if (rb != null)
-                rb.linearVelocity = Vector3.zero;
+            ("Gonarch_ball_gib_01", new Vector3(0, 0, 60), new Vector2(-400, 500), new Vector2(-400, 400), new Vector2(-40, 200)),
+            ("Gonarch_ball_gib_02", new Vector3(0, 120, 50), new Vector2(-400, 500), new Vector2(-400, 400), new Vector2(-40, 700)),
+            ("Gonarch_ball_gib_03", new Vector3(0, -120, 50), new Vector2(-400, 500), new Vector2(-400, 400), new Vector2(-40, 70)),
+            ("Gonarch_carapace_gib_01", new Vector3(0, 130, 50), new Vector2(-100, 100), new Vector2(-100, 100), new Vector2(-40, 700)),
+            ("Gonarch_leg_gib_01", new Vector3(44, 110, 60), new Vector2(-500, 400), new Vector2(-440, 440), new Vector2(-40, 700)),
+            ("Gonarch_leg_gib_05", new Vector3(-44, -150, 30), new Vector2(-500, 400), new Vector2(-440, 440), new Vector2(-40, 700)),
+            ("Gonarch_leg_gib_02", new Vector3(44, 140, 30), new Vector2(-440, 440), new Vector2(-440, 440), new Vector2(-40, 70)),
+        };
 
-            if (!didDamageWebThisFrame)
-            {
-                PlayAnim(destroyWebAnimString);
+        static Vector3 FromSource(Vector3 v) => new Vector3(-v.y, v.z, v.x) * HU;
 
-                StartCoroutine(StopDamagingWeb());
-                didDamageWebThisFrame = true;
-            }
-            webDamageTimer -= Time.deltaTime;
-        }
-        
+        static Quaternion FromSource(float pitch, float yaw, float roll) =>
+            Quaternion.AngleAxis(-yaw, Vector3.up) * Quaternion.AngleAxis(pitch, Vector3.right) * Quaternion.AngleAxis(-roll, Vector3.forward);
 
-        public IEnumerator StopDamagingWeb()
+        public override void Gib()
         {
-            Vector3 webgoonpos = targetWebNode.warpPosition.position;
-            Quaternion webgoonrot = targetWebNode.warpPosition.rotation;
-            yield return new WaitForSeconds(1.7f);
-            PlaySound(attackSounds);
-            if (targetWebNode != null && targetWebNode.webObject != null)
+            if (gibbed) return;
+            gibbed = true;
+            GPhys.PhysNetwork.PhysNetworking.MarkObjectGibbed(gameObject);
+            foreach (var (model, at, forward, right, up) in Pieces)
+                SpawnPiece(model, transform.TransformPoint(FromSource(at)), transform.rotation * FromSource(0f, -90f, 0f),
+                    (transform.forward * Random.Range(forward.x, forward.y) + transform.right * Random.Range(right.x, right.y) + Vector3.up * Random.Range(up.x, up.y)) * HU);
+            foreach (var renderer in GetComponentsInChildren<Renderer>()) renderer.enabled = false;
+            foreach (var col in GetComponentsInChildren<Collider>()) col.enabled = false;
+            // she goes before her death sounds are done, so they stay behind without her.
+            if (deathSource && deathSoundEnds > Time.time)
             {
-                Destroy(targetWebNode.webObject);
+                deathSource.transform.SetParent(null, true);
+                Destroy(deathSource.gameObject, deathSoundEnds - Time.time + .1f);
             }
-            else
-            {
-                Debug.LogWarning("Gonarch tried to destroy a web, but the web object was null!");
-                if (targetWebNode == null)
-                    Debug.LogWarning("Target web node was null!");
-                else if (targetWebNode.webObject == null)
-                    Debug.LogWarning("Target web node's web object was null!");
-            }
-            AdvanceCampaignPhase();
-            // force walk to the next patrol node after destroying the web
-            ChangeState(State.ForceWalkTo);
-            hasForceWalkToTarget = true;
-            if (campaignState == CampaignState.Phase2)
-            {
-                MusicPlayer.CrossFade(122, 5);
-                this.transform.rotation = webgoonrot;
-                Warp(webgoonpos);
-                PlayAnim("gonarch_reference_skeleton_c4a2c_chase_jump", true, 5.11f);
-                noNoAttacky = true;
-                hasForceWalkToTarget = false;
-                ChangeState(State.Nothing);
-                // stop the function heere
-                yield break;
-            }
-            if (campaignState == CampaignState.Phase3)
-            {
-                /*if (MusicPlayer.Source.time < 60f)
-                {
-                    MusicPlayer.CrossFade(60.36f - 5f, 5);
-                }*/
-            }
-            else if (campaignState == CampaignState.Phase4)
-            {
-                // no wait this is the last phase mb :3
-                MusicPlayer.PlayMusic(4, false);
-            }
-
-            // find the first patrol node that matches the current campaign state
-            if (campaignState != CampaignState.None && currentPatrolNode != null)
-            {
-                foreach (var node in patrolNodes)
-                {
-                    if (node.state == campaignState)
-                    {
-                        forceWalkToTarget = node.position;
-                        break;
-                    }
-                }
-            }
-
-            noNoAttacky = true;
+            Destroy(gameObject, .001f);
         }
 
-        private void HandleForceWalkTo()
+        void SpawnPiece(string model, Vector3 at, Quaternion rotation, Vector3 thrown)
         {
-            if (rb == null || !hasForceWalkToTarget)
-            {
-                hasForceWalkToTarget = false;
-                noNoAttacky = false;
-                didDamageWebThisFrame = false;
-                ChangeState(State.Patrol);
-                return;
-            }
-
-            if (stupid)
-            {
-                LookAt(new Vector3(121.8f, -3.01f, -57.55614f), 999);
-                return;
-            }
-
-            Vector3 dir = (forceWalkToTarget - transform.position);
-            if (campaignState != CampaignState.Phase4) // this sucks and we all know it
-            {
-                dir.y = 0;
-            }
-            float dist = dir.magnitude;
-
-            if (dist < 3f)
-            {
-                if (campaignState != CampaignState.Phase4)
-                {
-                    hasForceWalkToTarget = false;
-                    noNoAttacky = false;
-                    didDamageWebThisFrame = false;
-                    ChangeState(State.Hunt);
-                    Debug.Log("Gonarch reached forced walk target, resuming normal behavior.");
-                }
-                else
-                {
-                    PlayAnim(lairJump, true, 3.18f);
-                    stupid = true;
-                }
-                return;
-            }
-
-            dir.Normalize();
-            rb.linearVelocity = dir * walkSpeed;
-            SmoothLookAt(forceWalkToTarget, turnSpeed);
-            PlayAnim(walkAnimString);
+            var face = StudioAssets.Face(model);
+            if (face == null) return;
+            var piece = new GameObject(model);
+            piece.transform.SetPositionAndRotation(at, rotation);
+            face.Build(piece.transform);
+            var bounds = face.Meshes[0].mesh.bounds;
+            foreach (var mesh in face.Meshes) bounds.Encapsulate(mesh.mesh.bounds);
+            var box = piece.AddComponent<BoxCollider>();
+            box.center = bounds.center;
+            box.size = bounds.size * .8f;
+            box.includeLayers = Physics.AllLayers;
+            box.excludeLayers = 0;
+            foreach (var renderer in piece.GetComponentsInChildren<SkinnedMeshRenderer>()) renderer.localBounds = bounds;
+            var chunk = piece.AddComponent<Rigidbody>();
+            chunk.mass = 60f;
+            chunk.maxDepenetrationVelocity = 2f;
+            chunk.linearVelocity = thrown;
+            chunk.angularVelocity = Random.insideUnitSphere * 2f;
+            SourceEffects.Attach("blood_trail_gib_gonarch", piece.transform);
+            GibSystem.AttachProp(piece, chunk);
+            // everyone throws their own pieces, so these don't get sent.
+            GPhys.PhysNetwork.PhysNetworking.MarkLocalOnly(piece);
+            Plugin.Instance.createdObjects.Add(piece);
+            Destroy(piece, 90f);
         }
+
+        // possessing her has to work where there is no navmesh, so that moves her by hand.
+        protected internal override NavMeshAgent PossessedAgent => null;
+        protected internal override float PossessedAttackInterval => .1f;
+        protected internal override bool UsesNativePossessedGait => true;
+        protected internal override bool PossessedMovementLocked => Busy;
+        protected internal override float PossessedGroundSpeed(float speed, bool sprint) => (possessedRun = sprint) ? RunSpeed : WalkSpeed;
+        bool possessedRun;
+
+        protected internal override void UpdatePossessedMotion(Vector3 localVelocity)
+        {
+            if (Busy || isDead) return;
+            move = Move.None;
+            float speed = localVelocity.magnitude;
+            Play(speed < .02f ? "idle" : possessedRun ? "run" : "walk");
+        }
+
+        protected internal override bool UsePossessedAbility(Vector3 aim, bool reload)
+        {
+            if (Busy || isDead) return false;
+            if (reload)
+            {
+                if (barrages || Time.time < nextTaunt) return false;
+                StartTaunt();
+                return true;
+            }
+            possessedAim = aim;
+            if (Time.time > nextCharge) StartCoroutine(ChargeAttack());
+            else StartMelee();
+            return true;
+        }
+
+        protected internal override bool UsePossessedSecondary(Vector3 aim)
+        {
+            if (Busy || isDead || Time.time < nextRange || Time.time < barrageUntil) return true;
+            possessedAim = aim;
+            StartRange();
+            return true;
+        }
+
+        // "SPACE (JUMP): Spawn baby headcrab", and acid once she is in her second phase.
+        protected internal override bool TryPossessedJump(Vector3 direction)
+        {
+            if (Busy || isDead) return false;
+            if (!barrages) return CanBirth() && TryBirth();
+            if (Time.time < nextBarrage) return false;
+            StartCoroutine(Barrage());
+            return true;
+        }
+
+        protected override void HandleStateChange() { }
+
+        public override string GetCurrentState() => isDead ? "Dead" : Doing;
+
+        public override void HandleForceChangeState(string newState)
+        {
+            if (isDead) return;
+            if (Busy) return;
+            switch (newState)
+            {
+                case "Melee": StartMelee(); break;
+                case "Range": StartRange(); break;
+                case "Birth": TryBirth(); break;
+                case "Taunt": StartTaunt(); break;
+                case "Charge": StartCoroutine(ChargeAttack()); break;
+            }
+        }
+
+        internal enum SpitKind { Spit, Bomb, Acid }
 
         /// <summary>
-        /// Forces the Gonarch to walk to a specific position, ignoring other behaviors until reached.
+        /// The three things she throws: obj_g_range bursts where it lands, npc_vj_objxen sits there and blows up, npc_vj_objxen2 leaves a pool.
+        /// Thrown by hand since they fall at Source's gravity, not ours.
         /// </summary>
-        /// <param name="targetPosition">The position to walk to</param>
-        public void ForceWalkTo(Vector3 targetPosition)
+        public sealed class GonarchSpit : MonoBehaviour
         {
-            forceWalkToTarget = targetPosition;
-            hasForceWalkToTarget = true;
-            ChangeState(State.ForceWalkTo);
-        }
+            Gonarch owner;
+            SpitKind kind;
+            Vector3 velocity;
+            bool authoritative, landed;
+            float dies, nextBurn, explodes;
+            readonly RaycastHit[] hits = new RaycastHit[16];
 
-        private bool ShouldScurryToWeb()
-        {
-            if (campaignState == CampaignState.None || !webNodes.ContainsKey(campaignState))
-                return false;
+            internal SpitKind Kind => kind;
+            internal bool Landed => landed;
 
-            float healthPercentage = currentHealth;
-            var currentWebNodes = webNodes[campaignState];
-
-            foreach (var webNode in currentWebNodes)
+            internal static GonarchSpit Launch(Gonarch owner, SpitKind kind, Vector3 from, Vector3 velocity, bool authoritative)
             {
-                if (healthPercentage <= webNode.healthNeededToScareGonarch)
-                    return true;
+                var ball = new GameObject("Gonarch" + kind);
+                ball.transform.position = from;
+                // only the bomb has a body, the rest is all particles.
+                if (kind == SpitKind.Bomb) StudioAssets.Face("Gonarch_bomb")?.Build(ball.transform);
+                SourceEffects.Attach(kind == SpitKind.Spit ? "gonarch_local" : "mortar_acid_trail", ball.transform);
+                var spit = ball.AddComponent<GonarchSpit>();
+                spit.owner = owner;
+                spit.kind = kind;
+                spit.velocity = velocity;
+                spit.authoritative = authoritative;
+                spit.dies = Time.time + 15f;
+                var hiss = ball.AddComponent<AudioSource>();
+                hiss.spatialBlend = 1f;
+                hiss.loop = true;
+                hiss.clip = GSounds.Get(kind == SpitKind.Spit ? "gonarch_acid_idle" : "gonarch_fumer");
+                hiss.Play();
+                return spit;
             }
 
-            return false;
-        }
-
-        private void SetWebTarget()
-        {
-            if (campaignState == CampaignState.None || !webNodes.ContainsKey(campaignState))
+            void FixedUpdate()
             {
-                targetWebNode = null;
-                return;
-            }
-
-            float healthPercentage = GetHealthPercentage();
-            var currentWebNodes = webNodes[campaignState];
-
-            // Find the first web node that matches our health threshold
-            foreach (var webNode in currentWebNodes)
-            {
-                if (healthPercentage <= webNode.healthNeededToScareGonarch)
+                if (Time.time > dies)
                 {
-                    targetWebNode = webNode;
-                    break;
-                }
-            }
-        }
-
-        private void AdvanceCampaignPhase()
-        {
-            switch (campaignState)
-            {
-                case CampaignState.Phase1:
-                    campaignState = CampaignState.Phase2;
-                    break;
-
-                case CampaignState.Phase2:
-                    campaignState = CampaignState.Phase3;
-                    break;
-
-                case CampaignState.Phase3:
-                    campaignState = CampaignState.Phase4;
-                    break;
-
-                case CampaignState.Phase4:
-                    // ded after so no phase >:3
-                    break;
-            }
-
-            // Reset web variables
-            targetWebNode = null;
-            isDamagingWeb = false;
-            isScurryingToWeb = false;
-        }
-
-        public class GonarchMortar : MonoBehaviour
-        {
-            private AudioSource audioSource;
-            public GameObject explosionEffectPrefab;
-            public float explosionRadius = 4f;
-            public float explosionForce = 700f;
-            public float damage = 75f;
-            public bool hasExploded = false;
-            public Gonarch baseGon;
-
-            public void Init()
-            {
-                audioSource = GetComponent<AudioSource>();
-                if (audioSource == null)
-                    audioSource = gameObject.AddComponent<AudioSource>();
-                Destroy(gameObject, 10f);
-            }
-
-            private void OnCollisionEnter(Collision collision)
-            {
-                if (hasExploded)
+                    Destroy(gameObject);
                     return;
-                if (baseGon != null && collision.gameObject.GetComponent<Gonarch>() != null)
-                    return;
-                if (collision.gameObject.GetComponent<GonarchMortar>() != null)
-                    return;
-                if (collision.gameObject.GetComponent<RocketLauncher>() != null)
-                    return;
-
-                hasExploded = true;
-
-                if (audioSource != null)
-                    audioSource.Play();
-
-                GameObject boom = Instantiate(
-                    Plugin.Instance.mortarBoomPrefab,
-                    transform.position,
-                    Quaternion.identity
-                );
-                var ps = boom.GetComponentInChildren<ParticleSystem>();
-                if (ps != null)
-                    ps.Play();
-
-                Collider[] colliders = Physics.OverlapSphere(transform.position, explosionRadius);
-
-                // Damage player and NPCs in one loop
-                Transform playerRoot = GorillaTagger.Instance?.transform.root;
-                Vector3 selfPos = transform.position;
-                float minDist = 0.01f;
-                bool playerDamaged = false;
-
-                for (int i = 0; i < colliders.Length; i++)
-                {
-                    var hit = colliders[i];
-                    Transform root = hit.transform.root;
-
-                    // Damage player (once)
-                    if (!playerDamaged && playerRoot != null && root == playerRoot)
-                    {
-                        GTHealth.Instance.Damage(damage, GTHealth.DamageType.Acid, "Gonarch");
-                        playerDamaged = true;
-                        continue;
-                    }
-
-                    // Damage GNPCs except base Gonarch
-                    GNPC gnpc = hit.GetComponent<GNPC>();
-                    if (gnpc != null && !gnpc.IsDead)
-                    {
-                        Gonarch gonarch = gnpc as Gonarch;
-                        if (gonarch != null && gonarch == baseGon)
-                            continue;
-
-                        float dist = Vector3.Distance(gnpc.transform.position, selfPos);
-                        if (dist < explosionRadius)
-                        {
-                            float scaledDamage = damage / Mathf.Max(dist, minDist);
-                            gnpc.TakeDamage(scaledDamage, "Gonarch");
-                        }
-                    }
                 }
-
-                // Damage player again if using GNPC.GlobalGorillaTransform (avoid duplicate if possible)
-                float playerDist = Vector3.Distance(GNPC.GlobalGorillaTransform.position, selfPos);
-                if (playerDist < explosionRadius)
+                if (landed)
                 {
-                    float scaledDamage = damage / Mathf.Max(playerDist, minDist);
-                    GTHealth.Instance.Damage(scaledDamage, "Gonarch");
+                    Sit();
+                    return;
                 }
-
-                // Disable visuals
-                Transform t = this.gameObject.transform;
-                if (t.childCount > 0)
+                float dt = Time.fixedDeltaTime;
+                velocity += Vector3.down * (SourceGravity * dt);
+                Vector3 step = velocity * dt;
+                int count = Physics.SphereCastNonAlloc(transform.position, 4f * HU, step.normalized, hits, step.magnitude, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+                RaycastHit first = default;
+                float nearest = float.MaxValue;
+                for (int i = 0; i < count; i++)
                 {
-                    var child = t.GetChild(0);
-                    if (child != null)
-                        child.gameObject.SetActive(false);
+                    if (hits[i].distance >= nearest || (owner && hits[i].transform.IsChildOf(owner.transform)) || hits[i].collider.GetComponentInParent<Headcrab>()) continue;
+                    // the big ones only care about ground.
+                    if (kind != SpitKind.Spit && hits[i].collider.GetComponentInParent<GNPC>()) continue;
+                    nearest = hits[i].distance;
+                    first = hits[i];
                 }
-                Destroy(gameObject, 5f);
-            }
-        }
-
-        /// <summary>
-        /// Debris or objects that the Gonarch uses her large sack to throw at the player.
-        /// </summary>
-        public class GonarchThrowable : MonoBehaviour
-        {
-            private static readonly List<GonarchThrowable> _instances = new List<GonarchThrowable>(64);
-            public static IReadOnlyList<GonarchThrowable> Instances => _instances;
-
-            private void OnEnable() => _instances.Add(this);
-
-            private void OnDisable() => _instances.Remove(this);
-
-            public float damage = 50f;
-            public float explosionRadius = 6f;
-            public AudioClip throwSound;
-            public AudioClip hitSound;
-            public AudioSource audioSource;
-            public Gonarch Gonarch;
-            public GameObject[] brokenParts;
-            private bool hasHit = false;
-            private bool hasThrown = false;
-
-            public void Throw(Vector3 direction, float force, Gonarch gonarch)
-            {
-                Gonarch = gonarch;
-                Physics.IgnoreCollision(GetComponent<Collider>(), Gonarch.gameObject.GetComponent<Collider>(), true);
-
-                audioSource = GetComponent<AudioSource>();
-                if (audioSource == null)
-                    audioSource = gameObject.AddComponent<AudioSource>();
-
-                if (throwSound != null)
-                    audioSource.PlayOneShot(throwSound);
-
-                Rigidbody rb = GetComponent<Rigidbody>();
-                if (rb == null)
-                    rb = gameObject.AddComponent<Rigidbody>();
-
-                rb.isKinematic = false;
-                rb.AddForce(direction * force, ForceMode.VelocityChange);
-
-                StartCoroutine(WaitUntilAbleToThrow());
+                if (!first.collider)
+                {
+                    transform.position += step;
+                    return;
+                }
+                if (nearest > 0f) transform.position = first.point + first.normal * (4f * HU);
+                if (kind == SpitKind.Spit) Splash();
+                else if (nearest <= 0f || first.normal.y > .7f) Land();
+                else velocity = Vector3.ProjectOnPlane(velocity, first.normal) * .5f;
             }
 
-            private IEnumerator WaitUntilAbleToThrow()
+            void Splash()
             {
-                yield return new WaitForSeconds(0.1f);
-                hasThrown = true;
-            }
-
-            private void OnCollisionEnter(Collision collision)
-            {
-                if (hasHit || !hasThrown)
-                    return;
-                if (collision.gameObject.GetComponent<Gonarch>() != null)
-                    return;
-
-                hasHit = true;
-
-                if (hitSound != null && audioSource != null)
-                    audioSource.PlayOneShot(hitSound);
-
-                // Damage player
-                if (collision.gameObject.transform.root == GorillaTagger.Instance.transform.root)
-                {
-                    GTHealth.Instance.Damage(damage, "Gonarch");
-                }
-                else
-                {
-                    // Damage NPCs except Gonarch
-                    GNPC gnpc = collision.gameObject.GetComponent<GNPC>();
-                    if (gnpc != null && gnpc != Gonarch)
-                        gnpc.TakeDamage(damage, "Gonarch");
-                }
-
-                Collider[] colliders = Physics.OverlapSphere(transform.position, explosionRadius);
-
-                for (int i = 0; i < colliders.Length; i++)
-                {
-                    Collider hit = colliders[i];
-                    Transform root = hit.transform.root;
-                    Rigidbody rb = hit.attachedRigidbody;
-
-                    if (root == GorillaTagger.Instance.transform.root)
-                    {
-                        GTHealth.Instance.Damage(damage, "Gonarch");
-                        continue;
-                    }
-                }
-
-                // find all gnpcs, and damage them based on distance
-                GNPC[] gnpcs = Plugin.EmulateFindGNPC();
-                foreach (var gnpc in gnpcs)
-                {
-                    if (gnpc == null || gnpc.IsDead)
-                        continue;
-                    float distance2 = Vector3.Distance(gnpc.transform.position, transform.position);
-                    if (distance2 < explosionRadius)
-                    {
-                        float scaledDamage = damage / Mathf.Max(distance2, 0.01f); // prevent divide by zero
-
-                        Gonarch? gonarch = gnpc.gameObject.GetComponent<Gonarch>();
-                        if (gonarch != null)
-                        {
-                            if (gonarch == Gonarch)
-                                continue;
-                        }
-
-                        gnpc.TakeDamage(scaledDamage, "Gonarch");
-                    }
-                }
-
-                float distance = Vector3.Distance(
-                    GNPC.GlobalGorillaTransform.position,
-                    transform.position
-                );
-                if (distance < explosionRadius)
-                {
-                    float scaledDamage = damage / Mathf.Max(distance, 0.01f); // prevent divide by zero
-                    GTHealth.Instance.Damage(scaledDamage, "Gonarch");
-                }
-
-                DisableThrowable();
-                BreakApart();
-            }
-
-            private void DisableThrowable()
-            {
-                Collider col = GetComponent<Collider>();
-                if (col != null)
-                    col.enabled = false;
-
-                Rigidbody rb = GetComponent<Rigidbody>();
-                if (rb != null)
-                {
-                    rb.isKinematic = true;
-                    rb.velocity = Vector3.zero;
-                    rb.angularVelocity = Vector3.zero;
-                }
-            }
-
-            private void BreakApart()
-            {
-                if (brokenParts == null || brokenParts.Length == 0)
-                    return;
-
-                foreach (var part in brokenParts)
-                {
-                    if (part == null)
-                        continue;
-
-                    Collider partCol = part.GetComponent<Collider>();
-                    if (partCol != null)
-                        partCol.enabled = true;
-
-                    Rigidbody partRb = part.GetComponent<Rigidbody>();
-                    if (partRb == null)
-                        partRb = part.AddComponent<Rigidbody>();
-
-                    partRb.isKinematic = false;
-                    partRb.AddExplosionForce(200f, transform.position, 5f);
-                    partRb.transform.SetParent(null, true);
-                }
-
+                SourceEffects.Play("gonarch_spit_explode", transform.position, Quaternion.identity);
+                PlayAt("gonarch_acid_splat");
+                Burn(120f * HU, Random.Range(28f, 36f), true, false);
                 Destroy(gameObject);
             }
-        }
-    }
 
-    public class GonarchFoot : MonoBehaviour
-    {
-        public Gonarch gonarch;
-        public AudioSource audioSource;
-        public float cooldown = 0.25f;
-
-        private float _nextAllowedTime;
-
-        public void OnCollisionEnter(Collision c) => Footstep();
-
-        public void OnTriggerEnter(Collider o) => Footstep();
-
-        private void Footstep()
-        {
-            if (Time.time < _nextAllowedTime) return;
-            _nextAllowedTime = Time.time + cooldown;
-
-            if (
-                gonarch != null &&
-                gonarch.footstepSounds != null &&
-                gonarch.footstepSounds.Length > 0 &&
-                audioSource != null
-            )
+            void Land()
             {
-                var clip = gonarch.footstepSounds[
-                    UnityEngine.Random.Range(0, gonarch.footstepSounds.Length)
-                ];
-                if (clip != null) audioSource.PlayOneShot(clip);
-                if (Physics.Raycast(this.transform.position, Vector3.down, out RaycastHit hit, 5f))
-                    gonarch.Footstep(hit.point);
-                else
-                    gonarch.Footstep(this.transform.position);
+                landed = true;
+                bool bomb = kind == SpitKind.Bomb;
+                PlayAt(bomb ? "gonarch_mortar1" : "gonarch_acid_splat");
+                Shake(22f, 400f);
+                if (bomb) SourceEffects.Play("mortar_explosion_all", transform.position, Quaternion.identity);
+                else SourceEffects.Attach("mortar_acid_all", transform);
+                explodes = bomb ? Time.time + 2f : float.MaxValue;
+                dies = Time.time + (bomb ? 2.1f : 4f);
+            }
+
+            void Sit()
+            {
+                if (Time.time > explodes)
+                {
+                    explodes = float.MaxValue;
+                    Shake(32f, 500f);
+                    PlayAt("gonarch_bomb_explode");
+                    Burn(440f * HU, Random.Range(30f, 40f), false, false);
+                }
+                if (Time.time < nextBurn) return;
+                nextBurn = Time.time + .1f;
+                if (kind == SpitKind.Bomb) Burn(300f * HU, Random.Range(2f, 3f), false, true);
+                else Burn(140f * HU, Random.Range(7f, 10f), false, true);
+            }
+
+            void Shake(float amplitude, float radius) =>
+                GlobalEffects.ScreenEffects.Instance?.INTERN_SCREENSHAKE(transform.position, amplitude * .36f, 100f, 1f, radius * HU, false);
+
+            void PlayAt(string clip)
+            {
+                if (GSounds.Get(clip) is { } sound) AudioSource.PlayClipAtPoint(sound, transform.position);
+            }
+
+            void Burn(float radius, float damage, bool fades, bool mustSee)
+            {
+                if (!authoritative || !owner) return;
+                Vector3 at = transform.position;
+                foreach (var target in new List<Transform>(owner.Targets()))
+                {
+                    var npc = target.GetComponentInParent<GNPC>();
+                    var col = npc ? npc.GetComponentInChildren<Collider>() : null;
+                    // a headset is a point, a player is 72 units of person below it.
+                    Vector3 closest = col ? col.bounds.ClosestPoint(at) :
+                        new Vector3(target.position.x, Mathf.Clamp(at.y, target.position.y - 64f * HU, target.position.y), target.position.z);
+                    float distance = Vector3.Distance(closest, at);
+                    if (distance > radius) continue;
+                    if (mustSee && Physics.Linecast(at + Vector3.up * .2f, closest + Vector3.up * .1f, out var wall, owner.groundLayer, QueryTriggerInteraction.Ignore) && owner.IsGround(wall.collider)) continue;
+                    // VJ.ApplyRadiusDamage pads the falloff by 150 units.
+                    float dealt = fades ? Mathf.Clamp(damage * (radius - distance + 150f * HU) / radius, damage * .5f, damage) : damage;
+                    owner.Hurt(target, dealt, Vector3.zero, DamageType.Acid);
+                }
             }
         }
     }

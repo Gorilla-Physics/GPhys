@@ -31,7 +31,7 @@ namespace GPhys.Types.HEVModules
 
         public override void OnExtensionEquiped()
         {
-            Debug.Log("[HEVGravityGloves] Gravity Gloves equipped!");
+            Log.Info("[HEVGravityGloves] Gravity Gloves equipped!");
         }
 
         public override void OnHEVSuitUpdate()
@@ -94,7 +94,7 @@ namespace GPhys.Types.HEVModules
                 Vector3 calculatedVelocity = CalculateParabola(target.position, handPosition);
                 rb.velocity = calculatedVelocity;
 
-                Debug.Log($"[HEVGravityGloves] Threw object {target.name} with velocity {calculatedVelocity}");
+                Log.Info($"[HEVGravityGloves] Threw object {target.name} with velocity {calculatedVelocity}");
             }
         }
 
@@ -129,7 +129,7 @@ namespace GPhys.Types.HEVModules
 
             velocity_vers = rotation_buffer * velocity_vers;
 
-            //Store result
+            // and thats the answer
             return velocity_vers * velocity_module + Vector3.up * 9.80665f;
         }
     }

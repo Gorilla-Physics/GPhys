@@ -92,6 +92,7 @@ public static class LoadingScreen
         coroutineHost = GorillaTagger.Instance;
         coroutineHost.StartCoroutine(LanguageSelectRoutine());
 
+        // finds it, checks its not null, then finds it AGAIN. couldnt possibly have put that in a variable. im tired
         if(GameObject.Find("Miscellaneous Scripts/PrivateUIRoom_HandRays/UIRoot/") != null)
         {
             GameObject.Find("Miscellaneous Scripts/PrivateUIRoom_HandRays/UIRoot/").SetActive(false);
@@ -183,9 +184,13 @@ public static class LoadingScreen
     {
         originalLayerMask = Camera.main.cullingMask;
         coroutineHost = GorillaTagger.Instance;
+        if (TestMode.Skips("loading"))
+        {
+            Plugin.Instance.didGameFinallyInit = true;
+            return;
+        }
         loadingRoom = await LoadingRoom.OpenAsync("GPhys", "Starting up");
 
-        // Keep the legacy screen available for installs that do not have the scene bundle yet.
         AssetBundle bundle = null;
         try
         {
@@ -193,7 +198,7 @@ public static class LoadingScreen
         }
         catch (Exception ex)
         {
-            Debug.LogWarning($"[LoadingScreen] Could not load startup audio and screens: {ex.Message}");
+            Log.Warn($"[LoadingScreen] Could not load startup audio and screens: {ex.Message}");
         }
 
         if (loadingRoom == null && bundle != null)
@@ -277,12 +282,12 @@ public static class LoadingScreen
                     PlayerPrefs.SetInt("GPhys_EulaAccepted_Updated", 1);
                     PlayerPrefs.Save();
 
-                    // Disable EULA Canvas
+                    // shoo, eula
                     var eulaCanvas = eulaScreen.transform.FindBone("Canvas")?.GetComponent<Canvas>();
                     if (eulaCanvas != null)
                         eulaCanvas.enabled = false;
 
-                    // Enable TelemetryConsent
+                    // ok now the telemetry one
                     telemetryConsentScreen = eulaScreen.transform.FindBone("TelementryConsent")?.gameObject;
                     if (telemetryConsentScreen != null)
                         telemetryConsentScreen.SetActive(true);
@@ -319,7 +324,6 @@ public static class LoadingScreen
         {
             if (wasAlreadyHoldingDownButton)
             {
-                // Wait until they release the button before accepting input, to prevent accidental consent from holding down the button during EULA acceptance
                 if (!ControllerInputPoller.instance.rightControllerPrimaryButton && !Keyboard.current.aKey.isPressed &&
                     !ControllerInputPoller.instance.rightControllerSecondaryButton && !Keyboard.current.bKey.isPressed)
                 {
@@ -502,7 +506,6 @@ public static class LoadingScreen
 
     public static void UpdateLoadingProgress(float percent, float estimatedSeconds)
     {
-        // Download callbacks can run off the Unity thread. The coroutine applies their latest values.
         lock (progressLock)
         {
             progress = percent;
@@ -562,6 +565,11 @@ public static class LoadingScreen
         }
 
         GameObject.Find("Miscellaneous Scripts/PrivateUIRoom_HandRays/UIRoot/")?.SetActive(false);
+        if (TestMode.Skips("intro"))
+        {
+            firstLoad = false;
+            return;
+        }
         if (PlayerPrefs.GetInt("GPhys_EulaAccepted_Updated", 0) == 0 || !PlayerPrefs.HasKey("GPhys_SelectedLanguage"))
         {
             await StartLanguageSelectScreen();
@@ -585,7 +593,7 @@ public static class LoadingScreen
             {
                 if (resourceStream == null)
                 {
-                    Debug.LogError($"[{PluginInfo.Name}] Failed to find the resource stream at: {path}");
+                    Log.Error($"[{PluginInfo.Name}] Failed to find the resource stream at: {path}");
                     return null;
                 }
 
@@ -593,7 +601,7 @@ public static class LoadingScreen
                 int bytesRead = resourceStream.Read(data, 0, data.Length);
                 if (bytesRead != data.Length)
                 {
-                    Debug.LogError($"[{PluginInfo.Name}] Failed to read full resource stream");
+                    Log.Error($"[{PluginInfo.Name}] Failed to read full resource stream");
                     return null;
                 }
 
@@ -601,7 +609,7 @@ public static class LoadingScreen
                 {
                     AssetBundle bundle = AssetBundle.LoadFromStream(readableStream);
                     if (bundle == null)
-                        Debug.LogError($"[{PluginInfo.Name}] Failed to load AssetBundle from MemoryStream");
+                        Log.Error($"[{PluginInfo.Name}] Failed to load AssetBundle from MemoryStream");
 
                     return bundle;
                 }
@@ -609,7 +617,7 @@ public static class LoadingScreen
         }
         catch (Exception ex)
         {
-            Debug.LogError($"[{PluginInfo.Name}] Error loading asset bundle: {ex.Message}");
+            Log.Error($"[{PluginInfo.Name}] Error loading asset bundle: {ex.Message}");
             return null;
         }
     }

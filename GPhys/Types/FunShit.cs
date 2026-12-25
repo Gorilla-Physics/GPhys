@@ -26,7 +26,6 @@ namespace GPhys.Types
         {
             Action<Vector3> spawn = (p) => Plugin.Instance.SpawnZombie(p, Quaternion.identity);
 
-            // spawn random zombies around the map
             List<Vector3> points = new List<Vector3>();
             int numZombies = 200;
             for (int i = 0; i < numZombies; i++)

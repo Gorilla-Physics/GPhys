@@ -51,7 +51,7 @@ namespace GPhys.Types
             }
             catch (Exception error)
             {
-                Debug.LogException(error);
+                Log.Exception(error);
                 Complete(null);
             }
         }

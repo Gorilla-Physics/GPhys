@@ -29,6 +29,12 @@ namespace GPhys.Types
         public LayerMask m_LayerMask = ~(1 << 4);
         public int m_TextureSize = 819;
 
+        
+        public bool m_MatchCameraResolution = false;
+        [Range(0.25f, 1.0f)]
+        public float m_ResolutionScale = 1.0f;
+        private const int MaxCaptureSize = 4096;
+
         public bool m_DisablePixelLights = true;
         public int m_framesNeededToUpdate = 0;
 
@@ -39,7 +45,6 @@ namespace GPhys.Types
 
         private RenderTexture m_PortalTextureLeft = null;
         private RenderTexture m_PortalTextureRight = null;
-        private int m_OldReflectionTextureSize = 0;
 
         private static VisualDisplacement s_MainInstance = null;
         private static List<VisualDisplacement> s_Instances = new List<VisualDisplacement>();
@@ -79,6 +84,16 @@ namespace GPhys.Types
                 s_PortalCameras.Clear();
 
                 s_MainInstance = null;
+
+                foreach (var instance in s_Instances)
+                {
+                    if (instance != null && instance.isActiveAndEnabled)
+                    {
+                        s_MainInstance = instance;
+                        RenderPipelineManager.beginCameraRendering += instance.UpdateCamera;
+                        break;
+                    }
+                }
             }
         }
 
@@ -108,12 +123,12 @@ namespace GPhys.Types
             if (camera.stereoEnabled)
             {
                 try { RenderEye(camera, rend, Camera.StereoscopicEye.Right, ref m_PortalTextureRight, src); }
-                catch (Exception e) { Debug.LogException(e, this); }
+                catch (Exception e) { Log.Exception(e); }
             }
 
             if (gameObject.layer != 4)
             {
-                Debug.LogWarning("VisualDisplacement on " + gameObject.name + " is not on the UI layer. This may cause rendering issues. Setting layer to UI.", this);
+                Log.Warn("VisualDisplacement on " + gameObject.name + " is not on the UI layer. This may cause rendering issues. Setting layer to UI.");
                 gameObject.layer = 4;
             }
 
@@ -127,7 +142,8 @@ namespace GPhys.Types
                                ScriptableRenderContext src)
         {
             Camera portalCamera;
-            CreatePortalCamera(camera, eye, out portalCamera, ref portalTexture);
+            GetCaptureSize(camera, out int width, out int height, out bool matched);
+            CreatePortalCamera(camera, eye, width, height, matched, out portalCamera, ref portalTexture);
             CopyCameraProperties(camera, portalCamera);
 
             portalCamera.transform.SetPositionAndRotation(
@@ -154,9 +170,10 @@ namespace GPhys.Types
             {
                 string property = "_ReflectionTex" + eye.ToString();
                 string normalProperty = "_NormalStrength";
-                if (GetComponent<Renderer>() != null)
+                var instanceRenderer = instance.GetComponent<Renderer>();
+                if (instanceRenderer != null)
                 {
-                    foreach (Material mat in instance.GetComponent<Renderer>().sharedMaterials)
+                    foreach (Material mat in instanceRenderer.sharedMaterials)
                     {
                         if (mat.HasProperty(property))
                             mat.SetTexture(property, portalTexture);
@@ -190,25 +207,49 @@ namespace GPhys.Types
 
         #region Camera Setup
 
-        private void CreatePortalCamera(Camera currentCamera, Camera.StereoscopicEye eye,
+        private void GetCaptureSize(Camera camera, out int width, out int height, out bool matched)
+        {
+            float scale = 0.0f;
+            foreach (var instance in s_Instances)
+            {
+                if (instance != null && instance.isActiveAndEnabled && instance.m_MatchCameraResolution)
+                    scale = Mathf.Max(scale, Mathf.Clamp(instance.m_ResolutionScale, 0.25f, 1.0f));
+            }
+            matched = scale > 0.0f;
+            if (!matched)
+            {
+                width = height = m_TextureSize;
+                return;
+            }
+            int sourceWidth = camera.pixelWidth, sourceHeight = camera.pixelHeight;
+            if (camera.stereoEnabled && XRSettings.eyeTextureWidth > 0 && XRSettings.eyeTextureHeight > 0)
+            {
+                sourceWidth = XRSettings.eyeTextureWidth;
+                sourceHeight = XRSettings.eyeTextureHeight;
+            }
+            width = Mathf.Clamp(Mathf.RoundToInt(sourceWidth * scale), 16, MaxCaptureSize);
+            height = Mathf.Clamp(Mathf.RoundToInt(sourceHeight * scale), 16, MaxCaptureSize);
+        }
+
+        private void CreatePortalCamera(Camera currentCamera, Camera.StereoscopicEye eye, int width, int height, bool matched,
                                         out Camera portalCamera,
                                         ref RenderTexture portalTexture)
         {
             portalCamera = null;
 
-            if (!portalTexture || m_OldReflectionTextureSize != m_TextureSize)
+            if (!portalTexture || portalTexture.width != width || portalTexture.height != height)
             {
                 if (portalTexture) DestroyImmediate(portalTexture);
 
-                portalTexture = new RenderTexture(m_TextureSize, m_TextureSize, 24)
+                portalTexture = new RenderTexture(width, height, 24)
                 {
                     name = "__PortalTex" + eye + GetInstanceID(),
-                    isPowerOfTwo = true,
                     hideFlags = HideFlags.DontSave,
-                    antiAliasing = 4
+                    antiAliasing = 4,
+                    filterMode = FilterMode.Bilinear,
+                    wrapMode = TextureWrapMode.Clamp
                 };
-
-                m_OldReflectionTextureSize = m_TextureSize;
+                if (!matched) portalTexture.isPowerOfTwo = true;
             }
 
             if (!s_PortalCameras.TryGetValue(currentCamera, out portalCamera))

@@ -24,6 +24,8 @@ namespace GPhys.Types
     public class Billboard : MonoBehaviour
     {
         public bool flipLookat = false;
+        // only turns around, never tips over.
+        public bool upright = false;
         private void OnEnable()
         {
             RenderPipelineManager.beginCameraRendering += OnBeginCameraRendering;
@@ -36,7 +38,13 @@ namespace GPhys.Types
 
         private void OnBeginCameraRendering(ScriptableRenderContext context, Camera cam)
         {
-            if (!flipLookat)
+            if (upright)
+            {
+                Vector3 away = transform.position - cam.transform.position;
+                away.y = 0f;
+                if (away.sqrMagnitude > 1e-8f) transform.rotation = Quaternion.LookRotation(flipLookat ? away : -away);
+            }
+            else if (!flipLookat)
             {
                 transform.LookAt(cam.transform.position);
             }

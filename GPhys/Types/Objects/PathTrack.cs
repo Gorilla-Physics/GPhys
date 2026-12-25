@@ -28,7 +28,7 @@ namespace GPhys.Types.Objects
     public class PathTrack : MonoBehaviour
     {
         private const int SF_PATH_DISABLED = 0x00000001;
-        private const int SF_PATH_ALTERNATE = 0x00000002;
+        private const int SF_PATH_ALTERNATE = 0x00008000;
         private const int SF_PATH_ALTREVERSE = 0x00000004;
 
         public PathTrack m_pnext;
@@ -38,6 +38,9 @@ namespace GPhys.Types.Objects
         public float m_length = 0f;
         public string m_altName = "";
         public TrackOrientationType m_eOrientationType = TrackOrientationType.FacePath;
+        internal float Speed;
+        internal int Flags { set => m_spawnflags = value; }
+        internal GameObject PassingEntity { get; private set; }
         private int m_spawnflags = 0;
         public UnityEvent m_OnPass = new UnityEvent();
         public UnityEvent m_OnTeleport = new UnityEvent();
@@ -95,7 +98,7 @@ namespace GPhys.Types.Objects
             {
                 if (m_pnext == this)
                 {
-                    Debug.LogWarning($"[PathTrack] ERROR: path_track ({gameObject.name}) refers to itself as a target!");
+                    Log.Warn($"[PathTrack] ERROR: path_track ({gameObject.name}) refers to itself as a target!");
                 }
                 else
                 {
@@ -171,6 +174,13 @@ namespace GPhys.Types.Objects
         }
 
         public void InputPass() { m_OnPass.Invoke(); }
+
+        internal void Pass(GameObject npc)
+        {
+            PassingEntity = npc;
+            try { InputPass(); }
+            finally { PassingEntity = null; }
+        }
         public void InputTeleport() { m_OnTeleport.Invoke(); }
         public void InputEnableAlternatePath() { EnableAlternatePath(); }
         public void InputDisableAlternatePath() { DisableAlternatePath(); }
@@ -292,7 +302,7 @@ namespace GPhys.Types.Objects
             {
                 if (++deadCount > 9999)
                 {
-                    Debug.LogWarning($"[PathTrack] Bad sequence of path_tracks from {gameObject.name}");
+                    Log.Warn($"[PathTrack] Bad sequence of path_tracks from {gameObject.name}");
                     Debug.Assert(false);
                     return null;
                 }
@@ -338,13 +348,9 @@ namespace GPhys.Types.Objects
 
         public void Update()
         {
-            if(GConsole.gphys_debug.GetInt() == 1)
-            {
-                for (PathTrack ppath = GetNext(); ppath != null && ppath != this; ppath = ppath.GetNext())
-                {
-                    VisualDebug.Instance.DrawLine(transform.position, ppath.transform.position, Color.green);
-                }
-            }
+            if (GConsole.gphys_debug.GetInt() != 1) return;
+            var next = GetNext();
+            if (next && next != this) VisualDebug.Instance.DrawLine(transform.position, next.transform.position, Color.green);
         }
     }
 }

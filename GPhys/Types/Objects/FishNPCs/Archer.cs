@@ -29,6 +29,48 @@ namespace GPhys.Types.Objects.FishNPCs
 {
     public class Archer : GNPC
     {
+        private static AudioClip[] _IdleSoundsClips;
+        internal static AudioClip[] IdleSounds => _IdleSoundsClips ??= new AudioClip[]
+        {
+            GSounds.Get("arch_idle1"),
+            GSounds.Get("arch_idle2"),
+            GSounds.Get("arch_idle3"),
+        };
+        private static AudioClip[] _AlertSoundsClips;
+        internal static AudioClip[] AlertSounds => _AlertSoundsClips ??= new AudioClip[]
+        {
+            GSounds.Get("arch_alert1"),
+            GSounds.Get("arch_alert2"),
+        };
+        private static AudioClip[] _AttackSoundsClips;
+        internal static AudioClip[] AttackSounds => _AttackSoundsClips ??= new AudioClip[]
+        {
+            GSounds.Get("arch_attack1"),
+            GSounds.Get("arch_attack2"),
+        };
+        private static AudioClip[] _BiteSoundsClips;
+        internal static AudioClip[] BiteSounds => _BiteSoundsClips ??= new AudioClip[]
+        {
+            GSounds.Get("arch_bite1"),
+            GSounds.Get("arch_bite2"),
+        };
+        private static AudioClip[] _PainSoundsClips;
+        internal static AudioClip[] PainSounds => _PainSoundsClips ??= new AudioClip[]
+        {
+            GSounds.Get("arch_pain1"),
+            GSounds.Get("arch_pain2"),
+            GSounds.Get("arch_pain3"),
+            GSounds.Get("arch_pain4"),
+        };
+        private static AudioClip[] _DeathSoundsClips;
+        internal static AudioClip[] DeathSounds => _DeathSoundsClips ??= new AudioClip[]
+        {
+            GSounds.Get("arch_die1"),
+            GSounds.Get("arch_die2"),
+            GSounds.Get("arch_die3"),
+        };
+        internal static AudioClip SpitSound => GSounds.Get("arch_attack2");
+
         public override string NpcClass => "Xen-DangerousAll";
 
         private enum State
@@ -185,7 +227,7 @@ namespace GPhys.Types.Objects.FishNPCs
 
         public override void HandleForceChangeState(string newState)
         {
-            // find the state enum value
+            // which state did they mean
             if (Enum.TryParse(newState, out State parsedState))
             {
                 ChangeState(parsedState);
@@ -267,7 +309,7 @@ namespace GPhys.Types.Objects.FishNPCs
             if (Time.time - lastNPCCacheTime > npcCacheInterval)
             {
                 cachedNPCs.Clear();
-                var npcs = Plugin.EmulateFindGNPC();
+                var npcs = GNPC.FindTargets();
                 cachedNPCs.AddRange(npcs);
                 lastNPCCacheTime = Time.time;
             }
@@ -466,9 +508,13 @@ namespace GPhys.Types.Objects.FishNPCs
 
         #region Movement System
 
-        public void FixedUpdate() => UpdateMovement();
+        public override void FixedUpdate() { if (!isBeingMindControlled) UpdateMovement(); }
 
-        public void LateUpdate() => UpdateMovement();
+        public void LateUpdate()
+        {
+            if (isBeingMindControlled) ConstrainToWater();
+            else UpdateMovement();
+        }
 
         private void UpdateMovement()
         {
@@ -801,6 +847,26 @@ namespace GPhys.Types.Objects.FishNPCs
             onAttack = false;
         }
 
+        protected internal override float PossessedAttackInterval => 1.3f;
+
+        protected internal override bool UsePossessedAbility(Vector3 aim, bool reload)
+        {
+            if (reload || onAttack) return false;
+            PlayAnim("spit");
+            PlaySound(attackSounds);
+            var mouth = FindBoneTransform("mouth");
+            var spray = mouth ? mouth.GetComponentInChildren<ParticleSystem>() : null;
+            if (spray)
+            {
+                spray.transform.rotation = Quaternion.LookRotation(aim);
+                spray.Play();
+                PlaySound(new[] { spitSound });
+            }
+            var target = PossessionAimVictim(aim, spitRange);
+            if (target) RetroPlayerTargets.DamageTarget(target, spitDamage, GTHealth.DamageType.Acid, "Archer", this);
+            return true;
+        }
+
         private IEnumerator PerformSpitAttack()
         {
             onAttack = true;
@@ -880,6 +946,7 @@ namespace GPhys.Types.Objects.FishNPCs
 
         private void OnTriggerEnter(Collider other)
         {
+            if (IsNetworkReplica) return;
             if (other.transform == currentTarget)
             {
                 enemyTouched = true;

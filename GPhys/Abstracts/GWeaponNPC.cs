@@ -20,6 +20,7 @@ using UnityEngine;
 
 namespace GPhys.Abstracts
 {
+    // is this ever actually used ????
     public abstract class GWeaponNPC : MonoBehaviour
     {
         public GNPC owner;
@@ -53,7 +54,6 @@ namespace GPhys.Abstracts
             lastShotTime = Time.time;
             currentAmmo--;
 
-            // Raycast for hit detection
             if (shootPoint != null)
             {
                 Ray ray = new Ray(shootPoint.position, shootPoint.forward);
@@ -87,7 +87,7 @@ namespace GPhys.Abstracts
             if (hit.collider.TryGetComponent<GNPC>(out var npc))
             {
                 if (npc == owner)
-                    return; 
+                    return;
                 npc.TakeDamage(damage);
             }
             else if (hit.collider.TryGetComponent<ExplosiveObject>(out var explosive))
@@ -95,7 +95,7 @@ namespace GPhys.Abstracts
                 explosive.TryExplode();
             }
 
-            // check if we are hitting the player (hit is close enough to the player)
+            // close enough to the player counts as the player
             if(hit.point.isCloseTo(GorillaLocomotion.GTPlayer.Instance.bodyCollider.transform.position, 0.2f))
             {
                 GTHealth.Instance.Damage(damage);

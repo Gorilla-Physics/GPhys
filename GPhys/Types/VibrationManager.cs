@@ -48,12 +48,12 @@ namespace GPhys.Types
         {
             // due to the force being potentially very high due to physics, we need to reduce it to a manageable level
             float reducedForce = MathF.Min(force / 100f, 1f);
-            float maxDistance = 20f; // maximum distance for vibration effect
+            float maxDistance = 20f; // past this you feel nothing
             var playerPosition = GorillaTagger.Instance.transform.position;
             float distance = UnityEngine.Vector3.Distance(new UnityEngine.Vector3(positon.x, positon.y, positon.z), new Vector3(playerPosition.x, playerPosition.y, playerPosition.z));
             if (distance > maxDistance) return; // too far away to feel the explosion
             float distanceFactor = 1f - (distance / maxDistance); // closer means stronger vibration
-            float amplitude = reducedForce * distanceFactor; // scale amplitude based on distance
+            float amplitude = reducedForce * distanceFactor; // weaker the further away it is
             float duration = 0.3f + (reducedForce * 0.7f); // duration between 0.3s to 1s based on force
             Vibrate(duration, 1f, amplitude, true);
             Vibrate(duration, 1f, amplitude, false);
@@ -65,8 +65,8 @@ namespace GPhys.Types
         /// <param name="damage"></param>
         public static void DamageVibration(float damage)
         {
-            float clampedDamage = MathF.Min(damage, 100f); // clamp damage to a maximum of 100
-            float amplitude = clampedDamage / 100f; // scale amplitude between 0 and 1
+            float clampedDamage = MathF.Min(damage, 100f); // 100 damage is plenty
+            float amplitude = clampedDamage / 100f; // squish it down to 0 to 1
             float duration = 0.1f + (clampedDamage / 100f) * 0.4f; // duration between 0.1s to 0.5s based on damage
             Vibrate(duration, 1f, amplitude, true);
             Vibrate(duration, 1f, amplitude, false);

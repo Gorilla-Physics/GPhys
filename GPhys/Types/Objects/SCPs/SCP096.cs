@@ -248,7 +248,7 @@ namespace GPhys.Types.Objects.SCPs
                         isDirectChasing = false;
                         currentPath = SimplifyPath(retryPath);
                         currentWaypointIndex = 0;
-                        Debug.Log("Successfully found path, exiting direct chase mode");
+                        Log.Info("Successfully found path, exiting direct chase mode");
                         return;
                     }
                 }
@@ -272,14 +272,14 @@ namespace GPhys.Types.Objects.SCPs
                 }
                 else
                 {
-                    Debug.LogWarning($"A* failed to find a path from {transform.position} to {destination}");
+                    Log.Warn($"A* failed to find a path from {transform.position} to {destination}");
 
                     if (currentState == State.Enraged || currentState == State.Triggered)
                     {
                         isDirectChasing = true;
                         directChaseTimer = 0f;
                         currentPath.Clear();
-                        Debug.Log("Entering direct chase mode");
+                        Log.Info("Entering direct chase mode");
                     }
                 }
             }
@@ -312,7 +312,7 @@ namespace GPhys.Types.Objects.SCPs
 
         private List<Vector3> FindPathAStar(Vector3 start, Vector3 end)
         {
-            Debug.Log($"Starting A* pathfinding from {start} to {end}");
+            Log.Info($"Starting A* pathfinding from {start} to {end}");
             List<Vector3> path = new List<Vector3>();
             List<Node> openSet = new List<Node>();
             HashSet<Vector3> closedSet = new HashSet<Vector3>();
@@ -337,7 +337,7 @@ namespace GPhys.Types.Objects.SCPs
                         path.Insert(0, current.position);
                         current = current.parent;
                     }
-                    Debug.Log($"A* found path with {path.Count} nodes in {iterations} iterations.");
+                    Log.Info($"A* found path with {path.Count} nodes in {iterations} iterations.");
                     return path;
                 }
 
@@ -364,7 +364,7 @@ namespace GPhys.Types.Objects.SCPs
 
                 if (openSet.Count > 500)
                 {
-                    Debug.LogWarning("A* open set too large, trimming");
+                    Log.Warn("A* open set too large, trimming");
                     openSet.Sort((a, b) => a.fCost.CompareTo(b.fCost));
                     openSet.RemoveRange(300, openSet.Count - 300);
                 }
@@ -372,9 +372,9 @@ namespace GPhys.Types.Objects.SCPs
 
             if (iterations >= maxIterations)
             {
-                Debug.LogWarning("A* exceeded maximum iterations.");
+                Log.Warn("A* exceeded maximum iterations.");
             }
-            Debug.Log("A* search exited without finding a valid path.");
+            Log.Info("A* search exited without finding a valid path.");
             return path;
         }
 

@@ -1,0 +1,38 @@
+# GPhys smoke test. Run with:  .\gphys-test.ps1 -Launch -Script .\smoke.txt -Exit -Wait
+# One command per line; results go to smoke.txt.results.jsonl. Send "help" to a running game for all commands.
+
+# Navigation baked for the starting zone (this is what was broken before: only a handful of air nodes).
+wait 5
+check ground_nodes > 50
+check air_nodes > 50
+screenshot TestResults/smoke/00-start.png
+
+# Aircraft: spawn and let them patrol for a while (prefab names: send "prefabs" to a running game).
+spawn Gunship_P
+spawn HunterChopper_P
+wait 15
+npcs
+camera follow GunShip 30 10
+wait 3
+screenshot TestResults/smoke/01-gunship.png
+camera follow AttackChopper 25 8
+wait 3
+screenshot TestResults/smoke/02-chopper.png
+camera off
+clear_npcs
+
+# Ground NPCs
+spawn "Human Grunt"
+spawn "Alien Grunt"
+spawn Barney
+wait 10
+npcs
+camera follow 0 6 3
+wait 2
+screenshot TestResults/smoke/03-ground-npcs.png
+camera off
+clear_npcs
+
+# No errors logged during the run
+errors 20
+check errors == 0

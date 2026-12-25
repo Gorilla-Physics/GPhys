@@ -29,6 +29,61 @@ namespace GPhys.Types.Objects
 {
     public class Gargantua : GNPC
     {
+        private static AudioClip[] _GargauntuaidleSoundsClips;
+        internal static AudioClip[] GargauntuaidleSounds => _GargauntuaidleSoundsClips ??= new AudioClip[]
+        {
+            GSounds.Get("gar_idle1"),
+            GSounds.Get("gar_idle2"),
+            GSounds.Get("gar_idle3"),
+            GSounds.Get("gar_idle4"),
+            GSounds.Get("gar_idle5"),
+        };
+        private static AudioClip[] _GargauntuaalertSoundsClips;
+        internal static AudioClip[] GargauntuaalertSounds => _GargauntuaalertSoundsClips ??= new AudioClip[]
+        {
+            GSounds.Get("gar_alert1"),
+            GSounds.Get("gar_alert2"),
+            GSounds.Get("gar_alert3"),
+        };
+        private static AudioClip[] _GargauntuaattackSoundsClips;
+        internal static AudioClip[] GargauntuaattackSounds => _GargauntuaattackSoundsClips ??= new AudioClip[]
+        {
+            GSounds.Get("gar_attack1"),
+            GSounds.Get("gar_attack2"),
+            GSounds.Get("gar_attack3"),
+        };
+        private static AudioClip[] _GargauntuapainSoundsClips;
+        internal static AudioClip[] GargauntuapainSounds => _GargauntuapainSoundsClips ??= new AudioClip[]
+        {
+            GSounds.Get("gar_pain1"),
+            GSounds.Get("gar_pain2"),
+            GSounds.Get("gar_pain3"),
+        };
+        private static AudioClip[] _GargauntuaflameSoundsClips;
+        internal static AudioClip[] GargauntuaflameSounds => _GargauntuaflameSoundsClips ??= new AudioClip[]
+        {
+            GSounds.Get("gar_flameon1"),
+            GSounds.Get("gar_flamerun1"),
+            GSounds.Get("gar_flameoff1"),
+        };
+        private static AudioClip[] _GargauntuafootstepSoundsClips;
+        internal static AudioClip[] GargauntuafootstepSounds => _GargauntuafootstepSoundsClips ??= new AudioClip[]
+        {
+            GSounds.Get("gar_step1"),
+            GSounds.Get("gar_step2"),
+        };
+        private static AudioClip[] _GargauntuastompSoundsClips;
+        internal static AudioClip[] GargauntuastompSounds => _GargauntuastompSoundsClips ??= new AudioClip[]
+        {
+            GSounds.Get("gar_stomp1"),
+        };
+        private static AudioClip[] _GargauntuadeathSoundsClips;
+        internal static AudioClip[] GargauntuadeathSounds => _GargauntuadeathSoundsClips ??= new AudioClip[]
+        {
+            GSounds.Get("gar_die1"),
+            GSounds.Get("gar_die2"),
+        };
+
         internal const float Unit = .016f;
         private const float AttackDistance = 140f * Unit;
         private const float FlameDistance = 330f * Unit;
@@ -111,7 +166,7 @@ namespace GPhys.Types.Objects
             }
             else
             {
-                Debug.LogWarning("Gargantua prefab is missing its Animator Controller.");
+                Log.Warn("Gargantua prefab is missing its Animator Controller.");
             }
 
             InitializeEffects();
@@ -276,11 +331,14 @@ namespace GPhys.Types.Objects
             }
         }
 
+        private const float WalkSpeed = 2.08f, RunSpeed = 9f;
+        protected internal override float PossessedGroundSpeed(float speed, bool sprint) => sprint ? RunSpeed : WalkSpeed;
+
         private void Chase(Vector3 position, bool run)
         {
             SetState(State.Chase);
             moveTarget = position;
-            moveSpeed = run ? 9f : 2.08f;
+            moveSpeed = run ? RunSpeed : WalkSpeed;
             if (agent != null && agent.isOnNavMesh)
             {
                 agent.isStopped = false;
@@ -325,6 +383,7 @@ namespace GPhys.Types.Objects
         public override void FixedUpdate()
         {
             base.FixedUpdate();
+            if (isBeingMindControlled) return;
             bool onNavMesh = agent != null && agent.isOnNavMesh;
             if (!canThink && onNavMesh && !agent.isStopped)
                 agent.isStopped = true;
@@ -440,8 +499,10 @@ namespace GPhys.Types.Objects
 
         internal void HandleAnimationEvent(AnimationEvent evt)
         {
-            if (isDead || (!canThink && state != State.Scripted))
+            if (isDead || (!canThink && !isBeingMindControlled && state != State.Scripted))
                 return;
+
+            if (isBeingMindControlled && evt.intParameter is 1 or 5 && !possessedAttackPoint.HasValue) return;
 
             switch (evt.intParameter)
             {
@@ -515,8 +576,9 @@ namespace GPhys.Types.Objects
                 return;
             }
 
-            Vector3 direction = IsLivingTarget(enemy)
-                ? transform.InverseTransformDirection(AimPoint(enemy) - (transform.position + Vector3.up * (64f * Unit)))
+            Vector3? aim = possessedAttackPoint ?? (IsLivingTarget(enemy) ? AimPoint(enemy) : (Vector3?)null);
+            Vector3 direction = aim.HasValue
+                ? transform.InverseTransformDirection(aim.Value - (transform.position + Vector3.up * (64f * Unit)))
                 : Vector3.forward;
             float yaw = Mathf.Atan2(direction.x, direction.z) * Mathf.Rad2Deg;
             float pitch = -Mathf.Atan2(direction.y, new Vector2(direction.x, direction.z).magnitude) * Mathf.Rad2Deg;
@@ -562,12 +624,44 @@ namespace GPhys.Types.Objects
             }
         }
 
+        protected internal override float PossessedAttackInterval => 1.35f;
+
+        private Vector3? possessedAttackPoint;
+        protected internal override bool UsesNativePossessedGait => true;
+        protected internal override bool PossessedMovementLocked => possessedAttackPoint.HasValue;
+
+        protected internal override void UpdatePossessedMotion(Vector3 localVelocity)
+        {
+            bool moving = localVelocity.sqrMagnitude > .01f;
+            Play(!moving ? "idle1" : agent && agent.speed == RunSpeed ? "run" : "walk");
+        }
+
+        protected internal override bool UsePossessedAbility(Vector3 aim, bool reload)
+        {
+            if (reload) return false;
+            if (PossessedMovementLocked) return true;
+            possessedAttackPoint = PossessionAimPoint(aim, SightDistance);
+            SetState(State.Stomp);
+            return true;
+        }
+
+        protected internal override bool UsePossessedSecondary(Vector3 aim)
+        {
+            if (PossessedMovementLocked) return true;
+            Vector3 point = PossessionAimPoint(aim, FlameDistance);
+            if ((point - transform.position).sqrMagnitude <= AttackDistance * AttackDistance)
+                SetState(State.Swipe);
+            else if (Time.time >= flameTime) SetState(State.Flame);
+            else return true;
+            possessedAttackPoint = point;
+            return true;
+        }
+
         private void StompAttack()
         {
             Vector3 start = transform.position + Vector3.up * (60f * Unit) + transform.forward * (35f * Unit);
-            Vector3 aim = IsLivingTarget(enemy)
-                ? Vector3.ProjectOnPlane(AimPoint(enemy) - start, Vector3.up).normalized
-                : transform.forward;
+            Vector3? point = possessedAttackPoint ?? (IsLivingTarget(enemy) ? AimPoint(enemy) : (Vector3?)null);
+            Vector3 aim = point.HasValue ? Vector3.ProjectOnPlane(point.Value - start, Vector3.up).normalized : transform.forward;
             if (aim == Vector3.zero)
                 aim = transform.forward;
             Vector3 end = start + aim * SightDistance;
@@ -667,7 +761,7 @@ namespace GPhys.Types.Objects
 
         private static IEnumerable<Transform> Targets()
         {
-            foreach (GNPC npc in Plugin.SpawnedGNPCs_GNPCType)
+            foreach (GNPC npc in GNPC.TargetableNPCs)
                 if (npc != null && !npc.IsDead && npc.gameObject.activeInHierarchy && !AGrunt.IsAlienGrunt(npc))
                     yield return npc.transform;
 
@@ -771,8 +865,7 @@ namespace GPhys.Types.Objects
                 npc.TakeDamage(damage, type, Attacker);
             else if (victim == GlobalGorillaTransform)
                 GTHealth.Instance.Damage(damage, type, Attacker);
-            else if (victim.GetComponentInParent<VRRig>() is VRRig rig && rig.Creator != null)
-                PhysNetworking.SendNetwEvent("harmplayer", rig.Creator.UserId, damage.ToString(), Attacker);
+            else RetroPlayerTargets.DamageRemote(victim, damage, Attacker, this, type);
         }
 
         public override bool DeflectProjectiles() => !isDead;
@@ -957,9 +1050,18 @@ namespace GPhys.Types.Objects
 
         private void LateUpdate()
         {
-            SyncAgentTransform();
+            if (!isBeingMindControlled) SyncAgentTransform();
 
-            if (!canThink && state == State.Flame)
+            if (possessedAttackPoint.HasValue)
+            {
+                if (isBeingMindControlled && !IsDead && state == State.Flame) RunFlameTask();
+                if (!isBeingMindControlled || IsDead || (state != State.Flame && Time.time >= stateEnds))
+                {
+                    possessedAttackPoint = null;
+                    if (!IsDead) SetState(State.Idle);
+                }
+            }
+            else if (!canThink && state == State.Flame)
                 SetState(State.Idle);
 
             if (spine != null && flamesActive)
@@ -991,7 +1093,7 @@ namespace GPhys.Types.Objects
 
         private static AudioSource AddSoundSource(GameObject obj, AudioSource template)
         {
-            var source = obj.AddComponent<AudioSource>();
+            var source = obj.AddEmitter();
             source.playOnAwake = false;
             source.spatialBlend = 1f;
             source.rolloffMode = AudioRolloffMode.Logarithmic;

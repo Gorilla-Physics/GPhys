@@ -13,8 +13,8 @@
 // THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND.
 // See the GPhys License for details.
 
-using GPhys; // For Plugin
-using GPhys.Abstracts; // For GNPC
+using GPhys; // for Plugin
+using GPhys.Abstracts; // for GNPC
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -101,7 +101,7 @@ namespace GPhys.Types
             GUILayout.BeginArea(new Rect(20, 20, 880, 330));
             GUILayout.BeginHorizontal();
 
-            // Performance Section
+            // performance
             GUILayout.BeginVertical(GUILayout.Width(280));
             GUILayout.Label("Performance");
             _scrollA = GUILayout.BeginScrollView(_scrollA);
@@ -121,7 +121,7 @@ namespace GPhys.Types
             GUILayout.EndScrollView();
             GUILayout.EndVertical();
 
-            // Console Section
+            // console
             GUILayout.BeginVertical(GUILayout.Width(280));
             GUILayout.Label("Console");
             _scrollB = GUILayout.BeginScrollView(_scrollB);
@@ -132,19 +132,19 @@ namespace GPhys.Types
             GUILayout.EndScrollView();
             GUILayout.EndVertical();
 
-            // Game State Section
+            // game state
             GUILayout.BeginVertical(GUILayout.Width(300));
             GUILayout.Label("Game State");
             _scrollC = GUILayout.BeginScrollView(_scrollC);
 
-            // Show object and GNPC counts
+            // how many things exist right now
             int objCount = Plugin.Instance?.createdObjects?.Count ?? 0;
             int gnpcCount = Plugin.SpawnedGNPCs_GNPCType?.Count ?? 0;
             GUILayout.Label($"Spawned Objects: {objCount}");
             GUILayout.Label($"Spawned GNPCs: {gnpcCount}");
             GNPC.globalDisableThinking = GUILayout.Toggle(GNPC.globalDisableThinking, "Disable thinking");
 
-            // Show GNPC health and state summary
+            // how all the npcs are feeling
             if (Plugin.SpawnedGNPCs_GNPCType != null && Plugin.SpawnedGNPCs_GNPCType.Count > 0)
             {
                 GUILayout.Label("GNPCs:");

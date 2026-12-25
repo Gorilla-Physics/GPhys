@@ -15,23 +15,22 @@
 
 using GorillaLocomotion;
 using GPhys.Abstracts;
-
-using GPhys.Abstracts;
-
+using GPhys.Types;
+using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.InputSystem;
 using UnityEngine.XR;
-using static GPhys.Types.Objects.Gonarch;
 
 namespace GPhys.Types.Objects
 {
     public enum RocketType
     {
         Normal,
-        Mortar // gonarch mortar (looks like sperm), CUM LAUNCHER!!! :3333
+        Mortar
     }
 
-    public class RocketLauncher : MonoBehaviour
+    public class RocketLauncher : HLVRWeaponBase
     {
         public Transform launchPoint;
         public GameObject rocketPrefab;
@@ -40,54 +39,94 @@ namespace GPhys.Types.Objects
         public ParticleSystem launchParticles;
         public AudioClip launchFireClip;
         public AudioClip rocketExplode;
-
-        private bool launchCooldownActive = false;
-        private float launchCooldownTimer = 0f;
-        private List<GameObject> activeRockets = new List<GameObject>();
-        private List<Rocket> activeRocketScripts = new List<Rocket>();
-
         public RocketType rocketType = RocketType.Normal;
 
-        private const float searchRadius = 15f;
+        private bool launchCooldownActive;
+        private float launchCooldownTimer;
+        private List<GameObject> activeRockets = new List<GameObject>();
+        private List<Rocket> activeRocketScripts = new List<Rocket>();
+        private bool triggerWasDown;
+        private const float searchRadius = 15f, LaserRange = 500f;
 
-        #region Normal Only stuff
-        public GameObject laserObject;
-        public LineRenderer laser;
-        public Transform laserDot;
-        #endregion
+        private bool loaded = true;
+        public override HLVRAmmoKind PocketKind => HLVRAmmoKind.Rocket;
+        protected override HandRest SupportRest => new HandRest(GripStyle.Vertical, "foregrip", new Vector3(.034f, .006f, -.024f), new FingerCurl(.75f, .546f, .48f), new Vector3(-4f, 0f, 0f));
+        protected override HandRest InsertRest => new HandRest(GripStyle.Vertical, SocketName, new Vector3(.043f, .031f, -.002f), new FingerCurl(1f, .746f, .734f), new Vector3(90f, 0f, 0f));
+        protected override int ClipSize => 1;
+        protected override int LoadedRounds => rocketType != RocketType.Normal || loaded ? 1 : 0;
+        protected override int StartingReserve => 3;
+        protected override string PocketPartName => "Missile";
+        protected override string[] PocketGrabSounds => new[] { "RPG_AmmoGrab_DAv01a", "RPG_AmmoGrab_DAv01b" };
+        protected override float SocketRadius => .12f;
+        protected override bool CanAccept() => rocketType == RocketType.Normal && !loaded;
 
-        public void Start()
+        protected override bool WantsQuickReload => CanAccept() && Reserve > 0;
+
+        protected override IEnumerator QuickReload()
         {
-            laser = transform.FindBone("Laser").GetComponent<LineRenderer>();
-            laserObject = laser.gameObject;
-            laserDot = transform.FindBone("Dot");
-            laserDot.GetChild(0).localPosition = Vector3.zero;
-            laserObject.SetActive(false);
+            TakeInHand(1);
+            yield return new WaitForSeconds(.9f);
+            LoadFromHand();
+            yield return new WaitForSeconds(.2f);
         }
 
-        public void FixedUpdate() => UpdateLaser();
-        public void LateUpdate() => UpdateLaser();
-
-        public void UpdateLaser()
+        protected override bool Accept(ref int rounds)
         {
-            var devHoldable = gameObject.GetComponent<GPhysHoldable>();
-            bool inLeftHand = false;
-            if (laserObject.activeSelf)
+            if (!CanAccept() || rounds <= 0) return false;
+            rounds--;
+            loaded = true;
+            Step("load");
+            return true;
+        }
+
+        protected override void ApplyStep(string step)
+        {
+            if (step != "load") return;
+            SetPartVisible("Missile", true);
+            PlayState("idle");
+            PlayRandomSound("RPG_AmmoInsert_DAv01a", "RPG_AmmoInsert_DAv01b");
+        }
+
+        internal RpgLaser laser;
+
+        private void Start()
+        {
+            CacheParts();
+            if (launchPoint == null || (shootPoint != null && launchPoint == shootPoint.parent)) launchPoint = shootPoint;
+            if (sfxSource == null) sfxSource = audioSource;
+            fireCooldown = 0.5f;
+            damage = 100f;
+            laser = RpgLaser.Create(FindDeep(transform, "laser") ?? FindDeep(transform, "muzzle") ?? transform);
+            PlayState("idle");
+        }
+
+        protected override void LateUpdate()
+        {
+            base.LateUpdate();
+            UpdateLaser();
+        }
+
+        // hl2 traces it from your eyes, so the dot is where the crosshair is. in vr it goes where the launcher points.
+        private void UpdateLaser()
+        {
+            if (!laser) return;
+            var holdable = GetComponent<GPhysHoldable>();
+            if (rocketType != RocketType.Normal || !holdable || !holdable.isHeld)
             {
-                laser.SetPosition(0, laser.transform.position);
-                // raycast from the laser to find where it hits on LayerMask.GetMask("Gorilla Object", "Default", "NoMirror")
-                RaycastHit hit;
-                if (Physics.Raycast(laser.transform.position, XRSettings.isDeviceActive ? inLeftHand ? GTPlayer.Instance.LeftHand.controllerTransform.forward : GTPlayer.Instance.RightHand.controllerTransform.forward : GTPlayer.Instance.headCollider.transform.forward, out hit, int.MaxValue, LayerMask.GetMask("Gorilla Object", "Default", "NoMirror")))
-                {
-                    laser.SetPosition(1, hit.point);
-                    laserDot.position = laser.GetPosition(1);
-                }
-                else
-                {
-                    laser.SetPosition(1, laser.transform.position + transform.forward * 100f);
-                    laserDot.position = laser.transform.position + transform.forward * 100f;
-                }
+                laser.Hide();
+                return;
             }
+            RaycastHit hit;
+            Vector3 from = laser.Start, direction = AimForward;
+            bool found;
+            if (holdable.isMine && HEVSuit.IsDesktop && Camera.main)
+            {
+                var view = Camera.main.transform;
+                (from, direction) = (view.position, view.forward);
+                found = DesktopMouse.UnderCrosshair(view, LaserRange, out hit);
+            }
+            else found = Physics.Raycast(from, direction, out hit, LaserRange, LayerMask.GetMask("Gorilla Object", "Default", "NoMirror"), QueryTriggerInteraction.Ignore);
+            laser.Aim(found ? hit.point : from + direction * LaserRange, found ? hit.normal : Vector3.zero);
         }
 
         public void Update()
@@ -95,46 +134,30 @@ namespace GPhys.Types.Objects
             if (launchCooldownActive)
             {
                 launchCooldownTimer -= Time.deltaTime;
-                if (launchCooldownTimer <= 0f)
+                if (launchCooldownTimer <= 0f) launchCooldownActive = false;
+            }
+
+            if (!HeldByMe())
+            {
+                triggerWasDown = false;
+                return;
+            }
+            if (!canShoot && Time.time - lastShotTime >= fireCooldown) canShoot = true;
+
+            bool trigger = TriggerHeld(false);
+            if (rocketType == RocketType.Normal) HandleReloadInput();
+            if (trigger && !triggerWasDown)
+            {
+                if (rocketType != RocketType.Normal)
                 {
-                    launchCooldownActive = false;
+                    if (canShoot && !launchCooldownActive) LaunchRocket();
                 }
+                else if (loaded && canShoot) LaunchRocket();
+                else PlayRandomClip(emptyClickSounds);
             }
+            triggerWasDown = trigger;
 
-            if(GetComponent<GPhysHoldable>().isHeld && !laserObject.activeSelf && rocketType == RocketType.Normal)
-            {
-                laserObject.SetActive(true);
-            }
-            else if ((!GetComponent<GPhysHoldable>().isHeld || rocketType != RocketType.Normal) && laserObject.activeSelf)
-            {
-                laserObject.SetActive(false);
-            }
-
-            //ownerID = GetComponent<GPhysHoldable>()?.ownerUserId ?? "";
-
-            UpdateLaser();
-
-            var devHoldable = gameObject.GetComponent<GPhysHoldable>();
-            bool inHand = devHoldable.isHeld && devHoldable.isMine;
-            bool inLeftHand = false;
-          //  var rb = gameObject.GetComponent<Rigidbody>();
-
-            if (inHand)
-            {
-             //   rb.isKinematic = true;
-                float triggerValue = ControllerInputPoller.TriggerFloat(inLeftHand ? UnityEngine.XR.XRNode.LeftHand : UnityEngine.XR.XRNode.RightHand);
-                if (triggerValue > 0.5f && !launchCooldownActive)
-                {
-                    LaunchRocket();
-                }
-            }
-            else
-            {
-              //  rb.isKinematic = false;
-            }
-
-            Transform cam = Camera.main != null ? Camera.main.transform : null;
-            if (cam != null)
+            if (laser && laser.Lit)
             {
                 for (int i = activeRocketScripts.Count - 1; i >= 0; i--)
                 {
@@ -145,104 +168,115 @@ namespace GPhys.Types.Objects
                         activeRockets.RemoveAt(i);
                         continue;
                     }
-
-                    rocketScript.SetTarget(laserDot.position);
+                    rocketScript.SetTarget(laser.Point);
                 }
             }
         }
 
         public void LaunchRocket()
         {
-            if (rocketPrefab == null || launchPoint == null)
-                return;
-
-            var devHoldable = gameObject.GetComponent<GPhysHoldable>();
-            if (Photon.Pun.PhotonNetwork.InRoom && devHoldable != null)
+            if (rocketType == RocketType.Normal && (!loaded || !canShoot)) return;
+            if (!rocketPrefab || !launchPoint) return;
+            var weapon = GetComponent<GPhysHoldable>();
+            var launch = GPhys.PhysNetwork.PhysNetworking.AnnounceExplosiveLaunch(weapon, "launchrocket",
+                launchPoint.position, LaunchVelocity);
+            Launch(launch, null);
+            if (rocketType == RocketType.Normal)
             {
-                GPhys.PhysNetwork.PhysNetworking.SendNetwEvent("holdableaction", "launchrocket",
-                    Photon.Pun.PhotonNetwork.LocalPlayer.UserId);
-            }
-
-            EZBHaptic.GPhysHaptics.PlayWeaponHaptic("rocket", "recoil");
-
-            switch (rocketType)
-            {
-                case RocketType.Normal:
-                    GameObject rocket = Instantiate(rocketPrefab, launchPoint.position, launchPoint.rotation);
-                    Rocket rocketScript = rocket.AddComponent<Rocket>();
-                    rocketScript.rb = rocket.GetComponent<Rigidbody>();
-                    ExplosiveObject rocketBoom = rocket.AddComponent<ExplosiveObject>();
-                    rocketBoom.destructOnTouch = true;
-                    rocketBoom.manualDetonation = false;
-                    rocketBoom.effect = rocket.transform.GetChild(0).GetComponent<ParticleSystem>();
-                    rocketBoom.source = rocket.gameObject.GetComponent<AudioSource>();
-                    rocketBoom.explosionDelay = 12f;
-                    rocketBoom.frameBeforeDestroy = () =>
-                    {
-                        rocketBoom.transform.Find("Missile Rocket").Find("Fire Small").SetParent(null);
-                    };
-
-                    VibrationManager.RocketLaunchVibration(true);
-                    VibrationManager.RocketLaunchVibration(false);
-
-                    if (rocketScript != null)
-                    {
-                        Transform cam = Camera.main != null ? Camera.main.transform : null;
-                        if (cam != null)
-                        {
-                            rocketScript.SetTarget(cam.position + cam.forward * 1000f);
-                        }
-                    }
-
-                    if (launchParticles != null)
-                    {
-                        launchParticles.Play();
-                    }
-
-                    if (sfxSource != null && launchFireClip != null)
-                    {
-                        sfxSource.clip = launchFireClip;
-                        sfxSource.Play();
-                    }
-                    else if (sfxSource != null && launchFireClip == null)
-                    {
-                        sfxSource.Play();
-                    }
-
-                    launchCooldownActive = true;
-                    launchCooldownTimer = launchCooldownTime;
-
-                    activeRockets.Add(rocket);
-                    activeRocketScripts.Add(rocketScript);
-                    break;
-
-                case RocketType.Mortar:
-                    Vector3 forward = launchPoint.up;
-                    SpawnMortar(launchPoint.position, launchPoint.rotation, forward * 20);
-                    VibrationManager.RocketLaunchVibration(true);
-                    VibrationManager.RocketLaunchVibration(false);
-                    if (launchParticles != null)
-                    {
-                        launchParticles.Play();
-                    }
-                    if (sfxSource != null && launchFireClip != null)
-                    {
-                        sfxSource.clip = launchFireClip;
-                        sfxSource.Play();
-                    }
-                    else if (sfxSource != null && launchFireClip == null)
-                    {
-                        sfxSource.Play();
-                    }
-                    launchCooldownActive = true;
-                    launchCooldownTimer = (launchCooldownTime * 0.5f);
-                    break;
+                loaded = false;
+                canShoot = false;
+                lastShotTime = Time.time;
+                PlayState("fire");
+                SetPartVisible("Missile", false);
+                PlayNetworkSound();
             }
         }
 
-        public void SpawnMortar(Vector3 spawn, Quaternion rotation, Vector3 velocity)
+        private void PlayNetworkSound()
         {
-            if (Plugin.Instance.mortarPrefab != null && launchPoint.position != null)
+            if (sfxSource != null && launchFireClip != null) sfxSource.PlayOneShot(launchFireClip);
+            else if (audioSource != null && launchFireClip != null) audioSource.PlayOneShot(launchFireClip);
+        }
+
+        private Vector3 LaunchVelocity => rocketType == RocketType.Mortar ? launchPoint.up * 20f :
+            (XRSettings.isDeviceActive || !Camera.main ? launchPoint.forward : Camera.main.transform.forward) * 13f;
+
+        internal void ReplayLaunch(string sender, GPhys.PhysNetwork.PhysNetworking.ExplosiveLaunch launch)
+        {
+            if (!rocketPrefab || !launchPoint) return;
+            if (launch.Seed == 0)
+                launch = new(launchPoint.position, rocketType == RocketType.Mortar ? launchPoint.up * 20f : launchPoint.forward * 13f);
+            Launch(launch, sender);
+        }
+
+        private void Launch(GPhys.PhysNetwork.PhysNetworking.ExplosiveLaunch launch, string sender)
+        {
+            bool local = sender == null;
+            bool wait = !local && launch.Seed != 0;
+            if (rocketType == RocketType.Mortar)
+            {
+                SpawnMortar(launch.Origin, launchPoint.rotation, launch.Velocity, launch, sender);
+            }
+            else
+            {
+                var rocket = Instantiate(rocketPrefab, launch.Origin, Quaternion.LookRotation(launch.Velocity));
+                var flight = rocket.AddComponent<Rocket>();
+                flight.Initialize(launch.Velocity, local, wait);
+                var explosive = rocket.AddComponent<ExplosiveObject>();
+                explosive.explosionData = explosive.explosionData?.WithDamage(damage);
+                if (explosive.explosionData != null) explosive.explosionData.IsLethal = false;
+                explosive.Authoritative = local;
+                explosive.WaitForNetworkDetonation = wait;
+                explosive.destructOnTouch = true;
+                explosive.effect = rocket.transform.GetChild(0).GetComponent<ParticleSystem>();
+                explosive.source = rocket.GetComponent<AudioSource>();
+                explosive.explosionDelay = 12f;
+                explosive.frameBeforeDestroy = () =>
+                {
+                    var trail = rocket.transform.Find("Missile Rocket/Fire Small");
+                    if (trail) trail.SetParent(null);
+                };
+                if (local)
+                {
+                    explosive.PublishDetonation = point => GPhys.PhysNetwork.PhysNetworking.PublishExplosiveEvent(launch, "detonate", point);
+                    flight.PublishAim = point => GPhys.PhysNetwork.PhysNetworking.PublishExplosiveEvent(launch, "rocketaim", point, snapshot: true);
+                    activeRockets.Add(rocket);
+                    activeRocketScripts.Add(flight);
+                }
+                else if (wait)
+                {
+                    foreach (var col in rocket.GetComponentsInChildren<Collider>()) col.enabled = false;
+                    GPhys.PhysNetwork.PhysNetworking.TrackExplosiveReplica(sender, launch, rocket, explosive.DetonateAt, flight.SetTarget);
+                }
+            }
+
+            if (!local)
+            {
+                if (rocketType == RocketType.Normal) SetPartVisible("Missile", false);
+                launchParticles?.Play();
+                if (sfxSource)
+                {
+                    if (launchFireClip) sfxSource.clip = launchFireClip;
+                    sfxSource.Play();
+                }
+                return;
+            }
+            EZBHaptic.GPhysHaptics.PlayWeaponHaptic("rocket", "recoil");
+            VibrationManager.RocketLaunchVibration(true);
+            VibrationManager.RocketLaunchVibration(false);
+            launchParticles?.Play();
+            PlayNetworkSound();
+            launchCooldownActive = true;
+            launchCooldownTimer = launchCooldownTime * (rocketType == RocketType.Mortar ? .5f : 1f);
+        }
+
+        public void SpawnMortar(Vector3 spawn, Quaternion rotation, Vector3 velocity) =>
+            SpawnMortar(spawn, rotation, velocity, default, null);
+
+        private void SpawnMortar(Vector3 spawn, Quaternion rotation, Vector3 velocity,
+            GPhys.PhysNetwork.PhysNetworking.ExplosiveLaunch launch, string sender)
+        {
+            if (Plugin.Instance.mortarPrefab != null && launchPoint != null)
             {
                 GameObject mortarObj = Instantiate(
                     Plugin.Instance.mortarPrefab,
@@ -257,8 +291,131 @@ namespace GPhys.Types.Objects
                 }
                 mortarScript.damage = 250;
                 mortarScript.baseGon = null;
+                mortarScript.Authoritative = sender == null;
+                mortarScript.WaitForNetworkDetonation = sender != null && launch.Seed != 0;
+                if (mortarScript.Authoritative)
+                    mortarScript.PublishDetonation = point => GPhys.PhysNetwork.PhysNetworking.PublishExplosiveEvent(launch, "detonate", point);
+                else if (mortarScript.WaitForNetworkDetonation)
+                {
+                    foreach (var col in mortarObj.GetComponentsInChildren<Collider>()) col.enabled = false;
+                    GPhys.PhysNetwork.PhysNetworking.TrackExplosiveReplica(sender, launch, mortarObj, mortarScript.DetonateAt);
+                }
                 mortarScript.Init();
             }
+        }
+
+        public override void Shoot(bool leftHand) => LaunchRocket();
+    }
+
+    public class GonarchMortar : MonoBehaviour
+    {
+        private AudioSource audioSource;
+        public GameObject explosionEffectPrefab;
+        public float explosionRadius = 4f;
+        public float explosionForce = 700f;
+        public float damage = 75f;
+        public bool hasExploded = false;
+        public Gonarch baseGon;
+        internal bool Authoritative { get; set; } = true;
+        internal bool WaitForNetworkDetonation { get; set; }
+        internal System.Action<Vector3> PublishDetonation { get; set; }
+
+        public void Init()
+        {
+            audioSource = GetComponent<AudioSource>();
+            if (audioSource == null)
+                audioSource = gameObject.AddComponent<AudioSource>();
+            Destroy(gameObject, WaitForNetworkDetonation ? 35f : 10f);
+        }
+
+        private void OnCollisionEnter(Collision collision)
+        {
+            if (hasExploded || WaitForNetworkDetonation)
+                return;
+            if (baseGon != null && collision.gameObject.GetComponent<Gonarch>() != null)
+                return;
+            if (collision.gameObject.GetComponent<GonarchMortar>() != null)
+                return;
+            if (collision.gameObject.GetComponent<RocketLauncher>() != null)
+                return;
+
+            DetonateAt(transform.position);
+        }
+
+        internal void DetonateAt(Vector3 position)
+        {
+            if (hasExploded)
+                return;
+            hasExploded = true;
+            transform.position = position;
+            if (Authoritative)
+                PublishDetonation?.Invoke(position);
+
+            if (audioSource != null)
+                audioSource.Play();
+
+            GameObject boom = Instantiate(
+                Plugin.Instance.mortarBoomPrefab,
+                transform.position,
+                Quaternion.identity
+            );
+            var ps = boom.GetComponentInChildren<ParticleSystem>();
+            if (ps != null)
+                ps.Play();
+
+            Collider[] colliders = Physics.OverlapSphere(transform.position, explosionRadius);
+
+            Transform playerRoot = GorillaTagger.Instance?.transform.root;
+            Vector3 selfPos = transform.position;
+            float minDist = 0.01f;
+            bool playerDamaged = false;
+            var affectedNpcs = new HashSet<GNPC>();
+
+            for (int i = 0; i < colliders.Length; i++)
+            {
+                var hit = colliders[i];
+                Transform root = hit.transform.root;
+
+                // the player only gets hurt once
+                if (!playerDamaged && playerRoot != null && root == playerRoot)
+                {
+                    GTHealth.Instance?.Damage(damage, GTHealth.DamageType.Acid, "Gonarch");
+                    playerDamaged = true;
+                    continue;
+                }
+
+                GNPC gnpc = Authoritative ? hit.GetComponentInParent<GNPC>() : null;
+                if (gnpc != null && !gnpc.IsDead && affectedNpcs.Add(gnpc))
+                {
+                    Gonarch gonarch = gnpc as Gonarch;
+                    if (gonarch != null && gonarch == baseGon)
+                        continue;
+
+                    float dist = Vector3.Distance(gnpc.transform.position, selfPos);
+                    if (dist < explosionRadius)
+                    {
+                        float scaledDamage = damage / Mathf.Max(dist, minDist);
+                        gnpc.TakeDamage(scaledDamage, "Gonarch");
+                    }
+                }
+            }
+
+            if (!playerDamaged && GNPC.GlobalGorillaTransform != null)
+            {
+                float playerDist = Vector3.Distance(GNPC.GlobalGorillaTransform.position, selfPos);
+                if (playerDist < explosionRadius)
+                    GTHealth.Instance?.Damage(damage / Mathf.Max(playerDist, minDist), GTHealth.DamageType.Acid, "Gonarch");
+            }
+
+            // hide it
+            Transform t = this.gameObject.transform;
+            if (t.childCount > 0)
+            {
+                var child = t.GetChild(0);
+                if (child != null)
+                    child.gameObject.SetActive(false);
+            }
+            Destroy(gameObject, 5f);
         }
     }
 }

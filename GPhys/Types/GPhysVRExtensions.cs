@@ -43,7 +43,7 @@ namespace GPhys.Types
                 var err = OpenVR.Overlay.CreateOverlay("GPhys_LoadingOverlay", "GPhys Loading Overlay", ref _loadingOverlayHandle);
                 if (err != EVROverlayError.None)
                 {
-                    Debug.LogError("Failed to create overlay: " + err);
+                    Log.Error("Failed to create overlay: " + err);
                     return;
                 }
             }

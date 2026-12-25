@@ -32,7 +32,8 @@ namespace GPhys.Types.Objects
         public Texture2D NoSignalTexture;
 
         private Drone[] cachedDrones;
-        private float lastCacheTime = -10f;
+        private ClassicManHack[] cachedManhacks;
+        private float lastCacheTime = -10f, lastManhackCacheTime = -10f;
         private const float cacheInterval = 10f;
 
         public void Init()
@@ -62,6 +63,7 @@ namespace GPhys.Types.Objects
 
                     foreach (var drone in cachedDrones)
                     {
+                        if (!drone) continue;
                         float d = Vector3.Distance(controllerT.position, drone.transform.position);
                         if (d < minDist)
                         {
@@ -76,11 +78,18 @@ namespace GPhys.Types.Objects
                         return;
                     }
 
-                    var manhacks = FindObjectsOfType<ClassicManHack>();
+                    if (cachedManhacks == null || Time.time - lastManhackCacheTime > cacheInterval)
+                    // FindObjectsOfType in Update. its on a timer so its FINE. its fine. its ten to ten and its fine
+                    {
+                        cachedManhacks = FindObjectsOfType<ClassicManHack>();
+                        lastManhackCacheTime = Time.time;
+                    }
+                    var manhacks = cachedManhacks;
                     ClassicManHack closestManhack = null;
 
                     foreach (var m in manhacks)
                     {
+                        if (!m) continue;
                         float d = Vector3.Distance(controllerT.position, m.transform.position);
                         if (d < minDist)
                         {
@@ -104,7 +113,7 @@ namespace GPhys.Types.Objects
                         }
                         else
                         {
-                            Debug.LogError("[DroneController] Drone camera is not assigned.");
+                            Log.Error("[DroneController] Drone camera is not assigned.");
                         }
                         return;
                     }

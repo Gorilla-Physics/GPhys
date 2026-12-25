@@ -68,7 +68,7 @@ namespace GPhys.Types
                     string url = $"{serverUrl}?action=ping&playerId={playerId}";
                     await client.GetAsync(url);
                 }
-                catch {      }
+                catch (System.Exception swallowed) { Log.Chatty($"PlayerCountManager.KeepSessionAliveLoop shrugged off {swallowed.GetType().Name}: {swallowed.Message}"); }
 
                 await Task.Delay(30000);
             }
@@ -89,8 +89,9 @@ namespace GPhys.Types
                         var data = JsonUtility.FromJson<PlayerCountResponse>(response);
                         currentCount = data.count;
                     }
-                    catch
+                    catch (System.Exception swallowed)
                     {
+                        Log.Chatty($"PlayerCountManager.UpdatePlayerCountLoop shrugged off {swallowed.GetType().Name}: {swallowed.Message}");
                     }
                 }
                 await Task.Delay(1000);
@@ -104,7 +105,7 @@ namespace GPhys.Types
                 string url = $"{serverUrl}?action={action}&playerId={playerId}";
                 await client.GetAsync(url);
             }
-            catch {      }
+            catch (System.Exception swallowed) { Log.Chatty($"PlayerCountManager.NotifyServerAsync shrugged off {swallowed.GetType().Name}: {swallowed.Message}"); }
         }
 
         [System.Serializable]

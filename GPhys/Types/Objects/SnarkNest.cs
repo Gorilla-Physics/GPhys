@@ -27,6 +27,23 @@ namespace GPhys.Types.Objects
 {
     public class SnarkNest : GNPC
     {
+        // sitting there / breaking open
+        private static AudioClip[] _SNidleSoundsClips;
+        internal static AudioClip[] SNidleSounds => _SNidleSoundsClips ??= new AudioClip[]
+        {
+            GSounds.Get("sn_hunt1"),
+            GSounds.Get("sn_hunt2"),
+            GSounds.Get("sn_hunt3"),
+            GSounds.Get("sn_hunt4"),
+        };
+        // dying / hunting
+        private static AudioClip[] _SNdeathSoundClips;
+        internal static AudioClip[] SNdeathSound => _SNdeathSoundClips ??= new AudioClip[]
+        {
+            GSounds.Get("sn_break01"),
+            GSounds.Get("sn_break02"),
+        };
+
         public override string NpcClass => "FriendlyButHostile";
 
         private enum State
@@ -153,12 +170,19 @@ namespace GPhys.Types.Objects
 
         public override void HandleForceChangeState(string newState)
         {
-            // find the state enum value
+            // which state did they mean
             if (Enum.TryParse<State>(newState, out State parsedState))
             {
                 currentState = parsedState;
                 HandleStateChange();
             }
+        }
+
+        protected internal override bool UsePossessedAbility(Vector3 aim, bool reload)
+        {
+            if (reload) return false;
+            ForceKill();
+            return true;
         }
 
         protected override void OnDie()
@@ -215,6 +239,16 @@ namespace GPhys.Types.Objects
                     float damageMultiplier = 1f - (distanceToPlayer / explosionRadius);
                     float finalDamage = explosionDamage * damageMultiplier;
                     GTHealth.Instance.Damage(finalDamage, "Snark Nest");
+                }
+            }
+
+            if (isBeingMindControlled)
+            {
+                foreach (var head in RetroPlayerTargets.RemoteHeads())
+                {
+                    float distance = Vector3.Distance(head.position, explosionPos);
+                    if (distance >= explosionRadius) continue;
+                    RetroPlayerTargets.DamageRemote(head, explosionDamage * (1f - distance / explosionRadius), "Snark Nest", this);
                 }
             }
 

@@ -60,11 +60,11 @@ namespace GPhys.Types
 
             public enum ParticleFanType_t : UInt32
             {
-                // FriendlyName = "Fan"
+                // normal fan
                 PARTICLE_FAN_TYPE_FAN = 0,
-                // FriendlyName = "Rotor Wash"
+                // helicopter wind
                 PARTICLE_FAN_TYPE_ROTOR_WASH = 1,
-                // FriendlyName = "Radial"
+                // goes everywhere
                 PARTICLE_FAN_TYPE_RADIAL = 2,
             }
 
@@ -72,10 +72,8 @@ namespace GPhys.Types
             {
                 Default,
                 Water,
-                // Add more surface types as needed
-                // Metal,
-                // Dirt,
-                // etc.
+                // more surfaces go here if we ever feel like it
+                // idk, cheese
             }
 
             public ParticleFanType_t fanType;
@@ -88,7 +86,7 @@ namespace GPhys.Types
             private float m_raycastDistance = int.MaxValue;
             public FanParticles fanParticles;
 
-            // Water-specific particle effects
+            // splashy ones
             public FanParticles waterParticles;
             private SurfaceType currentSurfaceType = SurfaceType.Default;
             private GPhysWaterVolume hitWaterVolume;
@@ -108,7 +106,7 @@ namespace GPhys.Types
 
             private SurfaceType DetermineSurfaceType(RaycastHit hit)
             {
-                // Check if we hit a water volume
+                // did we find water
                 var waterVolume = hit.collider.GetComponent<GPhysWaterVolume>();
                 if (waterVolume != null)
                 {
@@ -116,7 +114,7 @@ namespace GPhys.Types
                     return SurfaceType.Water;
                 }
 
-                // Check if the hit point is inside a water volume (for cases where raycast hits underwater objects)
+                // or are we already in it? (raycasts love hitting things under the surface)
                 var waterColliders = Physics.OverlapSphere(hit.point, 0.1f);
                 foreach (var collider in waterColliders)
                 {
@@ -138,10 +136,9 @@ namespace GPhys.Types
 
             private void UpdateParticleEffects(SurfaceType surfaceType)
             {
-                // Switch between particle systems based on surface type
+                // swap particles depending on whats underneath
                 bool useWaterParticles = surfaceType == SurfaceType.Water && waterParticles != null;
 
-                // Enable/disable appropriate particle systems
                 if (fanParticles != null)
                 {
                     foreach (var p in fanParticles.particles)
@@ -175,7 +172,6 @@ namespace GPhys.Types
 
             private void UpdateRotorWash()
             {
-                // raycast from base position in base direction and set position to hit point, and altitude to distance from base position to hit point
                 RaycastHit hit;
                 SurfaceType surfaceType = SurfaceType.Default;
 
@@ -183,10 +179,10 @@ namespace GPhys.Types
                 {
                     surfaceType = DetermineSurfaceType(hit);
 
-                    // Position particles based on surface type
+                    // put the particles somewhere sensible
                     if (surfaceType == SurfaceType.Water && hitWaterVolume != null)
                     {
-                        // Position particles on top of water surface
+                        // sit on top of the water like a duck
                         float waterSurfaceY = hitWaterVolume.GetSurfaceY();
                         Vector3 waterSurfacePosition = new Vector3(hit.point.x, waterSurfaceY, hit.point.z);
                         transform.position = waterSurfacePosition;
@@ -194,7 +190,6 @@ namespace GPhys.Types
                     }
                     else
                     {
-                        // Normal positioning for non-water surfaces
                         transform.position = hit.point;
                         SetAltitude(Vector3.Distance(m_basePosition, hit.point));
                     }
@@ -207,9 +202,9 @@ namespace GPhys.Types
                     hitWaterVolume = null;
                 }
 
-                Debug.Log($"Hit Surface Type: {surfaceType}, Altitude: {m_flAltitude}");
+                Log.Info($"Hit Surface Type: {surfaceType}, Altitude: {m_flAltitude}");
 
-                // Update particle effects based on surface type
+                // tell the particles whats going on
                 if (currentSurfaceType != surfaceType)
                 {
                     UpdateParticleEffects(surfaceType);
@@ -218,7 +213,7 @@ namespace GPhys.Types
                 float clamped = Mathf.Clamp(m_flAltitude, m_flMinAltitude, m_flMaxAltitude);
                 float t = Mathf.InverseLerp(m_flMinAltitude, m_flMaxAltitude, clamped);
 
-                // Get the active particle system based on surface type
+                // whichever system is awake right now
                 var activeParticles = (currentSurfaceType == SurfaceType.Water && waterParticles != null)
                     ? waterParticles.particles
                     : fanParticles?.particles;
@@ -243,7 +238,7 @@ namespace GPhys.Types
                         }
                         else
                         {
-                            // use radiusThicknessCalculationHelper instead
+                            // radiusThicknessCalculationHelper does this now
                             // example; 11.77×0.01274426508≈0.15
                             p.radiusThickness = p.radius * p.radiusThicknessCalculationHelper;
                             shape.radiusThickness = p.radiusThickness;
@@ -253,16 +248,15 @@ namespace GPhys.Types
 
                         float newAlpha = Mathf.Lerp(0.01568628f, 0.0f, t);
 
-                        // Adjust alpha for water effects - make them more visible
+                        // water needs more alpha or you cant see a thing
                         if (currentSurfaceType == SurfaceType.Water)
                         {
-                            newAlpha = Mathf.Lerp(0.01568628f, 0.0f, t); // More visible water spray
+                            newAlpha = Mathf.Lerp(0.01568628f, 0.0f, t); // spray you can actually see
                         }
 
                         startColor.a = newAlpha;
                         main.startColor = startColor;
 
-                        // Apply physics forces
                         Collider[] hits = Physics.OverlapSphere(transform.position, 2f * p.radius);
                         for (int i = 0; i < hits.Length; i++)
                         {
@@ -315,12 +309,12 @@ namespace GPhys.Types
             {
                 m_bEmit = state;
 
-                // Handle default particles
+                // dry particles
                 if (fanParticles != null)
                 {
                     foreach (var p in fanParticles.particles)
                     {
-                        // set colour first
+                        // colour goes first
                         var main = p.m_particleSystem.main;
                         Color startColor = main.startColor.color;
                         float newAlpha = 0f; // fully transparent just so it doesnt POOF! 
@@ -340,7 +334,7 @@ namespace GPhys.Types
                     }
                 }
 
-                // Handle water particles
+                // wet particles
                 if (waterParticles != null)
                 {
                     foreach (var p in waterParticles.particles)
@@ -372,7 +366,7 @@ namespace GPhys.Types
                 m_basePosition = basePosition;
                 m_baseDirection = baseDirection;
 
-                // Setup default particles
+                // set up the dry ones
                 fanParticles = this.AddComponent<FanParticles>();
                 fanParticles.particles = new List<FanParticles.FanParticle>();
                 foreach (var particle in particleSystems)
@@ -380,7 +374,6 @@ namespace GPhys.Types
                     fanParticles.particles.Add(new FanParticles.FanParticle(0, 0, 0, particle));
                 }
 
-                // Setup water particles if provided
                 if (waterParticleSystems != null && waterParticleSystems.Count > 0)
                 {
                     waterParticles = this.AddComponent<FanParticles>();
@@ -395,7 +388,7 @@ namespace GPhys.Types
                 SetEmit(startEmit);
             }
 
-            // Public getters for debugging/inspection
+            // peeking allowed
             public SurfaceType GetCurrentSurfaceType() => currentSurfaceType;
             public GPhysWaterVolume GetHitWaterVolume() => hitWaterVolume;
         }

@@ -13,6 +13,7 @@
 // THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND.
 // See the GPhys License for details.
 
+using GPhys.PhysNetwork;
 using GorillaLocomotion;
 using GPhys.Abstracts;
 
@@ -136,7 +137,7 @@ namespace GPhys.Types.Objects
             if (Time.time - lastNPCCacheTime > npcCacheInterval)
             {
                 cachedNPCs.Clear();
-                var npcs = Plugin.EmulateFindGNPC();
+                var npcs = GNPC.FindTargets();
                 cachedNPCs.AddRange(npcs);
                 lastNPCCacheTime = Time.time;
             }
@@ -188,7 +189,7 @@ namespace GPhys.Types.Objects
 
         public override void HandleForceChangeState(string newState)
         {
-            // find the state enum value
+            // which state did they mean. its a tree
             if (Enum.TryParse<State>(newState, out State parsedState))
             {
                 ChangeState(parsedState);
@@ -262,6 +263,15 @@ namespace GPhys.Types.Objects
             nextIdleVariation = Time.time + UnityEngine.Random.Range(3f, 8f);
         }
 
+        protected internal override float PossessedAttackInterval => 1.65f;
+
+        protected internal override bool UsePossessedAbility(Vector3 aim, bool reload)
+        {
+            if (reload || isAttacking) return false;
+            StartCoroutine(PerformAttack());
+            return true;
+        }
+
         private IEnumerator PerformAttack()
         {
             isAttacking = true;
@@ -309,6 +319,16 @@ namespace GPhys.Types.Objects
                 DealDamageToTarget(target);
                 ApplyKnockback(target, forward);
                 hitSomething = true;
+            }
+
+            if (isBeingMindControlled)
+            {
+                foreach (var head in RetroPlayerTargets.RemoteHeads())
+                {
+                    if ((head.position - transform.position).sqrMagnitude > triggerRangeSqr) continue;
+                    RetroPlayerTargets.DamageRemote(head, attackDamage, "Xen Tree", this);
+                    hitSomething = true;
+                }
             }
 
             if (hitSomething)
@@ -395,10 +415,16 @@ namespace GPhys.Types.Objects
 
         public override void TakeDamage(float damage)
         {
+            const string reaction = "xentree-reaction";
+            if (!PhysNetworking.RouteDamageToPossession(this, damage, GTHealth.DamageType.Normal, lastAttacker, reaction))
+                ApplyDamageAmount(damage, reaction);
+        }
+
+        protected override void ApplyDamageAmount(float amount, string context)
+        {
+            if (context != "xentree-reaction") { base.ApplyDamageAmount(amount, context); return; }
             if (currentState == State.Idle && Time.time - lastAttackTime >= attackCooldown)
-            {
                 ChangeState(State.Attacking);
-            }
         }
 
         protected override void OnTakeDamage(float damage)
@@ -420,6 +446,7 @@ namespace GPhys.Types.Objects
 
         private void OnTriggerEnter(Collider other)
         {
+            if (IsNetworkReplica) return;
             if (currentState == State.Idle && Time.time - lastAttackTime >= attackCooldown)
             {
                 if (other.transform.root == GorillaTagger.Instance.transform.root)

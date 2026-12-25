@@ -124,7 +124,7 @@ namespace GPhys.Types.Objects
                 distance = delta.sqrMagnitude;
             }
             Consider(GlobalGorillaTransform);
-            foreach (var npc in Plugin.SpawnedGNPCs_GNPCType) if (npc != null && npc != this) Consider(npc.transform);
+            foreach (var npc in GNPC.TargetableNPCs) if (npc != null && npc != this) Consider(npc.transform);
             var players = GlobalPlayerManager.Instance?.ActiveRigs;
             if (players != null) foreach (var rig in players) if (rig != null && !rig.isLocal && rig.headMesh != null) Consider(rig.headMesh.transform);
             return nearest;
@@ -324,6 +324,20 @@ namespace GPhys.Types.Objects
         protected override void Update()
         {
             base.Update();
+            if (!IsDead && isBeingMindControlled && animator != null)
+            {
+                if (hasAimPitch)
+                    animator.SetFloat(AimPitch, Mathf.Asin(Mathf.Clamp(PossessionAimDirection.y, -1f, 1f)) * Mathf.Rad2Deg);
+                if (airborne) RunAirTask();
+                else if (sequence != "idle1" && sequence != null && !PossessedMovementLocked && Time.time > lastShot + .45f)
+                {
+                    // back to whatever the legs are doing, the driver only restarts clips when the gait changes.
+                    float pace = PossessedMotion.magnitude;
+                    Play(pace > WalkSpeed + .3f ? "run" : pace > .15f ? "walk" : "idle1", true);
+                    sequence = "idle1";
+                }
+                return;
+            }
             if (IsDead || !canThink || animator == null) return;
             if (hasAimPitch && Hostile(enemy))
             {
@@ -344,7 +358,7 @@ namespace GPhys.Types.Objects
 
         public override void FixedUpdate()
         {
-            if (IsDead || !canThink) return;
+            if (IsDead || !canThink && !isBeingMindControlled) return;
             if (!airborne && !TryGetSupport(transform.position, out _))
             {
                 BeginAirborne(OnMesh ? agent.velocity : Vector3.zero);
@@ -355,7 +369,7 @@ namespace GPhys.Types.Objects
 
         private void LateUpdate()
         {
-            if (IsDead || !canThink) return;
+            if (IsDead || !canThink && !isBeingMindControlled) return;
             if (!airborne && animator != null)
             {
                 float target = 0f;
@@ -371,13 +385,13 @@ namespace GPhys.Types.Objects
 
         internal void HandleAnimationEvent(AnimationEvent evt)
         {
-            if (!canThink || IsDead || evt.isFiredByAnimator && evt.animatorClipInfo.weight < .45f) return;
+            if (!canThink && !isBeingMindControlled || IsDead || evt.isFiredByAnimator && evt.animatorClipInfo.weight < .45f) return;
             int id = evt.intParameter;
-            if (id is 4 or 5) { if (moving && OnMesh && agent.velocity.sqrMagnitude > .02f) Footstep(); return; }
+            if (id is 4 or 5) { if ((moving || isBeingMindControlled) && OnMesh && agent.velocity.sqrMagnitude > .02f) Footstep(); return; }
             int mask = 1 << Mathf.Clamp(Mathf.RoundToInt(evt.time * 24f), 0, 30);
             if ((firedEventMask & mask) != 0) return;
             firedEventMask |= mask;
-            if (id == 1 && schedule is Schedule.Shoot or Schedule.Exposed or Schedule.Air) pendingShot = true;
+            if (id == 1 && !isBeingMindControlled && schedule is Schedule.Shoot or Schedule.Exposed or Schedule.Air) pendingShot = true;
             if (id == 2 && schedule == Schedule.Grenade) pendingGrenade = true;
             if (id == 3 && schedule == Schedule.Jump) pendingJump = true;
         }
@@ -403,7 +417,7 @@ namespace GPhys.Types.Objects
 
         private void InitializeEffects()
         {
-            weaponAudio = gameObject.AddComponent<AudioSource>();
+            weaponAudio = gameObject.AddEmitter();
             bodyAudio = GetComponent<AudioSource>();
             if (bodyAudio == null) bodyAudio = gameObject.AddComponent<AudioSource>();
             foreach (var source in new[] { weaponAudio, bodyAudio })
@@ -427,25 +441,80 @@ namespace GPhys.Types.Objects
         private void Shoot()
         {
             if (!Hostile(enemy) || !ClearShot(GunPosition, enemy)) return;
+            ShootAlong((AGrunt.AimPoint(enemy) - GunPosition).normalized);
+        }
+
+        protected internal override float PossessedAttackInterval => .2f;
+
+        protected internal override float PossessedGroundSpeed(float speed, bool sprint) => sprint ? RunSpeed : WalkSpeed;
+
+        protected internal override bool UsePossessedAbility(Vector3 aim, bool reload)
+        {
+            if (reload || PossessedBusy) return false;
+            if (!airborne && Flat(PossessedMotion).sqrMagnitude < .04f) Play("shoot", true);
+            ShootAlong((PossessionAimPoint(aim, 60f) - GunPosition).normalized);
+            return true;
+        }
+
+        private bool PossessedBusy => Time.time < until && schedule is Schedule.Grenade or Schedule.Jump;
+        private Vector3 PossessedMotion => OnMesh ? agent.velocity : Vector3.zero;
+        protected internal override bool PossessedMovementLocked =>
+            airborne || Time.time < until && schedule is Schedule.Grenade or Schedule.Jump or Schedule.Land;
+        protected internal override bool PossessedMoveExternally => airborne;
+
+        protected internal override void OnPossessed()
+        {
+            base.OnPossessed();
+            enemy = null;
+            if (!airborne) Begin(Schedule.Idle, "idle1");
+        }
+
+        protected internal override void OnPossessionEnded()
+        {
+            if (!airborne) Begin(Schedule.Idle, "idle1");
+            base.OnPossessionEnded();
+        }
+
+        protected internal override bool UsePossessedSecondary(Vector3 aim)
+        {
+            if (airborne || PossessedBusy) return true;
+            if (Time.time < nextGrenade || Plugin.Instance.GrenadePrefab == null) return false;
+            Vector3 delta = Vector3.ClampMagnitude(PossessionAimPoint(aim, 512f * Unit) - GunPosition, 512f * Unit);
+            float duration = Mathf.Clamp(delta.magnitude / 9f, .45f, 1f);
+            tossVelocity = (delta - Physics.gravity * (.5f * duration * duration)) / duration;
+            Begin(Schedule.Grenade, "grenadethrow", true);
+            return true;
+        }
+
+        protected internal override bool TryPossessedJump(Vector3 direction)
+        {
+            if (airborne || PossessedBusy || !OnMesh || Time.time < nextJump) return false;
+            for (float reach = JumpDistance * .95f; reach > .8f; reach *= .75f)
+            {
+                if (!NavMesh.SamplePosition(transform.position + Flat(direction).normalized * reach, out var point, .65f, Filter) ||
+                    !PlanJump(point.position)) continue;
+                Begin(Schedule.Jump, "jump", true);
+                return true;
+            }
+            return false;
+        }
+
+        private void ShootAlong(Vector3 direction)
+        {
             var shooting = ShootLibrary.Instance;
             var config = shooting?.GetBulletConfig(BulletType.Defense);
             if (config == null) return;
             deviation = Time.time - lastShot > 2f ? .1f : Mathf.Max(.02f, deviation - .01f);
             lastShot = Time.time;
-            Vector3 direction = (AGrunt.AimPoint(enemy) - GunPosition).normalized;
             Vector3 right = Vector3.Cross(Vector3.up, direction).normalized;
             Vector3 up = Vector3.Cross(direction, right);
             Vector2 spread = Random.insideUnitCircle * deviation;
             var ignored = new List<Transform> { transform };
             foreach (var npc in Plugin.SpawnedGNPCs_GNPCType)
-                if (npc != null && npc != this && !Hostile(npc.transform)) ignored.Add(npc.transform);
+                if (npc != null && npc != this && !isBeingMindControlled && !Hostile(npc.transform)) ignored.Add(npc.transform);
             shooting.FireShot(BulletType.Defense, GunPosition, GunPosition + direction + right * spread.x + up * spread.y, transform,
-                (hit, damage, _) =>
-                {
-                    var rig = hit.GetComponentInParent<VRRig>();
-                    if (rig != null && !rig.isLocal && rig.Creator != null)
-                        PhysNetworking.SendNetwEvent("harmplayer", rig.Creator.UserId, damage.ToString(System.Globalization.CultureInfo.InvariantCulture), "Black Ops Assassin");
-                }, 5f / config.damage, ignored);
+                (hit, damage, _) => RetroPlayerTargets.DamageRemote(hit, damage, "Black Ops Assassin", this, GTHealth.DamageType.Bullet),
+                5f / config.damage, ignored);
             var sound = gunSounds[Random.Range(0, gunSounds.Length)];
             if (sound != null) weaponAudio.PlayOneShot(sound, Random.Range(.6f, .8f));
             var flash = Controller.CreateSprite("Assassin muzzle flash", flashMaterial, GunPosition + direction * .015f, .18f);
@@ -497,6 +566,7 @@ namespace GPhys.Types.Objects
         {
             if (Plugin.Instance.GrenadePrefab == null) return;
             var grenade = Instantiate(Plugin.Instance.GrenadePrefab, GunPosition, Quaternion.identity);
+            HL2Grenade.Apply(grenade);
             var explosive = grenade.GetComponent<ExplosiveObject>() ?? grenade.AddComponent<ExplosiveObject>();
             explosive.effect = grenade.GetComponentInChildren<ParticleSystem>();
             explosive.source = grenade.GetComponentInChildren<AudioSource>();
@@ -506,8 +576,9 @@ namespace GPhys.Types.Objects
             if (defaults != null)
                 explosive.explosionData = new ExplosionLibrary.ExplosionData
                 {
-                    ParticlePrefab = defaults.ParticlePrefab, BoomSFX = defaults.BoomSFX, ExplosionForce = defaults.ExplosionForce,
-                    ExplosionRadius = 4.5f, DamageAmount = 35f, IsLethal = false
+                    ParticlePrefab = defaults.ParticlePrefab,
+                    BoomSFX = HL2Grenade.ExplosionClips.Length > 0 ? HL2Grenade.ExplosionClips : defaults.BoomSFX,
+                    ExplosionForce = defaults.ExplosionForce, ExplosionRadius = 4.5f, DamageAmount = 100f, IsLethal = false
                 };
             if (grenade.TryGetComponent<Rigidbody>(out var body))
             {

@@ -13,7 +13,9 @@
 // THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND.
 // See the GPhys License for details.
 
+using GPhys.PhysNetwork;
 using UnityEngine;
+using UnityEngine.InputSystem;
 using Valve.VR;
 
 namespace GPhys.Types.Objects
@@ -49,13 +51,20 @@ namespace GPhys.Types.Objects
         public void Update()
         {
             var devHoldable = gameObject.GetComponent<GPhysHoldable>();
-            bool inHand = devHoldable.isHeld && devHoldable.isMine;
+            if (!devHoldable) return;
+            if (!devHoldable.isMine)
+            {
+                devHoldable.DrawRemoteUtilityBeam(gunPoint, lineRenderer);
+                return;
+            }
+            bool inHand = devHoldable.isHeld;
             bool inLeftHand = false;
 
             if (inHand)
             {
              
-                float triggerValue = ControllerInputPoller.TriggerFloat(inLeftHand ? UnityEngine.XR.XRNode.LeftHand : UnityEngine.XR.XRNode.RightHand);
+                bool desktop = HEVSuit.IsDesktop;
+                float triggerValue = DesktopMouse.Attack ? 1f : ControllerInputPoller.TriggerFloat(inLeftHand ? UnityEngine.XR.XRNode.LeftHand : UnityEngine.XR.XRNode.RightHand);
 
                 if (triggerValue > 0.5f && !isGrabbing)
                 {
@@ -67,23 +76,29 @@ namespace GPhys.Types.Objects
                 }
 
                 float thumbstickY = inLeftHand ? SteamVR_Actions.gorillaTag_LeftJoystick2DAxis.GetAxis(inLeftHand ? SteamVR_Input_Sources.LeftHand : SteamVR_Input_Sources.RightHand).y : SteamVR_Actions.gorillaTag_RightJoystick2DAxis.GetAxis(inLeftHand ? SteamVR_Input_Sources.LeftHand : SteamVR_Input_Sources.RightHand).y;
-                if (thumbstickY != 0)
+                if (desktop)
+                {
+                    // same feel as the physgun, and it can go further out since there's no arm to swing.
+                    if (isGrabbing && Mouse.current != null) holdDistance = Mathf.Clamp(holdDistance + Mouse.current.scroll.ReadValue().y * .008f, 1f, 6f);
+                }
+                else if (thumbstickY != 0)
                 {
                     holdDistance = Mathf.Clamp(holdDistance + thumbstickY * Time.deltaTime, 0.5f, 2f);
                 }
 
-                Ray ray = new Ray(gunPoint.position, gunPoint.forward);
                 Rigidbody targetRigidbody = null;
                 Vector3 hitPoint = Vector3.zero;
-                if (Physics.Raycast(ray, out RaycastHit hit, maxDistance))
+                if (Aim(out RaycastHit hit))
                 {
                     targetRigidbody = hit.collider.attachedRigidbody;
                     hitPoint = hit.point;
                 }
 
-                bool secondaryButton = inLeftHand ? ControllerInputPoller.instance.leftControllerSecondaryButton : ControllerInputPoller.instance.rightControllerSecondaryButton;
+                bool secondaryButton = DesktopMouse.Attack2 || (inLeftHand ? ControllerInputPoller.instance.leftControllerSecondaryButton : ControllerInputPoller.instance.rightControllerSecondaryButton);
 
-                if (secondaryButton && !freezeUnfreezeButtonHeld && Time.time - lastFreezeUnfreezeTime >= freezeUnfreezeCooldown)
+                if (secondaryButton && !freezeUnfreezeButtonHeld && Time.time - lastFreezeUnfreezeTime >= freezeUnfreezeCooldown &&
+                    targetRigidbody && !PhysGun.IsPlayerCollider(hit.collider) &&
+                    (!PhysNetworking.RemoteOwnedBody(targetRigidbody) || PhysNetworking.TakeForGrab(targetRigidbody)))
                 {
                     if (targetRigidbody != null && !targetRigidbody.isKinematic)
                     {
@@ -163,19 +178,24 @@ namespace GPhys.Types.Objects
                     Release();
                 }
             }
+            devHoldable.UpdateUtilityBeam("stasisbeam", lineRenderer);
         }
+
+        private bool Aim(out RaycastHit hit) => HEVSuit.IsDesktop && Camera.main
+            ? DesktopMouse.UnderCrosshair(Camera.main.transform, maxDistance, out hit)
+            : Physics.Raycast(new Ray(gunPoint.position, gunPoint.forward), out hit, maxDistance);
 
         private void TryGrab()
         {
-            Ray ray = new Ray(gunPoint.position, gunPoint.forward);
-            if (Physics.Raycast(ray, out RaycastHit hit, maxDistance))
+            if (Aim(out RaycastHit hit))
             {
                 Rigidbody rb = hit.collider.attachedRigidbody;
-                if (rb != null && !rb.isKinematic)
+                if (rb && !PhysGun.IsPlayerCollider(hit.collider) && PhysNetworking.TakeForGrab(rb) && !rb.isKinematic)
                 {
                     grabbedRigidbody = rb;
                     grabbedRigidbody.useGravity = false;
                     grabOffset = hit.point - rb.position;
+                    if (HEVSuit.IsDesktop) holdDistance = Mathf.Clamp(hit.distance, 1f, 6f);
                     isGrabbing = true;
                     isFrozen = false;
                     if (sfxSource != null) sfxSource.PlayOneShot(grab);
@@ -186,7 +206,8 @@ namespace GPhys.Types.Objects
         private void MoveObject()
         {
             if (isFrozen) return;
-            Vector3 targetPos = gunPoint.position + gunPoint.forward * holdDistance - grabOffset;
+            var view = DesktopMouse.View(gunPoint);
+            Vector3 targetPos = view.position + view.forward * holdDistance - grabOffset;
             Vector3 direction = targetPos - grabbedRigidbody.position;
             grabbedRigidbody.velocity = direction * moveSpeed;
         }

@@ -27,6 +27,12 @@ namespace GPhys.Types.Objects
 {
     public class Manta : GNPC
     {
+        private static AudioClip[] _IdleSoundsClips;
+        internal static AudioClip[] IdleSounds => _IdleSoundsClips ??= new AudioClip[]
+        {
+            GSounds.Get("mantis_fly"),
+        };
+
         public override string NpcClass => passive ? "Friendly" : "Hostile";
 
         private enum State
@@ -193,7 +199,7 @@ namespace GPhys.Types.Objects
             if (Time.time - lastNPCCacheTime > npcCacheInterval)
             {
                 cachedNPCs.Clear();
-                var npcs = Plugin.EmulateFindGNPC();
+                var npcs = GNPC.FindTargets();
                 cachedNPCs.AddRange(npcs);
                 lastNPCCacheTime = Time.time;
             }
@@ -349,7 +355,7 @@ namespace GPhys.Types.Objects
 
         public override void HandleForceChangeState(string newState)
         {
-            // find the state enum value
+            // which state did they mean
             if (Enum.TryParse<State>(newState, out State parsedState))
             {
                 ChangeState(parsedState);
@@ -437,6 +443,15 @@ namespace GPhys.Types.Objects
             }
         }
 
+        protected internal override bool DrivePossessedFlight(Vector3 input, Vector3 forward, bool sprint)
+        {
+            if (!rb) return false;
+            targetVelocity = input * (sprint ? maxSpeed : cruiseSpeed);
+            UpdatePhysics();
+            UpdateFlightVisuals();
+            return true;
+        }
+
         private void UpdatePhysics()
         {
             if (rb == null)
@@ -453,9 +468,16 @@ namespace GPhys.Types.Objects
             rb.AddForce(buoyancy, ForceMode.Force);
         }
 
-        public void FixedUpdate()
+        public override void FixedUpdate()
+        {
+            if (isBeingMindControlled) return;
+            UpdateFlightVisuals();
+        }
+
+        private void UpdateFlightVisuals()
         {
             Vector3 forward = currentVelocity.normalized;
+            if (forward.sqrMagnitude < .001f || !rb) return;
             Vector3 right = Vector3.Cross(Vector3.up, forward).normalized;
             Vector3 up = Vector3.Cross(forward, right);
 
@@ -482,6 +504,18 @@ namespace GPhys.Types.Objects
             Vector3 randomOffset = UnityEngine.Random.insideUnitSphere * 20f;
             randomOffset.y = Mathf.Abs(randomOffset.y) + 5f;
             patrolDestination = transform.position + randomOffset;
+        }
+
+        protected internal override float PossessedAttackInterval => 1f;
+
+        protected internal override bool UsePossessedAbility(Vector3 aim, bool reload)
+        {
+            if (reload || passive) return false;
+            var target = PossessionAimVictim(aim, attackRange);
+            if (!target) return false;
+            PlaySound(attackSounds);
+            RetroPlayerTargets.DamageTarget(target, attackDamage, GTHealth.DamageType.Normal, "Manta", this);
+            return true;
         }
 
         private IEnumerator AttackSequence()

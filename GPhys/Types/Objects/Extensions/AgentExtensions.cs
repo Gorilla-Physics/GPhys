@@ -322,7 +322,6 @@ namespace GPhys.Types.Objects.Extensions
                 return moveTrace;
             }
 
-            // Drop start and end to the floor
             Vector3 vecFrom = IterativeFloorPoint(startPos, collisionMask);
             Vector3 vecTo = IterativeFloorPoint(endPos, collisionMask);
 

@@ -1,4 +1,4 @@
-// GPhys - Gorilla Physics
+﻿// GPhys - Gorilla Physics
 // Basically Garry's Mod in Gorilla Tag
 //
 // Copyright (C) 2024-2026  Rhosyn Celyn
@@ -74,7 +74,7 @@ namespace GPhys.Types.Maps
 
         internal static async Task<LoadingRoom> OpenAsync(string title, string message)
         {
-            if (IsPresenting) return null;
+            if (IsPresenting || TestMode.Skips("loading")) return null;
             IsPresenting = true;
             Scene loadedScene = default;
             LoadingRoom room = null;
@@ -113,7 +113,7 @@ namespace GPhys.Types.Maps
             catch (Exception ex)
             {
                 if (bundleTask != null && bundleTask.IsFaulted) bundleTask = null;
-                Debug.LogWarning($"[LoadingRoom] {ex.Message}");
+                Log.Warn($"[LoadingRoom] {ex.Message}");
                 if (room != null)
                     await room.CloseAsync(returnToStart: true);
                 else if (loadedScene.IsValid() && loadedScene.isLoaded)
@@ -139,13 +139,13 @@ namespace GPhys.Types.Maps
             }
             catch (InvalidOperationException ex)
             {
-                Debug.LogWarning($"[LoadingRoom] Could not request '{name}': {ex.Message}");
+                Log.Warn($"[LoadingRoom] Could not request '{name}': {ex.Message}");
                 return null;
             }
             if (request.result == UnityWebRequest.Result.Success)
                 return DownloadHandlerAssetBundle.GetContent(request);
 
-            Debug.LogWarning($"[LoadingRoom] Could not load '{name}': {request.error}");
+            Log.Warn($"[LoadingRoom] Could not load '{name}': {request.error}");
             return null;
         }
 
@@ -185,7 +185,6 @@ namespace GPhys.Types.Maps
             player.TeleportTo(spawn.position + new Vector3(0, 2.5f, 0), spawn.rotation, false);
             // make player look at the sign
             Quaternion q = Quaternion.LookRotation(visuals.Find("Sign").position - GTPlayer.Instance.turnParent.transform.position);
-            // only left and right rotation, no up and down
             GTPlayer.Instance.turnParent.transform.rotation = Quaternion.Euler(0, q.eulerAngles.y, 0);
         }
 
@@ -194,7 +193,7 @@ namespace GPhys.Types.Maps
             if (status != null) status.text = message;
         }
 
-        internal void RestoreView(bool returnToStart = false, bool keepClearFlags = false)
+        internal void RestoreView(bool returnToStart = false, bool keepClearFlags = false, bool rebuildNavigation = true)
         {
             if (!viewActive) return;
             viewActive = false;
@@ -210,7 +209,7 @@ namespace GPhys.Types.Maps
             if (returnToStart)
                 GTPlayer.Instance.TeleportTo(returnPosition, returnRotation, false);
 
-            PathFinder.BakeOrLoadNavmesh(false);
+            if (rebuildNavigation) PathFinder.BakeOrLoadNavmesh(false);
         }
 
         internal async Task CloseAsync(bool returnToStart = false)

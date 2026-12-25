@@ -25,6 +25,94 @@ namespace GPhys.Types.Objects
 {
     public class AlienGrunt : GNPC
     {
+        // alien grunt
+        // bored noises
+        private static AudioClip[] _IdleSoundsClips;
+        internal static AudioClip[] IdleSounds => _IdleSoundsClips ??= new AudioClip[]
+        {
+            GSounds.Get("agrunt_idle_1"),
+            GSounds.Get("agrunt_idle_2"),
+            GSounds.Get("agrunt_idle_3"),
+            GSounds.Get("agrunt_idle_4"),
+            GSounds.Get("agrunt_idle_5"),
+            GSounds.Get("agrunt_idle_6"),
+            GSounds.Get("agrunt_idle_7"),
+            GSounds.Get("agrunt_idle_8"),
+            GSounds.Get("agrunt_idle_9"),
+        };
+        // less bored noises
+        private static AudioClip[] _AlertSoundsClips;
+        internal static AudioClip[] AlertSounds => _AlertSoundsClips ??= new AudioClip[]
+        {
+            GSounds.Get("agrunt_idle_angry_1"),
+            GSounds.Get("agrunt_idle_angry_2"),
+            GSounds.Get("agrunt_idle_angry_3"),
+            GSounds.Get("agrunt_idle_angry_4"),
+        };
+        // punchy noises
+        private static AudioClip[] _AttackSoundsClips;
+        internal static AudioClip[] AttackSounds => _AttackSoundsClips ??= new AudioClip[]
+        {
+            GSounds.Get("agrunt_melee_attack_high_1"),
+            GSounds.Get("agrunt_melee_attack_high_2"),
+            GSounds.Get("agrunt_melee_attack_high_3"),
+            GSounds.Get("agrunt_melee_attack_low_1"),
+            GSounds.Get("agrunt_melee_attack_low_2"),
+            GSounds.Get("agrunt_melee_attack_low_3"),
+            GSounds.Get("agrunt_melee_attack_low_4"),
+        };
+        // ow noises
+        private static AudioClip[] _PainSoundsClips;
+        internal static AudioClip[] PainSounds => _PainSoundsClips ??= new AudioClip[]
+        {
+            GSounds.Get("agrunt_pain_1"),
+            GSounds.Get("agrunt_pain_2"),
+            GSounds.Get("agrunt_pain_3"),
+            GSounds.Get("agrunt_pain_4"),
+        };
+        // dead noises
+        private static AudioClip[] _DeathSoundsClips;
+        internal static AudioClip[] DeathSounds => _DeathSoundsClips ??= new AudioClip[]
+        {
+            GSounds.Get("agrunt_die_1"),
+            GSounds.Get("agrunt_die_2"),
+            GSounds.Get("agrunt_die_3"),
+        };
+        // bees!!!
+        private static AudioClip[] _HornetFireSoundsClips;
+        internal static AudioClip[] HornetFireSounds => _HornetFireSoundsClips ??= new AudioClip[]
+        {
+            GSounds.Get("hh_single"),
+        };
+        // stompy noises
+        private static AudioClip[] _FootstepSoundsClips;
+        internal static AudioClip[] FootstepSounds => _FootstepSoundsClips ??= new AudioClip[]
+        {
+            GSounds.Get("agrunt_step_1"),
+            GSounds.Get("agrunt_step_2"),
+            GSounds.Get("agrunt_step_3"),
+            GSounds.Get("agrunt_step_4"),
+            GSounds.Get("agrunt_step_5"),
+            GSounds.Get("agrunt_step_6_new"),
+            GSounds.Get("agrunt_step_7_new"),
+            GSounds.Get("agrunt_step_8_new"),
+            GSounds.Get("agrunt_step_9_new"),
+            GSounds.Get("agrunt_step_10_new"),
+        };
+        // charging noises
+        private static AudioClip[] _AttackHitSoundsClips;
+        internal static AudioClip[] AttackHitSounds => _AttackHitSoundsClips ??= new AudioClip[]
+        {
+            GSounds.Get("agrunt_charge_smack_1"),
+            GSounds.Get("agrunt_charge_smack_2"),
+            GSounds.Get("agrunt_charge_smack_3"),
+        };
+        private static AudioClip[] _AttackMissSoundsClips;
+        internal static AudioClip[] AttackMissSounds => _AttackMissSoundsClips ??= new AudioClip[]
+        {
+            GSounds.Get("agrunt_charge_crash_1"),
+        };
+
         public override string NpcClass => "Xen-AlienForces";
 
         private enum State
@@ -53,9 +141,9 @@ namespace GPhys.Types.Objects
         public float turnSpeed = 100f;
 
         public float meleeAttackRange = 3f;
-        public float meleeAttackDamage = 40f;
+        public float meleeAttackDamage = 20f;
         public float hornetAttackRange = 25f;
-        public float hornetAttackDamage = 15f;
+        public float hornetAttackDamage = 5f;
         public float attackCooldown = 2f;
         public float hornetCooldown = 1.5f;
 
@@ -113,7 +201,7 @@ namespace GPhys.Types.Objects
 
         protected override void Start()
         {
-            maxHealth = 160f;
+            maxHealth = 90f;
             isDangerous = true;
             base.Start();
 
@@ -186,7 +274,6 @@ namespace GPhys.Types.Objects
 
         public override void HandleForceChangeState(string newState)
         {
-            // find the state enum value
             if (Enum.TryParse<State>(newState, out State parsedState))
             {
                 ChangeState(parsedState);
@@ -222,7 +309,7 @@ namespace GPhys.Types.Objects
             if (Time.time - lastNPCCacheTime > npcCacheInterval)
             {
                 cachedNPCs.Clear();
-                var npcs = Plugin.EmulateFindGNPC();
+                var npcs = GNPC.FindTargets();
                 cachedNPCs.AddRange(npcs);
                 lastNPCCacheTime = Time.time;
             }
@@ -504,6 +591,37 @@ namespace GPhys.Types.Objects
             LookAt(currentTarget.position, turnSpeed);
         }
 
+        protected internal override float PossessedAttackInterval => .1f;
+        protected internal override bool PossessedMovementLocked => isAttacking;
+
+        protected internal override void OnPossessed()
+        {
+            currentTarget = null;
+            StopTalking();
+        }
+
+        protected internal override void OnPossessionEnded()
+        {
+            currentTarget = null;
+            ChangeState(State.Idle);
+        }
+
+        protected internal override bool UsePossessedAbility(Vector3 aim, bool reload)
+        {
+            if (reload || isAttacking || !canAttack || !canHornetAttack || Time.time < lastHornetTime + hornetCooldown) return false;
+            currentTarget = null;
+            StartCoroutine(PerformHornetAttack());
+            return true;
+        }
+
+        protected internal override bool UsePossessedSecondary(Vector3 aim)
+        {
+            if (isAttacking || !canAttack) return true;
+            currentTarget = PossessionAimVictim(aim, meleeAttackRange);
+            StartCoroutine(PerformMeleeAttack());
+            return true;
+        }
+
         private IEnumerator PerformMeleeAttack()
         {
             isAttacking = true;
@@ -555,7 +673,6 @@ namespace GPhys.Types.Objects
 
             yield return new WaitForSeconds(0.3f);
 
-            // spawn 4-6 hornets in quick succession
             int hornetCount = UnityEngine.Random.Range(4, 6);
             for (int i = 0; i < hornetCount; i++)
             {
@@ -571,11 +688,11 @@ namespace GPhys.Types.Objects
 
         private void FireHornet()
         {
-            if (currentTarget == null)
+            if (currentTarget == null && !isBeingMindControlled)
                 return;
 
             Vector3 launchPos = hornetLaunchPoint.position;
-            Vector3 targetPos = currentTarget.position + Vector3.up * 1f;
+            Vector3 targetPos = isBeingMindControlled ? PossessionAimPoint(PossessionAimDirection, hornetAttackRange) : currentTarget.position + Vector3.up * 1f;
             Vector3 direction = (targetPos - launchPos).normalized;
             Quaternion rotation = Quaternion.LookRotation(direction);
 
@@ -589,7 +706,7 @@ namespace GPhys.Types.Objects
 
             if (muzzleFlash != null)
             {
-                muzzleFlash.Play();
+                GPhys.PhysNetwork.NpcParticleRelay.Play(this, muzzleFlash);
             }
 
             PlaySound(hornetFireSounds);
@@ -675,6 +792,7 @@ namespace GPhys.Types.Objects
 
         private void DealDamageToTarget(Transform target, float damage, bool applyKnockback = false)
         {
+            if (DamageWhilePossessed(target, damage, GTHealth.DamageType.Slash)) return;
             if (target.root == GorillaTagger.Instance.transform.root)
             {
                 GTHealth.Instance.Damage(damage, GTHealth.DamageType.Slash, "Alien Grunt");

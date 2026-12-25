@@ -33,22 +33,23 @@ namespace GPhys.Types.Objects
                 TE_BEAMSPLINE = 6,
                 TE_BEAMRINGPOINT = 7,
                 TE_BEAMLASER = 8,
-                TE_BEAMTESLA = 9
+                TE_BEAMTESLA = 9,
+                TE_BEAMENTPOINT = 10
             }
 
             public BeamType m_nType;
 
-            // Entities
+            // entities
             public Transform m_pStartEnt;
             public Transform m_pEndEnt;
 
-            // Points
+            // points
             public Vector3 m_vecStart;
             public Vector3 m_vecEnd;
 
             public Material m_nModel;
 
-            // Settings
+            // settings
             public float m_flLife;
             public float m_flWidth;
             public float m_flEndWidth;
@@ -64,6 +65,9 @@ namespace GPhys.Types.Objects
             public float m_flRotationX;
             public float m_flRotationY;
             public float m_flRotationZ;
+
+            // straight pieces for a beam that changes width. one big tapered quad bends its texture along the diagonal.
+            public int m_nSegments;
 
             public Color m_Color;
 
@@ -112,6 +116,7 @@ namespace GPhys.Types.Objects
                 m_flRotationX = rotationX;
                 m_flRotationY = rotationY;
                 m_flRotationZ = rotationZ;
+                m_nSegments = 1;
                 m_Color = color;
             }
         }
@@ -199,6 +204,16 @@ namespace GPhys.Types.Objects
 
         private void Update()
         {
+            if (beamInfo.m_nType != BeamInfo_t.BeamType.TE_BEAMENTPOINT) Tick();
+        }
+
+        private void LateUpdate()
+        {
+            if (beamInfo.m_nType == BeamInfo_t.BeamType.TE_BEAMENTPOINT) Tick();
+        }
+
+        private void Tick()
+        {
             if (!_active || _lr == null) return;
 
             float now = GetNow();
@@ -239,7 +254,9 @@ namespace GPhys.Types.Objects
             }
 
             ApplyColor(beamInfo.m_Color, alpha);
-            AnimateTexture(age);
+            if (beamInfo.m_nType != BeamInfo_t.BeamType.TE_BEAMENTPOINT ||
+                beamInfo.m_flSpeed != 0f || beamInfo.m_flRotationX != 0f || beamInfo.m_flRotationY != 0f || beamInfo.m_flScale > 0f)
+                AnimateTexture(age);
         }
 
         private void EnsureRenderer()
@@ -283,7 +300,7 @@ namespace GPhys.Types.Objects
         private void ResolveEndpoints(out Vector3 start, out Vector3 end)
         {
             start = beamInfo.m_pStartEnt != null ? beamInfo.m_pStartEnt.position : beamInfo.m_vecStart;
-            end = beamInfo.m_pEndEnt != null ? beamInfo.m_pEndEnt.position : beamInfo.m_vecEnd;
+            end = beamInfo.m_nType != BeamInfo_t.BeamType.TE_BEAMENTPOINT && beamInfo.m_pEndEnt != null ? beamInfo.m_pEndEnt.position : beamInfo.m_vecEnd;
         }
 
         private void ForceGeometryRebuild(in Vector3 start, in Vector3 end)
@@ -309,11 +326,12 @@ namespace GPhys.Types.Objects
 
                 case BeamInfo_t.BeamType.TE_BEAMFOLLOW:
                 case BeamInfo_t.BeamType.TE_BEAMPOINTS:
+                case BeamInfo_t.BeamType.TE_BEAMENTPOINT:
                 case BeamInfo_t.BeamType.TE_BEAMLASER:
                 default:
-                    _lr.positionCount = BasePositionCount;
-                    _lr.SetPosition(0, start);
-                    _lr.SetPosition(1, end);
+                    int pieces = Mathf.Max(1, beamInfo.m_nSegments);
+                    _lr.positionCount = pieces + 1;
+                    for (int i = 0; i <= pieces; i++) _lr.SetPosition(i, Vector3.Lerp(start, end, i / (float)pieces));
                     break;
             }
         }

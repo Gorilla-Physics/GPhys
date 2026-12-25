@@ -26,7 +26,22 @@ using SurfaceType = GPhys.Types.ImpactSoundManager.SurfaceType;
 
 internal static class DecalFixtureAssets
 {
-    internal static T PrecacheAsset<T>(string name) where T : UnityEngine.Object => Resources.Load<T>(name);
+    internal static Texture2D Blood;
+
+    internal static T PrecacheAsset<T>(string name) where T : UnityEngine.Object =>
+        Blood != null && Blood is T blood ? blood : Resources.Load<T>(name);
+
+    // the real decal shader isnt in the test player, so put a material in for the texture.
+    internal static void UseBlood(Material material)
+    {
+        Blood = new Texture2D(4, 4) { name = "blood" };
+        const System.Reflection.BindingFlags Hidden = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static;
+        var materials = (System.Collections.IDictionary)typeof(DecalSystem).GetField("TextureMaterials", Hidden).GetValue(null);
+        var blend = typeof(DecalSystem).GetNestedType("TextureBlend", System.Reflection.BindingFlags.NonPublic);
+        var key = materials.GetType().GetGenericArguments()[0];
+        foreach (var kind in System.Enum.GetValues(blend))
+            materials[System.Activator.CreateInstance(key, Blood, kind, true)] = material;
+    }
 }
 
 [DefaultExecutionOrder(100)]
@@ -175,6 +190,10 @@ public sealed class DecalRegression : MonoBehaviour
         yield return VerifySkinShotDirection();
         Pass();
 
+        currentCase = "loose NPC hull leaves blood on the skin and behind it";
+        VerifyLooseHull();
+        Pass();
+
         currentCase = "skinned depth bias on small imported triangles";
         VerifyScaledSkinDepthBias();
         Pass();
@@ -214,8 +233,30 @@ public sealed class DecalRegression : MonoBehaviour
         GPBDecal.BloodMaterial = decalMaterial;
         var impact = Hit(target, Vector3.forward);
         DecalSystem.CreateBulletHole(impact);
+        var originalShot = target.GetComponentsInChildren<DecalPiece>().Single().Owner;
         GPBDecal.SpawnBloodDecal(impact.point, impact.normal);
-        Require(target.GetComponentsInChildren<DecalPiece>().Length == 2, "The impact APIs did not create projected marks.");
+        var blood = target.GetComponentsInChildren<DecalPiece>().Single(mark => mark.Owner != originalShot).Owner;
+        quad.GetComponent<MeshRenderer>().sharedMaterial = new Material(decalMaterial);
+        DecalSystem.CreateBulletHole(impact);
+        Require(originalShot.Cancelled && !blood.Cancelled && target.GetComponentsInChildren<DecalPiece>().Length == 2,
+            "The newer bullet mark should replace the older variant and leave the blood in place.");
+        Pass();
+
+        currentCase = "overlapping variants on the same surface";
+        yield return VerifyGroupedReplacement();
+        Pass();
+
+        currentCase = "projection reaches adjacent and recessed objects";
+        yield return VerifyMultipleReceivers();
+        VerifyScorchReceivers();
+        Pass();
+
+        currentCase = "a delayed multi-receiver projection cannot erase the latest mark";
+        yield return VerifyReplacementDuringReadback();
+        Pass();
+
+        currentCase = "replacement follows an animated surface";
+        yield return VerifyGroupedSkin();
         Pass();
 
         currentCase = "bullet surface and NPC decal selection";
@@ -243,6 +284,108 @@ public sealed class DecalRegression : MonoBehaviour
         File.WriteAllText(resultPath, $"PASS {passed} decal cases ({SystemInfo.graphicsDeviceType})");
         Application.Quit(0);
     }
+
+    private IEnumerator VerifyGroupedReplacement()
+    {
+        var panel = Panel(new Vector3(44f, 4f, 0f), Vector3.one);
+        var origin = panel.transform.position;
+        var left = HitPanel(panel, origin);
+        var edge = HitPanel(panel, origin + Vector3.right * .25f);
+        var former = DecalSystem.Project(left, decalMaterial, "blood", .25f, lifetime: 0f);
+        var touching = DecalSystem.Project(edge, decalMaterial, "blood", .25f, lifetime: 0f);
+        var otherGroup = DecalSystem.Project(left, decalMaterial, "scorch", .25f, lifetime: 0f);
+        var variant = new Material(decalMaterial) { name = "Another blood variant" };
+        var newest = DecalSystem.Project(HitPanel(panel, origin - Vector3.right * .0625f), variant, "blood", .25f, lifetime: 0f);
+        yield return null;
+        Require(former == null && touching != null && otherGroup != null && Piece(newest).DecalRenderer.sharedMaterial == variant,
+            "Only the same-group decal with an overlapping footprint should be replaced.");
+    }
+
+    private void VerifyScorchReceivers()
+    {
+        var center = new Vector3(56f, 4f, 0f);
+        var ground = Panel(center + Vector3.left * .5f, new Vector3(1f, 1f, .1f));
+        var world = Panel(center + Vector3.right * .5f, new Vector3(1f, 1f, .1f));
+        var prop = Panel(ground.transform.position + Vector3.back * .22f, ground.transform.localScale);
+        DecalFixtureAssets.UseBlood(decalMaterial);
+        var owner = DecalSystem.ProjectScorch(HitPanel(ground, center + Vector3.left * .08f), .6f,
+            receiver => !receiver.transform.IsChildOf(prop.transform));
+        DecalFixtureAssets.Blood = null;
+        Require(CountPieces(ground, owner) == 1 && CountPieces(world, owner) == 1 && CountPieces(prop, owner) == 0,
+            "A scorch should cross world seams without marking props.");
+        Destroy(owner);
+    }
+
+    private IEnumerator VerifyMultipleReceivers()
+    {
+        var center = new Vector3(48f, 4f, 0f);
+        var left = Panel(center + Vector3.left * .5f, new Vector3(1f, 1f, .1f));
+        var right = Panel(center + Vector3.right * .5f, new Vector3(1f, 1f, .1f));
+        var rear = Panel(left.transform.position + Vector3.back * .22f, left.transform.localScale);
+        var distant = Panel(left.transform.position + Vector3.back * .55f, left.transform.localScale);
+        left.AddComponent<BoxCollider>();
+        var owner = DecalSystem.Project(HitPanel(left, center + Vector3.left * .08f), decalMaterial, "blood", .6f, lifetime: 0f);
+        Require(CountPieces(left, owner) == 1 && CountPieces(right, owner) == 1 && CountPieces(rear, owner) == 1 &&
+            CountPieces(distant, owner) == 0, "The footprint should reach all three nearby renderers exactly once.");
+        VerifyVisible(center + Vector3.right * .08f);
+
+        var next = DecalSystem.Project(HitPanel(right, center + Vector3.right * .125f), decalMaterial, "blood", .2f, lifetime: 0f);
+        yield return null;
+        Require(owner == null && left.GetComponentInChildren<DecalPiece>(true) == null && CountPieces(right, next) == 1 &&
+            rear.GetComponentInChildren<DecalPiece>(true) == null,
+            "Replacing a multi-object mark should remove its pieces from every receiver.");
+    }
+
+    private IEnumerator VerifyReplacementDuringReadback()
+    {
+        var center = new Vector3(52f, 4f, 0f);
+        var panel = Panel(center, new Vector3(1f, 1f, .1f));
+        var source = Instantiate(importedSphere);
+        Require(!source.isReadable, "The rear receiver needs an unreadable source.");
+        var rear = Sphere(source, center + Vector3.back * .64f);
+        var hit = HitPanel(panel, center);
+        var older = DecalSystem.Project(hit, decalMaterial, "blood", .6f, lifetime: 0f);
+        if (SystemInfo.supportsAsyncGPUReadback)
+            Require(older.GetComponent<DecalInstance>().Pending > 0, "The rear receiver did not queue a GPU geometry read.");
+        var later = DecalSystem.Project(hit, decalMaterial, "blood", .15f, lifetime: 0f);
+        for (int waiting = 0; waiting < 180 && older != null; waiting++) yield return null;
+        Require(older == null && CountPieces(panel, later) == 1 && rear.GetComponentInChildren<DecalPiece>() == null,
+            "The older pending mark replaced or reappeared beside the newer projection.");
+    }
+
+    private IEnumerator VerifyGroupedSkin()
+    {
+        var skin = SkinSphere(new Vector3(56f, 4f, 0f), out var bone);
+        var before = DecalSystem.Project(Hit(skin, Vector3.forward), decalMaterial, "blood", .2f, lifetime: 0f);
+        bone.localPosition += Vector3.up * .32f;
+        var collider = bone.GetComponent<Collider>();
+        Physics.SyncTransforms();
+        Require(collider.Raycast(new Ray(bone.position + Vector3.forward * 2f, Vector3.back), out var hit, 3f),
+            "The moved hitbox was missed.");
+        var after = DecalSystem.Project(hit, decalMaterial, "blood", .2f, lifetime: 0f);
+        yield return null;
+        Require(before == null && CountPieces(skin, after) == 1, "The old footprint did not follow its skinned triangles.");
+    }
+
+    private GameObject Panel(Vector3 center, Vector3 size)
+    {
+        var panel = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        panel.transform.position = center;
+        panel.transform.localScale = size;
+        panel.GetComponent<MeshRenderer>().sharedMaterial = surfaceMaterial;
+        return panel;
+    }
+
+    private static RaycastHit HitPanel(GameObject panel, Vector3 point)
+    {
+        Physics.SyncTransforms();
+        Require(panel.GetComponent<Collider>().Raycast(new Ray(point + Vector3.forward * 2f, Vector3.back), out var hit, 3f),
+            "The projection fixture missed its panel.");
+        return hit;
+    }
+
+    private static int CountPieces(GameObject receiver, GameObject owner) =>
+        receiver.GetComponentsInChildren<DecalPiece>().Count(mark => mark.Owner != null && mark.Owner.gameObject == owner);
 
     private static void VerifyBulletDecalSelection()
     {
@@ -500,6 +643,39 @@ public sealed class DecalRegression : MonoBehaviour
         bone.localPosition += Vector3.up * .3f;
         yield return null;
         VerifyVisible(front + sphere.transform.TransformVector(Vector3.up * .3f));
+    }
+
+    private void VerifyLooseHull()
+    {
+        var npc = new GameObject("NPC with a loose hull", typeof(GPhys.Abstracts.GNPC), typeof(BoxCollider));
+        npc.transform.position = new Vector3(33f, 40f, 0f);
+        npc.GetComponent<GPhys.Abstracts.GNPC>().HasAntlionBlood = true;
+        var hull = npc.GetComponent<BoxCollider>();
+        hull.size = Vector3.one * 5f;
+        var sphere = SkinSphere(npc.transform.position, out _);
+        sphere.transform.SetParent(npc.transform, true);
+        var wall = Panel(npc.transform.position + Vector3.back * 4f, new Vector3(6f, 6f, .2f));
+        Physics.SyncTransforms();
+        DecalFixtureAssets.UseBlood(decalMaterial);
+
+        // through the middle, then through the air next to the body.
+        foreach (float side in new[] { 0f, 2f })
+        {
+            var ray = new Ray(npc.transform.position + new Vector3(side, 0f, 4f), Vector3.back);
+            Require(hull.Raycast(ray, out var hit, 5f), "Could not hit the hull.");
+            int before = sphere.GetComponentsInChildren<DecalPiece>().Length;
+            DecalSystem.CreateBulletHole(hit, Vector3.back);
+            var marks = sphere.GetComponentsInChildren<DecalPiece>();
+            Require(marks.Length > before && marks.All(mark => mark.Skin != null), $"The shot {side} meters off center missed the skin.");
+            Require(npc.GetComponentsInChildren<DecalPiece>().Length == marks.Length, "Blood was left floating on the hull.");
+            var splatter = wall.GetComponentsInChildren<DecalPiece>();
+            Require(splatter.Length > 0, "No blood landed behind the victim.");
+            Require(splatter.All(mark => Mathf.Abs(mark.DecalRenderer.bounds.center.x - npc.transform.position.x) < 1f),
+                "The blood behind the victim started from the hull instead of the skin.");
+        }
+        DecalFixtureAssets.Blood = null;
+        npc.SetActive(false);
+        wall.SetActive(false);
     }
 
     private static void VerifyScaledSkinDepthBias()

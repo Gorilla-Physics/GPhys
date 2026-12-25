@@ -28,6 +28,37 @@ namespace GPhys.Types.Objects.FlyingNPCs
 {
     public class ClassicCityScanner : GNPC
     {
+        private static AudioClip[] _AlertSoundsClips;
+        internal static AudioClip[] AlertSounds => _AlertSoundsClips ??= new AudioClip[]
+        {
+            GSounds.Get("scanner_siren1"),
+            GSounds.Get("scanner_siren2"),
+            GSounds.Get("scanner_alert1"),
+            GSounds.Get("cbot_servoscared"),
+        };
+        private static AudioClip[] _FlashSoundsClips;
+        internal static AudioClip[] FlashSounds => _FlashSoundsClips ??= new AudioClip[]
+        {
+            GSounds.Get("scanner_photo1"),
+        };
+        private static AudioClip[] _IdleSoundsClips;
+        internal static AudioClip[] IdleSounds => _IdleSoundsClips ??= new AudioClip[]
+        {
+            GSounds.Get("scanner_blip1"),
+            GSounds.Get("combat_scan1"),
+            GSounds.Get("combat_scan2"),
+            GSounds.Get("combat_scan3"),
+            GSounds.Get("combat_scan4"),
+            GSounds.Get("scanner_talk1"),
+            GSounds.Get("scanner_talk2"),
+        };
+        private static AudioClip[] _DeathSoundsClips;
+        internal static AudioClip[] DeathSounds => _DeathSoundsClips ??= new AudioClip[]
+        {
+            GSounds.Get("cbot_discharge1"),
+            GSounds.Get("cbot_energyexplosion1"),
+        };
+
         public override bool CanBleed => false;
         public override string NpcClass => "Combine";
 
@@ -87,7 +118,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
         private float escapeDuration = 2.5f;
         private Vector3 escapeDirection;
 
-        // Mind control variables
+        // mind control stuff
         private Vector3 mindControlMovementInput = Vector3.zero;
         private float mindControlSpeed = 3.5f;
         private bool mindControlFlashAttacking = false;
@@ -123,7 +154,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
         protected override void Start()
         {
             isCombine = true;
-            maxHealth = 40f;
+            maxHealth = 30f;
             base.Start();
 
             rb = GetComponent<Rigidbody>();
@@ -146,11 +177,11 @@ namespace GPhys.Types.Objects.FlyingNPCs
             if (flashLight != null)
                 flashLight.enabled = false;
 
-            // Set mind control camera parameters
+            // where the mind control camera sits
             cameraDistance = 8f;
             cameraHeight = 1f;
 
-            // Create fallback target for mind control
+            // something to look at when theres nothing to look at
             fallbackTarget = new GameObject("CityScannerFallbackTarget").transform;
             fallbackTarget.position = new Vector3(9999f, -999f, 9999f);
         }
@@ -254,7 +285,6 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
                 Vector3 direction = worldMovement.normalized;
 
-                // Apply obstacle avoidance similar to normal movement
                 if (obstacleFront && Vector3.Dot(direction, transform.forward) > 0)
                 {
                     if (!obstacleLeft && !obstacleUpLeft)
@@ -291,9 +321,9 @@ namespace GPhys.Types.Objects.FlyingNPCs
             float minDistSqr = float.MaxValue;
             float flashAttackRangeSqr = flashAttackRange * flashAttackRange;
 
-            for (int i = 0; i < Plugin.SpawnedGNPCs_GNPCType.Count; i++)
+            for (int i = 0; i < GNPC.TargetableNPCs.Count; i++)
             {
-                var npc = Plugin.SpawnedGNPCs_GNPCType[i];
+                var npc = GNPC.TargetableNPCs[i];
                 if (npc == null || npc.IsDead || npc == this) continue;
 
                 float distSqr = (npc.transform.position - selfPos).sqrMagnitude;
@@ -344,6 +374,8 @@ namespace GPhys.Types.Objects.FlyingNPCs
             base.Update();
             if (isDead) return;
 
+            if (HoldsNetworkedFlight(rb)) return;
+
             if (rb != null && !rb.freezeRotation)
                 rb.freezeRotation = true;
 
@@ -353,7 +385,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
             {
                 HandleMindControlMovement();
 
-                // Set fallback target for mind control
+                // something to look at when theres nothing to look at
                 if (mindControlCamera != null)
                 {
                     Vector3 forwardPosition = transform.position + transform.forward * 8f;
@@ -364,7 +396,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
                     }
                 }
 
-                // Handle mind control attack targeting
+                // driver wants to zap something
                 if (mindControlFlashAttacking)
                 {
                     var nearestGNPC = FindNearestGNPCForAttack();
@@ -374,7 +406,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
                     }
                 }
 
-                // Handle state for mind control
+                // what state are we in while someone's driving
                 HandleState(0f);
                 PlayRandomSounds();
                 return;
@@ -472,7 +504,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
             if (Time.time - lastNPCCacheTime > npcCacheInterval)
             {
                 cachedNPCs.Clear();
-                var npcs = Plugin.EmulateFindGNPC();
+                var npcs = GNPC.FindTargets();
                 cachedNPCs.AddRange(npcs);
                 lastNPCCacheTime = Time.time;
             }
@@ -525,7 +557,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
         private void UpdateState(float distanceToPlayer)
         {
-            if (mindControl) return; // Skip state updates during mind control
+            if (mindControl) return; // no state changes while someone's driving
 
             previousState = currentState;
             State newState = currentState;
@@ -613,7 +645,6 @@ namespace GPhys.Types.Objects.FlyingNPCs
                     SetAnimation("Idle");
                     if (mindControl)
                     {
-                        // Movement handled by HandleMindControlMovement
                     }
                     else
                     {
@@ -625,7 +656,6 @@ namespace GPhys.Types.Objects.FlyingNPCs
                     SetAnimation("Patrol");
                     if (mindControl)
                     {
-                        // Movement handled by HandleMindControlMovement
                     }
                     else if (isEscapingAfterFlash)
                         EscapeFromTarget();
@@ -637,7 +667,6 @@ namespace GPhys.Types.Objects.FlyingNPCs
                     SetAnimation("Alert");
                     if (mindControl)
                     {
-                        // Movement handled by HandleMindControlMovement
                     }
                     else
                     {
@@ -649,7 +678,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
                     SetAnimation("Chase");
                     if (mindControl)
                     {
-                        // Movement handled by HandleMindControlMovement
+                        // HandleMindControlMovement does the flying. four times. i counted
                     }
                     else
                     {
@@ -673,7 +702,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
         public override void HandleForceChangeState(string newState)
         {
-            // find the state enum value
+            // which state did they mean
             if (Enum.TryParse<State>(newState, out State parsedState))
             {
                 ChangeState(parsedState);
@@ -858,6 +887,14 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
         public bool isDoingFlashAttack = false;
 
+        protected internal override float PossessedAttackInterval => .1f;
+        protected internal override bool UsePossessedAbility(Vector3 aim, bool reload)
+        {
+            if (reload || isDoingFlashAttack) return false;
+            StartNamedCoroutine("FlashAttack", PerformFlashAttack());
+            return true;
+        }
+
         private IEnumerator PerformFlashAttack()
         {
             lastFlashTime = Time.time;
@@ -869,7 +906,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
             // make a empty render texture to avoid screen being overwritten
             cam.targetTexture = new RenderTexture(256, 256, 16);
 
-            bool isGP = mindControl ? false : player.transform.root == GorillaTagger.Instance.transform.root;
+            bool isGP = mindControl || isBeingMindControlled || !player ? false : player.transform.root == GorillaTagger.Instance.transform.root;
             bool canSeeName = isGP && Vector3.Dot(transform.forward, -GorillaTagger.Instance.bodyCollider.transform.forward) > 0.5f;
 
             string visibleName = canSeeName
@@ -886,12 +923,12 @@ namespace GPhys.Types.Objects.FlyingNPCs
             yield return new WaitUntil(() => photoTask.IsCompleted);
             cam.enabled = false;
             StartCoroutine(FlashAllCameras(0.8f));
-            flashEffect.Play();
+            GPhys.PhysNetwork.NpcParticleRelay.Play(this, flashEffect);
             PlaySound(flashSounds);
 
             isDoingFlashAttack = false;
 
-            if (player != null && !mindControl)
+            if (player != null && !mindControl && !isBeingMindControlled)
             {
                 isEscapingAfterFlash = true;
                 escapeStartTime = Time.time;
@@ -1067,7 +1104,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
             if (isDead)
                 return;
 
-            // if it is stuck, we can try to escape
+            // stuck? wiggle free
             if (collision == null) return;
             if (collision.gameObject.layer == groundLayer)
             {

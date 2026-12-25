@@ -13,12 +13,8 @@
 // THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND.
 // See the GPhys License for details.
 
-using System;
-using System.Collections.Generic;
-using System.Text;
 using UnityEngine;
 using UnityEngine.InputSystem;
-using UnityEngine.XR;
 
 namespace GPhys.Types.Objects
 {
@@ -26,19 +22,27 @@ namespace GPhys.Types.Objects
     {
         public float thrusterSpeed = 10f;
         public float currentThrusterSpeed = 0f;
-        public Rigidbody rootRigidbody; // we set this somewhere else >:3 
+        public Rigidbody rootRigidbody;
+        public AudioSource thrusterAudioSource;
 
-        public AudioSource thrusterAudioSource; // same here >;3 (im really horny rn)
+        private static float Throttle()
+        {
+            if (!HEVSuit.IsDesktop) return ControllerInputPoller.instance ? ControllerInputPoller.instance.rightControllerPrimary2DAxis.y : 0f;
+            var keyboard = Keyboard.current;
+            return keyboard == null ? 0f : (keyboard.wKey.isPressed ? 1f : 0f) - (keyboard.sKey.isPressed ? 1f : 0f);
+        }
 
         public void Update()
         {
-            Vector2 input = XRSettings.isDeviceActive ? ControllerInputPoller.instance.rightControllerPrimary2DAxis : Keyboard.current.wKey.isPressed ? new Vector2(0f, 1f) : Keyboard.current.sKey.isPressed ? new Vector2(0f, -1f) : Vector2.zero;
-            float upForce = input.y * thrusterSpeed;
-
-            thrusterAudioSource.volume = Mathf.Clamp01(Mathf.Abs(upForce) / thrusterSpeed);
-
-            currentThrusterSpeed = Mathf.Lerp(currentThrusterSpeed, upForce, Time.deltaTime * 5f);
-            rootRigidbody.AddForce(-transform.forward * currentThrusterSpeed * rootRigidbody.mass, ForceMode.Acceleration);
+            float throttle = Throttle();
+            if (!rootRigidbody || rootRigidbody.isKinematic) throttle = 0f;
+            currentThrusterSpeed = Mathf.Lerp(currentThrusterSpeed, throttle * thrusterSpeed, Time.deltaTime * 5f);
+            if (rootRigidbody && !rootRigidbody.isKinematic)
+                rootRigidbody.AddForce(-transform.forward * currentThrusterSpeed * rootRigidbody.mass, ForceMode.Acceleration);
+            float volume = Mathf.Clamp01(Mathf.Abs(throttle));
+            if (!thrusterAudioSource) return;
+            thrusterAudioSource.volume = volume;
+            if (volume > .01f && thrusterAudioSource.resource && !thrusterAudioSource.isPlaying) thrusterAudioSource.Play();
         }
     }
 }

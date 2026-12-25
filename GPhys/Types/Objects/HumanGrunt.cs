@@ -25,6 +25,127 @@ namespace GPhys.Types.Objects
 {
     public class HumanGrunt : GNPC
     {
+        private static AudioClip[] _IdleQuestionsClips;
+        internal static AudioClip[] IdleQuestions => _IdleQuestionsClips ??= new AudioClip[]
+        {
+            GSounds.Get("hg_question01"),
+            GSounds.Get("hg_question02"),
+            GSounds.Get("hg_question03"),
+            GSounds.Get("hg_question04"),
+            GSounds.Get("hg_question05")
+        };
+        private static AudioClip[] _IdleAnswersClips;
+        internal static AudioClip[] IdleAnswers => _IdleAnswersClips ??= new AudioClip[]
+        {
+            GSounds.Get("hg_answer01"),
+            GSounds.Get("hg_answer02"),
+            GSounds.Get("hg_answer03"),
+            GSounds.Get("hg_answer04"),
+            GSounds.Get("hg_answer05_var01")
+        };
+        private static AudioClip[] _CheckInSoundsClips;
+        internal static AudioClip[] CheckInSounds => _CheckInSoundsClips ??= new AudioClip[]
+        {
+            GSounds.Get("hg_check01"),
+            GSounds.Get("hg_check02"),
+            GSounds.Get("hg_check03"),
+            GSounds.Get("hg_check04")
+        };
+        private static AudioClip[] _ClearSoundsClips;
+        internal static AudioClip[] ClearSounds => _ClearSoundsClips ??= new AudioClip[]
+        {
+            GSounds.Get("hg_clear01"),
+            GSounds.Get("hg_clear02"),
+            GSounds.Get("hg_clear07"),
+            GSounds.Get("hg_clear08")
+        };
+        private static AudioClip[] _PlayerSpottedSoundsClips;
+        internal static AudioClip[] PlayerSpottedSounds => _PlayerSpottedSoundsClips ??= new AudioClip[]
+        {
+            GSounds.Get("hg_alert01"),
+            GSounds.Get("hg_alert02"),
+            GSounds.Get("hg_alert03"),
+            GSounds.Get("hg_alert04")
+        };
+        private static AudioClip[] _AlienSpottedSoundsClips;
+        internal static AudioClip[] AlienSpottedSounds => _AlienSpottedSoundsClips ??= new AudioClip[]
+        {
+            GSounds.Get("hg_monst01"),
+            GSounds.Get("hg_monst02"),
+            GSounds.Get("hg_monst03"),
+            GSounds.Get("hg_monst04")
+        };
+        private static AudioClip[] _ChargingSoundsClips;
+        internal static AudioClip[] ChargingSounds => _ChargingSoundsClips ??= new AudioClip[]
+        {
+            GSounds.Get("hg_charge01"),
+            GSounds.Get("hg_charge02"),
+            GSounds.Get("hg_charge03"),
+            GSounds.Get("hg_charge04"),
+            GSounds.Get("hg_charge05")
+        };
+        private static AudioClip[] _TauntSoundsClips;
+        internal static AudioClip[] TauntSounds => _TauntSoundsClips ??= new AudioClip[]
+        {
+            GSounds.Get("hg_taunt01"),
+            GSounds.Get("hg_taunt03"),
+            GSounds.Get("hg_taunt04"),
+            GSounds.Get("hg_taunt05"),
+            GSounds.Get("hg_taunt06"),
+            GSounds.Get("hg_taunt07")
+        };
+        private static AudioClip[] _CoverSoundsClips;
+        internal static AudioClip[] CoverSounds => _CoverSoundsClips ??= new AudioClip[]
+        {
+            GSounds.Get("hg_cover01"),
+            GSounds.Get("hg_cover02"),
+            GSounds.Get("hg_cover03"),
+            GSounds.Get("hg_cover04"),
+            GSounds.Get("hg_cover05")
+        };
+        private static AudioClip[] _GrenadeThrowSoundsClips;
+        internal static AudioClip[] GrenadeThrowSounds => _GrenadeThrowSoundsClips ??= new AudioClip[]
+        {
+            GSounds.Get("hg_throw01"),
+            GSounds.Get("hg_throw02"),
+            GSounds.Get("hg_throw03"),
+            GSounds.Get("hg_throw04"),
+            GSounds.Get("hg_throw05"),
+            GSounds.Get("hg_throw06")
+        };
+        private static AudioClip[] _GrenadeWarningSoundsClips;
+        internal static AudioClip[] GrenadeWarningSounds => _GrenadeWarningSoundsClips ??= new AudioClip[]
+        {
+            GSounds.Get("hg_gren01"),
+            GSounds.Get("hg_gren02"),
+            GSounds.Get("hg_gren03"),
+            GSounds.Get("hg_gren04"),
+            GSounds.Get("hg_gren05")
+        };
+        private static AudioClip[] _PainSoundsClips;
+        internal static AudioClip[] PainSounds => _PainSoundsClips ??= new AudioClip[]
+        {
+            GSounds.Get("hg_pain01"),
+            GSounds.Get("hg_pain02"),
+            GSounds.Get("hg_pain03"),
+            GSounds.Get("hg_pain04"),
+            GSounds.Get("hg_pain05"),
+            GSounds.Get("hg_pain06"),
+            GSounds.Get("hg_pain07")
+        };
+        private static AudioClip[] _DeathSoundsClips;
+        internal static AudioClip[] DeathSounds => _DeathSoundsClips ??= new AudioClip[]
+        {
+            GSounds.Get("hg_gibdeath01"),
+            GSounds.Get("hg_gibdeath02"),
+            GSounds.Get("hg_gibdeath03"),
+            GSounds.Get("hg_gibdeath04"),
+            GSounds.Get("hg_gibdeath05"),
+            GSounds.Get("hg_gibdeath06"),
+            GSounds.Get("hg_gibdeath07"),
+            GSounds.Get("hg_gibdeath08")
+        };
+
         public override string NpcClass => "United States";
 
         private enum State
@@ -52,9 +173,9 @@ namespace GPhys.Types.Objects
 
         public float shootingRange = 25f;
         public float meleeRange = 2f;
-        public float rifDamage = 12f;
-        public float shotgunDamage = 20f;
-        public float meleeDamage = 35f;
+        public float rifDamage = 4f;
+        public float shotgunDamage = 5f;
+        public float meleeDamage = 10f;
         public float rifCooldown = 0.05f;
         public float shotgunCooldown = 0.8f;
         public float grenadeCooldown = 8f;
@@ -155,7 +276,7 @@ namespace GPhys.Types.Objects
 
         protected override void Start()
         {
-            maxHealth = 80f;
+            maxHealth = 50f;
             isDangerous = true;
             isCombine = true;
             base.Start();
@@ -377,7 +498,7 @@ namespace GPhys.Types.Objects
                 animator.speed = 1f;
 
                 if (debugDraw)
-                    Debug.Log("[BlendDebug] Reset blend because not in shoot anim");
+                    Log.Info("[BlendDebug] Reset blend because not in shoot anim");
                 if (debugLine)
                     debugLine.enabled = false;
                 return;
@@ -386,7 +507,7 @@ namespace GPhys.Types.Objects
             Vector3 worldDir = (currentTarget.position - transform.position).normalized;
 
             if (debugDraw)
-                Debug.Log($"[BlendDebug] World Dir to Target: {worldDir}, Target Pos: {currentTarget.position}, Self Pos: {transform.position}");
+                Log.Info($"[BlendDebug] World Dir to Target: {worldDir}, Target Pos: {currentTarget.position}, Self Pos: {transform.position}");
 
             Quaternion lookRot = Quaternion.LookRotation(worldDir, transform.up);
             Vector3 euler = lookRot.eulerAngles;
@@ -394,7 +515,7 @@ namespace GPhys.Types.Objects
             float verticalAngle = Mathf.Clamp(pitch, -90f, 90f);
 
             if (debugDraw)
-                Debug.Log($"[BlendDebug] LookRotation Euler: {euler}, Pitch: {pitch}");
+                Log.Info($"[BlendDebug] LookRotation Euler: {euler}, Pitch: {pitch}");
 
             float upValue = 0f;
             float downValue = 0f;
@@ -412,7 +533,7 @@ namespace GPhys.Types.Objects
 
             if (debugDraw)
             {
-                Debug.Log($"[BlendDebug] verticalAngle = {verticalAngle}, upValue = {upValue}, downValue = {downValue}, targetInFront = {targetInFront}, animator.speed = {animator.speed}");
+                Log.Info($"[BlendDebug] verticalAngle = {verticalAngle}, upValue = {upValue}, downValue = {downValue}, targetInFront = {targetInFront}, animator.speed = {animator.speed}");
             }
 
             if (inCover)
@@ -453,7 +574,7 @@ namespace GPhys.Types.Objects
             if (Time.time - lastNPCCacheTime > npcCacheInterval)
             {
                 cachedNPCs.Clear();
-                var npcs = Plugin.EmulateFindGNPC();
+                var npcs = GNPC.FindTargets();
                 cachedNPCs.AddRange(npcs);
                 lastNPCCacheTime = Time.time;
             }
@@ -792,6 +913,55 @@ namespace GPhys.Types.Objects
 
         public bool isRangedAttack = false;
 
+        private float nextPossessedKick;
+        protected internal override float PossessedAttackInterval => hasShotgun ? shotgunCooldown : .1f;
+
+        protected internal override void OnPossessed()
+        {
+            currentTarget = null;
+            inCover = false;
+            currentAnim = null;
+        }
+
+        protected internal override void OnPossessionEnded()
+        {
+            currentTarget = null;
+            currentAnim = null;
+            ChangeState(State.Idle);
+        }
+
+        protected internal override bool UsePossessedAbility(Vector3 aim, bool reload)
+        {
+            if (isReloading || isRepellingFromRope) return false;
+            currentAnim = null;
+            if (reload || currentAmmo <= 0)
+            {
+                if (currentAmmo < clipSize) StartCoroutine(PerformReload());
+                return false;
+            }
+            if (!canShoot) return false;
+            currentTarget = PossessionAimVictim(aim, shootingRange);
+            PerformRangedAttack();
+            return true;
+        }
+
+        // kick if they're close, grenade if they aren't.
+        protected internal override bool UsePossessedSecondary(Vector3 aim)
+        {
+            if (isReloading || isRepellingFromRope || Time.time < nextPossessedKick) return true;
+            currentAnim = null;
+            currentTarget = PossessionAimVictim(aim, meleeRange);
+            if (!currentTarget && hasGrenades && canThrowGrenade)
+            {
+                lastKnownTargetPosition = PossessionAimPoint(aim, 20f);
+                StartCoroutine(ThrowGrenade());
+                return true;
+            }
+            nextPossessedKick = Time.time + 1f;
+            PerformMeleeAttack();
+            return true;
+        }
+
         private void PerformRangedAttack()
         {
             if (!canShoot || currentAmmo <= 0)
@@ -805,12 +975,16 @@ namespace GPhys.Types.Objects
             PlaySound(shootSounds);
 
             if (muzzleEffect != null)
-                muzzleEffect.Play();
+                GPhys.PhysNetwork.NpcParticleRelay.Play(this, muzzleEffect);
 
             if (muzzleFlash != null)
                 StartNamedCoroutine("MuzzleFlash", ShowMuzzleFlash());
 
-            if (shootOrigin != null && currentTarget != null)
+            if (isBeingMindControlled)
+            {
+                if (DamageWhilePossessed(currentTarget, damage, GTHealth.DamageType.Bullet) && currentTarget) BloodSystem.SplashBlood(currentTarget.position);
+            }
+            else if (shootOrigin != null && currentTarget != null)
             {
                 Vector3 shootDirection = (currentTarget.position - shootOrigin.position).normalized;
                 RaycastHit hit;
@@ -856,6 +1030,7 @@ namespace GPhys.Types.Objects
         {
             if (currentTarget == null)
                 return;
+            if (DamageWhilePossessed(currentTarget, damage, GTHealth.DamageType.Bullet)) return;
 
             if (currentTarget.root == GorillaTagger.Instance.transform.root)
             {
@@ -889,7 +1064,7 @@ namespace GPhys.Types.Objects
 
         private IEnumerator ThrowGrenade()
         {
-            if (!hasGrenades || !canThrowGrenade || currentTarget == null)
+            if (!hasGrenades || !canThrowGrenade || currentTarget == null && !isBeingMindControlled)
                 yield break;
 
             canThrowGrenade = false;
@@ -909,13 +1084,15 @@ namespace GPhys.Types.Objects
                 Vector3 targetPos = lastKnownTargetPosition;
 
                 GameObject grenade = Instantiate(grenadePrefab, throwPos, Quaternion.identity);
+                HL2Grenade.Apply(grenade);
                 var grenadeRb = grenade.GetComponent<Rigidbody>();
                 ExplosiveObject g = grenade.AddComponent<ExplosiveObject>();
                 g.effect = grenade.transform.GetChild(0).GetComponent<ParticleSystem>();
                 g.source = grenade.transform.GetChild(0).GetComponent<AudioSource>();
                 g.explosionData.DamagePlayer = true;
                 g.explosionData.IsLethal = false;
-                g.explosionData.DamageAmount = 25f;
+                g.explosionData.DamageAmount = 100f;
+                if (HL2Grenade.ExplosionClips.Length > 0) g.explosionData.BoomSFX = HL2Grenade.ExplosionClips;
                 g.explosionDelay = 3f;
 
                 if (grenadeRb != null)

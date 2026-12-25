@@ -13,12 +13,14 @@
 // THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND.
 // See the GPhys License for details.
 
+using GorillaLocomotion;
 using GPhys.Abstracts;
 using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
+using UnityEngine.AI;
 using UnityEngine.Animations.Rigging;
 using Random = UnityEngine.Random;
 
@@ -76,9 +78,9 @@ namespace GPhys.Types.Objects.FlyingNPCs
         private Strider m_droppedStrider;
         private Vector3 m_striderDropPoint;
 
-        public float dropApproachHeight = 12f;
-        public float dropTouchdownAltitude = 2.0f;
-        public float dropStriderHoverHeight = 9f;          // hold this far above the strider's drop point while it deploys
+        public float dropApproachHeight = 256f * UNIT + 2f;
+        public float dropTouchdownAltitude = 72f * UNIT;
+        public float dropStriderHoverHeight = Strider.StandingStriderHeight + 1f;          // hold this far above the strider's drop point while it deploys
         private const float STRIDER_DEPLOY_TIME = 6.05f;      // matches Strider's "Deploy" animation length
         private const float STRIDER_LOOK_DISTANCE = 40f;      // face the strider's forward * this while holding
         public float dropLiftoffHeight = 10f;
@@ -208,9 +210,11 @@ namespace GPhys.Types.Objects.FlyingNPCs
         private bool isContainerBeingPulled = false;
 
 
+        // valve's dropship was never on your side. old behaviour, wanted it kept in
         public bool isFriendly = false;
 
         #region Oral Dropship Settings
+        // yes its called that. no valve did not do this. old behaviour, kept in on purpose, moving on
         public bool OralDropship = false;
         private const string Oral_DeployIdle = "oral_deploy_idle";
         private const string Oral_FlyingIdle = "oral_flying_idle";
@@ -262,11 +266,8 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
             animator = GetComponentInChildren<Animator>();
 
-            engineAudioSource = GetComponent<AudioSource>();
-            if (engineAudioSource == null)
-                engineAudioSource = gameObject.AddComponent<AudioSource>();
-
-            var audioSources = GetComponents<AudioSource>();
+            var audioSources = gameObject.SplitEmitters();
+            engineAudioSource = audioSources.Length > 0 ? audioSources[0] : gameObject.AddComponent<AudioSource>();
             if (audioSources.Length > 1)
                 alarmAudioSource = audioSources[1];
             else
@@ -279,7 +280,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
             if (containerAttachment == null)
                 containerAttachment = FindBone("D_ship.cargo_attachment") ?? transform;
 
-            if (!OralDropship && (forceStriderSpawn || (canBeSpawnedWithStrider && Random.Range(0, 5) == 0)))
+            if (!OralDropship && (forceStriderSpawn || (SourceMapCanTarget == null && canBeSpawnedWithStrider && Random.Range(0, 5) == 0)))
             {
                 Strider stri = Plugin.Instance.SpawnStrider(transform.position, transform.rotation) as Strider;
                 if (stri != null)
@@ -291,7 +292,6 @@ namespace GPhys.Types.Objects.FlyingNPCs
                     container.strider = stri; // required so the container can deploy the strider on drop
 
                     isCarriedStrider = true;
-                    // GrabContainer parents it under us; Strider.FixedUpdate applies the hang offset.
                     GrabContainer(container);
                 }
             }
@@ -305,7 +305,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
         {
             if (activeDropShipContainer == null)
             {
-                // Strider cargo is special: the Strider itself is the container. Parent it under the
+                // strider cargo is special since the strider itself is the container. parent it under the
                 // dropship root (Strider.FixedUpdate keeps it at the correct hang offset) and skip the
                 // normal container setup, which would strip the Strider's own body and colliders.
                 if (container is Strider.DropShipStriderContainer striderContainer)
@@ -360,13 +360,20 @@ namespace GPhys.Types.Objects.FlyingNPCs
                         activeDropShipContainer = containerObj.GetComponent<Container>();
                     }
 
-                    if (activeDropShipContainer.GetType() == typeof(DropShipContainer) || activeDropShipContainer.GetType() == typeof(RideableContainer))
+                    if (activeDropShipContainer is DropShipContainer cont)
                     {
-                        DropShipContainer cont = activeDropShipContainer as DropShipContainer;
+                        cont.dropship = this;
                         cont.spawnPoint = activeDropShipContainer.transform.FindBone("DS_Container.Base");
                         cont.shooterAttachment = activeDropShipContainer.transform.FindBone("GunRot");
                         cont.animator = containerObj.GetComponentInChildren<Animator>();
-                        activeDropShipContainer.FindBone("Colliders").gameObject.SetActive(false);
+                        activeDropShipContainer.FindBone("Colliders")?.gameObject.SetActive(false);
+                    }
+                    else if (activeDropShipContainer is RideableContainer ride)
+                    {
+                        ride.spawnPoint = activeDropShipContainer.transform.FindBone("DS_Container.Base");
+                        ride.shooterAttachment = activeDropShipContainer.transform.FindBone("GunRot");
+                        ride.animator = containerObj.GetComponentInChildren<Animator>();
+                        activeDropShipContainer.FindBone("Colliders")?.gameObject.SetActive(false);
                     }
                     activeDropShipContainer.OnPickup();
                 }
@@ -391,6 +398,8 @@ namespace GPhys.Types.Objects.FlyingNPCs
                 engineAudioSource.clip = engineSounds[0];
                 engineAudioSource.Play();
             }
+
+            TakeOverPrefabLoops();
         }
 
         private void HandleMindControlInput()
@@ -455,7 +464,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
         public bool hasContainerAnim = false;
         public override void FixedUpdate()
         {
-            if (isDead) return;
+            if (isDead || HoldsNetworkedFlight(rb)) return;
 
             base.FixedUpdate();
 
@@ -490,26 +499,41 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
             UpdateGlobalTargetCache();
             UpdateTargetDetection();
-            UpdateState();
-            HandleCurrentState();
+            if (MapPath?.Steering != true)
+            {
+                UpdateState();
+                HandleCurrentState();
+            }
+
+            m_flAltitudeForSound = GetAltitudeMeters() / UNIT;
+            HandleContainerShooting();
+            UpdateUnderShipBurn();
         }
 
         private void Update()
         {
             if (isDead) return;
 
+            if (HoldsNetworkedFlight(rb))
+            {
+                UpdateAudio();
+                AnimationUpdate();
+                return;
+            }
+
             base.Update();
 
-            if (mindControl)
+            if (isBeingMindControlled)
             {
-                HandleMindControlMovement();
-            }
-            else
-            {
-                HandleFlightMovement();
+                UpdateAudio();
+                AnimationUpdate();
+                return;
             }
 
-            if (currentState == State.PickingUpContainer)
+            if (mindControl) HandleMindControlMovement();
+            else HandleFlightMovement();
+
+            if (currentState == State.PickingUpContainer && MapPath?.Steering != true)
             {
                 SmoothPullContainerToAttachment();
             }
@@ -521,8 +545,6 @@ namespace GPhys.Types.Objects.FlyingNPCs
             UpdateAudio();
 
             AnimationUpdate();
-
-            HandleContainerShooting();
 
             if (OralDropship)
             {
@@ -580,7 +602,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
             List<Transform> targets = new List<Transform>();
             if (!forPickup)
             {
-                targets.AddRange(sharedPotentialTargets.Where(t => t != null && t != GlobalGorillaTransform));
+                targets.AddRange(sharedPotentialTargets.Where(t => IsCombineEnemy(t, true) && t != GlobalGorillaTransform));
                 if (GlobalGorillaTransform != null)
                     targets.Add(GlobalGorillaTransform);
             }
@@ -627,36 +649,282 @@ namespace GPhys.Types.Objects.FlyingNPCs
             return bestNode != null ? bestNode.Position + Vector3.up * (additive) : transform.position;
         }
 
+        #region Container gun (CNPC_CombineDropship::FireCannonRound / UpdateContainerGunFacing)
+
+        public static GConsole.ConVar sk_npc_dmg_dropship = new GConsole.ConVar("sk_npc_dmg_dropship", "2", "Dropship container cannon damage.");
+        public static GConsole.ConVar sk_dropship_container_health = new GConsole.ConVar("sk_dropship_container_health", "750", "Health of the dropship's soldier container (only blasts hurt it).");
+
+        private const float DROPSHIP_GUN_SPEED = 10f;
+        private const float DOT_15DEGREE = 0.9659258263f;
+        public float gunRange = 2048f * UNIT;
+        private int m_iBurstRounds = 15;
+        private float m_flTimeNextAttack;
+        private bool m_bIsFiring;
+        private Vector3 m_vecGunAimDir;
+        private bool m_bGunAimInitialized;
+
         private void HandleContainerShooting()
         {
-            if (activeDropShipContainer == null)
-                return;
+            bool bStopGun = true;
+            if (currentTarget != null && !isDead)
+                bStopGun = !FireCannonRound();
 
-            if (activeDropShipContainer.GetType() != typeof(DropShipContainer))
+            if (bStopGun && m_bIsFiring)
+                StopCannon();
+        }
+
+        private static Vector3 WorldSpaceCenter(Transform t)
+        {
+            if (t == GlobalGorillaTransform) return t.position;
+            var col = t.GetComponentInChildren<Collider>();
+            return col != null && col.enabled ? col.bounds.center : t.position;
+        }
+
+        private bool FireCannonRound()
+        {
+            if (!(activeDropShipContainer is DropShipContainer cont))
+                return false;
+            Transform muzzle = cont.FindBone("ShootEnd");
+            if (muzzle == null) return false;
+
+            Vector3 vecToEnemy = WorldSpaceCenter(currentTarget) - muzzle.position;
+            float flRange = vecToEnemy.magnitude;
+            if (flRange < 0.001f) return false;
+            vecToEnemy /= flRange;
+            if (!m_bGunAimInitialized)
             {
-                Debug.LogWarning("Active container is not a DropShipContainer! Cannot shoot.");
+                m_vecGunAimDir = Vector3.ProjectOnPlane(transform.forward, Vector3.up).normalized;
+                if (m_vecGunAimDir.sqrMagnitude < 0.5f) m_vecGunAimDir = Vector3.forward;
+                m_bGunAimInitialized = true;
+            }
+            m_vecGunAimDir = Vector3.RotateTowards(m_vecGunAimDir, vecToEnemy, DROPSHIP_GUN_SPEED * Mathf.Deg2Rad, 0f).normalized;
+            if (cont.shooterAttachment != null)
+                cont.shooterAttachment.position = muzzle.position + m_vecGunAimDir * flRange;
+
+            if (flRange > gunRange)
+                return false;
+
+            if (Vector3.Dot(vecToEnemy, m_vecGunAimDir) < DOT_15DEGREE)
+            {
+                m_flTimeNextAttack = Time.time + 0.1f;
+                return false;
+            }
+
+            if (m_iBurstRounds <= 0)
+            {
+                m_iBurstRounds = UnityEngine.Random.Range(10, 21);
+                m_flTimeNextAttack = Time.time + (m_iBurstRounds * 0.1f);
+                return false;
+            }
+
+            if (m_flTimeNextAttack > Time.time)
+                return true;
+
+            m_iBurstRounds--;
+
+            if (!m_bIsFiring)
+                StartCannon();
+
+            var flash = cont.FindBone("vfx_Muzzle_LaserBlue");
+            var ps = flash != null ? flash.GetComponent<ParticleSystem>() : null;
+            if (HL2FXLibrary.Ready)
+                HL2FXLibrary.Instance.GunshipMuzzleEffect(muzzle.position);
+            else if (ps != null) ps.Play();
+            m_flTimeNextAttack = Time.time + 0.05f;
+
+            Vector3 right = Vector3.Cross(Vector3.up, vecToEnemy);
+            if (right.sqrMagnitude < 1e-4f) right = Vector3.right;
+            right.Normalize();
+            Vector3 up = Vector3.Cross(vecToEnemy, right);
+            Vector2 spread = UnityEngine.Random.insideUnitCircle * 0.01745f;
+            Vector3 vecAimDir = (vecToEnemy + right * spread.x + up * spread.y).normalized;
+
+            if (ShootLibrary.Instance)
+            {
+                const float range = 8192f * UNIT;
+                ShootLibrary.Instance.FireShot(BulletType.AR2, muzzle.position, muzzle.position + vecAimDir * range, muzzle,
+                    null, ShootLibrary.Instance.ShotDamageMultiplier(BulletType.AR2, sk_npc_dmg_dropship.GetFloat()),
+                    new List<Transform> { transform, cont.transform });
+            }
+            return true;
+        }
+
+        private void StartCannon()
+        {
+            m_bIsFiring = true;
+            if (m_pCannonSound != null)
+            {
+                m_pCannonSound.volume = 1f;
+                if (!m_pCannonSound.isPlaying) m_pCannonSound.Play();
+            }
+            m_flCannonVolumeTarget = 1f;
+        }
+
+        private void StopCannon()
+        {
+            m_bIsFiring = false;
+            m_flCannonVolumeTarget = 0f;
+        }
+
+        #endregion
+
+        #region Container damage (CNPC_CombineDropship::OnTakeDamage_Alive / CCombineDropshipContainer::OnTakeDamage)
+
+        private const int DROPSHIP_CRATE_ROCKET_HITS = 4;
+        private const int MAX_EXPLOSIONS = 4;
+        private float m_iContainerHealth = -1f;
+        private Container m_healthContainer;
+        private int m_lastBlastFrame = -1;
+
+        public override bool CanTakeDamageOfType(GTHealth.DamageType type) =>
+            OralDropship || type == GTHealth.DamageType.Blast;
+
+        public override bool CanBleed => false;
+
+        protected override void ApplyDamageAmount(float amount, string context)
+        {
+            if (OralDropship || isDead)
+            {
+                base.ApplyDamageAmount(amount, context);
                 return;
             }
-            DropShipContainer cont = activeDropShipContainer as DropShipContainer;
 
-            Transform target = FindTargetWithinDistance(50f);
-            if (target != null)
+            if (!(activeDropShipContainer is DropShipContainer cont))
+                return;
+            ContainerTakeBlast(cont);
+        }
+
+        private void ContainerTakeBlast(DropShipContainer cont)
+        {
+            float maxHealth = Mathf.Max(1f, sk_dropship_container_health.GetFloat());
+            if (m_healthContainer != cont)
             {
-                cont.shooterAttachment.position = target.position;
+                m_healthContainer = cont;
+                m_iContainerHealth = maxHealth;
+            }
+            if (m_iContainerHealth <= 0f) return;
 
-                if (Time.time - lastShootTime > shootInterval)
-                {
-                    ShootLibrary.Instance.FireAtTarget(
-                        BulletType.AR2,
-                        activeDropShipContainer.FindBone("ShootEnd"),
-                        target, 5f
-                    );
-                    activeDropShipContainer.FindBone("vfx_Muzzle_LaserBlue").GetComponent<ParticleSystem>().Play();
-                    activeDropShipContainer.FindBone("vfx_Muzzle_LaserBlue").GetComponent<AudioSource>().PlayOneShot(activeDropShipContainer.FindBone("vfx_Muzzle_LaserBlue").GetComponent<AudioSource>().clip);
-                    lastShootTime = Time.time;
-                }
+            if (Time.frameCount == m_lastBlastFrame) return;
+            m_lastBlastFrame = Time.frameCount;
+
+            float nPrevHealth = m_iContainerHealth;
+            m_iContainerHealth -= Mathf.Floor(maxHealth / DROPSHIP_CRATE_ROCKET_HITS) + 1f;
+
+            if (m_iContainerHealth <= 0f)
+            {
+                m_iContainerHealth = 0f;
+                DropSoldierContainer();
+                return;
+            }
+
+            float step = maxHealth / MAX_EXPLOSIONS;
+            if (Mathf.FloorToInt(nPrevHealth / step) != Mathf.FloorToInt(m_iContainerHealth / step) && ExplosionLibrary.Instance)
+            {
+                ExplosionLibrary.Instance.Explode("VisualGunship", cont.transform.position + UnityEngine.Random.insideUnitSphere * 1.5f);
+                AddContainerSmokeTrail(cont.transform);
             }
         }
+
+        private int m_nContainerSmokeTrailCount;
+        private Transform m_smokeTrailContainer;
+        private void AddContainerSmokeTrail(Transform container)
+        {
+            if (m_smokeTrailContainer != container) { m_smokeTrailContainer = container; m_nContainerSmokeTrailCount = 0; }
+            if (!HL2FXLibrary.Ready || m_nContainerSmokeTrailCount >= 4) return;
+            ++m_nContainerSmokeTrailCount;
+
+            var attachment = new GameObject("HL2 smoke").transform;
+            attachment.SetParent(container, false);
+            attachment.localRotation = Quaternion.LookRotation(Vector3.back);
+            Destroy(attachment.gameObject, 5f);
+
+            var trail = HL2FXLibrary.Instance.CreateSmokeTrail(attachment);
+            trail.spawnRate = 20;
+            trail.particleLifetime = 4.0f;
+            trail.startColor = new Color(0.7f, 0.7f, 0.7f);
+            trail.startSize = 15;
+            trail.endSize = 50;
+            trail.spawnRadius = 15;
+            trail.opacity = 0.75f;
+            trail.minSpeed = 10;
+            trail.maxSpeed = 20;
+            trail.minDirectedSpeed = 100;
+            trail.maxDirectedSpeed = 120;
+            trail.SetLifetime(5);
+        }
+
+        private void DropSoldierContainer()
+        {
+            var cont = activeDropShipContainer;
+            if (cont == null) return;
+
+            Vector3 vecAbsVelocity = rb != null ? rb.velocity : Vector3.zero;
+            if (vecAbsVelocity.y > 0f) vecAbsVelocity.y = 0f;
+
+            if (m_bIsFiring) StopCannon();
+
+            GameObject containerObj = cont.gameObject;
+            containerObj.transform.SetParent(null, true);
+            var body = containerObj.GetComponent<Rigidbody>() ?? containerObj.AddComponent<Rigidbody>();
+            body.isKinematic = false;
+            body.useGravity = true;
+            body.mass = 12f;
+            body.velocity = vecAbsVelocity;
+            var colliders = containerObj.transform.FindBone("Colliders");
+            if (colliders != null) colliders.gameObject.SetActive(true);
+
+            if (ExplosionLibrary.Instance)
+                ExplosionLibrary.Instance.Explode("VisualGunship", containerObj.transform.position);
+
+            Destroy(cont);
+            Destroy(containerObj, 15f);
+
+            activeDropShipContainer = null;
+            activeContainer = null;
+            m_healthContainer = null;
+            isWaitingToDrop = false;
+            if (rb != null) rb.constraints = RigidbodyConstraints.None;
+
+            SetLandState(LandingState.None);
+            ChangeState(State.Retreating);
+        }
+
+        private float m_flLastBurnTime;
+        private void UpdateUnderShipBurn()
+        {
+            float dt = Time.time - m_flLastBurnTime;
+            m_flLastBurnTime = Time.time;
+            if (m_landState != LandingState.Descend || OralDropship) return;
+
+            float altitude = m_flAltitudeForSound * UNIT;
+            float height = altitude - 12f * UNIT;
+            if (height <= 0f) return;
+
+            Quaternion yaw = Quaternion.Euler(0f, transform.eulerAngles.y, 0f);
+            Vector3 half = new Vector3(80f * UNIT, height * 0.5f, 100f * UNIT);
+            Vector3 center = transform.position + Vector3.down * (height * 0.5f);
+            float damage = 20f * Mathf.Min(dt, 0.25f);
+
+            var hurt = new HashSet<GNPC>();
+            foreach (var col in Physics.OverlapBox(center, half, yaw, ~0, QueryTriggerInteraction.Ignore))
+            {
+                if (col.transform.IsChildOf(transform)) continue;
+                var npc = col.GetComponentInParent<GNPC>();
+                if (npc == null || npc == this || npc.IsDead || !hurt.Add(npc)) continue;
+                npc.TakeDamage(damage, GTHealth.DamageType.Burn);
+            }
+
+            Transform player = GlobalGorillaTransform;
+            if (player != null && GTHealth.Instance != null)
+            {
+                Vector3 local = Quaternion.Inverse(yaw) * (player.position - center);
+                if (Mathf.Abs(local.x) <= half.x && Mathf.Abs(local.y) <= half.y && Mathf.Abs(local.z) <= half.z)
+                    GTHealth.Instance.Damage(damage, GTHealth.DamageType.Burn, "Dropship");
+            }
+        }
+
+        #endregion
+
         private void TryPickupContainer()
         {
             if (activeDropShipContainer != null) return;
@@ -705,7 +973,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
         {
             if (OralDropship) return; // the container is a part of us
 
-            // Strider cargo: detach it, set it down on the ground at the drop spot, and let it
+            // strider cargo gets detached, set down on the ground at the drop spot, and left to
             // deploy itself. Handled before the generic rigidbody/collider setup below so we never
             // bolt a stray Rigidbody onto the Strider.
             if (activeDropShipContainer is Strider.DropShipStriderContainer striderCont)
@@ -713,7 +981,6 @@ namespace GPhys.Types.Objects.FlyingNPCs
                 Transform striderTransform = striderCont.transform;
                 striderTransform.SetParent(null, true);
 
-                // Find the floor under the strider, ignoring the strider itself and this ship.
                 Vector3 groundPos = striderTransform.position;
                 Vector3 probe = new Vector3(striderTransform.position.x, transform.position.y, striderTransform.position.z);
                 if (TryGetGroundBelow(probe, 400f, striderTransform, out Vector3 floor))
@@ -764,7 +1031,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
             float closest = float.MaxValue;
             foreach (var t in sharedPotentialTargets)
             {
-                if (t == null) continue;
+                if (!IsCombineEnemy(t, true)) continue;
                 float dist = Vector3.Distance(transform.position, t.position);
                 if (dist < maxDistance && dist < closest)
                 {
@@ -856,8 +1123,8 @@ namespace GPhys.Types.Objects.FlyingNPCs
                 }
                 return;
             }
-            if (animator == null) { Debug.LogWarning("Animator not assigned!"); return; }
-            if (rb == null) { Debug.LogWarning("Rigidbody not assigned!"); return; }
+            if (animator == null) { Log.Warn("Animator not assigned!"); return; }
+            if (rb == null) { Log.Warn("Rigidbody not assigned!"); return; }
 
             Vector3 localVelocity = transform.InverseTransformDirection(rb.velocity);
 
@@ -1031,7 +1298,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
         private Vector3 GetPathTrackOrPatrolPosition()
         {
-            if (pathTrack != null)
+            if (pathTrack != null && MapPath == null)
             {
                 var nextTrack = pathTrack.GetNext();
                 if (nextTrack != null)
@@ -1050,6 +1317,13 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
         private void HandleFlightMovement()
         {
+            if (MapPath is { Steering: true })
+            {
+                m_vecTargetPosition = MapPath.Goal;
+                UpdateFacingDirection(m_vecTargetPosition, currentTarget == null);
+                Flight();
+                return;
+            }
             Vector3 targetPos = m_vecTargetPosition;
 
             switch (currentState)
@@ -1210,6 +1484,16 @@ namespace GPhys.Types.Objects.FlyingNPCs
                 m_vecDesiredFaceDir = transform.forward;
         }
 
+        protected internal override bool DrivePossessedFlight(Vector3 input, Vector3 forward, bool sprint)
+        {
+            if (!rb) return false;
+            m_vecTargetPosition = rb.position + input * (sprint ? 20f : 11f);
+            m_vecDesiredFaceDir = forward;
+            Flight();
+            UpdateStabilization();
+            return true;
+        }
+
         private void Flight()
         {
             if (rb == null) return;
@@ -1233,7 +1517,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
             bool dying = isDead;
 
             float accelRate = DROPSHIP_ACCEL_RATE;
-            float maxSpeed = DROPSHIP_MAX_SPEED;
+            float maxSpeed = SourcePathSpeed > 0 ? SourcePathSpeed / UNIT : DROPSHIP_MAX_SPEED;
             if (dying)
             {
                 accelRate *= 5.0f;
@@ -1247,7 +1531,9 @@ namespace GPhys.Types.Objects.FlyingNPCs
             float flCurrentSpeed = vel_src.magnitude;
             float flDist = Mathf.Min(flCurrentSpeed + accelRate, maxSpeed);
 
-            Vector3 deltaPos = ComputeActualTargetPosition_Source(desired_src, origin_src, flDist, 1.0f, true);
+            bool onTrack = !dying && !mindControl && !isBeingMindControlled && MapPath is { Steering: true };
+            Vector3 deltaPos = onTrack ? MapPath.FlightTarget(flDist * UNIT) / UNIT :
+                ComputeActualTargetPosition_Source(desired_src, origin_src, flDist, 1.0f, true);
             deltaPos -= origin_src;
 
             float dt = 1.0f;
@@ -1359,7 +1645,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
             return value;
         }
 
-        // First ground surface below 'origin', ignoring this dropship's own colliders and
+        // first ground surface below 'origin', ignoring this dropship's own colliders and
         // (optionally) 'exclude', e.g. a strider that is hanging from us or was just set down.
         private bool TryGetGroundBelow(Vector3 origin, float maxDistance, Transform exclude, out Vector3 point)
         {
@@ -1386,8 +1672,12 @@ namespace GPhys.Types.Objects.FlyingNPCs
             return 4096f * UNIT;
         }
 
+        private float m_flLandStateTime;
+
         private void SetLandState(LandingState s)
         {
+            if (s != m_landState) m_flLandStateTime = Time.time;
+            m_flDescendWarningTarget = (s == LandingState.Descend || s == LandingState.Touchdown || s == LandingState.Unloading) ? 1f : 0f;
             m_landState = s;
             if (s == LandingState.LevelOut || s == LandingState.Touchdown || s == LandingState.Liftoff)
                 ResetAngularState();
@@ -1426,7 +1716,8 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
                         float dist = (abovePoint - transform.position).magnitude;
                         float speed = rb.velocity.magnitude;
-                        if (dist < 70f * UNIT + dropApproachHeight * 0.5f && speed < 100f * UNIT * 4f)
+                        float slack = Time.time - m_flLandStateTime > 10f ? 3f : 1f;
+                        if (dist < 70f * UNIT * slack && speed < 100f * UNIT * slack)
                         {
                             m_flLandingSpeed = speed;
                             m_existPitch = m_localAngles.x;
@@ -1455,7 +1746,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
                         Vector3 vecVelocity;
                         if (flDistance > 0.001f)
                         {
-                            float flRampedSpeed = m_flLandingSpeed * Mathf.Clamp01(flDistance / (70f * UNIT + 1f));
+                            float flRampedSpeed = m_flLandingSpeed * (flDistance / (70f * UNIT));
                             vecVelocity = (flRampedSpeed / flDistance) * vecToTarget;
                         }
                         else
@@ -1474,13 +1765,13 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
                         if (altitude < 72f * UNIT + 1f)
                         {
-                            m_localAngles.x = UTIL_Approach(0f, m_localAngles.x, 12f * Time.deltaTime);
-                            m_localAngles.z = UTIL_Approach(0f, m_localAngles.z, 12f * Time.deltaTime);
+                            m_localAngles.x = UTIL_Approach(0f, m_localAngles.x, 2f * Time.deltaTime);
+                            m_localAngles.z = UTIL_Approach(0f, m_localAngles.z, 2f * Time.deltaTime);
                         }
                         else
                         {
-                            m_existPitch = UTIL_Approach(0f, m_existPitch, 60f * Time.deltaTime);
-                            m_existRoll = UTIL_Approach(0f, m_existRoll, 60f * Time.deltaTime);
+                            m_existPitch = UTIL_Approach(0f, m_existPitch, 10f * Time.deltaTime);
+                            m_existRoll = UTIL_Approach(0f, m_existRoll, 10f * Time.deltaTime);
                             m_localAngles.x = m_existPitch + Mathf.Sin(Time.time * 3.5f) * DROPSHIP_MAX_LAND_TILT;
                             m_localAngles.z = m_existRoll + Mathf.Sin(Time.time * 3.75f) * DROPSHIP_MAX_LAND_TILT;
                         }
@@ -1492,7 +1783,6 @@ namespace GPhys.Types.Objects.FlyingNPCs
                         {
                             if (isCarriedStrider)
                             {
-                                // Land exactly dropStriderHoverHeight above the ground, no matter how the last frame stepped.
                                 Vector3 snapped = transform.position;
                                 snapped.y = transform.position.y - altitude + dropStriderHoverHeight;
                                 transform.position = snapped;
@@ -1521,7 +1811,6 @@ namespace GPhys.Types.Objects.FlyingNPCs
                     {
                         if (m_deployingStrider && m_droppedStrider != null)
                         {
-                            // Hold 14.5 above where the strider was set down, looking down its nose.
                             m_vecTargetPosition = m_striderDropPoint + Vector3.up * dropStriderHoverHeight;
                             Vector3 lookPoint = m_droppedStrider.transform.position + m_droppedStrider.transform.forward * STRIDER_LOOK_DISTANCE;
                             UpdateFacingDirection(lookPoint, true);
@@ -1532,11 +1821,22 @@ namespace GPhys.Types.Objects.FlyingNPCs
                             rb.velocity = Vector3.Lerp(rb.velocity, Vector3.zero, Time.deltaTime * 5f);
                         }
 
-                        if (m_bDropReleased && m_flTimeTakeOff == 0f)
-                            m_flTimeTakeOff = Time.time + 1.0f;
-
-                        if (m_flTimeTakeOff != 0f && Time.time >= m_flTimeTakeOff)
+                        if (m_flTimeTakeOff == 0f)
+                        {
+                            m_engineThrust = UTIL_Approach(0.2f, m_engineThrust, 0.4f * Time.deltaTime);
+                            if (m_bDropReleased)
+                                m_flTimeTakeOff = Time.time + 0.5f;
+                        }
+                        else if (Time.time >= m_flTimeTakeOff)
+                        {
+                            m_engineThrust = 1.0f;
+                            if (m_bIsFiring) StopCannon();
                             SetLandState(LandingState.Liftoff);
+                        }
+                        else if (m_flTimeTakeOff - Time.time < 0.5f)
+                        {
+                            m_engineThrust = UTIL_Approach(1.0f, m_engineThrust, 1f * Time.deltaTime);
+                        }
                         break;
                     }
 
@@ -1576,7 +1876,6 @@ namespace GPhys.Types.Objects.FlyingNPCs
                 return;
             }
 
-            // A carried strider deploys itself on the ground, so it never waits on the pre-drop delay.
             bool isStrider = activeDropShipContainer is Strider.DropShipStriderContainer;
             if (activeDropShipContainer.usePreDropDelay && !isStrider)
             {
@@ -1713,14 +2012,117 @@ namespace GPhys.Types.Objects.FlyingNPCs
             previousPosition = transform.position;
         }
 
+        #region Audio (CNPC_CombineDropship::InitializeRotorSound / UpdateRotorWashVolume / UpdateGroundRotorWashSound)
+
+        private const float DROPSHIP_NEAR_SOUND_MIN_DISTANCE = 1000f;
+        private const float DROPSHIP_NEAR_SOUND_MAX_DISTANCE = 2500f;
+        private const float DROPSHIP_GROUND_WASH_MIN_ALTITUDE = 100f;
+        private const float DROPSHIP_GROUND_WASH_MAX_ALTITUDE = 750f;
+
+        private AudioSource m_pRotorSound;
+        private AudioSource m_pNearRotorSound;
+        private AudioSource m_pRotorOnGroundSound;
+        private AudioSource m_pDescendingWarningSound;
+        private AudioSource m_pCannonSound;
+        private float m_engineThrust = 1f;
+        private float m_flDescendWarningTarget;
+        private float m_flCannonVolumeTarget;
+        private float m_flAltitudeForSound = 4096f;
+
+        private void TakeOverPrefabLoops()
+        {
+            var seen = new HashSet<AudioClip>();
+            foreach (var src in GetComponentsInChildren<AudioSource>(true))
+            {
+                if (src == engineAudioSource || src == alarmAudioSource || src.clip == null) continue;
+                if (src.GetComponentInParent<Container>() != null || src.GetComponentInParent<GNPC>() != this) continue;
+                if (!src.loop) continue;
+                if (!seen.Add(src.clip))
+                {
+                    src.Stop();
+                    src.enabled = false;
+                    continue;
+                }
+                switch (src.clip.name)
+                {
+                    case "dropship_engine_distant_loop1": m_pRotorSound = src; break;
+                    case "dropship_engine_near_loop1": m_pNearRotorSound = src; break;
+                    case "dropship_onground_loop1": m_pRotorOnGroundSound = src; break;
+                    default: continue;
+                }
+                src.dopplerLevel = 0f;
+                src.volume = 0f;
+            }
+
+            AudioSource template = m_pRotorSound ?? m_pNearRotorSound ?? engineAudioSource;
+            m_pDescendingWarningSound = CreateLoop("DescendingWarningLoop", "dropship_dropping_pod_loop1", template, 150f);
+            m_pCannonSound = CreateLoop("FireLoop", "gunship_fire_loop1", template, 120f);
+        }
+
+        private AudioSource CreateLoop(string name, string clip, AudioSource template, float maxDistance)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(transform, false);
+            var src = go.AddComponent<AudioSource>();
+            src.clip = PrecacheAsset<AudioClip>(clip);
+            src.loop = true;
+            src.playOnAwake = false;
+            src.volume = 0f;
+            src.spatialBlend = 1f;
+            src.dopplerLevel = 0f;
+            src.rolloffMode = AudioRolloffMode.Linear;
+            src.maxDistance = maxDistance;
+            if (template != null)
+            {
+                src.outputAudioMixerGroup = template.outputAudioMixerGroup;
+                src.spatialBlend = template.spatialBlend;
+            }
+            return src;
+        }
+
+        private static void RampVolume(AudioSource src, float target, float secondsForFullRange)
+        {
+            if (src == null) return;
+            src.volume = secondsForFullRange <= 0f ? target : Mathf.MoveTowards(src.volume, target, Time.deltaTime / secondsForFullRange);
+            if (src.volume > 0f) { if (!src.isPlaying && src.enabled) src.Play(); }
+            else if (src.isPlaying) src.Stop();
+        }
+
         private void UpdateAudio()
         {
-            if (engineAudioSource != null)
+            int iPitch = 100;
+            float flNearFactor = 0f;
+            Camera cam = Camera.main;
+            if (cam != null && rb != null)
             {
-                float velocityFactor = Mathf.Clamp01(rb.velocity.magnitude / maxSpeed);
-                engineAudioSource.pitch = Mathf.Lerp(0.8f, 1.2f, velocityFactor);
-                engineAudioSource.volume = Mathf.Lerp(0.7f, 1f, velocityFactor);
+                Vector3 toPlayer = cam.transform.position - transform.position;
+                float flDist = toPlayer.magnitude / UNIT;
+                flDist = Mathf.Clamp(flDist, DROPSHIP_NEAR_SOUND_MIN_DISTANCE, DROPSHIP_NEAR_SOUND_MAX_DISTANCE);
+                flNearFactor = Mathf.InverseLerp(DROPSHIP_NEAR_SOUND_MAX_DISTANCE, DROPSHIP_NEAR_SOUND_MIN_DISTANCE, flDist);
+
+                Vector3 dir = toPlayer.normalized;
+                Vector3 playerVel = GTPlayer.Instance != null && GTPlayer.Instance.playerRigidBody != null ? GTPlayer.Instance.playerRigidBody.velocity : Vector3.zero;
+                const float SPEED_OF_SOUND = 13049f * UNIT;
+                float velReceiver = Vector3.Dot(playerVel, dir);
+                float velTransmitter = -Vector3.Dot(rb.velocity, dir);
+                iPitch = Mathf.Clamp(Mathf.RoundToInt(100f * ((1f - velReceiver / SPEED_OF_SOUND) / (1f + velTransmitter / SPEED_OF_SOUND))), 50, 250);
             }
+
+            float rotorPitch = 0.2f + m_engineThrust * 0.8f;
+            float pitch = (iPitch + rotorPitch) / 100f;
+            float pitchLerp = 1f - Mathf.Exp(-10f * Time.deltaTime);
+            foreach (var src in new[] { m_pRotorSound, m_pNearRotorSound, m_pRotorOnGroundSound })
+                if (src != null) src.pitch = Mathf.Lerp(src.pitch, pitch, pitchLerp);
+
+            RampVolume(m_pRotorSound, m_engineThrust * (1f - flNearFactor), 3f);
+            RampVolume(m_pNearRotorSound, m_engineThrust * (m_pRotorSound != null ? flNearFactor : 1f), 3f);
+
+            float flGround = Mathf.Clamp01(Mathf.InverseLerp(DROPSHIP_GROUND_WASH_MAX_ALTITUDE, DROPSHIP_GROUND_WASH_MIN_ALTITUDE, m_flAltitudeForSound));
+            RampVolume(m_pRotorOnGroundSound, flGround, 0.5f);
+
+            RampVolume(m_pDescendingWarningSound, m_flDescendWarningTarget, m_flDescendWarningTarget > 0f ? 0.3f : 0f);
+
+            RampVolume(m_pCannonSound, m_flCannonVolumeTarget, m_flCannonVolumeTarget > 0f ? 0f : 0.1f);
 
             if (alarmAudioSource != null && (currentState == State.Deploying || currentState == State.SpawningUnits))
             {
@@ -1736,6 +2138,14 @@ namespace GPhys.Types.Objects.FlyingNPCs
             }
         }
 
+        private void StopLoopingSounds()
+        {
+            foreach (var src in new[] { m_pRotorSound, m_pNearRotorSound, m_pRotorOnGroundSound, m_pDescendingWarningSound, m_pCannonSound, engineAudioSource, alarmAudioSource })
+                if (src != null) src.Stop();
+        }
+
+        #endregion
+
         private static void UpdateGlobalTargetCache()
         {
             if (Time.time - lastGlobalTargetScanTime < globalTargetScanInterval) return;
@@ -1750,7 +2160,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
             if (Time.time - lastNPCCacheTime > npcCacheInterval)
             {
                 cachedNPCs.Clear();
-                var npcs = Plugin.SpawnedGNPCs_GNPCType;
+                var npcs = GNPC.TargetableNPCs;
                 cachedNPCs.AddRange(npcs);
                 lastNPCCacheTime = Time.time;
             }
@@ -1758,12 +2168,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
             for (int i = 0; i < cachedNPCs.Count; i++)
             {
                 var npc = cachedNPCs[i];
-                if (npc == null || npc.IsDead || npc.IsCombine) continue;
-
-                if (npc is GNPC && npc.NpcClass != "Combine")
-                {
-                    sharedPotentialTargets.Add(npc.transform);
-                }
+                if (npc && !npc.IsDead) sharedPotentialTargets.Add(npc.transform);
             }
 
             lastGlobalTargetScanTime = Time.time;
@@ -1790,7 +2195,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
             for (int i = 0; i < sharedPotentialTargets.Count; i++)
             {
                 var target = sharedPotentialTargets[i];
-                if (target == null) continue;
+                if (!IsCombineEnemy(target, true)) continue;
                 if (!CanSee(target)) continue;
 
                 float distance = Vector3.Distance(transform.position, target.position);
@@ -1969,6 +2374,25 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
         private Transform oralDeployTransform;
 
+        protected internal override float PossessedAttackInterval => 2.5f;
+
+        protected internal override bool UsePossessedAbility(Vector3 aim, bool reload)
+        {
+            if (reload) return false;
+            if (OralDropship)
+            {
+                if (oralDeployCoroutine == null && oralDeployTransform)
+                {
+                    Oral_OpenDoorAnim();
+                    oralDeployCoroutine = StartCoroutine(Oral_DeployHeadcrabs(oralDeployTransform));
+                }
+                return true;
+            }
+            if (activeDropShipContainer == null) return false;
+            BeginDrop();
+            return true;
+        }
+
         private void StartDeployment()
         {
             deploymentPosition = GetOptimalDeploymentPosition();
@@ -1980,12 +2404,12 @@ namespace GPhys.Types.Objects.FlyingNPCs
                 Oral_OpenDoorAnim();
                 if (oralDeployTransform != null)
                 {
-                    Debug.Log("[OralDropship] Starting headcrab deploy coroutine.");
+                    Log.Info("[OralDropship] Starting headcrab deploy coroutine.");
                     StartCoroutine(Oral_DeployHeadcrabs(oralDeployTransform));
                 }
                 else
                 {
-                    Debug.LogWarning("[OralDropship] No deploy transform found!");
+                    Log.Warn("[OralDropship] No deploy transform found!");
                 }
             }
 
@@ -2013,8 +2437,8 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
         private void SpawnUnit()
         {
-            if (activeContainer == null) return;
-
+            if (activeDropShipContainer is DropShipContainer container)
+                container.SpawnUnit();
         }
         private IEnumerator Oral_DeployHeadcrabs(Transform deployTransform)
         {
@@ -2123,10 +2547,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
                 DestroyMindControlCamera();
             }
 
-            if (engineAudioSource != null)
-                engineAudioSource.Stop();
-            if (alarmAudioSource != null)
-                alarmAudioSource.Stop();
+            StopLoopingSounds();
 
             if (rb != null)
             {
@@ -2181,6 +2602,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
         public override void TakeDamage(float damage)
         {
+            if (!OralDropship) return;
             base.TakeDamage(damage);
 
             if (UnityEngine.Random.value < 0.2f && currentState != State.Retreating)
@@ -2258,7 +2680,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
                     Destroy(originalBody);
                 }
 
-                Debug.Log("Container picked up!");
+                Log.Info("Container picked up!");
             }
 
             public virtual void OnDrop()
@@ -2287,7 +2709,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
                     Destroy(bodyHolder);
                 }
 
-                Debug.Log("Container dropped!");
+                Log.Info("Container dropped!");
             }
         }
 
@@ -2342,7 +2764,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
             public override void OnPickup()
             {
                 base.OnPickup();
-                Debug.Log("Container picked up!");
+                Log.Info("Container picked up!");
                 Close();
             }
 
@@ -2355,7 +2777,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
             public override void OnDrop()
             {
                 base.OnDrop();
-                Debug.Log("Container dropped!");
+                Log.Info("Container dropped!");
                 Close();
                 GetComponent<Rigidbody>().constraints = RigidbodyConstraints.FreezeRotation;
             }
@@ -2366,6 +2788,9 @@ namespace GPhys.Types.Objects.FlyingNPCs
             public Transform spawnPoint;
             public Transform shooterAttachment;
             public Animator animator;
+            public DropShip dropship;
+            int deployCount;
+            const int DeployCount = 4;
 
             public override void Start_Drop()
             {
@@ -2393,9 +2818,9 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
             private IEnumerator SpawnNPCs()
             {
-                int intervalFromPreDropDelay = preDropDelay > 0 ? Mathf.RoundToInt(preDropDelay / 3f) : 1;
+                float intervalFromPreDropDelay = preDropDelay > 0f ? preDropDelay / DeployCount : .75f;
                 int spawns = 0;
-                while (spawns < 3)
+                while (spawns < DeployCount)
                 {
                     SpawnUnit();
                     spawns++;
@@ -2406,7 +2831,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
             public override void OnPickup()
             {
                 base.OnPickup();
-                Debug.Log("Container picked up!");
+                Log.Info("Container picked up!");
                 Close();
             }
 
@@ -2420,16 +2845,75 @@ namespace GPhys.Types.Objects.FlyingNPCs
             public override void OnDrop()
             {
                 base.OnDrop();
-                Debug.Log("Container dropped!");
+                Log.Info("Container dropped!");
                 Close();
                 GetComponent<Rigidbody>().constraints = RigidbodyConstraints.FreezeRotation;
             }
 
+            bool TryDropGround(Vector3 from, out Vector3 point)
+            {
+                point = from;
+                LayerMask mask = dropship != null ? dropship.groundLayer : LayerMask.GetMask("Gorilla Object", "Default", "NoMirror");
+                RaycastHit[] hits = Physics.RaycastAll(from, Vector3.down, 100f, mask, QueryTriggerInteraction.Ignore);
+                Transform root = transform.root;
+                float best = float.MaxValue;
+                bool found = false;
+                foreach (RaycastHit hit in hits)
+                {
+                    Transform t = hit.collider.transform;
+                    if (t.IsChildOf(transform)) continue;
+                    if (root != transform && t.IsChildOf(root)) continue;
+                    if (dropship != null && t.IsChildOf(dropship.transform)) continue;
+                    if (hit.distance >= best) continue;
+                    best = hit.distance;
+                    point = hit.point;
+                    found = true;
+                }
+                if (!found) return false;
+                if (NavMesh.SamplePosition(point, out NavMeshHit nav, .75f, NavMesh.AllAreas)) point = nav.position;
+                return true;
+            }
+
+            Vector3 FindLandingSpot(Vector3 origin, int index, out Vector3 spawn)
+            {
+                float angle = index * 90f;
+                Vector3 offset = Quaternion.Euler(0f, angle, 0f) * transform.forward * 1.15f;
+                Vector3 candidate = origin + offset;
+                Vector3 landing;
+                if (!TryDropGround(candidate + Vector3.up * .5f, out landing))
+                {
+                    if (NavMesh.SamplePosition(candidate, out NavMeshHit nav, 8f, NavMesh.AllAreas))
+                        landing = nav.position;
+                    else if (TryDropGround(origin + Vector3.up * .5f, out Vector3 under))
+                        landing = under + offset;
+                    else
+                        landing = new Vector3(candidate.x, origin.y, candidate.z);
+                }
+                spawn = origin;
+                return landing;
+            }
+
             public void SpawnUnit()
             {
-                if (spawnPoint == null) return;
-                Debug.Log("Spawning unit at " + spawnPoint.position);
-                Plugin.Instance.SpawnRollerMine(spawnPoint.position, spawnPoint.rotation);
+                if (Plugin.Instance == null) return;
+                Transform source = spawnPoint != null ? spawnPoint : transform;
+                Vector3 origin = source.position;
+                int index = deployCount++;
+                Vector3 spawn;
+                Vector3 landing = FindLandingSpot(origin, index, out spawn);
+                Vector3 outward = landing - origin;
+                outward.y = 0f;
+                Quaternion rotation = outward.sqrMagnitude > .001f ? Quaternion.LookRotation(outward) : Quaternion.Euler(0f, transform.eulerAngles.y, 0f);
+                if ((index & 1) == 0)
+                {
+                    Metropolice cop = Plugin.Instance.SpawnMetrocop(spawn, rotation);
+                    if (cop) cop.BeginDropshipDeploy(landing);
+                }
+                else
+                {
+                    CombineSoldier soldier = Plugin.Instance.SpawnCombineSoldier(spawn, rotation);
+                    if (soldier) soldier.BeginDropshipDeploy(landing);
+                }
             }
         }
     }

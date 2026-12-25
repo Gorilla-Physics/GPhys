@@ -27,6 +27,32 @@ namespace GPhys.Types.Objects
 {
     public class Snark : GNPC
     {
+        // hunting you noises
+        private static AudioClip[] _HuntSoundsClips;
+        internal static AudioClip[] HuntSounds => _HuntSoundsClips ??= new AudioClip[]
+        {
+            GSounds.Get("snark_hunt1"),
+            GSounds.Get("snark_hunt2"),
+            GSounds.Get("snark_hunt3"),
+            GSounds.Get("snark_hunt4"),
+        };
+        // boing and chomp noises
+        private static AudioClip[] _BounceSoundsClips;
+        internal static AudioClip[] BounceSounds => _BounceSoundsClips ??= new AudioClip[]
+        {
+            GSounds.Get("snark_bite01"),
+            GSounds.Get("snark_bite02"),
+            GSounds.Get("snark_bite03"),
+            GSounds.Get("snark_bite04"),
+            GSounds.Get("snark_bite05"),
+        };
+        // deploy
+        internal static AudioClip DeploySound => GSounds.Get("snark_deploy1");
+        // death
+        internal static AudioClip DeathSound => GSounds.Get("snark_die1");
+        // kaboom
+        internal static AudioClip ExplosionSound => GSounds.Get("snark_blast1");
+
         public override string NpcClass => "Xen";
 
         private enum State
@@ -47,7 +73,7 @@ namespace GPhys.Types.Objects
         public float randomMovementForce = 7f;
 
         public float biteDamage = 10f;
-        public float explosionDamage = 100f;
+        public float explosionDamage = 5f;
         public float explosionRadius = 5f;
         public float attackCooldown = 0.5f;
         public float detonateDelay = 15f;
@@ -102,13 +128,10 @@ namespace GPhys.Types.Objects
         private float individualTargetCheckTime;
         private readonly float individualTargetCheckInterval = 0.5f;
 
-        private float health;
-
         protected override void Start()
         {
             didFinishLoading = false;
-            maxHealth = 15f;
-            health = maxHealth;
+            maxHealth = 2f;
             isDangerous = true;
             isCombine = false;
             base.Start();
@@ -241,7 +264,6 @@ namespace GPhys.Types.Objects
 
         public override void HandleForceChangeState(string newState)
         {
-            // find the state enum value
             if (Enum.TryParse<State>(newState, out State parsedState))
             {
                 currentState = parsedState;
@@ -264,7 +286,7 @@ namespace GPhys.Types.Objects
             if (Time.time - lastNPCCacheTime > npcCacheInterval)
             {
                 cachedNPCs.Clear();
-                var npcs = Plugin.EmulateFindGNPC();
+                var npcs = GNPC.FindTargets();
                 cachedNPCs.AddRange(npcs);
                 lastNPCCacheTime = Time.time;
             }
@@ -460,6 +482,7 @@ namespace GPhys.Types.Objects
 
         private void OnCollisionEnter(Collision collision)
         {
+            if (IsNetworkReplica) return;
             if (isDead || isExploding)
                 return;
 
@@ -510,6 +533,23 @@ namespace GPhys.Types.Objects
             }
         }
 
+        protected internal override float PossessedGroundSpeed(float speed, bool sprint) => huntSpeed;
+        protected internal override float PossessedAttackInterval => .55f;
+        protected internal override bool UsePossessedAbility(Vector3 aim, bool reload)
+        {
+            if (reload || isExploding) return false;
+            var victim = PossessionAimVictim(aim, .9f);
+            if (!victim) return false;
+            PerformBiteAttack(victim);
+            return true;
+        }
+
+        protected internal override bool UsePossessedSecondary(Vector3 aim)
+        {
+            ForceKill();
+            return true;
+        }
+
         private void PerformBiteAttack(Transform target)
         {
             if (target.root == GorillaTagger.Instance.transform.root)
@@ -519,10 +559,9 @@ namespace GPhys.Types.Objects
                 Vector3 knockback = (target.position - transform.position).normalized;
                 knockback.y = 0.3f;
             }
-            else if (target.GetComponent<GNPC>() != null)
+            else
             {
-                var npc = target.GetComponent<GNPC>();
-                npc.TakeDamage(biteDamage, "Snark");
+                RetroPlayerTargets.DamageTarget(target, biteDamage, GTHealth.DamageType.Normal, "Snark", this);
             }
 
             PlaySound(new AudioClip[] { deploySound }, CalculatePitch());
@@ -554,7 +593,17 @@ namespace GPhys.Types.Objects
                 explosionEffect.transform.SetParent(null, true);
             }
 
-            Debug.Log("Snark exploded at " + transform.position);
+            Log.Info("Snark exploded at " + transform.position);
+
+            if (isBeingMindControlled)
+            {
+                foreach (var head in RetroPlayerTargets.RemoteHeads())
+                {
+                    float distance = Vector3.Distance(head.position, transform.position);
+                    if (distance >= explosionRadius) continue;
+                    RetroPlayerTargets.DamageRemote(head, explosionDamage * (1f - distance / explosionRadius), "Snark", this);
+                }
+            }
 
             Collider[] hitColliders = Physics.OverlapSphere(transform.position, explosionRadius);
             foreach (var hitCollider in hitColliders)
@@ -591,7 +640,7 @@ namespace GPhys.Types.Objects
 
         private IEnumerator DelayedDie()
         {
-            yield return new WaitForSeconds(0.2f); // allow particle system to play
+            yield return new WaitForSeconds(0.2f);
             Die();
         }
 
@@ -608,13 +657,11 @@ namespace GPhys.Types.Objects
             }
         }
 
-        public override void TakeDamage(float damage)
+        protected override void ApplyDamageAmount(float amount, string context)
         {
             if (isDead || isExploding) return;
-
-            health -= damage;
-            if (health <= 0f)
-                Explode();
+            currentHealth -= amount;
+            if (currentHealth <= 0f) Explode();
         }
 
         protected override void OnTakeDamage(float damage)

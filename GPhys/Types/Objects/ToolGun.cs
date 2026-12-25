@@ -22,7 +22,7 @@ using UnityEngine.InputSystem;
 
 namespace GPhys.Types.Objects
 {
-    public class ToolGun : MonoBehaviour
+    public partial class ToolGun : MonoBehaviour
     {
         public enum ToolGunMode
         {
@@ -36,7 +36,11 @@ namespace GPhys.Types.Objects
 			SpawnMicrophone,
             BalloonTool,
             ThrusterTool,
+            Grapple,
+            Possession,
         }
+
+        internal static AudioClip SpawnSFX => GSounds.Get("airboat_gun_lastshot2");
 
         public Transform gunPoint;
         public ParticleSystem spawnParticle;
@@ -46,24 +50,16 @@ namespace GPhys.Types.Objects
         public LineRenderer lineRenderer;
         public float maxDistance = 100f;
 
-        private bool hasPlayedOpenSound = false;
-        private bool hasPlayedCloseSound = false;
-
         private bool spawnCooldownActive = false;
         private float spawnCooldownTime = 0.15f;
         private float spawnCooldownTimer = 0f;
 
-        private float thumbstickDelay = 0.3f;
-        private float thumbstickTimer = 0f;
-
-        private float modeSwitchDelay = 0.4f;
-        private float modeSwitchTimer = 0f;
-
         public TextMeshProUGUI objectTypeText;
         public TextMeshProUGUI modeText;
 
-        private bool wasTriggerPressed = false;
-        private bool wasEnterPressed = false;
+        private readonly ToolGunControls controls = new();
+        private GPhysHoldable holdable;
+        private ToolGunMode displayedMode = (ToolGunMode)(-1);
 
         public ToolGunMode currentMode = ToolGunMode.Spawning;
 
@@ -73,20 +69,18 @@ namespace GPhys.Types.Objects
             "Removing",
             "Clearing All",
             "Teleporting",
-            "Wield Tool",
+            "Weld Tool",
             "Rope Tool",
 			"Reroute Sound Tool",
 			"Spawn Microphone",
-		};
+            "Balloon",
+            "Thruster",
+            "Grapple",
+            "NPC Possession",
+        };
 
 		public List<string> allSpawnableNames = new List<string>();
 		private bool isCustomSpawnable = false;
-
-		private GameObject wieldStartObject = null;
-		private List<ParentConnection> activeParentConnections = new List<ParentConnection>();
-
-		private GameObject ropeStartObject = null;
-		//private List<RopeConnection> activeRopes = new List<RopeConnection>();
 
 		private GameObject soundSourceObject = null;
 		private List<SoundRerouteConnection> activeSoundReroutes = new List<SoundRerouteConnection>();
@@ -103,7 +97,10 @@ namespace GPhys.Types.Objects
 
         private void Start()
         {
+            holdable = GetComponent<GPhysHoldable>();
+            if (!modeText) modeText = ToolGunControls.CreateModeLabel(objectTypeText);
             RefreshSpawnablesList();
+            RefreshModeLabel();
         }
 
         private void RefreshSpawnablesList()
@@ -161,101 +158,77 @@ namespace GPhys.Types.Objects
                 }
             }
 
-            modeSwitchTimer -= Time.deltaTime;
+            bool desktop = HEVSuit.IsDesktop;
+            Seat();
+            bool inHand = holdable && holdable.isHeld && holdable.isMine;
+            bool enabled = inHand && gunPoint && Plugin.Instance && !Plugin.Instance.menuEnabled && !ContextMenu.IsOpen && !GPhysGorTag.Vehicle && !NpcPossession.Active;
+            var rig = GorillaTagger.Instance?.offlineVRRig;
+            var leftHand = GorillaLocomotion.GTPlayer.Instance?.LeftHand.controllerTransform;
+            bool inLeftHand = (leftHand && transform.IsChildOf(leftHand)) ||
+                (rig && rig.leftHandTransform && transform.IsChildOf(rig.leftHandTransform));
+            var node = inLeftHand ? UnityEngine.XR.XRNode.LeftHand : UnityEngine.XR.XRNode.RightHand;
+            var keyboard = desktop ? Keyboard.current : null;
+            bool shift = keyboard?.shiftKey.isPressed == true;
+            bool cycle = keyboard?.oKey.isPressed == true || desktop && DesktopMouse.Attack2;
+            bool vr = !desktop && ControllerInputPoller.instance;
+            float triggerValue = vr ? ControllerInputPoller.TriggerFloat(node) :
+                DesktopMouse.Attack || desktop && currentMode == ToolGunMode.Grapple && keyboard?.enterKey.isPressed == true ? 1f : 0f;
+            float scroll = vr && currentMode == ToolGunMode.Spawning ? ControllerInputPoller.Primary2DAxis(node).y : 0f;
+            var input = controls.Read(enabled,
+                vr ? ControllerInputPoller.PrimaryButtonPress(node) : cycle && !shift,
+                vr ? ControllerInputPoller.SecondaryButtonPress(node) : cycle && shift,
+                scroll, triggerValue);
 
-            var devHoldable = gameObject.GetComponent<GPhysHoldable>();
-            bool inHand = devHoldable.isHeld && devHoldable.isMine;
-            bool inLeftHand = false;
-           // var rb = gameObject.GetComponent<Rigidbody>();
-
-            bool pcLeft = Keyboard.current.leftArrowKey.wasPressedThisFrame;
-            bool pcRight = Keyboard.current.rightArrowKey.wasPressedThisFrame;
-            bool pcEnter = Keyboard.current.enterKey.wasPressedThisFrame;
-            bool pcO = Keyboard.current.oKey.wasPressedThisFrame;
-
-            if (pcO && modeSwitchTimer <= 0f)
+            if (enabled)
             {
-                int modeCount = Enum.GetNames(typeof(ToolGunMode)).Length;
-                currentMode = (ToolGunMode)(((int)currentMode + 1) % modeCount);
-                modeSwitchTimer = modeSwitchDelay;
-            }
-
-            if (inHand || pcLeft || pcRight || pcEnter)
-            {
-                //rb.isKinematic = true;
-                float triggerValue = ControllerInputPoller.TriggerFloat(
-                    inLeftHand ? UnityEngine.XR.XRNode.LeftHand : UnityEngine.XR.XRNode.RightHand
-                );
-
-                float thumbstickX = !Keyboard.current.bKey.wasPressedThisFrame
-                    ? (
-                        inLeftHand
-                            ? (ControllerInputPoller.instance.leftControllerPrimaryButton ? 1f : 0f)
-                            : (
-                                ControllerInputPoller.instance.rightControllerPrimaryButton
-                                    ? 1f
-                                    : 0f
-                            )
-                    )
-                    : 0f;
-
-                if (Mathf.Abs(thumbstickX) > 0.5f && modeSwitchTimer <= 0f)
-                {
-                    int modeCount = Enum.GetNames(typeof(ToolGunMode)).Length;
-                    if (thumbstickX > 0)
-                    {
-                        currentMode = (ToolGunMode)(((int)currentMode + 1) % modeCount);
-                    }
-                    else
-                    {
-                        currentMode = (ToolGunMode)(((int)currentMode - 1 + modeCount) % modeCount);
-                    }
-                    modeSwitchTimer = modeSwitchDelay;
-                }
-
-                if (modeText != null)
-                    modeText.text = $"Mode: {modeNames[(int)currentMode]}";
+                if (input.Mode != 0)
+                    currentMode = (ToolGunMode)ToolGunControls.Wrap((int)currentMode + input.Mode, modeNames.Length);
+                bool changedMode = RefreshModeLabel();
+                bool pcEnter = !changedMode && keyboard?.enterKey.wasPressedThisFrame == true;
+                float action = !changedMode && input.Fire ? 1f : 0f;
+                int prefabStep = changedMode ? 0 : keyboard?.rightArrowKey.wasPressedThisFrame == true ? 1 :
+                    keyboard?.leftArrowKey.wasPressedThisFrame == true ? -1 :
+                    desktop && WantsWheel ? WheelStep() : input.Scroll;
+                if (currentMode != ToolGunMode.Grapple) DropGrapple();
 				switch (currentMode)
 				{
+                    case ToolGunMode.Possession:
+                        if (action > 0f || pcEnter) PossessTarget();
+                        break;
+                    case ToolGunMode.Grapple:
+                        GrappleTool(changedMode ? 0f : triggerValue, !changedMode, inLeftHand);
+                        break;
 					case ToolGunMode.Spawning:
-						HandleSpawning(triggerValue, inLeftHand, pcLeft, pcRight, pcEnter);
+						HandleSpawning(prefabStep, action > 0f || pcEnter);
 						break;
 
 					case ToolGunMode.Removing:
-						HandleRemoving(triggerValue, pcEnter);
+						HandleRemoving(action, pcEnter);
 						break;
 
 					case ToolGunMode.ClearingAll:
-						HandleClearingAll(triggerValue, pcEnter);
+						HandleClearingAll(action, pcEnter);
 						break;
 
 					case ToolGunMode.Teleporting:
-						HandleTeleporting(triggerValue, pcEnter);
+						HandleTeleporting(action, pcEnter);
 						break;
 
 					case ToolGunMode.WieldTool:
-						HandleWielding(triggerValue, pcEnter);
-						break;
-
 					case ToolGunMode.RopeTool:
-						HandleRope(triggerValue, pcEnter);
+                    case ToolGunMode.BalloonTool:
+                    case ToolGunMode.ThrusterTool:
+                        HandlePropTool(currentMode, action, pcEnter);
 						break;
 
 					case ToolGunMode.RerouteSoundTool:
-						HandleSoundReroute(triggerValue, pcEnter);
+						HandleSoundReroute(action, pcEnter);
 						break;
 
 					case ToolGunMode.SpawnMicrophone:
-						HandleSpawnMicrophone(triggerValue, pcEnter);
+						HandleSpawnMicrophone(action, pcEnter);
 						break;
 
-                    case ToolGunMode.BalloonTool:
-                        HandleSpawnBalloon(triggerValue, pcEnter);
-                        break;
-
-                    case ToolGunMode.ThrusterTool:
-                        HandleSpawnThruster(triggerValue, pcEnter);
-                        break;
 
                         //case ToolGunMode.TerrainTool:
                         // HandleTerrainTool();
@@ -264,8 +237,9 @@ namespace GPhys.Types.Objects
 			}
 			else
             {
-                //rb.isKinematic = false;
-                lineRenderer.enabled = false;
+                DropGrapple();
+                firstProp = null;
+                if (lineRenderer) lineRenderer.enabled = false;
             }
 
            /* if (currentMode != ToolGunMode.TerrainTool && terrainPreviewObject != null)
@@ -274,99 +248,58 @@ namespace GPhys.Types.Objects
                 terrainPreviewObject = null;
             }*/
 
-            //UpdateRopes();
-            UpdateParentConnections();
 			UpdateSoundReroutes();
 		}
 
-        public void HandleSpawnThruster(float triggerValue, bool pcEnter)
+        private bool Aim(out RaycastHit hit, QueryTriggerInteraction triggers = QueryTriggerInteraction.UseGlobal) =>
+            HEVSuit.IsDesktop && Camera.main ? FindToolHit(out hit) :
+            Physics.Raycast(new Ray(gunPoint.position, gunPoint.forward), out hit, maxDistance, Physics.DefaultRaycastLayers, triggers);
+
+        private void PossessTarget()
         {
-            if (objectTypeText != null)
-                objectTypeText.text = "Spawn Thruster: Aim and pull trigger";
-            if ((triggerValue > 0.7f && !spawnCooldownActive) || (pcEnter && !spawnCooldownActive))
+            float range = maxDistance;
+            GPhys.Abstracts.GNPC target = null;
+            var player = GorillaLocomotion.GTPlayer.Instance;
+            var view = DesktopMouse.View(gunPoint);
+            foreach (var hit in Physics.SphereCastAll(view.position, .055f, view.forward,
+                         range, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Collide))
             {
-                Ray ray = new Ray(gunPoint.position, gunPoint.forward);
-                if (Physics.Raycast(ray, out RaycastHit hit, maxDistance))
-                {
-                    Thruster t = GameObject.Instantiate(PrecacheAsset<GameObject>("Thruster_P")).AddComponent<Thruster>();
-                    t.transform.GetChild(0).localRotation = Quaternion.identity;
-                    t.transform.position = hit.point;
-                    t.transform.SetParent(hit.collider.transform, true);
-                    t.transform.rotation = Quaternion.LookRotation(hit.normal);
-                    t.rootRigidbody = hit.collider.attachedRigidbody;
-                    t.thrusterAudioSource = t.GetComponent<AudioSource>();
-                    t.thrusterAudioSource.Play();
-                    Plugin.Instance.createdObjects.Add(t.gameObject);
-                    if (spawnParticle != null)
-                        spawnParticle.Play();
-                    if (sfxSource != null)
-                    {
-                        sfxSource.clip = Plugin.Instance.SpawnSFX;
-                        sfxSource.PlayOneShot(Plugin.Instance.SpawnSFX);
-                    }
-                    spawnCooldownActive = true;
-                    spawnCooldownTimer = spawnCooldownTime;
-                }
+                var collider = hit.collider;
+                if (hit.distance >= range || collider.transform.IsChildOf(transform) ||
+                    (player && collider.transform.IsChildOf(player.transform))) continue;
+                var npc = collider.GetComponentInParent<GPhys.Abstracts.GNPC>();
+                if (!npc && collider.isTrigger) continue;
+                range = hit.distance;
+                target = npc;
             }
-            Ray rayLine = new Ray(gunPoint.position, gunPoint.forward);
-            if (Physics.Raycast(rayLine, out RaycastHit hitLine, maxDistance))
-            {
-                lineRenderer.enabled = true;
-                lineRenderer.SetPosition(0, gunPoint.position);
-                lineRenderer.SetPosition(1, hitLine.point);
-            }
-            else
-            {
-                lineRenderer.enabled = false;
-            }
+            if (target) target.TryPossess();
         }
 
-        public void HandleSpawnBalloon(float triggerValue, bool pcEnter)
+        private bool RefreshModeLabel()
         {
-            if (objectTypeText != null)
-                objectTypeText.text = "Spawn Balloon: Aim and pull trigger";
-            if ((triggerValue > 0.7f && !spawnCooldownActive) || (pcEnter && !spawnCooldownActive))
-            {
-                Ray ray = new Ray(gunPoint.position, gunPoint.forward);
-                if (Physics.Raycast(ray, out RaycastHit hit, maxDistance))
-                {
-                    if (Plugin.Instance.createdObjects.Contains(hit.collider.transform.root.gameObject))
-                    {
-                        Plugin.Instance.SpawnBalloon(hit.point + new Vector3(0, 2, 0), Quaternion.identity, hit.collider.transform);
-                        if (spawnParticle != null)
-                            spawnParticle.Play();
-                        if (sfxSource != null)
-                        {
-                            sfxSource.clip = Plugin.Instance.SpawnSFX;
-                            sfxSource.PlayOneShot(Plugin.Instance.SpawnSFX);
-                        }
-                        spawnCooldownActive = true;
-                        spawnCooldownTimer = spawnCooldownTime;
-                    }
-                }
-            }
-            Ray rayLine = new Ray(gunPoint.position, gunPoint.forward);
-            if (Physics.Raycast(rayLine, out RaycastHit hitLine, maxDistance))
-            {
-                lineRenderer.enabled = true;
-                lineRenderer.SetPosition(0, gunPoint.position);
-                lineRenderer.SetPosition(1, hitLine.point);
-            }
-            else
-            {
-                lineRenderer.enabled = false;
-            }
+            if (displayedMode == currentMode) return false;
+            currentMode = (ToolGunMode)ToolGunControls.Wrap((int)currentMode, modeNames.Length);
+            displayedMode = currentMode;
+            firstProp = null;
+            if (modeText) modeText.text = modeNames[(int)currentMode];
+            if (objectTypeText) objectTypeText.text = currentMode == ToolGunMode.Possession ? "Aim and fire to take control" : "";
+            return true;
         }
+
+        public void HandleSpawnThruster(float triggerValue, bool pcEnter) =>
+            HandlePropTool(ToolGunMode.ThrusterTool, triggerValue, pcEnter);
+
+        public void HandleSpawnBalloon(float triggerValue, bool pcEnter) =>
+            HandlePropTool(ToolGunMode.BalloonTool, triggerValue, pcEnter);
 
         private void HandleSpawnMicrophone(float triggerValue, bool pcEnter)
 		{
 			if (objectTypeText != null)
-				objectTypeText.text = "Spawn Microphone: Aim and pull trigger";
+				objectTypeText.text = $"Spawn Microphone: Aim and {Pull}";
 
 			if ((triggerValue > 0.7f && !spawnCooldownActive) || (pcEnter && !spawnCooldownActive))
 			{
-				Ray ray = new Ray(gunPoint.position, gunPoint.forward);
-				if (Physics.Raycast(ray, out RaycastHit hit, maxDistance))
+				if (Aim(out RaycastHit hit))
 				{
 					CreateNewMicrophone(hit.point + Vector3.up * 0.5f);
 
@@ -374,8 +307,8 @@ namespace GPhys.Types.Objects
 						spawnParticle.Play();
 					if (sfxSource != null)
 					{
-						sfxSource.clip = Plugin.Instance.SpawnSFX;
-						sfxSource.PlayOneShot(Plugin.Instance.SpawnSFX);
+						sfxSource.clip = ToolGun.SpawnSFX;
+						sfxSource.PlayOneShot(ToolGun.SpawnSFX);
 					}
 
 					spawnCooldownActive = true;
@@ -383,8 +316,7 @@ namespace GPhys.Types.Objects
 				}
 			}
 
-			Ray rayLine = new Ray(gunPoint.position, gunPoint.forward);
-			if (Physics.Raycast(rayLine, out RaycastHit hitLine, maxDistance))
+			if (Aim(out RaycastHit hitLine))
 			{
 				lineRenderer.enabled = true;
 				lineRenderer.SetPosition(0, gunPoint.position);
@@ -410,7 +342,7 @@ namespace GPhys.Types.Objects
 		}
         private void HandleTerrainTool()
         {
-            // UI
+            // ui
             if (objectTypeText != null)
             {
                 if (selectedTerrainId == -1)
@@ -434,13 +366,11 @@ namespace GPhys.Types.Objects
                 lineRenderer.SetPosition(0, gunPoint.position);
                 lineRenderer.SetPosition(1, hit.point);
 
-                // Two-point selection logic
                 bool trigger = ControllerInputPoller.TriggerFloat(UnityEngine.XR.XRNode.RightHand) > 0.7f;
                 bool pcEnter = Keyboard.current.enterKey.wasPressedThisFrame;
 
                 if (selectedTerrainId == -1)
                 {
-                    // Show preview box if first point is set
                     if (terrainFirstPoint != null)
                     {
                         Vector3 p1 = terrainFirstPoint.Value;
@@ -472,12 +402,11 @@ namespace GPhys.Types.Objects
                     {
                         if (terrainFirstPoint == null)
                         {
-                            // Set first point
+                            // first point
                             terrainFirstPoint = hit.point;
                         }
                         else
                         {
-                            // Set second point and create terrain
                             terrainSecondPoint = hit.point;
                             CreateTerrainFromPoints(terrainFirstPoint.Value, terrainSecondPoint.Value);
                             terrainFirstPoint = null;
@@ -503,7 +432,7 @@ namespace GPhys.Types.Objects
                 }
             }
 
-            // Editing logic
+            // editing
             if (selectedTerrainId != -1)
             {
                 if (Keyboard.current.backspaceKey.wasPressedThisFrame)
@@ -565,8 +494,7 @@ namespace GPhys.Types.Objects
 
 			if ((triggerValue > 0.7f && !spawnCooldownActive) || (pcEnter && !spawnCooldownActive))
 			{
-				Ray ray = new Ray(gunPoint.position, gunPoint.forward);
-				if (Physics.Raycast(ray, out RaycastHit hit, maxDistance))
+				if (Aim(out RaycastHit hit))
 				{
 					var obj = hit.collider.gameObject;
 
@@ -594,8 +522,8 @@ namespace GPhys.Types.Objects
 								spawnParticle.Play();
 							if (sfxSource != null)
 							{
-								sfxSource.clip = Plugin.Instance.SpawnSFX;
-								sfxSource.PlayOneShot(Plugin.Instance.SpawnSFX);
+								sfxSource.clip = ToolGun.SpawnSFX;
+								sfxSource.PlayOneShot(ToolGun.SpawnSFX);
 							}
 						}
 					}
@@ -605,8 +533,7 @@ namespace GPhys.Types.Objects
 				spawnCooldownTimer = spawnCooldownTime;
 			}
 
-			Ray rayLine = new Ray(gunPoint.position, gunPoint.forward);
-			if (Physics.Raycast(rayLine, out RaycastHit hitLine, maxDistance))
+			if (Aim(out RaycastHit hitLine))
 			{
 				lineRenderer.enabled = true;
 				lineRenderer.SetPosition(0, gunPoint.position);
@@ -674,351 +601,37 @@ namespace GPhys.Types.Objects
 		}
 
 
-		private void HandleWielding(float triggerValue, bool pcEnter)
+        private void HandleSpawning(int step, bool fire)
         {
-            if (objectTypeText != null)
-            {
-                if (wieldStartObject != null)
-                    objectTypeText.text =
-                        $"Wield: Select child object (Parent: {wieldStartObject.name})";
-                else
-                    objectTypeText.text = "Wield: Select parent object";
-            }
-
-            if ((triggerValue > 0.7f && !spawnCooldownActive) || (pcEnter && !spawnCooldownActive))
-            {
-                Ray ray = new Ray(gunPoint.position, gunPoint.forward);
-                if (Physics.Raycast(ray, out RaycastHit hit, maxDistance))
-                {
-                    var obj = hit.collider.gameObject;
-
-                    if (Plugin.Instance.createdObjects.Contains(obj.transform.root.gameObject))
-                    {
-                        if (wieldStartObject == null)
-                        {
-                            wieldStartObject = obj;
-                            if (spawnParticle != null)
-                                spawnParticle.Play();
-                        }
-                        else if (obj != wieldStartObject)
-                        {
-                            CreateParentConnection(wieldStartObject, obj);
-                            wieldStartObject = null;
-
-                            if (spawnParticle != null)
-                                spawnParticle.Play();
-                            if (sfxSource != null)
-                            {
-                                sfxSource.clip = Plugin.Instance.SpawnSFX;
-                                sfxSource.PlayOneShot(Plugin.Instance.SpawnSFX);
-                            }
-                        }
-                    }
-                }
-
-                spawnCooldownActive = true;
-                spawnCooldownTimer = spawnCooldownTime;
-            }
-
-            Ray rayLine = new Ray(gunPoint.position, gunPoint.forward);
-            if (Physics.Raycast(rayLine, out RaycastHit hitLine, maxDistance))
-            {
-                lineRenderer.enabled = true;
-                lineRenderer.SetPosition(0, gunPoint.position);
-                lineRenderer.SetPosition(1, hitLine.point);
-            }
-            else
-            {
-                lineRenderer.enabled = false;
-            }
-        }
-
-        private void HandleRope(float triggerValue, bool pcEnter)
-        {
-            if (objectTypeText != null)
-            {
-                if (ropeStartObject != null)
-                    objectTypeText.text = $"Rope: Select end point (Start: {ropeStartObject.name})";
-                else
-                    objectTypeText.text = "Rope: Select start point";
-            }
-
-            if ((triggerValue > 0.7f && !spawnCooldownActive) || (pcEnter && !spawnCooldownActive))
-            {
-                Ray ray = new Ray(gunPoint.position, gunPoint.forward);
-                if (Physics.Raycast(ray, out RaycastHit hit, maxDistance))
-                {
-                    var obj = hit.collider.gameObject;
-
-                    if (Plugin.Instance.createdObjects.Contains(obj.transform.root.gameObject))
-                    {
-                        if (ropeStartObject == null)
-                        {
-                            ropeStartObject = obj;
-                            if (spawnParticle != null)
-                                spawnParticle.Play();
-                        }
-                        else if (obj != ropeStartObject)
-                        {
-                            CreateRope(ropeStartObject, obj);
-                            ropeStartObject = null;
-
-                            if (spawnParticle != null)
-                                spawnParticle.Play();
-                            if (sfxSource != null)
-                            {
-                                sfxSource.clip = Plugin.Instance.SpawnSFX;
-                                sfxSource.PlayOneShot(Plugin.Instance.SpawnSFX);
-                            }
-                        }
-                    }
-                }
-
-                spawnCooldownActive = true;
-                spawnCooldownTimer = spawnCooldownTime;
-            }
-
-            Ray rayLine = new Ray(gunPoint.position, gunPoint.forward);
-            if (Physics.Raycast(rayLine, out RaycastHit hitLine, maxDistance))
-            {
-                lineRenderer.enabled = true;
-                lineRenderer.SetPosition(0, gunPoint.position);
-                lineRenderer.SetPosition(1, hitLine.point);
-            }
-            else
-            {
-                lineRenderer.enabled = false;
-            }
-        }
-
-        private void CreateParentConnection(GameObject parentObj, GameObject childObj)
-        {
-            GameObject connectionGO = new GameObject("ParentConnection");
-            LineRenderer connectionLine = connectionGO.AddComponent<LineRenderer>();
-
-            connectionLine.material = new Material(Shader.Find("Sprites/Default"));
-            connectionLine.startColor = Color.yellow;
-            connectionLine.endColor = Color.orange;
-            connectionLine.startWidth = 0.05f;
-            connectionLine.endWidth = 0.05f;
-            connectionLine.positionCount = 2;
-            connectionLine.useWorldSpace = true;
-
-            Rigidbody parentRb = parentObj.GetComponent<Rigidbody>();
-            if (parentRb == null) parentRb = parentObj.AddComponent<Rigidbody>();
-
-            Rigidbody childRb = childObj.GetComponent<Rigidbody>();
-            if (childRb == null) childRb = childObj.AddComponent<Rigidbody>();
-
-            childObj.transform.SetParent(parentObj.transform);
-
-            FixedJoint joint = childObj.AddComponent<FixedJoint>();
-            joint.connectedBody = parentRb;
-            joint.breakForce = Mathf.Infinity;
-            joint.breakTorque = Mathf.Infinity;
-
-            ParentConnection connection = connectionGO.AddComponent<ParentConnection>();
-            connection.parentObject = parentObj;
-            connection.childObject = childObj;
-            connection.lineRenderer = connectionLine;
-
-            activeParentConnections.Add(connection);
-            Plugin.Instance.createdObjects.Add(connectionGO);
-        }
-
-        private void UpdateParentConnections()
-        {
-            for (int i = activeParentConnections.Count - 1; i >= 0; i--)
-            {
-                if (activeParentConnections[i] == null)
-                {
-                    activeParentConnections.RemoveAt(i);
-                    continue;
-                }
-
-                var connection = activeParentConnections[i];
-                if (connection.parentObject != null && connection.childObject != null)
-                {
-                    connection.lineRenderer.SetPosition(
-                        0,
-                        connection.parentObject.transform.position
-                    );
-                    connection.lineRenderer.SetPosition(
-                        1,
-                        connection.childObject.transform.position
-                    );
-                }
-                else
-                {
-                    if (activeParentConnections[i] != null)
-                        Destroy(activeParentConnections[i].gameObject);
-
-                    activeParentConnections.RemoveAt(i);
-                }
-            }
-        }
-
-        private void CreateRope(GameObject startObj, GameObject endObj)
-        {
-            GameObject ropeGO = new GameObject("Rope");
-            ropeGO.transform.position = startObj != null ? startObj.transform.position : Vector3.zero;
-
-            Rope rope = ropeGO.AddComponent<Rope>();
-            rope.StartPoint = startObj != null ? startObj.transform : null;
-            rope.EndPoint = endObj != null ? endObj.transform : null;
-            rope.EndDetached = (endObj == null);
-
-            rope.Segments = 24;        
-            rope.Slack = 0.35f;         
-            rope.SolverIterations = 3;   
-            rope.Energy = 0.98f;      
-            rope.GravityScale = 1.0f;
-            rope.SimulateRope = true;
-
-            rope.LockStartPoint = true;
-            rope.LockEndPoint = endObj != null;
-            rope.LockStartDirection = false;
-            rope.LockEndDirection = false;
-
-            rope.RopeMaterial = PrecacheAsset<Material>("RopeMat");
-            rope.Width = 0.03f;
-            rope.TextureScale = 4.0f;    
-            rope.ScrollSpeed = 0f;
-            rope.TileTextureByLength = true;
-
-            rope.Collide = false;
-            rope.EnableWindForces = true;
-            rope.Wind = Vector3.zero;
-
-            this.DelayedActionFrames(2, () => { rope._ropeLength = Vector3.Distance(
-                startObj != null ? startObj.transform.position : Vector3.zero,
-                endObj != null ? endObj.transform.position : Vector3.zero);
-            });
-
-            // then create a spring joint to connect the two objects
-            if (startObj != null && endObj != null)
-            {
-                SpringJoint joint = startObj.AddComponent<SpringJoint>();
-                joint.connectedBody = endObj.GetComponent<Rigidbody>();
-                joint.autoConfigureConnectedAnchor = false;
-                joint.anchor = Vector3.zero;
-                joint.connectedAnchor = Vector3.zero;
-                joint.spring = 100f;
-                joint.damper = 5f;
-                joint.minDistance = 0f;
-                joint.maxDistance = Vector3.Distance(startObj.transform.position, endObj.transform.position);
-            }
-
-            Plugin.Instance.createdObjects.Add(ropeGO);
-        }
-
-        private void HandleSpawning(
-            float triggerValue,
-            bool inLeftHand,
-            bool pcLeft,
-            bool pcRight,
-            bool pcEnter
-        )
-        {
-            thumbstickTimer -= Time.deltaTime;
-            float thumbstickY = !Keyboard.current.jKey.wasPressedThisFrame
-                ? Plugin.GetJoystickAxis(inLeftHand).x
-                : 1f;
-
-            bool changed = false;
-            if ((thumbstickY != 0 && thumbstickTimer <= 0f) || pcLeft || pcRight)
+            if (step != 0 || allSpawnableNames.Count == 0)
             {
                 RefreshSpawnablesList();
-
-                int spawnableCount = allSpawnableNames.Count;
-                if ((thumbstickY > 0 && thumbstickTimer <= 0f) || pcRight)
-                {
-                    currentOTPrefabIndex++;
-                    if (currentOTPrefabIndex >= spawnableCount)
-                        currentOTPrefabIndex = 0;
-                    changed = true;
-                }
-                else if ((thumbstickY < 0 && thumbstickTimer <= 0f) || pcLeft)
-                {
-                    currentOTPrefabIndex--;
-                    if (currentOTPrefabIndex < 0)
-                        currentOTPrefabIndex = spawnableCount - 1;
-                    changed = true;
-                }
-                if (changed)
-                    thumbstickTimer = thumbstickDelay;
+                currentOTPrefabIndex = ToolGunControls.Wrap(currentOTPrefabIndex + step, allSpawnableNames.Count);
             }
 
-            if (objectTypeText != null)
-            {
-                string spawnableName = GetCurrentSpawnableName();
-                objectTypeText.text =
-                    spawnableName != "Invalid Index"
-                        ? spawnableName
-                        : $"Invalid index: {currentOTPrefabIndex}";
-            }
+            if (objectTypeText)
+                objectTypeText.text = allSpawnableNames.Count != 0 ? GetCurrentSpawnableName() : "No spawnable objects";
+            if (fire && allSpawnableNames.Count != 0 && !spawnCooldownActive) TrySpawn();
+            if (!lineRenderer) return;
 
-            bool triggerPressed = triggerValue > 0.7f;
-            bool triggerJustPressed = triggerPressed && !wasTriggerPressed;
-            bool enterJustPressed = pcEnter && !wasEnterPressed;
-
-            bool doSpawn = (triggerJustPressed || enterJustPressed) && !spawnCooldownActive;
-
-            if (doSpawn)
+            lineRenderer.enabled = Aim(out var hit, QueryTriggerInteraction.Ignore);
+            if (lineRenderer.enabled)
             {
-                if (!hasPlayedOpenSound)
-                {
-                    hasPlayedOpenSound = true;
-                    hasPlayedCloseSound = false;
-                }
-                TrySpawn();
-            }
-            else if (triggerValue < 0.4f)
-            {
-                if (!hasPlayedCloseSound)
-                {
-                    hasPlayedOpenSound = false;
-                    hasPlayedCloseSound = true;
-                }
-            }
-
-            wasTriggerPressed = triggerPressed;
-            wasEnterPressed = pcEnter;
-
-            if (
-                (triggerValue > 0.4f && triggerValue < 0.7f && !spawnCooldownActive)
-                || (!spawnCooldownActive && (pcLeft || pcRight))
-            )
-            {
-                Ray ray = new Ray(gunPoint.position, gunPoint.forward);
-                if (Physics.Raycast(ray, out RaycastHit hit, maxDistance))
-                {
-                    lineRenderer.enabled = true;
-                    lineRenderer.SetPosition(0, gunPoint.position);
-                    lineRenderer.SetPosition(1, hit.point);
-                }
-                else
-                {
-                    lineRenderer.enabled = false;
-                }
-            }
-            else
-            {
-                lineRenderer.enabled = false;
+                lineRenderer.SetPosition(0, gunPoint.position);
+                lineRenderer.SetPosition(1, hit.point);
             }
         }
 
         private void HandleRemoving(float triggerValue, bool pcEnter)
         {
             if (objectTypeText != null)
-                objectTypeText.text = "Remove: Aim and pull trigger";
+                objectTypeText.text = $"Remove: Aim and {Pull}";
 
             if ((triggerValue > 0.7f && !spawnCooldownActive) || (pcEnter && !spawnCooldownActive))
             {
-                Ray ray = new Ray(gunPoint.position, gunPoint.forward);
-                if (Physics.Raycast(ray, out RaycastHit hit, maxDistance))
+                if (FindToolHit(out var hit))
                 {
-                    var obj = hit.collider.gameObject;
+                    var obj = hit.rigidbody ? hit.rigidbody.gameObject : hit.collider.gameObject;
                     if (obj != null && Plugin.Instance.createdObjects.Contains(obj))
                     {
                         Plugin.Instance.createdObjects.Remove(obj);
@@ -1027,8 +640,8 @@ namespace GPhys.Types.Objects
                             spawnParticle.Play();
                         if (sfxSource != null)
                         {
-                            sfxSource.clip = Plugin.Instance.SpawnSFX;
-                            sfxSource.PlayOneShot(Plugin.Instance.SpawnSFX);
+                            sfxSource.clip = ToolGun.SpawnSFX;
+                            sfxSource.PlayOneShot(ToolGun.SpawnSFX);
                         }
                         spawnCooldownActive = true;
                         spawnCooldownTimer = spawnCooldownTime;
@@ -1036,8 +649,7 @@ namespace GPhys.Types.Objects
                 }
             }
 
-            Ray rayLine = new Ray(gunPoint.position, gunPoint.forward);
-            if (Physics.Raycast(rayLine, out RaycastHit hitLine, maxDistance))
+            if (Aim(out RaycastHit hitLine))
             {
                 lineRenderer.enabled = true;
                 lineRenderer.SetPosition(0, gunPoint.position);
@@ -1052,7 +664,7 @@ namespace GPhys.Types.Objects
         private void HandleClearingAll(float triggerValue, bool pcEnter)
         {
             if (objectTypeText != null)
-                objectTypeText.text = "Clear All: Pull trigger";
+                objectTypeText.text = $"Clear All: {Pull}";
 
             if ((triggerValue > 0.7f && !spawnCooldownActive) || (pcEnter && !spawnCooldownActive))
             {
@@ -1066,10 +678,9 @@ namespace GPhys.Types.Objects
         private void HandleTeleporting(float triggerValue, bool pcEnter)
         {
             if (objectTypeText != null)
-                objectTypeText.text = "Teleport: Aim and pull trigger";
+                objectTypeText.text = $"Teleport: Aim and {Pull}";
 
-            Ray ray = new Ray(gunPoint.position, gunPoint.forward);
-            if (Physics.Raycast(ray, out RaycastHit hit, maxDistance))
+            if (Aim(out RaycastHit hit))
             {
                 lineRenderer.enabled = true;
                 lineRenderer.SetPosition(0, gunPoint.position);
@@ -1085,8 +696,8 @@ namespace GPhys.Types.Objects
                         spawnParticle.Play();
                     if (sfxSource != null)
                     {
-                        sfxSource.clip = Plugin.Instance.SpawnSFX;
-                        sfxSource.PlayOneShot(Plugin.Instance.SpawnSFX);
+                        sfxSource.clip = ToolGun.SpawnSFX;
+                        sfxSource.PlayOneShot(ToolGun.SpawnSFX);
                     }
                     spawnCooldownActive = true;
                     spawnCooldownTimer = spawnCooldownTime;
@@ -1103,8 +714,7 @@ namespace GPhys.Types.Objects
             if (spawnCooldownActive)
                 return;
 
-            Ray ray = new Ray(gunPoint.position, gunPoint.forward);
-            if (Physics.Raycast(ray, out RaycastHit hit, maxDistance))
+            if (Aim(out RaycastHit hit))
             {
                 Vector3 point = hit.point + new Vector3(0, 0.6f, 0);
 
@@ -1125,7 +735,7 @@ namespace GPhys.Types.Objects
                         }
                         else
                         {
-                            Debug.LogError($"Failed to spawn custom object: {customKey}");
+                            Log.Error($"Failed to spawn custom object: {customKey}");
                             return;
                         }
                     }
@@ -1142,7 +752,7 @@ namespace GPhys.Types.Objects
                     }
                 }
 
-                Debug.LogError($"Unable to spawn object at index {currentOTPrefabIndex}");
+                Log.Error($"Unable to spawn object at index {currentOTPrefabIndex}");
             }
         }
 
@@ -1183,8 +793,8 @@ namespace GPhys.Types.Objects
                 spawnParticle.Play();
             if (sfxSource != null)
             {
-                sfxSource.clip = Plugin.Instance.SpawnSFX;
-                sfxSource.PlayOneShot(Plugin.Instance.SpawnSFX);
+                sfxSource.clip = ToolGun.SpawnSFX;
+                sfxSource.PlayOneShot(ToolGun.SpawnSFX);
             }
             spawnCooldownActive = true;
             spawnCooldownTimer = spawnCooldownTime;

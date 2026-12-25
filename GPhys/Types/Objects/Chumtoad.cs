@@ -27,6 +27,24 @@ namespace GPhys.Types.Objects
 {
     public class Chumtoad : GNPC
     {
+        private static AudioClip[] _IdleSoundsClips;
+        internal static AudioClip[] IdleSounds => _IdleSoundsClips ??= new AudioClip[]
+        {
+            GSounds.Get("toad_deploy1"),
+            GSounds.Get("toad_hunt1"),
+            GSounds.Get("toad_hunt2wav"),
+        };
+        private static AudioClip[] _AlertSoundsClips;
+        internal static AudioClip[] AlertSounds => _AlertSoundsClips ??= new AudioClip[]
+        {
+            GSounds.Get("toad_idle1"),
+        };
+        private static AudioClip[] _DeathSoundsClips;
+        internal static AudioClip[] DeathSounds => _DeathSoundsClips ??= new AudioClip[]
+        {
+            GSounds.Get("toad_die1"),
+        };
+
         public override string NpcClass => "Friendly";
 
         private enum State
@@ -169,7 +187,7 @@ namespace GPhys.Types.Objects
 
         public override void HandleForceChangeState(string newState)
         {
-            // find the state enum value
+            // which state did they mean
             if (Enum.TryParse<State>(newState, out State parsedState))
             {
                 currentState = parsedState;
@@ -189,7 +207,7 @@ namespace GPhys.Types.Objects
             foreach (var collider in nearbyColliders)
             {
                 var npc = collider.GetComponent<GNPC>();
-                if (npc != null && npc != this && npc.IsDangerous && !npc.IsDead)
+                if (npc != null && npc != this && npc.CanBeTargeted && npc.IsDangerous && !npc.IsDead)
                 {
                     nearbyThreats.Add(npc.transform);
                 }
@@ -395,7 +413,7 @@ namespace GPhys.Types.Objects
             float frameWindow = 0.05f;
             bool isClosest = Mathf.Abs(currentTimeSeconds - targetTimeSeconds) < frameWindow;
 
-            Debug.Log($"Current Time: {currentTimeSeconds}, Target Time: {targetTimeSeconds}, IsClosest: {isClosest}");
+            Log.Info($"Current Time: {currentTimeSeconds}, Target Time: {targetTimeSeconds}, IsClosest: {isClosest}");
 
             return isClosest;
         }
@@ -411,6 +429,20 @@ namespace GPhys.Types.Objects
             Vector3 force = velocityDifference * acceleration;
 
             rb.AddForce(new Vector3(force.x, 0, force.z), ForceMode.Acceleration);
+        }
+
+        protected internal override bool PossessedMoveExternally => !canHop;
+        protected internal override bool TryPossessedJump(Vector3 direction) => UsePossessedAbility(direction, false);
+        protected internal override float PossessedAttackInterval => .8f;
+
+        protected internal override float PossessedGroundSpeed(float speed, bool sprint) => walkSpeed * .6f;
+
+        protected internal override bool UsePossessedAbility(Vector3 aim, bool reload)
+        {
+            if (reload || !canHop || !isGrounded) return false;
+            hopTarget = transform.position + Vector3.ProjectOnPlane(aim, Vector3.up).normalized * hopDistance;
+            PerformHop();
+            return true;
         }
 
         private void PerformHop()

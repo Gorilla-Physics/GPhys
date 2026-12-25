@@ -178,7 +178,7 @@ namespace GPhys.Types.Objects.RaceX.ShockFamily
             if (Time.time - lastNPCCacheTime > npcCacheInterval)
             {
                 cachedNPCs.Clear();
-                var npcs = Plugin.EmulateFindGNPC();
+                var npcs = GNPC.FindTargets();
                 cachedNPCs.AddRange(npcs);
                 lastNPCCacheTime = Time.time;
             }
@@ -249,7 +249,7 @@ namespace GPhys.Types.Objects.RaceX.ShockFamily
 
         public override void HandleForceChangeState(string newState)
         {
-            // find the state enum value
+            // which state did they mean
             if (Enum.TryParse<State>(newState, out State parsedState))
             {
                 ChangeState(parsedState);
@@ -445,9 +445,23 @@ namespace GPhys.Types.Objects.RaceX.ShockFamily
             LookAt(currentTarget.position, turnSpeed);
         }
 
+        protected internal override float PossessedAttackInterval => .1f;
+        protected internal override bool PossessedMoveExternally => isStriking;
+
+        protected internal override void OnPossessed() => currentTarget = null;
+        protected internal override void OnPossessionEnded() => currentTarget = null;
+
+        protected internal override bool UsePossessedAbility(Vector3 aim, bool reload)
+        {
+            if (reload || isStriking || Time.time < lastStrikeTime + strikeCooldown) return false;
+            currentTarget = PossessionAimVictim(aim, strikeRange);
+            StartCoroutine(PerformStrike());
+            return true;
+        }
+
         private IEnumerator PerformStrike()
         {
-            if (currentTarget == null)
+            if (currentTarget == null && !isBeingMindControlled)
             {
                 isStriking = false;
                 yield break;
@@ -461,9 +475,10 @@ namespace GPhys.Types.Objects.RaceX.ShockFamily
             if (strikeEffect != null)
                 strikeEffect.Play();
 
-            Vector3 strikeDirection = (currentTarget.position - transform.position).normalized;
+            Vector3 strikePoint = currentTarget ? currentTarget.position : PossessionAimPoint(PossessionAimDirection, strikeRange);
+            Vector3 strikeDirection = (strikePoint - transform.position).normalized;
             float strikeDistance = 0f;
-            float maxStrikeDistance = Vector3.Distance(transform.position, currentTarget.position) + 2f;
+            float maxStrikeDistance = Mathf.Max(0f, Vector3.Distance(transform.position, strikePoint) + (currentTarget ? 2f : -1f));
 
             while (strikeDistance < maxStrikeDistance && !hasStruckTarget)
             {
@@ -519,6 +534,11 @@ namespace GPhys.Types.Objects.RaceX.ShockFamily
         {
             if (currentTarget == null)
                 return;
+            if (DamageWhilePossessed(currentTarget, strikeDamage, GTHealth.DamageType.Slash))
+            {
+                BloodSystem.SplashBlood(currentTarget.position);
+                return;
+            }
 
             if (currentTarget.root == GorillaTagger.Instance.transform.root)
             {

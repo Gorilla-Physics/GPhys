@@ -50,7 +50,6 @@ namespace GPhys.Types
 
         public void Bake(Vector3 origin, bool useSceneBoundsAsParams = false)
         {
-            // calculate grid width and depth from scene bounds if requested
             if(useSceneBoundsAsParams)
             {
                 Bounds sceneBounds = new Bounds(Vector3.zero, Vector3.zero);
@@ -106,7 +105,7 @@ namespace GPhys.Types
         {
             if (currentData == null)
             {
-                Debug.LogError("NavigationPrinter: No data to save.");
+                Log.Error("NavigationPrinter: No data to save.");
                 return;
             }
 
@@ -127,14 +126,14 @@ namespace GPhys.Types
                 }
             }
 
-            Debug.Log("NavigationPrinter: Saved nav to " + path);
+            Log.Info("NavigationPrinter: Saved nav to " + path);
         }
 
         public void Load(string path)
         {
             if (!File.Exists(path))
             {
-                Debug.LogError("NavigationPrinter: File not found: " + path);
+                Log.Error("NavigationPrinter: File not found: " + path);
                 return;
             }
 
@@ -160,7 +159,7 @@ namespace GPhys.Types
             }
 
             currentData = data;
-            Debug.Log("NavigationPrinter: Loaded nav from " + path);
+            Log.Info("NavigationPrinter: Loaded nav from " + path);
         }
 
         public NavCell GetCell(int x, int z)

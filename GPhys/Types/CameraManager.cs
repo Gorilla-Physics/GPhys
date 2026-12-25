@@ -154,13 +154,13 @@ namespace GPhys.Types
                 if (targetMaterial != null)
                 {
                     targetMaterial.mainTexture = camera.texture.renderTexture;
-                    Debug.Log($"[CameraManager] Applied camera feed to provided material");
+                    Log.Info($"[CameraManager] Applied camera feed to provided material");
                 }
 
                 return (cameraId, camera.texture.displayMaterial);
             }
 
-            Debug.LogError($"[CameraManager] Failed to create camera at position {position}");
+            Log.Error($"[CameraManager] Failed to create camera at position {position}");
             return (-1, null);
         }
 
@@ -168,7 +168,7 @@ namespace GPhys.Types
         {
             if (cameraLookup.ContainsKey(id))
             {
-                Debug.LogWarning($"[CameraManager] Camera with ID {id} already exists. Updating instead.");
+                Log.Warn($"[CameraManager] Camera with ID {id} already exists. Updating instead.");
                 return UpdateCamera(id, type, cameraEntity);
             }
 
@@ -194,7 +194,7 @@ namespace GPhys.Types
                 cameraEntity.GetUnityCamera().targetTexture = camera.texture.renderTexture;
             }
 
-            Debug.Log($"[CameraManager] Registered camera {id} of type {type}");
+            Log.Info($"[CameraManager] Registered camera {id} of type {type}");
             return camera;
         }
 
@@ -222,7 +222,7 @@ namespace GPhys.Types
                 camera.texture?.Cleanup();
                 cameras.Remove(camera);
                 cameraLookup.Remove(id);
-                Debug.Log($"[CameraManager] Unregistered camera {id}");
+                Log.Info($"[CameraManager] Unregistered camera {id}");
             }
         }
 
@@ -373,7 +373,7 @@ namespace GPhys.Types
                     OnDeactivated?.Invoke(this);
                 }
 
-                Debug.Log($"[PointCamera] {name} set to {(active ? "active" : "inactive")}");
+                Log.Info($"[PointCamera] {name} set to {(active ? "active" : "inactive")}");
             }
         }
 
@@ -460,7 +460,7 @@ namespace GPhys.Types
                 if (cameraMaterial != null && targetRenderer != null)
                 {
                     targetRenderer.material = cameraMaterial;
-                    Debug.Log($"[PointCamera] Applied camera feed to renderer on {targetRenderer.name}");
+                    Log.Info($"[PointCamera] Applied camera feed to renderer on {targetRenderer.name}");
                 }
             }
         }

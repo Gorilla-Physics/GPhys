@@ -33,6 +33,7 @@ namespace GPhys.Types
         public class SentenceEntry
         {
             public string name;
+            public string folder;
             public List<SentenceWord> words = new List<SentenceWord>();
         }
 
@@ -67,7 +68,7 @@ namespace GPhys.Types
             }
             catch (Exception e)
             {
-                Debug.LogError($"Failed to read sentences file: {e.Message}");
+                Log.Error($"Failed to read sentences file: {e.Message}");
                 return;
             }
 
@@ -80,7 +81,7 @@ namespace GPhys.Types
             }
             catch (Exception e)
             {
-                Debug.LogError($"Failed to parse sentences: {e.Message}");
+                Log.Error($"Failed to parse sentences: {e.Message}");
             }
         }
 
@@ -88,37 +89,98 @@ namespace GPhys.Types
         {
             if (!sentences.ContainsKey(sentenceName))
             {
-                Debug.LogWarning($"Sentence '{sentenceName}' not found");
+                Log.Warn($"Sentence '{sentenceName}' not found");
                 return;
             }
             if (source == null)
             {
-                Debug.LogWarning("AudioSource is null");
+                Log.Warn("AudioSource is null");
                 return;
             }
 
-            StartCoroutine(PlaySentenceCoroutine(sentences[sentenceName], (s, t, e, v) =>
+            speaking.Add(source);
+            StartCoroutine(PlaySentenceCoroutine(sentences[sentenceName], sentences[sentenceName].folder, (s, t, e, v) =>
             {
+                if (!source) return;
                 source.pitch = t / 100.0f;
                 source.volume = e;
                 source.clip = v;
                 source.Play();
-            }));
+            }, () => speaking.Remove(source)));
         }
+
+        private readonly HashSet<AudioSource> speaking = new HashSet<AudioSource>();
+        private readonly HashSet<string> missingClips = new HashSet<string>();
+        private const string Hl2RadioAudio = "assets/bundledassets/gphys/audio/hl2radio/";
+
+        public bool IsSpeaking(AudioSource source) => source && speaking.Contains(source);
 
         public void PlaySentence(string sentenceName, Action<SentenceEntry, float, float, AudioClip> onPlay)
         {
             if (!sentences.ContainsKey(sentenceName))
             {
-                Debug.LogWarning($"Sentence '{sentenceName}' not found");
+                Log.Warn($"Sentence '{sentenceName}' not found");
                 return;
             }
-            StartCoroutine(PlaySentenceCoroutine(sentences[sentenceName], onPlay));
+            StartCoroutine(PlaySentenceCoroutine(sentences[sentenceName], sentences[sentenceName].folder, onPlay, null));
         }
-        private System.Collections.IEnumerator PlaySentenceCoroutine(SentenceEntry sentence, Action<SentenceEntry, float, float, AudioClip> onPlay)
+
+        public bool PlayRandomSentence(string groupPrefix, AudioSource source, int maxVariants = 24)
+        {
+            if (source == null || speaking.Contains(source)) return false;
+            string name = PickVariant(groupPrefix, maxVariants);
+            if (name == null) return false;
+            PlaySentence(name, source);
+            return true;
+        }
+
+        private string PickVariant(string groupPrefix, int maxVariants = 64)
+        {
+            List<string> variants = null;
+            for (int i = 0; i < maxVariants; i++)
+            {
+                string name = groupPrefix + i;
+                if (!sentences.ContainsKey(name)) continue;
+                (variants ??= new List<string>()).Add(name);
+            }
+            return variants == null ? null : variants[Random.Range(0, variants.Count)];
+        }
+
+        // HL2 sentences name a voice folder ("npc/metropolice/vo/") and nested V_ groups inherit the caller's folder.
+        private AudioClip ResolveSentenceClip(string word, string folder)
+        {
+            string key = word.Contains("/") ? Hl2RadioAudio + word.ToLowerInvariant().Replace('/', '_') + ".wav"
+                : folder != null ? Hl2RadioAudio + (folder + word).ToLowerInvariant().Replace('/', '_') + ".wav"
+                : word;
+            if (loadedClips.TryGetValue(key, out var clip) && clip) return clip;
+            if (missingClips.Contains(key)) return null;
+            clip = Plugin.Instance.LoadAsset<AudioClip>(key);
+            if (clip) loadedClips[key] = clip;
+            else
+            {
+                missingClips.Add(key);
+                Log.Warn($"Audio clip '{key}' not found in asset bundle");
+            }
+            return clip;
+        }
+
+        private System.Collections.IEnumerator PlaySentenceCoroutine(SentenceEntry sentence, string folder, Action<SentenceEntry, float, float, AudioClip> onPlay, Action onDone)
+        {
+            try
+            {
+                foreach (var step in PlaySentenceSteps(sentence, folder, onPlay, 0)) yield return step;
+            }
+            finally
+            {
+                onDone?.Invoke();
+            }
+        }
+
+        private IEnumerable PlaySentenceSteps(SentenceEntry sentence, string folder, Action<SentenceEntry, float, float, AudioClip> onPlay, int depth)
         {
             int currentPitch = 100;
             float currentVolume = 1.0f;
+            folder = sentence.folder ?? folder;
 
             foreach (var word in sentence.words)
             {
@@ -130,26 +192,24 @@ namespace GPhys.Types
                 if (string.IsNullOrEmpty(word.audioFile))
                     continue;
 
-                if (sentences.TryGetValue(word.audioFile, out var nestedSentence))
+                if (!sentences.TryGetValue(word.audioFile, out var nestedSentence) && word.audioFile.StartsWith("V_", StringComparison.Ordinal))
                 {
-                    yield return StartCoroutine(PlaySentenceCoroutine(nestedSentence, onPlay));
+                    string variant = PickVariant(word.audioFile);
+                    if (variant == null) continue; // engine-filled map/global words (V_G1_...) have no recording
+                    nestedSentence = sentences[variant];
+                }
+                if (nestedSentence != null)
+                {
+                    if (depth < 4)
+                        foreach (var step in PlaySentenceSteps(nestedSentence, folder, onPlay, depth + 1)) yield return step;
                     continue;
                 }
 
-                if (!loadedClips.TryGetValue(word.audioFile, out AudioClip clip))
-                {
-                    clip = Plugin.Instance.LoadAsset<AudioClip>(word.audioFile);
-                    if (clip == null)
-                    {
-                        Debug.LogWarning($"Audio clip '{word.audioFile}' not found in asset bundle");
-                        continue;
-                    }
-                    loadedClips[word.audioFile] = clip;
-                }
+                var clip = ResolveSentenceClip(word.audioFile, folder);
                 if (clip == null)
                     continue;
                 onPlay?.Invoke(sentence, currentPitch, currentVolume, clip);
-                yield return new WaitForSeconds(clip.length + word.timeOffset);
+                yield return new WaitForSeconds(clip.length * 100f / Mathf.Max(25, currentPitch) + word.timeOffset);
             }
         }
 
@@ -166,13 +226,13 @@ namespace GPhys.Types
                     break;
 
                 case "t":
-                    // Time modifier handled in playback
+                    // playback does the time stuff
                     break;
             }
         }
 
         // -------------------
-        // Lexer
+        // lexer
         // -------------------
         private class SentenceLexer
         {
@@ -196,11 +256,22 @@ namespace GPhys.Types
                     return new SentenceToken(SentenceTokenType.NewLine, "");
                 }
 
-                if (char.IsLetter(c) || c == '_')
-                    return ReadIdentifier();
+                if (c == '/' && _pos + 1 < _source.Length && _source[_pos + 1] == '/')
+                {
+                    while (_pos < _source.Length && _source[_pos] != '\n' && _source[_pos] != '\r') _pos++;
+                    return NextToken();
+                }
 
-                if (char.IsDigit(c))
-                    return ReadNumber();
+                if (c == '{')
+                {
+                    while (_pos < _source.Length && _source[_pos] != '}' && _source[_pos] != '\n') _pos++;
+                    if (_pos < _source.Length && _source[_pos] == '}') _pos++;
+                    return NextToken();
+                }
+
+                // HL2 words may start with digits or contain dashes ("10-4", "unitis10-8standingby")
+                if (char.IsLetterOrDigit(c) || c == '_')
+                    return ReadIdentifier();
 
                 if (c == '(')
                 {
@@ -226,7 +297,8 @@ namespace GPhys.Types
             private SentenceToken ReadIdentifier()
             {
                 int start = _pos;
-                while (_pos < _source.Length && (char.IsLetterOrDigit(_source[_pos]) || _source[_pos] == '_' || _source[_pos] == '/' || _source[_pos] == '.'))
+                while (_pos < _source.Length && (char.IsLetterOrDigit(_source[_pos]) || _source[_pos] == '_' || _source[_pos] == '/' || _source[_pos] == '-' ||
+                       _source[_pos] == '.' && _pos + 1 < _source.Length && char.IsLetterOrDigit(_source[_pos + 1])))
                     _pos++;
                 string value = _source.Substring(start, _pos - start);
                 return new SentenceToken(SentenceTokenType.Identifier, value);
@@ -246,7 +318,7 @@ namespace GPhys.Types
                 int start = _pos;
                 while (_pos < _source.Length && _source[_pos] != ')')
                     _pos++;
-                if (_pos < _source.Length) _pos++; // skip closing paren
+                if (_pos < _source.Length) _pos++; // hop over the closing paren
                 string value = _source.Substring(start + 1, _pos - start - 2);
                 return new SentenceToken(SentenceTokenType.Modifier, value);
             }
@@ -275,7 +347,7 @@ namespace GPhys.Types
         }
 
         // -------------------
-        // Parser
+        // parser
         // -------------------
         private class SentenceParser
         {
@@ -328,7 +400,12 @@ namespace GPhys.Types
 
                 while (_current.Type != SentenceTokenType.NewLine && _current.Type != SentenceTokenType.EOF)
                 {
-                    if (_current.Type == SentenceTokenType.Identifier)
+                    if (_current.Type == SentenceTokenType.Identifier && _current.Value.EndsWith("/", StringComparison.Ordinal))
+                    {
+                        entry.folder = _current.Value;
+                        Advance();
+                    }
+                    else if (_current.Type == SentenceTokenType.Identifier)
                     {
                         var word = new SentenceWord();
                         word.audioFile = _current.Value;
@@ -454,21 +531,33 @@ namespace GPhys.Types
             }
         }
 
-        public bool PlayRandomHGruntSentence(string group, AudioSource voice)
+        public bool PlayRandomHGruntSentence(string group, AudioSource voice) =>
+            PlayRandomHGruntSentence(group, voice, out _);
+
+        internal bool PlayRandomHGruntSentence(string group, AudioSource voice, out int index)
         {
-            if (voice == null || !voice.isActiveAndEnabled || speakingGrunts.Contains(voice)) return false;
-            if (!hgruntGroups.TryGetValue(group, out var entries)) return false;
+            index = -1;
+            if (!hgruntGroups.TryGetValue(group, out var entries) || entries.Count == 0) return false;
             int start = Random.Range(0, entries.Count);
             for (int i = 0; i < entries.Count; i++)
             {
-                var sentence = entries[(start + i) % entries.Count];
-                if (!sentence.Where(word => IsHGruntVoiceWord(word.Clip))
-                    .All(word => word.End > word.Start && ResolveHGruntClip(word.Clip) != null)) continue;
-                speakingGrunts.Add(voice);
-                StartCoroutine(PlayHGruntSentence(sentence, voice));
-                return true;
+                index = (start + i) % entries.Count;
+                if (TryPlayHGruntSentence(group, index, voice)) return true;
             }
+            index = -1;
             return false;
+        }
+
+        internal bool TryPlayHGruntSentence(string group, int index, AudioSource voice)
+        {
+            if (!voice || !voice.isActiveAndEnabled || speakingGrunts.Contains(voice) ||
+                !hgruntGroups.TryGetValue(group, out var entries) || index < 0 || index >= entries.Count) return false;
+            var sentence = entries[index];
+            if (!sentence.Where(word => IsHGruntVoiceWord(word.Clip))
+                .All(word => word.End > word.Start && ResolveHGruntClip(word.Clip) != null)) return false;
+            speakingGrunts.Add(voice);
+            StartCoroutine(PlayHGruntSentence(sentence, voice));
+            return true;
         }
 
         private AudioClip ResolveHGruntClip(string path)

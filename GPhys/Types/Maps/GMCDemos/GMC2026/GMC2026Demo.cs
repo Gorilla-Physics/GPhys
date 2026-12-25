@@ -39,7 +39,7 @@ namespace GPhys.Types.Maps.GMCDemos.GMC2026
         {
             Transform stSp = GameObject.Find("StriderSpawnPoint").transform;
 
-            // Spawn a strider at the StriderSpawnPoint
+            // strider goes on the StriderSpawnPoint, obviously
             tuffStrider = (Strider)Plugin.Instance.SpawnStrider(stSp.position, stSp.rotation, false);
             Transform boralisShootTarget = GameObject.Find("StriderShootPoint").transform;
             RunAfterDelay(5000, () => tuffStrider.SetCannonShootTarget(boralisShootTarget, () => {

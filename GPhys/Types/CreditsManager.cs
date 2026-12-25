@@ -39,19 +39,19 @@ namespace GPhys.Types
         public static RawImage gphysIcon;
         private static Vector3 creditsTextStartPosition;
         private static float scrollSpeed = 0f;
-        private static float fadeOutPosition = 27114.18f; // Position where text starts fading out
+        private static float fadeOutPosition = 27114.18f; // text starts disappearing up here
 
         public static async Task StartCreditsScreen()
         {
             Console.WriteLine("[CreditsManager] Starting credits screen...");
             creditsScreen = GameObject.Instantiate(Plugin.Instance.CreditScreen);
-            // Remove parenting to bodyCollider
+            // let go of the body collider
             // creditsScreen.transform.SetParent(GorillaTagger.Instance.bodyCollider.gameObject.transform);
 
             creditsScreen.transform.position = GorillaTagger.Instance.bodyCollider.gameObject.transform.position;
             creditsScreen.transform.rotation = GorillaTagger.Instance.bodyCollider.gameObject.transform.rotation;
 
-            // Attach updater component
+            // this keeps it moving
             creditsScreen.AddComponent<CreditsScreenFollower>().Init(GorillaTagger.Instance.bodyCollider.gameObject.transform);
 
             originalLayerMask = Camera.main.cullingMask;
@@ -69,7 +69,7 @@ namespace GPhys.Types
             creditsText = creditsScreen.GetComponentInChildren<TextMeshProUGUI>();
             gphysIcon = creditsScreen.transform.FindBone("gphys").GetComponent<RawImage>();
 
-            // Store initial position and set up initial states
+            // remember where everything started
             creditsTextStartPosition = creditsText.transform.localPosition;
 
             float duration = 231f;
@@ -82,7 +82,6 @@ namespace GPhys.Types
 
         private static IEnumerator ScrollingCreditsSequence()
         {
-            // Phase 1: Scroll credits upward
             float elapsedTime = 0f;
             Vector3 currentPosition = creditsTextStartPosition;
 
@@ -141,18 +140,16 @@ namespace GPhys.Types
 
         public static IEnumerator fadeOuteverything()
         {
-            // Fades out all visible elements to black, then stops credits screen
             float duration = 15f;
             float elapsed = 0f;
 
             GameObject sphere = creditsScreen.transform.FindBone("Sphere").gameObject;
 
-            // Ensure CanvasGroup exists for full-screen fade
             CanvasGroup canvasGroup = creditsScreen.GetComponent<CanvasGroup>();
             if (canvasGroup == null)
                 canvasGroup = creditsScreen.AddComponent<CanvasGroup>();
 
-            // Optionally fade out individual elements (creditsText, gphysIcon)
+            // the bits can fade by themselves too (creditsText, gphysIcon)
             Color creditsStart = creditsText.color;
             Color creditsEnd = new Color(creditsStart.r, creditsStart.g, creditsStart.b, 0f);
 
@@ -167,7 +164,7 @@ namespace GPhys.Types
                 elapsed += Time.deltaTime;
                 float t = elapsed / duration;
 
-                // Fade out everything
+                // and then everything goes
                 canvasGroup.alpha = Mathf.Lerp(1f, 0f, t);
                 creditsText.color = Color.Lerp(creditsStart, creditsEnd, t);
                 gphysIcon.color = Color.Lerp(iconStart, iconEnd, t);
@@ -185,18 +182,18 @@ namespace GPhys.Types
 
         private static IEnumerator ChangeSphereColor()
         {
-            // Find the Sphere GameObject
+            // go find the Sphere
             GameObject sphere = creditsScreen.transform.FindBone("Sphere").gameObject;
             if (sphere == null)
             {
-                Debug.LogWarning("[CreditsManager] Could not find GameObject named 'Sphere'");
+                Log.Warn("[CreditsManager] Could not find GameObject named 'Sphere'");
                 yield break;
             }
 
             MeshRenderer sphereRenderer = sphere.GetComponent<MeshRenderer>();
             if (sphereRenderer == null)
             {
-                Debug.LogWarning("[CreditsManager] Sphere GameObject does not have a MeshRenderer component");
+                Log.Warn("[CreditsManager] Sphere GameObject does not have a MeshRenderer component");
                 yield break;
             }
 
@@ -271,7 +268,7 @@ namespace GPhys.Types
 
             if (task.IsFaulted)
             {
-                Debug.LogError($"[{PluginInfo.Name}] Error starting credits screen: {task.Exception}");
+                Log.Error($"[{PluginInfo.Name}] Error starting credits screen: {task.Exception}");
             }
         }
 
@@ -290,7 +287,7 @@ namespace GPhys.Types
             }
             else
             {
-                Debug.LogWarning($"[{PluginInfo.Name}] Credits screen is already null.");
+                Log.Warn($"[{PluginInfo.Name}] Credits screen is already null.");
             }
         }
 

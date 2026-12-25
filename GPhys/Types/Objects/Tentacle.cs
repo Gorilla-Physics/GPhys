@@ -136,7 +136,6 @@ namespace GPhys.Types.Objects
 
         private const float ClawContactRadius = .13f;
 
-        // Blade edge sampled from the skinned mesh in Bone10 space.
         private static readonly Vector3[] ClawEdge =
         {
             new Vector3(.00710f, .00941f, -.00336f),
@@ -431,7 +430,6 @@ namespace GPhys.Types.Objects
             activeState = hash;
             playbackVariation = UsesSoundTempo ? Random.Range(-.2f, .2f) : 0f;
             animator.speed = UsesSoundTempo ? SoundTempo() : speed;
-            // Reverse states sample the last frame at playback time zero.
             if (clip == PitIdle)
                 animator.Play(hash, 0, 0f);
             else
@@ -464,7 +462,7 @@ namespace GPhys.Types.Objects
         {
             if (UpdateLoweringPose()) return;
             SmoothMovementPose();
-            if (!canThink || isDead || !emerged) return;
+            if ((!canThink && !isBeingMindControlled) || isDead || !emerged) return;
             if (state == State.Engine && !contactWindow) return;
             ApplyContactDamage();
         }
@@ -506,7 +504,7 @@ namespace GPhys.Types.Objects
         protected override void OnTakeDamage(float damage)
         {
             if (damage <= 0f || engineMode || currentHealth > 1f) return;
-            // Combat forces a retreat. The engine encounter can still end in death.
+            // combat forces a retreat. the engine encounter can still end in death
             Heal(1f - currentHealth);
             recovering = true;
         }
@@ -596,7 +594,6 @@ namespace GPhys.Types.Objects
             if (isDead || !canThink || evt.animatorStateInfo.fullPathHash != activeState ||
                 state is not (State.Tapping or State.Engine))
                 return;
-            // Adjacent blend clips can emit the same event. Keep the two authored tap impacts.
             int key = evt.intParameter * 6 + Mathf.RoundToInt(evt.time * 4f);
             int flag = 1 << key;
             if ((eventMask & flag) != 0) return;
@@ -625,7 +622,6 @@ namespace GPhys.Types.Objects
             if (state == State.Striking && motion.fullPathHash == activeState)
             {
                 float phase = motion.normalizedTime;
-                // HeightStrike aligns the four impact poses at .57 and has no clip events.
                 if (!strikeSoundPlayed && phase >= .57f)
                 {
                     strikeSoundPlayed = true;
@@ -691,8 +687,7 @@ namespace GPhys.Types.Objects
                 npc.TakeDamage(damage, DamageType.Crush, Attacker);
             else if (target == GlobalGorillaTransform)
                 GTHealth.Instance?.Damage(damage, DamageType.Crush, Attacker);
-            else if (target.GetComponentInParent<VRRig>() is VRRig rig && rig.Creator != null)
-                PhysNetworking.SendNetwEvent("harmplayer", rig.Creator.UserId, damage.ToString(CultureInfo.InvariantCulture), Attacker);
+            else RetroPlayerTargets.DamageRemote(target, damage, Attacker, this, DamageType.Crush);
         }
 
         public override bool DeflectProjectiles() => !isDead;
@@ -847,6 +842,30 @@ namespace GPhys.Types.Objects
         private readonly RaycastHit[] worldHits = new RaycastHit[24];
         private float nextSong;
 
+        protected internal override float PossessedAttackInterval => 1.35f;
+
+        protected internal override bool UsePossessedAbility(Vector3 aim, bool reload)
+        {
+            if (reload || !animator || recovering || state == State.Dying || SequenceIsPlaying()) return false;
+            var point = PossessionAimPoint(aim, TapProbeRange);
+            ListenForPossessedStrike(point);
+            return true;
+        }
+
+        private void ListenForPossessedStrike(Vector3 point)
+        {
+            var delta = point - transform.position;
+            soundYaw = Mathf.DeltaAngle(spawnYaw, Mathf.Atan2(delta.x, delta.z) * Mathf.Rad2Deg);
+            if (!emerged)
+            {
+                emerged = true;
+                aimHeight = desiredHeight = animationHeight = riseHeight;
+                Play(State.Rising, RiseClip, speed: 1.2f);
+                return;
+            }
+            Play(State.Striking, "HeightStrike");
+        }
+
         private void ReactToSound()
         {
             desiredHeight = soundHeight;
@@ -880,7 +899,6 @@ namespace GPhys.Types.Objects
         {
             Vector3 origin = transform.position;
             origin.y = height;
-            // Probe the surfaces at this height, ignoring actors just as the map traces do.
             return WorldClearDistance(origin, transform.forward, TapProbeRange * transform.lossyScale.z)
                 / Mathf.Abs(transform.lossyScale.z);
         }

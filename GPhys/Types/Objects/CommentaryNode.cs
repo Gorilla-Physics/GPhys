@@ -35,7 +35,7 @@ namespace GPhys.Types.Objects
             audioSource = GetComponent<AudioSource>();
             if (audioSource == null)
             {
-                Debug.LogWarning("CommentaryNode requires an AudioSource component.");
+                Log.Warn("CommentaryNode requires an AudioSource component.");
             }
             nodeRenderer = GetComponentInChildren<Renderer>();
             animator = GetComponentInChildren<Animator>();
@@ -79,7 +79,7 @@ namespace GPhys.Types.Objects
             }
             else
             {
-                Debug.LogWarning("No audio source or commentary audio assigned to CommentaryNode.");
+                Log.Warn("No audio source or commentary audio assigned to CommentaryNode.");
             }
         }
 

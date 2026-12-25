@@ -26,6 +26,7 @@ Copy-Item -LiteralPath (Join-Path $repo 'GPhys/Types/DecalSystem.cs'),
     (Join-Path $PSScriptRoot 'BulletDecalFixtureGame.cs'),
     (Join-Path $repo 'GPhys/Types/DecalMeshData.cs'),
     (Join-Path $repo 'GPhys/Types/DecalProjection.cs'),
+    (Join-Path $repo 'GPhys/Types/RealtimeDecalProjector.cs'),
     (Join-Path $repo 'GPhys/Types/Patches/DecalMeshUploadPatch.cs'),
     (Join-Path $PSScriptRoot 'DecalRegression.cs') -Destination $assets
 $decalSource = Join-Path $assets 'DecalSystem.cs'

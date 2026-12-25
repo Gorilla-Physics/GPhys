@@ -26,7 +26,7 @@ namespace GPhys.Types.Objects.Vehicles
 {
     public class APC : GVehicle, PhysNetwork.IGPhysObservable
     {
-        // Movement (Jalopy-style)
+        // drives like the jalopy
         public WheelCollider frontLeftWheel;
         public WheelCollider frontRightWheel;
         public WheelCollider rearLeftWheel;
@@ -48,7 +48,7 @@ namespace GPhys.Types.Objects.Vehicles
         private float motorInput;
         private float currentSpeed;
 
-        // Weapons (Airboat-style)
+        // shoots like the airboat
         public Transform WeaponAim;
         public Transform Crosshair;
         public Transform ShootPoint;
@@ -64,7 +64,7 @@ namespace GPhys.Types.Objects.Vehicles
         public Vector3 aimDirection;
         public bool isInsideOfMe = false;
 
-        // NPC Weapon Control
+        // npc gun controls
         public class WeaponControl
         {
             public Vector3? PulseTarget;
@@ -199,7 +199,7 @@ namespace GPhys.Types.Objects.Vehicles
                 else if (GTPlayer.Instance != null)
                     shooterTransform = GTPlayer.Instance.transform;
                 else
-                    Debug.LogWarning("APC: No valid shooter transform found (drivingGNPC and GTPlayer.Instance are null)!");
+                    Log.Warn("APC: No valid shooter transform found (drivingGNPC and GTPlayer.Instance are null)!");
 
                 ShootLibrary.Instance.FireShot(
                     BulletType.Airboat,
@@ -218,23 +218,14 @@ namespace GPhys.Types.Objects.Vehicles
             Vector3 rocketPosition = rocketOrigion != null ? rocketOrigion.position : (transform.position + transform.forward * 2f + Vector3.up * 1f);
             Vector3 apcLocalTarget = transform.InverseTransformPoint(targetPos);
 
-            if(GetComponent<NetworkedObject>().isMine)
-            {
-                string carID = PhysNetworking.SpawnedObjectAndIDs[this.gameObject];
-                string action = "ShootRocket";
-                string extraData = PhysNetworking.Vector3ToString(targetPos);
+            if (SimulatesVehicle) SendCarAction("ShootRocket", PhysNetworking.Vector3ToString(targetPos));
 
-                PhysNetworking.SendNetwEvent("caraction", carID, action, extraData);
-            }
-
-            // Check if X distance is under 0.1
+            // basically right on top of it already?
             if (Mathf.Abs(apcLocalTarget.x) < 0.1f)
             {
-                // Calculate mid-point above the APC
                 Vector3 apcCenter = transform.position;
                 Vector3 midPoint = apcCenter + new Vector3(0, 4.988045f, 0);
 
-                // Create a list of waypoints: start, mid, end
                 List<Vector3> curvePoints = new List<Vector3>
         {
             rocketPosition,
@@ -252,6 +243,7 @@ namespace GPhys.Types.Objects.Vehicles
                 rocketScript2.rb = rocket.GetComponent<Rigidbody>();
 
                 var rocketScript = rocket.AddComponent<ExplosiveObject>();
+                rocketScript.Authoritative = SimulatesVehicle;
                 rocketScript.gameObject.GetComponent<Collider>().isTrigger = true;
                 Collider[] colliders = GetComponentsInChildren<Collider>();
                 for (int i = 0; i < colliders.Length; i++)
@@ -263,7 +255,7 @@ namespace GPhys.Types.Objects.Vehicles
                 rocketScript.manualDetonation = false;
                 rocketScript.explosionData.DamagePlayer = true;
                 rocketScript.explosionData.IsLethal = false;
-                rocketScript.explosionData.DamageAmount = 100f;
+                rocketScript.explosionData.DamageAmount = 50f;
                 rocketScript.effect = rocket.transform.GetChild(0).GetComponent<ParticleSystem>();
                 rocketScript.source = rocket.gameObject.GetComponent<AudioSource>();
                 rocketScript.explosionDelay = 12f;
@@ -275,7 +267,6 @@ namespace GPhys.Types.Objects.Vehicles
             }
             else
             {
-                // Default straight rocket
                 Vector3 targetDirection = (targetPos - rocketPosition).normalized;
 
                 GameObject rocket = Instantiate(
@@ -290,6 +281,7 @@ namespace GPhys.Types.Objects.Vehicles
                 rocketScript2.SetTarget(targetPos);
 
                 var rocketScript = rocket.AddComponent<ExplosiveObject>();
+                rocketScript.Authoritative = SimulatesVehicle;
                 rocketScript.gameObject.GetComponent<Collider>().isTrigger = true;
                 Collider[] colliders = GetComponentsInChildren<Collider>();
                 for (int i = 0; i < colliders.Length; i++)
@@ -301,7 +293,7 @@ namespace GPhys.Types.Objects.Vehicles
                 rocketScript.manualDetonation = false;
                 rocketScript.explosionData.DamagePlayer = true;
                 rocketScript.explosionData.IsLethal = false;
-                rocketScript.explosionData.DamageAmount = 100f;
+                rocketScript.explosionData.DamageAmount = 50f;
                 rocketScript.effect = rocket.transform.GetChild(0).GetComponent<ParticleSystem>();
                 rocketScript.source = rocket.gameObject.GetComponent<AudioSource>();
                 rocketScript.explosionDelay = 12f;
@@ -315,7 +307,7 @@ namespace GPhys.Types.Objects.Vehicles
 
         private IEnumerator EnableRocketCollisionNextFrame(Collider col)
         {
-            yield return new WaitForFixedUpdate(); // wait for physics step
+            yield return new WaitForFixedUpdate(); // let physics have its go first
             col.isTrigger = false;
         }
 
@@ -333,7 +325,6 @@ namespace GPhys.Types.Objects.Vehicles
 
         public void Update()
         {
-            // if npc is null then we can assume it's player controlled and do player weapon handling
             if (drivingGNPC == null)
             {
                 HandlePlayerWeaponControl();
@@ -372,7 +363,7 @@ namespace GPhys.Types.Objects.Vehicles
 
         public void HandlePlayerWeaponControl()
         {
-            // Show/hide crosshair and weapon aim based on control state
+            // crosshair only when someone's actually in it
             if (WeaponAim == null || Crosshair == null) return;
 
 
@@ -392,7 +383,7 @@ namespace GPhys.Types.Objects.Vehicles
                     WeaponAim.gameObject.SetActive(true);
             }
 
-            // Determine aiming direction
+            // where are we pointing
             baseControllerPos = UnityEngine.XR.XRSettings.isDeviceActive && HEVSuit.Instance != null && HEVSuit.Instance.rightHEVHand != null
                 ? HEVSuit.Instance.rightHEVHand.handTransform.position
                 : (Camera.main != null ? Camera.main.transform.position : transform.position);
@@ -403,7 +394,7 @@ namespace GPhys.Types.Objects.Vehicles
 
             float centreOffset = 6f;
 
-            // Update crosshair position and orientation
+            // move the crosshair there
             if (Crosshair != null)
             {
                 Crosshair.position = baseControllerPos + aimDirection * centreOffset;
@@ -411,24 +402,24 @@ namespace GPhys.Types.Objects.Vehicles
                     Crosshair.LookAt(Camera.main.transform);
             }
 
-            // Update weapon aim position and orientation
+            // move the aim thingy there
 
 
-            // Shooting logic
+            // pew pew
             if (ShootPoint == null) return;
 
             bool isTrigger = false;
             bool aButton = false;
 
-            // VR trigger
+            // vr trigger
             if (HEVSuit.Instance != null && HEVSuit.Instance.rightHEVHand != null && HEVSuit.Instance.rightHEVHand.manager != null)
                 isTrigger |= HEVSuit.Instance.rightHEVHand.manager.GetInput(HEVSuit.HEVHand.HEVInput.HEVHandInputType.Trigger) > 0.5f;
 
-            // Mouse trigger
+            // mouse
             if (UnityEngine.InputSystem.Mouse.current != null && UnityEngine.InputSystem.Mouse.current.leftButton.isPressed)
                 isTrigger = true;
 
-            // Gamepad trigger
+            // gamepad trigger
             if (UnityEngine.InputSystem.Gamepad.current != null && UnityEngine.InputSystem.Gamepad.current.rightTrigger.isPressed)
                 isTrigger = true;
 
@@ -448,7 +439,7 @@ namespace GPhys.Types.Objects.Vehicles
 
             if (aButton)
             {
-                // Fire rocket logic here
+                // the rocket part goes here
                 if (!wasAButton)
                 {
                     FireRocket(baseControllerPos + aimDirection * (centreOffset * 25f));

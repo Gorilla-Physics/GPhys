@@ -1,0 +1,361 @@
+# Citizen live TestMode smoke: spawns the four citizen types in TestArena and orbits the test camera.
+wait_ready
+wait 4
+clear_npcs
+teleport 0 0 -0.5 0
+spawn Citizen -2.2 0 3.1
+spawn Rebel -0.75 0 2.85
+spawn Medic 0.75 0 2.85
+spawn Refugee 2.2 0 3.1
+wait 5
+npcs
+camera fov 42
+camera pos -2.588 1.750 8.079
+camera lookat 0.000 1.050 3.000
+wait 0.04
+screenshot ingame_frames/frame000.png
+camera pos -2.530 1.747 8.108
+camera lookat 0.000 1.050 3.000
+wait 0.04
+screenshot ingame_frames/frame001.png
+camera pos -2.472 1.744 8.136
+camera lookat 0.000 1.050 3.000
+wait 0.04
+screenshot ingame_frames/frame002.png
+camera pos -2.413 1.741 8.164
+camera lookat 0.000 1.050 3.000
+wait 0.04
+screenshot ingame_frames/frame003.png
+camera pos -2.354 1.738 8.191
+camera lookat 0.000 1.050 3.000
+wait 0.04
+screenshot ingame_frames/frame004.png
+camera pos -2.295 1.735 8.217
+camera lookat 0.000 1.050 3.000
+wait 0.04
+screenshot ingame_frames/frame005.png
+camera pos -2.236 1.732 8.243
+camera lookat 0.000 1.050 3.000
+wait 0.04
+screenshot ingame_frames/frame006.png
+camera pos -2.176 1.729 8.268
+camera lookat 0.000 1.050 3.000
+wait 0.04
+screenshot ingame_frames/frame007.png
+camera pos -2.116 1.726 8.293
+camera lookat 0.000 1.050 3.000
+wait 0.04
+screenshot ingame_frames/frame008.png
+camera pos -2.056 1.723 8.316
+camera lookat 0.000 1.050 3.000
+wait 0.04
+screenshot ingame_frames/frame009.png
+camera pos -1.996 1.720 8.339
+camera lookat 0.000 1.050 3.000
+wait 0.04
+screenshot ingame_frames/frame010.png
+camera pos -1.935 1.717 8.362
+camera lookat 0.000 1.050 3.000
+wait 0.04
+screenshot ingame_frames/frame011.png
+camera pos -1.874 1.714 8.383
+camera lookat 0.000 1.050 3.000
+wait 0.04
+screenshot ingame_frames/frame012.png
+camera pos -1.813 1.711 8.404
+camera lookat 0.000 1.050 3.000
+wait 0.04
+screenshot ingame_frames/frame013.png
+camera pos -1.751 1.708 8.424
+camera lookat 0.000 1.050 3.000
+wait 0.04
+screenshot ingame_frames/frame014.png
+camera pos -1.689 1.705 8.444
+camera lookat 0.000 1.050 3.000
+wait 0.04
+screenshot ingame_frames/frame015.png
+camera pos -1.628 1.702 8.463
+camera lookat 0.000 1.050 3.000
+wait 0.04
+screenshot ingame_frames/frame016.png
+camera pos -1.565 1.699 8.481
+camera lookat 0.000 1.050 3.000
+wait 0.04
+screenshot ingame_frames/frame017.png
+camera pos -1.503 1.696 8.498
+camera lookat 0.000 1.050 3.000
+wait 0.04
+screenshot ingame_frames/frame018.png
+camera pos -1.441 1.693 8.515
+camera lookat 0.000 1.050 3.000
+wait 0.04
+screenshot ingame_frames/frame019.png
+camera pos -1.378 1.690 8.531
+camera lookat 0.000 1.050 3.000
+wait 0.04
+screenshot ingame_frames/frame020.png
+camera pos -1.315 1.687 8.546
+camera lookat 0.000 1.050 3.000
+wait 0.04
+screenshot ingame_frames/frame021.png
+camera pos -1.252 1.684 8.561
+camera lookat 0.000 1.050 3.000
+wait 0.04
+screenshot ingame_frames/frame022.png
+camera pos -1.189 1.681 8.575
+camera lookat 0.000 1.050 3.000
+wait 0.04
+screenshot ingame_frames/frame023.png
+camera pos -1.125 1.678 8.588
+camera lookat 0.000 1.050 3.000
+wait 0.04
+screenshot ingame_frames/frame024.png
+camera pos -1.062 1.675 8.600
+camera lookat 0.000 1.050 3.000
+wait 0.04
+screenshot ingame_frames/frame025.png
+camera pos -0.998 1.672 8.612
+camera lookat 0.000 1.050 3.000
+wait 0.04
+screenshot ingame_frames/frame026.png
+camera pos -0.934 1.669 8.623
+camera lookat 0.000 1.050 3.000
+wait 0.04
+screenshot ingame_frames/frame027.png
+camera pos -0.870 1.666 8.633
+camera lookat 0.000 1.050 3.000
+wait 0.04
+screenshot ingame_frames/frame028.png
+camera pos -0.806 1.663 8.643
+camera lookat 0.000 1.050 3.000
+wait 0.04
+screenshot ingame_frames/frame029.png
+camera pos -0.742 1.660 8.651
+camera lookat 0.000 1.050 3.000
+wait 0.04
+screenshot ingame_frames/frame030.png
+camera pos -0.678 1.657 8.660
+camera lookat 0.000 1.050 3.000
+wait 0.04
+screenshot ingame_frames/frame031.png
+camera pos -0.614 1.654 8.667
+camera lookat 0.000 1.050 3.000
+wait 0.04
+screenshot ingame_frames/frame032.png
+camera pos -0.549 1.651 8.673
+camera lookat 0.000 1.050 3.000
+wait 0.04
+screenshot ingame_frames/frame033.png
+camera pos -0.485 1.648 8.679
+camera lookat 0.000 1.050 3.000
+wait 0.04
+screenshot ingame_frames/frame034.png
+camera pos -0.420 1.645 8.684
+camera lookat 0.000 1.050 3.000
+wait 0.04
+screenshot ingame_frames/frame035.png
+camera pos -0.356 1.642 8.689
+camera lookat 0.000 1.050 3.000
+wait 0.04
+screenshot ingame_frames/frame036.png
+camera pos -0.291 1.639 8.693
+camera lookat 0.000 1.050 3.000
+wait 0.04
+screenshot ingame_frames/frame037.png
+camera pos -0.226 1.636 8.695
+camera lookat 0.000 1.050 3.000
+wait 0.04
+screenshot ingame_frames/frame038.png
+camera pos -0.162 1.633 8.698
+camera lookat 0.000 1.050 3.000
+wait 0.04
+screenshot ingame_frames/frame039.png
+camera pos -0.097 1.630 8.699
+camera lookat 0.000 1.050 3.000
+wait 0.04
+screenshot ingame_frames/frame040.png
+camera pos -0.032 1.627 8.700
+camera lookat 0.000 1.050 3.000
+wait 0.04
+screenshot ingame_frames/frame041.png
+camera pos 0.032 1.623 8.700
+camera lookat 0.000 1.050 3.000
+wait 0.04
+screenshot ingame_frames/frame042.png
+camera pos 0.097 1.620 8.699
+camera lookat 0.000 1.050 3.000
+wait 0.04
+screenshot ingame_frames/frame043.png
+camera pos 0.162 1.617 8.698
+camera lookat 0.000 1.050 3.000
+wait 0.04
+screenshot ingame_frames/frame044.png
+camera pos 0.226 1.614 8.695
+camera lookat 0.000 1.050 3.000
+wait 0.04
+screenshot ingame_frames/frame045.png
+camera pos 0.291 1.611 8.693
+camera lookat 0.000 1.050 3.000
+wait 0.04
+screenshot ingame_frames/frame046.png
+camera pos 0.356 1.608 8.689
+camera lookat 0.000 1.050 3.000
+wait 0.04
+screenshot ingame_frames/frame047.png
+camera pos 0.420 1.605 8.684
+camera lookat 0.000 1.050 3.000
+wait 0.04
+screenshot ingame_frames/frame048.png
+camera pos 0.485 1.602 8.679
+camera lookat 0.000 1.050 3.000
+wait 0.04
+screenshot ingame_frames/frame049.png
+camera pos 0.549 1.599 8.673
+camera lookat 0.000 1.050 3.000
+wait 0.04
+screenshot ingame_frames/frame050.png
+camera pos 0.614 1.596 8.667
+camera lookat 0.000 1.050 3.000
+wait 0.04
+screenshot ingame_frames/frame051.png
+camera pos 0.678 1.593 8.660
+camera lookat 0.000 1.050 3.000
+wait 0.04
+screenshot ingame_frames/frame052.png
+camera pos 0.742 1.590 8.651
+camera lookat 0.000 1.050 3.000
+wait 0.04
+screenshot ingame_frames/frame053.png
+camera pos 0.806 1.587 8.643
+camera lookat 0.000 1.050 3.000
+wait 0.04
+screenshot ingame_frames/frame054.png
+camera pos 0.870 1.584 8.633
+camera lookat 0.000 1.050 3.000
+wait 0.04
+screenshot ingame_frames/frame055.png
+camera pos 0.934 1.581 8.623
+camera lookat 0.000 1.050 3.000
+wait 0.04
+screenshot ingame_frames/frame056.png
+camera pos 0.998 1.578 8.612
+camera lookat 0.000 1.050 3.000
+wait 0.04
+screenshot ingame_frames/frame057.png
+camera pos 1.062 1.575 8.600
+camera lookat 0.000 1.050 3.000
+wait 0.04
+screenshot ingame_frames/frame058.png
+camera pos 1.125 1.572 8.588
+camera lookat 0.000 1.050 3.000
+wait 0.04
+screenshot ingame_frames/frame059.png
+camera pos 1.189 1.569 8.575
+camera lookat 0.000 1.050 3.000
+wait 0.04
+screenshot ingame_frames/frame060.png
+camera pos 1.252 1.566 8.561
+camera lookat 0.000 1.050 3.000
+wait 0.04
+screenshot ingame_frames/frame061.png
+camera pos 1.315 1.563 8.546
+camera lookat 0.000 1.050 3.000
+wait 0.04
+screenshot ingame_frames/frame062.png
+camera pos 1.378 1.560 8.531
+camera lookat 0.000 1.050 3.000
+wait 0.04
+screenshot ingame_frames/frame063.png
+camera pos 1.441 1.557 8.515
+camera lookat 0.000 1.050 3.000
+wait 0.04
+screenshot ingame_frames/frame064.png
+camera pos 1.503 1.554 8.498
+camera lookat 0.000 1.050 3.000
+wait 0.04
+screenshot ingame_frames/frame065.png
+camera pos 1.565 1.551 8.481
+camera lookat 0.000 1.050 3.000
+wait 0.04
+screenshot ingame_frames/frame066.png
+camera pos 1.628 1.548 8.463
+camera lookat 0.000 1.050 3.000
+wait 0.04
+screenshot ingame_frames/frame067.png
+camera pos 1.689 1.545 8.444
+camera lookat 0.000 1.050 3.000
+wait 0.04
+screenshot ingame_frames/frame068.png
+camera pos 1.751 1.542 8.424
+camera lookat 0.000 1.050 3.000
+wait 0.04
+screenshot ingame_frames/frame069.png
+camera pos 1.813 1.539 8.404
+camera lookat 0.000 1.050 3.000
+wait 0.04
+screenshot ingame_frames/frame070.png
+camera pos 1.874 1.536 8.383
+camera lookat 0.000 1.050 3.000
+wait 0.04
+screenshot ingame_frames/frame071.png
+camera pos 1.935 1.533 8.362
+camera lookat 0.000 1.050 3.000
+wait 0.04
+screenshot ingame_frames/frame072.png
+camera pos 1.996 1.530 8.339
+camera lookat 0.000 1.050 3.000
+wait 0.04
+screenshot ingame_frames/frame073.png
+camera pos 2.056 1.527 8.316
+camera lookat 0.000 1.050 3.000
+wait 0.04
+screenshot ingame_frames/frame074.png
+camera pos 2.116 1.524 8.293
+camera lookat 0.000 1.050 3.000
+wait 0.04
+screenshot ingame_frames/frame075.png
+camera pos 2.176 1.521 8.268
+camera lookat 0.000 1.050 3.000
+wait 0.04
+screenshot ingame_frames/frame076.png
+camera pos 2.236 1.518 8.243
+camera lookat 0.000 1.050 3.000
+wait 0.04
+screenshot ingame_frames/frame077.png
+camera pos 2.295 1.515 8.217
+camera lookat 0.000 1.050 3.000
+wait 0.04
+screenshot ingame_frames/frame078.png
+camera pos 2.354 1.512 8.191
+camera lookat 0.000 1.050 3.000
+wait 0.04
+screenshot ingame_frames/frame079.png
+camera pos 2.413 1.509 8.164
+camera lookat 0.000 1.050 3.000
+wait 0.04
+screenshot ingame_frames/frame080.png
+camera pos 2.472 1.506 8.136
+camera lookat 0.000 1.050 3.000
+wait 0.04
+screenshot ingame_frames/frame081.png
+camera pos 2.530 1.503 8.108
+camera lookat 0.000 1.050 3.000
+wait 0.04
+screenshot ingame_frames/frame082.png
+camera pos 2.588 1.500 8.079
+camera lookat 0.000 1.050 3.000
+wait 0.04
+screenshot ingame_frames/frame083.png
+camera off
+npcs
+# Existing allies still spawn in the real game after the squad changes.
+clear_npcs
+wait 1
+spawn Barney
+spawn Scientist
+wait 4
+npcs
+screenshot ingame_frames/extra-barney-scientist.png
+errors 30
+check errors == 0
+quit

@@ -87,7 +87,7 @@ namespace GPhys.Types.Objects
         public bool CanDestroy = true;
 
         public bool isScripted = false;
-        public Transform ButtonTransform; // if not null, we use this as a reference instead of the door itself for player distance checks
+        public Transform ButtonTransform;
 
         public Transform DoorHandle;
         private const float HandleMinAngle = -30f;
@@ -153,16 +153,16 @@ namespace GPhys.Types.Objects
 
             ButtonTransform = transform.FindBone("AlternativeButton");
             if (ButtonTransform == null)
-                ButtonTransform = null; // just to be safe
+                ButtonTransform = null; // paranoia
 
             DoorHandle = transform.FindBone("Door01_Dynamic.handle");
             if (DoorHandle == null)
-                DoorHandle = null; // just to be safe
+                DoorHandle = null; // more paranoia
         }
 
         public void Update()
         {
-            if (isScripted) return; // if we're scripted, we dont want to be interactable by the player at all
+            if (isScripted) return;
 
             LeftTrigger = HEVSuit.Instance.leftHEVHand.manager.GetInput(HEVSuit.HEVHand.HEVInput.HEVHandInputType.Trigger) > 0.5f;
             RightTrigger = HEVSuit.Instance.rightHEVHand.manager.GetInput(HEVSuit.HEVHand.HEVInput.HEVHandInputType.Trigger) > 0.5f;
@@ -228,7 +228,7 @@ namespace GPhys.Types.Objects
             float t = 0f;
             float speed = Mathf.Abs(HandleMinAngle - HandleDefaultAngle) / HandleMoveDuration;
             float current = HandleDefaultAngle;
-            // Move toward -30
+            // swing over to -30
             while (!Mathf.Approximately(current, HandleMinAngle))
             {
                 current = Mathf.MoveTowards(current, HandleMinAngle, speed * Time.deltaTime);
@@ -345,7 +345,6 @@ namespace GPhys.Types.Objects
             if (opening)
             {
                 OnFullyOpen?.Invoke();
-                // Reset handle after fully open
                 if (DoorHandle != null)
                     StartCoroutine(ResetHandle());
                 if (autoClose && waitTime > 0f)

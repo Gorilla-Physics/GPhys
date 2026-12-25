@@ -51,8 +51,8 @@ namespace GPhys.Types
 
                     if (type.IsDefined(typeof(HarmonyPatch), inherit: false))
                     {
-                        // make sure the patch isnt DecalMeshUploadPatch, since its loaded earlier
-                        if (type == typeof(DecalMeshUploadPatch))
+                        if (type == typeof(DecalMeshUploadPatch) ||
+                            type.DeclaringType == typeof(UberShaderReplacement) || type.DeclaringType == typeof(RtxLighting))
                             continue;
                         try
                         {

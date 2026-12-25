@@ -25,15 +25,42 @@ namespace GPhys.Types
         internal readonly Vector3[] Positions;
         internal readonly int[][] Submeshes;
         internal readonly Vector2[] LightmapUVs;
+        internal readonly int[] VertexIds;
         internal long Size { get; }
+        internal const int ChunkIndices = 144;
+        private Bounds[][] triangleChunks;
 
-        internal DecalMeshData(Vector3[] positions, int[][] submeshes, Vector2[] lightmapUVs = null)
+        internal DecalMeshData(Vector3[] positions, int[][] submeshes, Vector2[] lightmapUVs = null, int[] vertexIds = null)
         {
             Positions = positions;
             Submeshes = submeshes;
             LightmapUVs = lightmapUVs;
-            Size = positions.LongLength * 12 + (lightmapUVs?.LongLength ?? 0) * 8;
+            VertexIds = vertexIds;
+            Size = positions.LongLength * 12 + (lightmapUVs?.LongLength ?? 0) * 8 + (vertexIds?.LongLength ?? 0) * 4;
             foreach (var indices in submeshes) Size += (long)indices.Length * 4;
+        }
+
+        internal Bounds[] GetTriangleChunks(int submesh)
+        {
+            var indices = Submeshes[submesh];
+            if (indices.Length < ChunkIndices * 2) return null;
+            triangleChunks ??= new Bounds[Submeshes.Length][];
+            if (triangleChunks[submesh] is Bounds[] cached) return cached;
+            var chunks = new Bounds[(indices.Length + ChunkIndices - 1) / ChunkIndices];
+            for (int i = 0; i < chunks.Length; i++)
+            {
+                int start = i * ChunkIndices;
+                Vector3 min = Vector3.positiveInfinity, max = Vector3.negativeInfinity;
+                for (int j = start; j < Math.Min(indices.Length, start + ChunkIndices); j++)
+                {
+                    int index = indices[j];
+                    if ((uint)index >= Positions.Length) continue;
+                    min = Vector3.Min(min, Positions[index]);
+                    max = Vector3.Max(max, Positions[index]);
+                }
+                if (float.IsFinite(min.x)) chunks[i].SetMinMax(min, max);
+            }
+            return triangleChunks[submesh] = chunks;
         }
 
         internal static DecalMeshData FromCpu(Mesh mesh)
@@ -72,6 +99,7 @@ namespace GPhys.Types
         private const long CacheBudget = 32 * 1024 * 1024;
         private const int MaxCachedMeshes = 256;
         private const int MaxPendingMeshes = 16;
+        internal static bool HasReadCapacity => Pending.Count < MaxPendingMeshes;
         private static readonly Dictionary<Mesh, GpuRead> Pending = new();
         private static readonly Dictionary<Mesh, LinkedListNode<CacheEntry>> Cache = new();
         private static readonly LinkedList<CacheEntry> Recency = new();
@@ -87,7 +115,6 @@ namespace GPhys.Types
         {
             if (!mesh.isReadable) return;
             Remove(mesh);
-            // Procedural meshes can be uploaded before they have a GPU buffer to read back.
             if (!discardCpuCopy || mesh.vertexCount == 0 || mesh.subMeshCount == 0) return;
             long size = mesh.vertexCount * (mesh.HasVertexAttribute(VertexAttribute.TexCoord1) ? 20L : 12L);
             for (int i = 0; i < mesh.subMeshCount; i++)
@@ -95,9 +122,9 @@ namespace GPhys.Types
             if (size <= CacheBudget) Remember(mesh, DecalMeshData.FromCpu(mesh));
         }
 
-        internal static void Read(Mesh mesh, Action<DecalMeshData> complete)
+        internal static void Read(Mesh mesh, Action<DecalMeshData> complete, bool cacheReadable = false)
         {
-            if (mesh.isReadable)
+            if (mesh.isReadable && !cacheReadable)
             {
                 complete(DecalMeshData.FromCpu(mesh));
                 return;
@@ -108,6 +135,14 @@ namespace GPhys.Types
                 Recency.Remove(node);
                 Recency.AddLast(node);
                 complete(node.Value.Geometry);
+                return;
+            }
+
+            if (mesh.isReadable)
+            {
+                var geometry = DecalMeshData.FromCpu(mesh);
+                Remember(mesh, geometry);
+                complete(geometry);
                 return;
             }
 
@@ -219,7 +254,7 @@ namespace GPhys.Types
                             }
                             catch (Exception exception)
                             {
-                                Debug.LogWarning($"Decal mesh readback failed for {meshName}: {exception.Message}");
+                                Log.Warn($"Decal mesh readback failed for {meshName}: {exception.Message}");
                             }
                             finally
                             {
@@ -234,7 +269,7 @@ namespace GPhys.Types
                 }
                 catch (Exception exception)
                 {
-                    Debug.LogWarning($"Decal mesh readback failed for {meshName}: {exception.Message}");
+                    Log.Warn($"Decal mesh readback failed for {meshName}: {exception.Message}");
                 }
 
                 buffer?.Dispose();

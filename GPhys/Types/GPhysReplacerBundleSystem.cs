@@ -31,7 +31,7 @@ namespace GPhys.Types
             var bundle = bundleRequest.assetBundle;
             if (bundle == null)
             {
-                Debug.LogError($"[GPhysReplacerBundleSystem] Failed to load AssetBundle from {grbPath}");
+                Log.Error($"[GPhysReplacerBundleSystem] Failed to load AssetBundle from {grbPath}");
                 return;
             }
 
@@ -39,7 +39,7 @@ namespace GPhys.Types
             var pluginInstance = GPhys.Plugin.Instance;
             if (pluginInstance == null)
             {
-                Debug.LogError("[GPhysReplacerBundleSystem] GPhys.Plugin.Instance is null. Cannot apply replacements.");
+                Log.Error("[GPhysReplacerBundleSystem] GPhys.Plugin.Instance is null. Cannot apply replacements.");
                 bundle.Unload(false);
                 return;
             }
@@ -82,7 +82,7 @@ namespace GPhys.Types
                             ((FieldInfo)member).SetValue(instance, asset);
                         else
                             ((PropertyInfo)member).SetValue(instance, asset);
-                        Debug.Log($"[GPhysReplacerBundleSystem] Replaced {member.MemberType} '{name}' with asset '{name}'");
+                        Log.Info($"[GPhysReplacerBundleSystem] Replaced {member.MemberType} '{name}' with asset '{name}'");
                     }
                 }
             }
@@ -114,7 +114,7 @@ namespace GPhys.Types
                         else
                             ((PropertyInfo)member).SetValue(instance, arr);
 
-                        Debug.Log($"[GPhysReplacerBundleSystem] Replaced {member.MemberType} '{name}' with {filteredAssets.Length} assets");
+                        Log.Info($"[GPhysReplacerBundleSystem] Replaced {member.MemberType} '{name}' with {filteredAssets.Length} assets");
                     }
                 }
             }

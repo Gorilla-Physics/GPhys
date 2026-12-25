@@ -62,6 +62,22 @@ namespace GPhys.Abstracts
         public abstract void StartReload();
         public abstract void DoRecoil(Transform hand);
 
+        internal float LastShotTime => lastShotTime;
+
+        internal virtual bool AddMapAmmo(int rounds)
+        {
+            if (rounds <= 0 || currentAmmo >= maxAmmo) return false;
+            currentAmmo = Mathf.Min(currentAmmo + rounds, maxAmmo);
+            return true;
+        }
+
+        internal virtual void PlayNetworkShotEffects()
+        {
+            shootEffect?.Play();
+            if (audioSource != null && shootSounds != null && shootSounds.Length > 0)
+                audioSource.PlayOneShot(shootSounds[UnityEngine.Random.Range(0, shootSounds.Length)]);
+        }
+
         public virtual void ProcessHit(RaycastHit hit)
         {
             GameObject hitObject = hit.collider.gameObject;
@@ -76,23 +92,18 @@ namespace GPhys.Abstracts
 
             hit.PlayImpactSound(ImpactSoundManager.ImpactType.ImpactBullet);
 
-            if (hitObject.TryGetComponent<Zombie>(out var zombie))
+            if (hitObject.GetComponentInParent<BaseZombie>() is BaseZombie zombie)
             {
-                Transform crab = zombie.FindBone("ValveBiped.HC_Head_Bone");
-                bool isHeadshot = Vector3.Distance(crab.position, hit.point) < 0.2f;
-
-                if (isHeadshot)
-                {
-                    zombie.wasHeadshotted = true;
-                    zombie.TakeDamage(float.MaxValue);
-                    return;
-                }
+                zombie.OnBleedEffect(hit.point);
+                zombie.TakeDamage(damage, GTHealth.DamageType.Bullet, hit.point, hit.normal);
+                CreateBulletHole(hit, true);
+                return;
             }
 
             if (hitObject.TryGetComponent<GNPC>(out var npc))
             {
                 npc.TakeDamage(damage);
-                Debug.Log($"Hit NPC {npc.name} for {damage} damage");
+                Log.Info($"Hit NPC {npc.name} for {damage} damage");
                 CreateBulletHole(hit, true);
                 BloodSystem.SplashBlood(hit.point);
                 return;
@@ -101,7 +112,7 @@ namespace GPhys.Abstracts
             if (hitObject.TryGetComponent<ExplosiveObject>(out var explosive))
             {
                 explosive.TryExplode();
-                Debug.Log("Hit Explosive Object");
+                Log.Info("Hit Explosive Object");
                 return;
             }
 
@@ -109,11 +120,20 @@ namespace GPhys.Abstracts
             for (int i = 0; i < nearby.Length; i++)
             {
                 if (!nearby[i].TryGetComponent<GNPC>(out var npc2)) continue;
-                if (npc2.GetType() == typeof(Geneworm)) continue;
+                if (npc2.GetType() == typeof(ClassicGeneworm)) continue;
 
-                Debug.Log($"Performing mesh hit test on NPC {npc2.name}");
+                Log.Info($"Performing mesh hit test on NPC {npc2.name}");
 
                 SkinnedMeshRenderer[] meshes = npc2.GetComponentsInChildren<SkinnedMeshRenderer>();
+
+                if (npc2 is BaseZombie nearbyZombie)
+                {
+                    var shot = new Ray(shootPoint.position, shootPoint.forward);
+                    if (!ZombieHitTest.ClosestHit(meshes, shot, hit.distance, out var point)) continue;
+                    nearbyZombie.OnBleedEffect(point);
+                    nearbyZombie.TakeDamage(damage, GTHealth.DamageType.Bullet, point, -shot.direction);
+                    return;
+                }
 
                 for (int m = 0; m < meshes.Length; m++)
                 {
@@ -184,36 +204,35 @@ namespace GPhys.Abstracts
                         if (distanceToBounds <= hit.distance)
                         {
                             hitConfirmed = true;
-                            Debug.Log($"Confirmed hit on NPC {npc2.name} via raycast-world bounds intersection");
+                            Log.Info($"Confirmed hit on NPC {npc2.name} via raycast-world bounds intersection");
                             npc2.TakeDamage(damage);
+                            BloodSystem.SplashBlood(ray.GetPoint(distanceToBounds));
                             CreateBulletHole(hit, true);
-                            Vector3 intersectPoint = ray.GetPoint(distanceToBounds);
-                            BloodSystem.SplashBlood(intersectPoint);
                         }
                     }
 
                     if (!hitConfirmed)
                     {
-                        Debug.Log($"Hit on NPC {npc2.name} ignored, raycast outside world bounds");
+                        Log.Info($"Hit on NPC {npc2.name} ignored, raycast outside world bounds");
                     }
                 }
             }
 
-            if (hitObject.TryGetComponent<Geneworm.GenewormEye>(out Geneworm.GenewormEye eye))
+            if (hitObject.TryGetComponent<ClassicGeneworm.GenewormEye>(out ClassicGeneworm.GenewormEye eye))
             {
                 eye.TakeDamage(damage);
-                Debug.Log($"Hit Geneworm Eye for {damage} damage");
+                Log.Info($"Hit Geneworm Eye for {damage} damage");
                 CreateBulletHole(hit, true);
                 return;
             }
-            if (hitObject.TryGetComponent<Geneworm.GenewormOrb>(out Geneworm.GenewormOrb orbit))
+            if (hitObject.TryGetComponent<ClassicGeneworm.GenewormOrb>(out ClassicGeneworm.GenewormOrb orbit))
             {
                 orbit.TakeDamage(damage);
-                Debug.Log($"Hit Geneworm Orbit for {damage} damage");
+                Log.Info($"Hit Geneworm Orbit for {damage} damage");
                 CreateBulletHole(hit, true);
                 return;
             }
-            if (hitObject.TryGetComponent<Geneworm>(out Geneworm geneworm))
+            if (hitObject.TryGetComponent<ClassicGeneworm>(out ClassicGeneworm geneworm))
             {
                 return;
             }

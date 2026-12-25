@@ -27,6 +27,47 @@ namespace GPhys.Types.Objects.BossNPCs
 {
     public class ClassicNihilanth : GNPC
     {
+        private static AudioClip[] _NihilanthattackSoundsClips;
+        internal static AudioClip[] NihilanthattackSounds => _NihilanthattackSoundsClips ??= new AudioClip[]
+        {
+            GSounds.Get("nihilanth_attack01"),
+            GSounds.Get("nihilanth_attack02"),
+            GSounds.Get("nihilanth_attack03"),
+        };
+        private static AudioClip[] _NihilanthballSoundsClips;
+        internal static AudioClip[] NihilanthballSounds => _NihilanthballSoundsClips ??= new AudioClip[]
+        {
+            GSounds.Get("pportal_throw_attack01"),
+        };
+        private static AudioClip[] _NihilanthdeathSoundsClips;
+        internal static AudioClip[] NihilanthdeathSounds => _NihilanthdeathSoundsClips ??= new AudioClip[]
+        {
+            GSounds.Get("nihilanth_death01"),
+        };
+        private static AudioClip[] _NihilanthlaughSoundsClips;
+        internal static AudioClip[] NihilanthlaughSounds => _NihilanthlaughSoundsClips ??= new AudioClip[]
+        {
+            GSounds.Get("nihilanth_chuckle01"),
+            GSounds.Get("nihilanth_chuckle02"),
+            GSounds.Get("nihilanth_chuckle03"),
+            GSounds.Get("nihilanth_chuckle04"),
+        };
+        private static AudioClip[] _NihilanthpainSoundsClips;
+        internal static AudioClip[] NihilanthpainSounds => _NihilanthpainSoundsClips ??= new AudioClip[]
+        {
+            GSounds.Get("nihilanth_pain01"),
+        };
+        private static AudioClip[] _NihilanthrechargeSoundsClips;
+        internal static AudioClip[] NihilanthrechargeSounds => _NihilanthrechargeSoundsClips ??= new AudioClip[]
+        {
+            GSounds.Get("breath1"),
+        };
+        private static AudioClip[] _NihilanthzapSoundsClips;
+        internal static AudioClip[] NihilanthzapSounds => _NihilanthzapSoundsClips ??= new AudioClip[]
+        {
+            GSounds.Get("pportal_hangloop"),
+        };
+
         public override string NpcClass => "Extremely-Hostile";
 
         private enum State
@@ -41,7 +82,7 @@ namespace GPhys.Types.Objects.BossNPCs
         public int level = 1, teleportStage = 1, maxSpheres = 20;
         public float rechargeHealthThreshold = 0.5f;
         public float attackRange = 60f;
-        public float zapDamage = 80f, zapCooldown = 2.5f, teleportCooldown = 8f, rechargeCooldown = 12f, deathRiseSpeed = 8f;
+        public float zapDamage = 30f, zapCooldown = 2.5f, teleportCooldown = 8f, rechargeCooldown = 12f, deathRiseSpeed = 8f;
 
         public GameObject energyBallPrefab;
         public Transform[] handAttachments;
@@ -66,7 +107,7 @@ namespace GPhys.Types.Objects.BossNPCs
 
         protected override void Start()
         {
-            maxHealth = 12000f;
+            maxHealth = 800f;
             base.Start();
 
             rb = TryGetComponent(out Rigidbody rigid) ? rigid : gameObject.AddComponent<Rigidbody>();
@@ -103,7 +144,6 @@ namespace GPhys.Types.Objects.BossNPCs
 
         public override void HandleForceChangeState(string newState)
         {
-            // find the state enum value
             if (Enum.TryParse<State>(newState, out State parsedState))
             {
                 ChangeState(parsedState);
@@ -314,6 +354,21 @@ namespace GPhys.Types.Objects.BossNPCs
             if (clip) audioSource.PlayOneShot(clip);
         }
 
+        protected internal override float PossessedAttackInterval => .1f;
+
+        protected internal override bool UsePossessedAbility(Vector3 aim, bool reload)
+        {
+            if (reload || isDying || Time.time < lastZapTime + zapCooldown) return false;
+            lastZapTime = Time.time;
+            ShootZapAt(PossessionAimPoint(aim, 100f));
+            return true;
+        }
+
+        protected internal override void OnPossessionEnded()
+        {
+            if (currentState != State.Dying) ChangeState(State.Hunt);
+        }
+
         private void ShootZapAt(Vector3 target)
         {
             if (energyBallPrefab == null || handAttachments == null || bodyCollider == null)
@@ -334,6 +389,7 @@ namespace GPhys.Types.Objects.BossNPCs
                 if (energyBall)
                 {
                     energyBall.damage = zapDamage;
+                    energyBall.owner = this;
                     energyBall.transform.LookAt(target);
                 }
 
@@ -372,6 +428,7 @@ namespace GPhys.Types.Objects.BossNPCs
         {
             public float speed = 60f, lifeTime = 12f, damage = 50f;
             public GameObject impactVFX;
+            public ClassicNihilanth owner;
             public AudioClip humSound, impactSound;
 
             private AudioSource audioSource;
@@ -405,7 +462,12 @@ namespace GPhys.Types.Objects.BossNPCs
                 if (impactSound)
                     AudioSource.PlayClipAtPoint(impactSound, transform.position);
 
-                if (collision.collider.transform.root == GTPlayer.Instance.transform.root)
+                if (owner && owner.isBeingMindControlled)
+                {
+                    var npc = collision.collider.GetComponentInParent<GNPC>();
+                    owner.DamageWhilePossessed(npc ? npc.transform : AGrunt.HitTarget(collision.collider), damage, GTHealth.DamageType.Shock);
+                }
+                else if (collision.collider.transform.root == GTPlayer.Instance.transform.root)
                     GTHealth.Instance.Damage(damage, GTHealth.DamageType.Shock, "Nihilanth");
 
                 Destroy(gameObject);

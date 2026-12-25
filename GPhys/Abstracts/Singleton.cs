@@ -15,6 +15,7 @@
 
 using UnityEngine;
 
+// sorta abandoned, sowwy >.<
 public abstract class Singleton<T> : MonoBehaviour where T : MonoBehaviour
 {
     private static T _instance;
@@ -27,7 +28,7 @@ public abstract class Singleton<T> : MonoBehaviour where T : MonoBehaviour
         {
             if (_quitting)
             {
-                Debug.LogWarning($"[Singleton] Instance '{typeof(T)}' already destroyed on application quit. Returning null.");
+                GPhys.Log.Warn($"[Singleton] Instance '{typeof(T)}' already destroyed on application quit. Returning null.");
                 return null;
             }
 
@@ -39,7 +40,7 @@ public abstract class Singleton<T> : MonoBehaviour where T : MonoBehaviour
 
                     if (FindObjectsOfType(typeof(T)).Length > 1)
                     {
-                        Debug.LogError($"[Singleton] Multiple instances of {typeof(T)} found. There should only be one!");
+                        GPhys.Log.Error($"[Singleton] Multiple instances of {typeof(T)} found. There should only be one!");
                         return _instance;
                     }
 

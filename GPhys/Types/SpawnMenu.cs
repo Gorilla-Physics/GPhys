@@ -44,6 +44,9 @@ namespace GPhys.Types
 {
     public class SpawnMenu : Singleton<SpawnMenu>
     {
+        internal static AudioClip hoverAudioClip => GSounds.Get("ui_hover");
+        internal static AudioClip clickAudioClip => GSounds.Get("ui_click");
+
         public class ImageTextAutoScalerWidth : MonoBehaviour
         {
             public TextMeshProUGUI text;
@@ -165,7 +168,9 @@ namespace GPhys.Types
             Addons,
             Music,
             Util,
-            Settings
+            Settings,
+            Maps,
+            GameModes
         }
 
         public Page currentPage = Page.Spawnlists;
@@ -179,12 +184,17 @@ namespace GPhys.Types
         public GameObject MusicPage;
         public GameObject UtilPage;
         public GameObject SettingsPage;
+        public GameObject MapsPage;
 
         public UnityEngine.UI.Button SpawnlistsTab;
         public UnityEngine.UI.Button AddonsTab;
         public UnityEngine.UI.Button MusicTab;
         public UnityEngine.UI.Button UtilTab;
         public UnityEngine.UI.Button SettingsTab;
+        public UnityEngine.UI.Button MapsTab;
+        private SpawnMenuMapPage mapBrowser;
+        private SpawnMenuSettingsPage settingsPage;
+        private SpawnMenuGameModePage gameModePage;
 
         #region spawnlists
         public GameObject Selection_Prefab;
@@ -219,12 +229,12 @@ namespace GPhys.Types
                         }
                         catch (Exception e)
                         {
-                            Debug.LogError($"Failed to kill player: {e.Message}");
+                            Log.Error($"Failed to kill player: {e.Message}");
                         }
                     }
                     else
                     {
-                        Debug.LogWarning("Cannot kill player: GTHealth.Instance is null");
+                        Log.Warn("Cannot kill player: GTHealth.Instance is null");
                     }
                 }
             },
@@ -254,6 +264,7 @@ namespace GPhys.Types
             { "Give HEV", () => HEVSuit.Instance.hevEquiped = true },
             { "Give HEV LJM", () => HEVSuit.Instance.AddExtension(new HEVLongJumpModule()) },
             { "Give HEV LE", () => HEVSuit.Instance.AddExtension(new HEVLaserEyes()) },
+            { "Fill Backpack Ammo", () => { HLVRHands.Ensure(); HLVRAmmo.FillAll(); } },
             { "Kill All GNPCs", () => Plugin.KillAllNPCs() },
             { "Toggle GodMode", () => GTHealth.godMode.SetValue(GTHealth.godMode.Value == "1" ? "0" : "1") },
             { "Cleanup", () => Plugin.Instance.Cleanup() }
@@ -312,6 +323,13 @@ namespace GPhys.Types
         }
     },
     {
+        "Ghost Players", new()
+        {
+            { "Spawn Ghost", GPhys.Types.Networking.GhostPlayers.AddGhost },
+            { "Remove All Ghosts", GPhys.Types.Networking.GhostPlayers.RemoveAllGhosts }
+        }
+    },
+    {
         "GNPC Management", new()
         {
             { "Kill All NPCs", () => Plugin.KillAllNPCs() },
@@ -342,7 +360,7 @@ namespace GPhys.Types
                 () =>
                 {
                     GNPC.globalDisableThinking = !GNPC.globalDisableThinking;
-                    Debug.Log($"Global NPC thinking: {!GNPC.globalDisableThinking}");
+                    Log.Info($"Global NPC thinking: {!GNPC.globalDisableThinking}");
                 }
             },
             {
@@ -362,7 +380,7 @@ namespace GPhys.Types
                 {
                     int totalNPCs = Plugin.SpawnedGNPCs_GNPCType?.Count ?? 0;
                     int aliveNPCs = Plugin.SpawnedGNPCs_GNPCType?.Count(npc => npc != null && !npc.IsDead) ?? 0;
-                    Debug.Log($"Total NPCs: {totalNPCs}, Alive: {aliveNPCs}");
+                    Log.Info($"Total NPCs: {totalNPCs}, Alive: {aliveNPCs}");
                     if (VRGUI.Instance != null)
                         VRGUI.Instance.ShowCaptionsText($"NPCs: {totalNPCs} total, {aliveNPCs} alive", Color.cyan, 3f);
                 }
@@ -423,6 +441,7 @@ namespace GPhys.Types
     {
         "Debug & Performance", new()
         {
+            { "Dump RTX Lighting Info", () => { RtxLighting.LogDiagnostics(); } },
             {
                 "Toggle GProfiler",
                 () =>
@@ -454,7 +473,7 @@ namespace GPhys.Types
                 () =>
                 {
                     int objCount = Plugin.Instance.createdObjects?.Count ?? 0;
-                    Debug.Log($"Created Objects: {objCount}");
+                    Log.Info($"Created Objects: {objCount}");
                 }
             }
         }
@@ -497,8 +516,7 @@ HEVSuit.Instance.PlaySound(randomSound, 1f, true);
 "Reload Plugins",
 () =>
 {
-string pluginDir = Path.Combine(Paths.PluginPath, "GPhys", "Addons");
-PluginLoader.LoadPluginsFromDirectory(pluginDir, Plugin.Instance);
+PluginLoader.Refresh(Plugin.Instance);
 }
 },
 { "Update Script Plugins", () => PluginLoader.UpdateScriptedPlugins() },
@@ -507,7 +525,7 @@ PluginLoader.LoadPluginsFromDirectory(pluginDir, Plugin.Instance);
 () =>
 {
 int count = Plugin.Instance.customPlugins?.Count ?? 0;
-Debug.Log($"Loaded plugins: {count}");
+Log.Info($"Loaded plugins: {count}");
 if (VRGUI.Instance != null)
 VRGUI.Instance.ShowCaptionsText($"Plugins: {count}", Color.cyan, 2f);
 }
@@ -558,28 +576,111 @@ SentencesSystem.Instance.LoadSentences(sentencePath);
         #endregion
         #region addons
         public List<Addon> Addons = new List<Addon>();
+
+        // not Instance, asking for that before the menu exists would make an empty one.
+        private static SpawnMenu live;
+        private TMP_FontAsset promptFont;
+        private Action<string, Plugin.CustomSpawnable> addCustomButton;
+        private readonly Dictionary<string, (Button button, Category category, Plugin.CustomSpawnable source)> customButtons = new Dictionary<string, (Button, Category, Plugin.CustomSpawnable)>();
+        private readonly List<GameObject> luaAddonButtons = new List<GameObject>();
+        private bool customButtonsStale, luaAddonsStale;
+
+        internal static void RefreshCustomSpawnables()
+        {
+            if (live) live.customButtonsStale = true;
+        }
+
+        internal static void RefreshLuaAddons()
+        {
+            if (live) live.luaAddonsStale = true;
+        }
+
+        // addons come and go while the menu is up.
+        private void RefreshAddonButtons()
+        {
+            if (customButtonsStale)
+            {
+                customButtonsStale = false;
+                var wanted = Plugin.Instance.customSpawnables;
+                foreach (string name in customButtons.Keys.ToArray())
+                {
+                    var had = customButtons[name];
+                    if (wanted.TryGetValue(name, out var now) && ReferenceEquals(now, had.source)) continue;
+                    Buttons.RemoveAll(b => b.button == had.button.button);
+                    CategoryButtons[had.category].RemoveAll(b => b.button == had.button.button);
+                    if (had.button.button) Destroy(had.button.button);
+                    customButtons.Remove(name);
+                }
+                foreach (var pair in wanted.ToArray())
+                    if (!customButtons.ContainsKey(pair.Key)) addCustomButton(pair.Key, pair.Value);
+            }
+            if (luaAddonsStale)
+            {
+                luaAddonsStale = false;
+                foreach (var button in luaAddonButtons) Destroy(button);
+                luaAddonButtons.Clear();
+                foreach (var addon in Lua.GLua.Addons.ToArray())
+                    if (addon.Path != null)
+                        AddLuaButton(addon.Path, addon.WaitingForAnswer ? $"{addon.PluginName} (needs your OK)" : addon.PluginName, true, addon.Failed);
+                foreach (string key in Lua.GLuaAddon.Disabled)
+                {
+                    string path = Path.Combine(PluginLoader.AddonFolder, key.Replace('/', Path.DirectorySeparatorChar));
+                    if (Lua.GLua.IsAddon(path))
+                        AddLuaButton(path, new Lua.GLuaAddon(path).PluginName, false, false);
+                }
+            }
+        }
+
+        private void AddLuaButton(string path, string name, bool on, bool broken)
+        {
+            GameObject button = Instantiate(Addon_Prefab, Addon_Prefab.transform.parent);
+            button.SetActive(true);
+            button.name = name + "_Button";
+            luaAddonButtons.Add(button);
+            button.transform.FindBone("Text").GetComponent<TextMeshProUGUI>().text = on ? broken ? $"{name} (broken)" : name : $"{name} (off)";
+            var face = button.transform.FindBone("Inline").GetComponent<Image>();
+            face.color = !on ? new Color(.25f, .25f, .25f, .8f) : broken ? new Color(.8f, .15f, .1f, .8f) : new Color(.15f, .6f, .2f, .8f);
+            var click = button.AddComponent<UnityEngine.UI.Button>();
+            click.targetGraphic = face;
+            click.onClick.AddListener(() =>
+            {
+                if (clickAudioClip) clickAudioClip.PlayClip2D(1f);
+                PluginLoader.SetLuaAddonEnabled(path, !on, Plugin.Instance);
+            });
+        }
         #endregion
 
         public XRController rightHand;
 
-        private XRRayInteractor xrRay;
+        private const int XRPointerId = -1001;
+        private const float XRMaxDistance = 10f;
+        private const float XRLaserIdleLength = 1f;
+        private const float XRDragThreshold = 20f;
+
         private LineRenderer xrLine;
-        private TrackedDeviceGraphicRaycaster xrCaster;
         private XRUIInputModule xrUIMod;
         private EventSystem xrEvent;
         private bool xrReady = false;
         private PointerEventData xrPtr;
-        private readonly List<RaycastResult> xrHits = new List<RaycastResult>();
+        private Camera xrPointerCam;
+        private HandPointerRaycaster xrModule;
+        private readonly List<Canvas> xrCanvases = new List<Canvas>();
         private GameObject xrHover;
         private ScrollRect xrHoverScroll;
-        private ScrollRect xrDragScroll;
         private bool xrTrigLast;
         private bool xrPrimLast;
-        private bool xrDrag;
-        private Vector3 xrDragPt;
-        private Quaternion xrDragRot;
-        private Vector2 xrDragNorm;
+        private bool xrPressed;
+        private bool xrPressOnCanvas;
+        private Vector2 xrPressCanvasPoint;
 
+        private class HandPointerRaycaster : BaseRaycaster
+        {
+            public Camera pointerCamera;
+            public override Camera eventCamera => pointerCamera;
+            public override void Raycast(PointerEventData eventData, List<RaycastResult> resultAppendList) { }
+        }
+
+        // 444 line Start(). thats a novella. GRRRR why did i do this to myself AAAAA ok im calm
         public void Start()
         {
             canvas = GetComponentInChildren<Canvas>();
@@ -602,7 +703,7 @@ SentencesSystem.Instance.LoadSentences(sentencePath);
 
             if (SpawnlistsTab == null || AddonsTab == null || MusicTab == null || UtilTab == null)
             {
-                Debug.LogError("[SpawnMenu] One or more tab buttons are missing. Please check the hierarchy.");
+                Log.Error("[SpawnMenu] One or more tab buttons are missing. Please check the hierarchy.");
                 return;
             }
 
@@ -610,6 +711,37 @@ SentencesSystem.Instance.LoadSentences(sentencePath);
             AddonsTab.onClick.AddListener(() => { currentPage = Page.Addons; UpdatePageVisibility(); });
             MusicTab.onClick.AddListener(() => { currentPage = Page.Music; UpdatePageVisibility(); });
             UtilTab.onClick.AddListener(() => { currentPage = Page.Util; UpdatePageVisibility(); });
+            mapBrowser = new SpawnMenuMapPage(transform, MapManager.IsAvailable,
+                map => { if (MapManager.TryOpenMap(map)) CloseForMapTransition(); },
+                () => { MapManager.ExitMap(); CloseForMapTransition(); });
+            MapsPage = mapBrowser.Page;
+            MapsTab = mapBrowser.Tab;
+            SpawnMenuMapPage.SetTabIcon(MapsTab,
+                Plugin.Instance.LoadAsset<Texture2D>("Assets/BundledAssets/GPhys/Icons/spawn/materials/icon16/map.png"));
+            MapsTab.onClick.AddListener(() => { currentPage = Page.Maps; UpdatePageVisibility(); });
+            string configPath = Path.Combine(Paths.ConfigPath, "Steve.GPhys.cfg");
+            settingsPage = new SpawnMenuSettingsPage(transform,
+                () => Plugin.Instance.configParser ??= new CFGParser(configPath),
+                () => Plugin.Instance.configParser = new CFGParser(configPath),
+                () => Plugin.Instance.Config.Reload());
+            settingsPage.AddDropdown("Graphics", "RTX Mode", "Shader and lighting quality. Applies immediately.",
+                new[] { "Original UberShader", "Realtime UberShader", "RTX - Dawn", "RTX - Day", "RTX - Noon" },
+                () => RtxLighting.rtx_mode.GetInt(),
+                index => RtxLighting.rtx_mode.SetValue(index.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+            SettingsPage = settingsPage.Page;
+            SettingsTab = settingsPage.Tab;
+            SpawnMenuMapPage.SetTabIcon(SettingsTab,
+                Plugin.Instance.LoadAsset<Texture2D>("Assets/BundledAssets/GPhys/Icons/spawn/materials/icon16/page_gear.png"));
+            SettingsTab.onClick.AddListener(() => { currentPage = Page.Settings; UpdatePageVisibility(); });
+            if (GameModes.GameModeManager.Instance is { } modes)
+            {
+                gameModePage = new SpawnMenuGameModePage(transform, modes.Modes,
+                    icon => Plugin.Instance.LoadAsset<Texture2D>("Assets/BundledAssets/GPhys/Icons/spawn/materials/icon16/" + icon + ".png"),
+                    entry => modes.Select(entry.Mode), () => modes.Selected,
+                    modes.HostMatch, modes.JoinMatch, () => modes.Leave(true),
+                    () => modes.CanHost && modes.CanStart, () => modes.CanJoin && modes.CanStart, () => modes.MenuStatus);
+                gameModePage.Tab.onClick.AddListener(() => { currentPage = Page.GameModes; UpdatePageVisibility(); });
+            }
 
             #region spawnlists
             Selection_Prefab = transform.FindBone("Selection_Prefab").gameObject;
@@ -639,20 +771,20 @@ SentencesSystem.Instance.LoadSentences(sentencePath);
             {
                 if (objec == null || objec.Info == null || category.category == null)
                 {
-                    Debug.LogWarning("convertSpawnableToButton: objec, objec.Info, or category.category is null.");
+                    Log.Warn("convertSpawnableToButton: objec, objec.Info, or category.category is null.");
                     return default;
                 }
 
                 if (Button_Prefab == null)
                 {
-                    Debug.LogWarning("convertSpawnableToButton: Button_Prefab is null.");
+                    Log.Warn("convertSpawnableToButton: Button_Prefab is null.");
                     return default;
                 }
 
                 GameObject button = Instantiate(Button_Prefab, category.category.transform);
                 if (button == null)
                 {
-                    Debug.LogWarning("convertSpawnableToButton: Instantiated button is null.");
+                    Log.Warn("convertSpawnableToButton: Instantiated button is null.");
                     return default;
                 }
 
@@ -662,13 +794,13 @@ SentencesSystem.Instance.LoadSentences(sentencePath);
                 var text = button.transform.FindBone("Text");
                 if (text == null)
                 {
-                    Debug.LogWarning("convertSpawnableToButton: 'Text' child not found.");
+                    Log.Warn("convertSpawnableToButton: 'Text' child not found.");
                     return default;
                 }
                 var textComp = text.GetComponent<TextMeshProUGUI>();
                 if (textComp == null)
                 {
-                    Debug.LogWarning("convertSpawnableToButton: Text component not found.");
+                    Log.Warn("convertSpawnableToButton: Text component not found.");
                     return default;
                 }
                 textComp.text = objec.Info.NickName;
@@ -689,9 +821,9 @@ SentencesSystem.Instance.LoadSentences(sentencePath);
                     }
                     else
                     {
-                        Debug.LogWarning($"No spawn action available for {objec.Info.NickName}");
+                        Log.Warn($"No spawn action available for {objec.Info.NickName}");
                     }
-                    AudioClip spawnSound = Plugin.Instance.clickAudioClip;
+                    AudioClip spawnSound = SpawnMenu.clickAudioClip;
                     if (spawnSound != null)
                     {
                         spawnSound.PlayClip2D(1f);
@@ -701,13 +833,13 @@ SentencesSystem.Instance.LoadSentences(sentencePath);
                 var buttonTexture = button.transform.Find("ButtonTexture");
                 if (buttonTexture == null)
                 {
-                    Debug.LogWarning("convertSpawnableToButton: 'ButtonTexture' child not found.");
+                    Log.Warn("convertSpawnableToButton: 'ButtonTexture' child not found.");
                     return default;
                 }
                 var outlineTexture = button.transform.Find("Outline").GetComponent<Image>();
                 if (outlineTexture == null)
                 {
-                    Debug.LogWarning("convertSpawnableToButton: 'Outline' child not found.");
+                    Log.Warn("convertSpawnableToButton: 'Outline' child not found.");
                     return default;
                 }
                 outlineTexture.raycastTarget = false;
@@ -715,21 +847,21 @@ SentencesSystem.Instance.LoadSentences(sentencePath);
                 var uiButton = buttonTexture.GetComponent<UnityEngine.UI.Button>();
                 if (uiButton == null)
                 {
-                    Debug.LogWarning("convertSpawnableToButton: UnityEngine.UI.Button component not found.");
+                    Log.Warn("convertSpawnableToButton: UnityEngine.UI.Button component not found.");
                     return default;
                 }
                 uiButton.onClick.AddListener(() => btn.onClick?.Invoke());
 
                 var buttonImage = buttonTexture.GetComponent<RawImage>();
                 if (buttonImage == null)
-                    Debug.LogWarning("convertSpawnableToButton: RawImage component not found.");
+                    Log.Warn("convertSpawnableToButton: RawImage component not found.");
                 else
                     btn.icon = new SpawnMenuIcon(objec, buttonImage);
 
                 var hoverHandler = uiButton.gameObject.AddComponent<ButtonHoverHandler>();
                 hoverHandler.onHoverEnter = () =>
                 {
-                    AudioClip hoverSound = Plugin.Instance.hoverAudioClip;
+                    AudioClip hoverSound = SpawnMenu.hoverAudioClip;
                     if (hoverSound != null)
                     {
                         hoverSound.PlayClip2D(1f);
@@ -753,6 +885,7 @@ SentencesSystem.Instance.LoadSentences(sentencePath);
                 #endregion
 
                 #region select
+                select.SetActive(true);
                 TextMeshProUGUI text = select.transform.GetChild(1).GetComponent<TextMeshProUGUI>();
                 Image image = select.transform.GetChild(0).GetComponent<Image>();
                 RawImage icon = select.transform.GetChild(2).GetComponent<RawImage>();
@@ -804,12 +937,8 @@ SentencesSystem.Instance.LoadSentences(sentencePath);
                 convertSpawnableToButton(obj, cat);
             }
 
-            Dictionary<string, Plugin.CustomSpawnable> customSpawnables = Plugin.Instance.customSpawnables;
-            for (int i = 0; i < customSpawnables.Count; i++)
+            addCustomButton = (name, customFunc) =>
             {
-                var kvp = customSpawnables.ElementAt(i);
-                string name = kvp.Key;
-                Plugin.CustomSpawnable customFunc = kvp.Value;
                 string type = "Custom";
                 if (!categoriesByType.TryGetValue(type, out Category cat))
                 {
@@ -825,7 +954,10 @@ SentencesSystem.Instance.LoadSentences(sentencePath);
                 }
                 Button butt = convertSpawnableToButton(customObj, cat);
                 butt.isAddon = true;
-            }
+                customButtons[name] = (butt, cat, customFunc);
+            };
+            live = this;
+            customButtonsStale = luaAddonsStale = true;
 
             Selection_Prefab.SetActive(false);
             Category_Prefab.SetActive(false);
@@ -843,13 +975,13 @@ SentencesSystem.Instance.LoadSentences(sentencePath);
                 var text = button.transform.FindBone("Text");
                 if (text == null)
                 {
-                    Debug.LogWarning("ConvertAddonInfoToAddon: 'Text' child not found.");
+                    Log.Warn("ConvertAddonInfoToAddon: 'Text' child not found.");
                     return default;
                 }
                 var textComp = text.GetComponent<TextMeshProUGUI>();
                 if (textComp == null)
                 {
-                    Debug.LogWarning("ConvertAddonInfoToAddon: Text component not found.");
+                    Log.Warn("ConvertAddonInfoToAddon: Text component not found.");
                     return default;
                 }
                 textComp.text = info.name;
@@ -870,7 +1002,9 @@ SentencesSystem.Instance.LoadSentences(sentencePath);
                 Addon addon = ConvertAddonInfoToAddon(info);
                 Addons.Add(addon);
             }
-            Addon_Prefab.Destroy();
+            // kept around, lua addons get their buttons later.
+            Addon_Prefab.SetActive(false);
+            RefreshAddonButtons();
             #endregion
             #region music
             Music_Prefab = transform.FindBone("Music_Prefab").gameObject;
@@ -882,13 +1016,13 @@ SentencesSystem.Instance.LoadSentences(sentencePath);
                 var text = buttonObj.transform.FindBone("text");
                 if (text == null)
                 {
-                    Debug.LogWarning("ConvertTrackInfoToButton: 'text' child not found.");
+                    Log.Warn("ConvertTrackInfoToButton: 'text' child not found.");
                     return;
                 }
                 var textComp = text.GetComponent<TextMeshProUGUI>();
                 if (textComp == null)
                 {
-                    Debug.LogWarning("ConvertTrackInfoToButton: Text component not found.");
+                    Log.Warn("ConvertTrackInfoToButton: Text component not found.");
                     return;
                 }
                 textComp.text = name;
@@ -982,11 +1116,13 @@ SentencesSystem.Instance.LoadSentences(sentencePath);
                 {
                     InitXR();
                 }
-                catch
+                catch (System.Exception swallowed)
                 {
+                    Log.Chatty($"SpawnMenu.Start shrugged off {swallowed.GetType().Name}: {swallowed.Message}");
                 }
             }
             canvas.enabled = false;
+            UpdatePageVisibility();
             #region spawnlists
             SelectCategory(Selections[0].category);
         }
@@ -1025,8 +1161,10 @@ SentencesSystem.Instance.LoadSentences(sentencePath);
             AddonsPage.SetActive(currentPage == Page.Addons);
             MusicPage.SetActive(currentPage == Page.Music);
             UtilPage.SetActive(currentPage == Page.Util);
-            if (SettingsPage != null)
-                SettingsPage.SetActive(currentPage == Page.Settings);
+            settingsPage?.SetVisible(currentPage == Page.Settings);
+            mapBrowser?.SetVisible(currentPage == Page.Maps);
+            gameModePage?.SetVisible(currentPage == Page.GameModes);
+            if (currentPage == Page.Maps) RefreshMaps();
 
             if (canvas != null && canvas.enabled && currentPage == Page.Spawnlists)
                 RefreshSpawnIcons();
@@ -1040,51 +1178,32 @@ SentencesSystem.Instance.LoadSentences(sentencePath);
                 button.icon?.Refresh();
         }
 
+        private void RefreshMaps()
+        {
+            var manager = MapManager.Instance;
+            mapBrowser?.Refresh(MapManager.Maps, MapManager.CatalogVersion, manager.CurrentMap, manager.CanChangeMap);
+        }
+
+        private void CloseForMapTransition()
+        {
+            Plugin.Instance.menuEnabled = false;
+            canvas.enabled = false;
+            if (XRSettings.isDeviceActive) SetXRInteractionActive(false);
+        }
+
+        private void OnDestroy() => mapBrowser?.Dispose();
+
         private void InitXR()
         {
             if (xrReady)
                 return;
 
-            if (rightHand == null || canvas == null)
+            if (canvas == null)
             {
-                UnityEngine.Debug.LogError("[SpawnMenu] XR init failed: rightHand or canvas is null.");
+                Log.Error("[SpawnMenu] XR init failed: canvas is null.");
                 return;
             }
 
-            GameObject handObj = rightHand.gameObject;
-            if (handObj == null)
-            {
-                UnityEngine.Debug.LogError("[SpawnMenu] XR init failed: rightHand.gameObject is null.");
-                return;
-            }
-            xrLine = handObj.GetComponent<LineRenderer>();
-            if (xrLine == null)
-                xrLine = handObj.AddComponent<LineRenderer>();
-
-            xrLine.startWidth = 0.002f;
-            xrLine.endWidth = 0.001f;
-            xrLine.useWorldSpace = true;
-
-            if (xrLine.sharedMaterial == null)
-            {
-                Shader shader = Shader.Find("GUI/Text Shader");
-                if (shader == null)
-                {
-                    UnityEngine.Debug.LogError("[SpawnMenu] XR init failed: Shader 'GUI/Text Shader' not found.");
-                    return;
-                }
-                xrLine.sharedMaterial = new Material(shader);
-            }
-
-            xrCaster = canvas.GetComponent<TrackedDeviceGraphicRaycaster>();
-            if (xrCaster == null)
-                xrCaster = canvas.gameObject.AddComponent<TrackedDeviceGraphicRaycaster>();
-
-            if (xrCaster == null)
-            {
-                UnityEngine.Debug.LogError("[SpawnMenu] XR init failed: could not create TrackedDeviceGraphicRaycaster.");
-                return;
-            }
             xrEvent = UnityEngine.Object.FindObjectOfType<EventSystem>();
             if (xrEvent == null)
             {
@@ -1094,7 +1213,7 @@ SentencesSystem.Instance.LoadSentences(sentencePath);
 
             if (xrEvent == null)
             {
-                UnityEngine.Debug.LogError("[SpawnMenu] XR init failed: EventSystem is null.");
+                Log.Error("[SpawnMenu] XR init failed: EventSystem is null.");
                 return;
             }
             xrUIMod = xrEvent.GetComponent<XRUIInputModule>();
@@ -1103,196 +1222,339 @@ SentencesSystem.Instance.LoadSentences(sentencePath);
 
             if (xrUIMod == null)
             {
-                UnityEngine.Debug.LogError("[SpawnMenu] XR init failed: XRUIInputModule is null.");
+                Log.Error("[SpawnMenu] XR init failed: XRUIInputModule is null.");
                 return;
             }
             xrUIMod.enableXRInput = false;
+            xrUIMod.enableMouseInput = false;
+            xrUIMod.enableTouchInput = false;
             xrUIMod.enabled = true;
             xrUIMod.ActivateModule();
 
-            xrRay = handObj.GetComponent<XRRayInteractor>();
-            if (xrRay == null)
-                xrRay = handObj.AddComponent<XRRayInteractor>();
-            xrRay.enabled = false;
-            xrLine.enabled = false;
-            xrCaster.enabled = false;
+            if (xrPointerCam == null)
+            {
+                var pointerObj = new GameObject("GPhys_SpawnMenuPointer");
+                pointerObj.transform.SetParent(transform, false);
+
+                xrPointerCam = pointerObj.AddComponent<Camera>();
+                xrPointerCam.enabled = false;
+                xrPointerCam.stereoTargetEye = StereoTargetEyeMask.None;
+                xrPointerCam.cullingMask = 0;
+                xrPointerCam.clearFlags = CameraClearFlags.Nothing;
+                xrPointerCam.nearClipPlane = 0.01f;
+                xrPointerCam.farClipPlane = XRMaxDistance;
+                xrPointerCam.fieldOfView = 60f;
+
+                xrModule = pointerObj.AddComponent<HandPointerRaycaster>();
+                xrModule.pointerCamera = xrPointerCam;
+
+                xrLine = pointerObj.AddComponent<LineRenderer>();
+                xrLine.startWidth = 0.004f;
+                xrLine.endWidth = 0.002f;
+                xrLine.useWorldSpace = true;
+                xrLine.positionCount = 2;
+                xrLine.numCapVertices = 2;
+                xrLine.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                xrLine.receiveShadows = false;
+                Shader shader = Shader.Find("GUI/Text Shader") ?? Shader.Find("Sprites/Default");
+                if (shader != null)
+                    xrLine.sharedMaterial = new Material(shader);
+                else
+                    Log.Warn("[SpawnMenu] No shader found for the VR pointer laser.");
+                xrLine.enabled = false;
+            }
 
             xrReady = true;
         }
 
-        private void UpdateXR()
+        private Transform GetAimTransform()
         {
-            if (!xrReady || !canvas.enabled)
+            var player = GTPlayer.Instance;
+            if (player != null && player.RightHand.controllerTransform != null)
+                return player.RightHand.controllerTransform;
+
+            if (rightHand == null)
+            {
+                XRController[] controllers = GameObject.FindObjectsOfType<XRController>();
+                rightHand = controllers.FirstOrDefault(c => c.controllerNode == XRNode.RightHand);
+            }
+            return rightHand != null ? rightHand.transform : null;
+        }
+
+        private bool RaycastHand(Ray ray, Vector2 pointerScreen, out RaycastResult best)
+        {
+            best = default;
+            bool found = false;
+            int bestOrder = 0, bestDepth = 0;
+            float bestDistance = 0f;
+
+            canvas.GetComponentsInChildren(false, xrCanvases);
+            foreach (Canvas c in xrCanvases)
+            {
+                if (c == null || !c.isActiveAndEnabled) continue;
+                int order = EffectiveSortingOrder(c);
+
+                IList<Graphic> graphics = GraphicRegistry.GetGraphicsForCanvas(c);
+                for (int i = 0; i < graphics.Count; i++)
+                {
+                    Graphic g = graphics[i];
+                    if (g == null || !g.raycastTarget || g.depth == -1 || g.canvasRenderer.cull) continue;
+
+                    RectTransform rt = g.rectTransform;
+                    Vector3 normal = rt.forward;
+                    float facing = Vector3.Dot(ray.direction, normal);
+                    if (facing <= 1e-4f) continue;
+
+                    float distance = Vector3.Dot(rt.position - ray.origin, normal) / facing;
+                    if (distance < 0f || distance > XRMaxDistance) continue;
+
+                    Vector3 point = ray.GetPoint(distance);
+                    if (!rt.rect.Contains(rt.InverseTransformPoint(point))) continue;
+                    if (!g.Raycast(pointerScreen, xrPointerCam)) continue;
+
+                    bool better = !found
+                        || order > bestOrder
+                        || (order == bestOrder && g.depth > bestDepth)
+                        || (order == bestOrder && g.depth == bestDepth && distance < bestDistance);
+                    if (!better) continue;
+
+                    found = true;
+                    bestOrder = order;
+                    bestDepth = g.depth;
+                    bestDistance = distance;
+                    best = new RaycastResult
+                    {
+                        gameObject = g.gameObject,
+                        module = xrModule,
+                        distance = distance,
+                        worldPosition = point,
+                        worldNormal = -normal,
+                        screenPosition = pointerScreen,
+                        displayIndex = 0,
+                        index = 0,
+                        depth = g.depth,
+                        sortingLayer = c.sortingLayerID,
+                        sortingOrder = order,
+                    };
+                }
+            }
+            return found;
+        }
+
+        private static int EffectiveSortingOrder(Canvas c)
+        {
+            while (c != null && !c.isRootCanvas && !c.overrideSorting)
+                c = c.transform.parent != null ? c.transform.parent.GetComponentInParent<Canvas>() : null;
+            return c != null ? c.sortingOrder : 0;
+        }
+
+        private bool TryGetCanvasPoint(Ray ray, out Vector2 point)
+        {
+            Transform t = canvas.transform;
+            var plane = new Plane(t.forward, t.position);
+            if (plane.Raycast(ray, out float enter) && enter <= XRMaxDistance)
+            {
+                point = t.InverseTransformPoint(ray.GetPoint(enter));
+                return true;
+            }
+            point = default;
+            return false;
+        }
+
+        private void SetXRHover(GameObject newHover)
+        {
+            if (newHover == xrHover)
                 return;
 
-            if (xrEvent == null) return;
+            Transform common = null;
+            if (xrHover != null && newHover != null)
+            {
+                for (Transform t = newHover.transform; t != null && common == null; t = t.parent)
+                    if (xrHover.transform.IsChildOf(t)) common = t;
+            }
+            Transform stop = common != null ? common : canvas.transform.parent;
+
+            xrPtr.pointerEnter = newHover;
+            if (xrHover != null)
+            {
+                for (Transform t = xrHover.transform; t != null && t != stop; t = t.parent)
+                {
+                    ExecuteEvents.Execute(t.gameObject, xrPtr, ExecuteEvents.pointerExitHandler);
+                    xrPtr.hovered.Remove(t.gameObject);
+                }
+            }
+            if (newHover != null)
+            {
+                for (Transform t = newHover.transform; t != null && t != stop; t = t.parent)
+                {
+                    ExecuteEvents.Execute(t.gameObject, xrPtr, ExecuteEvents.pointerEnterHandler);
+                    if (!xrPtr.hovered.Contains(t.gameObject)) xrPtr.hovered.Add(t.gameObject);
+                }
+            }
+            xrHover = newHover;
+        }
+
+        private void ReleaseXRPress(bool allowClick)
+        {
+            if (xrPtr == null || !xrPressed)
+                return;
+
+            if (xrPtr.pointerPress != null)
+                ExecuteEvents.Execute(xrPtr.pointerPress, xrPtr, ExecuteEvents.pointerUpHandler);
+
+            GameObject clickHandler = xrHover != null ? ExecuteEvents.GetEventHandler<IPointerClickHandler>(xrHover) : null;
+            if (allowClick && xrPtr.pointerPress != null && xrPtr.pointerPress == clickHandler && xrPtr.eligibleForClick)
+            {
+                ExecuteEvents.Execute(xrPtr.pointerPress, xrPtr, ExecuteEvents.pointerClickHandler);
+            }
+            else if (allowClick && xrPtr.pointerDrag != null && xrPtr.dragging && xrHover != null)
+            {
+                ExecuteEvents.ExecuteHierarchy(xrHover, xrPtr, ExecuteEvents.dropHandler);
+            }
+
+            if (xrPtr.pointerDrag != null && xrPtr.dragging)
+                ExecuteEvents.Execute(xrPtr.pointerDrag, xrPtr, ExecuteEvents.endDragHandler);
+
+            xrPtr.eligibleForClick = false;
+            xrPtr.pointerPress = null;
+            xrPtr.rawPointerPress = null;
+            xrPtr.pointerDrag = null;
+            xrPtr.dragging = false;
+            xrPressed = false;
+        }
+
+        private void UpdateXR()
+        {
+            if (!xrReady || !canvas.enabled || xrEvent == null || xrPointerCam == null)
+                return;
+
+            Transform aim = GetAimTransform();
+            if (aim == null)
+            {
+                ReleaseXRPress(false);
+                if (xrPtr != null) SetXRHover(null);
+                if (xrLine != null) xrLine.enabled = false;
+                return;
+            }
+
             if (xrPtr == null)
                 xrPtr = new PointerEventData(xrEvent);
 
+            var ray = new Ray(aim.position, aim.forward);
+            xrPointerCam.transform.SetPositionAndRotation(ray.origin, Quaternion.LookRotation(ray.direction, aim.up));
+            var pointerScreen = new Vector2(xrPointerCam.pixelWidth * 0.5f, xrPointerCam.pixelHeight * 0.5f);
+
             xrPtr.Reset();
-            xrPtr.pointerId = -1001;
+            xrPtr.pointerId = XRPointerId;
             xrPtr.button = PointerEventData.InputButton.Left;
+            xrPtr.position = pointerScreen;
+            xrPtr.delta = Vector2.zero;
             xrPtr.scrollDelta = Vector2.zero;
-            xrPtr.position = new Vector2(Screen.width * 0.5f, Screen.height * 0.5f) - new Vector2(0.5f, 0.5f);
 
-            xrHits.Clear();
-            xrEvent.RaycastAll(xrPtr, xrHits);
+            bool hasHit = RaycastHand(ray, pointerScreen, out RaycastResult hit);
+            xrPtr.pointerCurrentRaycast = hit;
+            SetXRHover(hasHit ? hit.gameObject : null);
 
-            GameObject newHover = xrHits.Count > 0 ? xrHits[0].gameObject : null;
-
-            if (newHover != xrHover)
-            {
-                if (xrHover != null)
-                    ExecuteEvents.Execute(xrHover, xrPtr, ExecuteEvents.pointerExitHandler);
-
-                if (newHover != null)
-                    ExecuteEvents.Execute(newHover, xrPtr, ExecuteEvents.pointerEnterHandler);
-
-                xrHover = newHover;
-            }
-
-            xrHoverScroll = null;
-            if (xrHover != null)
-                xrHoverScroll = xrHover.GetComponentInParent<ScrollRect>();
-
-            bool hit = false;
-            Vector3 hitPoint = Vector3.zero;
-            if (xrRay != null)
-            {
-                if (xrRay.TryGetCurrent3DRaycastHit(out RaycastHit hit3D))
-                {
-                    hit = true;
-                    hitPoint = hit3D.point;
-                }
-                else if (xrRay.TryGetCurrentUIRaycastResult(out RaycastResult uiHit))
-                {
-                    hit = true;
-                    hitPoint = uiHit.worldPosition;
-                }
-                else
-                {
-                    hit = true;
-                    hitPoint = xrRay.transform.position + (xrRay.transform.forward * 2f);
-                }
-            }
+            xrHoverScroll = xrHover != null ? xrHover.GetComponentInParent<ScrollRect>() : null;
 
             if (xrLine != null)
             {
-                if (xrHover != null)
-                {
-                    xrLine.enabled = true;
-                    xrLine.positionCount = 2;
-                    xrLine.SetPosition(0, Camera.main.transform.position);
-                    xrLine.SetPosition(1, xrHover.transform.position);
-                }
-                else
-                {
-                    xrLine.enabled = false;
-                }
+                xrLine.enabled = true;
+                xrLine.SetPosition(0, ray.origin);
+                xrLine.SetPosition(1, hasHit ? hit.worldPosition : ray.GetPoint(XRLaserIdleLength));
+                Color laser = hasHit ? new Color(1f, 0.6f, 0.1f, 1f) : new Color(1f, 1f, 1f, 0.35f);
+                xrLine.startColor = laser;
+                xrLine.endColor = laser;
             }
-
-            if (!xrCaster.enabled) return;
 
             bool triggerDown = GetTriggerPressed();
             bool triggerPressedThisFrame = triggerDown && !xrTrigLast;
             bool triggerReleasedThisFrame = !triggerDown && xrTrigLast;
-            bool primaryDown = ControllerInputPoller.instance.rightControllerSecondaryButton;
+            bool primaryDown = ControllerInputPoller.instance != null && ControllerInputPoller.instance.rightControllerSecondaryButton;
             bool primaryPressedThisFrame = primaryDown && !xrPrimLast;
-            bool primaryReleasedThisFrame = !primaryDown && xrPrimLast;
 
-            if (triggerPressedThisFrame && xrPtr != null)
+            if (triggerPressedThisFrame)
             {
-                GameObject pressTarget = FindPressTarget(xrHover);
-                if (pressTarget != null)
-                {
-                    xrPtr.pressPosition = xrPtr.position;
-                    xrPtr.pointerPressRaycast = xrPtr.pointerCurrentRaycast;
-                    xrPtr.pointerPress = pressTarget;
-                    xrPtr.rawPointerPress = xrHover;
-                    xrPtr.eligibleForClick = true;
-                    xrPtr.dragging = false;
+                xrPressed = true;
+                xrPtr.eligibleForClick = true;
+                xrPtr.dragging = false;
+                xrPtr.useDragThreshold = true;
+                xrPtr.pressPosition = pointerScreen;
+                xrPtr.pointerPressRaycast = hit;
+                xrPtr.clickTime = Time.unscaledTime;
+                xrPressOnCanvas = TryGetCanvasPoint(ray, out xrPressCanvasPoint);
 
-                    ExecuteEvents.Execute(pressTarget, xrPtr, ExecuteEvents.pointerDownHandler);
-                    //ExecuteEvents.Execute(pressTarget, xrPtr, ExecuteEvents.submitHandler);
-                    //ExecuteEvents.Execute(pressTarget, xrPtr, ExecuteEvents.pointerClickHandler);
-                }
-                else if (xrHoverScroll != null)
+                GameObject selectHandler = xrHover != null ? ExecuteEvents.GetEventHandler<ISelectHandler>(xrHover) : null;
+                if (selectHandler != xrEvent.currentSelectedGameObject)
+                    xrEvent.SetSelectedGameObject(null, xrPtr);
+
+                GameObject pressTarget = null;
+                if (xrHover != null)
                 {
-                    xrDragScroll = xrHoverScroll;
-                    xrDrag = hit;
-                    xrDragPt = hitPoint;
-                    xrDragRot = rightHand.transform.rotation;
-                    xrDragNorm = xrDragScroll.normalizedPosition;
+                    pressTarget = ExecuteEvents.ExecuteHierarchy(xrHover, xrPtr, ExecuteEvents.pointerDownHandler);
+                    if (pressTarget == null)
+                        pressTarget = ExecuteEvents.GetEventHandler<IPointerClickHandler>(xrHover);
+                }
+                xrPtr.pointerPress = pressTarget;
+                xrPtr.rawPointerPress = xrHover;
+
+                xrPtr.pointerDrag = xrHover != null ? ExecuteEvents.GetEventHandler<IDragHandler>(xrHover) : null;
+                if (xrPtr.pointerDrag != null)
+                    ExecuteEvents.Execute(xrPtr.pointerDrag, xrPtr, ExecuteEvents.initializePotentialDrag);
+            }
+
+            if (triggerDown && xrPressed && xrPtr.pointerDrag != null)
+            {
+                if (!xrPtr.dragging)
+                {
+                    bool moved = xrPressOnCanvas && TryGetCanvasPoint(ray, out Vector2 now)
+                        && (now - xrPressCanvasPoint).sqrMagnitude >= XRDragThreshold * XRDragThreshold;
+                    if (!xrPtr.useDragThreshold || moved)
+                    {
+                        ExecuteEvents.Execute(xrPtr.pointerDrag, xrPtr, ExecuteEvents.beginDragHandler);
+                        xrPtr.dragging = true;
+                    }
+                }
+
+                if (xrPtr.dragging)
+                {
+                    if (xrPtr.pointerPress != null && xrPtr.pointerPress != xrPtr.pointerDrag)
+                    {
+                        ExecuteEvents.Execute(xrPtr.pointerPress, xrPtr, ExecuteEvents.pointerUpHandler);
+                        xrPtr.eligibleForClick = false;
+                        xrPtr.pointerPress = null;
+                        xrPtr.rawPointerPress = null;
+                    }
+                    ExecuteEvents.Execute(xrPtr.pointerDrag, xrPtr, ExecuteEvents.dragHandler);
                 }
             }
 
-            // if we press primary, and our target has a button and that button correlates to a spawnable, we should toggle the toolgun
-            if (primaryPressedThisFrame && xrPtr != null)
+            if (primaryPressedThisFrame)
             {
-                Debug.Log("[SpawnMenu] Primary button pressed, checking for spawnable button.");
                 GameObject pressTarget = FindPressTarget(xrHover);
-                if (pressTarget != null)
+                var button = pressTarget != null ? pressTarget.GetComponentInParent<UnityEngine.UI.Button>() : null;
+                int btnIndex = button != null && button.transform.parent != null
+                    ? Buttons.FindIndex(b => b.button == button.transform.parent.gameObject)
+                    : -1;
+                if (btnIndex >= 0 && HEVSuit.Instance != null && HEVSuit.Instance.allHoldables != null && HEVSuit.Instance.allHoldables.Length > 0 && HEVSuit.Instance.allHoldables[0])
                 {
-                    Debug.Log("[SpawnMenu] Found press target: " + pressTarget.name);
-                    var button = pressTarget.GetComponentInParent<UnityEngine.UI.Button>() ?? pressTarget.GetComponent<UnityEngine.UI.Button>();
-                    if (button != null)
-                    {
-                        Button btn = Buttons.Find(b => b.button == button.transform.parent.gameObject);
-                        HEVSuit.Instance.SetHoldable(HEVSuit.Instance.allHoldables[0]);
-                        ToolGun t = HEVSuit.Instance.allHoldables[0].GetComponent<ToolGun>();
-                        t.currentMode = ToolGun.ToolGunMode.Spawning;
-                        t.currentOTPrefabIndex = t.allSpawnableNames.IndexOf((btn.isAddon) ? $"[Custom] {btn.gphysObject.Info.NickName}" : btn.gphysObject.Info.NickName);
-                    }
+                    HEVSuit.Instance.SetHoldable(HEVSuit.Instance.allHoldables[0]);
+                    Button btn = Buttons[btnIndex];
+                    ToolGun t = HEVSuit.Instance.allHoldables[0].GetComponent<ToolGun>();
+                    t.currentMode = ToolGun.ToolGunMode.Spawning;
+                    t.currentOTPrefabIndex = t.allSpawnableNames.IndexOf((btn.isAddon) ? $"[Custom] {btn.gphysObject.Info.NickName}" : btn.gphysObject.Info.NickName);
                 }
             }
 
             Vector2 stick = GetScrollAxis();
-            if (xrHoverScroll != null && stick.sqrMagnitude > 0.0001f)
+            if (xrHoverScroll != null && !xrPtr.dragging && stick.sqrMagnitude > 0.0001f)
             {
-                var ped = xrPtr;
-                ped.scrollDelta = new Vector2(stick.x, stick.y) * 20f;
-                ExecuteEvents.ExecuteHierarchy(xrHoverScroll.gameObject, ped, ExecuteEvents.scrollHandler);
-            }
-
-            if (triggerDown && xrDrag && xrDragScroll != null)
-            {
-                Vector3 currentHit = hitPoint;
-
-                Vector3 worldDelta = currentHit - xrDragPt;
-
-                Quaternion rotDelta = rightHand.transform.rotation * Quaternion.Inverse(xrDragRot);
-                Vector3 euler = rotDelta.eulerAngles;
-                float rotX = Mathf.DeltaAngle(0f, euler.x);
-                float rotY = Mathf.DeltaAngle(0f, euler.y);
-
-                Vector2 scrollDelta = new Vector2(
-                    worldDelta.x * 2.5f + rotY * 0.0025f,
-                    worldDelta.y * 2.5f + rotX * 0.0025f
-                );
-
-                Vector2 np = xrDragScroll.normalizedPosition;
-                if (xrDragScroll.horizontal) np.x = Mathf.Clamp01(xrDragNorm.x + scrollDelta.x);
-                if (xrDragScroll.vertical) np.y = Mathf.Clamp01(xrDragNorm.y + scrollDelta.y);
-                xrDragScroll.normalizedPosition = np;
+                xrPtr.scrollDelta = stick * 20f;
+                ExecuteEvents.ExecuteHierarchy(xrHoverScroll.gameObject, xrPtr, ExecuteEvents.scrollHandler);
             }
 
             if (triggerReleasedThisFrame)
-            {
-                if (xrPtr != null && xrPtr.pointerPress != null)
-                {
-                    ExecuteEvents.Execute(xrPtr.pointerPress, xrPtr, ExecuteEvents.pointerUpHandler);
-
-                    if (xrPtr.eligibleForClick && xrHover == xrPtr.rawPointerPress)
-                        ExecuteEvents.Execute(xrPtr.pointerPress, xrPtr, ExecuteEvents.pointerClickHandler);
-                }
-                xrPtr.pointerPress = null;
-                xrPtr.rawPointerPress = null;
-                xrPtr.eligibleForClick = false;
-                xrPtr.dragging = false;
-
-                xrDrag = false;
-                xrDragScroll = null;
-            }
+                ReleaseXRPress(true);
 
             xrTrigLast = triggerDown;
             xrPrimLast = primaryDown;
@@ -1332,6 +1594,10 @@ SentencesSystem.Instance.LoadSentences(sentencePath);
             if (scrollbar != null && scrollbar.interactable && scrollbar.gameObject.activeInHierarchy)
                 return scrollbar.gameObject;
 
+            var selectable = hovered.GetComponentInParent<Selectable>();
+            if (selectable != null && selectable.interactable && selectable.gameObject.activeInHierarchy)
+                return selectable.gameObject;
+
             return null;
         }
 
@@ -1346,23 +1612,21 @@ SentencesSystem.Instance.LoadSentences(sentencePath);
                 transform.rotation = Quaternion.LookRotation(GTPlayer.Instance.mainCamera.transform.position - transform.position, Vector3.up) * Quaternion.Euler(0, 180, 0);
             }
 
-            if (active && (xrRay == null))
-            {
-                xrReady = false;
-                InitXR();
-            }
-
-            if (xrRay != null) xrRay.enabled = active;
             if (xrLine != null) xrLine.enabled = active;
-            if (xrCaster != null) xrCaster.enabled = active;
 
-            if (!active)
+            if (active)
             {
+                xrTrigLast = GetTriggerPressed();
+                xrPrimLast = ControllerInputPoller.instance != null && ControllerInputPoller.instance.rightControllerSecondaryButton;
+            }
+            else
+            {
+                ReleaseXRPress(false);
+                if (xrPtr != null) SetXRHover(null);
                 xrHover = null;
                 xrHoverScroll = null;
-                xrDragScroll = null;
-                xrDrag = false;
                 xrTrigLast = false;
+                xrPrimLast = false;
             }
         }
 
@@ -1374,6 +1638,9 @@ SentencesSystem.Instance.LoadSentences(sentencePath);
             if (canvas == null)
                 return;
 
+            RefreshAddonButtons();
+            Lua.GLuaPermission.MenuReady = true;
+            if (XRSettings.isDeviceActive && Lua.GLuaPermission.TakeAnnouncement()) Plugin.Instance.menuEnabled = true;
             bool wasOpen = canvas.enabled;
 
             if (!XRSettings.isDeviceActive)
@@ -1405,14 +1672,17 @@ SentencesSystem.Instance.LoadSentences(sentencePath);
                     SetXRInteractionActive(false);
                 }
             }
+            Lua.GLuaPermission.Tick(canvas, promptFont ??= SpawnlistsTab.GetComponentInChildren<TextMeshProUGUI>(true)?.font);
+            if (canvas.enabled) Plugin.Instance.CheckSpawnIconVersion();
             if (canvas.enabled && currentPage == Page.Spawnlists && (!wasOpen || Time.unscaledTime >= nextIconRefresh))
                 RefreshSpawnIcons();
+            if (canvas.enabled && currentPage == Page.Maps)
+                RefreshMaps();
+            if (canvas.enabled && currentPage == Page.GameModes)
+                gameModePage?.Refresh();
 
             if (XRSettings.isDeviceActive)
-            {
-                if (rightHand == null) return;
                 UpdateXR();
-            }
         }
     }
 }

@@ -25,6 +25,24 @@ namespace GPhys.Types.Objects
 {
     public class ControlSphere : GNPC
     {
+        private static AudioClip[] _IdleSoundsClips;
+        internal static AudioClip[] IdleSounds => _IdleSoundsClips ??= new AudioClip[]
+        {
+            GSounds.Get("sph_idle1"),
+            GSounds.Get("sph_idle2"),
+        };
+        private static AudioClip[] _AlertSoundsClips;
+        internal static AudioClip[] AlertSounds => _AlertSoundsClips ??= new AudioClip[]
+        {
+            GSounds.Get("sph_alert1"),
+        };
+        private static AudioClip[] _PainSoundsClips;
+        internal static AudioClip[] PainSounds => _PainSoundsClips ??= new AudioClip[]
+        {
+            GSounds.Get("sph_pain1"),
+        };
+        internal static AudioClip MotorSound => GSounds.Get("sph_motor1");
+
         public override string NpcClass => "Xen-DangerousAll";
 
         private enum State
@@ -132,7 +150,7 @@ namespace GPhys.Types.Objects
                     GameObject boltObj = new GameObject($"ElectricalBolt_{i}");
                     boltObj.transform.SetParent(transform);
                     LineRenderer lr = boltObj.AddComponent<LineRenderer>();
-                    lr.material = Plugin.Instance.vortiGauntShockMat;
+                    lr.material = Plugin.Instance.electricBoltMat;
                     lr.startWidth = 0.1f;
                     lr.endWidth = 0.05f;
                     lr.positionCount = 2;
@@ -156,7 +174,7 @@ namespace GPhys.Types.Objects
 
         public override void HandleForceChangeState(string newState)
         {
-            // find the state enum value
+            // which state did they mean, attempt nine hundred
             if (Enum.TryParse<State>(newState, out State parsedState))
             {
                 ChangeState(parsedState);
@@ -295,7 +313,7 @@ namespace GPhys.Types.Objects
             if (Time.time - lastNPCCacheTime > npcCacheInterval)
             {
                 cachedNPCs.Clear();
-                var npcs = Plugin.SpawnedGNPCs_GNPCType;
+                var npcs = GNPC.TargetableNPCs;
                 cachedNPCs.AddRange(npcs);
                 lastNPCCacheTime = Time.time;
             }
@@ -533,6 +551,23 @@ namespace GPhys.Types.Objects
             }
         }
 
+        protected internal override float PossessedAttackInterval => .1f;
+
+        protected internal override void OnPossessed() => currentTarget = null;
+        protected internal override void OnPossessionEnded()
+        {
+            currentTarget = null;
+            velocity = Vector3.zero;
+        }
+
+        protected internal override bool UsePossessedAbility(Vector3 aim, bool reload)
+        {
+            if (reload || isAttacking || Time.time < lastAttackTime + attackCooldown) return false;
+            currentTarget = PossessionAimVictim(aim, attackRange);
+            StartCoroutine(PerformElectricalAttack());
+            return true;
+        }
+
         private IEnumerator PerformElectricalAttack()
         {
             isAttacking = true;
@@ -544,7 +579,7 @@ namespace GPhys.Types.Objects
 
             yield return new WaitForSeconds(0.3f);
 
-            if (currentTarget != null)
+            if (currentTarget != null || isBeingMindControlled)
             {
                 FireElectricalBolts();
                 DealElectricalDamage();
@@ -557,7 +592,7 @@ namespace GPhys.Types.Objects
 
         private void FireElectricalBolts()
         {
-            if (electricalBolts == null || currentTarget == null)
+            if (electricalBolts == null || currentTarget == null && !isBeingMindControlled)
                 return;
 
             Vector3 spherePos = transform.position;
@@ -569,7 +604,7 @@ namespace GPhys.Types.Objects
 
                 if (i < 2)
                 {
-                    endPos = currentTarget.position + Random.insideUnitSphere * 1f;
+                    endPos = (currentTarget ? currentTarget.position : PossessionAimPoint(PossessionAimDirection, attackRange)) + Random.insideUnitSphere * 1f;
                 }
                 else
                 {
@@ -622,6 +657,7 @@ namespace GPhys.Types.Objects
             float distance = Vector3.Distance(transform.position, currentTarget.position);
             if (distance <= attackRange)
             {
+                if (DamageWhilePossessed(currentTarget, attackDamage, GTHealth.DamageType.Shock)) return;
                 if (currentTarget.root == GorillaTagger.Instance.transform.root)
                 {
                     GTHealth.Instance.Damage(attackDamage, GTHealth.DamageType.Shock, "Control Sphere");

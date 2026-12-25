@@ -29,24 +29,24 @@ namespace GPhys.Types
     public class WaterReflection : MonoBehaviour
     {
         #region Variables
-        // Public variables
+        // stuff you can touch
         public Vector3 projectionDirection = Vector3.forward;
-        public LayerMask m_LayerMask = ~(1 << 4); // Set the layermask for the portal camera
-        public int m_TextureSize = 1024; // The texture size (resolution)
+        public LayerMask m_LayerMask = ~(1 << 4); // what the reflection is allowed to see
+        public int m_TextureSize = 1024; // how big the texture is
 
         //clipping & culling
         public float m_ClipPlaneOffset = 0.001f;
         public float nearClipLimit = 0.2f;
-        // Texture settings
+        // texture stuff
         public bool m_DisablePixelLights = true;
         public int m_framesNeededToUpdate = 0;
 
 
-        // Private variables
+        // stuff you cant touch
         private Dictionary<Camera, Camera> m_PortalCameras = new Dictionary<Camera, Camera>();
 
         private int m_frameCounter = 0;
-        private static bool s_InsideRendering = false; // To prevent recursion
+        private static bool s_InsideRendering = false; // so it doesnt reflect itself reflecting itself reflecting its
         private List<XRNodeState> nodeStates = new List<XRNodeState>();
 
         private RenderTexture m_PortalTextureLeft = null;
@@ -66,7 +66,7 @@ namespace GPhys.Types
         {
             RenderPipeline.beginCameraRendering -= UpdateCamera;
 
-            // Cleanup all the objects we possibly have created
+            // clean up whatever we made
             if (m_PortalTextureLeft)
             {
                 DestroyImmediate(m_PortalTextureLeft);
@@ -92,7 +92,7 @@ namespace GPhys.Types
             if ((camera.cameraType == UnityEngine.CameraType.Game || camera.cameraType == UnityEngine.CameraType.SceneView) &&
                 camera.tag != "Respawn") // is the current camera eligeble for portalling?
             {
-                if (m_frameCounter > 0) // update over how many frames?
+                if (m_frameCounter > 0) // spread it over how many frames?
                 {
                     m_frameCounter--;
                     return;
@@ -103,14 +103,13 @@ namespace GPhys.Types
                 if (!enabled || !rend || !rend.sharedMaterial || !rend.enabled) // <<<< Why does the renderer NEED to have a shared material??
                     return;
 
-                // Safeguard from recursive reflections.  
                 if (s_InsideRendering)
                     return;
                 s_InsideRendering = true;
 
                 m_frameCounter = m_framesNeededToUpdate;
 
-                // Render the camera
+                // say cheese
                 RenderCamera(camera, rend, Camera.StereoscopicEye.Left, ref m_PortalTextureLeft, SRC);
                 if (camera.stereoEnabled)
                 {
@@ -120,7 +119,7 @@ namespace GPhys.Types
                     }
                     catch (Exception e)
                     {
-                        Debug.LogException(e, this);
+                        Log.Exception(e);
                     }
                 }
             }
@@ -128,29 +127,28 @@ namespace GPhys.Types
 
         private void RenderCamera(Camera camera, Renderer rend, Camera.StereoscopicEye eye, ref RenderTexture portalTexture, ScriptableRenderContext SRC)
         {
-            // Create the camera that will render the reflection
+            // the camera that does the reflecting
             Camera portalCamera;
             CreatePortalCamera(camera, eye, out portalCamera, ref portalTexture);
-            CopyCameraProperties(camera, portalCamera); // Copy the properties of the (player) camera
+            CopyCameraProperties(camera, portalCamera); // copy whatever the player's camera is doing
 
-            // find out the reflection plane: position and normal in world space
             Vector3 pos = transform.position; //portalRenderPlane.transform.forward;//
             Vector3 normal = transform.TransformDirection(projectionDirection); // Alex: This is done because sometimes the object reflection direction does not align with what was the default (transform.forward), in this way, the user can specify this.
                                                                                 //normal.Normalize(); // Alex: normalize in case someone enters a non-normalized vector. Turned off for now because it is a fun effect :P
 
-            // Optionally disable pixel lights for reflection
+            // pixel lights off if you're on a toaster
             int oldPixelLightCount = QualitySettings.pixelLightCount;
             if (m_DisablePixelLights)
                 QualitySettings.pixelLightCount = 0;
 
-            // Reflect camera around reflection plane
+            // flip the camera over the water
             float d = -Vector3.Dot(normal, pos) - m_ClipPlaneOffset;
             Vector4 reflectionPlane = new Vector4(normal.x, normal.y, normal.z, d);
 
             Matrix4x4 reflection = Matrix4x4.identity;
             CalculateReflectionMatrix(ref reflection, reflectionPlane);
 
-            // Calculate the Eye offsets
+            // how far off is this eye
             Vector3 oldEyePos;
             Matrix4x4 worldToCameraMatrix;
             if (camera.stereoEnabled)
@@ -177,7 +175,7 @@ namespace GPhys.Types
             }
 
             // >>>Transform Camera<<<
-            portalCamera.projectionMatrix = camera.projectionMatrix; // Match matrices <<<
+            portalCamera.projectionMatrix = camera.projectionMatrix; // make the matrices agree <<<
             Vector3 newEyePos = reflection.MultiplyPoint(oldEyePos);
             portalCamera.transform.position = newEyePos;
 
@@ -185,7 +183,6 @@ namespace GPhys.Types
 
 
 
-            // Setup oblique projection matrix so that near plane is our reflection plane. This way we clip everything below/above it for free.
             Vector4 clipPlane = CameraSpacePlane(worldToCameraMatrix * reflection, pos, normal, 1.0f);
 
             Matrix4x4 projectionMatrix;
@@ -198,8 +195,8 @@ namespace GPhys.Types
             MakeProjectionMatrixOblique(ref projectionMatrix, clipPlane);
 
             portalCamera.projectionMatrix = projectionMatrix;
-            portalCamera.cullingMask = m_LayerMask.value; // Set culling mask <<<<
-            portalCamera.targetTexture = portalTexture; // Set the target texture <<<
+            portalCamera.cullingMask = m_LayerMask.value; // culling mask <<<<
+            portalCamera.targetTexture = portalTexture; // where it draws to <<<
 
          GL.invertCulling = true;
 
@@ -209,8 +206,8 @@ namespace GPhys.Types
 
 GL.invertCulling = false;
 
-            // Assign the rendertexture to the material
-            Material[] materials = rend.sharedMaterials; // Why only get the shared materials?
+            // stick the picture on the material
+            Material[] materials = rend.sharedMaterials; // why only the shared ones ???
             string property = "_ReflectionTex" + eye.ToString();
 
             foreach (Material mat in materials)
@@ -219,7 +216,7 @@ GL.invertCulling = false;
                     mat.SetTexture(property, portalTexture);
             }
 
-            // Restore pixel light count
+            // put the pixel lights back
             if (m_DisablePixelLights)
                 QualitySettings.pixelLightCount = oldPixelLightCount;
 
@@ -230,34 +227,34 @@ GL.invertCulling = false;
         {
             portalCamera = null;
 
-            // Create the render texture (if needed)
-            if (!portalTexture || m_OldReflectionTextureSize != m_TextureSize) // if it doesn't exist or the size has changed
+            // make a render texture if there isnt one
+            if (!portalTexture || m_OldReflectionTextureSize != m_TextureSize)
             {
-                if (portalTexture) // if it does exist
-                    DestroyImmediate(portalTexture); // destroy it first
+                if (portalTexture) // got an old one?
+                    DestroyImmediate(portalTexture); // bye old one
 
                 portalTexture = new RenderTexture(m_TextureSize, m_TextureSize, 24); // <<<< make buffer size 24??
-                portalTexture.name = "__MirrorReflection" + eye.ToString() + GetInstanceID(); // create the name of the object
+                portalTexture.name = "__MirrorReflection" + eye.ToString() + GetInstanceID(); // give it a name
                 portalTexture.isPowerOfTwo = true; // https://docs.unity3d.com/Manual/Textures.html: Non power of two texture assets can be scaled up at import time using the Non Power of 2 option in the advanced texture type in the import settings. Unity will scale texture contents as requested, and in the game they will behave just like any other texture, so they can still be compressed and very fast to load.
-                portalTexture.hideFlags = HideFlags.DontSave; // The object will not be saved to the Scene. It will not be destroyed when a new Scene is loaded.
+                portalTexture.hideFlags = HideFlags.DontSave;
 
                 portalTexture.antiAliasing = 4; // < <<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<ResourceIntensive but pretty
 
-                m_OldReflectionTextureSize = m_TextureSize; // save the old texture size
+                m_OldReflectionTextureSize = m_TextureSize; // remember how big it was
             }
 
-            // Create camera with the render texture
-            if (!m_PortalCameras.TryGetValue(currentCamera, out portalCamera)) // if it does not yet exist in the dictionary, create it. If it does, assign it. (catch both not-in-dictionary and in-dictionary-but-deleted-GO)
+            // a camera to go with it
+            if (!m_PortalCameras.TryGetValue(currentCamera, out portalCamera))
             {
-                GameObject go = new GameObject("Mirror Reflection Camera id" + GetInstanceID() + " for " + currentCamera.GetInstanceID(), typeof(Camera), typeof(Skybox)); // create the new game object
+                GameObject go = new GameObject("Mirror Reflection Camera id" + GetInstanceID() + " for " + currentCamera.GetInstanceID(), typeof(Camera), typeof(Skybox)); // new gameobject please
                 portalCamera = go.GetComponent<Camera>();
                 portalCamera.enabled = false;
                 portalCamera.transform.position = transform.position;
                 portalCamera.transform.rotation = transform.rotation;
-                portalCamera.tag = "Respawn"; // Tag it as a portal camera so it doesn't participate in the additional CameraRender function
+                portalCamera.tag = "Respawn";
                                                 //portalCamera.gameObject.AddComponent<FlareLayer>(); // Adds a flare layer to make Lens Flares appear in the image?? disabled for now
-                go.hideFlags = HideFlags.DontSave; // The object will not be saved to the Scene. It will not be destroyed when a new Scene is loaded.
-                m_PortalCameras.Add(currentCamera, portalCamera); // add the newly created camera to the dictionary
+                go.hideFlags = HideFlags.DontSave; // keep this one out of the scene file too
+                m_PortalCameras.Add(currentCamera, portalCamera); // write it down so we can find it again
             }
         }
 
@@ -266,7 +263,7 @@ GL.invertCulling = false;
             if (dest == null) // to prevent errors
                 return;
 
-            // set camera to clear the same way as current camera <<< Not really sure what this does, more info: https://docs.unity3d.com/Manual/class-Camera.html
+            // clear the same way the current camera does <<< no idea what this really does ??? https://docs.unity3d.com/Manual/class-Camera.html
             dest.clearFlags = src.clearFlags;
             dest.backgroundColor = src.backgroundColor;
 
@@ -299,7 +296,6 @@ GL.invertCulling = false;
             dest.GetUniversalAdditionalCameraData().renderPostProcessing = true;
         }
 
-        // Given position/normal of the plane, calculates plane in camera space.
         private Vector4 CameraSpacePlane(Matrix4x4 worldToCameraMatrix, Vector3 pos, Vector3 normal, float sideSign)
         {
             Vector3 offsetPos = pos + normal * m_ClipPlaneOffset;
@@ -333,7 +329,6 @@ GL.invertCulling = false;
             return nodeState;
         }
 
-        // Calculates reflection matrix around the given plane
         private static void CalculateReflectionMatrix(ref Matrix4x4 reflectionMat, Vector4 plane)
         {
             reflectionMat.m00 = (1F - 2F * plane[0] * plane[0]);
@@ -357,7 +352,7 @@ GL.invertCulling = false;
             reflectionMat.m33 = 1F;
         }
 
-        // Extended sign: returns -1, 0 or 1 based on sign of a
+        // sign but it can also say 0
         private static float sgn(float a)
         {
             if (a > 0.0f) return 1.0f;
@@ -370,7 +365,7 @@ GL.invertCulling = false;
         {
             Vector4 q;
 
-            // Calculate the clip-space corner point opposite the clipping plane
+            // clip space corner opposite the clipping plane
             // as (sgn(clipPlane.x), sgn(clipPlane.y), 1, 1) and
             // transform it into camera space by multiplying it
             // by the inverse of the projection matrix
@@ -380,10 +375,10 @@ GL.invertCulling = false;
             q.z = -1.0F;
             q.w = (1.0F + matrix[10]) / matrix[14];
 
-            // Calculate the scaled plane vector
+            // scale the plane to fit
             Vector4 c = clipPlane * (2.0F / Vector3.Dot(clipPlane, q));
 
-            // Replace the third row of the projection matrix
+            // swap out the third row and dont ask me why this works, its almost bedtime
             matrix[2] = c.x;
             matrix[6] = c.y;
             matrix[10] = c.z + 1.0F;

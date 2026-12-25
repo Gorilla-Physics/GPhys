@@ -99,7 +99,6 @@ namespace GPhys.Types
 
         public static bool IsVirtualImplemented(Type type, string methodName, params Type[] parameterTypes)
         {
-            // if parameterTypes is null or empty, it looks for the parameterless version
             var method = type.GetMethod(
                 methodName,
                 System.Reflection.BindingFlags.Instance |
@@ -327,7 +326,7 @@ namespace GPhys.Types
 
         public static void DevMsg(string message, params object[] args)
         {
-            Debug.Log(string.Format(message, args));
+            Log.Info(string.Format(message, args));
         }
 
         public static GameObject CreateNewObject(string name, Vector3 position, Quaternion rotation)

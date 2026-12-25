@@ -38,6 +38,16 @@ namespace GPhys.Types
 
         public static event Action<int, AudioClip> OnTrackChanged;
 
+        public static bool TryPlayMusicByName(string name)
+        {
+            var clips = Plugin.Instance?.MusicClips;
+            if (clips == null || string.IsNullOrWhiteSpace(name)) return false;
+            int index = Array.FindIndex(clips, clip => clip && string.Equals(clip.name, name, StringComparison.OrdinalIgnoreCase));
+            if (index < 0) return false;
+            if (CurrentIndex != index || !IsPlaying()) PlayMusic(index);
+            return true;
+        }
+
         public static void PlayMusic(int index, bool loop = false, float loopStart = 0f, float loopEnd = 0f, bool startFromLoop = true, float volume = 1f)
         {
             var clips = Plugin.Instance.MusicClips;

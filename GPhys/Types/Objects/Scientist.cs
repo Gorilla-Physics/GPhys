@@ -28,6 +28,96 @@ namespace GPhys.Types.Objects
 {
     public sealed class Scientist : GNPC, IAllyTalker
     {
+        // lowk dr kleiner is hot asf
+        private static AudioClip[] _IdleSoundsClips;
+        internal static AudioClip[] IdleSounds => _IdleSoundsClips ??= new AudioClip[]
+        {
+            GSounds.Get("donuteater"),                                     // Do you know who ate all the donuts?
+            GSounds.Get("weartie"),                                        // Why do we all have to wear these ridiculous ties?
+            GSounds.Get("purereadings"),                                   // Wouldn't it be fantastic if we could get pure readings?
+            GSounds.Get("noidea"),                                         // You have no idea what is going on, do you?
+            GSounds.Get("nogrant"),                                        // Well, there goes our grant money.
+            GSounds.Get("newsample"),                                      // Any idea what this new sample is?
+            GSounds.Get("neverseen"),                                      // Facinating. I've never seen anything like it.
+            GSounds.Get("hungryyet"),                                      // Is anyone else getting hungry?
+            GSounds.Get("howinteresting"),                                 // How interesting, just look at that!
+            GSounds.Get("fascinating"),                                    // Don't you find this fascinating?
+        };
+        private static AudioClip[] _PanicSoundsClips;
+        internal static AudioClip[] PanicSounds => _PanicSoundsClips ??= new AudioClip[]
+        {
+            GSounds.Get("scream01"),
+            GSounds.Get("scream02"),
+            GSounds.Get("scream03"),
+            GSounds.Get("scream04"),
+            GSounds.Get("scream05"),
+            GSounds.Get("scream06"),
+            GSounds.Get("scream07"),
+            GSounds.Get("scream08"),
+            GSounds.Get("scream09"),
+            GSounds.Get("scream10"),
+            GSounds.Get("scream11"),
+            GSounds.Get("scream12"),
+            GSounds.Get("scream13"),
+            GSounds.Get("scream14"),
+            GSounds.Get("scream15"),
+            GSounds.Get("scream16"),
+            GSounds.Get("scream17"),
+            GSounds.Get("scream18"),
+            GSounds.Get("scream19"),
+            GSounds.Get("scream20"),
+            GSounds.Get("scream21"),
+            GSounds.Get("scream22"),
+            GSounds.Get("scream23"),
+            GSounds.Get("scream24"),
+            GSounds.Get("scream25"),
+        };
+        private static AudioClip[] _PainSoundsClips;
+        internal static AudioClip[] PainSounds => _PainSoundsClips ??= new AudioClip[]
+        {
+            GSounds.Get("pain1s"),
+            GSounds.Get("pain2s"),
+            GSounds.Get("pain3s"),
+            GSounds.Get("pain4s"),
+            GSounds.Get("pain5s"),
+            GSounds.Get("pain6s"),
+            GSounds.Get("pain7s"),
+            GSounds.Get("pain8s"),
+            GSounds.Get("pain9s"),
+            GSounds.Get("pain10s"),
+        };
+        private static AudioClip[] _HealSoundsClips;
+        internal static AudioClip[] HealSounds => _HealSoundsClips ??= new AudioClip[]
+        {
+            GSounds.Get("heal1"),
+            GSounds.Get("heal2"),
+            GSounds.Get("heal3"),
+            GSounds.Get("heal4"),
+            GSounds.Get("heal5"),
+        };
+        private static AudioClip[] _DeathSoundsClips;
+        internal static AudioClip[] DeathSounds => _DeathSoundsClips ??= new AudioClip[]
+        {
+            GSounds.Get("die1"),
+            GSounds.Get("die2"),
+            GSounds.Get("die3"),
+            GSounds.Get("die4"),
+        };
+        private static AudioClip[] _FollowSoundsClips;
+        internal static AudioClip[] FollowSounds => _FollowSoundsClips ??= new AudioClip[]
+        {
+            GSounds.Get("yesletsgo"),                                      // "Yes, let's go!" shut the fuck up.
+        };
+        private static AudioClip[] _StaySoundsClips;
+        internal static AudioClip[] StaySounds => _StaySoundsClips ??= new AudioClip[]
+        {
+            GSounds.Get("stop1"),
+            GSounds.Get("stop2"),
+            GSounds.Get("stop3"),
+            GSounds.Get("stop4"),
+            GSounds.Get("stop5"),
+        };
+
         public enum CorpsePose { Back, Stomach, Sitting, Hanging, Table1, Table2, Table3 }
         private enum Schedule { Idle, Follow, FollowScared, Startle, Fear, Flee, Hide, Arm, Inject, Disarm, Flinch, GoTo, MoveAway, Seated, Corpse, Dead }
 
@@ -45,6 +135,7 @@ namespace GPhys.Types.Objects
         public AudioClip[] idleSounds, painSounds, deathSounds, healSounds, panicSounds, staySounds, followSounds;
         public bool Seated { get; set; }
         public CorpsePose? InitialCorpse { get; set; }
+        internal int? AuthoredHead { get; set; }
         public override string NpcClass => "Friendly";
 
         private readonly Dictionary<string, float> lengths = new Dictionary<string, float>(StringComparer.Ordinal);
@@ -66,7 +157,7 @@ namespace GPhys.Types.Objects
 
         protected override void InitializeGNPC()
         {
-            maxHealth = InitialCorpse.HasValue ? 8f : 50f;
+            maxHealth = InitialCorpse.HasValue ? 8f : 20f;
             isDangerous = false;
             path = new NavMeshPath();
             agent = GetComponent<NavMeshAgent>();
@@ -144,7 +235,7 @@ namespace GPhys.Types.Objects
         {
             float closest = SightRange * SightRange;
             Transform result = null;
-            foreach (var npc in Plugin.SpawnedGNPCs_GNPCType)
+            foreach (var npc in GNPC.TargetableNPCs)
             {
                 if (npc == null || npc == this || npc.IsDead || !npc.IsDangerous ||
                     npc.NpcClass == NpcClass || currentSquad != null && npc.currentSquad == currentSquad) continue;
@@ -447,6 +538,19 @@ namespace GPhys.Types.Objects
                 Begin(next, scared ? "crouch_idle" : "idle1");
         }
 
+        protected internal override float PossessedAttackInterval => 1.1f;
+
+        protected internal override bool UsePossessedAbility(Vector3 aim, bool reload)
+        {
+            if (reload || InitialCorpse.HasValue || Seated || possessedHealing || Time.time < nextHeal) return true;
+            var patient = PossessionAimTarget(aim, HealReach);
+            if (!patient || patient.IsDead || patient.CurrentHealth >= patient.maxHealth) return true;
+            possessedPatient = patient;
+            possessedHealing = true;
+            Begin(Schedule.Arm, "pull_needle", true);
+            return true;
+        }
+
         private bool CanHeal(Transform leader, float range = float.PositiveInfinity)
         {
             var health = GTHealth.Instance;
@@ -529,6 +633,26 @@ namespace GPhys.Types.Objects
             talk?.RestoreAnimatedJaw();
             RestoreHeadPose();
             base.Update();
+            if (possessedHealing && (!isBeingMindControlled || IsDead))
+            {
+                possessedHealing = false;
+                possessedPatient = null;
+                SetNeedle(false);
+                if (!IsDead) Begin(Schedule.Idle, "idle1");
+            }
+            else if (possessedHealing && Time.time >= until)
+            {
+                if (schedule == Schedule.Arm && PossessedPatientInReach())
+                    Begin(Schedule.Inject, "give_shot", true);
+                else if (schedule != Schedule.Disarm)
+                    Begin(Schedule.Disarm, "return_needle", true);
+                else
+                {
+                    possessedHealing = false;
+                    possessedPatient = null;
+                    Begin(Schedule.Idle, "idle1");
+                }
+            }
             if (canThink && !IsDead && !Seated && !InitialCorpse.HasValue) PollUse();
         }
 
@@ -545,9 +669,27 @@ namespace GPhys.Types.Objects
                 hit.collider.GetComponentInParent<Scientist>()?.FollowCommand("follow", null);
         }
 
+        protected internal override bool UsesNativePossessedGait => true;
+        protected internal override float PossessedGroundSpeed(float speed, bool sprint) => sprint ? RunSpeed : WalkSpeed;
+
+        protected internal override void UpdatePossessedMotion(Vector3 localVelocity)
+        {
+            if (!OnMesh || possessedHealing || Seated || InitialCorpse.HasValue) return;
+            bool sprint = agent.speed > PossessedGroundSpeed(agent.speed, false) + .01f;
+            Play(localVelocity.sqrMagnitude <= .01f ? "idle1" : sprint ? "run" : "walk");
+        }
+
+        private GNPC possessedPatient;
+        private bool possessedHealing;
+        protected internal override bool PossessedMovementLocked => possessedHealing || Seated || InitialCorpse.HasValue;
+
+        private bool PossessedPatientInReach() => possessedPatient && !possessedPatient.IsDead &&
+            Vector3.Distance(EyePosition(), possessedPatient.EyePosition()) <= HealReach && CanSee(possessedPatient.transform);
+
         public override void FixedUpdate()
         {
             base.FixedUpdate();
+            if (isBeingMindControlled) return;
             if (IsDead || Seated || InitialCorpse.HasValue) return;
             if (!canThink)
             {
@@ -590,10 +732,10 @@ namespace GPhys.Types.Objects
 
         private void LateUpdate()
         {
-            if (canThink && !IsDead && !InitialCorpse.HasValue)
+            if (!IsDead && !InitialCorpse.HasValue)
             {
-                TurnHead();
-                talk?.ApplyAnimatedJaw();
+                if (canThink) TurnHead();
+                if (canThink || talk != null && talk.HasScriptedVoice) talk?.ApplyAnimatedJaw();
             }
             if (!OnMesh || animator == null || animator.transform.parent == null || IsDead) return;
             Vector3 position = transform.position;
@@ -614,24 +756,32 @@ namespace GPhys.Types.Objects
 
         internal void HandleAnimationEvent(AnimationEvent evt)
         {
-            if (IsDead || !canThink || evt.isFiredByAnimator && ClipName(evt.animatorClipInfo.clip.name) != sequence) return;
+            if (IsDead || (!canThink && !isBeingMindControlled) || evt.isFiredByAnimator && ClipName(evt.animatorClipInfo.clip.name) != sequence) return;
             if (evt.intParameter is 4 or 5)
             {
-                if (moving && OnMesh && agent.velocity.sqrMagnitude > .03f)
+                if ((moving || isBeingMindControlled) && OnMesh && agent.velocity.sqrMagnitude > .03f)
                     PlayFootstep(evt.intParameter - 4);
                 return;
             }
-            if (!Healing) return;
+            if (!Healing || isBeingMindControlled && !possessedHealing) return;
             if (evt.intParameter == 1 && schedule == Schedule.Arm) SetNeedle(true);
             if (evt.intParameter == 3 && schedule == Schedule.Disarm) SetNeedle(false);
-            if (evt.intParameter != 2 || schedule != Schedule.Inject || !CanHeal(Leader, HealReach)) return;
+            if (evt.intParameter != 2 || schedule != Schedule.Inject) return;
+            if (possessedHealing)
+            {
+                if (Time.time < nextHeal || !PossessedPatientInReach()) return;
+                possessedPatient.Heal(25f);
+                nextHeal = Time.time + 60f;
+                return;
+            }
+            if (!CanHeal(Leader, HealReach)) return;
             GTHealth.Instance.Heal(25f);
             nextHeal = Time.time + 60f;
         }
 
         protected override void OnTakeDamage(float damage)
         {
-            if (damage <= 0f || InitialCorpse.HasValue || CurrentHealth <= 0f) return;
+            if (IsBarnacleCaptive || damage <= 0f || InitialCorpse.HasValue || CurrentHealth <= 0f) return;
             ScentManager.CreateScent(ScentManager.ScentType.Position, ScentManager.Scents.HumanBlood, transform.position, damage * .5f, 15f, true);
             if (GorillaTagger.Instance != null && lastAttacker == LocalNickname())
             {
@@ -654,7 +804,7 @@ namespace GPhys.Types.Objects
         protected override void OnDie()
         {
             LeaveSquad();
-            if (!InitialCorpse.HasValue) AchievementsManager.Instance?.AddProgress("ach_troublemaker", 1);
+            if (!IsNetworkReplica && !InitialCorpse.HasValue) AchievementsManager.Instance?.AddProgress("ach_troublemaker", 1);
             if (lastRagdoll == null)
             {
                 Begin(Schedule.Dead, "diesimple");
@@ -734,7 +884,7 @@ namespace GPhys.Types.Objects
 
         private void InitializeAppearanceAndVoice()
         {
-            variant = (Head)Random.Range(0, Heads.Length);
+            variant = (Head)(AuthoredHead is int body && body >= 0 ? body % Heads.Length : Random.Range(0, Heads.Length));
             if (variant == Head.Luther)
             {
                 darkHands = Plugin.Instance.LoadAsset<Material>(ModelRoot + "sci2_hand1.bmp black.mat");
@@ -753,10 +903,10 @@ namespace GPhys.Types.Objects
             voice.pitch = VoicePitch;
             InitializeFootsteps();
             var jaw = head != null ? head.Find("Bone01") : null;
+            talk = gameObject.AddComponent<TalkMonster>();
+            talk.audioSource = voice;
             if (jaw != null)
             {
-                talk = gameObject.AddComponent<TalkMonster>();
-                talk.audioSource = voice;
                 talk.jawBone = jaw;
                 talk.volumeScale = 5f;
                 talk.openScale = 6f;
@@ -822,15 +972,26 @@ namespace GPhys.Types.Objects
 
         private float Speak(AudioClip[] choices, bool urgent = false, Transform lookAt = null)
         {
-            if (voice == null || !urgent && (voice.isPlaying || Time.time < TalkMonster.RoomVoiceReady)) return 0f;
+            if (IsNetworkReplica || voice == null || talk != null && talk.HasScriptedVoice || !urgent && (voice.isPlaying || Time.time < TalkMonster.RoomVoiceReady)) return 0f;
             var clip = Choose(choices);
             if (clip == null) return 0f;
             voice.clip = clip;
             talkTarget = lookAt;
             voice.Play();
+            GPhys.PhysNetwork.PhysNetworking.PublishNpcVoice(this, clip.name, voice.pitch);
             float duration = clip.length / VoicePitch;
             TalkMonster.RoomVoiceReady = Time.time + duration + .4f;
             return duration;
+        }
+
+        internal override void ReplayNpcVoice(string token, float pitch)
+        {
+            if (!voice || (talk != null && talk.HasScriptedVoice) || pitch is < .5f or > 2f) return;
+            var clip = Plugin.Instance.LoadAsset<AudioClip>(AudioRoot + token + ".wav");
+            if (!clip) return;
+            voice.pitch = pitch;
+            voice.clip = clip;
+            voice.Play();
         }
 
         private static AudioClip Choose(AudioClip[] choices)
@@ -871,7 +1032,7 @@ namespace GPhys.Types.Objects
             else Speak(idleSounds, lookAt: idleLookTarget);
         }
 
-        bool IAllyTalker.CanTradeLines => canThink && !IsDead && !InitialCorpse.HasValue && !moving && !Healing && Time.time >= fearUntil;
+        bool IAllyTalker.CanTradeLines => (talk == null || !talk.HasScriptedVoice) && canThink && !IsDead && !InitialCorpse.HasValue && !moving && !Healing && Time.time >= fearUntil;
         void IAllyTalker.AnswerAlly(Transform speaker) => Speak(answers, lookAt: speaker);
 
         private void TurnHead()
@@ -927,7 +1088,7 @@ namespace GPhys.Types.Objects
                 string name = i == 0 ? "Bip02 L Foot" : "Bip02 R Foot";
                 var foot = bones.FirstOrDefault(bone => bone.name == name);
                 if (foot == null) continue;
-                var source = foot.gameObject.AddComponent<AudioSource>();
+                var source = foot.gameObject.AddEmitter();
                 source.playOnAwake = false;
                 source.spatialBlend = 1f;
                 source.minDistance = 1f;
@@ -1003,7 +1164,7 @@ namespace GPhys.Types.Objects
             if (InitialCorpse.HasValue) return;
             var clip = Choose(deathSounds);
             if (clip == null) return;
-            var sound = ragdoll.AddComponent<AudioSource>();
+            var sound = ragdoll.AddEmitter();
             sound.spatialBlend = 1f;
             sound.pitch = VoicePitch;
             sound.PlayOneShot(clip);

@@ -23,7 +23,7 @@ using UnityEngine;
 namespace GPhys.Types.HEVModules
 {
     /// <summary>
-    /// Lets you grab virtual grenades from your chest and it will (lore wise) generate an actual grenade.
+    /// notice: moved to a diff system
     /// </summary>
     public class HEVGrenadeModule : HEVExtension
     {
@@ -42,7 +42,7 @@ namespace GPhys.Types.HEVModules
             sb.AppendLine($"Grenades available: {currentGrenades}/{maxGrenades}");
             VRGUI.Instance.ShowCaptionsText(sb.ToString(), Color.orange, 5f, false);
 
-            Debug.Log("HEV Grenade Module equipped.");
+            Log.Info("HEV Grenade Module equipped.");
 
             bodyCollider = GorillaTagger.Instance.bodyCollider;
         }
@@ -61,6 +61,7 @@ namespace GPhys.Types.HEVModules
                 {
                     // throw grenade
                     isHoldingGrenade = false;
+                    currentGrenade.GetComponent<HL2Grenade>()?.PlayThrow();
                     currentGrenade.transform.SetParent(null, true);
                     Rigidbody rb = currentGrenade.GetComponent<Rigidbody>();
                     rb.isKinematic = false;
@@ -83,13 +84,14 @@ namespace GPhys.Types.HEVModules
             currentGrenades--;
 
             GameObject gren = GameObject.Instantiate(Plugin.Instance.GrenadePrefab);
+            HL2Grenade.Apply(gren);
             gren.transform.SetParent(hand.handTransform, true);
             gren.transform.localPosition = Vector3.zero;
             gren.transform.localRotation = Quaternion.identity;
             gren.GetComponent<Rigidbody>().isKinematic = true;
             currentGrenade = gren;
 
-            Debug.Log("Grenade spawned (logic only, no prefab).");
+            Log.Info("Grenade spawned (logic only, no prefab).");
             VRGUI.Instance.ShowCaptionsText($"Grenade spawned. Remaining: {currentGrenades}/{maxGrenades}", Color.yellow, 2f, false);
         }
 
@@ -97,17 +99,17 @@ namespace GPhys.Types.HEVModules
         {
             ExplosiveObject ex = gren.AddComponent<ExplosiveObject>();
             ex.explosionData.IsLethal = false;
-            ex.explosionData.DamageAmount = 30f;
+            ex.explosionData.DamageAmount = 125f;
             ex.explosionData.ExplosionRadius = 5f;
+            if (HL2Grenade.ExplosionClips.Length > 0) ex.explosionData.BoomSFX = HL2Grenade.ExplosionClips;
             ex.explosionDelay = 3f;
-            Debug.Log($"Grenade thrown with velocity: {velocity}");
+            Log.Info($"Grenade thrown with velocity: {velocity}");
         }
 
         private bool PlayerGrabbedGrenade(out HEVSuit.HEVHand hand)
         {
-            // get the bodyCollider bottom based off of bounds, but not the exact bottom, more like the waist/chest area
             Vector3 chestPosition = bodyCollider.transform.position + Vector3.up * (bodyCollider.height * 0.5f - bodyCollider.radius);
-            float grabRadius = 0.6f; // radius around chest to detect grab
+            float grabRadius = 0.6f; // how close to your chest a grab counts
             HEVSuit.HEVHand ClosestHand = hevSuit.HEVHands.getClosestHandBasedOffOfPositionAndCondition(chestPosition, (hand) => hand.manager.GetInput(HEVSuit.HEVHand.HEVInput.HEVHandInputType.Grab) > 0.5f);
 
             if (ClosestHand != null)
@@ -131,7 +133,7 @@ namespace GPhys.Types.HEVModules
 
             currentGrenades++;
             VRGUI.Instance.ShowCaptionsText($"Grenade added. Current: {currentGrenades}/{maxGrenades}", Color.green, 2f, false);
-            Debug.Log($"Grenade equipped. Current grenades: {currentGrenades}/{maxGrenades}");
+            Log.Info($"Grenade equipped. Current grenades: {currentGrenades}/{maxGrenades}");
         }
     }
 }

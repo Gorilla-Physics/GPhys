@@ -14,12 +14,10 @@
 // See the GPhys License for details.
 
 using GPhys.Abstracts;
-using GPhys.Types.Objects.FlyingNPCs;
 using System;
-using System.Collections;
 using System.Collections.Generic;
-using System.Text;
 using UnityEngine;
+using static GPhys.Types.GTHealth;
 using Random = UnityEngine.Random;
 
 namespace GPhys.Types.Objects
@@ -27,701 +25,873 @@ namespace GPhys.Types.Objects
     public class CombineMine : GNPC
     {
         public override string NpcClass => "Combine";
+        public override bool CanBeTargeted => false;
+
+        const float HU = HL2Props.HU;
 
         public enum State
         {
-            Idle,
-            Planting,
-            Planted,
-            Flipping,
-            Carried,
+            Dormant = 0,
+            Deploy,
+            Captive,
+            Armed,
+            Triggered,
             Launched,
-            AttemptingUnplant
+            Idle = Deploy,
+            Carried = Deploy,
         }
-        public State currentState = State.Idle;
 
-        public const int m_IMaxFlipAttempts = 5;
-        public const int breakForce = 70;
-        private const int BOUNCEBOMB_MAX_FLIPS = 5;
-        private const float VALID_LOCATION_CHECK_RADIUS = 12f * 15f;
-        private const float JOINT_BREAK_FORCE = 10000f;
-        private const float MIN_PROXIMITY_SQR = 676f;
-        private const float MINE_RADIUS = 24f;
-        public int m_iFlipAttempts = 0;
-        public Animator animator;
-        public Vector3 plantedPosition;
-        public Quaternion plantedRotation;
+        public const int MINE_MODIFICATION_NORMAL = 0;
+        public const int MINE_MODIFICATION_CAVERN = 1;
+
+        const int BOUNCEBOMB_MAX_FLIPS = 5;
+        const float BOUNCEBOMB_RADIUS = 24f;
+        const float BOUNCEBOMB_HOOK_RANGE = 64f;
+        const float BOUNCEBOMB_WARN_RADIUS = 245f;
+        const float BOUNCEBOMB_DETONATE_RADIUS = 100f;
+        const float BOUNCEBOMB_EXPLODE_RADIUS = 125f;
+        const float BOUNCEBOMB_EXPLODE_DAMAGE = 150f;
+        const float BOUNCEBOMB_DANGER_RADIUS = 300f;
+        const float BOUNCEBOMB_DANGER_TIME = 1f;
+        const float MINE_MIN_PROXIMITY_SQR = 676f;
+
+        const float PHYS_MASS = 10f;
+        const float PHYS_INERTIA = 0.4f * PHYS_MASS * 0.253f * 0.253f;
+
+        enum PhysGunPickup_t { PICKED_UP_BY_CANNON, PUNTED_BY_CANNON, PICKED_UP_BY_PLAYER }
+        enum PhysGunDrop_t { DROPPED_BY_PLAYER, THROWN_BY_PLAYER, DROPPED_BY_CANNON, LAUNCHED_BY_CANNON }
+
+        static readonly Dictionary<string, string> sounds = new()
+        {
+            ["NPC_CombineMine.Hop"] = "rm_rmine_blip3",
+            ["NPC_CombineMine.FlipOver"] = "rm_rmine_blip3",
+            ["NPC_CombineMine.TurnOn"] = "rm_combine_mine_deploy1",
+            ["NPC_CombineMine.TurnOff"] = "rm_combine_mine_deactivate1",
+            ["NPC_CombineMine.OpenHooks"] = "blade_in",
+            ["NPC_CombineMine.CloseHooks"] = "blade_cut",
+        };
+
+        public int m_iMineState;
+        public float m_flExplosionDelay = 0.5f;
+        public bool m_bBounce = true;
+        public bool m_bAwake;
+        public Transform m_hNearestNPC;
+        public float m_flHookPositions;
+        public bool m_bLockSilently = true;
+        public bool m_bFoeNearest;
+        public float m_flIgnoreWorldTime;
+        public bool m_bDisarmed;
+        public int m_iModification = MINE_MODIFICATION_NORMAL;
+        public bool m_bPlacedByPlayer;
+        public event Action PulledUp;
+        public bool m_bHeldByPhysgun;
+        public int m_iFlipAttempts;
+        public float m_flTimeGrabbed = float.MaxValue;
+        public float m_flLastPhysicsInfluenceTime = -100f;
+        public string m_hPhysicsAttacker;
+        public Color32 m_LastSpriteColor;
+
+        ConfigurableJoint m_pConstraint;
+        Action m_pfnThink;
+        Action<Collider> m_pfnTouch;
+        float m_flNextThink;
+
         public Rigidbody rb;
-        public Rigidbody tempRb;
+        public Animator animator;
+        ParticleSystem m_hSprite;
+        AudioSource m_pWarnSound, weaponChan;
+        float warnVolTarget, warnVolRate;
+        float poseHooks;
 
-        public float ArmHeights = 0f;
-        public float ArmHeightsTarget = 0f;
-        public float ArmHeightsVelocity = 15f; // the speed at which the arms move towards the target height
+        public State currentState
+        {
+            get => (State)m_iMineState;
+            set => SetMineState((int)value);
+        }
 
-        public ParticleSystem fatFuck;
-
-        public ConfigurableJoint joint;
-
-        public Color PlantedColour = new Color(0, 255, 0);
-        public Color UnPlantedColour = new Color(0, 0, 255);
-        public Color AngryColour = new Color(255, 0, 0);
-        public Color PlantingColour = new Color(255, 255, 0);
-
-        private static List<Transform> sharedPotentialTargets = new List<Transform>(32);
-        private static float lastGlobalTargetScanTime = -100f;
-        private static readonly float globalTargetScanInterval = 0.3f;
-        private static readonly List<GNPC> cachedNPCs = new List<GNPC>(64);
-        private static float lastNPCCacheTime = -100f;
-        private static readonly float npcCacheInterval = 0.5f;
-
-        private Transform detectedTarget;
-        private float individualTargetCheckTime;
-        private readonly float individualTargetCheckInterval = 0.5f;
-        private bool isFlipping = false;
-
-        public bool launchedByPhysGun = false;
+        public bool launchedByPhysGun
+        {
+            get => m_iMineState == (int)State.Launched;
+            set { if (value) OnPhysGunDrop(PhysGunDrop_t.LAUNCHED_BY_CANNON); }
+        }
+        public void TryPickupPhysgun() => OnPhysGunPickup(PhysGunPickup_t.PICKED_UP_BY_CANNON);
+        public void TryDropPhysgun() => OnPhysGunDrop(PhysGunDrop_t.DROPPED_BY_CANNON);
 
         protected override void Start()
         {
             maxHealth = int.MaxValue;
             isCombine = true;
+            isMachineryOrPowerful = true;
+            deathCreatesRagdoll = false;
             rb = GetComponent<Rigidbody>();
-            rb.mass = 10f;
+            animator = GetComponentInChildren<Animator>();
+            m_hSprite = GetComponentInChildren<ParticleSystem>();
+            base.Start();
+            Spawn();
+        }
+
+        public override bool CanBleed => false;
+        public override bool DeflectProjectiles() => true;
+
+        void Spawn()
+        {
+            weaponChan = MakeSource("CHAN_WEAPON");
+            m_pWarnSound = MakeSource("CHAN_STATIC");
+            m_pWarnSound.clip = GSounds.Get("rm_combine_mine_active_loop1");
+            m_pWarnSound.loop = true;
+
+            Wake(false);
+            m_flHookPositions = 0;
+            SetHealth(100);
+            m_bBounce = true;
+            OpenHooks(true);
+            m_bHeldByPhysgun = false;
+            m_iFlipAttempts = 0;
+
+            if (!transform.parent) CreateVPhysics();
+            m_flTimeGrabbed = float.MaxValue;
+
+            SetMineState(m_bDisarmed ? (int)State.Dormant : (int)State.Deploy);
+
+            if (m_iModification == MINE_MODIFICATION_CAVERN)
+            {
+                m_bPlacedByPlayer = true;
+            }
+        }
+
+        void CreateVPhysics()
+        {
+            if (!rb) return;
+            rb.isKinematic = false;
+            rb.mass = PHYS_MASS;
             rb.linearDamping = 0f;
             rb.angularDamping = 0f;
-            //rb.automaticCenterOfMass = false;
-            //rb.centerOfMass = new Vector3(0, 0.5f, 0);
             rb.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
-            base.Start(); 
-
-            m_iFlipAttempts = 0;
-            animator = GetComponentInChildren<Animator>();
-            fatFuck = GetComponentInChildren<ParticleSystem>();
-
-            SetFatFuckColour(UnPlantedColour);
+            rb.WakeUp();
         }
-        private static void UpdateGlobalTargetCache()
+
+        AudioSource MakeSource(string name)
         {
-            if (Time.time - lastGlobalTargetScanTime < globalTargetScanInterval) return;
+            var go = new GameObject(name);
+            go.transform.SetParent(transform, false);
+            var s = go.AddComponent<AudioSource>();
+            s.spatialBlend = 1f;
+            s.playOnAwake = false;
+            s.dopplerLevel = 0f;
+            s.rolloffMode = AudioRolloffMode.Logarithmic;
+            s.minDistance = 1f;
+            s.maxDistance = CombineTurrets.SoundLevelRadius(80f) * HU;
+            try { s.outputAudioMixerGroup = Plugin.Instance.mainMixer.FindMatchingGroups("Sounds")[0]; }
+            catch (Exception e) { Log.Chatty($"combine mine couldnt find the sounds mixer: {e.Message}"); }
+            return s;
+        }
 
-            sharedPotentialTargets.Clear();
+        void EmitSound(string name)
+        {
+            if (!sounds.TryGetValue(name, out var wave) || !weaponChan) return;
+            var clip = GSounds.Get(wave);
+            if (!clip) return;
+            weaponChan.Stop();
+            weaponChan.clip = clip;
+            weaponChan.volume = 0.8f;
+            weaponChan.pitch = Random.Range(95, 106) / 100f;
+            weaponChan.Play();
+        }
 
-            if (CityScanner.GlobalGorillaTransform != null)
-                sharedPotentialTargets.Add(CityScanner.GlobalGorillaTransform);
+        void SoundChangeVolume(float volume, float deltaTime)
+        {
+            warnVolTarget = volume;
+            warnVolRate = deltaTime > 0f ? Mathf.Abs(volume - (m_pWarnSound ? m_pWarnSound.volume : 0f)) / deltaTime : float.MaxValue;
+        }
 
-            if (Time.time - lastNPCCacheTime > npcCacheInterval)
+        void SetThink(Action think) => m_pfnThink = think;
+        void SetTouch(Action<Collider> touch) => m_pfnTouch = touch;
+        void SetNextThinkTime(float time) => m_flNextThink = time;
+
+        protected override void Think() { }
+
+        protected override void Update()
+        {
+            base.Update();
+            if (IsNetworkReplica || isDead) return;
+
+            if (m_pWarnSound)
             {
-                cachedNPCs.Clear();
-                var npcs = Plugin.EmulateFindGNPC();
-                cachedNPCs.AddRange(npcs);
-                lastNPCCacheTime = Time.time;
+                m_pWarnSound.volume = Mathf.MoveTowards(m_pWarnSound.volume, warnVolTarget, warnVolRate * Time.deltaTime);
+                m_pWarnSound.pitch = 1f;
             }
 
-            for (int i = 0; i < cachedNPCs.Count; i++)
+            poseHooks = Mathf.MoveTowards(poseHooks, m_flHookPositions / BOUNCEBOMB_HOOK_RANGE, 10f * Time.deltaTime);
+            if (animator) animator.SetFloat("Height", poseHooks);
+
+            if (m_pfnThink != null && Time.time >= m_flNextThink)
             {
-                var npc = cachedNPCs[i];
-                if (npc == null || npc.IsDead) continue;
-                if (npc.NpcClass != "Combine")
-                    sharedPotentialTargets.Add(npc.transform);
+                var think = m_pfnThink;
+                m_flNextThink = float.MaxValue;
+                think();
             }
-
-            lastGlobalTargetScanTime = Time.time;
-        }
-        private Transform FindClosestTarget(float maxDistance)
-        {
-            Transform bestTarget = null;
-            float closestDistance = float.MaxValue;
-
-            for (int i = 0; i < sharedPotentialTargets.Count; i++)
-            {
-                var target = sharedPotentialTargets[i];
-                if (target == null) continue;
-
-                float distance = Vector3.Distance(transform.position, target.position);
-                if (distance > maxDistance) continue;
-
-                if (distance < closestDistance)
-                {
-                    closestDistance = distance;
-                    bestTarget = target;
-                }
-            }
-            return bestTarget;
         }
 
-        public override string GetCurrentState()
-        {
-            return currentState.ToString();
-        }
+        void SetPoseParameterAllHooks(float value) => m_flHookPositions = value;
+
+        public override string GetCurrentState() => ((State)m_iMineState).ToString();
 
         public override void HandleForceChangeState(string newState)
         {
-            if (Enum.TryParse(newState, out State parsedState))
+            if (Enum.TryParse(newState, out State parsed)) SetMineState((int)parsed);
+        }
+
+        protected override void HandleStateChange() { }
+
+        public void SetMineState(int iState)
+        {
+            m_iMineState = iState;
+            switch ((State)iState)
             {
-                currentState = parsedState;
+                case State.Dormant:
+                    SoundChangeVolume(0f, 0.1f);
+                    UpdateLight(false, 0, 0, 0, 0);
+                    SetThink(null);
+                    break;
+
+                case State.Captive:
+                    SoundChangeVolume(0f, 0.2f);
+                    OpenHooks();
+                    DestroyConstraint();
+                    UpdateLight(true, 0, 0, 255, 190);
+                    SetThink(CaptiveThink);
+                    SetNextThinkTime(Time.time + 0.1f);
+                    SetTouch(null);
+                    break;
+
+                case State.Deploy:
+                    OpenHooks(true);
+                    UpdateLight(true, 0, 0, 255, 190);
+                    SetThink(SettleThink);
+                    SetTouch(null);
+                    SetNextThinkTime(Time.time + 0.1f);
+                    break;
+
+                case State.Armed:
+                    UpdateLight(false, 0, 0, 0, 0);
+                    SetThink(SearchThink);
+                    SetNextThinkTime(Time.time + 0.1f);
+                    break;
+
+                case State.Triggered:
+                {
+                    OpenHooks();
+                    DestroyConstraint();
+
+                    ScentManager.CreateScent(ScentManager.ScentType.Position, ScentManager.Scents.SmellDanger, transform.position, BOUNCEBOMB_DANGER_RADIUS * HU, BOUNCEBOMB_DANGER_TIME, true);
+                    Antlion.InsertSound(Antlion.SoundType.Danger, transform.position, BOUNCEBOMB_DANGER_RADIUS, BOUNCEBOMB_DANGER_TIME, this);
+                    SoundChangeVolume(0f, 0.2f);
+                    SetTouch(ExplodeTouch);
+
+                    Vector3 vecNudge = new Vector3(Random.Range(-1f, 1f), Random.Range(-1f, 1f), 1.5f) * 350f;
+                    if (rb) rb.WakeUp();
+                    ApplyForceCenter(vecNudge);
+                    ApplyTorqueCenter(new Vector3(10 + Random.Range(0f, 20f), 10 + Random.Range(0f, 20f), 0));
+
+                    m_flIgnoreWorldTime = Time.time + 1.0f;
+                    UpdateLight(true, 255, 0, 0, 190);
+
+                    if (m_iModification == MINE_MODIFICATION_CAVERN)
+                    {
+                        SetThink(CavernBounceThink);
+                        SetNextThinkTime(Time.time + 0.15f);
+                    }
+                    else
+                    {
+                        SetThink(BounceThink);
+                        SetNextThinkTime(Time.time + 0.5f);
+                    }
+                    break;
+                }
+
+                case State.Launched:
+                    UpdateLight(true, 255, 0, 0, 190);
+                    SetThink(null);
+                    SetNextThinkTime(Time.time + 0.5f);
+                    SetTouch(ExplodeTouch);
+                    break;
+
+                default:
+                    Log.Chatty($"**unknown mine state: {iState}");
+                    break;
             }
         }
 
-        public Color currentColour;
-        public void SetFatFuckColour(Color colour)
+        static Vector3 HL2ToUnity(Vector3 v) => new Vector3(-v.y, v.z, v.x);
+
+        void ApplyForceCenter(Vector3 hl2Force)
         {
-            if (fatFuck == null) return;
-            Color finalColour = colour;
-            finalColour.a = 165f;
-            fatFuck.startColor = finalColour;
-            currentColour = colour;
-            // restart fatFuck
-            fatFuck.Stop();
-            this.DelayedAction(0.001f, () => fatFuck.Play());
-        }
-        public float timeHoldingPhysgun = 0f;
-        public bool heldByPhysgun;
-        public bool didPluck = false;
-        public void TryPickupPhysgun()
-        {
-            // set colour to PlantingColour
-            SetFatFuckColour(PlantingColour);
-            timeHoldingPhysgun = Time.time;
-            heldByPhysgun = true;
+            if (!rb || rb.isKinematic) return;
+            rb.AddForce(HL2ToUnity(hl2Force) / PHYS_MASS * HU, ForceMode.VelocityChange);
         }
 
-        public void TryDropPhysgun()
+        void ApplyTorqueCenter(Vector3 hl2Torque)
         {
-            if (currentState != State.Idle)
+            if (!rb || rb.isKinematic) return;
+            Vector3 w = -HL2ToUnity(hl2Torque) * Mathf.Deg2Rad / PHYS_INERTIA;
+            rb.AddTorque(w, ForceMode.VelocityChange);
+        }
+
+        static float CurrentGravity => Mathf.Abs(Physics.gravity.y) / HU;
+
+        public void Flip(Vector3 vecForce, Vector3 torque)
+        {
+            if (m_iFlipAttempts > BOUNCEBOMB_MAX_FLIPS)
             {
-                // we got dropped before we got plucked out, reset
-                SetFatFuckColour(PlantedColour);
+                SetThink(null);
+                return;
+            }
+            EmitSound("NPC_CombineMine.FlipOver");
+            ApplyForceCenter(vecForce);
+            ApplyTorqueCenter(torque);
+            m_iFlipAttempts++;
+        }
+
+        bool IsValidLocation()
+        {
+            Transform pAvoidObject = null;
+            float flAvoidForce = 0f;
+
+            Vector3 vecMyPosition = transform.position;
+            foreach (var npc in Plugin.SpawnedGNPCs_GNPCType)
+            {
+                if (npc is CombineMine other && other != this && other)
+                {
+                    if ((vecMyPosition - other.transform.position).sqrMagnitude / (HU * HU) < MINE_MIN_PROXIMITY_SQR)
+                    {
+                        pAvoidObject = other.transform;
+                        flAvoidForce = 60f;
+                        break;
+                    }
+                }
+            }
+
+            if (pAvoidObject)
+            {
+                Vector3 vecForce = new Vector3(0, 0, PHYS_MASS * 200f);
+                Vector3 d = transform.position - pAvoidObject.position;
+                Vector3 vecDir = new Vector3(d.z, -d.x, 0f).normalized;
+                vecForce += vecDir * PHYS_MASS * flAvoidForce;
+                Flip(vecForce, new Vector3(100, 0, 0));
+                return false;
+            }
+            return true;
+        }
+
+        static readonly RaycastHit[] traceHits = new RaycastHit[16];
+        bool TraceLine(Vector3 start, Vector3 end, out RaycastHit tr, int mask)
+        {
+            Vector3 d = end - start;
+            int n = Physics.RaycastNonAlloc(start, d.normalized, traceHits, d.magnitude, mask, QueryTriggerInteraction.Ignore);
+            tr = default;
+            float best = float.MaxValue;
+            for (int i = 0; i < n; i++)
+            {
+                var h = traceHits[i];
+                if (h.collider.transform.IsChildOf(transform)) continue;
+                if (h.distance < best) { best = h.distance; tr = h; }
+            }
+            return best < float.MaxValue;
+        }
+
+        void Hop(float MINE_MAX_JUMP_HEIGHT, out Vector3 up)
+        {
+            float height;
+            Vector3 origin = transform.position;
+            if (TraceLine(origin, origin + Vector3.up * MINE_MAX_JUMP_HEIGHT * HU, out var tr, groundLayer)
+                && tr.rigidbody && !tr.rigidbody.isKinematic)
+            {
+                height = MINE_MAX_JUMP_HEIGHT;
             }
             else
             {
-                SetFatFuckColour(UnPlantedColour);
-            }
-            heldByPhysgun = false;
-            didPluck = false;
-        }
-
-        public void Update()
-        {
-            // go towards the arm heights without smoothing so they look rough but not too rough
-            ArmHeights = Mathf.MoveTowards(ArmHeights, ArmHeightsTarget, ArmHeightsVelocity * Time.deltaTime);
-
-            animator.SetFloat("Height", ArmHeights);
-
-            if(heldByPhysgun)
-            {
-                // 2 seconds then pluck (destroy joint and stuff)
-                if(timeHoldingPhysgun < Time.time - 2f && !didPluck)
-                {
-                    didPluck = true;
-                    if (currentState == State.Planted || currentState == State.Planting)
-                    {
-                        ChangeState(State.Idle);
-                        if (joint != null) { Destroy(joint); joint = null; }
-                        if (tempRb != null) { Destroy(tempRb.gameObject); tempRb = null; }
-                    }
-                }
-                else if(didPluck)
-                {
-                    // go back and fourth with arms while held to look like we're struggling
-                    ArmHeightsTarget = Mathf.PingPong(Time.time * 5f, 1f);
-                }
+                float endZ = tr.collider ? tr.point.y : origin.y + MINE_MAX_JUMP_HEIGHT * HU;
+                height = (endZ - origin.y) / HU - BOUNCEBOMB_RADIUS;
+                if (height < 0.1f) height = 0.1f;
             }
 
-            if (currentState == State.Planted && !heldByPhysgun)
+            float time = Mathf.Sqrt(height / (0.5f * CurrentGravity));
+            float velocity = CurrentGravity * time;
+            up = transform.up;
+            if (rb)
             {
-                HandleProximityDetection();
+                rb.WakeUp();
+                rb.AddForce(up * velocity * HU, ForceMode.VelocityChange);
             }
         }
 
-        public bool didResetProxColour = false;
-
-        public void HandleProximityDetection()
+        Vector3 NearestSmoothedVelocity()
         {
-            if (Time.time >= individualTargetCheckTime)
+            if (!m_hNearestNPC) return Vector3.zero;
+            var body = m_hNearestNPC.GetComponentInParent<Rigidbody>();
+            Vector3 v = body ? body.linearVelocity : Vector3.zero;
+            if (m_hNearestNPC == GlobalGorillaTransform && GorillaLocomotion.GTPlayer.Instance)
+                v = GorillaLocomotion.GTPlayer.Instance.RigidbodyVelocity;
+            return v;
+        }
+
+        void BounceThink()
+        {
+            SetNextThinkTime(Time.time + 0.1f);
+            if (!rb) return;
+
+            Hop(200f, out _);
+            ApplyTorqueCenter(new Vector3(Random.Range(5f, 25f), Random.Range(5f, 25f), 0));
+
+            if (m_hNearestNPC) rb.AddForce(NearestSmoothedVelocity() * 10f / PHYS_MASS, ForceMode.VelocityChange);
+
+            EmitSound("NPC_CombineMine.Hop");
+            SetThink(null);
+        }
+
+        void CavernBounceThink()
+        {
+            SetNextThinkTime(Time.time + 0.1f);
+            if (!rb) return;
+
+            Hop(78f, out _);
+            if (m_hNearestNPC) rb.AddForce(NearestSmoothedVelocity() * 0.65f, ForceMode.VelocityChange);
+            ApplyTorqueCenter(new Vector3(Random.Range(15f, 40f), Random.Range(15f, 40f), Random.Range(30f, 60f)));
+
+            EmitSound("NPC_CombineMine.Hop");
+            SetThink(ExplodeThink);
+            SetNextThinkTime(Time.time + 0.33f);
+        }
+
+        void CaptiveThink()
+        {
+            SetNextThinkTime(Time.time + 0.05f);
+            float phase = Mathf.Abs(Mathf.Sin(Time.time * 4.0f)) * BOUNCEBOMB_HOOK_RANGE;
+            SetPoseParameterAllHooks(phase);
+        }
+
+        bool IsAsleep() => rb && (rb.IsSleeping() || (rb.linearVelocity.sqrMagnitude < 0.0004f && rb.angularVelocity.sqrMagnitude < 0.0025f));
+
+        void SettleThink()
+        {
+            SetNextThinkTime(Time.time + 0.05f);
+
+            if (transform.parent) return;
+
+            if (!rb || rb.isKinematic && !m_pConstraint)
             {
-                individualTargetCheckTime = Time.time + individualTargetCheckInterval;
-                UpdateGlobalTargetCache();
-                detectedTarget = FindClosestTarget(6f);
+                CreateVPhysics();
+                return;
             }
 
-            if (detectedTarget != null)
+            if (m_bDisarmed) return;
+            if (!IsAsleep() || m_bHeldByPhysgun) return;
+
+            if (TraceLine(transform.position, transform.position - Vector3.up * 1024f * HU, out var tr, groundLayer))
             {
-                float dist = Vector3.Distance(transform.position, detectedTarget.position);
+                bool bHop = false;
+                var hitBody = tr.rigidbody;
+                if (hitBody && !hitBody.isKinematic && hitBody.mass <= 1000f)
+                    bHop = true;
+                else if (tr.collider.GetComponentInParent<GNPC>() || tr.collider.GetComponentInParent<ExplosiveObject>())
+                    bHop = true;
 
-                if (dist <= 6f)
+                if (bHop)
                 {
-                    if(currentColour != AngryColour)
-                        SetFatFuckColour(AngryColour);
+                    Vector3 vecForce = new Vector3(Random.Range(-1000f, 1000f), Random.Range(-1000f, 1000f), 2500f);
+                    Flip(vecForce, new Vector3(160, 0, 160));
+                    return;
+                }
 
-                    didResetProxColour = true;
+                if (transform.up.y <= 0.8f)
+                {
+                    Flip(new Vector3(0, 0, 2500), new Vector3(60, 0, 0));
+                    return;
+                }
+            }
 
-                    if (dist <= 5f && dist >= 4f && !isFlipping && currentState != State.Flipping)
+            if (!IsValidLocation()) return;
+
+            m_pConstraint = gameObject.AddComponent<ConfigurableJoint>();
+            m_pConstraint.connectedBody = null;
+            m_pConstraint.xMotion = m_pConstraint.yMotion = m_pConstraint.zMotion = ConfigurableJointMotion.Locked;
+            m_pConstraint.angularXMotion = m_pConstraint.angularYMotion = m_pConstraint.angularZMotion = ConfigurableJointMotion.Free;
+            m_pConstraint.breakForce = 453.6f * 9.81f;
+            m_pConstraint.breakTorque = 453.6f * 9.81f;
+            CloseHooks();
+            SetMineState((int)State.Armed);
+        }
+
+        void DestroyConstraint()
+        {
+            if (m_pConstraint) Destroy(m_pConstraint);
+            m_pConstraint = null;
+        }
+
+        void OnJointBreak(float force)
+        {
+            m_pConstraint = null;
+            if (rb) rb.isKinematic = false;
+        }
+
+        public override bool CanTakeDamageOfType(DamageType type) => false;
+
+        public override void OnHitByObject(float mass, Vector3 basePos)
+        {
+            if (m_pConstraint || !rb) return;
+            base.OnHitByObject(mass, basePos);
+        }
+
+        void UpdateLight(bool bTurnOn, byte r, byte g, byte b, byte a)
+        {
+            if (bTurnOn)
+            {
+                if (m_hSprite)
+                {
+                    var main = m_hSprite.main;
+                    main.startColor = (Color)new Color32(r, g, b, a);
+                    m_hSprite.Clear();
+                    m_hSprite.Play();
+                }
+                m_LastSpriteColor = new Color32(r, g, b, a);
+            }
+            else
+            {
+                if (m_hSprite)
+                {
+                    m_hSprite.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+                }
+                m_LastSpriteColor = default;
+            }
+        }
+
+        void Wake(bool bAwake)
+        {
+            if (m_pWarnSound && !m_pWarnSound.isPlaying)
+            {
+                m_pWarnSound.volume = 0.8f;
+                m_pWarnSound.Play();
+            }
+
+            if (bAwake)
+            {
+                if (m_bFoeNearest)
+                {
+                    EmitSound("NPC_CombineMine.TurnOn");
+                    SoundChangeVolume(0.8f, 0.1f);
+                }
+                byte r = 0, g = 0;
+                if (m_bFoeNearest) r = 255; else g = 255;
+                UpdateLight(true, r, g, 0, 190);
+            }
+            else
+            {
+                if (m_bFoeNearest) EmitSound("NPC_CombineMine.TurnOff");
+                m_hNearestNPC = null;
+                SoundChangeVolume(0f, 0.1f);
+                UpdateLight(false, 0, 0, 0, 0);
+            }
+            m_bAwake = bAwake;
+        }
+
+        bool IsAwake() => m_bAwake;
+
+        bool FVisible(Vector3 target, Transform who)
+        {
+            if (!TraceLine(transform.position, target, out var tr, groundLayer)) return true;
+            if (tr.collider.transform.IsChildOf(who) || who.IsChildOf(tr.collider.transform.root)) return true;
+            return tr.rigidbody && !tr.rigidbody.isKinematic;
+        }
+
+        float FindNearestNPC()
+        {
+            float flNearest = (BOUNCEBOMB_WARN_RADIUS * BOUNCEBOMB_WARN_RADIUS) + 1.0f;
+            m_hNearestNPC = null;
+            Vector3 origin = transform.position;
+
+            foreach (var pNPC in Plugin.SpawnedGNPCs_GNPCType)
+            {
+                if (!pNPC || pNPC.IsDead || pNPC == this) continue;
+                if (!pNPC.gameObject.activeInHierarchy) continue;
+                if (pNPC.EyePosition().y < origin.y) continue;
+                if (pNPC is CombineMine) continue;
+                if (pNPC is FloorTurret || pNPC is CombineTurrets) continue;
+
+                float flDist = (origin - pNPC.transform.position).sqrMagnitude / (HU * HU);
+                if (flDist < flNearest && FVisible(pNPC.WorldSpaceCenter(), pNPC.transform))
+                {
+                    flNearest = flDist;
+                    m_hNearestNPC = pNPC.transform;
+                }
+            }
+
+            var local = GlobalGorillaTransform;
+            if (local && noTarget.GetInt() == 0)
+            {
+                float flDist = (local.position - origin).sqrMagnitude / (HU * HU);
+                if (flDist < flNearest && FVisible(local.position, local))
+                {
+                    flNearest = flDist;
+                    m_hNearestNPC = local;
+                }
+            }
+            foreach (var head in RetroPlayerTargets.RemoteHeads())
+            {
+                if (!head) continue;
+                float flDist = (head.position - origin).sqrMagnitude / (HU * HU);
+                if (flDist < flNearest && FVisible(head.position, head))
+                {
+                    flNearest = flDist;
+                    m_hNearestNPC = head;
+                }
+            }
+
+            if (m_hNearestNPC)
+            {
+                if (IsFriend(m_hNearestNPC))
+                {
+                    if (m_bFoeNearest)
                     {
-                        isFlipping = true;
-                        StartCoroutine(FlipCor(Vector3.up, 5f));
+                        UpdateLight(true, 0, 255, 0, 190);
+                        m_bFoeNearest = false;
                     }
+                }
+                else if (!m_bFoeNearest)
+                {
+                    UpdateLight(true, 255, 0, 0, 190);
+                    m_bFoeNearest = true;
+                }
+            }
+
+            return Mathf.Sqrt(flNearest);
+        }
+
+        bool IsFriend(Transform pEntity)
+        {
+            var npc = pEntity ? pEntity.GetComponentInParent<GNPC>() : null;
+            bool bIsCombine = false;
+            if (npc)
+            {
+                if (npc.isNPCTypeThis("Zombie") || npc.isNPCTypeThis("Headcrab") || npc.isNPCTypeThis("Antlion")) return false;
+                bIsCombine = npc.IsCombine || npc.NpcClass == "Combine";
+            }
+            return m_bPlacedByPlayer ? !bIsCombine : bIsCombine;
+        }
+
+        void SearchThink()
+        {
+            if (globalDisableThinking || disableThinking)
+            {
+                if (IsAwake()) Wake(false);
+                SetNextThinkTime(Time.time + 0.5f);
+                return;
+            }
+
+            SetNextThinkTime(Time.time + 0.1f);
+
+            if (m_pConstraint && Time.time - m_flTimeGrabbed >= 1.0f)
+            {
+                PulledUp?.Invoke();
+                SetMineState((int)State.Captive);
+                return;
+            }
+
+            float flNearestNPCDist = FindNearestNPC();
+
+            if (flNearestNPCDist <= BOUNCEBOMB_WARN_RADIUS)
+            {
+                if (!IsAwake()) Wake(true);
+            }
+            else
+            {
+                if (IsAwake()) Wake(false);
+                return;
+            }
+
+            if (flNearestNPCDist <= BOUNCEBOMB_DETONATE_RADIUS && !IsFriend(m_hNearestNPC))
+            {
+                if (m_bBounce)
+                {
+                    SetMineState((int)State.Triggered);
                 }
                 else
                 {
-                    detectedTarget = null;
-                    isFlipping = false;
-                }
-            }
-            else
-            {
-                isFlipping = false;
-                if (!didResetProxColour)
-                {
-                    SetFatFuckColour(PlantedColour);
-                    didResetProxColour = true;
+                    SetThink(ExplodeThink);
+                    SetNextThinkTime(Time.time + m_flExplosionDelay);
                 }
             }
         }
 
-        protected override void HandleStateChange()
+        void OnCollisionEnter(Collision c)
         {
-            switch (currentState)
-            {
-                case State.Idle:
-                    SetFatFuckColour(UnPlantedColour);
-                    break;
-                case State.Planted:
-                    SetFatFuckColour(PlantedColour);
-                    break;
-                case State.Planting:
-                    SetFatFuckColour(PlantedColour);
-                    break;
-                case State.AttemptingUnplant:
-                    SetFatFuckColour(PlantingColour);
-                    break;
-                case State.Launched:
-                    SetFatFuckColour(AngryColour);
-                    break;
-                case State.Flipping:
-                    SetFatFuckColour(AngryColour);
-                    break;
-                case State.Carried:
-                    SetFatFuckColour(UnPlantedColour);
-                    break;
-            }
+            if (IsNetworkReplica || isDead || m_pfnTouch == null) return;
+            m_pfnTouch(c.collider);
         }
 
-        public void SetArmHeightsTarget(float target)
-        {
-            ArmHeightsTarget = target;
+        bool IsCombatCharacter(Collider c) => c.GetComponentInParent<GNPC>() || PhysGun.IsPlayerCollider(c);
 
-            if(target > 0.5f)
+        void ExplodeTouch(Collider pOther)
+        {
+            if (m_bHeldByPhysgun) return;
+            if (pOther.isTrigger) return;
+
+            if (pOther.GetComponentInParent<GPhys.Types.Gore.GibPiece>())
             {
-                this.EmitSound("rm_rmine_blades_in1");
+                if (rb && rb.linearVelocity == Vector3.zero) ExplodeThink();
+                return;
             }
-            else if (target < -0.5f)
-            {
-                this.EmitSound("rm_rmine_blades_out1");
-            }
+
+            if (m_flIgnoreWorldTime > Time.time && !IsCombatCharacter(pOther)) return;
+
+            ExplodeThink();
+        }
+
+        string HasPhysicsAttacker(float dt) => Time.time - dt <= m_flLastPhysicsInfluenceTime ? m_hPhysicsAttacker : null;
+
+        void ExplodeThink()
+        {
+            if (isDead) return;
+            UpdateLight(false, 0, 0, 0, 0);
+            if (m_pWarnSound) m_pWarnSound.Stop();
+            string thrower = HasPhysicsAttacker(0.5f);
+            ForceKill(thrower ?? "combine_mine");
         }
 
         protected override void OnDie()
         {
-            ExplosionLibrary.Instance.Explode("Default", transform);
+            foreach (var col in GetComponentsInChildren<Collider>()) col.enabled = false;
+
+            Vector3 origin = transform.position;
+            ExplosionLibrary.Instance.ExplodeVisualOnly("Default", origin);
+            if (!IsNetworkReplica)
+                ExplosionCreate(this, origin, BOUNCEBOMB_EXPLODE_DAMAGE, BOUNCEBOMB_EXPLODE_RADIUS, string.IsNullOrEmpty(lastAttacker) ? "combine_mine" : lastAttacker,
+                    m_iModification == MINE_MODIFICATION_CAVERN ? IsFriendlyAlliance : null);
             Destroy(gameObject, 0.001f);
         }
 
-        public float guiStrength = 5f;
-        public void OnGUI()
+        internal static void ExplosionCreate(GNPC self, Vector3 origin, float damage, float radiusHU, string who, Func<GNPC, bool> ignore = null)
         {
-            return;
-            // flip button
-            if(GUILayout.Button("Flip"))
+            float radius = radiusHU * HU;
+            foreach (var npc in Plugin.SpawnedGNPCs_GNPCType.ToArray())
             {
-                StartCoroutine(FlipCor(Vector3.up, guiStrength));
+                if (!npc || npc == self || npc.IsDead) continue;
+                if (ignore != null && ignore(npc)) continue;
+                float d = damage * Mathf.Clamp01(1f - Vector3.Distance(npc.WorldSpaceCenter(), origin) / radius);
+                if (d > 0f) npc.TakeDamage(d, DamageType.Blast, who);
             }
-            guiStrength = GUILayout.HorizontalSlider(guiStrength, 0f, 20f);
-            GUILayout.Label($"Flip Strength: {guiStrength}");
-        }
-        private IEnumerator SelfRightCor()
-        {
-            if (isFlipping) yield break;
-            isFlipping = true;
-            ChangeState(State.Flipping);
-
-            SetArmHeightsTarget(1f);
-            if (joint != null) Destroy(joint);
-            if (tempRb != null) Destroy(tempRb.gameObject);
-
-            yield return new WaitForSeconds(0.3f);
-
-            const float MINE_MAX_JUMP_HEIGHT = 30f;
-            const float MINE_MIN_JUMP_HEIGHT = 5f;
-
-            float height = MINE_MAX_JUMP_HEIGHT;
-            if (Physics.Raycast(transform.position, Vector3.up, out RaycastHit headHit, MINE_MAX_JUMP_HEIGHT))
+            if (GlobalGorillaTransform && GTHealth.Instance)
             {
-                height = Mathf.Clamp(headHit.point.y - transform.position.y - MINE_RADIUS, MINE_MIN_JUMP_HEIGHT, MINE_MAX_JUMP_HEIGHT);
+                float d = damage * Mathf.Clamp01(1f - Vector3.Distance(GlobalGorillaTransform.position, origin) / radius);
+                if (d > 0f) GTHealth.Instance.Damage(d, DamageType.Blast, who);
             }
-
-            this.EmitSound("rm_rmine_blip3");
-
-            float gravity = Mathf.Abs(Physics.gravity.y);
-            float timeToApex = Mathf.Sqrt(2f * height / gravity);
-            float totalAirTime = timeToApex * 2f;
-
-            float jumpVelocity = gravity * timeToApex;
-            // Always jump up, regardless of current orientation
-            rb.AddForce(Vector3.up * (jumpVelocity * rb.mass), ForceMode.Impulse);
-
-            // Spin around a horizontal axis to help flip upright
-            Vector3 spinAxis = Vector3.Cross(transform.up, Vector3.up);
-            if (spinAxis.sqrMagnitude < 0.01f)
-                spinAxis = transform.right; // fallback if already nearly upright/upside down
-
-            float requiredOmega = (3f * Mathf.PI) / totalAirTime;
-            rb.angularVelocity = spinAxis.normalized * requiredOmega;
-
-            float elapsed = 0f;
-            float checkTimeout = 8f;
-            while (elapsed < checkTimeout)
+            foreach (var head in RetroPlayerTargets.RemoteHeads())
             {
-                elapsed += Time.deltaTime;
-                bool settled = rb.velocity.magnitude < 0.1f &&
-                               rb.angularVelocity.magnitude < 0.1f &&
-                               IsOnGround();
-
-                if (settled)
-                {
-                    isFlipping = false;
-                    ChangeState(State.Idle);
-                    yield break;
-                }
-                yield return null;
+                float d = damage * Mathf.Clamp01(1f - Vector3.Distance(head.position, origin) / radius);
+                if (d > 0f) RetroPlayerTargets.DamageRemote(head, d, who, self, DamageType.Blast);
             }
-            isFlipping = false;
-            ChangeState(State.Idle);
-        }
-        public override bool DeflectProjectiles() => true;
-
-        public IEnumerator FlipCor(Vector3 direction, float force)
-        {
-            SetArmHeightsTarget(1f);
-            if (joint != null) Destroy(joint);
-            if (tempRb != null) Destroy(tempRb.gameObject);
-
-            yield return new WaitForSeconds(0.3f);
-
-            const float MINE_MAX_JUMP_HEIGHT = 80f;
-            const float MINE_MIN_JUMP_HEIGHT = 5f; 
-
-            float height = MINE_MAX_JUMP_HEIGHT;
-            if (Physics.Raycast(transform.position, Vector3.up, out RaycastHit headHit, MINE_MAX_JUMP_HEIGHT))
+            foreach (var c in Physics.OverlapSphere(origin, radius, self.groundLayer, QueryTriggerInteraction.Ignore))
             {
-                height = Mathf.Clamp(headHit.point.y - transform.position.y - MINE_RADIUS, MINE_MIN_JUMP_HEIGHT, MINE_MAX_JUMP_HEIGHT);
+                var body = c.attachedRigidbody;
+                if (body && !body.isKinematic && !body.transform.IsChildOf(self.transform))
+                    body.AddExplosionForce(damage * 0.05f * body.mass, origin, radius, 0.3f, ForceMode.Impulse);
             }
-
-            this.EmitSound("rm_rmine_blip3");
-
-            float gravity = Mathf.Abs(Physics.gravity.y);
-            float timeToApex = Mathf.Sqrt(2f * height / gravity);
-            float totalAirTime = timeToApex * 2f;
-
-            float jumpVelocity = gravity * timeToApex;
-            rb.AddForce(transform.up * (jumpVelocity * rb.mass), ForceMode.Impulse);
-
-            rb.angularVelocity = ComputeFaceDownSpin(direction, totalAirTime);
-
-            ChangeState(State.Flipping);
-            StartCoroutine(CheckUpsideDownAfterFlip());
         }
 
-        public void Flip(Vector3 force, Vector3 torque)
+        void OpenHooks(bool bSilent = false)
         {
-            if (m_iFlipAttempts > m_IMaxFlipAttempts)
+            if (!bSilent) EmitSound("NPC_CombineMine.OpenHooks");
+            if (rb && !transform.parent) rb.isKinematic = false;
+            SetPoseParameterAllHooks(BOUNCEBOMB_HOOK_RANGE);
+        }
+
+        void CloseHooks()
+        {
+            if (!m_bLockSilently) EmitSound("NPC_CombineMine.CloseHooks");
+            m_bLockSilently = false;
+            SetPoseParameterAllHooks(0);
+            if (rb) rb.isKinematic = true;
+            m_iFlipAttempts = 0;
+        }
+
+        public void InputDisarm()
+        {
+            if (!m_bPlacedByPlayer && m_iMineState == (int)State.Armed)
             {
-                SetNextThink(int.MaxValue);
+                DestroyConstraint();
+                m_bDisarmed = true;
+                OpenHooks(false);
+                SetMineState((int)State.Dormant);
+            }
+        }
+
+        void OnPhysGunDrop(PhysGunDrop_t Reason)
+        {
+            m_hPhysicsAttacker = "player";
+            m_flLastPhysicsInfluenceTime = Time.time;
+            m_flTimeGrabbed = float.MaxValue;
+            m_bHeldByPhysgun = false;
+
+            if (m_iMineState == (int)State.Armed)
+            {
+                if (m_pConstraint && rb) rb.isKinematic = true;
+                Wake(false);
                 return;
             }
 
-            if (joint != null) { Destroy(joint); joint = null; }
-            if (tempRb != null) { Destroy(tempRb.gameObject); tempRb = null; }
-
-            this.EmitSound("rm_rmine_blip3");
-
-            float verticalVelocityAfter = rb.linearVelocity.y + Vector3.Dot(force, Vector3.up) / rb.mass;
-            float gravity = Mathf.Abs(Physics.gravity.y);
-
-            float totalAirTime = verticalVelocityAfter > 0f
-                ? (2f * verticalVelocityAfter / gravity)
-                : 0.5f;
-
-            rb.AddForce(force, ForceMode.Impulse);
-            rb.angularVelocity = ComputeFaceDownSpin(force, totalAirTime);
-
-            m_iFlipAttempts++;
-
-            if (currentState == State.Planted)
-                ChangeState(State.Idle);
+            if (Reason == PhysGunDrop_t.DROPPED_BY_CANNON)
+            {
+                m_bPlacedByPlayer = true;
+                OpenHooks(true);
+                SetMineState((int)State.Deploy);
+            }
+            else if (Reason == PhysGunDrop_t.LAUNCHED_BY_CANNON)
+            {
+                SetMineState((int)State.Launched);
+            }
         }
 
-        private Vector3 ComputeFaceDownSpin(Vector3 hintDirection, float totalAirTime)
+        void OnPhysGunPickup(PhysGunPickup_t reason)
         {
-            const float TARGET_RADIANS = 3f * Mathf.PI;
+            m_hPhysicsAttacker = "player";
+            m_flLastPhysicsInfluenceTime = Time.time;
+            m_iFlipAttempts = 0;
 
-            Vector3 flatHint = Vector3.ProjectOnPlane(
-                hintDirection.sqrMagnitude > 0.001f ? hintDirection : transform.forward,
-                Vector3.up
-            );
-            Vector3 spinAxis = flatHint.sqrMagnitude > 0.001f
-                ? Vector3.Cross(Vector3.up, flatHint.normalized).normalized
-                : transform.right;
-
-            float d = rb.angularDamping;
-            float requiredOmega;
-            if (d > 0.001f)
+            if (reason != PhysGunPickup_t.PUNTED_BY_CANNON)
             {
-                float decay = 1f - Mathf.Exp(-d * totalAirTime);
-                requiredOmega = TARGET_RADIANS * d / decay;
-            }
-            else
-            {
-                requiredOmega = TARGET_RADIANS / totalAirTime;
-            }
-
-            return spinAxis * requiredOmega;
-        }
-
-        private IEnumerator CheckUpsideDownAfterFlip()
-        {
-            float checkTimeout = 8f;
-            float elapsed = 0f;
-
-            while (elapsed < checkTimeout)
-            {
-                elapsed += Time.deltaTime;
-
-                bool settled = rb.velocity.magnitude < 0.1f &&
-                               rb.angularVelocity.magnitude < 0.1f &&
-                               IsOnGround();
-
-                if (settled)
+                if (m_iMineState == (int)State.Armed)
                 {
-                    if (Vector3.Dot(transform.up, Vector3.up) <= 0f)
-                        ForceKill();
-                    else
-                        ChangeState(State.Idle);
-                    yield break;
+                    UpdateLight(true, 255, 255, 0, 190);
+                    m_flTimeGrabbed = Time.time;
+                    m_bHeldByPhysgun = true;
+                    if (rb) rb.isKinematic = false;
+                    return;
                 }
 
-                yield return null;
-            }
+                m_bHeldByPhysgun = true;
+                if (m_iMineState == (int)State.Triggered) return;
 
-            if (currentState == State.Flipping)
-                ChangeState(State.Idle);
-        }
-
-        private bool IsOnGround()
-        {
-            return Physics.Raycast(transform.position, Vector3.down, out _, 0.2f, groundLayer);
-        }
-
-        public void ChangeState(State newState)
-        {
-            currentState = newState;
-            HandleStateChange();
-        }
-
-        public void TryPlanting()
-        {
-            if (currentState == State.Planted || currentState == State.Planting)
+                m_bDisarmed = false;
+                SetMineState((int)State.Deploy);
                 return;
+            }
 
-            StartCoroutine(PlantingSequence());
+            m_bHeldByPhysgun = false;
+            if (m_iMineState == (int)State.Triggered || m_iMineState == (int)State.Armed) return;
+
+            m_bDisarmed = false;
+            m_bPlacedByPlayer = true;
+            SetTouch(null);
+            SetThink(SettleThink);
+            SetNextThinkTime(Time.time + 0.1f);
+            m_flIgnoreWorldTime = Time.time + 0.1f;
         }
 
-        public IEnumerator PlantingSequence()
+        protected internal override bool UsePossessedAbility(Vector3 aim, bool reload)
         {
-            ChangeState(State.Planting);
-            SetArmHeightsTarget(0f);
-
-            float settleWaitTime = 0f;
-            while (true)
-            {
-                if (rb.velocity.magnitude < 0.1f && IsOnGround())
-                {
-                    settleWaitTime += Time.deltaTime;
-                    if (settleWaitTime > 0.5f)
-                        break;
-                }
-                else
-                {
-                    settleWaitTime = 0f;
-                }
-                yield return null;
-            }
-
-            RaycastHit hit;
-            if (!TraceLine(transform.position, transform.position + Vector3.down * 1f, out hit, groundLayer))
-            {
-                ChangeState(State.Idle);
-                yield break;
-            }
-
-            Rigidbody hitRb = hit.collider.GetComponent<Rigidbody>();
-            if (hitRb != null && !hitRb.isKinematic)
-            {
-                if (hitRb.mass <= 10f)
-                {
-                    Vector3 hopForce = new Vector3(
-                        Random.Range(-1000f, 1000f),
-                        2500f,
-                        Random.Range(-1000f, 1000f)
-                    );
-                    Flip(hopForce, new Vector3(160f, 0f, 160f));
-                    yield break;
-                }
-            }
-
-            float uprightDot = Vector3.Dot(transform.up, Vector3.up);
-            if (uprightDot <= 0.8f)
-            {
-                Flip(Vector3.up, new Vector3(1f, 0f, 0f));
-                yield break;
-            }
-
-            if (!IsValidLocation())
-            {
-                yield break;
-            }
-
-            Plant(hit.point, hit.normal);
-        }
-
-        private bool IsValidLocation()
-        {
+            if (reload) return false;
+            if (m_iMineState == (int)State.Triggered || m_iMineState == (int)State.Launched) ExplodeThink();
+            else SetMineState((int)State.Triggered);
             return true;
-        }
-
-        private void OnCollisionEnter(Collision collision)
-        {
-            if(launchedByPhysGun)
-            {
-                ForceKill();
-            }
-            TryPlantOnCollision(collision);
-        }
-
-        private void OnCollisionStay(Collision collision)
-        {
-            TryPlantOnCollision(collision);
-        }
-
-        private void TryPlantOnCollision(Collision collision)
-        {
-            if (currentState == State.Planted || currentState == State.Planting || currentState != State.Idle)
-                return;
-
-            if (((1 << collision.gameObject.layer) & groundLayer.value) == 0)
-                return;
-
-            if (rb.velocity.magnitude < 0.1f && Vector3.Dot(transform.up, Vector3.up) > 0.8f)
-            {
-                ContactPoint contact = collision.contacts[0];
-                StartCoroutine(PlantingOnCollision(contact.point, contact.normal));
-            }
-        }
-
-        private IEnumerator PlantingOnCollision(Vector3 point, Vector3 normal)
-        {
-            ChangeState(State.Planting);
-            SetArmHeightsTarget(0f);
-
-            yield return new WaitForSeconds(0.1f);
-
-            if (rb.velocity.magnitude < 0.1f && Vector3.Dot(transform.up, Vector3.up) > 0.8f)
-            {
-                Plant(point, normal);
-            }
-            else
-            {
-                ChangeState(State.Idle);
-            }
-        }
-
-        public void Plant(Vector3 position, Vector3 normal)
-        {
-            ChangeState(State.Planted);
-
-            plantedPosition = transform.position;
-            plantedRotation = transform.rotation;
-
-            GameObject tempRbObj = new GameObject("PantConstraint");
-            tempRbObj.transform.position = transform.position;
-            tempRbObj.transform.rotation = transform.rotation;
-            tempRb = tempRbObj.AddComponent<Rigidbody>();
-            tempRb.isKinematic = true;
-
-            joint = gameObject.AddComponent<ConfigurableJoint>();
-            joint.connectedBody = tempRb;
-
-            joint.xMotion = ConfigurableJointMotion.Locked;
-            joint.yMotion = ConfigurableJointMotion.Locked;
-            joint.zMotion = ConfigurableJointMotion.Locked;
-            joint.angularXMotion = ConfigurableJointMotion.Free;
-            joint.angularYMotion = ConfigurableJointMotion.Free;
-            joint.angularZMotion = ConfigurableJointMotion.Free;
-
-            joint.breakForce = JOINT_BREAK_FORCE;
-            joint.breakTorque = float.PositiveInfinity;
-
-            this.EmitSound("rm_combine_mine_deploy1");
-        }
-
-        public float UprightTime = 0f;
-        protected override void Think()
-        {
-            switch (currentState)
-            {
-                case State.Idle:
-                    if (TraceLine(transform.position, transform.position + Vector3.down * 0.1f, out RaycastHit hit, groundLayer))
-                    {
-                        //TryPlanting();
-                    }
-                    if (Vector3.Dot(transform.up, Vector3.up) < 0.1f && !isFlipping)
-                    {
-                        StartCoroutine(SelfRightCor());
-                    }
-                    break;
-
-                case State.Planted:
-                    if (Vector3.Dot(transform.up, Vector3.up) < 0.1f && !isFlipping)
-                    {
-                        StartCoroutine(SelfRightCor());
-                    }
-                    if (joint != null)
-                    {
-                        if (rb.angularVelocity.magnitude > 1f)
-                        {
-                            UprightTime += Time.deltaTime;
-                            if (UprightTime > 2f)
-                            {
-                                ChangeState(State.AttemptingUnplant);
-                                Destroy(joint);
-                                Destroy(tempRb.gameObject);
-                                joint = null;
-                                tempRb = null;
-                                this.EmitSound("rm_combine_mine_deactivate1");
-                            }
-                        }
-                        else
-                        {
-                            UprightTime = 0f;
-
-                            float uprightDot = Vector3.Dot(transform.up, Vector3.up);
-                            Quaternion currentRotation = transform.rotation;
-                            Quaternion targetRotation = plantedRotation;
-                            Quaternion newRotation = Quaternion.RotateTowards(currentRotation, targetRotation, 50f * Time.deltaTime);
-                            rb.MoveRotation(newRotation);
-                        }
-                    }
-                    break;
-            }
         }
     }
 }

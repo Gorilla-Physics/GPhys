@@ -101,7 +101,7 @@ namespace GPhys.Types.Achievements
                     continue;
                 }
 
-                // Single-line comments
+                // // comments
                 if (_source[_pos] == '/' && _pos + 1 < _source.Length && _source[_pos + 1] == '/')
                 {
                     _pos += 2;
@@ -110,7 +110,7 @@ namespace GPhys.Types.Achievements
                     continue;
                 }
 
-                // Multi-line comments
+                // /* comments */
                 if (_source[_pos] == '/' && _pos + 1 < _source.Length && _source[_pos + 1] == '*')
                 {
                     _pos += 2;
@@ -163,14 +163,14 @@ namespace GPhys.Types.Achievements
 
         private AchievementToken ReadString()
         {
-            _pos++; // skip opening quote
+            _pos++; // hop over the opening quote
             var sb = new StringBuilder();
 
             while (_pos < _source.Length && _source[_pos] != '"')
             {
                 if (_source[_pos] == '\\' && _pos + 1 < _source.Length)
                 {
-                    _pos++; // skip backslash
+                    _pos++; // hop over the backslash
                     char escaped = _source[_pos];
                     switch (escaped)
                     {
@@ -193,7 +193,7 @@ namespace GPhys.Types.Achievements
                 throw new Exception($"Unterminated string literal at position {_pos}");
 
             string value = sb.ToString();
-            _pos++; // skip closing quote
+            _pos++; // hop over the closing quote
             return new AchievementToken(AchievementTokenType.String, value);
         }
     }

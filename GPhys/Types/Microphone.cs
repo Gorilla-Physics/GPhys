@@ -317,7 +317,7 @@ namespace GPhys.Types
 
             if (m_speakerAudioSources.Count < m_maxConcurrentSounds)
             {
-                var newSource = m_speaker.AddComponent<AudioSource>();
+                var newSource = m_speaker.AddEmitter();
                 m_speakerAudioSources.Add(newSource);
                 return newSource;
             }

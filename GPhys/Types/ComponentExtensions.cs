@@ -1,4 +1,4 @@
-﻿// GPhys - Gorilla Physics
+// GPhys - Gorilla Physics
 // Basically Garry's Mod in Gorilla Tag
 //
 // Copyright (C) 2024-2026  Rhosyn Celyn
@@ -277,7 +277,7 @@ namespace GPhys.Types
             {
                 PlayClipsAtPoint(sounds, pos, volume);
             }
-            // also play a metal hit
+            // and a metal clonk on top
             var metalSound = ImpactSoundManager.Instance.GetRandomSound(ImpactSoundManager.SurfaceType.Metal, impactType);
             if (metalSound != null)
             {
@@ -672,63 +672,13 @@ namespace GPhys.Types
         public static void WarpThroughPortal(this GTPlayer gtplayer, Portal inPortal, Portal outPortal)
         {
             float now = Time.time;
-            // prevent rapid warping and prevent re-entering the same portal for 0.2s
-            if ((lastWarpTime > 0 && now - lastWarpTime < warpCooldown) ||
-                (lastInPortal == outPortal && lastOutPortal == inPortal && now - lastWarpTime < portalReentryCooldown))
-                return;
+            if (lastWarpTime >= 0f && (now - lastWarpTime < warpCooldown ||
+                lastInPortal == outPortal && lastOutPortal == inPortal && now - lastWarpTime < portalReentryCooldown)) return;
 
+            if (!PortalPlayerTransit.Warp(gtplayer, inPortal, outPortal)) return;
             lastWarpTime = now;
             lastInPortal = inPortal;
             lastOutPortal = outPortal;
-            var inTransform = inPortal.transform;
-            var outTransform = outPortal.transform;
-            Vector3 velocity = gtplayer.GetComponent<Rigidbody>().velocity;
-            baseMask = GTPlayer.Instance.locomotionEnabledLayers;
-
-
-            GTHealth.Instance.StartCoroutine(WarpThroughPortalCoroutine(gtplayer, outTransform, 0.015f, velocity));
-        }
-
-        private static IEnumerator WarpThroughPortalCoroutine(GTPlayer gtplayer, Transform outTransform, float duration, Vector3 velocity)
-        {
-            float timer = 0f;
-            WaitForFixedUpdate waitForFixed = new WaitForFixedUpdate();
-            GTPlayer.Instance.bodyCollider.isTrigger = true;
-            GTPlayer.Instance.headCollider.isTrigger = true;
-            gtplayer.bodyCollider.enabled = false;
-            gtplayer.headCollider.enabled = false;
-
-            GTPlayer.Instance.locomotionEnabledLayers = layerMask;
-
-            gtplayer.GetComponent<Rigidbody>().isKinematic = true;
-            while (timer < duration)
-            {
-                gtplayer.TeleportTo(outTransform.position, Quaternion.Euler(outTransform.rotation.x, 0, outTransform.rotation.z), true, true);
-                GayPatch.TeleportPlayer(outTransform.position);
-                Physics.SyncTransforms();
-                gtplayer.GetComponent<Rigidbody>().isKinematic = true;
-                Traverse.Create(gtplayer).Field("lastLeftHandPosition")
-        .SetValue(gtplayer.LeftHand.handFollower.transform.position);
-                Traverse.Create(gtplayer).Field("lastRightHandPosition")
-                    .SetValue(gtplayer.LeftHand.handFollower.transform.position);
-
-                Traverse.Create(gtplayer).Field("lastPosition").SetValue(outTransform.position);
-                Traverse.Create(gtplayer).Field("lastOpenHeadPosition")
-                    .SetValue(gtplayer.headCollider.transform.position);
-                yield return waitForFixed;
-                timer += Time.fixedDeltaTime;
-            }
-
-            gtplayer.GetComponent<Rigidbody>().isKinematic = false;
-            gtplayer.bodyCollider.enabled = true;
-            gtplayer.headCollider.enabled = true;
-            gtplayer.bodyCollider.isTrigger = false;
-            gtplayer.headCollider.isTrigger = false;
-            gtplayer.locomotionEnabledLayers = baseMask;
-            // Quaternion lastRotation = gtplayer.transform.GetChild(0).rotation;
-            // gtplayer.transform.GetChild(0).rotation = Quaternion.Euler(outTransform.rotation.x, outTransform.rotation.y, outTransform.rotation.z);
-            GTHealth.Instance.DoLaunch(outTransform.up * velocity.magnitude);
-            GTHealth.Instance.StartCoroutine(QuicklyRotatePlayerToWorldUp(gtplayer, 0.2f));
         }
 
         public static IEnumerator QuicklyRotatePlayerToWorldUp(this GTPlayer gtplayer, float duration = 0.2f)

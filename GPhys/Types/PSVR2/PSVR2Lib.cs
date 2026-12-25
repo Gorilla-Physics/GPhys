@@ -27,38 +27,25 @@ namespace GPhys.Types.PSVR2
         private bool m_isConnected = false;
         private bool m_eyeTrackingEnabled = false;
 
-        // Eye tracking data cache
+        // last thing the eyes said
         private CommandDataServerGazeDataResult m_cachedGazeData;
         private bool m_hasValidGazeData = false;
 
-        // Controller vibration state
         private Dictionary<EVRControllerType, bool> m_controllerEffectStates = new Dictionary<EVRControllerType, bool>();
 
-        // Events
+        // events
         public event Action OnConnected;
         public event Action OnDisconnected;
         public event Action<CommandDataServerGazeDataResult> OnEyeTrackingDataReceived;
         #endregion
 
         #region Properties
-        /// <summary>
-        /// Gets whether the PSVR2 client is connected and running
-        /// </summary>
         public bool IsConnected => m_isConnected && m_ipcClient != null && !m_ipcClient.didFail;
 
-        /// <summary>
-        /// Gets whether eye tracking is currently enabled and providing data
-        /// </summary>
         public bool IsEyeTrackingActive => m_eyeTrackingEnabled && IsConnected && m_hasValidGazeData;
 
-        /// <summary>
-        /// Gets the latest eye tracking data
-        /// </summary>
         public CommandDataServerGazeDataResult LatestEyeTrackingData => m_cachedGazeData;
 
-        /// <summary>
-        /// Gets whether valid eye tracking data is available
-        /// </summary>
         public bool HasValidEyeTrackingData => m_hasValidGazeData;
         #endregion
 
@@ -105,21 +92,17 @@ namespace GPhys.Types.PSVR2
             }
             catch (Exception ex)
             {
-                Debug.LogError($"[PSVR2Lib] Failed to initialize PSVR2 connection: {ex.Message}");
+                Log.Error($"[PSVR2Lib] Failed to initialize PSVR2 connection: {ex.Message}");
             }
         }
         #endregion
 
         #region Connection Management
-        /// <summary>
-        /// Attempts to connect to the PSVR2 IPC server
-        /// </summary>
-        /// <returns>True if connection was successful</returns>
         public bool ConnectToPSVR2()
         {
             if (m_ipcClient == null)
             {
-                Debug.LogError("[PSVR2Lib] IPC client is null. Cannot connect.");
+                Log.Warn("[PSVR2Lib] No PSVR2 IPC client (PSVR2 Toolkit isn't running); skipping PSVR2.");
                 return false;
             }
 
@@ -128,20 +111,17 @@ namespace GPhys.Types.PSVR2
 
             if (success)
             {
-                Debug.Log("[PSVR2Lib] Successfully connected to PSVR2");
+                Log.Info("[PSVR2Lib] Successfully connected to PSVR2");
                 OnConnected?.Invoke();
             }
             else
             {
-                Debug.LogWarning("[PSVR2Lib] Failed to connect to PSVR2");
+                Log.Warn("[PSVR2Lib] Failed to connect to PSVR2");
             }
 
             return success;
         }
 
-        /// <summary>
-        /// Disconnects from the PSVR2 IPC server
-        /// </summary>
         public void DisconnectFromPSVR2()
         {
             if (m_ipcClient != null)
@@ -151,14 +131,11 @@ namespace GPhys.Types.PSVR2
                 m_eyeTrackingEnabled = false;
                 m_hasValidGazeData = false;
 
-                Debug.Log("[PSVR2Lib] Disconnected from PSVR2");
+                Log.Info("[PSVR2Lib] Disconnected from PSVR2");
                 OnDisconnected?.Invoke();
             }
         }
 
-        /// <summary>
-        /// Attempts to reconnect to PSVR2 if disconnected
-        /// </summary>
         public bool TryReconnect()
         {
             if (!IsConnected)
@@ -170,39 +147,30 @@ namespace GPhys.Types.PSVR2
         #endregion
 
         #region Eye Tracking
-        /// <summary>
-        /// Enables eye tracking data collection
-        /// </summary>
         public void EnableEyeTracking()
         {
             if (!IsConnected)
             {
-                Debug.LogWarning("[PSVR2Lib] Cannot enable eye tracking - not connected to PSVR2");
+                Log.Warn("[PSVR2Lib] Cannot enable eye tracking - not connected to PSVR2");
                 return;
             }
 
             m_eyeTrackingEnabled = true;
-            Debug.Log("[PSVR2Lib] Eye tracking enabled");
+            Log.Info("[PSVR2Lib] Eye tracking enabled");
         }
 
-        /// <summary>
-        /// Disables eye tracking data collection
-        /// </summary>
         public void DisableEyeTracking()
         {
             m_eyeTrackingEnabled = false;
             m_hasValidGazeData = false;
-            Debug.Log("[PSVR2Lib] Eye tracking disabled");
+            Log.Info("[PSVR2Lib] Eye tracking disabled");
         }
 
-        /// <summary>
-        /// Updates eye tracking data from the IPC client
-        /// </summary>
         private void UpdateEyeTrackingData()
         {
             var gazeData = m_ipcClient.RequestEyeTrackingData();
 
-            // Check if we have valid data
+            // is any of this usable
             bool hasValidLeftEye = gazeData.leftEye.isGazeOriginValid || gazeData.leftEye.isGazeDirValid;
             bool hasValidRightEye = gazeData.rightEye.isGazeOriginValid || gazeData.rightEye.isGazeDirValid;
 
@@ -214,10 +182,6 @@ namespace GPhys.Types.PSVR2
             }
         }
 
-        /// <summary>
-        /// Gets the combined gaze direction from both eyes
-        /// </summary>
-        /// <returns>Combined gaze direction as Unity Vector3</returns>
         public Vector3 GetCombinedGazeDirection()
         {
             if (!HasValidEyeTrackingData)
@@ -253,10 +217,6 @@ namespace GPhys.Types.PSVR2
             return ((leftGaze + rightGaze) / validEyes).normalized;
         }
 
-        /// <summary>
-        /// Gets the average pupil diameter from both eyes
-        /// </summary>
-        /// <returns>Average pupil diameter in millimeters</returns>
         public float GetAveragePupilDiameter()
         {
             if (!HasValidEyeTrackingData)
@@ -280,10 +240,6 @@ namespace GPhys.Types.PSVR2
             return validEyes > 0 ? totalDiameter / validEyes : 0f;
         }
 
-        /// <summary>
-        /// Checks if either eye is blinking
-        /// </summary>
-        /// <returns>True if either eye is detected as blinking</returns>
         public bool IsBlinking()
         {
             if (!HasValidEyeTrackingData)
@@ -297,10 +253,6 @@ namespace GPhys.Types.PSVR2
         #endregion
 
         #region Controller Haptics and Trigger Effects
-        /// <summary>
-        /// Disables all trigger effects on the specified controller
-        /// </summary>
-        /// <param name="controllerType">Which controller(s) to disable effects on</param>
         public void DisableTriggerEffects(EVRControllerType controllerType)
         {
             if (!IsConnected) return;
@@ -308,15 +260,9 @@ namespace GPhys.Types.PSVR2
             m_ipcClient.TriggerEffectDisable(controllerType);
             m_controllerEffectStates[controllerType] = false;
 
-            Debug.Log($"[PSVR2Lib] Disabled trigger effects for {controllerType} controller");
+            Log.Info($"[PSVR2Lib] Disabled trigger effects for {controllerType} controller");
         }
 
-        /// <summary>
-        /// Applies simple feedback effect to controller trigger
-        /// </summary>
-        /// <param name="controllerType">Which controller to apply effect to</param>
-        /// <param name="position">Position on trigger (0-255)</param>
-        /// <param name="strength">Strength of effect (0-255)</param>
         public void ApplyTriggerFeedback(EVRControllerType controllerType, byte position, byte strength)
         {
             if (!IsConnected) return;
@@ -325,13 +271,6 @@ namespace GPhys.Types.PSVR2
             m_controllerEffectStates[controllerType] = strength > 0;
         }
 
-        /// <summary>
-        /// Applies weapon-style trigger effect (resistance between two positions)
-        /// </summary>
-        /// <param name="controllerType">Which controller to apply effect to</param>
-        /// <param name="startPosition">Start position (0-255)</param>
-        /// <param name="endPosition">End position (0-255)</param>
-        /// <param name="strength">Strength of effect (0-255)</param>
         public void ApplyWeaponTriggerEffect(EVRControllerType controllerType, byte startPosition, byte endPosition, byte strength)
         {
             if (!IsConnected) return;
@@ -340,13 +279,6 @@ namespace GPhys.Types.PSVR2
             m_controllerEffectStates[controllerType] = strength > 0;
         }
 
-        /// <summary>
-        /// Applies vibration effect to controller trigger
-        /// </summary>
-        /// <param name="controllerType">Which controller to apply effect to</param>
-        /// <param name="position">Position on trigger (0-255)</param>
-        /// <param name="amplitude">Vibration amplitude (0-255)</param>
-        /// <param name="frequency">Vibration frequency (0-255)</param>
         public void ApplyTriggerVibration(EVRControllerType controllerType, byte position, byte amplitude, byte frequency)
         {
             if (!IsConnected) return;
@@ -355,11 +287,6 @@ namespace GPhys.Types.PSVR2
             m_controllerEffectStates[controllerType] = amplitude > 0;
         }
 
-        /// <summary>
-        /// Applies multiple position feedback effect
-        /// </summary>
-        /// <param name="controllerType">Which controller to apply effect to</param>
-        /// <param name="strengthArray">Array of 10 strength values for different positions</param>
         public void ApplyMultiplePositionFeedback(EVRControllerType controllerType, byte[] strengthArray)
         {
             if (!IsConnected || strengthArray == null || strengthArray.Length != 10) return;
@@ -368,14 +295,6 @@ namespace GPhys.Types.PSVR2
             m_controllerEffectStates[controllerType] = System.Array.Exists(strengthArray, s => s > 0);
         }
 
-        /// <summary>
-        /// Applies slope feedback effect (gradient between positions)
-        /// </summary>
-        /// <param name="controllerType">Which controller to apply effect to</param>
-        /// <param name="startPosition">Start position (0-255)</param>
-        /// <param name="endPosition">End position (0-255)</param>
-        /// <param name="startStrength">Start strength (0-255)</param>
-        /// <param name="endStrength">End strength (0-255)</param>
         public void ApplySlopeFeedback(EVRControllerType controllerType, byte startPosition, byte endPosition, byte startStrength, byte endStrength)
         {
             if (!IsConnected) return;
@@ -384,12 +303,6 @@ namespace GPhys.Types.PSVR2
             m_controllerEffectStates[controllerType] = startStrength > 0 || endStrength > 0;
         }
 
-        /// <summary>
-        /// Applies multiple position vibration effect
-        /// </summary>
-        /// <param name="controllerType">Which controller to apply effect to</param>
-        /// <param name="frequency">Vibration frequency (0-255)</param>
-        /// <param name="amplitudeArray">Array of 10 amplitude values for different positions</param>
         public void ApplyMultiplePositionVibration(EVRControllerType controllerType, byte frequency, byte[] amplitudeArray)
         {
             if (!IsConnected || amplitudeArray == null || amplitudeArray.Length != 10) return;
@@ -398,19 +311,11 @@ namespace GPhys.Types.PSVR2
             m_controllerEffectStates[controllerType] = System.Array.Exists(amplitudeArray, a => a > 0);
         }
 
-        /// <summary>
-        /// Checks if trigger effects are currently active on a controller
-        /// </summary>
-        /// <param name="controllerType">Controller to check</param>
-        /// <returns>True if effects are active</returns>
         public bool IsTriggerEffectActive(EVRControllerType controllerType)
         {
             return m_controllerEffectStates.ContainsKey(controllerType) && m_controllerEffectStates[controllerType];
         }
 
-        /// <summary>
-        /// Disables all trigger effects on all controllers
-        /// </summary>
         public void DisableAllTriggerEffects()
         {
             DisableTriggerEffects(EVRControllerType.Both);
@@ -418,20 +323,12 @@ namespace GPhys.Types.PSVR2
         #endregion
 
         #region Utility Methods
-        /// <summary>
-        /// Converts GazeVector3 to Unity Vector3
-        /// </summary>
-        /// <param name="gazeVector">PSVR2 gaze vector</param>
-        /// <returns>Unity Vector3</returns>
+        // claudes plan (sleepy version). who raised this api
         public static Vector3 GazeVectorToUnity(GazeVector3 gazeVector)
         {
             return new Vector3(gazeVector.x, gazeVector.y, gazeVector.z);
         }
 
-        /// <summary>
-        /// Gets a human-readable status string for debugging
-        /// </summary>
-        /// <returns>Status information string</returns>
         public string GetStatusString()
         {
             var sb = new StringBuilder();

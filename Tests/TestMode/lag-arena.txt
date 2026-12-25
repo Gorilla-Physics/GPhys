@@ -1,0 +1,22 @@
+# Scanner lag in TestArena
+# arena
+wait_ready 300
+wait 10
+perf reset
+hitches 0 25
+spawn City_Scanner 0 6 10
+wait 3
+hitches 4 25
+perf
+wait 40
+hitches 41 25
+perf
+spawn Shield_Scanner 5 6 10
+wait 3
+hitches 4 25
+wait 40
+hitches 41 25
+perf
+npcs
+errors
+quit

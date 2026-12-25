@@ -90,6 +90,7 @@ namespace GPhys.Types.Patches
             catch (Exception e)
             {
                 // uh oh that was a stinkekr
+                Log.Chatty($"GayPatch.Prefix shrugged off {e.GetType().Name}: {e.Message}");
             }
 
             return true;

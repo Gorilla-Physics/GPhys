@@ -31,9 +31,6 @@ namespace GPhys.Types.Maps.Xen
 {
     public class XenMines : GMap
     {
-        /// <summary>
-        /// Initializes a new instance of the <see cref="TestRoom1"/> class.
-        /// </summary>
         public XenMines() : base()
         {
         }
@@ -43,14 +40,13 @@ namespace GPhys.Types.Maps.Xen
 
         protected override void OnRoomLoad()
         {
-            Debug.Log("Mines loaded.");
+            Log.Info("Mines loaded.");
             VRGUI.Instance.ShowCaptionsText("Die... you all die... you all die...", Color.brown, 8.55f, false);
             GlobalEffects.ScreenEffects.Instance.FlashScreen(12f, Color.black);
             _ = RunAfterDelay(8550, () => VRGUI.Instance.ShowChapterText("INTERLOPER", 6f));
             _ = RunAfterDelay(5550, () => MusicPlayer.PlayMusic(10, true));
             XenStealth.Instance.OnAlertAllNPCs += () =>
             {
-                // spawn 2 alien controllers at -2.079395, 9.7, -46.57879
                 Vector3 spawnPos = new Vector3(-2.079395f, 9.7f, -46.57879f);
                 Plugin.Instance.SpawnAlienController(spawnPos, Quaternion.identity);
                 GameObject tpEffect = Object.Instantiate(Plugin.Instance.TPTPrtedPrefab, spawnPos, Quaternion.identity);

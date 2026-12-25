@@ -45,7 +45,7 @@ namespace GPhys.Types.Maps
 
         public static void EnterIfWeCan()
         {
-            // if its our first time, enter the map, otherwise do nothing
+            // first time here? in you go. otherwise carry on
             if(PlayerPrefs.GetInt("GPhys_FirstImpression_Entered", 0) == 0)
             {
                 PlayerPrefs.SetInt("GPhys_FirstImpression_Entered", 1);
@@ -90,18 +90,17 @@ namespace GPhys.Types.Maps
         {
             if (anchor == null)
             {
-                Debug.LogWarning($"[FirstImpression] Missing audio anchor for '{clipName}'.");
+                Log.Warn($"[FirstImpression] Missing audio anchor for '{clipName}'.");
                 return;
             }
 
-            // Already-published scene bundles still contain the original sources.
             if (anchor.TryGetComponent<AudioSource>(out var original))
                 original.enabled = false;
 
             var clip = PrecacheAsset<AudioClip>(clipName);
             if (clip == null)
             {
-                Debug.LogWarning($"[FirstImpression] Could not load '{clipName}' from the main GPhys bundle.");
+                Log.Warn($"[FirstImpression] Could not load '{clipName}' from the main GPhys bundle.");
                 return;
             }
 
@@ -113,7 +112,7 @@ namespace GPhys.Types.Maps
             source.clip = clip;
             source.playOnAwake = true;
             source.loop = true;
-            source.volume = volume;
+            source.volume = volume * 0.56f;
             source.pitch = pitch;
             source.spatialBlend = spatialBlend;
             source.rolloffMode = rolloff;

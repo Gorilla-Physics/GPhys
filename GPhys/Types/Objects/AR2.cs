@@ -13,448 +13,175 @@
 // THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND.
 // See the GPhys License for details.
 
-using System;
-using System.Collections.Generic;
-using System.Text;
 using UnityEngine;
-using UnityEngine.InputSystem;
-using GPhys.Abstracts;
 
 namespace GPhys.Types.Objects
 {
-    public class AR2 : GWeapon
+    public class AR2 : HLVRMagFed
     {
+        private static AudioClip[] _ShotClips;
+        internal static AudioClip[] ShotClips => _ShotClips ??= new AudioClip[]
+        {
+            GSounds.Get("AR2_fire1_DAv01a"), GSounds.Get("AR2_fire1_DAv01b"), GSounds.Get("AR2_fire1_DAv01c"), GSounds.Get("AR2_fire1_DAv01d"),
+        };
+        internal static AudioClip ShotSound => GSounds.Get("ar_2fire1");
+        internal static AudioClip ReloadFirst => GSounds.Get("ar2_reload");
+        internal static AudioClip ReloadLast => GSounds.Get("ar2_reload_push");
+        internal static AudioClip AltFireSound => GSounds.Get("ar2secondar");
+        internal static AudioClip Charge => GSounds.Get("ar2_charging");
+
         public bool gunShipShoots = false;
-
-        private Vector3 recoilOffset = Vector3.zero;
-        private Vector3 recoilVelocity = Vector3.zero;
-        private float recoilAmount = 0.15f;
-        private float recoilSmoothTime = 0.05f;
-        private Transform recoilHand = null;
-
         public ParticleSystem bellyParticle;
-
-        private Quaternion recoilRotation = Quaternion.identity;
-        private float recoilRotationAmount = 6f;
-        private float recoilRotationSmoothTime = 0.03f;
-
-        private Quaternion? originalHandLocalRotation = null;
-        private Vector3 accumulatedRecoilRotation = Vector3.zero;
-
-        private Vector3? originalHandLocalPosition = null;
-
-        private const float TRIGGER_THRESHOLD = 0.5f;
-        private const float RECOIL_RESET_THRESHOLD_SQR = 0.0001f;
-        private const float ROTATION_RESET_THRESHOLD_SQR = 0.1f;
-        private const float BULLET_HOLE_OFFSET = 0.001f;
-        private readonly Vector3 forwardRecoil = -Vector3.forward;
-
         public AudioClip ar2ShotSound;
         public AudioClip ar2AltFireSound;
-        public AudioClip ar2ReloadFirst;
-        public AudioClip ar2ReloadLast;
         public AudioClip ar2Charge;
 
-        private Dictionary<Texture2D, Texture2D> readableCache =
-            new Dictionary<Texture2D, Texture2D>();
+        private bool triggerWasDown;
+        private bool secondaryWasDown;
+        private bool shotDelayed;
+        private float delayedFireTime;
+        private int shotsFired;
 
-        private bool shotDelayed = false;
-        private float delayedFireTime = 0f;
-        private int shotsFired = 0;
-        private float altFireRadius = 10f;
-        private float altFireDuration = 2f;
-        private float altFireMass = 150f;
+        public override HLVRAmmoKind PocketKind => HLVRAmmoKind.AR2;
+        protected override Vector3 GunMove => new Vector3(-3.6f, -6.6f, -1.1f);
+        protected override HandRest SupportRest => new HandRest(GripStyle.Under, "foregrip", new Vector3(-.022f, -.002f, .017f), new FingerCurl(.55f, .651f, .508f), new Vector3(0f, 0f, -13f));
+        protected override HandRest RackRest => new HandRest(GripStyle.Over, null, new Vector3(-.072f, .048f, 0f), FingerCurl.Pinch);
+        protected override int ClipSize => 30;
+        protected override string RackBoneName => "v_irifle.bolt";
+        public override float RackTravel => .05f;
+        protected override string MagInSound => "ar2_reload";
+        protected override string RackBackSound => "ar2_reload_rotate";
+        protected override string RackForwardSound => "ar2_reload_push";
 
         private void Start()
         {
-            currentAmmo = maxAmmo;
-            audioSource = GetComponent<AudioSource>();
-            if (audioSource == null)
-                audioSource = gameObject.AddComponent<AudioSource>();
-
-            devHoldable = GetComponent<GPhysHoldable>();
-            //rb = GetComponent<Rigidbody>();
-
-            bellyParticle = transform.FindBone("bellyparticle").GetComponent<ParticleSystem>();
-
+            CacheParts();
+            InitMag();
+            HLVRAmmo.Give(HLVRAmmoKind.AR2AltFire, 1);
             fireCooldown = 0.1f;
-            maxAmmo = 30;
-            damage = 11f;
+            damage = 8f;
+            if (ar2AltFireSound == null) ar2AltFireSound = AltFireSound;
+            if (ar2Charge == null) ar2Charge = Charge;
+            PlayState("idle");
         }
 
-        public bool didAltFireThisFrame = false;
-        public void Update()
+        private void Update()
         {
-            bool inHand = devHoldable.isHeld && devHoldable.isMine;
-            bool inLeftHand = false;
-
-            if (inHand)
+            if (shotDelayed && Time.time > delayedFireTime) DelayedAttack();
+            if (!HeldByMe())
             {
-               // rb.isKinematic = true;
+                triggerWasDown = false;
+                secondaryWasDown = false;
+                return;
+            }
+            if (!canShoot && Time.time - lastShotTime >= fireCooldown && !shotDelayed) canShoot = true;
+            HandleReloadInput();
 
-                float triggerValue = !Keyboard.current.xKey.isPressed
-                    ? ControllerInputPoller.TriggerFloat(
-                        inLeftHand
-                            ? UnityEngine.XR.XRNode.LeftHand
-                            : UnityEngine.XR.XRNode.RightHand
-                    )
-                    : 1f;
+            bool secondary = SecondaryPressed(false);
+            if (secondary && !secondaryWasDown && !shotDelayed) SecondaryAttack();
+            secondaryWasDown = secondary;
 
-                bool reloadPressed =
-                    (
-                        inLeftHand
-                            ? ControllerInputPoller.instance.leftControllerSecondaryButton
-                            : ControllerInputPoller.instance.rightControllerSecondaryButton
-                    ) || Keyboard.current.bKey.wasPressedThisFrame;
-
-                bool altFirePressed =
-                    (
-                        inLeftHand
-                            ? ControllerInputPoller.instance.leftControllerPrimaryButton
-                            : ControllerInputPoller.instance.rightControllerPrimaryButton
-                    ) || Keyboard.current.gKey.wasPressedThisFrame;
-
-                if (shotDelayed && Time.time > delayedFireTime)
+            bool trigger = TriggerHeld(false);
+            if (trigger && canShoot && !shotDelayed && !HLVRHands.HoldingRack)
+            {
+                if (gunShipShoots || chambered) Shoot(false);
+                else if (!triggerWasDown)
                 {
-                    DelayedAttack();
-                }
-
-                if (altFirePressed && !isReloading && !didAltFireThisFrame && !shotDelayed)
-                {
-                    SecondaryAttack();
-                    didAltFireThisFrame = true;
-                }
-                else if (didAltFireThisFrame && !altFirePressed)
-                {
-                    didAltFireThisFrame = false;
-                }
-
-                if (reloadPressed && !isReloading && currentAmmo < maxAmmo && !shotDelayed)
-                {
-                    StartReload();
-                }
-
-                if (recoilHand != null)
-                {
-                    ProcessRecoil();
-                }
-
-                if (triggerValue > TRIGGER_THRESHOLD && canShoot && !isReloading && !shotDelayed)
-                {
-                    if (!hasPlayedTriggerSound)
-                    {
-                        Shoot(inLeftHand);
-                        hasPlayedTriggerSound = true;
-                    }
-                }
-                else if (triggerValue <= TRIGGER_THRESHOLD)
-                {
-                    hasPlayedTriggerSound = false;
-                }
-
-                if (!canShoot && Time.time - lastShotTime >= fireCooldown)
-                {
-                    canShoot = true;
-                    hasPlayedTriggerSound = false;
-                }
-
-                if (gunShipShoots)
-                {
-                    canShoot = true;
-                    hasPlayedTriggerSound = false;
+                    PlaySound("ar2_empty");
+                    PlayState("dryfire");
                 }
             }
-            else
-            {
-               // rb.isKinematic = false;
-                ResetRecoil();
-            }
+            triggerWasDown = trigger;
         }
 
-        private void ProcessRecoil()
+        protected override void OnRanDry() => PlayState("idle_empty");
+
+        protected override void OnRackForward()
         {
-            recoilOffset = Vector3.SmoothDamp(
-                recoilOffset,
-                Vector3.zero,
-                ref recoilVelocity,
-                recoilSmoothTime * 0.5f
-            );
-
-            float dampingFactor = Time.deltaTime / (recoilRotationSmoothTime * 3f);
-            accumulatedRecoilRotation = Vector3.Slerp(
-                accumulatedRecoilRotation,
-                Vector3.zero,
-                dampingFactor
-            );
-
-            recoilHand.localPosition += recoilOffset;
-
-            Quaternion recoilDelta = Quaternion.Euler(accumulatedRecoilRotation);
-            recoilHand.localRotation = recoilHand.localRotation * recoilDelta;
-
-            if (
-                recoilOffset.sqrMagnitude < RECOIL_RESET_THRESHOLD_SQR
-                && accumulatedRecoilRotation.sqrMagnitude < ROTATION_RESET_THRESHOLD_SQR
-            )
-            {
-                ResetRecoil();
-            }
+            base.OnRackForward();
+            if (chambered) PlayState("idle");
         }
 
         private void SecondaryAttack()
         {
-            if (shotDelayed)
+            if (shotDelayed) return;
+            if (HLVRAmmo.Take(HLVRAmmoKind.AR2AltFire, 1) <= 0)
+            {
+                PlaySound("ar2_empty");
                 return;
-
+            }
             shotDelayed = true;
-            delayedFireTime = Time.time + ar2AltFireSound.length * 0.5f;
+            float delay = ar2AltFireSound != null ? Mathf.Min(0.5f, ar2AltFireSound.length * 0.5f) : 0.5f;
+            delayedFireTime = Time.time + delay;
             canShoot = false;
             lastShotTime = Time.time;
-
-            if (audioSource != null && ar2Charge != null)
-            {
-                audioSource.PlayOneShot(ar2Charge);
-            }
-            if(bellyParticle != null)
-            {
-                bellyParticle.Play();
-            }
-
-            VibrationManager.GunshotVibration(
-                //devHoldable.InLeftHand
-                false);
+            GPhys.PhysNetwork.PhysNetworking.SendWeaponAction(devHoldable, "ar2charge");
+            PlayAltChargeEffects();
+            VibrationManager.GunshotVibration(false);
             EZBHaptic.GPhysHaptics.PlayWeaponHaptic("ar2", "altfire");
+        }
+
+        internal void PlayAltChargeEffects()
+        {
+            PlayClip(ar2Charge);
+            bellyParticle?.Play();
+        }
+
+        internal void PlayAltFireSound() => PlayClip(ar2AltFireSound);
+
+        internal void ReplayAltFire(string payload)
+        {
+            PlayAltFireSound();
+            if (string.IsNullOrEmpty(payload) || !shootPoint) return;
+            var fields = payload.Split(';');
+            if (fields.Length != 6 ||
+                !GPhys.Types.Networking.WeaponNetworkMessage.TryReadVector(string.Join(";", fields, 0, 3), out var position) ||
+                !GPhys.Types.Networking.WeaponNetworkMessage.TryReadVector(string.Join(";", fields, 3, 3), out var direction) ||
+                direction.sqrMagnitude is < .98f or > 1.02f || (position - shootPoint.position).sqrMagnitude > 64f) return;
+            Plugin.Instance.SpawnCombineBall(position, Quaternion.LookRotation(direction), direction * CombineBall.LaunchSpeed,
+                tracked: false, cosmetic: true);
         }
 
         private void DelayedAttack()
         {
             shotDelayed = false;
-
-            if (audioSource != null && ar2AltFireSound != null)
-            {
-                audioSource.PlayOneShot(ar2AltFireSound);
-            }
-
-            VibrationManager.GunshotVibration(
-                //devHoldable.InLeftHand
-                false);
-
-            Vector3 velocity = shootPoint.forward * 10f;
-
-            Plugin.Instance.SpawnCombineBall(shootPoint.position, shootPoint.rotation, velocity);
-
-            Transform handTransform =// devHoldable.InLeftHand
-                false
-                ? GorillaTagger.Instance.leftHandTransform
-                : GorillaTagger.Instance.rightHandTransform;
-
-            DoRecoil(handTransform, true);      
-
+            Vector3 aim = DesktopMouse.AimFrom(shootPoint.position, shootPoint.forward);
+            GPhys.PhysNetwork.PhysNetworking.SendWeaponAction(devHoldable, "ar2fire",
+                GPhys.Types.Networking.WeaponNetworkMessage.FormatVector(shootPoint.position) + ";" +
+                GPhys.Types.Networking.WeaponNetworkMessage.FormatVector(aim));
+            PlayAltFireSound();
+            VibrationManager.GunshotVibration(false);
+            Vector3 velocity = aim * CombineBall.LaunchSpeed;
+            Plugin.Instance.SpawnCombineBall(shootPoint.position, Quaternion.LookRotation(aim, shootPoint.up), velocity, tracked: false);
+            PlayState("altfire");
             canShoot = true;
-            hasPlayedTriggerSound = false;
-        }
-
-        private void ResetRecoil()
-        {
-            if (recoilHand != null)
-            {
-                if (originalHandLocalPosition.HasValue)
-                    recoilHand.localPosition = originalHandLocalPosition.Value;
-                if (originalHandLocalRotation.HasValue)
-                    recoilHand.localRotation = originalHandLocalRotation.Value;
-
-                originalHandLocalPosition = null;
-                originalHandLocalRotation = null;
-                accumulatedRecoilRotation = Vector3.zero;
-                recoilHand = null;
-            }
+            triggerWasDown = true;
         }
 
         public override void Shoot(bool leftHand)
         {
-            if (currentAmmo <= 0)
-            {
-                PlayEmptyClick();
-                return;
-            }
-
-            if (Photon.Pun.PhotonNetwork.InRoom && devHoldable != null)
-            {
-                GPhys.PhysNetwork.PhysNetworking.SendNetwEvent("holdableaction", "shoot",
-                    Photon.Pun.PhotonNetwork.LocalPlayer.UserId, leftHand.ToString());
-            }
-
+            if (shotDelayed || !canShoot) return;
+            if (!gunShipShoots && !ConsumeChamber()) return;
+            GPhys.PhysNetwork.PhysNetworking.SendWeaponAction(devHoldable, "shoot");
             VibrationManager.GunshotVibration(leftHand);
-
             EZBHaptic.GPhysHaptics.PlayWeaponHaptic("ar2", "recoil");
-
-            currentAmmo--;
             canShoot = false;
             lastShotTime = Time.time;
             shotsFired++;
+            if (chambered || gunShipShoots) PlayState(shotsFired % 3 == 0 ? "fire3" : shotsFired % 2 == 0 ? "fire2" : "fire");
+            PlayNetworkShotEffects();
+            FireScent();
+            FireBullet(BulletType.AR2, leftHand);
+        }
 
+        internal override void PlayNetworkShotEffects()
+        {
             shootEffect?.Play();
-
-            if (audioSource != null && ar2ShotSound != null)
-            {
-                audioSource.PlayOneShot(ar2ShotSound);
-            }
-
-            ScentManager.CreateScent(
-                ScentManager.ScentType.Position,
-                ScentManager.Scents.Gunfire,
-                shootPoint.position,
-                2.5f,
-                0.9f,
-                true,
-                shootPoint
-            );
-            ScentManager.CreateScent(
-                ScentManager.ScentType.Position,
-                ScentManager.Scents.Gunfire,
-                shootPoint.position,
-                0.5f,
-                120f,
-                true
-            );
-
-            Transform handTransform = leftHand
-                ? GorillaTagger.Instance.leftHandTransform
-                : GorillaTagger.Instance.rightHandTransform;
-            DoRecoil(handTransform);
-
-
-            Vector3 finalPos = shootPoint.position + shootPoint.forward * maxRange;
-            if (
-                Physics.Raycast(
-                    shootPoint.position,
-                    shootPoint.forward,
-                    out RaycastHit hit,
-                    maxRange
-                )
-            )
-            {
-                finalPos = hit.point;
-            }
-            ShootLibrary.Instance.FireShot(BulletType.AR2, shootPoint.position, finalPos, GorillaTagger.Instance.transform, null, 1, new List<Transform>() { this.transform }, true);
+            MuzzleFlash(HL2FXLibrary.PlayerMuzzle.Combine);
+            if (ar2ShotSound != null) PlayClip(ar2ShotSound);
+            else PlayRandomClip(ShotClips);
         }
 
-        public void DoRecoil(Transform hand, bool isAltFire = false)
-        {
-            if (hand == null)
-                return;
-
-            recoilHand = hand;
-            originalHandLocalPosition ??= hand.localPosition;
-            originalHandLocalRotation ??= hand.localRotation;
-
-            float recoilMultiplier = isAltFire ? 3f : GetRecoilMultiplier();
-            recoilOffset += forwardRecoil * recoilAmount * recoilMultiplier;
-
-            float upwardRecoil = recoilRotationAmount * recoilMultiplier;
-            float horizontalRecoil = UnityEngine.Random.Range(
-                -recoilRotationAmount * 0.3f * recoilMultiplier,
-                recoilRotationAmount * 0.3f * recoilMultiplier
-            );
-
-            accumulatedRecoilRotation += new Vector3(-upwardRecoil, horizontalRecoil, 0f);
-            recoilRotation =
-                originalHandLocalRotation.Value * Quaternion.Euler(accumulatedRecoilRotation);
-        }
-
-        public override void DoRecoil(Transform hand)
-        {
-            DoRecoil(hand, false);
-        }
-
-        private float GetRecoilMultiplier()
-        {
-            if (shotsFired < 2) return 1f;
-            if (shotsFired < 3) return 1.2f;
-            if (shotsFired < 4) return 1.4f;
-            return 1.6f;
-        }
-
-        public override void StartReload()
-        {
-            if (isReloading || shotDelayed)
-                return;
-
-            if (Photon.Pun.PhotonNetwork.InRoom && devHoldable != null)
-            {
-                GPhys.PhysNetwork.PhysNetworking.SendNetwEvent("holdableaction", "reload",
-                    Photon.Pun.PhotonNetwork.LocalPlayer.UserId);
-            }
-
-            isReloading = true;
-            shotsFired = 0;
-            // PlayRandomSound(reloadSounds);
-            audioSource.PlayOneShot(ar2ReloadFirst);
-            Invoke(nameof(CompleteReload), reloadTime);
-        }
-
-        private void CompleteReload()
-        {
-            currentAmmo = maxAmmo;
-            isReloading = false;
-        }
-
-        private void PlayEmptyClick()
-        {
-           // PlayRandomSound(emptyClickSounds);
-        }
-
-        private void PlayRandomSound(AudioClip[] sounds)
-        {
-            if (audioSource != null && sounds != null && sounds.Length > 0)
-            {
-                AudioClip clip = sounds[UnityEngine.Random.Range(0, sounds.Length)];
-                audioSource.PlayOneShot(clip);
-            }
-        }
-
-        public override int GetCurrentAmmo() => currentAmmo;
-
-        public override int GetMaxAmmo() => maxAmmo;
-
-        public override bool IsReloading() => isReloading;
-
-        public bool CanHolster()
-        {
-            return !shotDelayed;
-        }
-
-        private Texture2D GetReadableTexture(Texture2D original)
-        {
-            if (readableCache.TryGetValue(original, out var cachedTexture))
-                return cachedTexture;
-
-            RenderTexture rt = RenderTexture.GetTemporary(
-                original.width,
-                original.height,
-                0,
-                RenderTextureFormat.Default,
-                RenderTextureReadWrite.Linear
-            );
-
-            Graphics.Blit(original, rt);
-            RenderTexture previous = RenderTexture.active;
-            RenderTexture.active = rt;
-
-            Texture2D readableTexture = new Texture2D(
-                original.width,
-                original.height,
-                TextureFormat.RGBA32,
-                false
-            );
-            readableTexture.ReadPixels(new Rect(0, 0, rt.width, rt.height), 0, 0);
-            readableTexture.Apply();
-
-            RenderTexture.active = previous;
-            RenderTexture.ReleaseTemporary(rt);
-
-            readableCache[original] = readableTexture;
-            return readableTexture;
-        }
+        public bool CanHolster() => !shotDelayed;
     }
 }

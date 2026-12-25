@@ -28,6 +28,43 @@ namespace GPhys.Types.Objects.FlyingNPCs
 {
     public class AlienController : GNPC
     {
+        private static AudioClip[] _AlertSoundsClips;
+        internal static AudioClip[] AlertSounds => _AlertSoundsClips ??= new AudioClip[]
+        {
+            GSounds.Get("controller_con_alert1"),
+            GSounds.Get("controller_con_alert2"),
+            GSounds.Get("controller_con_alert3"),
+        };
+        private static AudioClip[] _DeathSoundsClips;
+        internal static AudioClip[] DeathSounds => _DeathSoundsClips ??= new AudioClip[]
+        {
+            GSounds.Get("controller_con_die1"),
+        };
+        private static AudioClip[] _IdleSoundsClips;
+        internal static AudioClip[] IdleSounds => _IdleSoundsClips ??= new AudioClip[]
+        {
+            GSounds.Get("controller_con_idle1"),
+            GSounds.Get("controller_con_idle2"),
+        };
+        private static AudioClip[] _AttackSoundsClips;
+        internal static AudioClip[] AttackSounds => _AttackSoundsClips ??= new AudioClip[]
+        {
+            GSounds.Get("controller_con_lift1"),
+            GSounds.Get("controller_con_lift2"),
+            GSounds.Get("controller_con_throw1"),
+            GSounds.Get("controller_energyorb_exp"),
+            GSounds.Get("controller_energyorb_exp2"),
+            GSounds.Get("controller_energyorb_exp3"),
+            GSounds.Get("controller_energyorb_loop"),
+        };
+        private static AudioClip[] _PainSoundsClips;
+        internal static AudioClip[] PainSounds => _PainSoundsClips ??= new AudioClip[]
+        {
+            GSounds.Get("controller_con_pain1"),
+            GSounds.Get("controller_con_pain2"),
+            GSounds.Get("controller_con_pain3"),
+        };
+
         public override string NpcClass => "Xen-AlienForces";
 
         private enum State
@@ -52,8 +89,8 @@ namespace GPhys.Types.Objects.FlyingNPCs
         public float detectRange = 20f;
         public float loseTargetRange = 25f;
 
-        public float energyBallDamage = 40f;
-        public float headBallDamage = 60f;
+        public float energyBallDamage = 4f;
+        public float headBallDamage = 25f;
         public float energyBallRange = 30f;
         public float headBallRange = 20f;
         public float energyBallCooldown = 2f;
@@ -109,7 +146,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
         protected override void Start()
         {
-            maxHealth = 200f;
+            maxHealth = 60f;
             isCombine = true;
             isDangerous = true;
 
@@ -201,7 +238,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
             if (Time.time - lastNPCCacheTime > npcCacheInterval)
             {
                 cachedNPCs.Clear();
-                var npcs = Plugin.EmulateFindGNPC();
+                var npcs = GNPC.FindTargets();
                 cachedNPCs.AddRange(npcs);
                 lastNPCCacheTime = Time.time;
             }
@@ -283,7 +320,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
         public override void HandleForceChangeState(string newState)
         {
-            // find the state enum value
+            // which state did they mean
             if (Enum.TryParse<State>(newState, out State parsedState))
             {
                 ChangeState(parsedState);
@@ -616,6 +653,45 @@ namespace GPhys.Types.Objects.FlyingNPCs
             }
         }
 
+        protected internal override float PossessedAttackInterval => .1f;
+
+        protected internal override void OnPossessed() => currentTarget = null;
+        protected internal override void OnPossessionEnded()
+        {
+            currentTarget = null;
+            velocity = Vector3.zero;
+            ChangeState(State.Idle);
+        }
+
+        // flying is fine as it is, this just keeps the hands glowing.
+        protected internal override bool DrivePossessedFlight(Vector3 input, Vector3 forward, bool sprint)
+        {
+            UpdateHandEffects();
+            return false;
+        }
+
+        protected internal override bool UsePossessedAbility(Vector3 aim, bool reload)
+        {
+            if (reload || isAttacking || Time.time < lastEnergyBallTime + energyBallCooldown) return false;
+            StartCoroutine(PerformEnergyBallAttack());
+            return true;
+        }
+
+        protected internal override bool UsePossessedSecondary(Vector3 aim)
+        {
+            if (isAttacking || Time.time < lastHeadBallTime + headBallCooldown) return true;
+            currentTarget = PossessionAimVictim(aim, headBallRange);
+            StartCoroutine(PerformHeadBallAttack());
+            return true;
+        }
+
+        private bool HitPossessed(Collider hit, float damage)
+        {
+            var npc = hit.GetComponentInParent<GNPC>();
+            var victim = npc ? npc.transform : AGrunt.HitTarget(hit);
+            return victim && victim != transform && victim != GlobalGorillaTransform && DamageWhilePossessed(victim, damage, GTHealth.DamageType.Shock);
+        }
+
         private IEnumerator PerformEnergyBallAttack()
         {
             isAttacking = true;
@@ -680,14 +756,14 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
         private void FireEnergyBall()
         {
-            if (energyBallPrefab == null || currentTarget == null)
+            if (energyBallPrefab == null || currentTarget == null && !isBeingMindControlled)
                 return;
 
             Transform firePoint =
                 handAttachments != null && handAttachments.Length > 0
                     ? handAttachments[0]
                     : transform;
-            Vector3 targetPos = PredictTargetPosition(currentTarget);
+            Vector3 targetPos = isBeingMindControlled ? PossessionAimPoint(PossessionAimDirection, energyBallRange) : PredictTargetPosition(currentTarget);
             Vector3 direction = (targetPos - firePoint.position).normalized;
 
             direction += new Vector3(
@@ -715,7 +791,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
         private void FireHeadBall()
         {
-            if (headBallPrefab == null || currentTarget == null)
+            if (headBallPrefab == null || currentTarget == null && !isBeingMindControlled)
                 return;
 
             Transform firePoint = headAttachment != null ? headAttachment : transform;
@@ -725,6 +801,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
             ballScript.target = currentTarget;
             ballScript.damage = headBallDamage;
             ballScript.owner = this;
+            if (isBeingMindControlled) ballScript.Launch(PossessionAimPoint(PossessionAimDirection, headBallRange) - firePoint.position);
         }
 
         private Vector3 PredictTargetPosition(Transform target)
@@ -873,6 +950,12 @@ namespace GPhys.Types.Objects.FlyingNPCs
                 for (int i = 0, len = hits.Length; i < len; i++)
                 {
                     var target = hits[i];
+                    if (owner && owner.isBeingMindControlled)
+                    {
+                        if (!owner.HitPossessed(target, damage)) continue;
+                        Destroy(gameObject);
+                        return;
+                    }
                     if (ReferenceEquals(target.transform.root, GorillaTagger.Instance.transform.root))
                     {
                         GTHealth.Instance.Damage(damage, "Alien Controller");
@@ -892,6 +975,13 @@ namespace GPhys.Types.Objects.FlyingNPCs
             private void OnCollisionEnter(Collision collision)
             {
                 var target = collision.collider;
+                if (owner && target.transform.IsChildOf(owner.transform)) return;
+                if (owner && owner.isBeingMindControlled)
+                {
+                    owner.HitPossessed(target, damage);
+                    Destroy(gameObject);
+                    return;
+                }
 
                 if (target.transform.root == GorillaTagger.Instance.transform.root)
                 {
@@ -918,6 +1008,8 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
             private Vector3 velocity;
             private float speed = 15f;
+
+            internal void Launch(Vector3 direction) => velocity = direction.normalized * speed;
             private float life = 8f;
 
             private void Start()
@@ -943,6 +1035,11 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
             private void AttackTarget()
             {
+                if (owner && owner.DamageWhilePossessed(target, damage, GTHealth.DamageType.Shock))
+                {
+                    Destroy(gameObject);
+                    return;
+                }
                 if (target.transform.root == GorillaTagger.Instance.transform.root)
                 {
                     GTHealth.Instance.Damage(damage, "Alien Controller");

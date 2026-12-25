@@ -32,7 +32,7 @@ namespace GPhys.Types
             normal.Normalize();
             if (Physics.Raycast(position + normal * reach, -normal, out var hit, reach * 2f, AffectedLayers,
                 QueryTriggerInteraction.Ignore))
-                DecalSystem.Project(hit, BloodMaterial, MaxDecalSize, lifetime: 0f);
+                DecalSystem.Project(hit, BloodMaterial, DecalSystem.BloodGroup, MaxDecalSize, lifetime: 0f);
         }
 
         public static void AutoBloodSplatter(Vector3 origin, float radius, int decalCount = 5)
@@ -45,7 +45,7 @@ namespace GPhys.Types
                 if (direction.sqrMagnitude < .0001f || !Physics.Raycast(origin, direction, out var hit, radius,
                     AffectedLayers, QueryTriggerInteraction.Ignore) || !marked.Add(hit.collider))
                     continue;
-                DecalSystem.Project(hit, BloodMaterial, MaxDecalSize, lifetime: 0f);
+                DecalSystem.Project(hit, BloodMaterial, DecalSystem.BloodGroup, MaxDecalSize, lifetime: 0f);
                 if (marked.Count >= decalCount) break;
             }
         }

@@ -152,7 +152,7 @@ namespace GPhys.Types
             {
                 sb.AppendLine(point.ToString());
             }
-            Debug.Log(sb.ToString());
+            Log.Info(sb.ToString());
         }
     }
 }

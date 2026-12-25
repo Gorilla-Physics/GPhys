@@ -34,7 +34,7 @@ namespace GPhys.Types.Objects
 
         public void Update()
         {
-            if(Vector3.Distance(this.transform.position, GorillaLocomotion.GTPlayer.Instance.headCollider.transform.position) < 5) // if player is within 5 units of the cache, unlock it
+            if(Vector3.Distance(this.transform.position, GorillaLocomotion.GTPlayer.Instance.headCollider.transform.position) < 5) // within 5 units and it opens for you
             {
                 Unlock();
             }

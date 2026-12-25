@@ -1,0 +1,4 @@
+# run output: results, screenshots
+*.results.jsonl
+*.png
+TestResults/

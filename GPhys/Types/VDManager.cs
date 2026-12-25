@@ -83,7 +83,7 @@ namespace GPhys.Types
         {
             mainThreadActions.Enqueue(() =>
             {
-                Debug.Log($"[VDManager] Heard ur word: '{args.text}' with confydence {args.confidence}");
+                Log.Info($"[VDManager] Heard ur word: '{args.text}' with confydence {args.confidence}");
                 OnPhraseRecognized?.Invoke(args.text);
             });
 
@@ -118,7 +118,7 @@ namespace GPhys.Types
         {
             if (string.IsNullOrEmpty(keyword.keyword))
             {
-                Debug.LogWarning("yo u tryna register null/empty keyword, srsly?");
+                Log.Warn("yo u tryna register null/empty keyword, srsly?");
                 return;
             }
 
@@ -131,7 +131,7 @@ namespace GPhys.Types
                 RebuildRecognizer();
             }
 
-            Debug.Log($"keyword '{keyword.keyword}' rly added, woohoo!");
+            Log.Info($"keyword '{keyword.keyword}' rly added, woohoo!");
         }
 
         public void RegisterKeywords(IEnumerable<VDKeyword> keywords)
@@ -155,7 +155,7 @@ namespace GPhys.Types
                 RebuildRecognizer();
             }
 
-            Debug.Log($"keyword '{keyword}' unregisturd, rip");
+            Log.Info($"keyword '{keyword}' unregisturd, rip");
         }
 
         public void ClearAllKeywords()
@@ -168,7 +168,7 @@ namespace GPhys.Types
             {
                 StopListening();
             }
-            Debug.Log("all keywords nuked, no more talky talky >:3");
+            Log.Info("all keywords nuked, no more talky talky >:3");
         }
 
         private void RebuildRecognizer()
@@ -196,7 +196,7 @@ namespace GPhys.Types
 
             if (VDKeywords.Count == 0)
             {
-                Debug.LogWarning("no keywords 3:, cant listen rn");
+                Log.Warn("no keywords 3:, cant listen rn");
                 return;
             }
 
@@ -212,11 +212,11 @@ namespace GPhys.Types
                 keywordRecognizer.OnPhraseRecognized += OnPhraseRecognizedHandler;
                 keywordRecognizer.Start();
                 IsListening = true;
-                Debug.Log($"voice detect startd w/ {keywords.Length} kewords, epic!");
+                Log.Info($"voice detect startd w/ {keywords.Length} kewords, epic!");
             }
             catch (Exception ex)
             {
-                Debug.LogError($"voice detect ded: {ex.Message}");
+                Log.Error($"voice detect ded: {ex.Message}");
             }
         }
 
@@ -236,7 +236,7 @@ namespace GPhys.Types
             }
 
             IsListening = false;
-            Debug.Log("stoppd listenin :3', shhh...");
+            Log.Info("stoppd listenin :3', shhh...");
         }
 
         public bool IsKeywordRegistered(string keyword)

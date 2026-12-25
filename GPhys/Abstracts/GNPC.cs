@@ -84,7 +84,7 @@ namespace GPhys.Abstracts
                     boneConnectedTransform = modelTransform.FindBone(BoneConnected);
                     if (boneConnectedTransform == null)
                     {
-                        Debug.LogWarning($"Bone '{BoneConnected}' not found in model '{modelTransform.name}'.");
+                        Log.Warn($"Bone '{BoneConnected}' not found in model '{modelTransform.name}'.");
                         return modelTransform.position + LocalPosition;
                     }
                 }
@@ -124,7 +124,7 @@ namespace GPhys.Abstracts
     }
 
     /// <summary>
-    /// Abstract base class for generic NPCs, providing health, ground checking, thinking, and coroutine management.
+    /// every npc comes from this thing. it does health, ground checks, thinking and coroutines, and it is 1900 lines of pure love <3
     /// </summary>
     public abstract class GNPC : MonoBehaviour
     {
@@ -167,90 +167,48 @@ namespace GPhys.Abstracts
             void RemoveFrom(GameObject npc);
         }
 
-        /// <summary>
-        /// The maximum health value for this NPC.
-        /// </summary>
         public float maxHealth = 100f;
 
-        /// <summary>
-        /// The layer mask used for ground detection.
-        /// </summary>
         public LayerMask groundLayer = LayerMask.GetMask("Gorilla Object", "Default", "NoMirror");
 
-        /// <summary>
-        /// The distance to check for ground beneath the NPC.
-        /// </summary>
         public float groundCheckDistance = 0.1f;
 
-        /// <summary>
-        /// The transform used as the origin for ground checking.
-        /// </summary>
         public Transform groundCheckPoint;
 
-        // Core properties
+        // the basics
 
-        /// <summary>
-        /// The current health value of the NPC.
-        /// </summary>
         protected float currentHealth;
 
-        /// <summary>
-        /// Indicates whether the NPC is currently grounded.
-        /// </summary>
         protected bool isGrounded;
 
-        /// <summary>
-        /// Indicates whether the NPC is dead.
-        /// </summary>
         protected bool isDead = false;
 
-        /// <summary>
-        /// Indicates whether the NPC is dangerous (can attack without reason).
-        /// </summary>
         protected bool isDangerous = true;
 
-        /// <summary>
-        /// Indicates whether the NPC is combined with others (e.g., ManHacks, CityScanners, Striders, etc).
-        /// </summary>
         protected bool isCombine = false;
 
-        // Thinking system
 
-        /// <summary>
-        /// Reference to the main thinking coroutine.
-        /// </summary>
         private Coroutine thinkingCoroutine;
 
-        /// <summary>
-        /// The next time the NPC should think.
-        /// </summary>
         private float nextThinkTime = 0f;
 
-        /// <summary>
-        /// The interval between Think calls.
-        /// </summary>
-        private float thinkInterval = 0.1f;
+        protected float thinkInterval = 0.1f;
 
-        /// <summary>
-        /// Queue of scheduled tasks to be executed.
-        /// </summary>
         private Queue<System.Action> scheduledTasks = new Queue<System.Action>();
 
-        /// <summary>
-        /// Dictionary of named coroutines for management.
-        /// </summary>
         private Dictionary<string, Coroutine> namedCoroutines = new Dictionary<string, Coroutine>();
 
-        // Events
+        // events
 
-        /// <summary>
-        /// Event invoked when the NPC dies.
-        /// </summary>
         public System.Action<GNPC> OnDeath;
+        public System.Action<GNPC, float> OnDamaged;
+        public System.Action<GNPC> OnHalfHealth;
+        bool halfHealthNotified;
 
         /// <summary>
-        /// Lets you control the minds of npcs, how fun! 
+        /// Lets you control the minds of npcs, how fun!
         /// </summary>
+        // not a valve thing, old behaviour i wanted kept in
         public bool mindControl = false;
 
         /// <summary>
@@ -264,11 +222,31 @@ namespace GPhys.Abstracts
 
         public GameObject RagdollCounterpart;
         public bool deathCreatesRagdoll = true;
+        internal System.Action<GameObject> RagdollClaim;
 
         public Mesh[] BakedMeshCache;
 
         public static bool globalDisableThinking = false;
         public bool disableThinking = false;
+
+        // enemy searches go through this list, Plugin.SpawnedGNPCs_GNPCType is still everyone
+        public static readonly List<GNPC> TargetableNPCs = new List<GNPC>();
+        public virtual bool CanBeTargeted => true;
+
+        public static GNPC[] FindTargets()
+        {
+            TargetableNPCs.RemoveAll(npc => npc == null);
+            return TargetableNPCs.ToArray();
+        }
+
+        protected internal bool IsNetworkReplica => PhysNetworking.IsSpawningReplica ||
+            (TryGetComponent<NetworkedObject>(out var ownership) && !ownership.isMine);
+        internal bool IsBarnacleCaptive { get; set; }
+        internal bool SourceMapBlocksThinking { get; set; }
+        internal bool SourceMapInScene { get; set; }
+        internal Func<Transform, bool?> SourceMapCanTarget { get; set; }
+        protected bool SuppressSourceIdleVoice => SourceMapCanTarget != null &&
+            (SourceMapBlocksThinking || SourceMapInScene || ((ulong)SpawnFlags & 2u) != 0);
 
         public Dictionary<Type, string> gnpcNpcClass = new Dictionary<Type, string>();
 
@@ -299,8 +277,23 @@ namespace GPhys.Abstracts
 
         public PathTrack pathTrack;
         public PathCorner pathCorner;
+        internal NpcPath MapPath { get; private set; }
+        private NpcPathMotor pathMotor;
+        internal Vector3? SourcePathGoal => MapPath is { Steering: true, Waiting: false } ? MapPath.Goal : null;
+        internal bool SourcePathRun => MapPath?.Run == true;
+        internal float SourcePathSpeed => MapPath is { Steering: true } ? MapPath.Speed : 0f;
+
+        internal void FollowMapPath(NpcPath path)
+        {
+            MapPath = path;
+            pathMotor = new NpcPathMotor(this, path, PossessedAgent);
+        }
 
         public string lastAttacker = "";
+
+        Vector3 lastHitPoint, lastHitNormal;
+        float lastHitDamage;
+        bool hasLastHit;
 
         public enum FIELDS : UInt32
         {
@@ -310,7 +303,6 @@ namespace GPhys.Abstracts
             FIELD_INT = 0x00000002,
             FIELD_VOID = 0x00000001
         }
-        // now, lets make sure people can use FIELD_STRING
         public const FIELDS FIELD_STRING = FIELDS.FIELD_STRING;
         public const FIELDS FIELD_FLOAT = FIELDS.FIELD_FLOAT;
         public const FIELDS FIELD_INT = FIELDS.FIELD_INT;
@@ -328,19 +320,17 @@ namespace GPhys.Abstracts
         {
             get
             {
-                if (globalDisableThinking) return false;
-                return !disableThinking;
+                if (globalDisableThinking || IsNetworkReplica || NpcPossession.Controls(this) || ExternalDriver) return false;
+                return !disableThinking && !IsBarnacleCaptive && !SourceMapBlocksThinking;
             }
         }
 
         public SpawnFlags SpawnFlags;
 
-        /// <summary>
-        /// Unity Start method. Initializes the NPC and starts the thinking system.
-        /// </summary>
         protected virtual void Start()
         {
             InitializeGNPC();
+            PlaceNavMeshAgent();
             StartThinking();
 
             if (!ModdingLockedMeasures.isInModdedLobby)
@@ -352,14 +342,25 @@ namespace GPhys.Abstracts
 
             if (this.gameObject.TryGetComponent<Rigidbody>(out Rigidbody rb))
             {
-                rb.interpolation = RigidbodyInterpolation.None; // now causes issues with physics, so disabling for now
+                rb.interpolation = RigidbodyInterpolation.None;
             }
 
-            // get all skinned mesh renderers for later use
+            // grab every skinned mesh for later
             skinnedMeshRenderers = GetComponentsInChildren<SkinnedMeshRenderer>();
+            for (int i = 0; i < skinnedMeshRenderers.Length; i++)
+            {
+                skinnedMeshRenderers[i].AddComponent<SkinnedMeshRendererFixer>();
+            }
+
+            if (transform.FindBone("Icosphere") != null)
+            {
+                transform.FindBone("Icosphere").gameObject.SetActive(false);
+            }
 
             Plugin.SpawnedGNPCs.Add(gameObject.name);
             Plugin.SpawnedGNPCs_GNPCType.Add(this);
+            if (CanBeTargeted) TargetableNPCs.Add(this);
+
 
             // if it fails, it doesnt break the whole fucking npc spawn
             try
@@ -368,7 +369,7 @@ namespace GPhys.Abstracts
             }
             catch
             {
-                Debug.LogWarning("GNPC Start: Failed to notify network event.");
+               // Log.Warn("GNPC Start: Failed to notify network event."); has never really been an issue
             }
 
             List<AudioSource> sourcesInMe = new List<AudioSource>();
@@ -384,7 +385,26 @@ namespace GPhys.Abstracts
             }
             catch
             {
-                Debug.LogWarning("GNPC Start: Failed to register input functions.");
+                Log.Warn("GNPC Start: Failed to register input functions.");
+            }
+        }
+
+        private float nextNavMeshCheck;
+
+        internal void PlaceNavMeshAgent(bool reportFailure = true)
+        {
+            nextNavMeshCheck = Time.time + .5f;
+            var agent = PossessedAgent;
+            if (!agent || !agent.isActiveAndEnabled || agent.isOnNavMesh || !agent.updatePosition ||
+                IsNetworkReplica || IsBarnacleCaptive || isBeingMindControlled || SourceMapBlocksThinking) return;
+
+            if (NavMesh.SamplePosition(transform.position, out NavMeshHit hit, Vector3.Distance(PathFinder.GetClosestNode(transform.position, PathFinder.PathNode.NodeType.Ground).Position, transform.position), NavMesh.AllAreas))
+            {
+                agent.Warp(hit.position);
+            }
+            else if (reportFailure)
+            {
+                Log.Warn($"GNPC '{name}' could not find a valid position on the navmesh. Please ensure the NPC is spawned on a valid navmesh surface.");
             }
         }
 
@@ -392,7 +412,7 @@ namespace GPhys.Abstracts
         {
             if (BodyGroups.ContainsKey(name))
             {
-                Debug.LogWarning($"Body group '{name}' is already registered. Overwriting.");
+                Log.Warn($"Body group '{name}' is already registered. Overwriting.");
                 BodyGroups[name] = group;
             }
             else
@@ -416,7 +436,7 @@ namespace GPhys.Abstracts
             }
             else
             {
-                Debug.LogWarning($"Body group '{name}' not found.");
+                Log.Warn($"Body group '{name}' not found.");
             }
         }
 
@@ -453,13 +473,13 @@ namespace GPhys.Abstracts
             Vector3 targetPos = pos.position;
             if (Physics.Raycast(eyePos, (targetPos - eyePos).normalized, out hit, Vector3.Distance(eyePos, targetPos), groundLayer))
             {
-                // If we hit the target directly or its root, we can see it
+                // hit them, or the root of them? then yeah we can see them
                 if (hit.transform == pos || hit.transform.root == pos.root)
                     return true;
             }
             else
             {
-                // we could see it
+                // yep, saw them
                 return true;
             }
             return false;
@@ -468,44 +488,13 @@ namespace GPhys.Abstracts
 
         public virtual void CreateMindControlCamera()
         {
-            if (mindControlCameraObject != null)
-                return;
-
-            mindControlCameraObject = new GameObject("MindControlCamera");
-            mindControlCamera = mindControlCameraObject.AddComponent<Camera>();
-
-            mindControlCamera.fieldOfView = 75f;
-            mindControlCamera.nearClipPlane = 0.1f;
-            mindControlCamera.farClipPlane = 1000f;
-            // set priority to as high as possible
-            mindControlCamera.depth = 1000f;
-
-            cameraYaw = transform.eulerAngles.y;
-            cameraPitch = 15f;
-
-            CalculateTargetCameraPosition();
-            mindControlCamera.transform.position = targetCameraPosition;
-            mindControlCamera.transform.LookAt(transform.position + Vector3.up * cameraHeight);
-
-            Cursor.lockState = CursorLockMode.Locked;
-            Cursor.visible = false;
-            cursorLocked = true;
-
-            playerCamera = mindControlCamera;
+            mindControl = false;
+            TryPossess();
         }
 
         public virtual void DestroyMindControlCamera()
         {
-            if (mindControlCameraObject != null)
-            {
-                Destroy(mindControlCameraObject);
-                mindControlCameraObject = null;
-                mindControlCamera = null;
-            }
-
-            Cursor.lockState = CursorLockMode.None;
-            Cursor.visible = true;
-            cursorLocked = false;
+            if (NpcPossession.Controls(this)) NpcPossession.Active.Release();
         }
 
         protected bool HasFlag(SpawnFlags flag)
@@ -513,8 +502,19 @@ namespace GPhys.Abstracts
             return (SpawnFlags & flag) != 0;
         }
 
+        protected bool IsCombineEnemy(Transform target, bool excludeCombineFlag = false)
+        {
+            if (!target || target == transform || target.GetComponentInParent<GNPC>() is { CanBeTargeted: false }) return false;
+            if (SourceMapCanTarget?.Invoke(target) is bool hostile) return hostile;
+            return !target.TryGetComponent<GNPC>(out var npc) ||
+                (npc.NpcClass != "Combine" && (!excludeCombineFlag || !npc.IsCombine));
+        }
+
         public virtual int GetTargetScore(Collider target)
         {
+            if (!target || target.GetComponentInParent<GNPC>() is { CanBeTargeted: false }) return 0;
+            if (SourceMapCanTarget?.Invoke(target.transform) is bool hostile)
+                return hostile ? (target.GetComponentInParent<GNPC>() ? 250 : 1000) : 0;
             if (target == GorillaTagger.Instance.headCollider || target == GorillaTagger.Instance.bodyCollider)
                 return 1000;
 
@@ -524,7 +524,7 @@ namespace GPhys.Abstracts
                 return 400;
             if (target.gameObject.TryGetComponent<ClassicBullSquid>(out _))
                 return 500;
-            if (target.gameObject.TryGetComponent<ClassicBarnacle>(out _))
+            if (target.gameObject.TryGetComponent<Barnacle>(out _))
                 return 200;
 
             if (target.gameObject.TryGetComponent<GNPC>(out GNPC npc))
@@ -569,7 +569,7 @@ namespace GPhys.Abstracts
             if (mindControlCamera == null)
                 return;
 
-            // Smoothly move camera to target position
+            // slide the camera over nice and smooth
             mindControlCamera.transform.position = Vector3.Lerp(
                 mindControlCamera.transform.position,
                 targetCameraPosition,
@@ -632,6 +632,11 @@ namespace GPhys.Abstracts
             BloodSystem.SplashBlood(hit, size * GetBleedEffectSize(), GetBloodColor() == Color.clear ? null : new float[] { GetBloodColor().r, GetBloodColor().g, GetBloodColor().b }, GetBloodAlpha());
         }
 
+        // true means it put its own marks on the walls and nobody else has to.
+        internal virtual bool PaintBlood(Vector3 point, Vector3 direction) => false;
+
+        internal virtual bool HasAntlionBlood => false;
+
         public virtual Color GetBloodColor()
         {
             return Color.clear;
@@ -678,13 +683,13 @@ namespace GPhys.Abstracts
             }
             if (TryGetComponent<NavMeshAgent>(out NavMeshAgent agent))
             {
-                return agent.baseOffset + 0.1f; 
+                return agent.baseOffset + 0.1f;
             }
             if (TryGetComponent<Collider>(out Collider col))
             {
                 return col.bounds.extents.y + 0.1f;
             }
-            return 1f; // default step height
+            return 1f; // how tall a step it can climb
         }
 
         public virtual Vector3 GetHullMins()
@@ -701,7 +706,7 @@ namespace GPhys.Abstracts
             {
                 return col.bounds.min - transform.position;
             }
-            return new Vector3(-0.5f, 0f, -0.5f); // default hull mins
+            return new Vector3(-0.5f, 0f, -0.5f);
         }
 
         public virtual Vector3 WorldAlignSize()
@@ -718,7 +723,7 @@ namespace GPhys.Abstracts
             {
                 return Vector3.Scale(col.bounds.size, transform.lossyScale);
             }
-            return Vector3.one; // default size
+            return Vector3.one; // normal sized
         }
 
         // GetHullMaxs is an API function used in Valve's Source Engine games to retrieve the maximum bounds coordinate vector of an entity's or Non-Player Character's (NPC) collision hull.
@@ -736,7 +741,7 @@ namespace GPhys.Abstracts
             {
                 return col.bounds.max - transform.position;
             }
-            return new Vector3(0.5f, 1f, 0.5f); // default hull maxs
+            return new Vector3(0.5f, 1f, 0.5f);
         }
 
         public virtual Vector2 BodyDirection2D()
@@ -785,16 +790,17 @@ namespace GPhys.Abstracts
         {
             if (currentSquad != null)
             {
-                currentSquad.RemoveMember(new Squad.Member(Squad.Member.MemberType.Member, transform, this));
+                currentSquad.RemoveMember(this);
             }
             currentSquad = squad;
-            squad.AddMember(new Squad.Member(Squad.Member.MemberType.Member, transform, this));
+            if (squad != null && !squad.Contains(this))
+                squad.AddMember(new Squad.Member(Squad.Member.MemberType.Member, transform, this));
         }
         public virtual void LeaveSquad()
         {
             if (currentSquad != null)
             {
-                currentSquad.RemoveMember(new Squad.Member(Squad.Member.MemberType.Member, transform, this));
+                currentSquad.RemoveMember(this);
                 currentSquad = null;
             }
         }
@@ -802,7 +808,7 @@ namespace GPhys.Abstracts
         {
             if (currentSquad != null)
             {
-                currentSquad.RemoveMember(new Squad.Member(Squad.Member.MemberType.Member, transform, this));
+                currentSquad.RemoveMember(this);
             }
             currentSquad = squad;
             squad.SetLeader(new Squad.Member(Squad.Member.MemberType.Leader, transform, this));
@@ -822,6 +828,26 @@ namespace GPhys.Abstracts
         {
             // we implement this ourselves :3
             return null;
+        }
+
+        public static bool IsFriendlyAlliance(GNPC npc) => npc != null &&
+            (string.Equals(npc.NpcClass, "Friendly", StringComparison.OrdinalIgnoreCase) ||
+             string.Equals(npc.NpcClass, "Bug", StringComparison.OrdinalIgnoreCase));
+
+        public static bool AreFriendlyAllies(GNPC a, GNPC b) => a != null && b != null && a != b &&
+            IsFriendlyAlliance(a) && IsFriendlyAlliance(b);
+
+        bool DamagedByFriendlyAlly(string damager)
+        {
+            if (!IsFriendlyAlliance(this) || string.IsNullOrEmpty(damager)) return false;
+            foreach (var npc in Plugin.SpawnedGNPCs_GNPCType)
+            {
+                if (npc == null || npc == this || !IsFriendlyAlliance(npc)) continue;
+                if (string.Equals(npc.name, damager, StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(npc.GetType().Name, damager, StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
+            return false;
         }
 
         public bool isNPCTypeThis(string npcType)
@@ -855,23 +881,33 @@ namespace GPhys.Abstracts
             return false;
         }
 
-        /// <summary>
-        /// Unity Update method. Handles ground checking and thinking updates.
-        /// </summary>
         protected virtual void Update()
         {
+            if (IsNetworkReplica) return;
+            if (mindControl)
+            {
+                mindControl = false;
+                TryPossess();
+            }
             if (isDead) return;
 
             UpdateGrounded();
             UpdateThinking();
         }
 
+        public string GibType = "GorillaGib";
+
         public virtual void Gib()
         {
+            PhysNetworking.MarkObjectGibbed(gameObject);
             if (RagdollCounterpart == null)
             {
-                BloodSystem.SplashBlood(transform.position, 1f);
-                GibSystem.SpawnGibExplosion("GorillaGib", transform.position, Random.Range(3, 4), 15, 10);
+                if(Physics.Raycast(EyePosition(), Vector3.down, out RaycastHit hit, int.MaxValue, groundLayer))
+                {
+                    DecalSystem.ProjectBlood(hit, GetBloodColor(), 1.5f);
+                }
+                BloodSystem.SplashBlood(transform.position, 6f);
+                GibSystem.SpawnGibExplosion(GibType, transform.position, Random.Range(3, 4), 15, 10);
             }
             else
             {
@@ -903,7 +939,7 @@ namespace GPhys.Abstracts
                     }
                 });
             }
-            ForceKill(); 
+            ForceKill();
         }
 
         public virtual void ManageLook()
@@ -917,8 +953,26 @@ namespace GPhys.Abstracts
             }
         }
 
+        protected bool HoldsNetworkedFlight(Rigidbody body)
+        {
+            if (!IsNetworkReplica) return false;
+            if (body)
+            {
+                if (!body.isKinematic)
+                {
+                    body.linearVelocity = Vector3.zero;
+                    body.angularVelocity = Vector3.zero;
+                    body.isKinematic = true;
+                }
+                body.interpolation = RigidbodyInterpolation.None;
+            }
+            return true;
+        }
+
         public virtual void FixedUpdate()
         {
+            if (isDead || IsNetworkReplica || NpcPossession.Controls(this)) return;
+
             if (skinnedMeshRenderers != null)
             {
                 for (int i = 0; i < skinnedMeshRenderers.Length; i++)
@@ -928,7 +982,6 @@ namespace GPhys.Abstracts
                 }
             }
 
-            if (isDead) return;
             ManageLook();
 
             if(mindControl)
@@ -937,9 +990,6 @@ namespace GPhys.Abstracts
             }
         }
 
-        /// <summary>
-        /// Unity OnDestroy method. Cleans up coroutines and stops thinking.
-        /// </summary>
         protected virtual void OnDestroy()
         {
             StopThinking();
@@ -947,17 +997,17 @@ namespace GPhys.Abstracts
 
             Plugin.SpawnedGNPCs.Remove(gameObject.name);
             Plugin.SpawnedGNPCs_GNPCType.Remove(this);
+            TargetableNPCs.Remove(this);
             Plugin.Instance.OnNetworkEventHappened();
         }
 
+
         #region Initialization
 
-        /// <summary>
-        /// Initializes the NPC's health and ground check point.
-        /// </summary>
         protected virtual void InitializeGNPC()
         {
             currentHealth = maxHealth;
+            halfHealthNotified = false;
 
             if (groundCheckPoint == null)
                 groundCheckPoint = transform;
@@ -967,18 +1017,12 @@ namespace GPhys.Abstracts
 
         #region Thinking System
 
-        /// <summary>
-        /// Starts the main thinking coroutine if not already running.
-        /// </summary>
         protected void StartThinking()
         {
             if (thinkingCoroutine == null)
                 thinkingCoroutine = StartCoroutine(ThinkingLoop());
         }
 
-        /// <summary>
-        /// Stops the main thinking coroutine if running.
-        /// </summary>
         protected void StopThinking()
         {
             if (thinkingCoroutine != null)
@@ -988,10 +1032,6 @@ namespace GPhys.Abstracts
             }
         }
 
-        /// <summary>
-        /// The main thinking loop coroutine, periodically calls Think and processes scheduled tasks.
-        /// </summary>
-        /// <returns>IEnumerator for coroutine.</returns>
         private IEnumerator ThinkingLoop()
         {
             while (!isDead)
@@ -999,18 +1039,19 @@ namespace GPhys.Abstracts
                 if (Time.time >= nextThinkTime)
                 {
                     if (canThink)
-                        Think();
+                    {
+                        if (Time.time >= nextNavMeshCheck) PlaceNavMeshAgent(reportFailure: false);
+                        if (pathMotor == null || !pathMotor.Step()) Think();
+                    }
+                    else if (pathMotor != null) pathMotor.Suspend();
                     nextThinkTime = Time.time + thinkInterval;
                 }
 
-                ProcessScheduledTasks();
+                if (!IsNetworkReplica) ProcessScheduledTasks();
                 yield return null;
             }
         }
 
-        /// <summary>
-        /// Processes scheduled tasks if it's time to think.
-        /// </summary>
         private void UpdateThinking()
         {
             if (!canThink) return;
@@ -1022,7 +1063,7 @@ namespace GPhys.Abstracts
 
         private void UpdateHints()
         {
-            // find hints in the world
+            // sniff around the world for hints
             for (int i = 0; i < Hint.activeHints.Count; i++)
             {
                 Hint hint = Hint.activeHints[i];
@@ -1043,9 +1084,6 @@ namespace GPhys.Abstracts
             }
         }
 
-        /// <summary>
-        /// Executes all scheduled tasks in the queue.
-        /// </summary>
         private void ProcessScheduledTasks()
         {
             if (!canThink) return;
@@ -1056,20 +1094,12 @@ namespace GPhys.Abstracts
             }
         }
 
-        /// <summary>
-        /// Sets the next time the NPC should think.
-        /// </summary>
-        /// <param name="delay">Delay in seconds until the next think.</param>
         protected void SetNextThink(float delay)
         {
             if (!canThink) return;
             nextThinkTime = Time.time + delay;
         }
 
-        /// <summary>
-        /// Schedules a task to be executed on the next think.
-        /// </summary>
-        /// <param name="task">The action to schedule.</param>
         protected void ScheduleTask(System.Action task)
         {
             if (!canThink) return;
@@ -1082,11 +1112,6 @@ namespace GPhys.Abstracts
             scheduledTasks.Enqueue(task);
         }
 
-        /// <summary>
-        /// Schedules a task to be executed after a delay.
-        /// </summary>
-        /// <param name="task">The action to schedule.</param>
-        /// <param name="delay">Delay in seconds before execution.</param>
         protected void ScheduleTask(System.Action task, float delay)
         {
             if (!canThink) return;
@@ -1099,12 +1124,6 @@ namespace GPhys.Abstracts
             StartCoroutine(DelayedTask(task, delay));
         }
 
-        /// <summary>
-        /// Coroutine to execute a task after a delay.
-        /// </summary>
-        /// <param name="task">The action to execute.</param>
-        /// <param name="delay">Delay in seconds.</param>
-        /// <returns>IEnumerator for coroutine.</returns>
         private IEnumerator DelayedTask(System.Action task, float delay)
         {
             if (!canThink) yield return null;
@@ -1113,21 +1132,12 @@ namespace GPhys.Abstracts
                 task?.Invoke();
         }
 
-        /// <summary>
-        /// Called periodically by the thinking system. Must be implemented by derived classes.
-        /// </summary>
         protected abstract void Think();
 
         #endregion Thinking System
 
         #region Named Coroutines
 
-        /// <summary>
-        /// Starts a named coroutine, stopping any existing coroutine with the same name.
-        /// </summary>
-        /// <param name="name">The name of the coroutine.</param>
-        /// <param name="routine">The coroutine routine.</param>
-        /// <returns>The started Coroutine.</returns>
         protected Coroutine StartNamedCoroutine(string name, IEnumerator routine)
         {
             StopNamedCoroutine(name);
@@ -1136,10 +1146,6 @@ namespace GPhys.Abstracts
             return coroutine;
         }
 
-        /// <summary>
-        /// Stops a named coroutine if it is running.
-        /// </summary>
-        /// <param name="name">The name of the coroutine.</param>
         protected void StopNamedCoroutine(string name)
         {
             if (namedCoroutines.TryGetValue(name, out var coroutine) && coroutine != null)
@@ -1149,19 +1155,11 @@ namespace GPhys.Abstracts
             }
         }
 
-        /// <summary>
-        /// Checks if a named coroutine is currently running.
-        /// </summary>
-        /// <param name="name">The name of the coroutine.</param>
-        /// <returns>True if running, otherwise false.</returns>
         protected bool IsCoroutineRunning(string name)
         {
             return namedCoroutines.ContainsKey(name) && namedCoroutines[name] != null;
         }
 
-        /// <summary>
-        /// Stops and clears all named coroutines.
-        /// </summary>
         private void CleanupCoroutines()
         {
             foreach (var kvp in namedCoroutines)
@@ -1178,95 +1176,93 @@ namespace GPhys.Abstracts
 
         public bool fizzleWhenDead = false;
         public Vector3 fizzleVelocity;
+        public int hitsAfterDeath = 0;
 
-        /// <summary>
-        /// Applies damage to the NPC. Triggers death if health falls below zero.
-        /// </summary>
-        /// <param name="damage">Amount of damage to apply.</param>
         public virtual void TakeDamage(float damage)
         {
-            if (isDead) return;
-
-            if (gameObject.TryGetComponent<NetworkedObject>(out var nobj))
-            {
-                Debug.Log("[NETW] " + damage + " damage detected for object " + this.name);
-                PhysNetworking.SendNetwEvent("harm", this.name, damage.ToString(), lastAttacker);
-            }
-
-            currentHealth -= damage;
-            OnTakeDamage(damage);
-
-            if (currentHealth <= 0)
-            {
-                Die();
-            }
+            if (PhysNetworking.RouteDamageToPossession(this, damage, GTHealth.DamageType.Normal, lastAttacker)) return;
+            hasLastHit = false;
+            ApplyDamageAmount(damage, null);
         }
 
         public virtual void TakeDamage(float damage, string damager)
         {
+            if (DamagedByFriendlyAlly(damager)) return;
             lastAttacker = damager;
             TakeDamage(damage);
         }
 
         public virtual void TakeDamage(float damage, GTHealth.DamageType type)
         {
-            if (!CanTakeDamageOfType(type))
-                return;
-
-            if (isDead) return;
-
-            if (gameObject.TryGetComponent<NetworkedObject>(out var nobj))
-            {
-                Debug.Log("[NETW] " + damage + " damage detected for object " + this.name);
-                PhysNetworking.SendNetwEvent("harm", this.name, damage.ToString(), lastAttacker);
-            }
-
-            currentHealth -= damage;
-            OnTakeDamage(damage);
-
-            if (currentHealth <= 0)
-            {
-                Die();
-            }
+            if (isDead || !CanTakeDamageOfType(type) || PhysNetworking.RouteDamageToPossession(this, damage, type, lastAttacker)) return;
+            hasLastHit = false;
+            ApplyDamageAmount(damage, null);
         }
+
         public virtual void TakeDamage(float damage, GTHealth.DamageType type, string damager)
         {
+            if (DamagedByFriendlyAlly(damager)) return;
             lastAttacker = damager;
             TakeDamage(damage, type);
         }
 
         public virtual void TakeDamage(float damage, GTHealth.DamageType type, Vector3 hitPoint, Vector3 normalHit)
         {
-            if (!CanTakeDamageOfType(type))
-                return;
-
-            if (isDead) return;
-
-            if (gameObject.TryGetComponent<NetworkedObject>(out var nobj))
-            {
-                Debug.Log("[NETW] " + damage + " damage detected for object " + this.name);
-                PhysNetworking.SendNetwEvent("harm", this.name, damage.ToString(), lastAttacker);
-            }
-
-            currentHealth -= damage;
-            OnTakeDamage(damage);
-
-            if (currentHealth <= 0)
-            {
-                Die();
-            }
+            if (isDead || !CanTakeDamageOfType(type) || PhysNetworking.RouteDamageToPossession(this, damage, type, lastAttacker)) return;
+            lastHitPoint = hitPoint;
+            lastHitNormal = normalHit;
+            lastHitDamage = damage;
+            hasLastHit = true;
+            ApplyDamageAmount(damage, null);
         }
 
         public virtual void TakeDamage(float damage, GTHealth.DamageType type, Vector3 hitPoint, Vector3 normalHit, string damager)
         {
+            if (DamagedByFriendlyAlly(damager)) return;
             lastAttacker = damager;
             TakeDamage(damage, type, hitPoint, normalHit);
         }
 
-        /// <summary>
-        /// Sets the NPC's health to a specific value, clamping it between 0 and maxHealth.
-        /// </summary>
-        /// <param name="health"></param>
+        internal void ApplyNetworkDamage(float amount, GTHealth.DamageType type, string damager, string context = null)
+        {
+            if (!(amount > 0f) || float.IsInfinity(amount) || DamagedByFriendlyAlly(damager)) return;
+            lastAttacker = damager;
+            hasLastHit = false;
+            ApplyDamageAmount(amount, context);
+        }
+
+        protected Vector3 TakeRagdollHit(out Vector3 point, out bool hasHit)
+        {
+            point = lastHitPoint;
+            hasHit = hasLastHit && lastHitDamage > 0f;
+            Vector3 velocity = hasHit ? GPhys.Types.Objects.Ragdoll.HitVelocity(lastHitNormal, lastHitDamage) : Vector3.zero;
+            hasLastHit = false;
+            lastHitDamage = 0f;
+            return velocity;
+        }
+
+        protected virtual void ApplyDamageAmount(float amount, string context)
+        {
+            // find another place to put this (for now leave it here)
+        /*if (isDead)
+            {
+                if (hitsAfterDeath > 5) Gib();
+                else hitsAfterDeath++;
+                return;
+            }*/
+            amount = Types.Lua.GLua.FilterDamage("NPCTakeDamage", amount, this, amount, lastAttacker);
+            if (amount <= 0f) return;
+            currentHealth -= amount;
+            OnTakeDamage(amount);
+            OnDamaged?.Invoke(this, amount);
+            if (!halfHealthNotified && maxHealth > 0f && currentHealth > 0f && currentHealth <= maxHealth * .5f)
+            {
+                halfHealthNotified = true;
+                OnHalfHealth?.Invoke(this);
+            }
+            if (currentHealth <= 0 && !isDead) Die();
+        }
+
         public virtual void SetHealth(float health)
         {
             if (isDead) return;
@@ -1277,10 +1273,6 @@ namespace GPhys.Abstracts
             }
         }
 
-        /// <summary>
-        /// Heals the NPC by a specified amount, up to maxHealth.
-        /// </summary>
-        /// <param name="amount">Amount to heal.</param>
         public virtual void Heal(float amount)
         {
             if (isDead) return;
@@ -1288,19 +1280,11 @@ namespace GPhys.Abstracts
             currentHealth = Mathf.Min(currentHealth + amount, maxHealth);
         }
 
-        /// <summary>
-        /// Gets the current health as a percentage of maxHealth.
-        /// </summary>
-        /// <returns>Health percentage (0 to 1).</returns>
         public float GetHealthPercentage()
         {
             return currentHealth / maxHealth;
         }
 
-        /// <summary>
-        /// Called when the NPC takes damage. Can be overridden for custom reactions.
-        /// </summary>
-        /// <param name="damage">Amount of damage taken.</param>
         protected virtual void OnTakeDamage(float damage)
         {
         }
@@ -1319,25 +1303,30 @@ namespace GPhys.Abstracts
             Die();
         }
 
-        /// <summary>
-        /// Handles NPC death, triggers OnDeath event and stops thinking.
-        /// </summary>
         protected void Die()
         {
             if (isDead) return;
 
             isDead = true;
-            OnDeath?.Invoke(this);
             StopThinking();
-
-            ScentManager.CreateScent(ScentManager.ScentType.Position, ScentManager.Scents.Gib, transform.position, 2f, 17, true);
+            Types.Lua.GLua.RunHook("OnNPCKilled", this, lastAttacker);
+            if (!IsNetworkReplica)
+            {
+                PhysNetworking.PublishNpcDeath(this);
+                OnDeath?.Invoke(this);
+                ScentManager.CreateScent(ScentManager.ScentType.Position, ScentManager.Scents.Gib, transform.position, 2f, 17, true);
+            }
 
             Plugin.SpawnedGNPCs.Remove(gameObject.name);
 
-            if(!diedToSkewer && deathCreatesRagdoll)
-                CreateRagdoll(Vector3.zero, null, fizzleWhenDead);
+            GameObject body = null;
+            if (!diedToSkewer && deathCreatesRagdoll)
+                body = CreateRagdoll(Vector3.zero, null, fizzleWhenDead);
 
             OnDie();
+            if (this is GActor actor) body = actor.DeathBody;
+            if (body && (this is GActor || this is Headcrab))
+                PhysNetworking.TrackNpcBody(this, body);
         }
 
         public GameObject CreateRagdoll(Vector3 velocity, Transform parent = null, bool didFizzle = false)
@@ -1346,7 +1335,7 @@ namespace GPhys.Abstracts
             {
                 if (destroyRagdoll)
                 {
-                    // get all colliders of this object and destroy them
+                    // off with all the colliders
                     foreach (Collider col in GetComponentsInChildren<Collider>())
                     {
                         Destroy(col);
@@ -1354,10 +1343,10 @@ namespace GPhys.Abstracts
                 }
 
                 GameObject ragdoll = Instantiate(RagdollCounterpart, parent != null ? parent.position : transform.position, transform.rotation);
-                Ragdoll doll = ragdoll.AddComponent<Ragdoll>();
+                GPhys.Types.Objects.Ragdoll doll = ragdoll.GetComponent<GPhys.Types.Objects.Ragdoll>() ?? ragdoll.AddComponent<GPhys.Types.Objects.Ragdoll>();
                 doll.isStrider = GetType().Name.ToLower().Contains("strider");
 
-                // find all of the bones and set their position/rotation to match the current npc
+                // line every bone up with whatever pose it died in
                 foreach (Transform bone in ragdoll.GetComponentsInChildren<Transform>())
                 {
                     Transform correspondingBone = transform.Find(bone.name);
@@ -1373,7 +1362,6 @@ namespace GPhys.Abstracts
                     }
                 }
 
-                // get all colliders and set their layer to all layers
                 foreach (Collider col in ragdoll.GetComponentsInChildren<Collider>())
                 {
                     col.includeLayers = ~0;
@@ -1381,20 +1369,20 @@ namespace GPhys.Abstracts
 
                 foreach (Rigidbody rig in ragdoll.GetComponentsInChildren<Rigidbody>())
                 {
+                    if (GPhys.Types.Objects.Ragdoll.IsHelperBody(ragdoll.transform, rig)) continue;
                     rig.interpolation = RigidbodyInterpolation.None;
                     rig.isKinematic = false;
-                    // calculate the velocity based on the current velocity of the npc based off of the mass and center of mass
                     if (TryGetComponent<Rigidbody>(out Rigidbody npcRb))
                     {
                         Vector3 velocity2 = npcRb.GetPointVelocity(rig.worldCenterOfMass);
-                        rig.velocity = velocity2 + velocity;
+                        rig.linearVelocity = velocity2 + velocity;
                     }
                 }
 
+                PhysNetworking.MarkLocalOnly(ragdoll);
                 Plugin.Instance.createdObjects.Add(ragdoll);
                 CustomRagdollManag.Invoke(ragdoll);
 
-                // apply skin to ragdoll if we have one
                 if (currentSkin != null && !fizzleWhenDead)
                 {
                     try
@@ -1403,7 +1391,7 @@ namespace GPhys.Abstracts
                     }
                     catch
                     {
-                        Debug.LogWarning("Failed to apply skin to ragdoll.");
+                        Log.Warn("Failed to apply skin to ragdoll.");
                     }
                 }
 
@@ -1438,6 +1426,15 @@ namespace GPhys.Abstracts
                     joint.breakTorque = int.MaxValue;
                     joint.enableCollision = false;
                 }
+
+                doll.Initialize();
+                Vector3 hitVelocity = TakeRagdollHit(out Vector3 hitPoint, out bool hasHit);
+                if (hasHit && parent == null && !didFizzle && !fizzleWhenDead)
+                    GPhys.Types.Objects.Ragdoll.ApplyHitImpulse(ragdoll, hitVelocity, hitPoint);
+
+                var claim = RagdollClaim;
+                RagdollClaim = null;
+                claim?.Invoke(ragdoll);
 
                 return ragdoll;
             }
@@ -1543,18 +1540,12 @@ namespace GPhys.Abstracts
             }
         }
 
-        /// <summary>
-        /// Called when the NPC dies. Must be implemented by derived classes.
-        /// </summary>
         protected abstract void OnDie();
 
         #endregion Health System
 
         #region Utility Methods
 
-        /// <summary>
-        /// Updates the grounded state by performing a raycast.
-        /// </summary>
         protected void UpdateGrounded()
         {
             isGrounded = Physics.Raycast(groundCheckPoint.position, Vector3.down, groundCheckDistance, groundLayer);
@@ -1564,11 +1555,6 @@ namespace GPhys.Abstracts
         public float currentTargetLookAtSpeed = 5f;
         public float currentLookAtTime = 0f;
 
-        /// <summary>
-        /// Rotates the NPC to look at a target position, with optional turn speed.
-        /// </summary>
-        /// <param name="targetPosition">The position to look at.</param>
-        /// <param name="turnSpeed">The speed of rotation.</param>
         protected void LookAt(Vector3 targetPosition, float turnSpeed = 5f)
         {
             /*Vector3 direction = (targetPosition - transform.position).normalized;
@@ -1592,9 +1578,6 @@ namespace GPhys.Abstracts
 
         #region Abstract Methods
 
-        /// <summary>
-        /// Handles state changes for the NPC. Must be implemented by derived classes.
-        /// </summary>
         protected abstract void HandleStateChange();
 
         public virtual void HandleHint(Hint hint)
@@ -1614,10 +1597,6 @@ namespace GPhys.Abstracts
             return false;
         }
 
-        /// <summary>
-        /// Gets the current state of the NPC as a string.
-        /// </summary>
-        /// <returns>The current state.</returns>
         public abstract string GetCurrentState();
 
         public abstract void HandleForceChangeState(string newState);
@@ -1643,21 +1622,83 @@ namespace GPhys.Abstracts
         public virtual IEnumerable<INPCSkin> GetAvailableSkins() => availableSkins;
         #region Properties
 
-        /// <summary>
-        /// Gets whether the NPC is dead.
-        /// </summary>
         public bool IsDead => isDead;
 
-        public bool isBeingMindControlled => mindControl;
+        public bool isBeingMindControlled => NpcPossession.Controls(this) || ExternalDriver;
 
-        /// <summary>
-        /// Gets the current health value.
-        /// </summary>
+        internal UnityEngine.Object ExternalDriver;
+        public bool TryPossess() => NpcPossession.TryBegin(this);
+
+        protected internal virtual bool UsePossessedAbility(Vector3 aim, bool reload) => false;
+        protected internal virtual bool UsePossessedSecondary(Vector3 aim) => false;
+        // valve never let you climb inside their npcs. striders, gunships, scanners, all of them. little treat from me :3
+        // every frame, with the buttons that are down. nothing is down while a menu is open.
+        internal virtual void PossessedInput(PossessionKeys keys) { }
+        // last say on where the desktop camera goes. vr heads stay where they are.
+        internal virtual void AdjustPossessedView(ref Vector3 origin, ref Quaternion turn) { }
+        internal virtual bool PossessedFlies => false;
+        internal virtual void ReplayPossessionHornet(Vector3 origin, Vector3 direction) { }
+        internal virtual void ReplayNpcEffect(string effect, Vector3 point, Vector3 direction, Vector3 extra) =>
+            GPhys.PhysNetwork.NpcParticleRelay.Replay(this, effect, point, direction, extra);
+        internal virtual void ReplayNpcVoice(string token, float value) { }
+        protected internal virtual float PossessedAttackInterval => .4f;
+        protected internal virtual float PossessedCameraDistance => 0f;
+        protected internal virtual bool PossessedMoveExternally => false;
+        protected internal virtual bool TryPossessedJump(Vector3 direction) => false;
+        protected internal virtual bool DrivePossessedFlight(Vector3 input, Vector3 forward, bool sprint) => false;
+        protected internal virtual NavMeshAgent PossessedAgent => GetComponent<NavMeshAgent>();
+        protected internal virtual bool UsesNativePossessedGait => false;
+        protected internal virtual bool PossessedMovementLocked => false;
+        protected internal virtual float PossessedGroundSpeed(float speed, bool sprint) => speed;
+        protected internal virtual void UpdatePossessedMotion(Vector3 localVelocity) { }
+        // someone climbed in / climbed back out. drop whatever the ai was halfway through.
+        protected internal virtual void OnPossessed() { }
+        protected internal virtual void OnPossessionEnded() { }
+        protected internal virtual bool PossessedCanMelee => IsDangerous;
+        // for things that get around on their own physics. return true and nothing else touches the body.
+        protected internal virtual bool DrivePossessedGround(Vector3 input, bool sprint, bool jump) => false;
+        // only needed when the body rolls or has no head to look out of.
+        protected internal virtual Vector3? PossessedEyePosition => null;
+        // for legs that aren't a navmesh agent. true means "i've got this", moved is how far it really went.
+        protected internal virtual bool TryPossessedStep(Vector3 step, out Vector3 moved)
+        {
+            moved = Vector3.zero;
+            return false;
+        }
+
+        protected Vector3 PossessionViewDirection => NpcPossession.Controls(this) ? NpcPossession.Active.ViewDirection : transform.forward;
+
+        // where the hand (or the mouse) points, not where the head does.
+        protected Vector3 PossessionAimDirection => NpcPossession.Controls(this) ? NpcPossession.Active.PrimaryAimDirection : transform.forward;
+
+        protected Vector3 PossessionAimPoint(Vector3 aim, float range) => NpcPossession.Controls(this)
+            ? NpcPossession.Active.AimPoint(aim, range)
+            : ExternalDriver is GPhys.Types.Networking.GhostMonsterDriver driver && driver.AimVictim(aim, range) is { } victim
+                ? victim.position : EyePosition() + aim * range;
+
+        protected Transform PossessionAimVictim(Vector3 aim, float range) => NpcPossession.Controls(this)
+            ? NpcPossession.Active.AimVictim(aim, range)
+            : (ExternalDriver as GPhys.Types.Networking.GhostMonsterDriver)?.AimVictim(aim, range);
+
+        protected GNPC PossessionAimTarget(Vector3 aim, float range) => NpcPossession.Controls(this)
+            ? NpcPossession.Active.AimTarget(aim, range)
+            : PossessionAimVictim(aim, range)?.GetComponentInParent<GNPC>();
+
+        // the old npcs only know how to hurt the local player and other npcs. this covers everybody else.
+        protected bool DamageWhilePossessed(Transform victim, float damage, GTHealth.DamageType type)
+        {
+            if (!isBeingMindControlled) return false;
+            if (victim) GPhys.Types.Objects.RetroPlayerTargets.DamageTarget(victim, damage, type, name, this);
+            return true;
+        }
+
+        protected internal virtual void HitWithPossessedMelee(GNPC target, Vector3 point, Vector3 direction)
+        {
+            target.TakeDamage(15f, GTHealth.DamageType.Slash, point, -direction, GetType().Name);
+        }
+
         public float CurrentHealth => currentHealth;
 
-        /// <summary>
-        /// Gets whether the NPC is grounded.
-        /// </summary>
         public bool IsGrounded => isGrounded;
 
         /// <summary>
@@ -1668,10 +1709,10 @@ namespace GPhys.Abstracts
         /// <summary>
         /// combine yeah
         ///
-        public bool IsCombine => isCombine;
+        public bool IsCombine => isCombine; // this is old fyi, this was before the npctype or wtv existed
 
         public GameObject Ragdoll => RagdollCounterpart;
-        
+
         public static Transform GlobalGorillaTransform {
             get
             {

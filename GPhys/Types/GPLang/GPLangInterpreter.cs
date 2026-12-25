@@ -58,7 +58,7 @@ namespace GPhys.Types.GPLang
             switch (stmt)
             {
                 case PrintStatement p:
-                    Debug.Log($"[{PluginName}] {p.Message}");
+                    Log.Info($"[{PluginName}] {p.Message}");
                     break;
 
                 case CallStatement c:
@@ -68,7 +68,7 @@ namespace GPhys.Types.GPLang
                     }
                     catch (Exception e)
                     {
-                        Debug.LogError($"[{PluginName}] Call failed: {c.MethodPath} → {e.Message}");
+                        Log.Error($"[{PluginName}] Call failed: {c.MethodPath} → {e.Message}");
                     }
                     break;
             }

@@ -201,7 +201,7 @@ namespace GPhys.Types.Objects
             Vector3 vTargetPos = EnemyShootPosition(currentTarget);
             Vector3 vTargetDir = (vTargetPos - transform.position).normalized;
 
-            // play random sound
+            // any of these noises
             if (fireSound.Length > 0)
             {
                 audioSource.PlayOneShot(fireSound[UnityEngine.Random.Range(0, fireSound.Length)]);
@@ -222,6 +222,17 @@ namespace GPhys.Types.Objects
             vecDir.Normalize();
 
             FireBulletAtRocket(transform.FindBone("R_Gun_AtchPnt"), vecDir);
+        }
+
+        protected internal override float PossessedAttackInterval => .13f;
+
+        protected internal override bool UsePossessedAbility(Vector3 aim, bool reload)
+        {
+            if (reload || !ShootLibrary.Instance) return false;
+            Vector3 start = EyePosition();
+            ShootLibrary.Instance.FireShot(GPhys.Types.BulletType.AR2, start, start + aim * 100f, transform,
+                damageMultiplier: ShootLibrary.Instance.ShotDamageMultiplier(GPhys.Types.BulletType.AR2, 25f));
+            return true;
         }
 
         private void FireBulletAtRocket(Transform gunPoint, Vector3 direction)

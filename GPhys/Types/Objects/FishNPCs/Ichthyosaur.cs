@@ -28,6 +28,56 @@ namespace GPhys.Types.Objects.FishNPCs
 {
     public class Ichthyosaur : GNPC
     {
+        // saw you noises
+        private static AudioClip[] _AlertSoundsClips;
+        internal static AudioClip[] AlertSounds => _AlertSoundsClips ??= new AudioClip[]
+        {
+            GSounds.Get("ichy_alert1"),
+            GSounds.Get("ichy_alert2"),
+            GSounds.Get("ichy_alert3"),
+        };
+        // attack noises
+        private static AudioClip[] _AttackSoundsClips;
+        internal static AudioClip[] AttackSounds => _AttackSoundsClips ??= new AudioClip[]
+        {
+            GSounds.Get("ichy_attack1"),
+            GSounds.Get("ichy_attack2"),
+        };
+        // chomp
+        private static AudioClip[] _BiteSoundsClips;
+        internal static AudioClip[] BiteSounds => _BiteSoundsClips ??= new AudioClip[]
+        {
+            GSounds.Get("ichy_bite1"),
+            GSounds.Get("ichy_bite2"),
+        };
+        // bored fish
+        private static AudioClip[] _IdleSoundsClips;
+        internal static AudioClip[] IdleSounds => _IdleSoundsClips ??= new AudioClip[]
+        {
+            GSounds.Get("ichy_idle1"),
+            GSounds.Get("ichy_idle2"),
+            GSounds.Get("ichy_idle3"),
+            GSounds.Get("ichy_idle4"),
+        };
+        // ow
+        private static AudioClip[] _PainSoundsClips;
+        internal static AudioClip[] PainSounds => _PainSoundsClips ??= new AudioClip[]
+        {
+            GSounds.Get("ichy_pain1"),
+            GSounds.Get("ichy_pain2"),
+            GSounds.Get("ichy_pain3"),
+            GSounds.Get("ichy_pain5"),
+        };
+        // dead fish
+        private static AudioClip[] _DeathSoundsClips;
+        internal static AudioClip[] DeathSounds => _DeathSoundsClips ??= new AudioClip[]
+        {
+            GSounds.Get("ichy_die1"),
+            GSounds.Get("ichy_die2"),
+            GSounds.Get("ichy_die3"),
+            GSounds.Get("ichy_die4"),
+        };
+
         public override string NpcClass => "Hostile";
 
         private enum State
@@ -60,7 +110,7 @@ namespace GPhys.Types.Objects.FishNPCs
         public float idealDistance = 15f;
         public float maxDistance = 20f;
 
-        public float shakeDamage = 30f;
+        public float shakeDamage = 35f;
         public float attackSpeed = 15f;
 
         public float surfaceBuffer = 2f;
@@ -177,7 +227,6 @@ namespace GPhys.Types.Objects.FishNPCs
 
         public override void HandleForceChangeState(string newState)
         {
-            // find the state enum value
             if (Enum.TryParse<State>(newState, out State parsedState))
             {
                 ChangeState(parsedState);
@@ -259,7 +308,7 @@ namespace GPhys.Types.Objects.FishNPCs
             if (Time.time - lastNPCCacheTime > npcCacheInterval)
             {
                 cachedNPCs.Clear();
-                var npcs = Plugin.EmulateFindGNPC();
+                var npcs = GNPC.FindTargets();
                 cachedNPCs.AddRange(npcs);
                 lastNPCCacheTime = Time.time;
             }
@@ -295,7 +344,7 @@ namespace GPhys.Types.Objects.FishNPCs
                 if (distSqr > detectRangeSqr)
                     continue;
 
-                if (CanSeeTarget(target) && distSqr < closestDistanceSqr)
+                if (SourceMapCanTarget?.Invoke(target) != false && CanSeeTarget(target) && distSqr < closestDistanceSqr)
                 {
                     closestDistanceSqr = distSqr;
                     bestTarget = target;
@@ -323,7 +372,7 @@ namespace GPhys.Types.Objects.FishNPCs
             else if (currentTarget != null)
             {
                 float distSqr = (transform.position - currentTarget.position).sqrMagnitude;
-                if (distSqr > loseTargetRangeSqr)
+                if (distSqr > loseTargetRangeSqr || SourceMapCanTarget?.Invoke(currentTarget) == false)
                 {
                     currentTarget = null;
                     if (currentState != State.SwimAround)
@@ -458,9 +507,13 @@ namespace GPhys.Types.Objects.FishNPCs
 
         #region Movement System
 
-        public void FixedUpdate() => UpdateMovement();
+        public override void FixedUpdate() { if (!isBeingMindControlled) UpdateMovement(); }
 
-        public void LateUpdate() => UpdateMovement();
+        public void LateUpdate()
+        {
+            if (isBeingMindControlled) ConstrainToWater();
+            else UpdateMovement();
+        }
 
         private void UpdateMovement()
         {
@@ -785,6 +838,17 @@ namespace GPhys.Types.Objects.FishNPCs
 
         #region Combat
 
+        protected internal override bool UsePossessedAbility(Vector3 aim, bool reload)
+        {
+            if (reload || onAttack) return false;
+            var target = PossessionAimVictim(aim, meleeRange * 1.5f);
+            if (!target) return false;
+            PlayAnim("attack");
+            PlaySound(biteSounds);
+            RetroPlayerTargets.DamageTarget(target, shakeDamage, GTHealth.DamageType.Slash, "Ichthyosaur", this);
+            return true;
+        }
+
         private IEnumerator PerformMeleeAttack()
         {
             PlayAnim("attack");
@@ -857,6 +921,7 @@ namespace GPhys.Types.Objects.FishNPCs
 
         private void OnTriggerEnter(Collider other)
         {
+            if (IsNetworkReplica) return;
             if (other.transform == currentTarget)
             {
                 enemyTouched = true;

@@ -31,9 +31,6 @@ namespace GPhys.Types.Maps.Xen
 {
     public class XenBreathingSpace : GMap
     {
-        /// <summary>
-        /// Initializes a new instance of the <see cref="TestRoom1"/> class.
-        /// </summary>
         public XenBreathingSpace() : base()
         {
         }
@@ -43,7 +40,7 @@ namespace GPhys.Types.Maps.Xen
 
         protected override void OnRoomLoad()
         {
-            Debug.Log("Xen Part 3 loaded.");
+            Log.Info("Xen Part 3 loaded.");
 
             VRGUI.Instance.ShowCaptionsText("Alone... not you alone... not you alone...", Color.brown, 8.55f, false);
             GlobalEffects.ScreenEffects.Instance.FlashScreen(8.55f, Color.black);

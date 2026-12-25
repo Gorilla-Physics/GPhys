@@ -1,0 +1,19 @@
+# Scanner lag: frames over 50 ms around spawning and patrolling
+wait_ready 300
+status
+wait 5
+hitches
+spawn City_Scanner 0 6 10
+wait 2
+hitches 3
+wait 20
+hitches 21
+spawn Shield_Scanner 5 6 10
+wait 2
+hitches 3
+wait 30
+hitches 31
+npcs
+errors
+screenshot lag/arena.png
+quit

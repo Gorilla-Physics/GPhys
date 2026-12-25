@@ -34,9 +34,6 @@ namespace GPhys.Types.Maps.Xen
 {
     public class XenInter : GMap
     {
-        /// <summary>
-        /// Initializes a new instance of the <see cref="TestRoom1"/> class.
-        /// </summary>
         public XenInter() : base()
         {
         }
@@ -47,7 +44,7 @@ namespace GPhys.Types.Maps.Xen
         protected override void OnRoomLoad()
         {
             MusicPlayer.StopMusic();
-            Debug.Log("XenInter Loaded");
+            Log.Info("XenInter Loaded");
             GlobalEffects.ScreenEffects.Instance.FlashScreen(4.14f, Color.black);
             VRGUI.Instance.ShowCaptionsText("Now die... now die... now...", Color.brown, 7f, false);
 
@@ -63,7 +60,6 @@ namespace GPhys.Types.Maps.Xen
 
             List<GNPC> npcs = new List<GNPC>();
 
-            // spawn 3 alien controllers, 13 alien grunts, 30 vortigaunts, 30 houndeyes, 4 bullsquids, and 20 headcrabs within the play area
             for (int i = 0; i < 2; i++)
             {
                 Vector3 spawnPos = playArea.center + new Vector3(
@@ -125,7 +121,7 @@ namespace GPhys.Types.Maps.Xen
             }
 
             yield return new WaitForSeconds(40f);
-            // spawn a teleporter effect above the playe
+            // teleporter effect over the player's head
             Vector3 tpPos = GorillaTagger.Instance.transform.position + new Vector3(0, 5f, 0f);
             var obj = Object.Instantiate(Plugin.Instance.TeleporterPrefab);
             obj.transform.position = tpPos;

@@ -74,7 +74,7 @@ namespace GPhys.Types.Objects
         public Transform coolRotateTHing;
 
         public float currentSpinSpeed = 0f; // put this at class level
-        public float spinDampSpeed = 4f;    // how quickly it slows down
+        public float spinDampSpeed = 4f;    // how quickly it winds down
 
         public bool isVehicleCannon = false;
         public ScoutCar carParent;
@@ -92,7 +92,8 @@ namespace GPhys.Types.Objects
                 devHoldable = GetComponent<GPhysHoldable>();
             }
 
-            shootPoint = this.transform.Find("LR");
+            if (shootPoint == null)
+                shootPoint = this.transform.Find("LR");
 
             beamRenderer = GetComponentInChildren<LineRenderer>();
             coolRotateTHing = this.transform.FindBone("Rig_Buggy.gun_cylinders");
@@ -121,10 +122,10 @@ namespace GPhys.Types.Objects
                     inLeftHand ? UnityEngine.XR.XRNode.LeftHand : UnityEngine.XR.XRNode.RightHand
                 );
 
-                bool primaryPressed = triggerValue > TRIGGER_THRESHOLD || Mouse.current.leftButton.isPressed;
+                bool primaryPressed = triggerValue > TRIGGER_THRESHOLD || (isVehicleCannon ? DesktopMouse.VehicleAttack : DesktopMouse.Attack);
                 bool secondaryPressed = (inLeftHand
                     ? ControllerInputPoller.instance.leftControllerPrimaryButton
-                    : ControllerInputPoller.instance.rightControllerPrimaryButton) || Mouse.current.rightButton.isPressed;
+                    : ControllerInputPoller.instance.rightControllerPrimaryButton) || (isVehicleCannon ? DesktopMouse.VehicleAttack2 : DesktopMouse.Attack2);
 
                 if (primaryPressed && canShoot && !isCharging)
                 {
@@ -145,11 +146,6 @@ namespace GPhys.Types.Objects
                     canShoot = true;
                 }
 
-                if (aftershockTime > 0f && Time.time >= aftershockTime)
-                {
-                    PlayAfterShock();
-                    aftershockTime = 0f;
-                }
 
                 if (isCharging && Time.time - chargeStartTime >= overchargeTime)
                 {
@@ -160,10 +156,17 @@ namespace GPhys.Types.Objects
             }
             else
             {
-                if (isCharging)
+                if (isCharging && devHoldable?.isMine == false && Time.time - chargeStartTime <= overchargeTime + .5f)
+                    UpdateChargeEffects();
+                else if (isCharging)
                 {
                     StopCharging();
                 }
+            }
+            if (aftershockTime > 0f && Time.time >= aftershockTime)
+            {
+                PlayAfterShock();
+                aftershockTime = 0f;
             }
         }
 
@@ -193,7 +196,7 @@ namespace GPhys.Types.Objects
                     audioSource = GetComponent<AudioSource>();
             }
 
-            // Add null checks before using
+            // is any of this null. (its always null)
             if (beamRenderer != null && shootPoint != null)
                 beamRenderer.SetPosition(0, shootPoint.position);
 
@@ -215,7 +218,8 @@ namespace GPhys.Types.Objects
                 if (devHoldable != null)
                     isLeftHand = false;
 
-                VibrationManager.Vibrate(duration, frequency, amplitude, isLeftHand);
+                if (devHoldable?.isMine != false)
+                        VibrationManager.Vibrate(duration, frequency, amplitude, isLeftHand);
             }
             else
             {
@@ -235,7 +239,8 @@ namespace GPhys.Types.Objects
                     if (devHoldable != null)
                         isLeftHand = false;
 
-                    VibrationManager.Vibrate(duration, frequency, amplitude, isLeftHand);
+                    if (devHoldable?.isMine != false)
+                        VibrationManager.Vibrate(duration, frequency, amplitude, isLeftHand);
                 }
             }
         }
@@ -249,16 +254,10 @@ namespace GPhys.Types.Objects
 
             wasLastAttackCharged = false;
 
-            if (!isVehicleCannon)
-            {
-                VibrationManager.GunshotVibration(false);
-            }
-            else
-            {
-                VibrationManager.GunshotVibration(false);
-            }
+            GPhys.PhysNetwork.PhysNetworking.SendWeaponAction(devHoldable, "taufire");
+            if (devHoldable?.isMine != false) VibrationManager.GunshotVibration(false);
 
-                PlayRandomSound(fireSounds);
+            PlayRandomSound(fireSounds);
             fireEffect?.Play();
 
             aftershockTime = Time.time + Random.Range(0.3f, 0.8f);
@@ -302,11 +301,7 @@ namespace GPhys.Types.Objects
 
         public void StartCharging()
         {
-            if (Photon.Pun.PhotonNetwork.InRoom && devHoldable != null)
-            {
-                GPhys.PhysNetwork.PhysNetworking.SendNetwEvent("holdableaction", "taucharge",
-                    Photon.Pun.PhotonNetwork.LocalPlayer.UserId);
-            }
+            GPhys.PhysNetwork.PhysNetworking.SendWeaponAction(devHoldable, "taucharge");
 
             isCharging = true;
             chargeStartTime = Time.time;
@@ -322,12 +317,12 @@ namespace GPhys.Types.Objects
                 audioSource.clip = spinUpSound;
                 audioSource.loop = true;
 
-                // set loop point to 2.633 seconds into the audioclip
+                // loops from 2.633 seconds in
 
                 audioSource.Play();
                 hasPlayedSpinUp = true;
             }
-            EZBHaptic.GPhysHaptics.PlayWeaponHaptic("tau", "charge");
+            if (devHoldable?.isMine != false) EZBHaptic.GPhysHaptics.PlayWeaponHaptic("tau", "charge");
         }
 
         public void ReleaseCharge()
@@ -337,18 +332,16 @@ namespace GPhys.Types.Objects
             float chargePercent = Mathf.Clamp01((Time.time - chargeStartTime) / chargeTime);
             float damage = Mathf.Lerp(primaryDamage, maxSecondaryDamage, chargePercent);
 
-            if (Photon.Pun.PhotonNetwork.InRoom && devHoldable != null)
-            {
-                GPhys.PhysNetwork.PhysNetworking.SendNetwEvent("holdableaction", "taurelease",
-                    Photon.Pun.PhotonNetwork.LocalPlayer.UserId);
-            }
+            GPhys.PhysNetwork.PhysNetworking.SendWeaponAction(devHoldable, "taufire");
 
             StopCharging();
 
-            VibrationManager.GunshotVibration(true);
-            VibrationManager.GunshotVibration(false);
-
-            EZBHaptic.GPhysHaptics.PlayWeaponHaptic("tau", "fire");
+            if (devHoldable?.isMine != false)
+            {
+                VibrationManager.GunshotVibration(true);
+                VibrationManager.GunshotVibration(false);
+                EZBHaptic.GPhysHaptics.PlayWeaponHaptic("tau", "fire");
+            }
 
             PlayRandomSound(fireSounds);
             fireEffect?.Play();
@@ -367,7 +360,7 @@ namespace GPhys.Types.Objects
                 direction = aimDirection;
             }
 
-            Vector3 finalPos = shootPoint.position + shootPoint.forward * maxRange;
+            Vector3 finalPos = startPos + direction * maxRange;
             if (
                 Physics.Raycast(
                     startPos,
@@ -380,21 +373,19 @@ namespace GPhys.Types.Objects
                 finalPos = hit.point;
             }
             float multiplier = 20f / Mathf.Max(1f, Vector3.Distance(baseControllerPos, finalPos)); 
-            ShootLibrary.Instance.FireShot(BulletType.Tau, shootPoint.position, finalPos, GorillaTagger.Instance.transform, null, multiplier, new List<Transform>() { this.transform }, true);
+            ShootLibrary.Instance.FireShot(BulletType.Tau, startPos, finalPos, GorillaTagger.Instance.transform, null, multiplier, ShotIgnores(), FiredByMe, isVehicleCannon ? 0f : -1f);
         }
 
         public void Overcharge()
         {
+            GPhys.PhysNetwork.PhysNetworking.SendWeaponAction(devHoldable, "tauovercharge");
+            PlayNetworkOvercharge();
+        }
+
+        internal void PlayNetworkOvercharge()
+        {
             StopCharging();
-
-            if (overchargeSound != null)
-            {
-                audioSource.clip = overchargeSound;
-                audioSource.Play();
-            }
-
-            Debug.Log($"Tau Cannon overcharged! Player takes {overchargeDamage} damage");
-
+            if (overchargeSound && audioSource) audioSource.PlayOneShot(overchargeSound);
             aftershockTime = Time.time + 1f;
         }
 
@@ -405,11 +396,28 @@ namespace GPhys.Types.Objects
             isCharging = false;
             chargeEffect?.Stop();
 
-            if (audioSource.isPlaying && hasPlayedSpinUp)
+            if (audioSource != null && hasPlayedSpinUp)
             {
                 audioSource.Stop();
+                audioSource.pitch = 1f;
+                audioSource.loop = false;
+                hasPlayedSpinUp = false;
                 wasLastAttackCharged = true;
             }
+        }
+
+        private void OnDisable()
+        {
+            aftershockTime = 0f;
+            if (isCharging) StopCharging();
+        }
+
+        internal void PlayNetworkShotEffects()
+        {
+            if (isCharging) StopCharging();
+            PlayRandomSound(fireSounds);
+            fireEffect?.Play();
+            aftershockTime = Time.time + .5f;
         }
 
         public void UpdateChargeEffects()
@@ -432,6 +440,10 @@ namespace GPhys.Types.Objects
             }
         }
 
+        // the muzzle sits inside the car's own box, so the whole car has to let the shot out.
+        private List<Transform> ShotIgnores() => new() { isVehicleCannon && carParent ? carParent.transform : transform };
+        private bool FiredByMe => isVehicleCannon ? carParent && carParent.isPlayerControlling : devHoldable?.isMine == true;
+
         public void Fire(float damage)
         {
             Vector3 baseControllerPos = XRSettings.isDeviceActive ? HEVSuit.Instance.rightHEVHand.handTransform.position : Camera.main.transform.position;
@@ -446,14 +458,9 @@ namespace GPhys.Types.Objects
                 direction = aimDirection;
             }
 
-            if (Photon.Pun.PhotonNetwork.InRoom && devHoldable != null)
-            {
-                string extraData = $"{damage};{false}"; // devHoldable.InLeftHand
-                GPhys.PhysNetwork.PhysNetworking.SendNetwEvent("holdableaction", "taufire",
-                    Photon.Pun.PhotonNetwork.LocalPlayer.UserId, extraData);
-            }
+            GPhys.PhysNetwork.PhysNetworking.SendWeaponAction(devHoldable, "taufire");
 
-            Vector3 finalPos = shootPoint.position + shootPoint.forward * maxRange;
+            Vector3 finalPos = startPos + direction * maxRange;
             if (
                 Physics.Raycast(
                     startPos,
@@ -465,7 +472,7 @@ namespace GPhys.Types.Objects
             {
                 finalPos = hit.point;
             }
-            ShootLibrary.Instance.FireShot(BulletType.Tau, shootPoint.position, finalPos, GorillaTagger.Instance.transform, null, 1, new List<Transform>() { this.transform });
+            ShootLibrary.Instance.FireShot(BulletType.Tau, startPos, finalPos, GorillaTagger.Instance.transform, null, 1, ShotIgnores(), FiredByMe, isVehicleCannon ? 0f : -1f);
         }
 
         public void FireBeam(Vector3 startPos, Vector3 direction, float damage, int bouncesLeft)
@@ -490,10 +497,10 @@ namespace GPhys.Types.Objects
             if (hitObject.TryGetComponent<GNPC>(out var npc))
             {
                 npc.TakeDamage(damage);
-                Debug.Log($"Hit NPC {npc.name} for {damage} damage with Tau Cannon");
+                Log.Info($"Hit NPC {npc.name} for {damage} damage with Tau Cannon");
                 CreateImpactEffect(hit.point, hit.normal);
                 BloodSystem.SplashBlood(hit.point);
-                // if the tau cannon was being overcharged, destroy the gnpc and gib
+                // overcharged? then theres no npc anymore, just gibs
                 if (wasLastAttackCharged && damage > npc.maxHealth)
                 {
                     GibSystem.SpawnGibExplosion("GorillaGib", hit.point, 7, Random.Range(3, 4), 15, 10);
@@ -505,7 +512,7 @@ namespace GPhys.Types.Objects
             if (hitObject.TryGetComponent<Headcrab>(out var headcrab))
             {
                 headcrab.TakeDamage(damage);
-                Debug.Log($"Hit Headcrab for {damage} damage with Tau Cannon");
+                Log.Info($"Hit Headcrab for {damage} damage with Tau Cannon");
                 CreateImpactEffect(hit.point, hit.normal);
                 return;
             }
@@ -513,15 +520,15 @@ namespace GPhys.Types.Objects
             if (hitObject.TryGetComponent<Houndeye>(out var houndeye))
             {
                 houndeye.TakeDamage(damage);
-                Debug.Log($"Hit Houndeye for {damage} damage with Tau Cannon");
+                Log.Info($"Hit Houndeye for {damage} damage with Tau Cannon");
                 CreateImpactEffect(hit.point, hit.normal);
                 return;
             }
 
-            if (hitObject.TryGetComponent<ClassicBarnacle>(out var barnacle))
+            if (hitObject.TryGetComponent<Barnacle>(out var barnacle))
             {
                 barnacle.TakeDamage(damage);
-                Debug.Log($"Hit Barnacle for {damage} damage with Tau Cannon");
+                Log.Info($"Hit Barnacle for {damage} damage with Tau Cannon");
                 CreateImpactEffect(hit.point, hit.normal);
                 return;
             }
@@ -529,7 +536,7 @@ namespace GPhys.Types.Objects
             if (hitObject.TryGetComponent<ExplosiveObject>(out var explosive))
             {
                 explosive.Explode();
-                Debug.Log("Hit Explosive Object with Tau Cannon");
+                Log.Info("Hit Explosive Object with Tau Cannon");
                 CreateExplosionEffect(hit.point, hit.normal);
                 return;
             }
@@ -539,7 +546,7 @@ namespace GPhys.Types.Objects
             {
                 if (!nearby[i].TryGetComponent<GNPC>(out var npc2)) continue;
 
-                Debug.Log($"Performing mesh hit test on NPC {npc2.name}");
+                Log.Info($"Performing mesh hit test on NPC {npc2.name}");
 
                 SkinnedMeshRenderer[] meshes = npc2.GetComponentsInChildren<SkinnedMeshRenderer>();
 
@@ -547,45 +554,44 @@ namespace GPhys.Types.Objects
                 {
                     Bounds worldBounds = meshes[m].bounds;
 
-                    // Check if the raycast would hit the world bounds
+                    // did the shot leave the map
                     bool hitConfirmed = false;
                     Ray ray = new Ray(shootPoint.position, shootPoint.forward);
 
-                    // Check intersection between the ray and world bounds
+                    // where does the ray cross the edge of the world
                     if (worldBounds.IntersectRay(ray, out float distanceToBounds))
                     {
-                        // Make sure the intersection is within the actual hit distance
                         if (distanceToBounds <= hit.distance)
                         {
                             hitConfirmed = true;
-                            Debug.Log($"Confirmed hit on NPC {npc2.name} via raycast-world bounds intersection");
+                            Log.Info($"Confirmed hit on NPC {npc2.name} via raycast-world bounds intersection");
                             npc2.TakeDamage(damage);
                             Vector3 intersectPoint = ray.GetPoint(distanceToBounds);
                             BloodSystem.SplashBlood(intersectPoint);
                         }
                     }
 
-                    // Fallback if raycast doesn't intersect world bounds
+                    // never crossed the edge ??? ok make something up
                     if (!hitConfirmed)
                     {
-                        Debug.Log($"Hit on NPC {npc2.name} ignored, raycast outside world bounds");
+                        Log.Info($"Hit on NPC {npc2.name} ignored, raycast outside world bounds");
                     }
                 }
             }
 
-            if (hitObject.TryGetComponent<Geneworm.GenewormEye>(out Geneworm.GenewormEye eye))
+            if (hitObject.TryGetComponent<ClassicGeneworm.GenewormEye>(out ClassicGeneworm.GenewormEye eye))
             {
                 eye.TakeDamage(damage);
-                Debug.Log($"Hit Geneworm Eye for {damage} damage");
+                Log.Info($"Hit Geneworm Eye for {damage} damage");
                 return;
             }
-            if (hitObject.TryGetComponent<Geneworm.GenewormOrb>(out Geneworm.GenewormOrb orbit))
+            if (hitObject.TryGetComponent<ClassicGeneworm.GenewormOrb>(out ClassicGeneworm.GenewormOrb orbit))
             {
                 orbit.TakeDamage(damage);
-                Debug.Log($"Hit Geneworm Orbit for {damage} damage");
+                Log.Info($"Hit Geneworm Orbit for {damage} damage");
                 return;
             }
-            if (hitObject.TryGetComponent<Geneworm>(out Geneworm geneworm))
+            if (hitObject.TryGetComponent<ClassicGeneworm>(out ClassicGeneworm geneworm))
             {
                 return;
             }

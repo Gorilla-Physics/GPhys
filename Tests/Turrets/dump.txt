@@ -1,0 +1,166 @@
+===== models/combine_turrets/floor_turret.mdl v 44 eye (-0.0, 0.0, 64.0) hull ((-16.0, -16.0, 0.0), (16.0, 16.0, 64.0)) includes []
+ bone 0 Base -1 [0.75, 0.24, 17.89] rot [1.571, 0.0, 0.0] flags 0x7f00
+ bone 1 Leftright 0 [0.33, 15.53, -0.22] rot [0.0, -0.0, 0.0] flags 0x7f00
+ bone 2 Gun 1 [2.01, 17.84, 7.45] rot [0.0, -0.0, 0.0] flags 0x7f00
+ bone 3 Barrel 2 [1.67, 1.47, 3.73] rot [0.0, -0.0, 0.0] flags 0x7f00
+ bone 4 cover 2 [2.52, 0.48, -0.87] rot [0.0, -0.0, 0.0] flags 0x7d00
+ att eyes bone 3 pos [0.21, -0.43, 6.78]
+ att light bone 2 pos [-5.6, 7.1, -0.2]
+ pose {'name': 'aim_yaw', 'start': -60.0, 'end': 60.0, 'loop': 0.0}
+ pose {'name': 'aim_pitch', 'start': -15.0, 'end': 15.0, 'loop': 0.0}
+ hb {'bone': 0, 'group': 0, 'min': (-8.540105819702148, -18.061283111572266, -20.11757469177246), 'max': (8.652227401733398, 22.777400970458984, 24.030418395996094)}
+ hb {'bone': 1, 'group': 0, 'min': (-2.3537521362304688, -6.487331867218018, -1.984418511390686), 'max': (2.4399359226226807, 23.10567855834961, 11.649864196777344)}
+ hb {'bone': 2, 'group': 0, 'min': (-6.985066890716553, -3.8307952880859375, -12.860594749450684), 'max': (3.8507797718048096, 8.826126098632812, 3.7265961170196533)}
+ hb {'bone': 3, 'group': 0, 'min': (-0.9700222015380859, -2.4534409046173096, -2.061893939971924), 'max': (1.0075063705444336, 2.0015876293182373, 6.665433883666992)}
+ hb {'bone': 4, 'group': 0, 'min': (0.0, -2.008474588394165, -3.665740728378296), 'max': (2.437643051147461, 2.421464204788208, 6.565826892852783)}
+ anim @idle 30.0 11 flags 0x1 mv []
+ anim @deploy 30.0 11 flags 0x0 mv []
+ anim @idlealert 10.0 11 flags 0x1 mv []
+ anim @fire 30.0 3 flags 0x0 mv []
+ anim @retract 30.0 11 flags 0x0 mv []
+ anim @aim_updown 30.0 3 flags 0x0 mv []
+ anim @aim_leftright 30.0 3 flags 0x0 mv []
+ anim aim_neutral 30.0 1 flags 0x0 mv []
+ anim aim_up 30.0 1 flags 0x4 mv []
+ anim aim_down 30.0 1 flags 0x4 mv []
+ anim aim_right 30.0 1 flags 0x4 mv []
+ anim aim_left 30.0 1 flags 0x4 mv []
+ anim @carry_pose 30.0 1 flags 0x0 mv []
+ seq idle ACT_FLOOR_TURRET_CLOSED_IDLE flags 0x1 grp (1, 1) param (-1, -1) (0.0, 0.0) (0.0, 0.0) anims [[0]] auto [] ev [] fade 0.20000000298023224 0.20000000298023224 w [1.0, 1.0, 1.0, 1.0, 1.0]
+ seq deploy ACT_FLOOR_TURRET_OPEN flags 0x0 grp (1, 1) param (-1, -1) (0.0, 0.0) (0.0, 0.0) anims [[1]] auto [] ev [] fade 0.20000000298023224 0.20000000298023224 w [1.0, 1.0, 1.0, 1.0, 1.0]
+ seq idlealert ACT_FLOOR_TURRET_OPEN_IDLE flags 0x1 grp (1, 1) param (-1, -1) (0.0, 0.0) (0.0, 0.0) anims [[2]] auto [] ev [] fade 0.20000000298023224 0.20000000298023224 w [1.0, 1.0, 1.0, 1.0, 1.0]
+ seq fire ACT_FLOOR_TURRET_FIRE flags 0x0 grp (1, 1) param (-1, -1) (0.0, 0.0) (0.0, 0.0) anims [[3]] auto [] ev [{'cycle': 0.0, 'event': 0, 'type': 1024, 'options': 'COMBINE eyes', 'name': 'AE_NPC_MUZZLEFLASH'}] fade 0.20000000298023224 0.20000000298023224 w [1.0, 1.0, 1.0, 1.0, 1.0]
+ seq retract ACT_FLOOR_TURRET_CLOSE flags 0x0 grp (1, 1) param (-1, -1) (0.0, 0.0) (0.0, 0.0) anims [[4]] auto [] ev [] fade 0.20000000298023224 0.20000000298023224 w [1.0, 1.0, 1.0, 1.0, 1.0]
+ seq aim_updown  flags 0x0 grp (1, 1) param (-1, -1) (0.0, 0.0) (0.0, 0.0) anims [[5]] auto [] ev [] fade 0.20000000298023224 0.20000000298023224 w [1.0, 1.0, 1.0, 1.0, 1.0]
+ seq aim_leftright  flags 0x0 grp (1, 1) param (-1, -1) (0.0, 0.0) (0.0, 0.0) anims [[6]] auto [] ev [] fade 0.20000000298023224 0.20000000298023224 w [1.0, 1.0, 1.0, 1.0, 1.0]
+ seq auto_leftright  flags 0x1c grp (2, 1) param (0, -1) (-60.0, 0.0) (60.0, 0.0) anims [[10, 11]] auto [] ev [] fade 0.20000000298023224 0.20000000298023224 w [1.0, 1.0, 1.0, 1.0, 1.0]
+ seq auto_updown  flags 0x1c grp (2, 1) param (1, -1) (-15.0, 0.0) (15.0, 0.0) anims [[8, 9]] auto [] ev [] fade 0.20000000298023224 0.20000000298023224 w [1.0, 1.0, 1.0, 1.0, 1.0]
+ seq carry_pose  flags 0x0 grp (1, 1) param (-1, -1) (0.0, 0.0) (0.0, 0.0) anims [[12]] auto [] ev [] fade 0.20000000298023224 0.20000000298023224 w [1.0, 1.0, 1.0, 1.0, 1.0]
+===== models/combine_turrets/ceiling_turret.mdl v 44 eye (-0.0, 0.0, -50.0) hull ((-16.0, -16.0, -72.0), (16.0, 16.0, 0.0)) includes []
+ bone 0 Base -1 [0.0, 2.37, -0.65] rot [3.142, 0.0, 0.0] flags 0x7f00
+ bone 1 Body 0 [0.24, 1.14, 21.11] rot [-1.571, -0.0, -1.571] flags 0x7f00
+ bone 2 LeftRight 1 [0.0, -9.27, -0.0] rot [0.0, -1.571, -0.0] flags 0x7f00
+ bone 3 UpDown 2 [1.93, -25.95, 12.35] rot [0.0, -0.0, -0.0] flags 0x7f00
+ bone 4 LeftFlap 3 [3.33, -8.07, 41.62] rot [0.0, 1.571, 0.0] flags 0x7d00
+ bone 5 RightFlap 3 [-4.56, -8.01, 41.68] rot [0.0, 1.571, 0.0] flags 0x7d00
+ bone 6 Barrel 3 [0.33, -9.05, 27.46] rot [0.0, 1.571, 0.0] flags 0x7f00
+ bone 7 Clip 3 [0.06, 8.35, 29.92] rot [0.0, 1.571, 0.0] flags 0x7d00
+ bone 8 FrontShield 0 [0.5, 26.64, 4.53] rot [-1.571, -0.0, 0.0] flags 0x7d00
+ bone 9 RightShield 0 [-18.32, 0.65, 6.57] rot [-1.571, -0.0, -1.571] flags 0x7d00
+ bone 10 LeftShield 0 [18.66, 0.65, 6.59] rot [-1.571, -0.0, -1.571] flags 0x7d00
+ bone 11 BackShield 0 [0.59, -25.6, 1.51] rot [-1.571, -0.0, 0.0] flags 0x7d00
+ bone 12 BottomPanel 0 [3.51, -2.57, -12.34] rot [0.0, -0.0, 0.0] flags 0x7d00
+ att eyes bone 6 pos [-4.5, 0.0, -0.0]
+ att light bone 3 pos [-4.75, 4.0, 16.8]
+ pose {'name': 'aim_yaw', 'start': -180.0, 'end': 180.0, 'loop': 360.0}
+ pose {'name': 'aim_pitch', 'start': -90.0, 'end': 90.0, 'loop': 0.0}
+ hb {'bone': 0, 'group': 0, 'min': (-18.315643310546875, -25.601675033569336, -12.343720436096191), 'max': (18.657146453857422, 26.635860443115234, 21.111465454101562)}
+ hb {'bone': 1, 'group': 0, 'min': (-12.922073364257812, -10.693493843078613, -3.6947507858276367), 'max': (9.63753604888916, 25.303617477416992, 1.876281976699829)}
+ hb {'bone': 2, 'group': 0, 'min': (-3.438758134841919, -26.848485946655273, -3.220799207687378), 'max': (2.5012223720550537, 2.3632683753967285, 13.475239753723145)}
+ hb {'bone': 3, 'group': 0, 'min': (-6.084445476531982, -10.875537872314453, -0.7277011871337891), 'max': (3.331778049468994, 10.92400074005127, 41.676475524902344)}
+ hb {'bone': 4, 'group': 0, 'min': (-4.1206440925598145, -3.557810068130493, -1.4999144077301025), 'max': (6.110958576202393, 0.8721184134483337, 0.0)}
+ hb {'bone': 5, 'group': 0, 'min': (-5.305972576141357, -3.990281820297241, 0.0), 'max': (7.453000068664551, 2.984982967376709, 4.922847747802734)}
+ hb {'bone': 6, 'group': 0, 'min': (-4.286037445068359, -2.0207505226135254, -1.2260342836380005), 'max': (4.4412431716918945, 2.4342823028564453, 0.7514797449111938)}
+ hb {'bone': 7, 'group': 0, 'min': (-5.00208854675293, -13.520955085754395, -2.6371073722839355), 'max': (8.820155143737793, 5.788389682769775, 1.5614172220230103)}
+ hb {'bone': 8, 'group': 0, 'min': (-2.277972936630249, -13.366605758666992, -3.5102148056030273), 'max': (2.3246500492095947, 8.702855110168457, 5.7580342292785645)}
+ hb {'bone': 9, 'group': 0, 'min': (-16.558544158935547, -11.612552642822266, 0.0), 'max': (14.17986011505127, 10.967196464538574, 4.492978572845459)}
+ hb {'bone': 10, 'group': 0, 'min': (-16.55854606628418, -11.595959663391113, -4.537988662719727), 'max': (14.17985725402832, 10.983789443969727, 0.0)}
+ hb {'bone': 11, 'group': 0, 'min': (-5.385897636413574, -13.946093559265137, -10.106694221496582), 'max': (5.2666015625, 9.255788803100586, 11.023030281066895)}
+ hb {'bone': 12, 'group': 0, 'min': (-4.4201250076293945, -8.289487838745117, -0.22998560965061188), 'max': (4.181030750274658, 14.604802131652832, 2.059631109237671)}
+ anim @idle 30.0 11 flags 0x1 mv []
+ anim @deploy 30.0 51 flags 0x0 mv []
+ anim @idlealert 10.0 11 flags 0x1 mv []
+ anim @fire 30.0 3 flags 0x0 mv []
+ anim @retract 30.0 51 flags 0x0 mv []
+ anim @reload 30.0 96 flags 0x0 mv []
+ anim @aim_updown 30.0 3 flags 0x0 mv []
+ anim @aim_leftright 30.0 5 flags 0x0 mv []
+ anim aim_neutral 30.0 1 flags 0x0 mv []
+ anim aim_up 30.0 1 flags 0x4 mv []
+ anim aim_down 30.0 1 flags 0x4 mv []
+ anim aim_north 30.0 1 flags 0x4 mv []
+ anim aim_east 30.0 1 flags 0x4 mv []
+ anim aim_south 30.0 1 flags 0x4 mv []
+ anim aim_west 30.0 1 flags 0x4 mv []
+ seq idle ACT_CEILING_TURRET_CLOSED_IDLE flags 0x1 grp (1, 1) param (-1, -1) (0.0, 0.0) (0.0, 0.0) anims [[0]] auto [] ev [] fade 0.20000000298023224 0.20000000298023224 w [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0]
+ seq deploy ACT_CEILING_TURRET_OPEN flags 0x0 grp (1, 1) param (-1, -1) (0.0, 0.0) (0.0, 0.0) anims [[1]] auto [] ev [] fade 0.20000000298023224 0.20000000298023224 w [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0]
+ seq idlealert ACT_CEILING_TURRET_OPEN_IDLE flags 0x1 grp (1, 1) param (-1, -1) (0.0, 0.0) (0.0, 0.0) anims [[2]] auto [] ev [] fade 0.20000000298023224 0.20000000298023224 w [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0]
+ seq fire ACT_CEILING_TURRET_FIRE flags 0x0 grp (1, 1) param (-1, -1) (0.0, 0.0) (0.0, 0.0) anims [[3]] auto [] ev [{'cycle': 0.0, 'event': 0, 'type': 1024, 'options': 'COMBINE EYES', 'name': 'AE_NPC_MUZZLEFLASH'}] fade 0.20000000298023224 0.20000000298023224 w [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0]
+ seq retract ACT_CEILING_TURRET_CLOSE flags 0x0 grp (1, 1) param (-1, -1) (0.0, 0.0) (0.0, 0.0) anims [[4]] auto [] ev [] fade 0.20000000298023224 0.20000000298023224 w [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0]
+ seq reload ACT_CEILING_TURRET_RELOAD flags 0x0 grp (1, 1) param (-1, -1) (0.0, 0.0) (0.0, 0.0) anims [[5]] auto [] ev [] fade 0.20000000298023224 0.20000000298023224 w [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0]
+ seq aim_updown  flags 0x0 grp (1, 1) param (-1, -1) (0.0, 0.0) (0.0, 0.0) anims [[6]] auto [] ev [] fade 0.20000000298023224 0.20000000298023224 w [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0]
+ seq aim_leftright  flags 0x0 grp (1, 1) param (-1, -1) (0.0, 0.0) (0.0, 0.0) anims [[7]] auto [] ev [] fade 0.20000000298023224 0.20000000298023224 w [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0]
+ seq auto_leftright  flags 0x1c grp (5, 1) param (0, -1) (-180.0, 0.0) (180.0, 0.0) anims [[13, 12, 11, 14, 13]] auto [] ev [] fade 0.20000000298023224 0.20000000298023224 w [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0]
+ seq auto_updown  flags 0x1c grp (2, 1) param (1, -1) (-45.0, 0.0) (90.0, 0.0) anims [[9, 10]] auto [] ev [] fade 0.20000000298023224 0.20000000298023224 w [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0]
+===== models/combine_turrets/ground_turret.mdl v 44 eye (-0.0, 0.0, 50.0) hull ((-20.856435775756836, -16.201919555664062, -27.247323989868164), (22.654788970947266, 15.330948829650879, 0.11465899646282196)) includes []
+ bone 0 Ground_Turret.mesh2 -1 [0.0, 0.0, 0.0] rot [1.571, 0.0, 0.0] flags 0x7d00
+ bone 1 Ground_Turret -1 [0.0, 0.0, 0.0] rot [1.571, 0.0, 0.0] flags 0x7f00
+ bone 2 Ground_Turret.Gun_Root 1 [1.77, -27.25, -4.16] rot [0.0, -1.571, -1.571] flags 0x7f00
+ bone 3 Ground_Turret.Gun 2 [4.85, 0.0, 8.6] rot [0.0, 0.0, 0.0] flags 0x7f00
+ att eyes bone 3 pos [15.09, 0.13, -0.7]
+ att light bone 3 pos [11.43, -0.43, 0.29]
+ hb {'bone': 0, 'group': 0, 'min': (-16.201919555664062, -25.89640235900879, -20.856433868408203), 'max': (14.689523696899414, 0.0, 20.74309730529785)}
+ hb {'bone': 1, 'group': 0, 'min': (0.0, -27.24732208251953, -4.157773971557617), 'max': (1.7688089609146118, 0.0, 0.0)}
+ hb {'bone': 3, 'group': 0, 'min': (0.0, -1.2202272415161133, -3.171619415283203), 'max': (15.102627754211426, 0.8363558053970337, 1.46161687374115)}
+ anim @idle 30.0 1 flags 0x1 mv []
+ seq idle ACT_GROUND_TURRET_CLOSED_IDLE flags 0x1 grp (1, 1) param (-1, -1) (0.0, 0.0) (0.0, 0.0) anims [[0]] auto [] ev [] fade 0.20000000298023224 0.20000000298023224 w [1.0, 1.0, 1.0, 1.0]
+===== models/combine_camera/combine_camera.mdl v 44 eye (-0.0, 0.0, -50.0) hull ((-16.0, -16.0, -72.0), (16.0, 16.0, 0.0)) includes []
+ bone 0 Combine_Camera.Base -1 [0.0, 2.37, -0.65] rot [3.142, 0.0, 0.0] flags 0x7f00
+ bone 1 Combine_Camera.FrontShield 0 [0.5, 15.93, 4.53] rot [-1.571, -0.0, 0.0] flags 0x7d00
+ bone 2 Combine_Camera.RightShield 0 [-6.61, 0.65, 6.57] rot [-1.571, -0.0, -1.571] flags 0x7d00
+ bone 3 Combine_Camera.LeftShield 0 [7.63, 0.74, 6.59] rot [-1.571, -0.0, -1.571] flags 0x7d00
+ bone 4 Combine_Camera.BackShield 0 [0.59, -16.39, 1.51] rot [-1.571, -0.0, 0.0] flags 0x7d00
+ bone 5 Combine_Camera.BottomPanel 0 [0.53, -1.44, 14.69] rot [0.059, -0.0, 0.0] flags 0x7d00
+ bone 6 Combine_Camera.bone 0 [0.24, 1.14, 21.14] rot [0.0, -1.571, -1.235] flags 0x7f00
+ bone 7 Combine_Camera.bone3 6 [9.27, -0.0, 0.0] rot [1.211, -0.367, 0.212] flags 0x7f00
+ bone 8 Combine_Camera.bone1 7 [28.8, -0.0, 0.0] rot [3.068, -0.0, 1.156] flags 0x7f00
+ bone 9 Combine_Camera.bone2 8 [9.9, 0.0, -0.0] rot [-0.0, -0.0, -2.039] flags 0x7f00
+ bone 10 Combine_Camera.Camera_bone 9 [10.27, -0.0, 0.0] rot [0.0, -1.571, -1.102] flags 0x7f00
+ bone 11 Combine_Camera.Lens 10 [-0.49, 0.94, 7.22] rot [1.571, 1.543, 1.571] flags 0x3f00
+ bone 12 Combine_Camera.Petal_deformerL 10 [1.56, 2.04, 5.81] rot [0.0, -0.0, 0.785] flags 0x3d00
+ bone 13 Combine_Camera.Petal_deformerR 10 [-2.51, 2.04, 5.81] rot [-0.0, -0.0, 2.356] flags 0x3d00
+ bone 14 Combine_Camera.Petal_deformerBottom 10 [-0.36, -1.38, 5.81] rot [-0.0, 0.0, -1.571] flags 0x3d00
+ att eyes bone 11 pos [0.0, -0.0, -0.0]
+ att light bone 10 pos [-0.74, 8.81, 12.78]
+ pose {'name': 'aim_yaw', 'start': -180.0, 'end': 180.0, 'loop': 360.0}
+ pose {'name': 'aim_pitch', 'start': -90.0, 'end': 90.0, 'loop': 0.0}
+ hb {'bone': 0, 'group': 0, 'min': (-6.611752986907959, -16.394926071166992, 0.0), 'max': (7.633973121643066, 15.930604934692383, 21.136615753173828)}
+ hb {'bone': 1, 'group': 0, 'min': (-2.263273000717163, -12.95156478881836, -3.2330589294433594), 'max': (2.2648630142211914, 8.760660171508789, 5.885151386260986)}
+ hb {'bone': 2, 'group': 0, 'min': (-14.058780670166016, -11.192704200744629, 0.0), 'max': (16.181995391845703, 11.021488189697266, 4.558762073516846)}
+ hb {'bone': 3, 'group': 0, 'min': (-13.96514892578125, -11.176111221313477, -4.603665351867676), 'max': (16.275625228881836, 11.038081169128418, 0.0)}
+ hb {'bone': 4, 'group': 0, 'min': (-5.322197914123535, -13.570514678955078, -10.106696128845215), 'max': (5.157831192016602, 9.25578498840332, 10.680991172790527)}
+ hb {'bone': 5, 'group': 0, 'min': (-4.212357997894287, -6.395138263702393, -1.145284652709961), 'max': (4.2589874267578125, 16.093605041503906, 1.6948680877685547)}
+ hb {'bone': 6, 'group': 0, 'min': (-16.78224754333496, -2.9605116844177246, -6.608293533325195), 'max': (10.22650146484375, 4.154130458831787, 9.556482315063477)}
+ hb {'bone': 7, 'group': 0, 'min': (-3.136660575866699, -3.44519305229187, -0.6072009801864624), 'max': (29.363086700439453, 1.4260226488113403, 6.138959884643555)}
+ hb {'bone': 8, 'group': 0, 'min': (-2.780024528503418, -2.126758575439453, -4.0291643142700195), 'max': (9.899868965148926, 1.4685405492782593, 0.3148278594017029)}
+ hb {'bone': 9, 'group': 0, 'min': (-6.82929801940918, -4.341958522796631, -5.5129008293151855), 'max': (15.233994483947754, 7.365767478942871, 3.0210680961608887)}
+ hb {'bone': 10, 'group': 0, 'min': (-3.3064868450164795, -5.388518333435059, -3.832770824432373), 'max': (4.180488109588623, 10.603926658630371, 16.482637405395508)}
+ hb {'bone': 11, 'group': 0, 'min': (-5.5622758865356445, -1.7456480264663696, -1.745643138885498), 'max': (1.7570034265518188, 1.7456278800964355, 1.7456308603286743)}
+ hb {'bone': 12, 'group': 0, 'min': (-1.241005778312683, -2.0127463340759277, 0.0), 'max': (0.31653305888175964, 2.246715784072876, 5.434473037719727)}
+ hb {'bone': 13, 'group': 0, 'min': (-1.2101131677627563, -2.2158262729644775, 0.0), 'max': (0.34742459654808044, 2.0436365604400635, 5.434471607208252)}
+ hb {'bone': 14, 'group': 0, 'min': (-0.9152212738990784, -2.3161888122558594, -0.12339947372674942), 'max': (0.2627914845943451, 2.2098515033721924, 5.325239181518555)}
+ anim @idle 1.0 11 flags 0x1 mv []
+ anim @deploy 30.0 41 flags 0x0 mv []
+ anim @idlealert 1.0 11 flags 0x1 mv []
+ anim @retract 30.0 48 flags 0x0 mv []
+ anim @ai_retract 30.0 48 flags 0x0 mv []
+ anim @aim_updown 30.0 3 flags 0x0 mv []
+ anim @aim_leftright 30.0 5 flags 0x0 mv []
+ anim aim_neutral 30.0 1 flags 0x0 mv []
+ anim aim_up 30.0 1 flags 0x4 mv []
+ anim aim_down 30.0 1 flags 0x4 mv []
+ anim aim_north 30.0 1 flags 0x4 mv []
+ anim aim_east 30.0 1 flags 0x4 mv []
+ anim aim_south 30.0 1 flags 0x4 mv []
+ anim aim_west 30.0 1 flags 0x4 mv []
+ anim @alertExtend 30.0 16 flags 0x0 mv []
+ seq idle ACT_COMBINE_CAMERA_CLOSED_IDLE flags 0x1 grp (1, 1) param (-1, -1) (0.0, 0.0) (0.0, 0.0) anims [[0]] auto [] ev [] fade 0.20000000298023224 0.20000000298023224 w [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0]
+ seq deploy ACT_TRANSITION flags 0x0 grp (1, 1) param (-1, -1) (0.0, 0.0) (0.0, 0.0) anims [[1]] auto [] ev [] fade 0.20000000298023224 0.20000000298023224 w [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0]
+ seq idlealert ACT_COMBINE_CAMERA_OPEN_IDLE flags 0x1 grp (1, 1) param (-1, -1) (0.0, 0.0) (0.0, 0.0) anims [[2]] auto [] ev [] fade 0.20000000298023224 0.20000000298023224 w [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0]
+ seq retract ACT_TRANSITION flags 0x0 grp (1, 1) param (-1, -1) (0.0, 0.0) (0.0, 0.0) anims [[3]] auto [] ev [{'cycle': 0.021276595070958138, 'event': 0, 'type': 1024, 'options': 'NPC_CombineCamera.BecomeIdle', 'name': 'AE_CL_PLAYSOUND'}, {'cycle': 0.06382978707551956, 'event': 0, 'type': 1024, 'options': 'NPC_CombineCamera.Deploy', 'name': 'AE_CL_PLAYSOUND'}, {'cycle': 0.3191489279270172, 'event': 0, 'type': 1024, 'options': 'NPC_CombineCamera.Retire', 'name': 'AE_CL_PLAYSOUND'}, {'cycle': 0.7659574747085571, 'event': 0, 'type': 1024, 'options': 'NPC_CombineCamera.Click', 'name': 'AE_CL_PLAYSOUND'}] fade 0.20000000298023224 0.20000000298023224 w [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0]
+ seq ai_retract ACT_COMBINE_CAMERA_CLOSE flags 0x0 grp (1, 1) param (-1, -1) (0.0, 0.0) (0.0, 0.0) anims [[4]] auto [] ev [{'cycle': 0.3191489279270172, 'event': 0, 'type': 1024, 'options': 'NPC_CombineCamera.Retire', 'name': 'AE_CL_PLAYSOUND'}, {'cycle': 0.7659574747085571, 'event': 0, 'type': 1024, 'options': 'NPC_CombineCamera.Click', 'name': 'AE_CL_PLAYSOUND'}] fade 0.20000000298023224 0.20000000298023224 w [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0]
+ seq aim_updown  flags 0x0 grp (1, 1) param (-1, -1) (0.0, 0.0) (0.0, 0.0) anims [[5]] auto [] ev [] fade 0.20000000298023224 0.20000000298023224 w [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0]
+ seq aim_leftright  flags 0x0 grp (1, 1) param (-1, -1) (0.0, 0.0) (0.0, 0.0) anims [[6]] auto [] ev [] fade 0.20000000298023224 0.20000000298023224 w [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0]
+ seq auto_leftright  flags 0x1c grp (5, 1) param (0, -1) (-180.0, 0.0) (180.0, 0.0) anims [[12, 11, 10, 13, 12]] auto [] ev [] fade 0.20000000298023224 0.20000000298023224 w [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0]
+ seq auto_updown  flags 0x1c grp (2, 1) param (1, -1) (-45.0, 0.0) (90.0, 0.0) anims [[8, 9]] auto [] ev [] fade 0.20000000298023224 0.20000000298023224 w [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0]
+ seq alertExtend  flags 0x0 grp (1, 1) param (-1, -1) (0.0, 0.0) (0.0, 0.0) anims [[14]] auto [] ev [] fade 0.20000000298023224 0.20000000298023224 w [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0]

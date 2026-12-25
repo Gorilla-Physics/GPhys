@@ -35,7 +35,7 @@ namespace GPhys.Types.Objects
             {
                 return;
             }
-            Debug.Log($"[CampaignTrigger] Trigger '{triggerName}' activated by player.");
+            Log.Info($"[CampaignTrigger] Trigger '{triggerName}' activated by player.");
             OnCampaignTriggerActivated?.Invoke(this, new CampaignTriggerActivatedEventArgs(triggerName));
         }
     }

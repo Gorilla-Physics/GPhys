@@ -55,6 +55,16 @@ namespace GPhys.Types.Objects.Nextbots
             base.Start();
         }
 
+        protected internal override bool UsePossessedAbility(Vector3 aim, bool reload)
+        {
+            if (reload) return false;
+            var victim = PossessionAimVictim(aim, 1.3f);
+            if (!victim) return false;
+            var npc = victim.GetComponentInParent<GNPC>();
+            float damage = npc ? npc.CurrentHealth + 1f : 40000f;
+            return RetroPlayerTargets.DamageTarget(victim, damage, GTHealth.DamageType.Slash, name, this);
+        }
+
         protected override void Think()
         {
             if (isDead) return;
@@ -72,7 +82,7 @@ namespace GPhys.Types.Objects.Nextbots
                 Patrol();
             }
 
-            GNPC[] npcs = Plugin.EmulateFindGNPC();
+            GNPC[] npcs = GNPC.FindTargets();
             Vector3 selfPos = transform.position;
             for (int i = 0; i < npcs.Length; i++)
             {
@@ -101,7 +111,7 @@ namespace GPhys.Types.Objects.Nextbots
         {
             if (agent == null)
             {
-                Debug.LogWarning($"{nameof(Nextbot)}: NavMeshAgent is null in Patrol().");
+                Log.Warn($"{nameof(Nextbot)}: NavMeshAgent is null in Patrol().");
                 return;
             }
 
@@ -133,7 +143,7 @@ namespace GPhys.Types.Objects.Nextbots
 
         private Transform FindClosestTarget()
         {
-            GNPC[] npcs = Plugin.EmulateFindGNPC();
+            GNPC[] npcs = GNPC.FindTargets();
             Transform best = null;
             float bestDist = float.MaxValue;
             Vector3 selfPos = transform.position;

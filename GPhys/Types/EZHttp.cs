@@ -22,9 +22,6 @@ using System.Threading.Tasks;
 
 namespace GPhys.Types
 {
-    /// <summary>
-    /// Written for GPhys, but is available for everyone to use.
-    /// </summary>
     public sealed class EZHttp : Singleton<EZHttp>
     {
         public enum Method

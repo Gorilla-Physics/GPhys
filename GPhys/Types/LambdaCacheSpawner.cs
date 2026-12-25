@@ -31,6 +31,7 @@ namespace GPhys.Types
     public class LambdaCacheSpawner : MonoBehaviour
     {
         #region Static Instance
+        // Singleton<T> exists. i wrote it. i then did not use it. this is called growth
         public static LambdaCacheSpawner Instance { get; private set; }
 
         private void Awake()
@@ -150,7 +151,7 @@ namespace GPhys.Types
             playerCamera = Camera.main;
             if (playerCamera == null)
             {
-                Debug.LogWarning("[LambdaCacheSpawner] Main camera not found!");
+                Log.Warn("[LambdaCacheSpawner] Main camera not found!");
                 return;
             }
 
@@ -174,7 +175,7 @@ namespace GPhys.Types
             }
 
             isInitialized = true;
-            Debug.Log("[LambdaCacheSpawner] Initialized successfully!");
+            Log.Info("[LambdaCacheSpawner] Initialized successfully!");
         }
 
         private void InitializeGUIStyles()
@@ -230,7 +231,7 @@ namespace GPhys.Types
             if (Keyboard.current != null && Keyboard.current.numpad4Key.wasPressedThisFrame)
             {
                 guiEnabled = !guiEnabled;
-                Debug.Log($"[LambdaCacheSpawner] GUI {(guiEnabled ? "enabled" : "disabled")}");
+                Log.Info($"[LambdaCacheSpawner] GUI {(guiEnabled ? "enabled" : "disabled")}");
             }
         }
         #endregion
@@ -540,6 +541,7 @@ namespace GPhys.Types
             GUILayout.EndVertical();
         }
 
+        // 13 parameters and 12 of them are strings called xSomething. claudes plan, claudes plan, claudes plan. genuinely the ugliest signature in the building and i will not be elaborating
         private void ApplyEditorChanges(LambdaCacheData cache, string xPos, string yPos, string zPos,
             string xScale, string yScale, string zScale, string xOffset, string yOffset, string zOffset,
             string xRot, string yRot, string zRot)
@@ -567,7 +569,7 @@ namespace GPhys.Types
             var cacheObj = selectedCacheIndex < spawnedCaches.Count ? spawnedCaches[selectedCacheIndex] : null;
             ApplyCacheTransform(cache, cacheObj);
 
-            Debug.Log($"[LambdaCacheSpawner] Applied changes to cache {cache.id}");
+            Log.Info($"[LambdaCacheSpawner] Applied changes to cache {cache.id}");
         }
 
         private void ApplyCacheTransform(LambdaCacheData cache, GameObject cacheObj)
@@ -586,7 +588,7 @@ namespace GPhys.Types
         {
             if (playerCamera == null)
             {
-                Debug.LogError("[LambdaCacheSpawner] Player camera not found!");
+                Log.Error("[LambdaCacheSpawner] Player camera not found!");
                 return;
             }
 
@@ -598,11 +600,11 @@ namespace GPhys.Types
                 Vector3 spawnRotation = Quaternion.LookRotation(hit.normal).eulerAngles;
 
                 SpawnCache(spawnPosition, spawnRotation);
-                Debug.Log($"[LambdaCacheSpawner] Spawned cache at raycast hit: {hit.point}");
+                Log.Info($"[LambdaCacheSpawner] Spawned cache at raycast hit: {hit.point}");
             }
             else
             {
-                Debug.LogWarning("[LambdaCacheSpawner] No valid surface found for cache placement!");
+                Log.Warn("[LambdaCacheSpawner] No valid surface found for cache placement!");
 
                 Vector3 fallbackPos = playerCamera.transform.position + playerCamera.transform.forward * 3f;
                 SpawnCache(fallbackPos, Vector3.zero);
@@ -616,11 +618,11 @@ namespace GPhys.Types
                 Vector3 playerPos = GorillaTagger.Instance.bodyCollider.transform.position;
                 Vector3 spawnPos = playerPos + Vector3.forward * 2f + Vector3.up * 0.5f;
                 SpawnCache(spawnPos, Vector3.zero);
-                Debug.Log($"[LambdaCacheSpawner] Spawned cache at player position");
+                Log.Info($"[LambdaCacheSpawner] Spawned cache at player position");
             }
             else
             {
-                Debug.LogError("[LambdaCacheSpawner] Player position not found!");
+                Log.Error("[LambdaCacheSpawner] Player position not found!");
             }
         }
 
@@ -628,7 +630,7 @@ namespace GPhys.Types
         {
             if (Plugin.Instance?.LambdaCachePrefab == null)
             {
-                Debug.LogError("[LambdaCacheSpawner] LambdaCachePrefab not found in Plugin.Instance!");
+                Log.Error("[LambdaCacheSpawner] LambdaCachePrefab not found in Plugin.Instance!");
                 return;
             }
 
@@ -650,7 +652,7 @@ namespace GPhys.Types
 
             ApplyCacheTransform(cacheData, cacheObj);
 
-            Debug.Log($"[LambdaCacheSpawner] Spawned Lambda Cache with ID: {newId} at {position}");
+            Log.Info($"[LambdaCacheSpawner] Spawned Lambda Cache with ID: {newId} at {position}");
         }
 
         private int GetNextCacheId()
@@ -683,7 +685,7 @@ namespace GPhys.Types
             selectedCacheIndex = -1;
             showCacheEditor = false;
 
-            Debug.Log("[LambdaCacheSpawner] Cleared all spawned caches");
+            Log.Info("[LambdaCacheSpawner] Cleared all spawned caches");
         }
 
         private void RemoveCache(int index)
@@ -708,7 +710,7 @@ namespace GPhys.Types
                     selectedCacheIndex--;
                 }
 
-                Debug.Log($"[LambdaCacheSpawner] Removed cache at index {index}");
+                Log.Info($"[LambdaCacheSpawner] Removed cache at index {index}");
             }
         }
 
@@ -726,7 +728,7 @@ namespace GPhys.Types
                 }
             }
 
-            Debug.Log("[LambdaCacheSpawner] Refreshed cache list");
+            Log.Info("[LambdaCacheSpawner] Refreshed cache list");
         }
         #endregion
 
@@ -740,7 +742,7 @@ namespace GPhys.Types
             }
 
             urlLoadStatus = "Loading from URL...";
-            Debug.Log($"[LambdaCacheSpawner] Loading caches from URL: {url}");
+            Log.Info($"[LambdaCacheSpawner] Loading caches from URL: {url}");
 
             using (UnityWebRequest request = UnityWebRequest.Get(url))
             {
@@ -760,24 +762,24 @@ namespace GPhys.Types
                             LoadCachesFromCollection(collection);
                             collection.sourceUrl = url;
                             urlLoadStatus = $"Loaded {collection.caches.Count} caches from URL";
-                            Debug.Log($"[LambdaCacheSpawner] Successfully loaded {collection.caches.Count} caches from URL");
+                            Log.Info($"[LambdaCacheSpawner] Successfully loaded {collection.caches.Count} caches from URL");
                         }
                         else
                         {
                             urlLoadStatus = "Error: Invalid JSON format";
-                            Debug.LogError("[LambdaCacheSpawner] Invalid JSON format received from URL");
+                            Log.Error("[LambdaCacheSpawner] Invalid JSON format received from URL");
                         }
                     }
                     catch (Exception ex)
                     {
                         urlLoadStatus = $"Error: JSON parsing failed";
-                        Debug.LogError($"[LambdaCacheSpawner] Failed to parse JSON from URL: {ex.Message}");
+                        Log.Error($"[LambdaCacheSpawner] Failed to parse JSON from URL: {ex.Message}");
                     }
                 }
                 else
                 {
                     urlLoadStatus = $"Error: {request.error}";
-                    Debug.LogError($"[LambdaCacheSpawner] Failed to load from URL: {request.error}");
+                    Log.Error($"[LambdaCacheSpawner] Failed to load from URL: {request.error}");
                 }
             }
 
@@ -811,11 +813,11 @@ namespace GPhys.Types
 
                 File.WriteAllText(filePath, jsonData);
 
-                Debug.Log($"[LambdaCacheSpawner] Saved {collection.caches.Count} caches to {filePath}");
+                Log.Info($"[LambdaCacheSpawner] Saved {collection.caches.Count} caches to {filePath}");
             }
             catch (Exception ex)
             {
-                Debug.LogError($"[LambdaCacheSpawner] Failed to save caches: {ex.Message}");
+                Log.Error($"[LambdaCacheSpawner] Failed to save caches: {ex.Message}");
             }
         }
 
@@ -829,7 +831,7 @@ namespace GPhys.Types
         {
             if (!File.Exists(filePath))
             {
-                Debug.LogWarning($"[LambdaCacheSpawner] File does not exist: {filePath}");
+                Log.Warn($"[LambdaCacheSpawner] File does not exist: {filePath}");
                 return;
             }
 
@@ -843,12 +845,12 @@ namespace GPhys.Types
                     ClearAllCaches();
                     LoadCachesFromCollection(collection);
                     currentFileName = Path.GetFileName(filePath);
-                    Debug.Log($"[LambdaCacheSpawner] Loaded {collection.caches.Count} caches from {filePath}");
+                    Log.Info($"[LambdaCacheSpawner] Loaded {collection.caches.Count} caches from {filePath}");
                 }
             }
             catch (Exception ex)
             {
-                Debug.LogError($"[LambdaCacheSpawner] Failed to load caches from {filePath}: {ex.Message}");
+                Log.Error($"[LambdaCacheSpawner] Failed to load caches from {filePath}: {ex.Message}");
             }
         }
 
@@ -893,7 +895,7 @@ namespace GPhys.Types
         {
             if (string.IsNullOrWhiteSpace(newFileName))
             {
-                Debug.LogWarning("[LambdaCacheSpawner] Please enter a filename");
+                Log.Warn("[LambdaCacheSpawner] Please enter a filename");
                 return;
             }
 
@@ -908,7 +910,7 @@ namespace GPhys.Types
             ClearAllCaches();
             SaveCachesToFile();
 
-            Debug.Log($"[LambdaCacheSpawner] Created new file: {currentFileName}");
+            Log.Info($"[LambdaCacheSpawner] Created new file: {currentFileName}");
         }
 
         private void DeleteFile(string filePath)
@@ -918,7 +920,7 @@ namespace GPhys.Types
                 if (File.Exists(filePath))
                 {
                     File.Delete(filePath);
-                    Debug.Log($"[LambdaCacheSpawner] Deleted file: {filePath}");
+                    Log.Info($"[LambdaCacheSpawner] Deleted file: {filePath}");
 
                     if (Path.GetFileName(filePath) == currentFileName)
                     {
@@ -929,7 +931,7 @@ namespace GPhys.Types
             }
             catch (Exception ex)
             {
-                Debug.LogError($"[LambdaCacheSpawner] Failed to delete file {filePath}: {ex.Message}");
+                Log.Error($"[LambdaCacheSpawner] Failed to delete file {filePath}: {ex.Message}");
             }
         }
         #endregion

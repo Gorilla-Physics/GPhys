@@ -159,7 +159,7 @@ namespace GPhys.Types.Terrain
         {
             base.Awake();
             CreateBrushVisualizer();
-            Debug.Log("[TerrainManager] TerrainManager initialized with real-time editing support");
+            Log.Info("[TerrainManager] TerrainManager initialized with real-time editing support");
         }
 
         private void CreateBrushVisualizer()
@@ -197,7 +197,7 @@ namespace GPhys.Types.Terrain
         {
             if (terrainDataCache.ContainsKey(id))
             {
-                Debug.LogWarning($"[TerrainManager] Terrain with ID {id} already exists");
+                Log.Warn($"[TerrainManager] Terrain with ID {id} already exists");
                 return terrainDataCache[id];
             }
 
@@ -211,7 +211,7 @@ namespace GPhys.Types.Terrain
                 InitializeHeightMap(id, terrain, width, height);
             }
 
-            Debug.Log($"[TerrainManager] Created terrain '{name}' with ID {id}");
+            Log.Info($"[TerrainManager] Created terrain '{name}' with ID {id}");
             return terrain;
         }
 
@@ -261,13 +261,13 @@ namespace GPhys.Types.Terrain
         {
             if (!terrainDataCache.ContainsKey(terrainId))
             {
-                Debug.LogError($"[TerrainManager] No terrain data found for ID {terrainId}");
+                Log.Error($"[TerrainManager] No terrain data found for ID {terrainId}");
                 return null;
             }
 
             if (activeTerrains.ContainsKey(terrainId))
             {
-                Debug.LogWarning($"[TerrainManager] Terrain with ID {terrainId} is already spawned");
+                Log.Warn($"[TerrainManager] Terrain with ID {terrainId} is already spawned");
                 return activeTerrains[terrainId];
             }
 
@@ -288,7 +288,7 @@ namespace GPhys.Types.Terrain
             else
             {
                 meshRenderer.material = new Material(Shader.Find(URP_LIT_SHADER));
-                Debug.LogWarning("[TerrainManager] No terrain material assigned, using default Standard shader");
+                Log.Warn("[TerrainManager] No terrain material assigned, using default Standard shader");
             }
 
             if (generateColliders && !terrainData.hasCollider)
@@ -313,7 +313,7 @@ namespace GPhys.Types.Terrain
             }
 
             activeTerrains[terrainId] = terrainObj;
-            Debug.Log($"[TerrainManager] Spawned terrain '{terrainData.name}' at {position}");
+            Log.Info($"[TerrainManager] Spawned terrain '{terrainData.name}' at {position}");
 
             return terrainObj;
         }
@@ -393,8 +393,9 @@ namespace GPhys.Types.Terrain
                     return poller != null && (poller.rightControllerIndexFloat > 0.7f || poller.leftControllerIndexFloat > 0.7f);
                 }
             }
-            catch
+            catch (System.Exception swallowed)
             {
+                Log.Chatty($"TerrainManager.IsVRControllerTriggerPressed shrugged off {swallowed.GetType().Name}: {swallowed.Message}");
             }
             return false;
         }
@@ -646,7 +647,7 @@ namespace GPhys.Types.Terrain
                     terrainEditStates.Remove(terrainId);
                 }
 
-                Debug.Log($"[TerrainManager] Removed terrain with ID {terrainId}");
+                Log.Info($"[TerrainManager] Removed terrain with ID {terrainId}");
             }
         }
 
@@ -678,7 +679,7 @@ namespace GPhys.Types.Terrain
             activeTerrains.Clear();
             terrainDataCache.Clear();
             terrainEditStates.Clear();
-            Debug.Log("[TerrainManager] Cleared all terrains");
+            Log.Info("[TerrainManager] Cleared all terrains");
         }
 
         public float GetHeightAtPosition(int terrainId, Vector3 worldPosition)

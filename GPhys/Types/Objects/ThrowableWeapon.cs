@@ -84,11 +84,6 @@ namespace GPhys.Types.Objects
             }
             else
             {
-                Debug.LogWarning("[GPhys] ThrowableWeapon is not held, resetting grip and trigger states.");
-                if (devHoldable == null)
-                {
-                    Debug.LogWarning("[GPhys] devHoldable is null on " + gameObject.name);
-                }
                 isGripping = false;
                 isTriggered = false;
             }
@@ -96,23 +91,23 @@ namespace GPhys.Types.Objects
             if (isGripping && !wasGripping)
             {
                 OnGrip(handVelocity);
-                Debug.Log("[GPhys] Grip detected on " + gameObject.name);
+                Log.Info("Grip detected on " + gameObject.name);
             }
             else if (!isGripping && wasGripping)
             {
                 OnGripRelease(handVelocity);
-                Debug.Log("[GPhys] Grip release detected on " + gameObject.name);
+                Log.Info("Grip release detected on " + gameObject.name);
             }
 
             if (isTriggered && !wasTriggered)
             {
                 OnTrigger(handVelocity);
-                Debug.Log("[GPhys] Trigger detected on " + gameObject.name);
+                Log.Info("Trigger detected on " + gameObject.name);
             }
             else if (!isTriggered && wasTriggered)
             {
                 OnTriggerRelease(handVelocity);
-                Debug.Log("[GPhys] Trigger release detected on " + gameObject.name);
+                Log.Info("Trigger release detected on " + gameObject.name);
             }
 
             wasGripping = isGripping;

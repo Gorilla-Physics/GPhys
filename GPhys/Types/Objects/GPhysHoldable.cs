@@ -13,14 +13,7 @@
 // THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND.
 // See the GPhys License for details.
 
-using GorillaLocomotion;
-using GPhys.PhysNetwork;
 using GPhys.Types.Networking;
-using Photon.Pun;
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
 using UnityEngine;
 
 namespace GPhys.Types.Objects
@@ -34,8 +27,48 @@ namespace GPhys.Types.Objects
 
         public HoldPoint[] holdPoints;
         public bool isHeld = false;
+        private float nextBeamUpdate, remoteBeamExpires;
+        private Vector3 remoteBeamPoint;
+        private bool sentBeam;
+
+        internal void UpdateUtilityBeam(string action, LineRenderer line)
+        {
+            bool visible = line && line.enabled;
+            if (!visible && !sentBeam) return;
+            float now = Time.unscaledTime;
+            if (visible && now < nextBeamUpdate) return;
+            nextBeamUpdate = now + .1f;
+            GPhys.PhysNetwork.PhysNetworking.SendUtilityBeam(this, action, visible ? line.GetPosition(1) : null);
+            sentBeam = visible;
+        }
+
+        internal void ReadUtilityBeam(string payload, Transform muzzle, float reach)
+        {
+            if (!muzzle || string.IsNullOrEmpty(payload))
+            {
+                remoteBeamExpires = 0f;
+                return;
+            }
+            float limit = reach + 6f;
+            if (!WeaponNetworkMessage.TryReadVector(payload, out var point) ||
+                (point - muzzle.position).sqrMagnitude > limit * limit) return;
+            remoteBeamPoint = point;
+            remoteBeamExpires = Time.unscaledTime + .35f;
+        }
+
+        internal void DrawRemoteUtilityBeam(Transform muzzle, LineRenderer line)
+        {
+            if (!line) return;
+            line.enabled = isHeld && muzzle && Time.unscaledTime < remoteBeamExpires;
+            if (!line.enabled) return;
+            line.SetPosition(0, muzzle.position);
+            line.SetPosition(1, remoteBeamPoint);
+        }
+
         public bool isMine = true;
         public GPhysNetworkPlayer owner;
+        internal bool HasSupportGrip { get; set; }
+        internal float RecoilScale => HasSupportGrip ? .65f : 1f;
 
         public void Setup(HoldPoint[] holdPoints, Transform parent = null)
         {
@@ -44,7 +77,6 @@ namespace GPhys.Types.Objects
             transform.localPosition = holdPoints[0].point.localPosition;
             transform.localRotation = holdPoints[0].point.localRotation;
 
-            // calculate localScale so lossyScale is 1, 1, 1,
             transform.localScale = new Vector3(
     transform.localScale.x / transform.lossyScale.x,
     transform.localScale.y / transform.lossyScale.y,
@@ -60,7 +92,7 @@ namespace GPhys.Types.Objects
 
         public void Update()
         {
-            // update scale
+            // scale time
             transform.localScale = new Vector3(
                 transform.localScale.x / transform.lossyScale.x,
                 transform.localScale.y / transform.lossyScale.y,
@@ -70,22 +102,34 @@ namespace GPhys.Types.Objects
 
         public void OnSelect()
         {
-            if (Photon.Pun.PhotonNetwork.InRoom && isMine)
-            {
-                PhysNetworking.SendNetwEvent(
-                    "selectweapon",
-                    PhotonNetwork.LocalPlayer.UserId,
-                    HEVSuit.Instance.allHoldables.ToList().IndexOf(this).ToString()
-                );
-            }
             isHeld = true;
             gameObject.SetActive(true);
         }
 
         public void OnDeselect()
         {
+            HasSupportGrip = false;
             isHeld = false;
             gameObject.SetActive(false);
+        }
+
+        internal bool InLeftHand { get; private set; }
+
+        internal Transform HandOn(VRRig rig) => InLeftHand ? rig.leftHandTransform : rig.rightHandTransform;
+
+        // only for guns that came with somewhere to put the other hand.
+        internal void PutInHand(bool left)
+        {
+            var rig = owner ? owner.ParentVRRig : GorillaTagger.Instance ? GorillaTagger.Instance.offlineVRRig : null;
+            var point = left ? transform.Find("HoldPointLeft") : holdPoints != null && holdPoints.Length > 0 ? holdPoints[0].point : null;
+            if (left == InLeftHand || !rig || !point) return;
+            var hand = left ? rig.leftHandTransform : rig.rightHandTransform;
+            if (!hand) return;
+            InLeftHand = left;
+            HasSupportGrip = false;
+            transform.SetParent(hand, false);
+            transform.localPosition = point.localPosition;
+            transform.localRotation = point.localRotation;
         }
 
         public void ForceHold()

@@ -32,6 +32,7 @@ namespace GPhys.Types
 
         public string bundleURL = "";
         public BuildType buildVersion = BuildType.None;
+        public int BuildNumber = 1;
 
         public GPhysBuildType(string bundleURL, BuildType buildVersion)
         {

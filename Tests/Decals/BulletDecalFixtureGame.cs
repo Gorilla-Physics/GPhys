@@ -56,6 +56,8 @@ namespace GPhys.Abstracts
         internal Color BloodColor;
         internal bool CanBleed = true;
         internal bool Deflect;
+        internal bool HasAntlionBlood;
+        internal bool PaintBlood(Vector3 point, Vector3 direction) => false;
         internal float BloodAlpha = -999f;
         internal Color GetBloodColor() => BloodColor;
         internal bool DeflectProjectiles() => Deflect;
@@ -64,8 +66,42 @@ namespace GPhys.Abstracts
     }
 }
 
+namespace GPhys
+{
+    internal static class Log
+    {
+        internal static void Warn(string message) => Debug.LogWarning(message);
+    }
+}
+
+// decals only ask the paint system if it wants the splat first. here it never does.
+namespace GPhys.Types.Blobulator
+{
+    internal sealed class PaintMapReceiver : MonoBehaviour
+    {
+        internal GameObject Shell;
+    }
+
+    internal static class BlobulatorSystem
+    {
+        internal static void NotifyPaintProjected(Collider receiver, Vector3 point, Vector3 normal, float diameter, Color32 tint, float lifetime) { }
+    }
+
+    internal static class PaintMapSystem
+    {
+        internal static Texture SplatNormalTexture;
+        internal static bool Paint(Collider receiver, Vector3 point, float radius, Color32 tint) => false;
+        internal static bool Paint(PaintMapReceiver receiver, Vector3 point, float radius, Color32 tint) => false;
+        internal static MeshFilter FindFilterNeedingGeometry(Collider receiver) => null;
+        internal static PaintMapReceiver Register(MeshFilter filter, Vector3[] vertices, int[] triangles) => null;
+        internal static Material GetSplatMaterial(Texture texture) => null;
+    }
+}
+
 namespace GPhys.Types.Objects
 {
+    internal sealed class Ep3Blob : MonoBehaviour { }
+
     internal sealed class PhysicObject : MonoBehaviour
     {
         internal SurfaceType surfaceType;

@@ -60,8 +60,7 @@ namespace GPhys.Types
             private readonly List<AudioLowPassFilter> cachedFilters = new List<AudioLowPassFilter>(16);
             private readonly List<float> originalVolumes = new List<float>(16);
 
-            // Stores the PRE-MUFFLING volume for every source we've ever touched.
-            // Never overwritten once set — only cleared when muffling ends completely.
+            // how loud everything was BEFORE we muffled it
             private readonly Dictionary<AudioSource, float> trueOriginalVolumes = new Dictionary<AudioSource, float>();
 
             private bool mufflingActive = false;
@@ -114,13 +113,11 @@ namespace GPhys.Types
 
             private void ApplyMufflingToSource(AudioSource s)
             {
-                if (s == null || s == source || s == MusicPlayer.Source)
+                if (s == null || s == source || s == MusicPlayer.Source || s.GetComponent<Maps.Source.SourceSong>())
                     return;
                 if (affectedSources.Contains(s))
                     return;
 
-                // Only record the true original if we haven't seen this source before.
-                // If we have seen it, its volume is already modified — use the saved value.
                 if (!trueOriginalVolumes.ContainsKey(s))
                     trueOriginalVolumes[s] = s.volume;
 
@@ -170,7 +167,6 @@ namespace GPhys.Types
                     {
                         if (mufflingCoroutine != null)
                             StopCoroutine(mufflingCoroutine);
-                        // Do NOT clear trueOriginalVolumes here — we need those saved values.
                         mufflingCoroutine = StartCoroutine(ApplyMuffling(clip.length, skipFadeIn: true));
                     }
                     else
@@ -202,10 +198,8 @@ namespace GPhys.Types
                 {
                     var s = allSources[i];
                     if (s == source) continue;
-                    if (s == MusicPlayer.Source) continue;
+                    if (s == MusicPlayer.Source || s.GetComponent<Maps.Source.SourceSong>()) continue;
 
-                    // If we've seen this source before (e.g. chained explosion), its volume
-                    // is already halved — use the saved true original, not the current value.
                     if (!trueOriginalVolumes.ContainsKey(s))
                         trueOriginalVolumes[s] = s.volume;
 
@@ -222,7 +216,6 @@ namespace GPhys.Types
 
                     if (skipFadeIn)
                     {
-                        // Already muffled (or mid-fade-out) — snap immediately.
                         filter.cutoffFrequency = 300f;
                         s.volume = trueVol * 0.5f;
                     }
@@ -256,7 +249,7 @@ namespace GPhys.Types
                     }
                 }
 
-                // Snap to fully muffled state.
+                // muffled. mmmmph
                 for (int i = 0; i < affectedSources.Count; i++)
                 {
                     if (cachedFilters[i] != null)
@@ -287,7 +280,7 @@ namespace GPhys.Types
                     yield return null;
                 }
 
-                // Restore everything exactly and clean up.
+                // put everything back how we found it
                 int affectedCount = affectedSources.Count;
                 for (int i = 0; i < affectedCount; i++)
                 {
@@ -300,71 +293,34 @@ namespace GPhys.Types
                 affectedSources.Clear();
                 cachedFilters.Clear();
                 originalVolumes.Clear();
-                trueOriginalVolumes.Clear(); // Safe to clear now — muffling is fully done.
+                trueOriginalVolumes.Clear(); // ok NOW you can clear it
 
                 mufflingActive = false;
                 mufflingCoroutine = null;
             }
 
+            // dsp_presets.txt 35-37 (SHOCK MUFFLE): LFO SIN 3000 0 0.25, duration 1.6, fade -1.0 (exponential).
+            // The engine's LFO sine runs 0..16383 of 32767, so 0.25 gain swings +-0.0625 of full scale.
             private AudioClip GenerateEarRingClip(
-                float baseFreq = 3000f,
-                float duration = 3.2f,
-                float fadeIn = 0.2f,
-                float fadeOut = 1.6f,
-                float maxVolume = 0.4f,
-                float lfoRate = 0.25f,
-                float lfoAmp = 0.25f,
-                float delayTime = 0.02f,
-                int delayTaps = 2,
-                float feedback = 0.15f)
+                float frequency = 3000f,
+                float gain = 0.25f,
+                float hold = 1.6f,
+                float fadeIn = 0.1f,
+                float fadeOut = 1f)
             {
                 const int sampleRate = 44100;
-                int sampleCount = Mathf.RoundToInt(sampleRate * duration);
+                int sampleCount = Mathf.RoundToInt(sampleRate * (hold + fadeOut));
                 float[] data = new float[sampleCount];
-
-                float invSampleRate = 1f / sampleRate;
-                float baseFreqTwoPi = TWO_PI * baseFreq;
-                float lfoRateTwoPi = TWO_PI * lfoRate;
-                float invFadeIn = 1f / fadeIn;
-                float invFadeOut = 1f / fadeOut;
-                float fadeOutStart = duration - fadeOut;
-
-                int delaySamples = Mathf.RoundToInt(sampleRate * delayTime);
-                int delayBufferSize = delaySamples * delayTaps;
-                float[] delayBuffer = new float[delayBufferSize];
-                int delayIndex = 0;
+                float amplitude = gain * 0.25f;
 
                 for (int i = 0; i < sampleCount; i++)
                 {
-                    float t = i * invSampleRate;
+                    float t = i / (float)sampleRate;
+                    float ramp = Mathf.Clamp01((t - hold) / fadeOut);
+                    float env = Mathf.Clamp01(t / fadeIn) * (1f - ramp * ramp);
 
-                    float env = 1f;
-                    if (t < fadeIn)
-                        env = t * invFadeIn;
-                    else if (t > fadeOutStart)
-                        env = (duration - t) * invFadeOut;
-
-                    float lfo = 1f + lfoAmp * Mathf.Sin(lfoRateTwoPi * t);
-                    float dry = Mathf.Sin(baseFreqTwoPi * t) * maxVolume * env * lfo;
-
-                    float wet = 0f;
-                    for (int tap = 1; tap <= delayTaps; tap++)
-                    {
-                        int readIndex = delayIndex - delaySamples * tap;
-                        if (readIndex < 0)
-                            readIndex += delayBufferSize;
-                        wet += delayBuffer[readIndex];
-                    }
-
-                    wet *= feedback;
-                    float output = dry + wet;
-
-                    delayBuffer[delayIndex] = output;
-                    delayIndex++;
-                    if (delayIndex >= delayBufferSize)
-                        delayIndex = 0;
-
-                    data[i] = output;
+                    // wrapped to one cycle or the float gets mushy
+                    data[i] = Mathf.Sin(TWO_PI * Mathf.Repeat(frequency * t, 1f)) * amplitude * env;
                 }
 
                 AudioClip clip = AudioClip.Create("ShockMuffle3", sampleCount, 1, sampleRate, false);
@@ -506,7 +462,7 @@ namespace GPhys.Types
                         {
                             GTPlayer.Instance.transform.position = targetPos;
                             GTPlayer.Instance.turnParent.transform.rotation = objectToFollow.transform.rotation;
-                            Debug.Log("Finished smoothing follow in.");
+                            Log.Info("Finished smoothing follow in.");
                             smoothPlayer = false;
                             break;
                         }
@@ -516,7 +472,7 @@ namespace GPhys.Types
                 }
 
                 smoothPlayer = false;
-                Debug.Log("Exiting SmoothFollowIn coroutine.");
+                Log.Info("Exiting SmoothFollowIn coroutine.");
             }
 
             public void TakeScreenshot(string path, bool flashScreen = false, bool withGUI = true) => StartCoroutine(CaptureScreenshot(path, flashScreen, withGUI));
@@ -536,7 +492,7 @@ namespace GPhys.Types
                 screenImage.Apply();
                 byte[] imageBytes = screenImage.EncodeToPNG();
                 System.IO.File.WriteAllBytes(path, imageBytes);
-                Debug.Log($"Screenshot saved to: {path}");
+                Log.Info($"Screenshot saved to: {path}");
                 Destroy(screenImage);
             }
 
@@ -691,14 +647,36 @@ namespace GPhys.Types
                 return Quaternion.Slerp(current, target, t);
             }
 
-            public void HidePlayerAndCosmetics() => TogglePlayerAndCosmeticsVisibility(false);
+            public void HidePlayerAndCosmetics()
+            {
+                if (HEVSuit.Instance && HEVSuit.Instance.isPCOrConsoleMode) return;
+                TogglePlayerAndCosmeticsVisibility(false);
+            }
 
             public void ShowPlayerAndCosmetics() => TogglePlayerAndCosmeticsVisibility(true);
 
+            internal Action HidePlayerForPossession()
+            {
+                var rig = GameObject.Find("Player Objects/Local VRRig/Local Gorilla Player");
+                var parts = new[] { rig ? rig.transform.Find("gorilla_new")?.gameObject : null,
+                    rig ? rig.transform.Find("rig")?.gameObject : null, Plugin.Instance?.CosmeticLJ };
+                var visibility = parts.Select(part => part && part.activeSelf).ToArray();
+                bool overlayVisible = Gore.GorillaGibber.LocalOverlayVisible;
+                Gore.GorillaGibber.SetLocalOverlayVisible(false);
+                foreach (var part in parts) if (part) part.SetActive(false);
+                return () =>
+                {
+                    for (int i = 0; i < parts.Length; i++) if (parts[i]) parts[i].SetActive(visibility[i]);
+                    Gore.GorillaGibber.SetLocalOverlayVisible(overlayVisible);
+                };
+            }
+
             public void TogglePlayerAndCosmeticsVisibility(bool visible)
             {
-                GameObject skin = GameObject.Find("Player Objects/Local VRRig/Local Gorilla Player/gorilla_new/");
-                GameObject cosmetics = GameObject.Find("Player Objects/Local VRRig/Local Gorilla Player/rig/");
+                Gore.GorillaGibber.SetLocalOverlayVisible(visible);
+                var rig = GameObject.Find("Player Objects/Local VRRig/Local Gorilla Player");
+                var skin = rig ? rig.transform.Find("gorilla_new")?.gameObject : null;
+                var cosmetics = rig ? rig.transform.Find("rig")?.gameObject : null;
 
                 if (skin != null)
                     skin.SetActive(visible);
@@ -783,7 +761,7 @@ namespace GPhys.Types
                         }
                         else
                         {
-                            Debug.LogWarning("No TrackedPoseDriver found on main camera for screen shake.");
+                            Log.Warn("No TrackedPoseDriver found on main camera for screen shake.");
                         }
                     }
                 }*/
@@ -892,11 +870,12 @@ namespace GPhys.Types
                     yield return new WaitForSeconds(duration);
 
                 float startTime = Time.time;
+                float startAlpha = mat.color.a;
 
                 while (Time.time - startTime < duration)
                 {
                     float t = (Time.time - startTime) / duration;
-                    float alpha = Mathf.Lerp(1f, 0f, t);
+                    float alpha = Mathf.Lerp(startAlpha, 0f, t);
                     mat.color = new Color(mat.color.r, mat.color.g, mat.color.b, alpha);
                     yield return null;
                 }

@@ -1,4 +1,4 @@
-﻿// GPhys - Gorilla Physics
+// GPhys - Gorilla Physics
 // Basically Garry's Mod in Gorilla Tag
 //
 // Copyright (C) 2024-2026  Rhosyn Celyn
@@ -306,7 +306,7 @@ namespace GPhys.Types.Objects
                 best = candidate;
             }
             if (provoked) Check(GlobalGorillaTransform);
-            foreach (var npc in Plugin.SpawnedGNPCs_GNPCType)
+            foreach (var npc in GNPC.TargetableNPCs)
                 if (npc != null) Check(npc.transform);
             return best;
         }
@@ -500,9 +500,24 @@ namespace GPhys.Types.Objects
                 hit.collider.GetComponentInParent<Barney>()?.FollowCommand("follow", null);
         }
 
+        protected internal override bool UsesNativePossessedGait => true;
+        protected internal override float PossessedGroundSpeed(float speed, bool sprint) => sprint ? RunSpeed : WalkSpeed;
+
+        protected internal override void UpdatePossessedMotion(Vector3 localVelocity)
+        {
+            if (!OnMesh || Time.time < possessedAnimationUntil) return;
+            bool sprint = agent.speed > PossessedGroundSpeed(agent.speed, false) + .01f;
+            Play(localVelocity.sqrMagnitude <= .01f ? IdleClip : sprint ? (gunDrawn ? "run_gun" : "run") : (gunDrawn ? "walk_gun" : "walk"));
+        }
+
+        private Vector3 possessedAim;
+        protected internal override bool PossessedMovementLocked => Time.time < possessedAnimationUntil;
+        private float possessedAnimationUntil;
+
         public override void FixedUpdate()
         {
             base.FixedUpdate();
+            if (isBeingMindControlled) return;
             if (IsDead || InitialCorpse.HasValue) return;
             if (!canThink)
             {
@@ -544,8 +559,8 @@ namespace GPhys.Types.Objects
             if (canThink)
             {
                 if (!shooting) TurnHead();
-                talk?.ApplyAnimatedJaw();
             }
+            if (canThink || talk != null && talk.HasScriptedVoice) talk?.ApplyAnimatedJaw();
             if (!shooting && OnMesh && animator != null)
             {
                 float offset = 0f, closest = float.PositiveInfinity;
@@ -562,12 +577,15 @@ namespace GPhys.Types.Objects
             }
             if (!pendingShot) return;
             pendingShot = false;
-            if (canThink) FirePistol();
+            if (isBeingMindControlled && PossessedMovementLocked && gunDrawn)
+                FirePistolAlong((possessedAim - GunPosition).normalized);
+            else if (canThink) FirePistol();
         }
 
         internal void HandleAnimationEvent(AnimationEvent evt)
         {
-            if (!canThink || IsDead) return;
+            if (IsDead || (!canThink && !isBeingMindControlled)) return;
+            if (isBeingMindControlled && evt.intParameter is not (4 or 5) && !PossessedMovementLocked) return;
             if (evt.isFiredByAnimator)
             {
                 string clip = evt.animatorClipInfo.clip.name;
@@ -577,7 +595,7 @@ namespace GPhys.Types.Objects
             if (evt.intParameter == 2 && schedule == Schedule.Attack && !releasedShot)
                 pendingShot = releasedShot = true;
             if (evt.intParameter == 3 && schedule == Schedule.Holster) SetPistol(false);
-            if (evt.intParameter is 4 or 5 && moving && OnMesh && agent.velocity.sqrMagnitude > .03f)
+            if (evt.intParameter is 4 or 5 && (moving || isBeingMindControlled) && OnMesh && agent.velocity.sqrMagnitude > .03f)
                 PlayFootstep(evt.intParameter - 4);
         }
 
@@ -611,7 +629,7 @@ namespace GPhys.Types.Objects
         private AudioClip[] footstepClips, idleLines, greetings, questions, answers, waitLines, followLines, alertLines,
             killLines, refusal, smells, shotLines, madLines, painLines, deathLines, injuryLines;
         private Quaternion unturnedHead;
-        private bool turnedHead, greeted, dropped, commentedOnHealth;
+        private bool turnedHead, greeted, commentedOnHealth;
         private float headYaw, headPitch, nextLook, nextTalk, nextPain;
         private GameObject lastRagdoll;
 
@@ -633,16 +651,16 @@ namespace GPhys.Types.Objects
             voice.playOnAwake = false;
             voice.spatialBlend = 1f;
             voice.minDistance = 1.5f;
-            effects = gameObject.AddComponent<AudioSource>();
+            effects = gameObject.AddEmitter();
             effects.playOnAwake = false;
             effects.spatialBlend = 1f;
             effects.minDistance = 2f;
             var jaw = head != null ? head.Find("Bone05") : null;
+            talk = gameObject.AddComponent<TalkMonster>();
+            talk.audioSource = voice;
             if (jaw != null)
             {
-                talk = gameObject.AddComponent<TalkMonster>();
                 talk.jawBone = jaw;
-                talk.audioSource = voice;
                 talk.volumeScale = 5f;
                 talk.openScale = 6f;
                 talk.InitAnimatedJaw(jaw.InverseTransformDirection(transform.right));
@@ -653,7 +671,7 @@ namespace GPhys.Types.Objects
                 string name = i == 0 ? "Bip01 L Foot" : "Bip01 R Foot";
                 var foot = bones.FirstOrDefault(bone => bone.name == name);
                 if (foot == null) continue;
-                feet[i] = foot.gameObject.AddComponent<AudioSource>();
+                feet[i] = foot.gameObject.AddEmitter();
                 feet[i].playOnAwake = false;
                 feet[i].spatialBlend = 1f;
                 feet[i].maxDistance = 18f;
@@ -687,17 +705,28 @@ namespace GPhys.Types.Objects
 
         private float Speak(AudioClip[] clips, Transform partner = null, bool urgent = false)
         {
-            if (voice == null || !urgent && (voice.isPlaying || Time.time < TalkMonster.RoomVoiceReady)) return 0f;
+            if (IsNetworkReplica || voice == null || talk != null && talk.HasScriptedVoice || !urgent && (voice.isPlaying || Time.time < TalkMonster.RoomVoiceReady)) return 0f;
             AudioClip line = Choose(clips);
             if (line == null) return 0f;
             talkTarget = partner;
             voice.clip = line;
             voice.Play();
+            GPhys.PhysNetwork.PhysNetworking.PublishNpcVoice(this, line.name, voice.pitch);
             TalkMonster.RoomVoiceReady = Time.time + line.length + .4f;
             return line.length;
         }
 
-        bool IAllyTalker.CanTradeLines => canThink && !IsDead && !InitialCorpse.HasValue && enemy == null && !moving && !provoked;
+        internal override void ReplayNpcVoice(string token, float pitch)
+        {
+            if (!voice || (talk != null && talk.HasScriptedVoice) || pitch is < .5f or > 2f) return;
+            var clip = Clip(token);
+            if (!clip) return;
+            voice.pitch = pitch;
+            voice.clip = clip;
+            voice.Play();
+        }
+
+        bool IAllyTalker.CanTradeLines => (talk == null || !talk.HasScriptedVoice) && canThink && !IsDead && !InitialCorpse.HasValue && enemy == null && !moving && !provoked;
         void IAllyTalker.AnswerAlly(Transform speaker) => Speak(answers, speaker);
 
         private void IdleTalk(float now, Transform player)
@@ -790,12 +819,27 @@ namespace GPhys.Types.Objects
         private void FirePistol()
         {
             if (!gunDrawn || !Hostile(enemy) || !CanAttack(enemy)) return;
+            FirePistolAlong((AGrunt.AimPoint(enemy) - GunPosition).normalized);
+        }
+
+        protected internal override bool UsePossessedAbility(Vector3 aim, bool reload)
+        {
+            if (reload || InitialCorpse.HasValue) return true;
+            if (PossessedMovementLocked) return true;
+            possessedAim = PossessionAimPoint(aim, 45f);
+            if (gunDrawn) Begin(Schedule.Attack, "shoot", true);
+            else Begin(Schedule.Draw, "draw", true);
+            possessedAnimationUntil = until;
+            return true;
+        }
+
+        private void FirePistolAlong(Vector3 direction)
+        {
             var shooting = ShootLibrary.Instance;
             var config = shooting?.GetBulletConfig(BulletType.Defense);
             if (config == null) return;
 
             Vector3 start = GunPosition;
-            Vector3 direction = (AGrunt.AimPoint(enemy) - start).normalized;
             Vector3 right = Vector3.Cross(Vector3.up, direction).normalized;
             Vector3 up = Vector3.Cross(direction, right);
             Vector2 spread = Random.insideUnitCircle * .01745f;
@@ -806,7 +850,7 @@ namespace GPhys.Types.Objects
                     ignored.Add(npc.transform);
 
             shooting.FireShot(BulletType.Defense, start, start + direction + right * spread.x + up * spread.y, transform,
-                damageMultiplier: 8f / config.damage, ignoreTransforms: ignored);
+                damageMultiplier: 5f / config.damage, ignoreTransforms: ignored);
             if (shot != null && effects != null)
             {
                 effects.pitch = Random.value < .5f ? 1f : Random.Range(.95f, 1.05f);
@@ -833,10 +877,13 @@ namespace GPhys.Types.Objects
             }
         }
 
+        internal bool HelmetHit(Vector3 point) =>
+            head != null && point.y >= head.position.y + .085f && (point - head.position).sqrMagnitude < .22f * .22f;
+
         public override void TakeDamage(float damage, DamageType type, Vector3 point, Vector3 normal)
         {
             float height = transform.InverseTransformPoint(point).y;
-            if (head != null && point.y >= head.position.y + .085f && (point - head.position).sqrMagnitude < .22f * .22f &&
+            if (HelmetHit(point) &&
                 type is DamageType.Bullet or DamageType.Slash or DamageType.Normal)
                 damage = Mathf.Max(.01f, damage - 20f);
             else if (height is >= .6f and <= 1.17f && type is DamageType.Bullet or DamageType.Slash or DamageType.Blast)
@@ -846,7 +893,7 @@ namespace GPhys.Types.Objects
 
         protected override void OnTakeDamage(float damage)
         {
-            if (damage <= .01f || CurrentHealth <= 0f || InitialCorpse.HasValue) return;
+            if (IsBarnacleCaptive || damage <= .01f || CurrentHealth <= 0f || InitialCorpse.HasValue) return;
             hurt = true;
             heavyDamage |= damage >= 18f;
             var player = GlobalGorillaTransform;
@@ -904,7 +951,7 @@ namespace GPhys.Types.Objects
             var clip = Choose(deathLines);
             if (clip != null)
             {
-                var sound = ragdoll.AddComponent<AudioSource>();
+                var sound = ragdoll.AddEmitter();
                 sound.spatialBlend = 1f;
                 sound.PlayOneShot(clip);
             }
@@ -913,18 +960,6 @@ namespace GPhys.Types.Objects
         protected override void OnDie()
         {
             LeaveSquad();
-            if (!InitialCorpse.HasValue && !dropped && Plugin.Instance.PistolPrefab != null)
-            {
-                dropped = true;
-                var drop = Plugin.Instance.SpawnPistol();
-                if (drop != null)
-                {
-                    Vector3 position = gunDrawn ? GunPosition : transform.position + transform.right * .16f + Vector3.up * .8f;
-                    drop.transform.SetPositionAndRotation(position, transform.rotation);
-                    if (drop.TryGetComponent<Rigidbody>(out var body) && !body.isKinematic)
-                        body.linearVelocity = (OnMesh ? agent.velocity : Vector3.zero) + transform.right * .6f;
-                }
-            }
             SetPistol(false, false);
             if (lastRagdoll == null)
             {

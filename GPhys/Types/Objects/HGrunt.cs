@@ -1,4 +1,4 @@
-﻿// GPhys - Gorilla Physics
+// GPhys - Gorilla Physics
 // Basically Garry's Mod in Gorilla Tag
 //
 // Copyright (C) 2024-2026  Rhosyn Celyn
@@ -66,11 +66,11 @@ namespace GPhys.Types.Objects
         public CorpsePose? InitialCorpse { get; set; }
         public bool Commander { get; set; }
         public bool CorpseHasWeapon { get; set; } = true;
-        public override string NpcClass => "United States";
+        public override string NpcClass => "HECU";
 
         protected override void InitializeGNPC()
         {
-            maxHealth = InitialCorpse.HasValue ? 8f : 80f;
+            maxHealth = InitialCorpse.HasValue ? 8f : 50f;
             deathCreatesRagdoll = false;
             path = new NavMeshPath();
             agent = GetComponent<NavMeshAgent>();
@@ -170,7 +170,7 @@ namespace GPhys.Types.Objects
             Transform closest = null;
             float distance = FireRange * FireRange;
             Consider(GlobalGorillaTransform);
-            foreach (var npc in Plugin.SpawnedGNPCs_GNPCType)
+            foreach (var npc in GNPC.TargetableNPCs)
                 if (npc != null) Consider(npc.transform);
             if (GlobalPlayerManager.Instance != null)
                 foreach (var rig in GlobalPlayerManager.Instance.ActiveRigs)
@@ -383,9 +383,24 @@ namespace GPhys.Types.Objects
             agent.nextPosition = transform.position;
         }
 
+        protected internal override bool UsesNativePossessedGait => true;
+        protected internal override float PossessedGroundSpeed(float speed, bool sprint) => (sprint ? RunSpeed : WalkSpeed) * (CurrentHealth <= 20f ? .65f : 1f);
+
+        protected internal override void UpdatePossessedMotion(Vector3 localVelocity)
+        {
+            if (!OnMesh || Time.time < possessedAnimationUntil) return;
+            bool sprint = agent.speed > PossessedGroundSpeed(agent.speed, false) + .01f;
+            Play(localVelocity.sqrMagnitude <= .01f ? "combatidle" : CurrentHealth <= 20f ? sprint ? "limpingrun" : "limpingwalk" : sprint ? "run" : "walk1");
+        }
+
+        private Vector3 possessedAim;
+        protected internal override bool PossessedMovementLocked => Time.time < possessedAnimationUntil;
+        private float possessedAnimationUntil;
+
         public override void FixedUpdate()
         {
             base.FixedUpdate();
+            if (isBeingMindControlled) return;
             if (isDead || schedule == Schedule.Repel) return;
             if (!canThink)
             {
@@ -429,7 +444,7 @@ namespace GPhys.Types.Objects
 
         private void LateUpdate()
         {
-            if (animator == null || animator.transform.parent == null || schedule == Schedule.Dead) return;
+            if (IsBarnacleCaptive || animator == null || animator.transform.parent == null || schedule == Schedule.Dead) return;
             if (schedule == Schedule.Repel)
             {
                 FlushShots();
@@ -566,7 +581,7 @@ namespace GPhys.Types.Objects
             effects = GetComponent<AudioSource>();
             if (effects == null) effects = gameObject.AddComponent<AudioSource>();
             effects.spatialBlend = 1f;
-            voice = gameObject.AddComponent<AudioSource>();
+            voice = gameObject.AddEmitter();
             voice.spatialBlend = 1f;
             voice.minDistance = 2f;
             voice.maxDistance = 45f;
@@ -587,10 +602,17 @@ namespace GPhys.Types.Objects
 
         private bool Speak(string group)
         {
-            if (isDead || Time.time < radioReady || voice == null || voice.isPlaying || SentencesSystem.Instance == null) return false;
-            if (!SentencesSystem.Instance.PlayRandomHGruntSentence(group, voice)) return false;
+            if (IsNetworkReplica || isDead || Time.time < radioReady || voice == null || voice.isPlaying || SentencesSystem.Instance == null) return false;
+            if (!SentencesSystem.Instance.PlayRandomHGruntSentence(group, voice, out int sentence)) return false;
+            GPhys.PhysNetwork.PhysNetworking.PublishNpcVoice(this, group, sentence);
             radioReady = Time.time + Random.Range(2f, 3f);
             return true;
+        }
+
+        internal override void ReplayNpcVoice(string token, float index)
+        {
+            if (token.StartsWith("HG_", StringComparison.Ordinal) && index is >= 0f and < 512f && index == (int)index)
+                SentencesSystem.Instance?.TryPlayHGruntSentence(token, (int)index, voice);
         }
 
         private void IdleSpeech(float now)
@@ -632,6 +654,7 @@ namespace GPhys.Types.Objects
 
         internal void HandleAnimationEvent(AnimationEvent evt)
         {
+            if (IsNetworkReplica) return;
             if (evt.isFiredByAnimator)
             {
                 string eventClip = ClipKey(evt.animatorClipInfo.clip.name);
@@ -641,7 +664,8 @@ namespace GPhys.Types.Objects
                     return;
             }
             if (evt.intParameter == 11 && isDead) DropWeapon();
-            if (isDead || !canThink) return;
+            if (isDead || (!canThink && !isBeingMindControlled)) return;
+            if (isBeingMindControlled && evt.intParameter is not 12 && !PossessedMovementLocked) return;
 
             switch (evt.intParameter)
             {
@@ -659,7 +683,7 @@ namespace GPhys.Types.Objects
                     }
                     break;
                 case >= 7 and <= 9 when schedule == Schedule.Grenade: ThrowGrenade(evt.intParameter == 8, evt.intParameter == 9); break;
-                case 12 when moving: Sound(steps, .55f); break;
+                case 12 when moving || isBeingMindControlled && OnMesh && agent.velocity.sqrMagnitude > .025f: Sound(steps, .55f); break;
             }
         }
 
@@ -673,11 +697,40 @@ namespace GPhys.Types.Objects
 
         private void Fire(bool firstShot)
         {
-            if (ammo <= 0 || !IsHostile(enemy)) return;
+            if (ammo <= 0) return;
             Vector3 start = GunPosition;
+            if (isBeingMindControlled)
+            {
+                if (PossessedMovementLocked) FireAlong(start, (possessedAim - start).normalized, firstShot);
+                return;
+            }
+            if (!IsHostile(enemy)) return;
             if (!ClearShot(start, enemy)) return;
             Vector3 direction = (AGrunt.AimPoint(enemy) - start).normalized;
             if (Vector3.Dot(transform.forward, Flat(direction).normalized) < .5f) return;
+            FireAlong(start, direction, firstShot);
+        }
+
+        protected internal override float PossessedAttackInterval => Weapons == Loadout.Shotgun ? .7f : .12f;
+
+        protected internal override bool UsePossessedAbility(Vector3 aim, bool reload)
+        {
+            if (PossessedMovementLocked || reload && ammo == ClipSize) return true;
+            if (reload || ammo <= 0) Reload();
+            else
+            {
+                possessedAim = PossessionAimPoint(aim, FireRange);
+                if (hasAimPitch)
+                    animator.SetFloat(AimPitch, Mathf.Atan2(aim.y, Flat(aim).magnitude) * Mathf.Rad2Deg);
+                string weapon = Weapons == Loadout.Shotgun ? "shotgun" : "mp5";
+                Begin(Schedule.Shoot, "standing_" + weapon + "_blend01", true);
+            }
+            possessedAnimationUntil = until;
+            return true;
+        }
+
+        private void FireAlong(Vector3 start, Vector3 direction, bool firstShot)
+        {
             var shooting = ShootLibrary.Instance;
             var config = shooting?.GetBulletConfig(BulletType.Defense);
             if (config == null) return;
@@ -693,13 +746,13 @@ namespace GPhys.Types.Objects
 
             Vector3 right = Vector3.Cross(Vector3.up, direction).normalized;
             Vector3 up = Vector3.Cross(direction, right);
-            float damageMultiplier = (scatter ? 4f : 5f) / config.damage;
+            float damageMultiplier = (scatter ? 5f : 4f) / config.damage;
             var ignored = new List<Transform> { transform };
             foreach (var npc in Plugin.SpawnedGNPCs_GNPCType)
                 if (npc != null && npc != this && !IsHostile(npc.transform))
                     ignored.Add(npc.transform);
 
-            for (int i = 0; i < (scatter ? 6 : 1); i++)
+            for (int i = 0; i < (scatter ? 5 : 1); i++)
             {
                 Vector2 spread = Random.insideUnitCircle * (scatter ? .09f : .017f);
                 Vector3 shotDirection = direction + right * spread.x + up * spread.y;
@@ -708,22 +761,46 @@ namespace GPhys.Types.Objects
             }
         }
 
+        protected internal override bool UsePossessedSecondary(Vector3 aim)
+        {
+            if (PossessedMovementLocked) return true;
+            possessedAim = PossessionAimPoint(aim, KickRange);
+            Begin(Schedule.Kick, "frontkick", true);
+            possessedAnimationUntil = until;
+            return true;
+        }
+
         private void Kick()
         {
+            if (isBeingMindControlled)
+            {
+                var contact = Trace(WorldSpaceCenter(), possessedAim);
+                var victim = contact.collider ? AGrunt.HitTarget(contact.collider) : null;
+                if (victim) ApplyKick(victim, contact);
+                return;
+            }
             if (!IsHostile(enemy)) return;
             Vector3 end = AGrunt.AimPoint(enemy);
             if (Flat(end - transform.position).sqrMagnitude > KickRange * KickRange ||
                 Vector3.Dot(transform.forward, Flat(end - transform.position).normalized) < .7f) return;
             var hit = Trace(WorldSpaceCenter(), end);
             if (hit.collider != null && AGrunt.HitTarget(hit.collider) != enemy) return;
-            Hurt(enemy, 12f, DamageType.Normal, hit);
-            if (enemy == GlobalGorillaTransform && GTHealth.Instance != null)
+            ApplyKick(enemy, hit);
+        }
+
+        private void ApplyKick(Transform victim, RaycastHit hit)
+        {
+            Hurt(victim, 10f, DamageType.Normal, hit);
+            if (victim == GlobalGorillaTransform && GTHealth.Instance != null)
                 GTHealth.Instance.DoLaunch(transform.forward * 7f + Vector3.up * 2.8f);
-            else if (enemy.TryGetComponent<Rigidbody>(out var body) && !body.isKinematic)
+            else if (victim.TryGetComponent<Rigidbody>(out var body) && !body.isKinematic)
                 body.AddForce(transform.forward * 4f + Vector3.up * 2f, ForceMode.VelocityChange);
         }
 
-        private static void Hurt(Transform victim, float damage, DamageType type, RaycastHit hit)
+        protected internal override void HitWithPossessedMelee(GNPC target, Vector3 point, Vector3 direction) =>
+            ApplyKick(target.transform, default);
+
+        private void Hurt(Transform victim, float damage, DamageType type, RaycastHit hit)
         {
             if (victim.TryGetComponent<GNPC>(out var npc))
             {
@@ -733,15 +810,11 @@ namespace GPhys.Types.Objects
             else if (victim == GlobalGorillaTransform && GTHealth.Instance != null)
                 GTHealth.Instance.Damage(damage, type, AttackerName);
             else
-                HurtRemotePlayer(victim, damage);
+                RetroPlayerTargets.DamageRemote(victim, damage, AttackerName, this, type);
         }
 
-        private static void HurtRemotePlayer(Transform hit, float damage)
-        {
-            var rig = hit.GetComponentInParent<VRRig>();
-            if (rig != null && !rig.isLocal && rig.Creator != null)
-                PhysNetworking.SendNetwEvent("harmplayer", rig.Creator.UserId, damage.ToString(System.Globalization.CultureInfo.InvariantCulture), AttackerName);
-        }
+        private void HurtRemotePlayer(Transform hit, float damage) =>
+            RetroPlayerTargets.DamageRemote(hit, damage, AttackerName, this, DamageType.Bullet);
 
         private bool TryGrenade(float range)
         {
@@ -800,10 +873,26 @@ namespace GPhys.Types.Objects
             Vector3 start = launch && launcherMuzzle != null ? launcherMuzzle.position : GunPosition;
             Vector3 velocity = Vector3.zero;
             if (!drop && (!IsHostile(grenadeEnemy) || !GrenadeArc(start, grenadeTarget, launch, out velocity))) return;
+            var explosive = SpawnGrenade(start, velocity, launch, drop, true);
+            if (!explosive) return;
+            GPhys.PhysNetwork.PhysNetworking.PublishNpcEffect(this, "hgruntgrenade", start, velocity,
+                new Vector3(launch ? 1f : 0f, drop ? 1f : 0f, 0f));
+            ScentManager.CreateScent(ScentManager.ScentType.Position, ScentManager.Scents.SmellDanger,
+                drop ? start : grenadeTarget, 3f, explosive.explosionDelay, true);
+            Speak("HG_THROW");
+            if (launch) Sound(launcher);
+            if (drop && TryPath(grenadeTarget, out var escape))
+                Move(Schedule.Cover, escape, true, .2f);
+        }
+
+        private ExplosiveObject SpawnGrenade(Vector3 start, Vector3 velocity, bool launch, bool drop, bool authoritative)
+        {
             var prefab = launch ? Plugin.Instance.SMGGrenadePrefab : Plugin.Instance.GrenadePrefab;
-            if (prefab == null) return;
+            if (prefab == null) return null;
             var grenade = Instantiate(prefab, start, Quaternion.identity);
+            if (!launch) HL2Grenade.Apply(grenade);
             var explosive = grenade.GetComponent<ExplosiveObject>() ?? grenade.AddComponent<ExplosiveObject>();
+            explosive.Authoritative = authoritative;
             explosive.effect = grenade.GetComponentInChildren<ParticleSystem>();
             explosive.source = grenade.GetComponentInChildren<AudioSource>();
             explosive.destructOnTouch = launch;
@@ -813,10 +902,10 @@ namespace GPhys.Types.Objects
                 explosive.explosionData = new ExplosionLibrary.ExplosionData
                 {
                     ParticlePrefab = defaultExplosion.ParticlePrefab,
-                    BoomSFX = defaultExplosion.BoomSFX,
+                    BoomSFX = launch || HL2Grenade.ExplosionClips.Length == 0 ? defaultExplosion.BoomSFX : HL2Grenade.ExplosionClips,
                     ExplosionForce = defaultExplosion.ExplosionForce,
                     ExplosionRadius = 4.5f,
-                    DamageAmount = 35f,
+                    DamageAmount = 100f,
                     IsLethal = false
                 };
             if (grenade.TryGetComponent<Rigidbody>(out var body))
@@ -825,12 +914,14 @@ namespace GPhys.Types.Objects
                     foreach (var own in GetComponentsInChildren<Collider>()) Physics.IgnoreCollision(collider, own);
                 body.velocity = velocity;
             }
-            ScentManager.CreateScent(ScentManager.ScentType.Position, ScentManager.Scents.SmellDanger,
-                drop ? start : grenadeTarget, 3f, explosive.explosionDelay, true);
-            Speak("HG_THROW");
-            if (launch) Sound(launcher);
-            if (drop && TryPath(grenadeTarget, out var escape))
-                Move(Schedule.Cover, escape, true, .2f);
+            return explosive;
+        }
+
+        internal override void ReplayNpcEffect(string effect, Vector3 point, Vector3 direction, Vector3 extra)
+        {
+            if (effect != "hgruntgrenade" || direction.sqrMagnitude > 10000f) return;
+            if (SpawnGrenade(point, direction, extra.x > .5f, extra.y > .5f, false) && extra.x > .5f)
+                Sound(launcher);
         }
 
         private bool TryAvoidDanger()
@@ -913,17 +1004,20 @@ namespace GPhys.Types.Objects
             Begin(Schedule.Land, "repel_land", true);
         }
 
+        private bool NearHead(Vector3 point) => head != null && (point - head.position).sqrMagnitude < .21f * .21f;
+        internal bool HelmetHit(Vector3 point) => helmet && NearHead(point);
+
         public override void TakeDamage(float damage, DamageType type, Vector3 point, Vector3 normal)
         {
-            headshot = head != null && (point - head.position).sqrMagnitude < .21f * .21f;
-            if (headshot && helmet && (type == DamageType.Bullet || type == DamageType.Slash)) damage = Mathf.Max(.01f, damage - 20f);
+            headshot = NearHead(point);
+            if (HelmetHit(point) && (type == DamageType.Bullet || type == DamageType.Slash)) damage = Mathf.Max(.01f, damage - 20f);
             base.TakeDamage(damage, type, point, normal);
             headshot = false;
         }
 
         protected override void OnTakeDamage(float damage)
         {
-            if (damage <= .01f || CurrentHealth <= 0f) return;
+            if (IsBarnacleCaptive || damage <= .01f || CurrentHealth <= 0f) return;
             hurt = true;
             if (Time.time < painReady) return;
             painReady = Time.time + 1f;
@@ -935,12 +1029,6 @@ namespace GPhys.Types.Objects
             if (droppedWeapon) return;
             droppedWeapon = true;
             HideWeapon();
-            if (Weapons == Loadout.Shotgun || InitialCorpse.HasValue && !CorpseHasWeapon || Plugin.Instance.SMGPrefab == null) return;
-            var weapon = Plugin.Instance.SpawnSMG();
-            if (weapon == null) return;
-            weapon.transform.SetPositionAndRotation(GunPosition, transform.rotation);
-            if (weapon.TryGetComponent<Rigidbody>(out var body) && !body.isKinematic)
-                body.velocity = transform.right * 1.3f + Vector3.up;
         }
 
         private void HideWeapon()

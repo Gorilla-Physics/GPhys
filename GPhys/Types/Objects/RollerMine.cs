@@ -52,7 +52,7 @@ namespace GPhys.Types.Objects
         public const float rollermine_vehicle_open_threshold = 400 * 0.019f;
         public const float rollermine_vehicle_hop_threshold = 300 * 0.019f;
 
-        public const float rollermine_hop_delay = 2f; // Don't allow hops faster than this
+        public const float rollermine_hop_delay = 2f; // minimum time between hops
 
         public const float rollermine_fear_distance = 300 * 0.019f;
 
@@ -78,6 +78,7 @@ namespace GPhys.Types.Objects
         public bool m_bHackedByAlyx;
 
         public bool m_bPowerDown;
+        public bool m_bTurnedOff;
         public float m_flPowerDownTime;
         public float m_flPowerDownDetonateTime;
 
@@ -128,6 +129,7 @@ namespace GPhys.Types.Objects
             rb.angularDrag = 1.5f;
 
             m_bPowerDown = false;
+            m_wakeUp = true;
 
             m_flActiveTime = 0;
             m_rollingSoundState = rollingsoundstate_t.ROLL_SOUND_CLOSED;
@@ -168,6 +170,251 @@ namespace GPhys.Types.Objects
             Close();
 
             base.Start();
+
+            if (m_bStartBuried) Bury();
+        }
+
+
+        public const float sk_rollermine_stun_delay = 3f;
+
+        public bool IsEnemy(GNPC npc)
+        {
+            if (!npc || npc == this || npc.IsDead) return false;
+            if (SourceMapCanTarget?.Invoke(npc.transform) is bool hostile) return hostile;
+            if (npc is RollerMine other) return other.m_bHackedByAlyx != m_bHackedByAlyx;
+            bool combine = npc.IsCombine || npc.NpcClass == "Combine";
+            return m_bHackedByAlyx ? combine : !combine;
+        }
+
+        bool IsValidTarget(Transform t)
+        {
+            if (!t || !t.gameObject.activeInHierarchy) return false;
+            if (t.TryGetComponent<GNPC>(out var npc)) return IsEnemy(npc);
+            return SourceMapCanTarget?.Invoke(t) ?? !m_bHackedByAlyx;
+        }
+
+        bool CanSeeAtRange(Transform t)
+        {
+            float dist = Vector3.Distance(transform.position, t.position);
+            if (dist > rollermine_idle_see_dist) return false;
+            if (dist <= m_flSeeVehiclesOnlyBeyond) return true;
+            return t == GlobalGorillaTransform && GPhysGorTag.isInVehicle;
+        }
+
+        public bool IsActive() => Time.time >= m_flActiveTime;
+        float GetStunDelay() => m_bHackedByAlyx ? 0.1f : sk_rollermine_stun_delay;
+
+        void WakeNeighbors()
+        {
+            if (!m_wakeUp || !IsActive()) return;
+            m_wakeUp = false;
+            int woken = 0;
+            foreach (var npc in Plugin.SpawnedGNPCs_GNPCType.ToArray())
+            {
+                if (!(npc is RollerMine mine) || mine == this || mine.currentState != State.NPC_STATE_IDLE || mine.m_bHackedByAlyx != m_bHackedByAlyx) continue;
+                bool squadmate = currentSquad != null && mine.currentSquad == currentSquad;
+                Vector3 d = mine.transform.position - transform.position;
+                bool near = Mathf.Abs(d.x) <= rollermine_wakeup_dist && Mathf.Abs(d.z) <= rollermine_wakeup_dist && Mathf.Abs(d.y) <= 64 * HU;
+                if (currentSquad != null ? !squadmate : !near) continue;
+                mine.m_wakeUp = false;
+                mine.currentTarget = currentTarget;
+                if (currentSquad == null && ++woken >= 2) return;
+            }
+        }
+
+
+        public void Hack()
+        {
+            if (m_bHackedByAlyx) return;
+            m_bHackedByAlyx = true;
+            currentTarget = null;
+            currentState = State.NPC_STATE_IDLE;
+            UnstickFromVehicle();
+            this.EmitSound("rmine_reprogram1");
+            foreach (var r in GetComponentsInChildren<Renderer>(true))
+                if (r.name == "rollerglow") r.material.color = new Color(1f, 0.6f, 0.1f, r.material.color.a);
+            Open();
+        }
+
+        void ReturnToPlayer()
+        {
+            var player = GlobalGorillaTransform;
+            if (!player || !rb || m_bHeld || !IsActive()) return;
+            Vector3 toPlayer = player.position - transform.position;
+            toPlayer.y = 0;
+            if (toPlayer.magnitude <= rollermine_return_to_player_dist) return;
+            float yaw = Mathf.Atan2(toPlayer.x, toPlayer.z) * Mathf.Rad2Deg;
+            Vector3 vecRight = Quaternion.Euler(0, yaw, 0) * Vector3.right;
+            rb.AddTorque(vecRight * m_flForwardSpeed * 0.75f, ForceMode.Force);
+            if (m_bIsOpen) Close();
+        }
+
+
+        bool m_bPoweredOff;
+
+        public void InputTurnOn()
+        {
+            m_bTurnedOff = false;
+            disableThinking = false;
+        }
+
+        public void InputTurnOff()
+        {
+            m_bTurnedOff = true;
+            disableThinking = true;
+        }
+
+        public void PowerDown()
+        {
+            if (m_bPowerDown) return;
+            m_bPowerDown = true;
+            m_flPowerDownTime = Time.time + UnityEngine.Random.Range(0.1f, 0.5f);
+            m_flPowerDownDetonateTime = m_flPowerDownTime + UnityEngine.Random.Range(1.5f, 4.0f);
+        }
+
+        void PowerDownThink()
+        {
+            if (!m_bPoweredOff && Time.time >= m_flPowerDownTime)
+            {
+                m_bPoweredOff = true;
+                UnstickFromVehicle();
+                Close();
+                if (rollingSoundSource) rollingSoundSource.Stop();
+                this.EmitSound("rm_rmine_blip3");
+            }
+            if (Time.time >= m_flPowerDownDetonateTime) Explode();
+        }
+
+
+        const float HU = 0.019f;
+        Coroutine unburrowRoutine;
+
+        public void Bury()
+        {
+            if (!rb) rb = GetComponent<Rigidbody>();
+            UnstickFromVehicle();
+            Vector3 start = transform.position + Vector3.up * 64 * HU;
+            foreach (var hit in Physics.SphereCastAll(start, 16 * HU, Vector3.down, 4096 * HU, groundLayer, QueryTriggerInteraction.Ignore))
+            {
+                if (hit.collider.transform.IsChildOf(transform) || hit.distance <= 0) continue;
+                transform.position = start + Vector3.down * hit.distance - Vector3.up * 16 * HU;
+                break;
+            }
+            if (rb) { rb.linearVelocity = Vector3.zero; rb.angularVelocity = Vector3.zero; rb.isKinematic = true; }
+            m_bBuried = true;
+        }
+
+        void BuriedThink()
+        {
+            if (unburrowRoutine != null) return;
+            Look();
+            if (currentTarget) unburrowRoutine = StartCoroutine(Unburrow());
+        }
+
+        IEnumerator Unburrow()
+        {
+            var colliders = GetComponentsInChildren<Collider>();
+            foreach (var c in colliders) c.enabled = false;
+            Open();
+            if (Physics.Raycast(transform.position + Vector3.up * HU, Vector3.down, out var tr, 64 * HU, groundLayer, QueryTriggerInteraction.Ignore))
+                HL2FXLibrary.Instance.Dust(tr.point + Vector3.up * 24 * HU, Vector3.up, 64f, 128f);
+
+            float giveUp = Time.time + 3f;
+            while (Time.time < giveUp)
+            {
+                transform.position += Vector3.up * 256f * HU * Time.deltaTime;
+                bool stuck = false;
+                foreach (var c in Physics.OverlapSphere(transform.position, 16 * HU, groundLayer, QueryTriggerInteraction.Ignore))
+                    if (!c.transform.IsChildOf(transform)) { stuck = true; break; }
+                if (!stuck) break;
+                yield return null;
+            }
+
+            foreach (var c in colliders) if (c) c.enabled = true;
+            if (rb) { rb.isKinematic = false; rb.WakeUp(); }
+            m_bBuried = false;
+            m_flNextHop = 0;
+            Hop(256);
+            currentState = State.NPC_STATE_ALERT;
+            unburrowRoutine = null;
+        }
+
+
+        float m_flNextJolt;
+
+        GVehicle PlayerVehicleFrom(Collision col)
+        {
+            if (!GPhysGorTag.isInVehicle || !GPhysGorTag.Vehicle) return null;
+            var vehicle = col.collider.GetComponentInParent<GVehicle>();
+            return vehicle && vehicle == GPhysGorTag.Vehicle ? vehicle : null;
+        }
+
+        void StickToVehicle(GVehicle vehicle)
+        {
+            var otherBody = vehicle.GetComponent<Rigidbody>();
+            if (!otherBody || !rb) return;
+
+            UnstickFromVehicle();
+            m_hVehicleStuckTo = vehicle;
+
+            m_pConstraint = gameObject.AddComponent<FixedJoint>();
+            m_pConstraint.connectedBody = otherBody;
+            m_pConstraint.breakForce = rb.mass * 200 * HU / Time.fixedDeltaTime;
+            m_pConstraint.breakTorque = rb.mass * 800 * HU / Time.fixedDeltaTime;
+
+            Vector3 impulse = (vehicle.transform.position - transform.position).normalized;
+            impulse.y = -0.75f;
+            otherBody.AddForceAtPosition(impulse.normalized * 600 * HU * rb.mass * 10, transform.position, ForceMode.Impulse);
+            rb.angularVelocity = Vector3.zero;
+
+            m_flPreventUnstickUntil = Time.time + 1;
+            if (CountRollersOn(vehicle) > 1)
+            {
+                this.EmitSound("rm_rmine_chirp_quest1");
+                foreach (var npc in Plugin.SpawnedGNPCs_GNPCType.ToArray())
+                    if (npc is RollerMine other && other != this && other.m_hVehicleStuckTo == vehicle)
+                        other.StartCoroutine(other.RespondToChirp(UnityEngine.Random.Range(2f, 3f)));
+            }
+            Open();
+            m_flNextJolt = Time.time + UnityEngine.Random.Range(3f, 6f);
+        }
+
+        IEnumerator RespondToChirp(float delay)
+        {
+            yield return new WaitForSeconds(delay);
+            if (m_hVehicleStuckTo) this.EmitSound("rm_rmine_chirp_answer1");
+        }
+
+        int CountRollersOn(GVehicle vehicle)
+        {
+            int n = 0;
+            foreach (var npc in Plugin.SpawnedGNPCs_GNPCType)
+                if (npc is RollerMine mine && mine.m_hVehicleStuckTo == vehicle) n++;
+            return n;
+        }
+
+        void JoltVehicle()
+        {
+            var body = m_hVehicleStuckTo ? m_hVehicleStuckTo.GetComponent<Rigidbody>() : null;
+            if (!body || !m_pConstraint) { UnstickFromVehicle(); return; }
+
+            m_flPreventUnstickUntil = Time.time + 1;
+            Vector3 impulse = (m_hVehicleStuckTo.transform.position - transform.position).normalized;
+            impulse.y = UnityEngine.Random.Range(0.5f, 1.0f);
+            body.AddForceAtPosition(impulse.normalized * body.mass * UnityEngine.Random.Range(150f, 250f) * HU, transform.position, ForceMode.Impulse);
+            this.EmitSound("rm_rmine_shockvehicle" + RandomInt(1, 2));
+            if (GTHealth.Instance && GPhysGorTag.isInVehicle && GPhysGorTag.Vehicle == m_hVehicleStuckTo)
+                GTHealth.Instance.Damage(10f, GTHealth.DamageType.Shock, "RollerMine");
+            m_flNextJolt = Time.time + UnityEngine.Random.Range(3f, 6f);
+        }
+
+        void OnJointBreak(float breakForce)
+        {
+            if (m_flPreventUnstickUntil > Time.time) return;
+            m_pConstraint = null;
+            UnstickFromVehicle();
+            Close();
+            m_flActiveTime = Time.time + 1f;
         }
 
         public void ToggleShapBeams(bool enable)
@@ -204,18 +451,16 @@ namespace GPhys.Types.Objects
 
             m_rollingSoundState = rollingsoundstate_t.ROLL_SOUND_OPEN;
 
-            // set model
             prongsIn.SetActive(false);
             prongsOut.SetActive(true);
 
-            // Don't hop if we're constrained
             if (!m_pConstraint)
             {
                 if (EnemyInVehicle())
                 {
                     Hop(256);
                 }
-                else if (!currentTarget)       // Don't hop when attacking bullseyes
+                else if (!currentTarget)       // no hopping while attacking bullseyes
                 {
                     Hop(128);
                 }
@@ -255,7 +500,7 @@ namespace GPhys.Types.Objects
             //FIXME: Hack to make thrown mines more deadly and fun
             float expDamage = m_bIsPrimed ? 100 : 25;
 
-            //If we've been hacked and we're blowing up cause we've been shut down then do moderate damage.
+            // hacked mines that get shut down go off with moderate damage
             if (m_bPowerDown == true)
             {
                 expDamage = 50;
@@ -284,7 +529,7 @@ namespace GPhys.Types.Objects
 
             if (rb)
             {
-                float finalHeight = height * 0.019f; // convert to meters
+                float finalHeight = height * 0.019f;
                 rb.AddForce(Vector3.up * finalHeight * m_flarpMass, ForceMode.Impulse);
                 rb.AddTorque(UnityEngine.Random.insideUnitSphere * (400f * 0.019f), ForceMode.Impulse);
 
@@ -301,7 +546,6 @@ namespace GPhys.Types.Objects
 
         public void Close()
         {
-            // Not allowed to close while primed, because we're going to detonate on touch
             if (m_bIsPrimed)
                 return;
 
@@ -309,7 +553,6 @@ namespace GPhys.Types.Objects
             {
                 m_rollingSoundState = rollingsoundstate_t.ROLL_SOUND_CLOSED;
 
-                // set model
                 prongsIn.SetActive(true);
                 prongsOut.SetActive(false);
 
@@ -331,17 +574,105 @@ namespace GPhys.Types.Objects
             onCollisionNPC = action;
         }
 
+        #region possession
+
+        const float PossessedBladeTime = .75f;
+        float nextPossessedRoll, possessedOpenUntil;
+
+        protected internal override Vector3? PossessedEyePosition => transform.position + Vector3.up * (24 * HU);
+        protected internal override float PossessedAttackInterval => .1f;
+        protected internal override bool PossessedCanMelee => false;
+
+        protected internal override void OnPossessed()
+        {
+            currentTarget = null;
+            UnstickFromVehicle();
+            possessedOpenUntil = 0f;
+            if (m_bBuried && unburrowRoutine == null) unburrowRoutine = StartCoroutine(Unburrow());
+        }
+
+        protected internal override void OnPossessionEnded()
+        {
+            currentTarget = null;
+            currentState = State.NPC_STATE_IDLE;
+            Close();
+        }
+
+        // same torque on the same clock as its own think, just pointed where the player wants.
+        protected internal override bool DrivePossessedGround(Vector3 input, bool sprint, bool jump)
+        {
+            if (!rb || currentState == State.NPC_STATE_DEAD) return true;
+            if (isInWater())
+            {
+                Explode();
+                return true;
+            }
+            if (m_bPowerDown)
+            {
+                PowerDownThink();
+                return true;
+            }
+            if (m_bIsOpen && Time.time > possessedOpenUntil) Close();
+            if (m_bBuried || m_bHeld || !IsActive()) return true;
+            if (jump) Hop(256);
+            if (Time.time < nextPossessedRoll || input.sqrMagnitude < .01f) return true;
+            nextPossessedRoll = Time.time + thinkInterval;
+            Vector3 along = new Vector3(rb.linearVelocity.z, 0, -rb.linearVelocity.x);
+            if (along.sqrMagnitude > .001f) rb.AddTorque(along.normalized * m_flForwardSpeed * -.75f, ForceMode.Force);
+            rb.AddTorque(Vector3.Cross(Vector3.up, input) * m_flForwardSpeed * (sprint ? rollermine_max_torque_factor : 3f), ForceMode.Force);
+            return true;
+        }
+
+        // blades stay out while you hold it. reload is the self destruct.
+        protected internal override bool UsePossessedAbility(Vector3 aim, bool reload)
+        {
+            if (m_bBuried || currentState == State.NPC_STATE_DEAD) return false;
+            if (reload)
+            {
+                PreDetonate();
+                return true;
+            }
+            if (!IsActive()) return false;
+            possessedOpenUntil = Time.time + PossessedBladeTime;
+            Open();
+            return true;
+        }
+
+        protected internal override bool UsePossessedSecondary(Vector3 aim)
+        {
+            if (rb && !m_bBuried && IsActive() && Time.time >= m_flNextHop)
+            {
+                Hop(256);
+                rb.AddForce(Vector3.ProjectOnPlane(aim, Vector3.up).normalized * (200 * HU * rb.mass), ForceMode.Impulse);
+            }
+            return true;
+        }
+
+        void PossessedTouch(Collider other)
+        {
+            if (!m_bIsOpen || currentState == State.NPC_STATE_DEAD || Time.time < m_flShockTime) return;
+            var npc = other.GetComponentInParent<GNPC>();
+            var victim = npc ? npc.transform : AGrunt.HitTarget(other);
+            if (!victim || victim == transform || victim == GlobalGorillaTransform) return;
+            ShockTouch(victim);
+        }
+
+        #endregion possession
+
         public void ShockTouch(Transform target)
         {
+            if (Time.time < m_flShockTime) return;
+            if (!isBeingMindControlled && m_bHackedByAlyx && (target.root == GlobalGorillaTransform.root || !target.root.TryGetComponent<GNPC>(out _))) return;
+            m_flActiveTime = Time.time + GetStunDelay();
             Beam beam = new GameObject("ShockBeam").AddComponent<Beam>();
-            bool isPlayer = target.root == GlobalGorillaTransform.root;
+            bool isPlayer = !isBeingMindControlled && target.root == GlobalGorillaTransform.root;
             float life = isPlayer ? 0.2f : 0.5f;
             float endWidth = isPlayer ? 0.2f : 0.5f;
             float noise = isPlayer ? 0.4f : 0.5f;
 
             var info = new Beam.BeamInfo_t(
                 Beam.BeamInfo_t.BeamType.TE_BEAMTESLA,
-                transform,                              // start ent
+                transform,
                 isPlayer ? GlobalGorillaTransform : target,                                 // end ent
                 transform.position,                     // fallback start
                 target.position,                        // fallback end
@@ -351,7 +682,7 @@ namespace GPhys.Types.Objects
                 endWidth,                               // SetEndWidth
                 0f,                                     // fade
                 noise,                                  // SetNoise -> amplitude
-                32f,                                    // speed (visual jitter speed)
+                32f,                                    // speed of the visual jitter
                 1f,                                     // damping
                 0f, 0f, 0f,                             // pitch/yaw/roll
                 1f,                                     // scale
@@ -364,16 +695,17 @@ namespace GPhys.Types.Objects
 
             if (isPlayer)
             {
-                GTHealth.Instance.Damage(35f, "RollerMine");
+                GTHealth.Instance.Damage(10f, "RollerMine");
             }
+            else if (isBeingMindControlled)
+                DamageWhilePossessed(target, target.TryGetComponent<CombineSoldier>(out var soldier) ? soldier.maxHealth / 2f : 10f, GTHealth.DamageType.Shock);
             else if (target.root.TryGetComponent<GNPC>(out GNPC npc))
             {
-                npc.TakeDamage(25f, "RollerMine");
+                npc.TakeDamage(npc is CombineSoldier ? npc.maxHealth / 2f : 10f, "RollerMine");
             }
 
             this.EmitSound("rm_rmine_explode_shock1", 0.7f, RandomFloat(1f, 1.2f));
 
-            // calculate a collision force
             Vector3 impulse = WorldSpaceCenter() - target.position;
             impulse.y = 0;
             VectorNormalize(ref impulse);
@@ -384,18 +716,28 @@ namespace GPhys.Types.Objects
             m_flShockTime = Time.time + 1f;
 
             rb.AddForce(-impulse * m_flarpMass * 2f, ForceMode.Impulse);
-            GTHealth.Instance.DoLaunch(impulse * 0.5f);
+            if (!isBeingMindControlled) GTHealth.Instance.DoLaunch(impulse * 0.5f);
         }
 
         public void OnCollisionEnter(Collision col)
         {
-            if (col.gameObject.transform.root == GlobalGorillaTransform.root)
+            if (!m_bBuried && !m_bHeld && !m_hVehicleStuckTo && Time.time >= m_flActiveTime && EnemyInVehicle() && PlayerVehicleFrom(col) is { } vehicle)
+            {
+                StickToVehicle(vehicle);
+                return;
+            }
+            if (GlobalGorillaTransform && col.gameObject.transform.root == GlobalGorillaTransform.root)
             {
                 onCollisionNPC?.Invoke(col.transform.root);
             }
+            if (isBeingMindControlled)
+            {
+                PossessedTouch(col.collider);
+                return;
+            }
             if (col.transform.root.gameObject.TryGetComponent<GNPC>(out GNPC g))
             {
-                if (g.NpcClass != "Combine")
+                if (IsEnemy(g))
                     onCollisionNPC?.Invoke(col.transform.root);
             }
         }
@@ -413,7 +755,7 @@ namespace GPhys.Types.Objects
         public void OnPhysGunDrop(bool thrown)
         {
             m_bHeld = false;
-            m_flActiveTime = Time.time + 1f;
+            m_flActiveTime = Time.time + GetStunDelay();
 
             if (thrown)
             {
@@ -432,7 +774,9 @@ namespace GPhys.Types.Objects
 
         public void UnstickFromVehicle()
         {
-
+            if (m_pConstraint) Destroy(m_pConstraint);
+            m_pConstraint = null;
+            m_hVehicleStuckTo = null;
         }
 
         protected override void HandleStateChange()
@@ -535,7 +879,6 @@ namespace GPhys.Types.Objects
 
         protected override void Think()
         {
-            // check nulls
             if (!rb || !prongsOut || !prongsIn)
             {
                 return;
@@ -544,20 +887,42 @@ namespace GPhys.Types.Objects
             {
                 Explode();
             }
+            if (m_bPowerDown)
+            {
+                PowerDownThink();
+                return;
+            }
+            if (m_bBuried)
+            {
+                BuriedThink();
+                return;
+            }
+            if (m_hVehicleStuckTo)
+            {
+                if (!GPhysGorTag.isInVehicle || GPhysGorTag.Vehicle != m_hVehicleStuckTo) { UnstickFromVehicle(); Close(); }
+                else if (Time.time >= m_flNextJolt) JoltVehicle();
+                return;
+            }
             switch (currentState)
             {
                 case State.NPC_STATE_IDLE:
                     if (currentTarget != null)
                     {
                         currentState = State.NPC_STATE_ALERT;
+                        m_flSeeVehiclesOnlyBeyond = m_bUniformSight ? rollermine_normal_see_dist : rollermine_see_vehiclesonly_beyond_normal;
+                        WakeNeighbors();
+                        break;
                     }
                     Look();
+                    if (!currentTarget && m_bHackedByAlyx) ReturnToPlayer();
                     break;
                 case State.NPC_STATE_ALERT:
                 case State.NPC_STATE_COMBAT:
                     if (currentTarget)
                     {
                         if (m_bHeld || m_hVehicleStuckTo) return;
+                        if (!IsValidTarget(currentTarget)) { currentTarget = null; break; }
+                        if (!IsActive()) return;
 
                         Vector3 vecTargetPosition = currentTarget.position;
 
@@ -588,7 +953,7 @@ namespace GPhys.Types.Objects
                         if (Vector3.Distance(transform.position, vecTargetPosition) <= 400 * 0.019f && !taunted)
                         {
                             this.EmitSound("rm_rmine_taunt1");
-                            taunted = true; // Don't repeat.
+                            taunted = true; // only the once
                         }
 
                         float flOpenThreshold = rollermine_open_threshold;
@@ -622,6 +987,8 @@ namespace GPhys.Types.Objects
                     else
                     {
                         currentState = State.NPC_STATE_IDLE;
+                        m_flSeeVehiclesOnlyBeyond = m_bUniformSight ? rollermine_idle_see_dist : rollermine_see_vehiclesonly_beyond_idle;
+                        m_wakeUp = true;
                         taunted = false;
                     }
                     break;
@@ -676,14 +1043,14 @@ namespace GPhys.Types.Objects
             lastLookCheck = Time.time;
             // looks for any targets to, yeah.
             // npc check first, closest and lowest health wins, dead get ignored.
-            GNPC[] allGNPCs = Plugin.SpawnedGNPCs_GNPCType.ToArray();
+            GNPC[] allGNPCs = GNPC.TargetableNPCs.ToArray();
             Transform closest = null;
             float closestDistance = float.MaxValue;
             float lowestHealth = float.MaxValue;
             for (int i = 0; i < allGNPCs.Length; i++)
             {
                 GNPC npc = allGNPCs[i];
-                if (npc == null || npc.NpcClass == "Combine" || npc.IsDead)
+                if (!IsEnemy(npc) || !CanSeeAtRange(npc.transform))
                     continue;
                 if (!CanSee(npc.transform))
                 {
@@ -697,9 +1064,8 @@ namespace GPhys.Types.Objects
                     closest = npc.transform;
                 }
             }
-            // also check for player, player is mainly a priority
             Transform player = GlobalGorillaTransform;
-            if (player != null && CanSee(player))
+            if (player != null && IsValidTarget(player) && CanSeeAtRange(player) && CanSee(player))
             {
                 float distance = Vector3.Distance(transform.position, player.position);
                 float health = GTHealth.Instance.currentHealth;
@@ -714,7 +1080,7 @@ namespace GPhys.Types.Objects
             for (int i = 0; i < GlobalPlayerManager.Instance.ActiveRigs.Count; i++)
             {
                 VRRig rig = GlobalPlayerManager.Instance.ActiveRigs[i];
-                if (rig == null || rig.isLocal)
+                if (rig == null || rig.isLocal || m_bHackedByAlyx)
                 {
                     continue;
                 }
@@ -727,7 +1093,7 @@ namespace GPhys.Types.Objects
                 Transform playerHead = rig.headMesh.transform;
                 if (playerHead != null)
                 {
-                    if (CanSee(playerHead))
+                    if (CanSeeAtRange(playerHead) && CanSee(playerHead))
                     {
                         float distance = Vector3.Distance(transform.position, playerHead.position);
                         float health = 100; // assumption

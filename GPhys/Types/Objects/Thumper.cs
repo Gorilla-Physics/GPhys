@@ -25,7 +25,7 @@ namespace GPhys.Types.Objects
         public static List<Thumper> thumpers = new List<Thumper>();
         public Animator animator;
         public AudioSource audioSource;
-        public AudioClip thump;
+        public AudioClip thump, dust;
 
         public void Start()
         {
@@ -33,13 +33,14 @@ namespace GPhys.Types.Objects
             animator = GetComponentInChildren<Animator>();
             audioSource = GetComponent<AudioSource>();
             thump = PrecacheAsset<AudioClip>("thumper_hit");
+            dust = PrecacheAsset<AudioClip>("thumper_dust");
         }
 
         public float lastThumpTime = 0f;
         public float thumpCooldown = 1f;
         public void Update()
         {
-            // get float hit
+            // where did it land
             if (animator.GetFloat("Hit") > 0.5f && Time.time - lastThumpTime > thumpCooldown)
             {
                 Thump();
@@ -49,8 +50,11 @@ namespace GPhys.Types.Objects
 
         public void Thump()
         {
-            // play thunp
+            // THUNP
             audioSource.PlayOneShot(thump);
+            if (dust) audioSource.PlayOneShot(dust);
+            if (HL2FXLibrary.Ready) HL2FXLibrary.Instance.ThumperDust(transform.position, 128f);
+            GlobalEffects.ScreenEffects.Instance?.INTERN_SCREENSHAKE(transform.position, 10f, 1f, .5f, 1000f * HL2FXLibrary.HU, false);
             // make all antlions in a radius of 8 units flee
             foreach (var antlion in Antlion.allAntlions)
             {

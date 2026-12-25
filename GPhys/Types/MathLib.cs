@@ -22,7 +22,6 @@ namespace GPhys.Types
 {
     public static unsafe class MathLib
     {
-        // Constants
         public const float M_PI = 3.14159265358979323846f;
         public const float M_PI_F = M_PI;
         public const int SIN_TABLE_SIZE = 256;
@@ -34,19 +33,17 @@ namespace GPhys.Types
         public static readonly Vector3 vec3_angle = Vector3.zero;
         public static bool s_bMathlibInitialized = false;
 
-        // For table-based trig if desired (not filled by default)
         public static float[] SinCosTable = new float[SIN_TABLE_SIZE];
 
         // nanmask equivalent: use BitConverter single to int reinterpret
         public static readonly int nanmask = 0x7F800000;
 
-        // Utility reinterpret helpers
+        // look at the same bits but squint
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private static int FloatToIntBits(float f) => BitConverter.SingleToInt32Bits(f);
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private static float IntBitsToFloat(int i) => BitConverter.Int32BitsToSingle(i);
 
-        // Clamp single float
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static float clamp(float val, float minVal, float maxVal)
         {
@@ -56,7 +53,6 @@ namespace GPhys.Types
             return val;
         }
 
-        // Generic Clamp
         public static T clamp<T>(T val, T minVal, T maxVal) where T : IComparable<T>
         {
             if (maxVal.CompareTo(minVal) < 0) return maxVal;
@@ -65,7 +61,6 @@ namespace GPhys.Types
             return val;
         }
 
-        // Smallest/Largest power of two helpers
         public static uint SmallestPowerOfTwoGreaterOrEqual(uint x)
         {
             if (x == 0) return 0;
@@ -84,7 +79,6 @@ namespace GPhys.Types
             return SmallestPowerOfTwoGreaterOrEqual(x + 1) >> 1;
         }
 
-        // Dot product for arrays (vec_t floats)
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static float DotProduct(float* v1, float* v2) => v1[0] * v2[0] + v1[1] * v2[1] + v1[2] * v2[2];
 
@@ -94,7 +88,6 @@ namespace GPhys.Types
             return a.x * b.x + a.y * b.y + a.z * b.z;
         }
 
-        // Vector helpers for raw arrays
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static void VectorSubtract(float* a, float* b, float* c)
         {
@@ -134,11 +127,10 @@ namespace GPhys.Types
             output[2] = input[2] * scale;
         }
 
-        // Vector fill / negate
+        // fill it or flip it
         public static void VectorFill(float* a, float b) { a[0] = a[1] = a[2] = b; }
         public static void VectorNegate(float* a) { a[0] = -a[0]; a[1] = -a[1]; a[2] = -a[2]; }
 
-        // VectorMA (multiply-add)
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static void VectorMAInline(float* start, float scale, float* direction, float* dest)
         {
@@ -203,7 +195,6 @@ namespace GPhys.Types
             return count;
         }
 
-        // Table trig approximations if desired
         public static float TableCos(float theta)
         {
             int idx;
@@ -220,11 +211,10 @@ namespace GPhys.Types
             return SinCosTable[idx];
         }
 
-        // Square
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static T Square<T>(T a) where T : struct
         {
-            // Only for numeric primitive types - provide common float/double/int overloads
+            // c# generics cant do maths so everyone gets their own copy. sad!
             if (typeof(T) == typeof(float))
             {
                 float v = (float)(object)a;
@@ -243,7 +233,6 @@ namespace GPhys.Types
             throw new InvalidOperationException("Square<T> only supports float/double/int");
         }
 
-        // Matrix3x4 equivalent (struct inside single-file requirement)
         [StructLayout(LayoutKind.Sequential)]
         public struct Matrix3x4
         {
@@ -251,7 +240,6 @@ namespace GPhys.Types
             public float m10, m11, m12, m13;
             public float m20, m21, m22, m23;
 
-            // Replace the indexer in Matrix3x4:
             public float this[int r, int c]
             {
                 get
@@ -315,7 +303,7 @@ namespace GPhys.Types
             }
         }
 
-        // Matrix helpers
+        // matrix chores
         public static void MatrixGetColumn(in Matrix3x4 inMat, int column, out Vector3 outVec)
         {
             switch (column)
@@ -361,7 +349,7 @@ namespace GPhys.Types
         public static void MatrixPosition(in Matrix3x4 matrix, out Vector3 position) => MatrixGetColumn(matrix, 3, out position);
         public static void MatrixSetTranslation(in Vector3 inVec, ref Matrix3x4 outMat) => MatrixSetColumn(inVec, 3, ref outMat);
 
-        // Matrix multiply (ConcatTransforms)
+        // matrix times matrix (ConcatTransforms)
         public static void ConcatTransforms(in Matrix3x4 a, in Matrix3x4 b, out Matrix3x4 outMat)
         {
             outMat = new Matrix3x4();
@@ -385,7 +373,6 @@ namespace GPhys.Types
             }
         }
 
-        // Quaternion helpers: wrapping Unity's Quaternion for slerp and conversions
         public static void QuaternionSlerp(in Quaternion p, in Quaternion q, float t, out Quaternion qt)
         {
             qt = Quaternion.Slerp(p, q, t);
@@ -409,9 +396,7 @@ namespace GPhys.Types
 
         public static void AngleQuaternion(Vector3 anglesDeg, out Quaternion qt)
         {
-            // Valve angles are pitch(X), yaw(Y), roll(Z) in degrees
-            // Unity uses YXZ by default for Quaternion.Euler but we will match Valve by converting properly:
-            // Valve: Q = Q_yaw * Q_pitch * Q_roll? We'll emulate using Euler with the same order they expect.
+            // valve does Q_yaw * Q_pitch * Q_roll??? i think??? Euler in the same order gets us there
             qt = Quaternion.Euler(anglesDeg.x, anglesDeg.y, anglesDeg.z);
         }
 
@@ -420,18 +405,16 @@ namespace GPhys.Types
             anglesDeg = q.eulerAngles;
         }
 
-        // Matrix <-> Quaternion
         public static void QuaternionMatrix(in Quaternion q, out Matrix3x4 mat)
         {
             mat = new Matrix3x4();
             Matrix4x4 m = Matrix4x4.Rotate(q);
-            // Copy top-left 3x3 and zero translation
             mat.m00 = m.m00; mat.m01 = m.m01; mat.m02 = m.m02; mat.m03 = 0f;
             mat.m10 = m.m10; mat.m11 = m.m11; mat.m12 = m.m12; mat.m13 = 0f;
             mat.m20 = m.m20; mat.m21 = m.m21; mat.m22 = m.m22; mat.m23 = 0f;
         }
 
-        // AngleVectors (compute forward/right/up from Euler angles)
+        // AngleVectors. euler angles in, forward/right/up out
         public static void AngleVectors(Vector3 anglesDeg, out Vector3 forward, out Vector3 right, out Vector3 up)
         {
             Quaternion q = Quaternion.Euler(anglesDeg.x, anglesDeg.y, anglesDeg.z);
@@ -446,7 +429,7 @@ namespace GPhys.Types
             forward = q * Vector3.forward;
         }
 
-        // Vector transform (using 3x4)
+        // shove a vector through a 3x4
         public static void VectorTransform(in Vector3 in1, in Matrix3x4 in2, out Vector3 outVec)
         {
             outVec.x = in2.m00 * in1.x + in2.m01 * in1.y + in2.m02 * in1.z + in2.m03;
@@ -456,7 +439,6 @@ namespace GPhys.Types
 
         public static void VectorITransform(in Vector3 in1, in Matrix3x4 in2, out Vector3 outVec)
         {
-            // Inverse transform: out = R^T * (in - T)
             Vector3 v = in1 - new Vector3(in2.m03, in2.m13, in2.m23);
             outVec.x = in2.m00 * v.x + in2.m10 * v.y + in2.m20 * v.z;
             outVec.y = in2.m01 * v.x + in2.m11 * v.y + in2.m21 * v.z;
@@ -475,7 +457,7 @@ namespace GPhys.Types
             outVec = in2 * in1;
         }
 
-        // Angle helpers
+        // angle stuff
         public static float anglemod(float a)
         {
             a = (360f / 65536f) * (((int)(a * (65536f / 360.0f))) & 65535);
@@ -496,7 +478,6 @@ namespace GPhys.Types
             return C + (D - C) * cVal;
         }
 
-        // Lerp generic for numeric types (provide float and Vector3 overloads)
         public static T Lerp<T>(float flPercent, T A, T B)
         {
             if (typeof(T) == typeof(float))
@@ -521,7 +502,7 @@ namespace GPhys.Types
             return f1 + (f2 - f1) * (x - i1) / (i2 - i1);
         }
 
-        // Specialization for QAngle (Euler) using Quaternion slerp
+        // QAngle gets a slerp so it doesnt go the long way round
         public static Vector3 LerpAngles(float flPercent, Vector3 q1, Vector3 q2)
         {
             if (q1 == q2) return q1;
@@ -531,7 +512,6 @@ namespace GPhys.Types
             return result.eulerAngles;
         }
 
-        // V_swap and AVG
         public static void V_swap<T>(ref T x, ref T y) { T tmp = x; x = y; y = tmp; }
         public static T AVG<T>(T a, T b)
         {
@@ -540,12 +520,10 @@ namespace GPhys.Types
             throw new InvalidOperationException("AVG<T> supports float only.");
         }
 
-        // XYZ macro equivalent (format helper)
         public static string XYZ(Vector3 v) => $"{v.x} {v.y} {v.z}";
 
         public static float Sign(float x) => (x < 0.0f) ? -1.0f : 1.0f;
 
-        // ClampArrayBounds implementation translated
         public static int ClampArrayBounds(int n, uint maxindex)
         {
             uint inrangemask = 0xFFFFFFFFu + (uint)((uint)n > maxindex ? 1u : 0u);
@@ -555,7 +533,6 @@ namespace GPhys.Types
             return result;
         }
 
-        // Box on plane side macro and BoxOnPlaneSide implementation
         public struct cplane_t
         {
             public Vector3 normal;
@@ -576,10 +553,9 @@ namespace GPhys.Types
             return BoxOnPlaneSide(emins, emaxs, ref plane);
         }
 
-        // Slower fallback
         public static int BoxOnPlaneSide(float[] emins, float[] emaxs, ref cplane_t plane)
         {
-            // Use two corner test
+            // only two corners matter
             Vector3 corners0 = new Vector3(), corners1 = new Vector3();
 
             if (plane.normal.x < 0)
@@ -623,7 +599,6 @@ namespace GPhys.Types
             return sides;
         }
 
-        // Barycentric coords in 2D
         public static void GetBarycentricCoords2D(Vector2 A, Vector2 B, Vector2 C, Vector2 pt, out float[] bcCoords)
         {
             bcCoords = new float[3];
@@ -638,7 +613,7 @@ namespace GPhys.Types
             return ((B.x - A.x) * (C.y - A.y) - (B.y - A.y) * (C.x - A.x));
         }
 
-        // QuickBox tests
+        // do these boxes touch
         public static bool QuickBoxSphereTest(Vector3 vOrigin, float flRadius, Vector3 bbMin, Vector3 bbMax)
         {
             return vOrigin.x - flRadius < bbMax.x && vOrigin.x + flRadius > bbMin.x &&
@@ -653,7 +628,7 @@ namespace GPhys.Types
                    b1Min.z < b2Max.z && b1Max.z > b2Min.z;
         }
 
-        // Color clamp helpers
+        // keep colours legal
         public static void ColorClamp(ref Vector3 color)
         {
             float maxc = Math.Max(color.x, Math.Max(color.y, color.z));
@@ -674,7 +649,7 @@ namespace GPhys.Types
             color.z = Mathf.Clamp01(color.z);
         }
 
-        // Catmull-Rom spline
+        // catmull-rom. meow
         public static void CatmullRomSpline(Vector3 p1, Vector3 p2, Vector3 p3, Vector3 p4, float t, out Vector3 output)
         {
             // standard Catmull-Rom
@@ -688,7 +663,6 @@ namespace GPhys.Types
                 (-p1 + 3f * p2 - 3f * p3 + p4) * t3);
         }
 
-        // Hermite spline (vector)
         public static void HermiteSpline(Vector3 p1, Vector3 p2, Vector3 d1, Vector3 d2, float t, out Vector3 output)
         {
             float t2 = t * t;
@@ -700,13 +674,11 @@ namespace GPhys.Types
             output = h00 * p1 + h10 * d1 + h01 * p2 + h11 * d2;
         }
 
-        // Quintic interpolating polynomial
         public static float QuinticInterpolatingPolynomial(float t)
         {
             return t * t * t * (t * (t * 6f - 15f) + 10f);
         }
 
-        // Exponential decay helpers
         public static float ExponentialDecay(float halflife, float dt)
         {
             return Mathf.Exp(-0.69314718f / halflife * dt);
@@ -744,7 +716,6 @@ namespace GPhys.Types
             return C + (D - C) * SimpleSpline(cVal);
         }
 
-        // Round/Ceil/Floor conversions optimized for Unity Mono (no platform-specific intrinsics)
         public static int RoundFloatToInt(float f)
         {
             return Mathf.RoundToInt(f);
@@ -783,7 +754,6 @@ namespace GPhys.Types
             return Mathf.Abs(RoundFloatToInt(flValue) - flValue) < flTolerance;
         }
 
-        // FastFToC and FastFloatToSmallInt approximate with bit-twiddle using BitConverter
         public static uint FastFToC(float c)
         {
             // assumes 0..1 range
@@ -805,7 +775,6 @@ namespace GPhys.Types
             return 0.001f * msec;
         }
 
-        // Pack/Unpack normals: UBYTE4 and SHORT2, HEND3N
         public static float[] UnpackNormal_HEND3N(uint packed)
         {
             int[] temp = new int[3];
@@ -928,7 +897,7 @@ namespace GPhys.Types
             return packed;
         }
 
-        // Simple helpers for nearest point to AABB
+        // closest point on a box
         public static float CalcSqrDistanceToAABB(Vector3 mins, Vector3 maxs, Vector3 point)
         {
             float sqrDist = 0f;
@@ -960,7 +929,6 @@ namespace GPhys.Types
             distSqrOut = Vector3.Dot(d, d);
         }
 
-        // Closest point on line segment and distances
         public static void CalcClosestPointOnLine(Vector3 P, Vector3 A, Vector3 B, out Vector3 closest, float[] tOut = null)
         {
             Vector3 AB = B - A;
@@ -984,7 +952,6 @@ namespace GPhys.Types
             return Vector3.Dot(d, d);
         }
 
-        // Angle utilities
         public static float Approach(float target, float value, float speed)
         {
             float delta = target - value;
@@ -1029,7 +996,6 @@ namespace GPhys.Types
             return Mathf.Abs(AngleDiff(a, b)) <= tolerance;
         }
 
-        // Utility: AlmostEqual floats using maxUlps via integer representation
         public static bool AlmostEqual(float a, float b, int maxUlps = 10)
         {
             int ai = FloatToIntBits(a);
@@ -1044,7 +1010,7 @@ namespace GPhys.Types
             return AlmostEqual(a.x, b.x, maxUlps) && AlmostEqual(a.y, b.y, maxUlps) && AlmostEqual(a.z, b.z, maxUlps);
         }
 
-        // Initialization stub (fills sincos table)
+        // fills the sine table. gamma, brightness and 3dnow (3DNOW???) get ignored, its not 1999
         public static void MathLib_Init(float gamma = 2.2f, float texGamma = 2.2f, float brightness = 0.0f, int overbright = 2, bool bAllow3DNow = true, bool bAllowSSE = true, bool bAllowSSE2 = true, bool bAllowMMX = true)
         {
             if (s_bMathlibInitialized) return;
@@ -1056,6 +1022,6 @@ namespace GPhys.Types
             s_bMathlibInitialized = true;
         }
 
-        // End of MathLib
+        // ok thats all the maths. this looks SO much like claude ported it, except claude would've deleted the 3dnow flag. absolute fossil of a file, good boy
     }
 }

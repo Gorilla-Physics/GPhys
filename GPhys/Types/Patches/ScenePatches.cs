@@ -30,7 +30,6 @@ namespace GPhys.Types.Patches
             VRGUI.Instance.SetLoading(true);
         }
 
-        // all unity engine scene load calls, async too
 
         [HarmonyPatch]
         public class LoadScenePatch

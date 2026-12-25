@@ -15,33 +15,56 @@
 
 using GorillaLocomotion;
 using GPhys.Abstracts;
-using GPhys.Types.Audial;
+using GPhys.PhysNetwork;
 using System;
 using UnityEngine;
-using static GPhys.Types.ImpactSoundManager;
-using Random = UnityEngine.Random;
 
 namespace GPhys.Types.Objects
 {
     [RequireComponent(typeof(Rigidbody), typeof(SphereCollider))]
     public class CombineBall : MonoBehaviour
     {
+        private static AudioClip[] _cbslipClips;
+        internal static AudioClip[] cbslip => _cbslipClips ??= new AudioClip[]
+        {
+            GSounds.Get("energy_sing_flyby1"),
+            GSounds.Get("energy_sing_flyby2"),
+        };
+        private static AudioClip[] _cbhitClips;
+        internal static AudioClip[] cbhit => _cbhitClips ??= new AudioClip[]
+        {
+            GSounds.Get("energy_bounce1"),
+            GSounds.Get("energy_bounce2"),
+        };
+        private static AudioClip[] _cbkillClips;
+        internal static AudioClip[] cbkill => _cbkillClips ??= new AudioClip[]
+        {
+            GSounds.Get("energy_disintegrate4"),
+            GSounds.Get("energy_disintegrate5"),
+        };
+
+        private const float HU = HL2FXLibrary.HU;
+        internal const float LaunchSpeed = 1000f * HU;
+        private const float NpcBallDamage = 15f; // sk_npc_dmg_combineball
+
         public string explosionType = "combineball";
         public float radius = 1.0f;
-        public float mass = 0.5f;
+        public float mass = 150f;
         public float lifetime = 4.0f;
-        public int maxBounces = 8;
+        public int maxBounces = 0; // 0 bounces until the lifetime runs out
         public float minBounceInterval = 0.25f;
         public float speed = 8f;
 
         public Rigidbody rb;
         private int bounceCount = 0;
         private float lastBounceTime = -1f;
-        private float spawnTime;
+        private float explodeTime;
         private bool exploded = false;
-
-        private float lastSwooshTime = -10f;
-        private const float swooshCooldown = 2.0f;
+        private bool dying;
+        private bool struckEntity;
+        private float nextDamageTime;
+        private float nextWhizTime;
+        private Vector3 lastVelocity;
 
         public AudioClip[] slip;
         public AudioClip[] hit;
@@ -50,162 +73,330 @@ namespace GPhys.Types.Objects
         public Material murderMaterial;
 
         public string Owner;
+        internal bool SourceNpcOwner { get; private set; }
+        internal int SourceBallState { get; set; } = 2;
+        internal bool Cosmetic { get; private set; }
+        private GNPC ownerNpc;
+        private string ownerClass;
+        private bool mortar;
+
+        internal void SetNpcOwner(GNPC npc)
+        {
+            SourceNpcOwner = true;
+            ownerNpc = npc;
+            ownerClass = npc.NpcClass;
+            Owner = npc.name;
+        }
+
+        // the mortar synth lobs these, so they drop and still go off like a shell.
+        internal void MakeMortar(GNPC npc)
+        {
+            SetNpcOwner(npc);
+            mortar = true;
+            explosionType = "mortarball";
+            maxBounces = 8;
+            lifetime = 4f;
+            explodeTime = Time.time + lifetime;
+            rb.useGravity = true;
+        }
+
+        internal void StartCosmetic(Vector3 launchVelocity)
+        {
+            Cosmetic = true;
+            lifetime = 2f;
+            explodeTime = Time.time + lifetime;
+            lastVelocity = launchVelocity;
+            speed = launchVelocity.magnitude;
+            rb.isKinematic = true;
+            GetComponent<SphereCollider>().enabled = false;
+        }
 
         void Awake()
         {
             rb = GetComponent<Rigidbody>();
             rb.useGravity = false;
             rb.mass = mass;
-            rb.linearDamping = 0.1f;
-            rb.collisionDetectionMode = CollisionDetectionMode.Continuous;
+            rb.linearDamping = 0f;
+            rb.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
             rb.interpolation = RigidbodyInterpolation.Interpolate;
             gameObject.AddComponent<Billboard>();
         }
 
         void OnEnable()
         {
-            spawnTime = Time.time;
+            explodeTime = Time.time + lifetime;
             bounceCount = 0;
             lastBounceTime = -1f;
-            exploded = false;
-            lastSwooshTime = -10f;
+            exploded = dying = struckEntity = false;
         }
 
         void Start()
         {
-            if (rb.velocity.magnitude < 0.1f)
-                rb.velocity = transform.forward * speed;
+            if (Cosmetic) return;
+            if (lastVelocity == Vector3.zero) Launch(transform.forward, speed);
+            // HL2COLLISION_GROUP_COMBINE_BALL: only a ball an npc fired can touch the player.
+            if (!SourceNpcOwner && GTPlayer.Instance)
+            {
+                var own = GetComponent<Collider>();
+                foreach (var part in GTPlayer.Instance.transform.root.GetComponentsInChildren<Collider>(true))
+                    Physics.IgnoreCollision(own, part);
+            }
+        }
+
+        private void FixedUpdate()
+        {
+            if (exploded) return;
+            if (Cosmetic)
+            {
+                MoveCosmetic();
+                return;
+            }
+            // nothing slows these down.
+            if (!mortar)
+            {
+                if (rb.velocity.sqrMagnitude < .01f) rb.velocity = -lastVelocity;
+                rb.velocity = rb.velocity.normalized * speed;
+            }
+            lastVelocity = rb.velocity;
+        }
+
+        private void MoveCosmetic()
+        {
+            Vector3 step = lastVelocity * Time.fixedDeltaTime;
+            if (step.sqrMagnitude <= 0f) return;
+            if (Physics.SphereCast(transform.position, radius * .15f, step.normalized, out var hitInfo, step.magnitude,
+                Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) && !hitInfo.rigidbody &&
+                !hitInfo.collider.GetComponentInParent<GNPC>())
+            {
+                transform.position = hitInfo.point + hitInfo.normal * (radius * .16f);
+                lastVelocity = Vector3.Reflect(lastVelocity, hitInfo.normal);
+                BounceEffects(hitInfo.point, hitInfo.normal);
+                CountBounce(hitInfo.point);
+            }
+            else
+            {
+                transform.position += step;
+            }
         }
 
         void Update()
         {
-            // Lifetime check
-            if (!exploded && Time.time - spawnTime > lifetime)
+            if (exploded) return;
+            if (Time.time >= explodeTime)
             {
                 Explode();
+                return;
             }
+            Whiz();
+        }
 
-            // Swoosh sound logic (like ShootLibraryProjectile, but with a timer)
-            if (Time.time - lastSwooshTime > swooshCooldown)
-            {
-                var player = GTPlayer.Instance;
-                if (player != null && player.headCollider != null)
-                {
-                    Vector3 playerPos = player.headCollider.transform.position;
-                    if (playerPos.isCloseTo(transform.position, 2.6f))
-                    {
-                        float closenessToLeft = Vector3.Dot((transform.position - playerPos).normalized, -player.headCollider.transform.right);
-                        float closenessToRight = Vector3.Dot((transform.position - playerPos).normalized, player.headCollider.transform.right);
-                        float pan = Mathf.Clamp(closenessToRight - closenessToLeft, -1f, 1f);
-
-                        if (Mathf.Abs(pan) >= 0.3f)
-                        {
-                            AudioClip clip = slip[Random.Range(0, slip.Length)];
-                            if (clip != null)
-                            {
-                                AudioSource temp = new GameObject("TempAudio").AddComponent<AudioSource>();
-                                temp.gameObject.transform.position = transform.position;
-                                temp.clip = clip;
-                                temp.spatialBlend = 1f;
-                                temp.maxDistance = 0.7f;
-                                temp.panStereo = pan;
-                                temp.gameObject.AddComponent<AudioEffectPanControl>().PanAmount = pan;
-                                temp.volume = Mathf.Clamp01(1f - Vector3.Distance(playerPos, transform.position) / 2.6f);
-                                temp.Play();
-                                Destroy(temp.gameObject, clip.length + 0.2f);
-                                lastSwooshTime = Time.time;
-                                Debug.Log($"Played whoosh sound for CombineBall at {transform.position}");
-                            }
-                        }
-                    }
-                }
-            }
+        // WhizSoundThink: only when its heading at you and about to pass within 200 units.
+        private void Whiz()
+        {
+            if (Time.time < nextWhizTime || slip == null || slip.Length == 0) return;
+            var player = GTPlayer.Instance;
+            if (!player || !player.headCollider) return;
+            Vector3 toPlayer = player.headCollider.transform.position - transform.position;
+            if (toPlayer.sqrMagnitude > 200f * HU * (200f * HU) ||
+                Vector3.Dot(toPlayer.normalized, lastVelocity.normalized) <= 0f) return;
+            nextWhizTime = Time.time + .5f;
+            slip.PlayClipsAtPoint(transform.position);
         }
 
         void OnCollisionEnter(Collision collision)
         {
-            if (exploded) return;
+            if (exploded || Cosmetic) return;
 
-            if (collision.collider.transform.root == GTPlayer.Instance.transform)
+            var contact = collision.GetContact(0);
+            if (!mortar) speed = Mathf.Max(speed, lastVelocity.magnitude);
+
+            var player = GTPlayer.Instance;
+            if (player && collision.collider.transform.root == player.transform.root)
             {
-                // Hit the player, so we explode and play the kill sound
-                var killSound = hit[Random.Range(0, hit.Length)];
-                if (killSound != null)
-                {
-                    ComponentExtensions.PlayClipAtPoint(killSound, collision.contacts[0].point);
-                }
-                GTHealth.Instance.Damage(9999, GTHealth.DamageType.EnergyBeam, Owner);
+                HitPlayer(collision.collider, contact);
                 return;
             }
 
-            if (collision.collider.transform.root.gameObject.GetComponent<GNPC>() != null)
+            var npc = collision.collider.GetComponentInParent<GNPC>();
+            if (npc && !npc.IsDead)
             {
-                GNPC npc = collision.collider.transform.root.gameObject.GetComponent<GNPC>();
-                if (npc != null && !npc.IsDead)
-                {
-                    if(npc.maxHealth > 250 && npc.maxHealth != 1720f) // exact hunter health
-                    {
-                        // don't kill, just explode
-                        Explode();
-                        return;
-                    }
-
-                    // Play kill sound
-                    var killSound = kill[Random.Range(0, kill.Length)];
-                    if (killSound != null)
-                    {
-                        ComponentExtensions.PlayClipAtPoint(killSound, collision.contacts[0].point);
-                    }
-
-                    Vector3 ballVelocity = rb.velocity;
-
-                    npc.fizzleWhenDead = true;
-                    npc.fizzleVelocity = ballVelocity;
-
-                    npc.TakeDamage(9999f, Owner);
-                }
+                HitNpc(npc, contact);
                 return;
             }
 
-            if (Time.time - lastBounceTime < minBounceInterval)
+            var ragdoll = collision.collider.GetComponentInParent<Ragdoll>();
+            if (ragdoll && !mortar)
+            {
+                DissolveRagdoll(ragdoll, contact.point);
+                KeepGoing();
                 return;
-
-            lastBounceTime = Time.time;
-            bounceCount++;
-
-            // Play impact sound (but not on explosion)
-            var col = collision.collider;
-            if (col != null)
-            {
-                var surfaceType = ImpactSoundManager.Instance.GTagSurfaceTypeToGPhysSurfaceType(
-                    col.GetSurfaceOverrideIndex()
-                );
-                var sound = ImpactSoundManager.Instance.GetRandomSound(surfaceType, ImpactType.ImpactBullet);
-                if (sound != null)
-                {
-                    ComponentExtensions.PlayClipAtPoint(sound, collision.contacts[0].point);
-                }
             }
 
-            // play random sound
-            hit.PlayClipsAtPoint(collision.contacts[0].point, 25f);
-
-            if (bounceCount >= maxBounces)
-            {
-                Invoke(nameof(Explode), 0.5f);
-            }
+            // a loose prop gets shoved out of the way, anything solid sends it back.
+            if (collision.rigidbody && !collision.rigidbody.isKinematic && rb.velocity.sqrMagnitude > .01f)
+                SetDirection(rb.velocity);
             else
+                Bounce(contact.normal);
+
+            BounceEffects(contact.point, contact.normal);
+            CountBounce(contact.point);
+        }
+
+        private void HitPlayer(Collider part, ContactPoint contact)
+        {
+            if (!SourceNpcOwner)
             {
-                Vector3 reflected = Vector3.Reflect(rb.velocity.normalized, collision.contacts[0].normal);
-                rb.velocity = reflected * speed;
+                Physics.IgnoreCollision(GetComponent<Collider>(), part);
+                KeepGoing();
+                return;
+            }
+            if (mortar)
+            {
+                hit.PlayClipsAtPoint(contact.point);
+                GTHealth.Instance?.Damage(9999f, GTHealth.DamageType.EnergyBeam, Owner);
+                Explode();
+                return;
+            }
+            if (Time.time >= nextDamageTime)
+            {
+                nextDamageTime = Time.time + .1f;
+                kill.PlayClipsAtPoint(contact.point);
+                GTHealth.Instance?.Damage(NpcBallDamage, GTHealth.DamageType.EnergyBeam, Owner);
+            }
+            Bounce(contact.normal);
+        }
+
+        private void HitNpc(GNPC npc, ContactPoint contact)
+        {
+            // goes boom without the kill
+            if (npc is Strider || npc is not Hunter && npc.maxHealth > 250f)
+            {
+                Explode();
+                return;
+            }
+            if (Likes(npc))
+            {
+                Bounce(contact.normal);
+                return;
             }
 
-            // create impact
-            if(Plugin.Instance.GunshipMachineProjectile_FleshHit != null)
+            struckEntity = true;
+            kill.PlayClipsAtPoint(contact.point);
+            npc.fizzleWhenDead = true;
+            npc.fizzleVelocity = lastVelocity;
+            npc.TakeDamage(9999f, Owner);
+
+            if (npc is Hunter) Explode();
+            else KeepGoing();
+        }
+
+        private void DissolveRagdoll(Ragdoll ragdoll, Vector3 point)
+        {
+            var body = ragdoll.gameObject;
+            var net = ragdoll.GetComponentInParent<NetworkedObject>();
+            if (FizzleManager.IsFizzling(body) || net && !net.isMine) return;
+            struckEntity = true;
+            kill.PlayClipsAtPoint(point);
+            foreach (var bone in body.GetComponentsInChildren<Rigidbody>())
             {
-                GameObject obj = Instantiate(Plugin.Instance.GunshipMachineProjectile_FleshHit, collision.contacts[0].point, Quaternion.LookRotation(collision.contacts[0].normal));
-                Destroy(obj, 5f);
+                bone.useGravity = false;
+                if (!bone.isKinematic) bone.velocity = lastVelocity * .5f;
             }
+            FizzleManager.Instance.FizzleObject(body, 1.5f);
+        }
+
+        // whoever fired it doesn't get to burn their own side.
+        private bool Likes(GNPC npc)
+        {
+            if (npc == ownerNpc) return true;
+            return SourceNpcOwner ? npc.NpcClass == ownerClass
+                : string.Equals(npc.NpcClass, "Friendly", StringComparison.OrdinalIgnoreCase);
+        }
+
+        private void KeepGoing() => rb.velocity = lastVelocity;
+
+        private void SetDirection(Vector3 direction)
+        {
+            lastVelocity = direction.normalized * speed;
+            rb.velocity = lastVelocity;
+        }
+
+        private void Bounce(Vector3 normal)
+        {
+            Vector3 way = lastVelocity;
+            if (Vector3.Dot(way, normal) < 0f) way = Vector3.Reflect(way, normal);
+            SetDirection(way);
+        }
+
+        private void BounceEffects(Vector3 point, Vector3 normal)
+        {
+            hit.PlayClipsAtPoint(point);
+            if (HL2FXLibrary.Ready)
+            {
+                HL2FXLibrary.Instance.CombineBallBounce(point + normal * HU, normal);
+            }
+            else if (Plugin.Instance.GunshipMachineProjectile_FleshHit != null)
+            {
+                Destroy(Instantiate(Plugin.Instance.GunshipMachineProjectile_FleshHit, point, Quaternion.LookRotation(normal)), 5f);
+            }
+        }
+
+        private void CountBounce(Vector3 point)
+        {
+            if (Time.time - lastBounceTime < minBounceInterval) return;
+            lastBounceTime = Time.time;
+            nextWhizTime = 0f;
+            if (!mortar) DeflectTowardEnemy(point);
+
+            bounceCount++;
+            if (maxBounces > 0 && bounceCount >= maxBounces && !dying)
+            {
+                dying = true;
+                explodeTime = Time.time + .5f;
+            }
+        }
+
+        // once it has eaten somebody it hunts for the next one, before that it only helps your aim a little.
+        private void DeflectTowardEnemy(Vector3 start)
+        {
+            const float SeekRadius = 512f * HU, AssistRange = 2048f * HU, AssistDot = .966f;
+            Vector3 way = lastVelocity.normalized;
+            float best = float.MaxValue;
+            Vector3 target = default;
+
+            void Consider(Vector3 center)
+            {
+                Vector3 delta = center - start;
+                float distance = delta.magnitude;
+                float dot = Vector3.Dot(delta.normalized, way);
+                if (distance >= best || (struckEntity ? distance > SeekRadius || dot <= 0f : distance > AssistRange || dot <= AssistDot)) return;
+                best = distance;
+                target = center;
+            }
+
+            foreach (var npc in GNPC.FindTargets())
+                if (!npc.IsDead && npc.CanBeTargeted && npc is not Strider && !Likes(npc) && CanReach(npc))
+                    Consider(npc.WorldSpaceCenter());
+            var player = GTPlayer.Instance;
+            if (SourceNpcOwner && player && player.headCollider) Consider(player.headCollider.transform.position);
+            if (best == float.MaxValue) return;
+
+            lastVelocity = (target - start).normalized * speed;
+            if (!Cosmetic) rb.velocity = lastVelocity;
+        }
+
+        private bool CanReach(GNPC npc)
+        {
+            if (SourceNpcOwner) return true;
+            Vector3 from = transform.position;
+            foreach (var blocker in Physics.RaycastAll(from, npc.WorldSpaceCenter() - from,
+                Vector3.Distance(from, npc.WorldSpaceCenter()), Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+            {
+                var other = blocker.collider.transform;
+                if (!other.IsChildOf(transform) && !other.IsChildOf(npc.transform) &&
+                    !(GTPlayer.Instance && other.root == GTPlayer.Instance.transform.root)) return false;
+            }
+            return true;
         }
 
         public void Explode()
@@ -213,20 +404,20 @@ namespace GPhys.Types.Objects
             if (exploded) return;
             exploded = true;
 
-            var lib = GPhys.Types.ExplosionLibrary.Instance;
-            if (lib != null)
-            {
-                lib.Explode(explosionType, transform.position);
-            }
+            var lib = ExplosionLibrary.Instance;
+            if (lib != null) lib.Explode(lib.GetExplosionData(explosionType), transform.position, mortar ? ownerNpc : null, !Cosmetic);
 
+            rb.isKinematic = true;
+            GetComponent<Collider>().enabled = false;
+            foreach (var part in GetComponentsInChildren<Renderer>()) part.enabled = false;
             Destroy(gameObject, 0.1f);
         }
 
         public void Launch(Vector3 direction, float launchSpeed)
         {
-            rb.velocity = direction.normalized * launchSpeed;
             speed = launchSpeed;
-            spawnTime = Time.time;
+            SetDirection(direction);
+            explodeTime = Time.time + lifetime;
         }
     }
 }

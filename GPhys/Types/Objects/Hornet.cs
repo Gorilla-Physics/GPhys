@@ -41,7 +41,7 @@ namespace GPhys.Types.Objects
         public float seekSpeed = 12f;
         public float homingSpeed = 18f;
         public float turnSpeed = 15f;
-        public float attackDamage = 15f;
+        public float attackDamage = 5f;
         public float lifetime = 8f;
         public float homingAccuracy = 2f;
         public float attackRange = 1.5f;
@@ -75,7 +75,7 @@ namespace GPhys.Types.Objects
 
         protected override void Start()
         {
-            maxHealth = 5f;
+            maxHealth = 1f;
             isDangerous = true;
             base.Start();
 
@@ -127,7 +127,7 @@ namespace GPhys.Types.Objects
 
         public override void HandleForceChangeState(string newState)
         {
-            // find the state enum value
+            // which state did they mean, bzz
             if (Enum.TryParse<State>(newState, out State parsedState))
             {
                 ChangeState(parsedState);
@@ -159,7 +159,7 @@ namespace GPhys.Types.Objects
             if (Time.time - lastNPCCacheTime > npcCacheInterval)
             {
                 cachedNPCs.Clear();
-                var npcs = Plugin.EmulateFindGNPC();
+                var npcs = GNPC.FindTargets();
                 cachedNPCs.AddRange(npcs);
                 lastNPCCacheTime = Time.time;
             }
@@ -317,19 +317,39 @@ namespace GPhys.Types.Objects
 
             Vector3 randomOffset = UnityEngine.Random.insideUnitSphere * (1f - homingAccuracy);
             direction = (direction + randomOffset * 0.1f).normalized;
+            Steer(direction * homingSpeed);
+        }
 
+        protected internal override bool DrivePossessedFlight(Vector3 input, Vector3 forward, bool sprint)
+        {
+            if (!rb) return false;
+            Steer(input * homingSpeed * (sprint ? 1.4f : 1f));
+            return true;
+        }
+
+        private void Steer(Vector3 desiredVelocity)
+        {
             Vector3 currentVelocity = rb.velocity;
-            Vector3 desiredVelocity = direction * homingSpeed;
             Vector3 newVelocity = Vector3.Lerp(currentVelocity, desiredVelocity, turnSpeed * Time.deltaTime);
 
             rb.velocity = newVelocity;
-            transform.rotation = Quaternion.LookRotation(newVelocity.normalized);
+            if (newVelocity.sqrMagnitude > .001f) transform.rotation = Quaternion.LookRotation(newVelocity.normalized);
         }
 
         private void HandleAttack()
         {
             if (rb != null)
                 rb.velocity = Vector3.zero;
+        }
+
+        protected internal override bool UsePossessedAbility(Vector3 aim, bool reload)
+        {
+            if (reload || hasAttacked) return false;
+            var victim = PossessionAimVictim(aim, attackRange * 2f);
+            if (!victim) return false;
+            target = victim;
+            StartCoroutine(PerformAttack());
+            return true;
         }
 
         private IEnumerator PerformAttack()
@@ -370,6 +390,7 @@ namespace GPhys.Types.Objects
                             targetRb.AddForce(knockback * 3f, ForceMode.Impulse);
                         }
                     }
+                    else RetroPlayerTargets.DamageRemote(target, attackDamage, "Alien Grunt", this);
                 }
             }
 
@@ -389,6 +410,7 @@ namespace GPhys.Types.Objects
 
         private void OnTriggerEnter(Collider other)
         {
+            if (IsNetworkReplica) return;
             if (isDead || hasAttacked) return;
 
             if (other.transform == target || other.transform.root == target?.root)

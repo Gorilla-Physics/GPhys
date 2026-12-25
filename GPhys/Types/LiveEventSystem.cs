@@ -97,7 +97,7 @@ namespace GPhys.Types
             }
             else
             {
-                Debug.LogWarning("[LiveEventSystem] No event data loaded to force start.");
+                Log.Warn("[LiveEventSystem] No event data loaded to force start.");
             }
         }
 
@@ -111,17 +111,16 @@ namespace GPhys.Types
                     string eventData = await client.GetStringAsync(EVENT_URL);
 
                     if (debugMode)
-                        Debug.Log($"[LiveEventSystem] Downloaded event data: {eventData}");
+                        Log.Info($"[LiveEventSystem] Downloaded event data: {eventData}");
 
                     ParseEventData(eventData);
                 }
             }
             catch (Exception ex)
             {
-                Debug.LogError($"[LiveEventSystem] Failed to download event: {ex.Message}");
+                Log.Error($"[LiveEventSystem] Failed to download event: {ex.Message}");
             }
 
-            // setup the built-in events dictionary with the current event and its stages
             if (currentEvent != null)
             {
                 foreach (var stage in currentEvent.Stages)
@@ -131,7 +130,7 @@ namespace GPhys.Types
                         case "GunshipApproach":
                             builtInEvents[(currentEvent, stage)] = (s) =>
                             {
-                                Debug.Log($"[BuiltInEvent] Triggered action for {s.Name}");
+                                Log.Info($"[BuiltInEvent] Triggered action for {s.Name}");
                                 if (eventShip == null)
                                 {
                                     eventShip = (GunShip)Plugin.Instance.SpawnGunship(new Vector3(-78.8226f, 329.7303f, -123.2665f), Quaternion.identity, true);
@@ -226,7 +225,7 @@ namespace GPhys.Types
             }
             else if (debugMode)
             {
-                Debug.Log($"[LiveEventSystem] Event '{currentEvent.Name}' not active. Current: {now}, Start: {eventStart}, End: {eventEnd}");
+                Log.Info($"[LiveEventSystem] Event '{currentEvent.Name}' not active. Current: {now}, Start: {eventStart}, End: {eventEnd}");
             }
         }
 
@@ -238,7 +237,7 @@ namespace GPhys.Types
             stageTimer = 0f;
             currentEvent.CurrentStageIndex = 0;
 
-            Debug.Log($"[LiveEventSystem] Starting event: {currentEvent.Name}");
+            Log.Info($"[LiveEventSystem] Starting event: {currentEvent.Name}");
             OnEventStarted?.Invoke(currentEvent);
             // start
             builtInEvents.TryGetValue((currentEvent, currentEvent.Stages[0]), out var startAction);
@@ -258,7 +257,7 @@ namespace GPhys.Types
                     currentEvent.CurrentStageIndex = i;
                     stageTimer = elapsed - stageTime;
 
-                    Debug.Log($"[LiveEventSystem] Joining event in progress - Stage {i + 1}: {currentEvent.Stages[i].Name}");
+                    Log.Info($"[LiveEventSystem] Joining event in progress - Stage {i + 1}: {currentEvent.Stages[i].Name}");
                     OnStageChanged?.Invoke(currentEvent.Stages[i]);
                     break;
                 }
@@ -289,14 +288,14 @@ namespace GPhys.Types
             }
 
             var newStage = currentEvent.Stages[currentEvent.CurrentStageIndex];
-            Debug.Log($"[LiveEventSystem] Stage changed: {newStage.Name}");
+            Log.Info($"[LiveEventSystem] Stage changed: {newStage.Name}");
             OnStageChanged?.Invoke(newStage);
         }
 
         private void EndEvent()
         {
             isEventActive = false;
-            Debug.Log($"[LiveEventSystem] Event ended: {currentEvent.Name}");
+            Log.Info($"[LiveEventSystem] Event ended: {currentEvent.Name}");
             OnEventEnded?.Invoke();
         }
 

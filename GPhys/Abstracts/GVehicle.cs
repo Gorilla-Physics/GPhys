@@ -77,10 +77,19 @@ namespace GPhys.Abstracts
         public float exitHeight = 0.5f;
 
         public bool isPlayerControlling;
+        private readonly VehicleRider rider = new();
+        private readonly VehicleHandCollisions handCollisions = new();
+        private bool vehicleCollidersReady, enterGripHeld, exitButtonHeld;
         protected Vector3 lastValidPosition;
         protected Quaternion rotationLast;
 
         public GNPC drivingGNPC;
+
+        // map io pokes these. sandbox cars leave them alone.
+        internal bool EntranceLocked, ExitLocked, EngineLocked, HandbrakeHeld;
+        // source maps keep their own water. gives the surface height when the point is under it.
+        internal Func<Vector3, float?> MapWater;
+        internal virtual void ForceExit() => OnPlayerExit();
 
         public Vector3 movementInput;
         public bool primaryActionInput;
@@ -95,8 +104,60 @@ namespace GPhys.Abstracts
         private static readonly float[] CenterScanHeights = { 0.3f, 0.8f, 1.5f, 2.2f };
         private const float TightCorridorWidth = 5f;
 
-        private static readonly int ObstacleMask =
-            LayerMask.GetMask("Gorilla Object", "Default", "NoMirror");
+        private static int obstacleMask = -1;
+        private static int ObstacleMask => obstacleMask != -1 ? obstacleMask :
+            obstacleMask = LayerMask.GetMask("Gorilla Object", "Default", "NoMirror");
+
+        protected const float HullClearance = .2f;
+
+        protected float FitWheelToModel(WheelCollider wheel, Transform wheelBone, float modelRadius)
+        {
+            if (wheel == null || wheelBone == null) return 0f;
+            float radius = modelRadius * Mathf.Abs(transform.lossyScale.y);
+            float colliderScale = Mathf.Max(1e-4f, Mathf.Abs(wheel.transform.lossyScale.y));
+            wheel.radius = radius / colliderScale;
+            float restDrop = wheel.suspensionDistance * colliderScale * (1f - wheel.suspensionSpring.targetPosition);
+            Vector3 centreOffset = wheel.transform.TransformPoint(wheel.center) - wheel.transform.position;
+            wheel.transform.position = wheelBone.position + transform.up * restDrop - centreOffset;
+            return radius;
+        }
+
+        protected void KeepHullClear(WheelCollider[] wheels, float clearance)
+        {
+            Vector3 up = transform.up;
+            float ground = float.MaxValue;
+            foreach (var wheel in wheels)
+            {
+                if (wheel == null) continue;
+                float scale = Mathf.Abs(wheel.transform.lossyScale.y);
+                float restDrop = wheel.suspensionDistance * scale * (1f - wheel.suspensionSpring.targetPosition);
+                Vector3 centre = wheel.transform.TransformPoint(wheel.center) - up * restDrop;
+                ground = Mathf.Min(ground, Vector3.Dot(centre - transform.position, up) - wheel.radius * scale);
+            }
+            if (ground == float.MaxValue) return;
+            float floor = ground + clearance;
+            var body = GetComponent<Rigidbody>();
+            foreach (var box in GetComponentsInChildren<BoxCollider>())
+            {
+                if (box.isTrigger || box.attachedRigidbody != body) continue;
+                if (Vector3.Dot(box.transform.up, up) < .99f) continue;
+                float scale = Mathf.Abs(box.transform.lossyScale.y);
+                if (scale < 1e-5f) continue;
+                Vector3 bottomWorld = box.transform.TransformPoint(box.center - Vector3.up * (box.size.y * .5f));
+                float raise = (floor - Vector3.Dot(bottomWorld - transform.position, up)) / scale;
+                if (raise <= 0f || raise > box.size.y * .8f) continue;
+                box.size = new Vector3(box.size.x, box.size.y - raise, box.size.z);
+                box.center += Vector3.up * (raise * .5f);
+            }
+        }
+
+        protected void SeatWheelBone(WheelCollider wheel, Transform wheelBone)
+        {
+            if (wheel == null || wheelBone == null || !wheel.enabled || !wheel.gameObject.activeInHierarchy) return;
+            wheel.GetWorldPose(out Vector3 centre, out _);
+            Vector3 up = transform.up;
+            wheelBone.position += up * Vector3.Dot(centre - wheelBone.position, up);
+        }
 
         public DropShip.Container container;
         protected struct FeelerHit
@@ -107,20 +168,51 @@ namespace GPhys.Abstracts
             public float angle;
         }
 
+        protected virtual void OnEnable()
+        {
+            vehicleCollidersReady = false;
+            RefreshHandCollisions();
+        }
+
+        protected virtual void OnTransformChildrenChanged() => RefreshHandCollisions();
+
+        protected virtual void OnDisable()
+        {
+            if (isPlayerControlling) OnPlayerExit();
+        }
+
+        protected virtual void OnDestroy() => handCollisions.Clear();
+
+        private void RefreshHandCollisions()
+        {
+            var body = GetComponentInParent<Rigidbody>();
+            handCollisions.Refresh(body ? body.transform : transform);
+        }
+
         protected virtual void Start()
         {
+            RefreshHandCollisions();
             lastValidPosition = transform.position;
             container = this.AddComponent<DropShip.DefaultContainer>();
+            GPhys.Types.Maps.Source.SourceVehicleClips.AddVehicle(GetComponentInParent<Rigidbody>());
         }
 
         protected virtual void FixedUpdate()
         {
+            if (!vehicleCollidersReady)
+            {
+                RefreshHandCollisions();
+                vehicleCollidersReady = true;
+            }
             if (isPlayerControlling || drivingGNPC != null)
             {
                 if (drivingGNPC == null)
                 {
-                    HandlePlayerPosition();
+                    enterGripHeld = ControllerInputPoller.instance && ControllerInputPoller.instance.rightGrab;
                     CheckExitInput();
+                    if (!isPlayerControlling) return;
+                    HandlePlayerPosition();
+                    if (!isPlayerControlling) return;
                 }
                 else
                 {
@@ -133,6 +225,7 @@ namespace GPhys.Abstracts
                 CheckEnterInput();
             }
 
+            PhysNetworking.PublishVehicleState(this);
             UpdateLastValidPosition();
         }
 
@@ -148,38 +241,12 @@ namespace GPhys.Abstracts
 
         protected virtual void HandlePlayerPosition()
         {
-            if (seatTransform == null) return;
-
-            var mainCamera = Camera.main;
-
-            if (mainCamera != null && GTPlayer.Instance != null)
-            {
-                Vector3 headOffset = mainCamera.transform.position - GTPlayer.Instance.transform.position;
-                Vector3 seatHeadPosition = seatTransform.position - headOffset;
-
-                GTPlayer.Instance.transform.position = seatHeadPosition;
-                GTPlayer.Instance.lastHeadPosition = seatHeadPosition;
-            }
-            else if (GTPlayer.Instance != null)
-            {
-                GTPlayer.Instance.transform.position = seatTransform.position;
-                GTPlayer.Instance.lastHeadPosition = seatTransform.position;
-            }
-
-            if (GTPlayer.Instance != null)
-            {
-                if (HEVSuit.Instance.isPCOrConsoleMode)
-                {
-                    GTPlayer.Instance.turnParent.transform.rotation =
-                        seatTransform.rotation * Quaternion.Euler(0f, HEVSuit.FollowYawOffset, 0f);
-                }
-                else
-                {
-                    GTPlayer.Instance.turnParent.transform.rotation = seatTransform.rotation;
-                }
-                GTHealth.Instance.DoLaunch(Vector3.zero);
-            }
+            if (!rider.Active || !seatTransform || !ModdingLockedMeasures.isInModdedLobby) { OnPlayerExit(); return; }
+            rider.Follow(VehicleSeatPose.Frame(seatTransform), SeatLookYaw);
         }
+
+        private static float SeatLookYaw => HEVSuit.Instance?.isPCOrConsoleMode == true ? HEVSuit.FollowYawOffset : 0f;
+        protected virtual Vector3 SeatEyePosition(GTPlayer player) => seatTransform.position;
 
         private IEnumerator CenterScanRoutine()
         {
@@ -438,6 +505,12 @@ namespace GPhys.Abstracts
                 movementInput = GetMovementInput(inputPoller, keyboard);
                 primaryActionInput = GetPrimaryActionInput(inputPoller, keyboard);
                 secondaryActionInput = GetSecondaryActionInput(inputPoller, keyboard);
+                if (EngineLocked)
+                {
+                    movementInput = Vector3.zero;
+                    primaryActionInput = false;
+                }
+                if (HandbrakeHeld) secondaryActionInput = true;
             }
 
             ApplyVehiclePhysics(movementInput, primaryActionInput, secondaryActionInput);
@@ -679,16 +752,11 @@ namespace GPhys.Abstracts
 
         protected virtual void CheckEnterInput()
         {
-            if (GPhysGorTag.isInVehicle) return;
-
             var inputPoller = ControllerInputPoller.instance;
-            var keyboard = Keyboard.current;
-            bool enterPressed = false;
-
-            if (inputPoller != null && inputPoller.rightGrab) enterPressed = true;
-            if (keyboard != null && keyboard.enterKey.wasPressedThisFrame) enterPressed = true;
-
-            if (enterPressed && CanPlayerEnter())
+            bool grab = inputPoller && inputPoller.rightGrab;
+            bool entered = grab && !enterGripHeld || Keyboard.current?.enterKey.wasPressedThisFrame == true;
+            enterGripHeld = grab;
+            if (entered && !EntranceLocked && !GPhysGorTag.isInVehicle && Plugin.Instance?.menuEnabled != true && CanPlayerEnter())
                 OnPlayerEnter();
         }
 
@@ -698,7 +766,7 @@ namespace GPhys.Abstracts
 
             float distance = Vector3.Distance(
                 GorillaTagger.Instance.bodyCollider.transform.position,
-                transform.position);
+                seatTransform ? seatTransform.position : transform.position);
 
             return distance < enterDistance;
         }
@@ -706,29 +774,35 @@ namespace GPhys.Abstracts
         protected virtual void CheckExitInput()
         {
             var inputPoller = ControllerInputPoller.instance;
-            var keyboard = Keyboard.current;
-            bool exitPressed = false;
-
-            if (inputPoller != null && inputPoller.rightControllerSecondaryButton) exitPressed = true;
-            if (keyboard != null && keyboard.mKey.wasPressedThisFrame) exitPressed = true;
-
-            if (exitPressed) OnPlayerExit();
+            bool exit = inputPoller && inputPoller.rightControllerSecondaryButton;
+            bool pressed = exit && !exitButtonHeld;
+            exitButtonHeld = exit;
+            if (ExitLocked) return;
+            if (pressed || Keyboard.current?.mKey.wasPressedThisFrame == true) OnPlayerExit();
         }
 
         public virtual void OnPlayerEnter()
         {
             if (!ModdingLockedMeasures.isInModdedLobby)
             {
-                Debug.Log("Non Modded lobbies are not allowed to use vehicles.");
+                Log.Info("Non Modded lobbies are not allowed to use vehicles.");
                 return;
             }
+
+            var player = GTPlayer.Instance;
+            if (GPhysGorTag.isInVehicle || !player || !player.headCollider || !player.bodyCollider || !player.turnParent ||
+                !player.playerRigidBody || !seatTransform || !GorillaTagger.Instance || !GorillaTagger.Instance.offlineVRRig) return;
+            if (!PhysNetworking.CanDriveVehicle(this)) return;
+            if (player.isClimbing && player.CurrentClimber) player.EndClimbing(player.CurrentClimber, false);
+            rotationLast = player.turnParent.transform.rotation;
+            if (!rider.Mount(player, VehicleSeatPose.Frame(seatTransform), SeatEyePosition(player), SeatLookYaw)) return;
 
             GPhysGorTag.isInVehicle = true;
             GPhysGorTag.Vehicle = this;
             isPlayerControlling = true;
 
-            if (GTPlayer.Instance != null)
-                rotationLast = GTPlayer.Instance.turnParent.transform.rotation;
+            var inputPoller = ControllerInputPoller.instance;
+            exitButtonHeld = inputPoller && inputPoller.rightControllerSecondaryButton;
 
             OnVehicleEntered();
             onPlayerEnter?.Invoke();
@@ -740,7 +814,7 @@ namespace GPhys.Abstracts
         }
         public void OnCollisionEnter(Collision collision)
         {
-            if (collision == null) return;
+            if (collision == null || !SimulatesVehicle) return;
 
             var rb = gameObject.GetComponent<Rigidbody>();
 
@@ -754,9 +828,17 @@ namespace GPhys.Abstracts
 
         public virtual void OnPlayerExit()
         {
-            GPhysGorTag.isInVehicle = false;
-            GPhysGorTag.Vehicle = null;
+            if (!isPlayerControlling) return;
+            var tagger = GorillaTagger.Instance;
+            var exitPosition = seatTransform && GTPlayer.Instance && tagger && tagger.offlineVRRig ?
+                CalculateExitPosition() : (Vector3?)null;
+            if (GPhysGorTag.Vehicle == this)
+            {
+                GPhysGorTag.isInVehicle = false;
+                GPhysGorTag.Vehicle = null;
+            }
             isPlayerControlling = false;
+            rider.Dismount(exitPosition);
 
             OnVehicleExited();
             onPlayerLeave?.Invoke();
@@ -766,17 +848,6 @@ namespace GPhys.Abstracts
                 if (engineAudio != null) engineAudio.Stop();
             }
 
-            if (GTPlayer.Instance != null)
-                GTPlayer.Instance.turnParent.transform.rotation = rotationLast;
-
-            if (GorillaTagger.Instance?.rigidbody != null)
-                GorillaTagger.Instance.rigidbody.isKinematic = false;
-
-            if (GTPlayer.Instance != null && seatTransform != null)
-            {
-                Vector3 exitPosition = CalculateExitPosition();
-                GTPlayer.Instance.transform.position = exitPosition;
-            }
         }
 
         protected virtual Vector3 CalculateExitPosition()
@@ -787,7 +858,7 @@ namespace GPhys.Abstracts
             if (leavePoint != null)
                 return leavePoint.position;
 
-            Camera mainCamera = Camera.main;
+            Camera mainCamera = GTPlayer.Instance ? GTPlayer.Instance.mainCamera : Camera.main;
             Vector3 exitDirection = -seatTransform.right;
 
             if (mainCamera != null)
@@ -882,13 +953,31 @@ namespace GPhys.Abstracts
                 }
             }
         }
+        internal bool SimulatesVehicle =>
+            !TryGetComponent<NetworkedObject>(out var networked) || networked.isMine;
+
+        internal void FinishRemoteVehicleClaim()
+        {
+            if (!EntranceLocked && CanPlayerEnter() && !GPhysGorTag.isInVehicle) OnPlayerEnter();
+        }
+
+        private Quaternion lastWeaponAim;
+        private float nextWeaponAim;
+        internal float NextNetworkVehicleState;
+
         public void SendCarAction(string action, params string[] extraData)
         {
-            if (!Photon.Pun.PhotonNetwork.InRoom) return;
-            if (!PhysNetworking.SpawnedObjectAndIDs.TryGetValue(gameObject, out string myID)) return;
-
-            string[] fullArgs = new string[] { myID, action }.Concat(extraData).ToArray();
-            PhysNetworking.SendNetwEvent("caraction", fullArgs);
+            if (!SimulatesVehicle) return;
+            if (action is "rotateweapon" or "rotateweaponapache")
+            {
+                if (extraData.Length == 0 || !PhysNetworking.TryReadWorldRotation(extraData[0], out var rotation) ||
+                    Time.unscaledTime < nextWeaponAim || Quaternion.Angle(lastWeaponAim, rotation) < .2f) return;
+                if (!PhysNetworking.PublishLegacyVehicleAim(this, action, extraData[0])) return;
+                lastWeaponAim = rotation;
+                nextWeaponAim = Time.unscaledTime + .08f;
+                return;
+            }
+            PhysNetworking.PublishVehicleShot(this, action, extraData);
         }
 
         protected abstract void ApplyVehiclePhysics(Vector2 movementInput, bool primaryAction, bool secondaryAction);

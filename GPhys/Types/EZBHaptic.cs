@@ -38,7 +38,7 @@ namespace GPhys.Types
             {
                 _player = new HapticPlayer((connected) =>
                 {
-                    Debug.Log($"[EZBHaptic] Connection status changed: {(connected ? "Connected" : "Disconnected")}");
+                    Log.Info($"[EZBHaptic] Connection status changed: {(connected ? "Connected" : "Disconnected")}");
                 });
                 _initialized = true;
                 RegisterPremadeEffects();

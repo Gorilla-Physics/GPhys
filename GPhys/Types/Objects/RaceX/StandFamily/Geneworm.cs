@@ -13,1056 +13,893 @@
 // THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND.
 // See the GPhys License for details.
 
-using GorillaLocomotion;
-using GPhys.Abstracts;
-using GPhys.Types;
+using GPhys.PhysNetwork;
 using System;
-using System.Collections;
 using System.Collections.Generic;
+using GPhys.Abstracts;
+using GPhys.Types.Maps.GoldSrc;
 using UnityEngine;
+using UnityEngine.SceneManagement;
+using DamageType = GPhys.Types.GTHealth.DamageType;
+using Random = UnityEngine.Random;
 
 namespace GPhys.Types.Objects.RaceX.StandFamily
 {
-    public class Geneworm : GNPC
+    public sealed class Geneworm : GNPC
     {
-        public override string NpcClass => "Xen-DangerousAll";
+        private enum Activity { Entry, Idle, Slash, Spit, Spawn, Pain, EyePain, Mad, Scream, Dead }
 
-        private enum State
+        internal const float Unit = .019f;
+
+        private static readonly Vector3 HullMin = new(-436.67f * Unit, -331.74f * Unit, -720.49f * Unit);
+        private static readonly Vector3 HullMax = new(425.29f * Unit, 355.68f * Unit, 164.85f * Unit);
+        private const float EyeOffset = 300f * Unit;
+
+        internal const float Health = 90f;
+        internal const float SpitDamage = 20f;
+        private const string Attacker = "Gene Worm";
+
+        private const float SlashLeftDamage = 30f;
+        private const float SlashRightDamage = 30f;
+        private const float SlashCenterDamage = 30f;
+        private const float SlashReach = 420f * Unit;
+
+        private const float SpitDuration = 2f;
+        private const float CloudSpeed = 1000f * Unit;
+        private const float CloudInterval = .1f;
+        private const float HeadYawLimit = 10f;
+
+        private const float EntryTime = 180f / 13f;
+        private const float IdleTime = 120f / 30f;
+        private const float Melee1Time = 74f / 45f;
+        private const float Melee2Time = 90f / 35f;
+        private const float Melee3Time = 50f / 27f;
+        private const float DAttackTime = 132f / 25f;
+        private const float EyePainTime = 60f / 28f;
+        private const float BigPain1Time = 75f / 30f;
+        private const float BigPain2Time = 140f / 20f;
+        private const float BigPain3Time = 130f / 23f;
+        private const float BigPain4Time = 165f / 25f;
+        private const float MadTime = 60f / 35f;
+        private const float ScreamTime = 132f / 25f;
+        private const float DeathTime = 163f / 8f;
+
+        private const float Melee1On = 40f / 74f, Melee1Off = 48f / 74f;
+        private const float Melee2On = 50f / 90f, Melee2Off = 58f / 90f;
+        private const float Melee3On = 30f / 50f, Melee3Off = 38f / 50f;
+        private const float SpitStart = 48f / 132f;          
+        private const float LaunchSpawnEvent = 105f / 165f;       
+        private const float HitWallEvent = 34f / 60f;             
+
+        private const string AudioPath = "assets/bundledassets/gphys/audio/geneworm/";
+
+        private const string HeadControlBone = "Bone07";
+        private const string MouthBone = "Bone95";            
+        private const string OrificeBone = "orfice_attach";       
+        private const string RightEyeBone = "Bone132";            
+        private const string LeftEyeBone = "Bone134";             
+
+        private const float EyeLightRadius = 48f;
+        private static readonly Color32 EyeLightColour = new(128, 255, 128, 255);
+
+        private const float PartRadius = 70f * Unit;
+
+        private RaycastHit[] hits = new RaycastHit[32];
+
+        private Animator animator;
+        private AudioSource voice;
+        private Transform enemy, mouth, orifice, leftEye, rightEye, headControl;
+        private Activity activity;
+        private string sequence;
+        private GameObject leftEyeGlow, rightEyeGlow;
+
+        private float actionEnd, eventAt, secondEventAt, nextIdle, nextAttack;
+        private bool eventPending, secondEventPending;
+        private bool spitting;
+        private float spitStart, nextCloud;
+        private float headYaw;
+        private Vector3 targetPosition;
+        private GenewormSpawn orificeGlow;
+        private int slashSide;
+
+        private bool leftEyeHit, rightEyeHit, orificeHit, getMad, hasEntered, spawningTrooper;
+        private float orificeOpenTime, takeHitTime, madDelayTime, nextMeleeTime, nextRangeTime;
+        private float lastSparkTime = -1f;
+        private int hitTimes;
+
+        internal const int MaxHitTimes = 4;
+        internal const float OrificeOpenDuration = 20f;
+
+        internal bool LeftEyeHit => leftEyeHit;
+        internal bool RightEyeHit => rightEyeHit;
+        internal int HitTimes => hitTimes;
+
+        internal bool OrificeOpen =>
+            leftEyeHit && rightEyeHit && !orificeHit && Time.time <= orificeOpenTime;
+
+        public override string NpcClass => "Race-X";
+        public override string GetCurrentState() => activity.ToString();
+        public override Vector3 EyePosition() => mouth ? mouth.position : transform.position + Vector3.up * EyeOffset;
+        public override Vector3 WorldSpaceCenter() => transform.position + Vector3.up * (EyeOffset * .5f);
+        public override Color GetBloodColor() => new(.33f, .55f, .07f);
+        public override Vector3 GetHullMins() => HullMin;
+        public override Vector3 GetHullMaxs() => HullMax;
+
+        public override void OnHitByObject(float mass, Vector3 basePos) { }
+
+        protected override void InitializeGNPC()
         {
-            Idle,
-            Alert,
-            MeleeAttack,
-            RangedAttack,
-            Opening,
-            Vulnerable,
-            Closing,
-            Dead
-        }
-
-        private State currentState = State.Idle;
-
-        public float detectionRange = 80f;
-        public float meleeRange = 25f;
-        public float rangedRange = 120f;
-        public float meleeDamage = 60f;
-        public float slamKnockback = 1000f;
-
-        public float eyeHealth = 100f;
-        public float leftEyeHealth = 100f;
-        public float rightEyeHealth = 100f;
-        public float orbHealth = 100f;
-
-        public float vulnerableTime = 20f;
-        public float respawnCycleTime = 30f;
-
-        public AudioClip[] idleSounds;
-        public AudioClip[] alertSounds;
-        public AudioClip[] attackSounds;
-        public AudioClip[] painSounds;
-        public AudioClip[] deathSounds;
-        public AudioClip entrySound;
-        public AudioClip eyePainSound;
-        public AudioClip finalPainSound;
-        public AudioClip finalPainLoopSound;
-        public AudioClip finalPainDestroySound;
-
-        public Animator animator;
-        public AudioSource audioSource;
-        public Transform mouthAttachment;
-        public Transform eyeLeftAttachment;
-        public Transform eyeRightAttachment;
-        public Transform orbAttachment;
-
-        public Light eyeLeftLight;
-        public Light eyeRightLight;
-        public Light orbLight;
-        public ParticleSystem orbEffect;
-        public ParticleSystem bloodEffect;
-
-        public static GameObject biotoxinProjectilePrefab;
-
-        private Transform currentTarget;
-        private float lastMeleeTime = -100f;
-        private float lastRangedTime = -100f;
-        private float lastSoundTime = -100f;
-        private float lastStateChangeTime = 0f;
-        private float vulnerableStartTime = 0f;
-
-        private bool isAttacking = false;
-        private bool leftEyeDestroyed = false;
-        private bool rightEyeDestroyed = false;
-        private bool orbOpen = false;
-        private bool canTakeDamage = true;
-
-        private const string ANIM_IDLE = "idle";
-        private const string ANIM_ARM = "arm";
-        private const string ANIM_MELEE1 = "melee1";
-        private const string ANIM_MELEE2 = "melee2";
-        private const string ANIM_SPECIAL_ATTACK = "special_attack1";
-        private const string ANIM_RANGE_ATTACK = "range_attack1";
-        private const string ANIM_PAIN_1 = "pain_1"; // eye 1 right eye
-        private const string ANIM_PAIN_2 = "pain_2"; // eye 2 left eye
-        private const string ANIM_PAIN_3 = "pain_3";
-        private const string ANIM_PAIN_4 = "pain_4";
-        private const string ANIM_SMALL_FLINCH = "small_flinch";
-        private const string ANIM_BIG_FLINCH = "big_flinch";
-        private const string ANIM_DEATH = "death";
-        private const string ANIMPARAM_PUSSYOPEN = "isPussyOpen"; // amazing name :3 (im into dick though, im gay)
-
-        public static List<Transform> sharedPotentialTargets = new List<Transform>(32);
-        private static float lastGlobalTargetScanTime = -100f;
-        private static readonly float globalTargetScanInterval = 0.3f;
-        private static readonly List<GNPC> cachedNPCs = new List<GNPC>(64);
-        private static float lastNPCCacheTime = -100f;
-        private static readonly float npcCacheInterval = 0.5f;
-        private float individualTargetCheckTime;
-        private readonly float individualTargetCheckInterval = 0.6f;
-
-        public Renderer thisRenderer;
-        public Texture2D bothEyesOpen;
-        public Texture2D leftEyeClosed;
-        public Texture2D rightEyeClosed;
-        public Texture2D bothEyesClosed;
-
-        public GenewormEye leftEye;
-        public GenewormEye rightEye;
-
-        private string currentAnimation = "";
-
-        protected override void Start()
-        {
-            maxHealth = 10000f; // Boss-tier health, but uses custom damage system
-            isDangerous = true;
+            maxHealth = Health;
+            deathCreatesRagdoll = false;
             isMachineryOrPowerful = true;
-            base.Start();
-
-            audioSource = GetComponent<AudioSource>();
-            if (audioSource == null)
-                audioSource = gameObject.AddComponent<AudioSource>();
 
             animator = GetComponentInChildren<Animator>();
-
-            if (mouthAttachment == null)
-                mouthAttachment = FindBone("mouth") ?? transform;
-            if (eyeLeftAttachment == null)
-                eyeLeftAttachment = FindBone("eyeLeft") ?? transform;
-            if (eyeRightAttachment == null)
-                eyeRightAttachment = FindBone("eyeRight") ?? transform;
-            if (orbAttachment == null)
-                orbAttachment = FindBone("orfice_attach") ?? transform;
-
-            InitializeLights();
-            InitializeEffects();
-
-            leftEye = eyeLeftAttachment.gameObject.AddComponent<GenewormEye>();
-            leftEye.isLeft = true;
-            leftEye.parentGeneworm = this;
-            rightEye = eyeRightAttachment.gameObject.AddComponent<GenewormEye>();
-            rightEye.isLeft = false;
-            rightEye.parentGeneworm = this;
-
-            orbAttachment.gameObject.AddComponent<GenewormOrb>().parentGeneworm = this;
-
-            leftEyeHealth = eyeHealth;
-            rightEyeHealth = eyeHealth;
-
-            lastStateChangeTime = Time.time;
-            individualTargetCheckTime = Time.time + UnityEngine.Random.Range(0f, individualTargetCheckInterval);
-
-            orbEffect = orbAttachment.GetComponentInChildren<ParticleSystem>();
-            bloodEffect = FindBone("blood_effect")?.GetComponent<ParticleSystem>();
-
-            thisRenderer = FindBone("geneworm_ref2")?.GetComponent<Renderer>();
-            if (thisRenderer == null)
-                thisRenderer = GetComponentInChildren<Renderer>();
-
-            if (thisRenderer == null)
+            voice = GetComponent<AudioSource>();
+            if (animator)
             {
-                Debug.LogError("[Geneworm] Could not find renderer for eye texture assignment.");
-                return;
+                animator.applyRootMotion = false;
+                animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+                var relay = animator.GetComponent<AnimSoundRelay>();
+                if (!relay) relay = animator.gameObject.AddComponent<AnimSoundRelay>();
+                relay.owner = this;
             }
+            FindAttachments();
+            GenewormEffects.Precache();
+            LightEyes();
 
-            Material[] mats = thisRenderer.materials;
-            if (mats.Length < 3)
-            {
-                Debug.LogError("[Geneworm] Renderer does not have enough materials for eye texture assignment.");
-                return;
-            }
+            GibType = "AlienGib";
+            targetPosition = transform.position + transform.forward * 10f;
 
-            if (bothEyesOpen == null || leftEyeClosed == null || rightEyeClosed == null || bothEyesClosed == null)
-            {
-                Debug.LogError("[Geneworm] One or more eye textures are not assigned.");
-                return;
-            }
-
-            if (mats[2] == null)
-            {
-                Debug.LogError("[Geneworm] Material for eye texture assignment is null.");
-                return;
-            }
-
-            SetEyeTexture(ref mats[2]); // modify material
-            thisRenderer.materials = mats; // apply back to renderer
-
-            // Play entry sequence
-            StartNamedCoroutine("EntrySequence", EntrySequence());
+            PlayVoice("geneworm_entry");
+            StartAction(Activity.Entry, "entry", EntryTime);
+            base.InitializeGNPC();
         }
 
-        public override void HandleForceChangeState(string newState)
+        private void FindAttachments()
         {
-            // find the state enum value
-            if (Enum.TryParse<State>(newState, out State parsedState))
+            foreach (var bone in GetComponentsInChildren<Transform>(true))
             {
-                ChangeState(parsedState);
-            }
-        }
-
-        private void InitializeLights()
-        {
-            if (eyeLeftLight == null)
-                eyeLeftLight = CreateEyeLight(eyeLeftAttachment);
-            if (eyeRightLight == null)
-                eyeRightLight = CreateEyeLight(eyeRightAttachment);
-            if (orbLight == null)
-                orbLight = CreateOrbLight(orbAttachment);
-        }
-
-        private Light CreateEyeLight(Transform parent)
-        {
-            GameObject lightObj = new GameObject("EyeLight");
-            lightObj.transform.SetParent(parent);
-            lightObj.transform.localPosition = Vector3.zero;
-
-            Light light = lightObj.AddComponent<Light>();
-            light.type = LightType.Point;
-            light.color = Color.green;
-            light.intensity = 2f;
-            light.range = 15f;
-            light.enabled = true;
-
-            return light;
-        }
-
-        private Light CreateOrbLight(Transform parent)
-        {
-            GameObject lightObj = new GameObject("OrbLight");
-            lightObj.transform.SetParent(parent);
-            lightObj.transform.localPosition = Vector3.zero;
-
-            Light light = lightObj.AddComponent<Light>();
-            light.type = LightType.Point;
-            light.color = Color.red;
-            light.intensity = 3f;
-            light.range = 20f;
-            light.enabled = false;
-
-            return light;
-        }
-
-        private void InitializeEffects()
-        {
-            if (orbEffect == null && orbAttachment != null)
-                orbEffect = orbAttachment.GetComponentInChildren<ParticleSystem>();
-            if (bloodEffect == null)
-                bloodEffect = GetComponentInChildren<ParticleSystem>();
-        }
-
-        private IEnumerator EntrySequence()
-        {
-            canTakeDamage = false;
-            PlayAnimation(ANIM_ARM);
-            PlaySound(new AudioClip[] { entrySound });
-
-            // Fade in effect
-            var renderers = GetComponentsInChildren<Renderer>();
-            foreach (var renderer in renderers)
-            {
-                Color color = renderer.material.color;
-                color.a = 0f;
-                renderer.material.color = color;
-            }
-
-            float fadeTime = 3f;
-            float elapsed = 0f;
-            while (elapsed < fadeTime)
-            {
-                elapsed += Time.deltaTime;
-                float alpha = elapsed / fadeTime;
-
-                foreach (var renderer in renderers)
+                switch (bone.name)
                 {
-                    Color color = renderer.material.color;
-                    color.a = alpha;
-                    renderer.material.color = color;
-                }
-                yield return null;
-            }
-
-            canTakeDamage = true;
-            ChangeState(State.Idle);
-        }
-
-        private static List<Transform> boneSearchList = new List<Transform>(32);
-
-        private Transform FindBone(string name, Transform targ = null)
-        {
-            boneSearchList.Clear();
-            boneSearchList.Add(targ == null ? transform : targ);
-
-            while (boneSearchList.Count > 0)
-            {
-                var current = boneSearchList[boneSearchList.Count - 1];
-                boneSearchList.RemoveAt(boneSearchList.Count - 1);
-                if (current.name == name)
-                    return current;
-
-                for (int i = 0, count = current.childCount; i < count; i++)
-                {
-                    boneSearchList.Add(current.GetChild(i));
+                    case HeadControlBone: headControl = bone; break;
+                    case MouthBone: mouth = bone; break;
+                    case OrificeBone: orifice = bone; break;
+                    case LeftEyeBone: leftEye = bone; break;
+                    case RightEyeBone: rightEye = bone; break;
                 }
             }
-            return null;
+            if (!mouth) mouth = transform;
+            if (!orifice) orifice = mouth;
+            if (!leftEye) leftEye = mouth;
+            if (!rightEye) rightEye = mouth;
         }
 
-        private bool openedOrbOnce = false;
+        private void LightEyes()
+        {
+            if (!leftEyeGlow && leftEye) leftEyeGlow = EyeGlow("GeneWormLeftEye", leftEye);
+            if (!rightEyeGlow && rightEye) rightEyeGlow = EyeGlow("GeneWormRightEye", rightEye);
+        }
+
+        private GameObject EyeGlow(string name, Transform anchor)
+        {
+            var glow = new GameObject(name);
+            glow.transform.SetParent(anchor, false);
+            glow.transform.localPosition = Vector3.zero;
+            GenewormEffects.ELight(glow, EyeLightRadius, EyeLightColour, 6f);
+            return glow;
+        }
+
+        internal sealed class AnimSoundRelay : MonoBehaviour
+        {
+            internal Geneworm owner;
+
+            private void PlayAnimSound(string sound)
+            {
+                if (owner) owner.PlayVoice(sound);
+            }
+        }
+
+        private static bool Hostile(Transform target)
+        {
+            if (!AGrunt.IsAlive(target)) return false;
+            if (!target.TryGetComponent<GNPC>(out var npc)) return RetroPlayerTargets.IsPlayer(target);
+            return !(npc is Geneworm);
+        }
+
+        private static Vector3 AimAt(Transform target) =>
+            target.TryGetComponent<GNPC>(out var npc) ? npc.WorldSpaceCenter() : target.position;
+
+        internal bool Trace(Vector3 start, Vector3 direction, float distance, float radius, out RaycastHit nearest)
+        {
+            int count;
+            while (true)
+            {
+                count = radius > 0f
+                    ? Physics.SphereCastNonAlloc(start, radius, direction, hits, distance, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)
+                    : Physics.RaycastNonAlloc(start, direction, hits, distance, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+                if (count < hits.Length) break;
+                Array.Resize(ref hits, hits.Length * 2);
+            }
+            nearest = default;
+            float best = float.PositiveInfinity;
+            for (int i = 0; i < count; i++)
+            {
+                var hit = hits[i];
+                if (!hit.collider || hit.distance >= best || OwnsCollider(hit.collider)) continue;
+                best = hit.distance;
+                nearest = hit;
+            }
+            return nearest.collider;
+        }
+
+        internal bool OwnsCollider(Collider collider) =>
+            collider.transform.IsChildOf(transform) ||
+            (collider.attachedRigidbody && collider.attachedRigidbody.transform.IsChildOf(transform));
+
+        internal void DamageAttackHit(Collider collider, float damage, DamageType type)
+        {
+            if (!collider || OwnsCollider(collider)) return;
+            var npc = collider.GetComponentInParent<GNPC>();
+            if (npc)
+            {
+                if (npc != this && !npc.IsDead) npc.TakeDamage(damage, type, Attacker);
+                return;
+            }
+            RetroPlayerTargets.DamageHit(collider, damage, type, Attacker);
+        }
+
+        public override bool CanSee(Transform target)
+        {
+            if (!target) return false;
+            var delta = AimAt(target) - EyePosition();
+            return !Trace(EyePosition(), delta.normalized, delta.magnitude, 0f, out var hit) ||
+                AGrunt.HitTarget(hit.collider) == target || hit.collider.transform.IsChildOf(target);
+        }
+
+        public override Transform Look()
+        {
+            Transform best = null;
+            float score = 0f;
+            Consider(GlobalGorillaTransform);
+            foreach (var head in RetroPlayerTargets.RemoteHeads()) Consider(head);
+            foreach (var candidate in GNPC.TargetableNPCs)
+                if (candidate) Consider(candidate.transform);
+            return best;
+
+            void Consider(Transform candidate)
+            {
+                if (!candidate || !Hostile(candidate)) return;
+                var delta = AimAt(candidate) - EyePosition();
+                float priority = 80f - delta.magnitude;
+                if (priority <= score) return;
+                best = candidate;
+                score = priority;
+            }
+        }
 
         protected override void Think()
         {
-            if (isDead || !canTakeDamage)
+            SetNextThink(.1f);
+            if (IsDead || !canThink) return;
+            if (Time.time < actionEnd) return;
+            FinishAction();
+
+            if (getMad)
+            {
+                getMad = false;
+                StartAction(Activity.Mad, "mad", MadTime, HitWallEvent);
                 return;
-
-            UpdateGlobalTargetCache();
-
-            if (Time.time >= individualTargetCheckTime)
-            {
-                DetectTargets();
-                individualTargetCheckTime = Time.time + individualTargetCheckInterval;
             }
 
-            if (animator != null)
+            if (leftEyeHit && rightEyeHit)
             {
-                if (orbOpen)
+                if (Time.time <= orificeOpenTime && !orificeHit)
                 {
-                    if (!openedOrbOnce)
-                    {
-                        animator.Play("pussyisopen", layer: 1, normalizedTime: 0f);
-                        animator.SetLayerWeight(1, 1f);
-                    }
+                    PlayVoice("geneworm_final_pain2");
+                    StartAction(Activity.Pain, "bigpain2", BigPain2Time);
+                    return;
                 }
-                else
+
+                orificeOpenTime = Time.time;
+
+                if (!spawningTrooper)
                 {
-                    animator.Play("pussyisclosed", layer: 1, normalizedTime: 0f);
-                    animator.SetLayerWeight(1, 0f);
+                    spawningTrooper = true;
+                    PlayVoice("geneworm_final_pain4");
+                    StartAction(Activity.Spawn, "bigpain4", BigPain4Time, LaunchSpawnEvent);
+                    return;
+                }
+
+                leftEyeHit = rightEyeHit = orificeHit = false;
+                spawningTrooper = false;
+                LightEyes();
+            }
+
+            if (!Hostile(enemy)) enemy = Look();
+
+            if (enemy)
+            {
+                targetPosition = enemy.position + Vector3.up * (24f * Unit);
+                if (ClawAttack()) return;
+
+                if (hitTimes > 1 && Time.time > madDelayTime &&
+                    Random.Range(0, Mathf.Max(1, MaxHitTimes - hitTimes)) == 0 && CanSee(enemy))
+                {
+                    madDelayTime = Time.time + 15f;
+                    StartAction(Activity.Mad, "mad", MadTime, HitWallEvent);
+                    return;
                 }
             }
 
-            if (currentTarget != null)
-            {
-                LookAt(currentTarget.position, 60f);
-            }
-
-            UpdateState();
-            HandleCurrentState();
-            HandleVulnerableState();
-            PlayRandomSounds();
+            EnterIdle();
+            if (Time.time < nextIdle) return;
+            nextIdle = Time.time + 6f;
+            PlayVoice("geneworm_idle" + Random.Range(1, 5), Random.Range(95, 106) / 100f);
         }
 
-        public void SetEyeTexture(ref Material material)
+        private void EnterIdle()
         {
-            if (material == null) return;
-            if (material.mainTexture == null) return;
-            if (bothEyesOpen == null || leftEyeClosed == null || rightEyeClosed == null || bothEyesClosed == null)
-                return;
-            if (leftEyeDestroyed && rightEyeDestroyed)
+            activity = Activity.Idle;
+            Play(IdleSequence());
+        }
+
+        private string IdleSequence() => hitTimes switch
+        {
+            0 => "idlepain",
+            1 => "idlepain2",
+            2 => "idlepain3",
+            _ => "idle"
+        };
+
+        protected internal override float PossessedAttackInterval => DAttackTime;
+
+        protected internal override bool UsePossessedAbility(Vector3 aim, bool reload)
+        {
+            if (reload || Time.time < actionEnd || IsDead) return false;
+            targetPosition = PossessionAimPoint(aim, 55f);
+            PlayVoice("geneworm_beam_attack");
+            StartAction(Activity.Spit, "dattack1", DAttackTime, SpitStart);
+            return true;
+        }
+
+        protected internal override bool UsePossessedSecondary(Vector3 aim)
+        {
+            if (Time.time >= actionEnd && !IsDead) Slash();
+            return true;
+        }
+
+        private bool ClawAttack()
+        {
+            if (!enemy || Time.time < nextMeleeTime || !CanSee(enemy)) return false;
+
+            var flat = Vector3.ProjectOnPlane(AimAt(enemy) - transform.position, Vector3.up);
+            float yawDelta = Mathf.DeltaAngle(transform.eulerAngles.y,
+                Mathf.Atan2(flat.x, flat.z) * Mathf.Rad2Deg);
+
+            if (Time.time > nextRangeTime)
             {
-                material.mainTexture = bothEyesClosed;
+                string spit = yawDelta >= 10f ? "dattack2" : yawDelta > -10f ? "dattack1" : "dattack3";
+                PlayVoice("geneworm_beam_attack");
+                StartAction(Activity.Spit, spit, DAttackTime, SpitStart);
+                nextRangeTime = Time.time + Random.Range(10f, 15f);
+                nextMeleeTime = Time.time + Random.Range(3f, 5f);
+                return true;
             }
-            else if (leftEyeDestroyed)
+
+            if (flat.magnitude >= SlashReach) return false;
+
+            if (AimAt(enemy).y <= transform.position.y)
             {
-                material.mainTexture = leftEyeClosed;
+                slashSide = 0;
+                StartAction(Activity.Slash, "melee3", Melee3Time, Melee3On, Melee3Off);
             }
-            else if (rightEyeDestroyed)
+            else if (yawDelta >= 10f)
             {
-                material.mainTexture = rightEyeClosed;
+                slashSide = -1;
+                PlayVoice("geneworm_attack_mounted_rocket");
+                StartAction(Activity.Slash, "melee1", Melee1Time, Melee1On, Melee1Off);
+            }
+            else if (yawDelta > -2f)
+            {
+                slashSide = 0;
+                PlayVoice("geneworm_big_attack_forward");
+                StartAction(Activity.Slash, "melee3", Melee3Time, Melee3On, Melee3Off);
             }
             else
             {
-                material.mainTexture = bothEyesOpen;
+                slashSide = 1;
+                PlayVoice("geneworm_attack_mounted_gun");
+                StartAction(Activity.Slash, "melee2", Melee2Time, Melee2On, Melee2Off);
             }
+
+            nextMeleeTime = Time.time + Random.Range(3f, 5f);
+            return true;
         }
 
-        private static void UpdateGlobalTargetCache()
+        private void Slash()
         {
-            if (Time.time - lastGlobalTargetScanTime < globalTargetScanInterval)
-                return;
-
-            sharedPotentialTargets.Clear();
-
-            if (GlobalGorillaTransform != null)
+            switch (Random.Range(0, 3))
             {
-                sharedPotentialTargets.Add(GlobalGorillaTransform);
-            }
-
-            if (Time.time - lastNPCCacheTime > npcCacheInterval)
-            {
-                cachedNPCs.Clear();
-                var npcs = Plugin.EmulateFindGNPC();
-                cachedNPCs.AddRange(npcs);
-                lastNPCCacheTime = Time.time;
-            }
-
-            for (int i = 0; i < cachedNPCs.Count; i++)
-            {
-                var npc = cachedNPCs[i];
-                if (npc == null || npc.IsDead)
-                    continue;
-
-                if (npc.gameObject.GetComponent<Geneworm>() != null)
-                    continue;
-
-                sharedPotentialTargets.Add(npc.transform);
-            }
-
-            lastGlobalTargetScanTime = Time.time;
-        }
-
-        private void DetectTargets()
-        {
-            Transform bestTarget = null;
-            float closestDistance = float.MaxValue;
-
-            for (int i = 0; i < sharedPotentialTargets.Count; i++)
-            {
-                var target = sharedPotentialTargets[i];
-                if (target == null)
-                    continue;
-
-                float distance = Vector3.Distance(transform.position, target.position);
-                if (distance <= detectionRange && distance < closestDistance)
-                {
-                    closestDistance = distance;
-                    bestTarget = target;
-                }
-            }
-
-            if (bestTarget != null)
-            {
-                if (currentTarget != bestTarget)
-                {
-                    currentTarget = bestTarget;
-
-                    if (currentState == State.Idle)
-                    {
-                        ChangeState(State.Alert);
-                        PlaySound(alertSounds);
-                    }
-                }
-            }
-            else
-            {
-                currentTarget = null;
-                if (currentState == State.Alert)
-                {
-                    ChangeState(State.Idle);
-                }
-            }
-        }
-
-        private void UpdateState()
-        {
-            if (isDead || !canTakeDamage)
-                return;
-
-            State newState = currentState;
-            float timeSinceStateChange = Time.time - lastStateChangeTime;
-
-            switch (currentState)
-            {
-                case State.Idle:
-                    if (currentTarget != null)
-                        newState = State.Alert;
+                case 1:
+                    slashSide = 1;
+                    PlayVoice("geneworm_attack_mounted_gun");
+                    StartAction(Activity.Slash, "melee2", Melee2Time, Melee2On, Melee2Off);
                     break;
-
-                case State.Alert:
-                    if (currentTarget == null)
-                        newState = State.Idle;
-                    else if (timeSinceStateChange > 2f)
-                    {
-                        float distance = Vector3.Distance(transform.position, currentTarget.position);
-
-                        if (distance <= meleeRange && Time.time - lastMeleeTime >= 3f)
-                        {
-                            newState = State.MeleeAttack;
-                        }
-                        else if (distance <= rangedRange && Time.time - lastRangedTime >= 4f)
-                        {
-                            newState = State.RangedAttack;
-                        }
-                    }
+                case 2:
+                    slashSide = 0;
+                    PlayVoice("geneworm_big_attack_forward");
+                    StartAction(Activity.Slash, "melee3", Melee3Time, Melee3On, Melee3Off);
                     break;
-
-                case State.MeleeAttack:
-                case State.RangedAttack:
-                    if (!isAttacking)
-                        newState = currentTarget != null ? State.Alert : State.Idle;
-                    break;
-
-                case State.Vulnerable:
-                    if (!orbOpen || Time.time - vulnerableStartTime >= vulnerableTime)
-                    {
-                        newState = State.Closing;
-                    }
-                    break;
-
-                case State.Closing:
-                    if (!isAttacking)
-                    {
-                        ResetEyeHealth();
-                        newState = State.Alert;
-                    }
-                    break;
-            }
-
-            if (newState != currentState)
-                ChangeState(newState);
-        }
-
-        private void ChangeState(State newState)
-        {
-            if (currentState == newState)
-                return;
-
-            if (thisRenderer == null)
-            {
-                Debug.LogError("[Geneworm] Could not find renderer for eye texture assignment.");
-                return;
-            }
-
-            Material[] mats = thisRenderer.materials;
-            if (mats.Length < 3)
-            {
-                Debug.LogError("[Geneworm] Renderer does not have enough materials for eye texture assignment.");
-                return;
-            }
-
-            if (bothEyesOpen == null || leftEyeClosed == null || rightEyeClosed == null || bothEyesClosed == null)
-            {
-                Debug.LogError("[Geneworm] One or more eye textures are not assigned.");
-                return;
-            }
-
-            if (mats[2] == null)
-            {
-                Debug.LogError("[Geneworm] Material for eye texture assignment is null.");
-                return;
-            }
-
-            SetEyeTexture(ref mats[2]); // modify material
-            thisRenderer.materials = mats; // apply back to renderer
-
-            StopNamedCoroutine("MeleeAttack");
-            StopNamedCoroutine("RangedAttack");
-            StopNamedCoroutine("VulnerableLoop");
-
-            currentState = newState;
-            lastStateChangeTime = Time.time;
-
-            HandleStateChange();
-        }
-
-        protected override void HandleStateChange()
-        {
-            switch (currentState)
-            {
-                case State.Idle:
-                    PlayAnimation(ANIM_IDLE);
-                    break;
-
-                case State.Alert:
-                    PlayAnimation(ANIM_IDLE);
-                    break;
-
-                case State.MeleeAttack:
-                    StartNamedCoroutine("MeleeAttack", PerformMeleeAttack());
-                    break;
-
-                case State.RangedAttack:
-                    StartNamedCoroutine("RangedAttack", PerformRangedAttack());
-                    break;
-
-                case State.Opening:
-                    StartNamedCoroutine("OpenSequence", OpenOrbSequence());
-                    break;
-
-                case State.Vulnerable:
-                    StartNamedCoroutine("VulnerableLoop", VulnerableLoop());
-                    break;
-
-                case State.Closing:
-                    StartNamedCoroutine("CloseSequence", CloseOrbSequence());
+                default:
+                    slashSide = -1;
+                    PlayVoice("geneworm_attack_mounted_rocket");
+                    StartAction(Activity.Slash, "melee1", Melee1Time, Melee1On, Melee1Off);
                     break;
             }
         }
 
-        private void HandleCurrentState()
+        private void HandleAnimEvent()
         {
-            if (currentTarget != null && (currentState == State.Alert || currentState == State.Idle))
+            switch (activity)
             {
-                LookAt(currentTarget.position, 30f);
+                case Activity.Spit:
+                    spitting = true;
+                    spitStart = Time.time;
+                    break;
+                case Activity.Slash: SlashHit(); break;
+                case Activity.Spawn: LaunchSpawn(); break;
+                case Activity.Mad: HitWall(); break;
             }
         }
 
-        private void HandleVulnerableState()
+        private void SlashHit()
         {
-            if (orbOpen && currentState == State.Vulnerable)
+            var origin = transform.position + Vector3.up * (EyeOffset * .5f);
+            var direction = (transform.forward + transform.right * (slashSide * .6f)).normalized;
+            float damage = slashSide < 0 ? SlashLeftDamage : slashSide > 0 ? SlashRightDamage : SlashCenterDamage;
+            if (!Trace(origin, direction, SlashReach, 3f, out var hit)) return;
+
+            DamageAttackHit(hit.collider, damage, DamageType.Crush);
+        }
+
+        private void HitWall()
+        {
+            var player = GlobalGorillaTransform;
+            var local = GorillaLocomotion.GTPlayer.Instance;
+            if (player && local && local.headCollider) player = local.headCollider.transform;
+            if (player && GTHealth.Instance &&
+                (player.position - transform.position).sqrMagnitude <= 2048f * Unit * (2048f * Unit))
+                GTHealth.Instance.DoLaunch(Vector3.up * .6f);
+        }
+
+        private void LaunchSpawn()
+        {
+            if (!orificeGlow || orificeGlow.Launched) return;
+            var clip = GenewormEffects.Debris("beamstart7");
+            if (clip && voice) { voice.pitch = Random.Range(95, 106) / 100f; voice.PlayOneShot(clip); }
+
+            orificeGlow.Launch(orificeGlow.transform.position, transform.forward,
+                (Random.Range(0, 51) + 300f) * Unit, 2f);
+            orificeGlow = null;
+        }
+
+        protected override void Update()
+        {
+            base.Update();
+
+            if (eventPending && Time.time >= eventAt)
             {
-                // Spawn shock troopers periodically
-                if (Time.time % 8f < 0.1f)
+                eventPending = false;
+                HandleAnimEvent();
+            }
+            if (secondEventPending && Time.time >= secondEventAt)
+            {
+                secondEventPending = false;
+                HandleAnimEvent();
+            }
+
+            if (IsDead) return;
+            if (!hasEntered && activity != Activity.Entry) hasEntered = true;
+            TrackHead();
+
+            if (!spitting) return;
+            if (Time.time - spitStart > SpitDuration) { spitting = false; return; }
+            if (Time.time < nextCloud) return;
+            nextCloud = Time.time + CloudInterval;
+
+            var origin = EyePosition();
+            var aim = isBeingMindControlled ? (targetPosition - origin).normalized : enemy
+                ? (AimAt(enemy) - origin).normalized + new Vector3(0f, Random.Range(-.01f, .01f), 0f)
+                : transform.forward;
+            aim = aim.normalized;
+            SpawnCloud(origin, aim * CloudSpeed);
+            GenewormEffects.Spray(this, origin, aim, 3, 300f * Unit);
+        }
+
+        private void TrackHead()
+        {
+            var origin = EyePosition();
+            var flat = Vector3.ProjectOnPlane(targetPosition - origin, Vector3.up);
+            if (flat.sqrMagnitude < .0001f) return;
+            float wanted = Mathf.DeltaAngle(transform.eulerAngles.y,
+                Mathf.Atan2(flat.x, flat.z) * Mathf.Rad2Deg);
+            headYaw = Mathf.MoveTowards(headYaw, Mathf.Clamp(wanted, -HeadYawLimit, HeadYawLimit),
+                45f * Time.deltaTime);
+        }
+
+        private void LateUpdate()
+        {
+            if (IsDead || !headControl || headControl == transform) return;
+            headControl.localRotation *= Quaternion.Euler(0f, headYaw, 0f);
+        }
+
+        private GeneWormCloud SpawnCloud(Vector3 origin, Vector3 velocity)
+        {
+            GenewormEffects.Precache();
+            return GenewormEffects.Cloud
+                ? GeneWormCloud.Create(this, origin, velocity)
+                : null;
+        }
+
+        internal sealed class GeneWormCloud : MonoBehaviour
+        {
+            private const float FadeTime = 35f;
+            private const float StartScale = .5f;
+            private const float EndScale = 4.5f;
+            private const float Tick = .1f;
+            private const float FadeSteps = 16f;
+            private static readonly Color32 Colour = new(0, 255, 0, 255);
+
+            internal float damage = SpitDamage;
+
+            private Geneworm owner;
+            private Transform sprite;
+            private MeshFilter surface;
+            private Vector3 velocity;
+            private float scale = StartScale;
+            private float alpha = 1f;
+            private float nextTick;
+            private bool spent;
+
+            internal static GeneWormCloud Create(Geneworm owner, Vector3 origin, Vector3 velocity)
+            {
+                var obj = new GameObject("GeneWormCloud");
+                obj.transform.position = origin;
+                if (owner.gameObject.scene != obj.scene)
+                    SceneManager.MoveGameObjectToScene(obj, owner.gameObject.scene);
+
+                var cloud = obj.AddComponent<GeneWormCloud>();
+                cloud.owner = owner;
+                cloud.velocity = velocity;
+                cloud.nextTick = Time.time;
+
+                var billboard = GenewormEffects.Sprite("Sprite", GenewormEffects.Cloud,
+                    GenewormEffects.BallSmokeWidth * StartScale, obj.transform, Colour);
+                cloud.sprite = billboard.transform;
+                cloud.surface = billboard.GetComponent<MeshFilter>();
+                return cloud;
+            }
+
+            private void FixedUpdate()
+            {
+                if (spent) return;
+                if (!owner) { Destroy(gameObject); return; }
+
+                float step = velocity.magnitude * Time.fixedDeltaTime;
+                if (step > 0f &&
+                    owner.Trace(transform.position, velocity.normalized, step, .15f, out var hit))
                 {
-                    SpawnShockTrooper();
+                    Splash(hit);
+                    return;
                 }
+                transform.position += velocity * Time.fixedDeltaTime;
+
+                if (Time.time < nextTick) return;
+                nextTick = Time.time + Tick;
+                RunCloud();
             }
-        }
 
-        private IEnumerator PerformMeleeAttack()
-        {
-            isAttacking = true;
-            lastMeleeTime = Time.time;
-
-            if (currentTarget != null)
+            private void RunCloud()
             {
-                Vector3 direction = (currentTarget.position - transform.position).normalized;
+                scale += (EndScale - 2f) / FadeTime;
+                alpha = Mathf.Max(7f / 255f, alpha - (255f - 7f) / 255f / FadeTime);
 
-                string attackAnim;
-                if (UnityEngine.Random.value < 0.3f)
+                if (scale >= EndScale) { Destroy(gameObject); return; }
+
+                if (sprite)
+                    GenewormEffects.SetUnitScale(sprite, GenewormEffects.BallSmokeWidth * scale);
+                if (surface)
                 {
-                    attackAnim = ANIM_SPECIAL_ATTACK;
-                }
-                else
-                {
-                    attackAnim = UnityEngine.Random.value < 0.5f ? ANIM_MELEE1 : ANIM_MELEE2;
-                }
-
-                PlayAnimation(attackAnim);
-                PlaySound(attackSounds);
-
-                LookAt(currentTarget.position, 60f);
-
-                yield return new WaitForSeconds(1f);
-
-                ExecuteMeleeAttack();
-
-                yield return new WaitForSeconds(1.5f);
-            }
-
-            isAttacking = false;
-        }
-
-        private void ExecuteMeleeAttack()
-        {
-            if (currentTarget == null)
-                return;
-
-            float distance = Vector3.Distance(transform.position, currentTarget.position);
-            if (distance <= meleeRange)
-            {
-                if (currentTarget.root == GorillaTagger.Instance.transform.root)
-                {
-                    GTHealth.Instance.Damage(meleeDamage, GTHealth.DamageType.Slash, "Geneworm");
-
-                    Vector3 knockback = (currentTarget.position - transform.position).normalized;
-                    knockback.y = 0.8f;
-                    GTHealth.Instance.DoLaunch(knockback * slamKnockback);
-                }
-                else if (currentTarget.TryGetComponent(out GNPC npc))
-                {
-                    npc.TakeDamage(meleeDamage, "Geneworm");
-                }
-
-                BloodSystem.SplashBlood(currentTarget.position);
-            }
-        }
-
-        private IEnumerator PerformRangedAttack()
-        {
-            isAttacking = true;
-            lastRangedTime = Time.time;
-
-            PlayAnimation(ANIM_RANGE_ATTACK);
-            PlaySound(attackSounds);
-
-            if (currentTarget != null)
-                LookAt(currentTarget.position, 60f);
-
-            // Multiple biotoxin shots
-            for (int i = 0; i < 30; i++)
-            {
-                yield return new WaitForSeconds(0.1f);
-
-                if (biotoxinProjectilePrefab != null && currentTarget != null)
-                {
-                    FireBiotoxinProjectile();
-                }
-            }
-
-            yield return new WaitForSeconds(1f);
-
-            isAttacking = false;
-        }
-
-        private void FireBiotoxinProjectile()
-        {
-            if (biotoxinProjectilePrefab == null || currentTarget == null)
-                return;
-
-            Vector3 spawnPos = mouthAttachment.position;
-            Vector3 targetPos = currentTarget.position;
-            Vector3 direction = (targetPos - spawnPos).normalized;
-
-            GameObject projectile = Instantiate(biotoxinProjectilePrefab, spawnPos, Quaternion.LookRotation(direction));
-            projectile.AddComponent<BiotoxinProjectile>();
-
-            var rb = projectile.GetComponent<Rigidbody>();
-            if (rb != null)
-            {
-                rb.velocity = direction * 120f;
-                rb.useGravity = false;
-            }
-
-            Destroy(projectile, 10f);
-        }
-
-        private IEnumerator OpenOrbSequence()
-        {
-            PlayAnimation(ANIM_PAIN_3);
-            PlaySound(new AudioClip[] { finalPainSound });
-
-            // Disable eye lights
-            if (eyeLeftLight != null) eyeLeftLight.enabled = false;
-            if (eyeRightLight != null) eyeRightLight.enabled = false;
-
-            yield return new WaitForSeconds(2f);
-
-            // Enable orb
-            orbOpen = true;
-            vulnerableStartTime = Time.time;
-            if (orbLight != null) orbLight.enabled = true;
-            if (orbEffect != null) orbEffect.Play();
-
-            ChangeState(State.Vulnerable);
-        }
-
-        private IEnumerator VulnerableLoop()
-        {
-            while (orbOpen && currentState == State.Vulnerable)
-            {
-                PlaySound(new AudioClip[] { finalPainLoopSound });
-                yield return new WaitForSeconds(3f);
-            }
-        }
-
-        private IEnumerator CloseOrbSequence()
-        {
-            isAttacking = true;
-
-            PlayAnimation(ANIM_PAIN_4);
-            PlaySound(new AudioClip[] { finalPainSound });
-
-            // Close orb
-            orbOpen = false;
-            if (orbLight != null) orbLight.enabled = false;
-            if (orbEffect != null) orbEffect.Stop();
-
-            // Spawn shock trooper
-            SpawnShockTrooper();
-
-            yield return new WaitForSeconds(3f);
-
-            // Re-enable eyes
-            if (eyeLeftLight != null) eyeLeftLight.enabled = true;
-            if (eyeRightLight != null) eyeRightLight.enabled = true;
-
-            isAttacking = false;
-        }
-
-        private void SpawnShockTrooper()
-        {
-            if (orbAttachment != null)
-            {
-                // just annoying, lets not add this, ever
-            }
-        }
-
-        private void ResetEyeHealth()
-        {
-            leftEyeHealth = eyeHealth;
-            rightEyeHealth = eyeHealth;
-            leftEyeDestroyed = false;
-            rightEyeDestroyed = false;
-        }
-
-        public override void TakeDamage(float damage)
-        {
-            if (!canTakeDamage || isDead)
-                return;
-
-            currentHealth -= damage;
-
-            if (currentHealth <= 0f)
-            {
-                Die();
-                return;
-            }
-
-            PlaySound(painSounds);
-        }
-
-        public void TakeEyeDamage(float damage, bool isLeftEye)
-        {
-            if (!canTakeDamage || isDead)
-                return;
-
-            if (isLeftEye && !leftEyeDestroyed)
-            {
-                leftEyeHealth -= damage;
-                if (leftEyeHealth <= 0)
-                {
-                    leftEyeDestroyed = true;
-                    if (eyeLeftLight != null) eyeLeftLight.enabled = false;
-                    PlayAnimation(ANIM_PAIN_2);
-                    PlaySound(new AudioClip[] { eyePainSound });
-                }
-            }
-            else if (!isLeftEye && !rightEyeDestroyed)
-            {
-                rightEyeHealth -= damage;
-                if (rightEyeHealth <= 0)
-                {
-                    rightEyeDestroyed = true;
-                    if (eyeRightLight != null) eyeRightLight.enabled = false;
-                    PlayAnimation(ANIM_PAIN_1);
-                    PlaySound(new AudioClip[] { eyePainSound });
+                    var faded = (Color)Colour;
+                    faded.a = Mathf.Round(alpha * FadeSteps) / FadeSteps;
+                    surface.sharedMesh = GenewormEffects.Quad(faded);
                 }
             }
 
-            if (thisRenderer == null)
+            private void Splash(RaycastHit hit)
             {
-                Debug.LogError("[Geneworm] Could not find renderer for eye texture assignment.");
-                return;
-            }
+                if (owner.OwnsCollider(hit.collider)) return;
+                spent = true;
+                owner.DamageAttackHit(hit.collider, damage, DamageType.Acid);
 
-            Material[] mats = thisRenderer.materials;
-            if (mats.Length < 3)
-            {
-                Debug.LogError("[Geneworm] Renderer does not have enough materials for eye texture assignment.");
-                return;
-            }
-
-            if (bothEyesOpen == null || leftEyeClosed == null || rightEyeClosed == null || bothEyesClosed == null)
-            {
-                Debug.LogError("[Geneworm] One or more eye textures are not assigned.");
-                return;
-            }
-
-            if (mats[2] == null)
-            {
-                Debug.LogError("[Geneworm] Material for eye texture assignment is null.");
-                return;
-            }
-
-            SetEyeTexture(ref mats[2]); // modify material
-            thisRenderer.materials = mats; // apply back to renderer
-
-            // Check if both eyes are destroyed
-            if (leftEyeDestroyed && rightEyeDestroyed && !orbOpen)
-            {
-                ChangeState(State.Opening);
-            }
-
-            bloodEffect.transform.position = isLeftEye ? eyeLeftAttachment.position : eyeRightAttachment.position;
-            if (bloodEffect != null)
-                bloodEffect.Play();
-        }
-
-        public void TakeOrbDamage(float damage)
-        {
-            if (!canTakeDamage || isDead || !orbOpen)
-                return;
-
-            orbHealth -= damage;
-
-            if (orbHealth <= 0)
-            {
-                PlaySound(new AudioClip[] { finalPainDestroySound });
-                PlayAnimation(ANIM_PAIN_4);
-                ChangeState(State.Closing);
-                orbHealth = 100f; // Reset for next cycle
-            }
-        }
-
-        private void PlayAnimation(string animationName)
-        {
-            if (currentAnimation == animationName)
-                return;
-
-            if (animator != null && !string.IsNullOrEmpty(animationName))
-            {
-                animator.CrossFade(animationName, 0.2f);
-                currentAnimation = animationName;
-            }
-        }
-
-        private void PlaySound(AudioClip[] clips)
-        {
-            if (clips == null || clips.Length == 0 || audioSource == null)
-                return;
-
-            AudioClip clip = clips[UnityEngine.Random.Range(0, clips.Length)];
-            if (clip != null)
-                audioSource.PlayOneShot(clip);
-        }
-
-        private void PlayRandomSounds()
-        {
-            if (Time.time - lastSoundTime > 8f && UnityEngine.Random.value < 0.1f)
-            {
-                PlaySound(idleSounds);
-                lastSoundTime = Time.time;
-            }
-        }
-
-        public override string GetCurrentState()
-        {
-            return currentState.ToString();
-        }
-
-        protected override void OnTakeDamage(float damage)
-        {
-            // Custom damage handling - override default behavior
-        }
-
-        public void LookAt(Vector3 targetPosition, float maxAnglePerSecond)
-        {
-            LookAt(targetPosition, maxAnglePerSecond, maxAnglePerSecond);
-        }
-
-        public void LookAt(Vector3 targetPosition, float maxBodyAnglePerSecond, float maxHeadAnglePerSecond)
-        {
-        }
-
-        protected override void OnDie()
-        {
-            currentState = State.Dead;
-            PlayAnimation(ANIM_DEATH);
-            PlaySound(deathSounds);
-
-            // Disable all lights
-            if (eyeLeftLight != null) eyeLeftLight.enabled = false;
-            if (eyeRightLight != null) eyeRightLight.enabled = false;
-            if (orbLight != null) orbLight.enabled = false;
-
-            // Stop effects
-            if (orbEffect != null) orbEffect.Stop();
-
-            StopNamedCoroutine("EntrySequence");
-            StopNamedCoroutine("MeleeAttack");
-            StopNamedCoroutine("RangedAttack");
-            StopNamedCoroutine("OpenSequence");
-            StopNamedCoroutine("VulnerableLoop");
-            StopNamedCoroutine("CloseSequence");
-
-            MusicPlayer.StopMusic();
-
-            ScentManager.CreateScent(
-                ScentManager.ScentType.Position,
-                ScentManager.Scents.DeadBody,
-                transform.position,
-                10f,
-                60,
-                true
-            );
-
-            Destroy(gameObject, 5f);
-        }
-
-        public void OnDestroy()
-        {
-            StopAllCoroutines();
-            MusicPlayer.StopMusic();
-        }
-
-        public class GenewormEye : MonoBehaviour
-        {
-            public bool isLeft;
-            public Geneworm parentGeneworm;
-
-            public void TakeDamage(float damage)
-            {
-                if (parentGeneworm != null)
-                {
-                    parentGeneworm.TakeEyeDamage(damage, isLeft);
-                }
-            }
-        }
-
-        public class GenewormOrb : MonoBehaviour
-        {
-            public Geneworm parentGeneworm;
-
-            public void TakeDamage(float damage)
-            {
-                if (parentGeneworm != null)
-                {
-                    parentGeneworm.TakeOrbDamage(damage);
-                }
-            }
-        }
-
-        public class BiotoxinProjectile : MonoBehaviour
-        {
-            public float damage = 40f;
-            public float lifetime = 10f;
-            private float spawnTime;
-            private Rigidbody rb;
-
-            private void Start()
-            {
-                spawnTime = Time.time;
-                rb = GetComponent<Rigidbody>();
-            }
-
-            private void Update()
-            {
-                if (Time.time - spawnTime > lifetime)
-                {
-                    Destroy(gameObject);
-                }
-            }
-
-            private void OnCollisionEnter(Collision collision)
-            {
-                var hitTransform = collision.transform;
-                if (hitTransform.root == GorillaTagger.Instance.transform.root)
-                {
-                    GTHealth.Instance.Damage(damage, GTHealth.DamageType.Bullet, "Geneworm");
-                }
-                else if (hitTransform.TryGetComponent(out GNPC npc))
-                {
-                    npc.TakeDamage(damage, "Geneworm");
-                }
+                GenewormEffects.Spray(owner, hit.point, hit.normal, 6, 220f * Unit);
+                DecalSystem.Project(hit, "scorch" + Random.Range(1, 3), 64f * Unit);
                 Destroy(gameObject);
             }
         }
 
-        // Properties for external access
-        public bool IsVulnerable => orbOpen;
+        private void StartAction(Activity next, string clip, float duration, float impact = -1f, float second = -1f)
+        {
+            activity = next;
+            actionEnd = Time.time + duration;
+            eventPending = impact >= 0f;
+            eventAt = Time.time + impact * duration;
+            secondEventPending = second >= 0f;
+            secondEventAt = Time.time + second * duration;
+            Play(clip, true);
+        }
 
-        public bool LeftEyeDestroyed => leftEyeDestroyed;
-        public bool RightEyeDestroyed => rightEyeDestroyed;
-        public float LeftEyeHealth => leftEyeHealth;
-        public float RightEyeHealth => rightEyeHealth;
-        public float OrbHealth => orbHealth;
-        public Transform CurrentTarget => currentTarget;
-        public bool IsAttacking => isAttacking;
+        private void FinishAction()
+        {
+            if (actionEnd <= 0f) return;
+            eventPending = secondEventPending = false;
+            actionEnd = 0f;
+            EnterIdle();
+        }
+
+        internal enum HitPart { Body, LeftEye, RightEye, Orifice }
+
+        internal void DamagePart(HitPart part, float damage) =>
+            DamagePart(part, damage, AttachmentOf(part));
+
+        internal void DamagePart(HitPart part, float damage, Vector3 point)
+        {
+            if (IsDead || !(damage > 0f) || float.IsInfinity(damage)) return;
+            string context = FormattableString.Invariant($"{(int)part};{point.x};{point.y};{point.z}");
+            if (!PhysNetworking.RouteDamageToPossession(this, damage, DamageType.Normal, Attacker, context))
+                ApplyPartDamage(part, damage, point);
+        }
+
+        protected override void ApplyDamageAmount(float amount, string context)
+        {
+            if (context == null) { ApplyPartDamage(HitPart.Body, amount, WorldSpaceCenter()); return; }
+            var fields = context.Split(';');
+            if (fields.Length == 4 && int.TryParse(fields[0], out int part) && part is >= 0 and <= (int)HitPart.Orifice &&
+                PhysNetworking.TryParseNetworkFloat(fields[1], out float x) &&
+                PhysNetworking.TryParseNetworkFloat(fields[2], out float y) &&
+                PhysNetworking.TryParseNetworkFloat(fields[3], out float z))
+                ApplyPartDamage((HitPart)part, amount, new Vector3(x, y, z));
+        }
+
+        private void ApplyPartDamage(HitPart part, float damage, Vector3 point)
+        {
+            if (IsDead || !(damage > 0f) || float.IsInfinity(damage)) return;
+            if (part == HitPart.Body)
+            {
+                Ricochet(point);
+                return;
+            }
+
+            if (Time.time <= takeHitTime) return;
+
+            if (part != HitPart.Orifice)
+            {
+                if (!hasEntered) { Ricochet(point); return; }
+                if (leftEyeHit && rightEyeHit || getMad) return;
+            }
+
+            switch (part)
+            {
+                case HitPart.LeftEye:
+                    if (leftEyeHit) { Ricochet(point); return; }
+                    leftEyeHit = true;
+                    EyePutOut(point);
+                    return;
+
+                case HitPart.RightEye:
+                    if (rightEyeHit) { Ricochet(point); return; }
+                    rightEyeHit = true;
+                    EyePutOut(point);
+                    return;
+
+                case HitPart.Orifice:
+                    if (!OrificeOpen) return;
+                    SetHealth(CurrentHealth - damage);
+                    BloodSystem.SplashBlood(point, .6f);
+                    if (CurrentHealth > 0f) return;
+                    OrificeEmptied(point);
+                    return;
+            }
+        }
+
+        private void Ricochet(Vector3 point)
+        {
+            if (Mathf.Approximately(lastSparkTime, Time.time)) return;
+            lastSparkTime = Time.time;
+            GenewormEffects.Sparks(this, point);
+        }
+
+        private void EyePutOut(Vector3 point)
+        {
+            BloodSystem.SplashBlood(point, 1.2f);
+            if (leftEyeHit && leftEyeGlow) { Destroy(leftEyeGlow); leftEyeGlow = null; }
+            if (rightEyeHit && rightEyeGlow) { Destroy(rightEyeGlow); rightEyeGlow = null; }
+
+            PlayVoice("geneworm_shot_in_eye");
+
+            if (leftEyeHit && rightEyeHit)
+            {
+                orificeHit = false;
+                orificeOpenTime = Time.time + OrificeOpenDuration;
+                LightOrifice();
+                takeHitTime = Time.time + BigPain1Time;
+                PlayVoice("geneworm_final_pain1");
+                StartAction(Activity.Pain, "bigpain1", BigPain1Time);
+            }
+            else
+            {
+                getMad = true;
+                takeHitTime = Time.time + EyePainTime;
+                StartAction(Activity.EyePain, rightEyeHit ? "eyepain2" : "eyepain1", EyePainTime);
+            }
+        }
+
+        private void OrificeEmptied(Vector3 point)
+        {
+            orificeHit = true;
+            hitTimes++;
+            BloodSystem.SplashBlood(point, 2f);
+            SetHealth(maxHealth);
+
+            if (hitTimes >= MaxHitTimes)
+            {
+                SetHealth(0f);
+                ForceKill(Attacker);
+                return;
+            }
+
+            takeHitTime = Time.time + BigPain3Time;
+            PlayVoice("geneworm_final_pain3");
+            StartAction(Activity.Pain, "bigpain3", BigPain3Time);
+        }
+
+        public override void TakeDamage(float damage, DamageType type, string damager) =>
+            DamagePart(HitPart.Body, damage, WorldSpaceCenter());
+
+        public override void TakeDamage(float damage, DamageType type) => TakeDamage(damage, type, Attacker);
+
+        public override void TakeDamage(float damage, DamageType type, Vector3 point, Vector3 normal) =>
+            TakeDamage(damage, type, point, normal, Attacker);
+
+        public override void TakeDamage(float damage, DamageType type, Vector3 point, Vector3 normal, string damager) =>
+            DamagePart(PartAt(point), damage, point);
+
+        internal Vector3 AttachmentOf(HitPart part) => part switch
+        {
+            HitPart.LeftEye => leftEye ? leftEye.position : transform.position,
+            HitPart.RightEye => rightEye ? rightEye.position : transform.position,
+            HitPart.Orifice => orifice ? orifice.position : transform.position,
+            _ => WorldSpaceCenter()
+        };
+
+        internal HitPart PartAt(Vector3 point)
+        {
+            var part = HitPart.Body;
+            float best = PartRadius * PartRadius;
+            foreach (var candidate in new[] { HitPart.LeftEye, HitPart.RightEye, HitPart.Orifice })
+            {
+                float distance = (AttachmentOf(candidate) - point).sqrMagnitude;
+                if (distance >= best) continue;
+                best = distance;
+                part = candidate;
+            }
+            return part;
+        }
+
+        protected override void OnTakeDamage(float damage) { }
+
+        private void LightOrifice()
+        {
+            if (orificeGlow) return;
+            orificeGlow = GenewormSpawn.Create(this, orifice ? orifice : transform);
+        }
+
+        internal void ForgetOrifice(GenewormSpawn spawn)
+        {
+            if (orificeGlow == spawn) orificeGlow = null;
+        }
+
+        protected override void OnDie()
+        {
+            activity = Activity.Dead;
+            eventPending = secondEventPending = false;
+            spitting = false;
+            if (orificeGlow) Destroy(orificeGlow.gameObject);
+            orificeGlow = null;
+            if (leftEyeGlow) Destroy(leftEyeGlow);
+            if (rightEyeGlow) Destroy(rightEyeGlow);
+            leftEyeGlow = rightEyeGlow = null;
+            foreach (var cloud in FindObjectsByType<GeneWormCloud>(FindObjectsSortMode.None))
+                if (cloud) Destroy(cloud.gameObject);
+            PlayVoice("geneworm_death");
+            Play("death", true);
+            actionEnd = Time.time + DeathTime;
+        }
+
+        public override void HandleForceChangeState(string newState)
+        {
+            if (IsDead || !Enum.TryParse<Activity>(newState, true, out var next)) return;
+            switch (next)
+            {
+                case Activity.Idle: FinishAction(); break;
+                case Activity.Entry: StartAction(next, "entry", EntryTime); break;
+                case Activity.Slash: Slash(); break;
+                case Activity.Spit:
+                    StartAction(next, "dattack" + Random.Range(1, 4), DAttackTime, SpitStart);
+                    break;
+                case Activity.Spawn:
+                    LightOrifice();
+                    StartAction(next, "bigpain4", BigPain4Time, LaunchSpawnEvent);
+                    break;
+                case Activity.Mad: StartAction(next, "mad", MadTime, HitWallEvent); break;
+                case Activity.Scream:
+                    StartAction(next, Random.value < .5f ? "scream1" : "scream2", ScreamTime);
+                    break;
+                case Activity.EyePain:
+                    StartAction(next, Random.value < .5f ? "eyepain1" : "eyepain2", EyePainTime);
+                    break;
+                case Activity.Pain: StartAction(next, "bigpain1", BigPain1Time); break;
+            }
+        }
+
+        protected override void HandleStateChange()
+        {
+            if (activity == Activity.Idle) EnterIdle();
+        }
+
+        private void Play(string clip, bool restart = false)
+        {
+            if (!animator) return;
+            if (!restart && clip == sequence) return;
+            sequence = clip;
+            animator.CrossFadeInFixedTime("Base Layer." + clip, .2f, 0, 0f);
+        }
+
+        internal void PlayVoice(string name, float pitch = 1f)
+        {
+            var clip = Plugin.Instance.LoadAsset<AudioClip>(AudioPath + name + ".wav");
+            if (!voice || !clip) return;
+            voice.pitch = pitch;
+            voice.PlayOneShot(clip);
+        }
+
+        internal static float ScriptDuration(string clip, float importedDuration) => clip.ToLowerInvariant() switch
+        {
+            "idle" => IdleTime,
+            "idlepain" => 120f / 35f,
+            "idlepain2" => 120f / 45f,
+            "idlepain3" => 120f / 60f,
+            "melee1" => Melee1Time,
+            "melee2" => Melee2Time,
+            "melee3" => Melee3Time,
+            "dattack1" => DAttackTime,
+            "dattack2" => DAttackTime,
+            "dattack3" => DAttackTime,
+            "eyepain1" => EyePainTime,
+            "eyepain2" => EyePainTime,
+            "bigpain1" => BigPain1Time,
+            "bigpain2" => BigPain2Time,
+            "bigpain3" => BigPain3Time,
+            "bigpain4" => BigPain4Time,
+            "mad" => MadTime,
+            "scream1" => ScreamTime,
+            "scream2" => ScreamTime,
+            "death" => DeathTime,
+            "entry" => EntryTime,
+            _ => importedDuration
+        };
+
+        internal static bool LoopingSequence(string clip) => clip.ToLowerInvariant()
+            is "idle" or "idlepain" or "idlepain2" or "idlepain3";
     }
 }

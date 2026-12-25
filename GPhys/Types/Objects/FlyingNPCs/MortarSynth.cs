@@ -95,7 +95,9 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
         public void RangeAttack(RangeAttackType type) => currentState = type == RangeAttackType.Mortar ? State.Attack1 : State.Attack2;
 
-        public void RangeAttackFire(RangeAttackType type)
+        public void RangeAttackFire(RangeAttackType type) => RangeAttackFire(type, null);
+
+        private void RangeAttackFire(RangeAttackType type, Vector3? possessedAim)
         {
             hasAttacked = true;
             float animLength = 2.500f;
@@ -103,34 +105,66 @@ namespace GPhys.Types.Objects.FlyingNPCs
             {
                 case RangeAttackType.Mortar:
                     animator.Play("Kerplunk");
-                    this.DelayedAction(0.69f, () => FireMortar());
+                    this.DelayedAction(.69f, () =>
+                    {
+                        if (!possessedAim.HasValue) FireMortar();
+                        else if (isBeingMindControlled && !IsDead) FireMortarAt(possessedAim.Value, true);
+                    });
                     break;
                 case RangeAttackType.Bolt:
                     string bolt = RandomBool() ? "Zap1" : "Zap2";
                     float boltDelay = bolt == "Zap1" ? 0.07f : 0.1f;
                     animator.CrossFade(bolt, 0.2f);
-                    this.DelayedAction(boltDelay, () => FireBolt());
+                    this.DelayedAction(boltDelay, () =>
+                    {
+                        if (!possessedAim.HasValue) FireBolt();
+                        else if (isBeingMindControlled && !IsDead) StartCoroutine(Bolt(possessedAim));
+                    });
                     break;
             }
-            this.DelayedAction(animLength, () => animator.CrossFade("Idle", 0.2f));
+            this.DelayedAction(animLength, () =>
+            {
+                if (IsDead) return;
+                animator.CrossFade("Idle", .2f);
+                if (possessedAim.HasValue) hasAttacked = false;
+            });
+        }
+
+        protected internal override float PossessedAttackInterval => 1.35f;
+
+        protected internal override bool UsePossessedAbility(Vector3 aim, bool reload)
+        {
+            if (reload) return false;
+            if (!hasAttacked) RangeAttackFire(RangeAttackType.Mortar, PossessionAimPoint(aim, 30f));
+            return true;
+        }
+
+        protected internal override bool UsePossessedSecondary(Vector3 aim)
+        {
+            if (!hasAttacked) RangeAttackFire(RangeAttackType.Bolt, PossessionAimPoint(aim, 30f));
+            return true;
         }
 
         public void FireMortar()
         {
-            if(currentTarget == null) return;
+            if (currentTarget) FireMortarAt(currentTarget.position);
+        }
+
+        private void FireMortarAt(Vector3 point, bool possessed = false)
+        {
 
             this.EmitSound("mortar_fire");
             Vector3 spawnPos = transform.FindBone("project").position;
-            Vector3 direction = (currentTarget.position - spawnPos).normalized;
-            float power = 10f;
+            Vector3 direction = (point - spawnPos).normalized;
+            float power = 20f;
             CombineBall mortar = Plugin.Instance.SpawnCombineBall(spawnPos, Quaternion.identity, direction * power);
             if(mortar != null)
             {
                 Physics.IgnoreCollision(mortar.GetComponent<Collider>(), GetComponent<Collider>());
-                mortar.rb.useGravity = true;
+                mortar.MakeMortar(this);
             }
             currentState = State.Hunt;
-            this.DelayedAction(2.500f - 0.19f, () => hasAttacked = false);
+            if (!possessed) this.DelayedAction(2.500f - 0.19f, () => hasAttacked = false);
         }
 
         public void Shockwave()
@@ -177,46 +211,58 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
         public void FireBolt() => StartCoroutine(Bolt());
 
-        public IEnumerator Bolt()
+        public IEnumerator Bolt() => Bolt(null);
+
+        private IEnumerator Bolt(Vector3? possessedAim)
         {
-            if (currentTarget == null) yield break;
+            if (!possessedAim.HasValue && currentTarget == null) yield break;
             Transform leftHand = transform.FindBone("LArm Tip Bone").GetChild(1);
             Transform rightHand = transform.FindBone("RArm Tip Bone").GetChild(1);
             ParticleSystem leftGlow = leftHand.GetComponent<ParticleSystem>();
             ParticleSystem rightGlow = rightHand.GetComponent<ParticleSystem>();
             leftGlow.Play();
             rightGlow.Play();
-            leftLaser = ShootLibrary.Instance.FireLaser(BulletType.Laser, leftHand.position, currentTarget.position, transform, null, 0.2f);
-            rightLaser = ShootLibrary.Instance.FireLaser(BulletType.Laser, rightHand.position, currentTarget.position, transform, null, 0.2f);
+            leftLaser = ShootLibrary.Instance.FireLaser(BulletType.Laser, leftHand.position, possessedAim ?? currentTarget.position, transform, null, 0.2f);
+            rightLaser = ShootLibrary.Instance.FireLaser(BulletType.Laser, rightHand.position, possessedAim ?? currentTarget.position, transform, null, 0.2f);
             var l = leftLaser;
             var r = rightLaser;
             float duration = 0.5f;
             float elapsed = 0f;
             while (elapsed < duration)
             {
-                if (currentTarget == null)
+                if (IsDead || (possessedAim.HasValue ? !isBeingMindControlled : currentTarget == null))
                     break;
+                Vector3 point = possessedAim ?? currentTarget.position;
                 if (l != null && r != null)
                 {
                     l.SetOrigin(leftHand.position);
-                    l.SetTarget(currentTarget.position);
+                    l.SetTarget(point);
                     r.SetOrigin(rightHand.position);
-                    r.SetTarget(currentTarget.position);
+                    r.SetTarget(point);
                 }
                 elapsed += Time.deltaTime;
                 yield return null;
             }
-            l.Deactivate();
-            r.Deactivate();
+            l?.Deactivate();
+            r?.Deactivate();
             leftGlow.Stop();
             rightGlow.Stop();
             currentState = State.Hunt;
-            hasAttacked = false;
+            if (!possessedAim.HasValue) hasAttacked = false;
         }
 
         public void FixedUpdate() => UpdateMovement();
 
         public Vector3 randomPath;
+
+        protected internal override bool DrivePossessedFlight(Vector3 input, Vector3 forward, bool sprint)
+        {
+            if (!rb) return false;
+            flightTime += Time.fixedDeltaTime;
+            transform.GetChild(0).localPosition = new Vector3(0f, Mathf.Sin(flightTime * 1.5f) * .5f, 0f);
+            SteerFlight(input * flySpeed * (sprint ? 1.5f : 1f), forward);
+            return true;
+        }
 
         public void UpdateMovement()
         {
@@ -225,6 +271,9 @@ namespace GPhys.Types.Objects.FlyingNPCs
             float dopplerFactor = 1f + Vector3.Dot(velocity, (Camera.main.transform.position - transform.position).normalized) / 343f;
             float pitch = Mathf.Clamp(iPitch / 100f * dopplerFactor, 0.5f, 2.5f);
             loop.pitch = Mathf.Lerp(loop.pitch, pitch, 1f - Mathf.Exp(-10f * Time.deltaTime));
+
+            if (HoldsNetworkedFlight(rb))
+                return;
 
             if (currentState == State.Dying)
                 return;
@@ -257,8 +306,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
                 Vector3 desiredDir = toTarget.normalized;
                 Vector3 desiredVel = desiredDir * flySpeed;
 
-                flyVelocity = Vector3.MoveTowards(flyVelocity, desiredVel, (flyVelocity.magnitude < desiredVel.magnitude ? flyAcceleration : flyDeceleration) * Time.deltaTime);
-                rb.velocity = flyVelocity;
+                SteerFlight(desiredVel, Vector3.zero);
                 if (flyVelocity.sqrMagnitude > 0.1f)
                 {
                     Quaternion targetRot = currentTarget != null
@@ -274,9 +322,18 @@ namespace GPhys.Types.Objects.FlyingNPCs
                 flyVelocity = Vector3.MoveTowards(flyVelocity, Vector3.zero, flyDeceleration * Time.deltaTime);
                 rb.velocity = flyVelocity;
 
-                // if theyre too close and we have a target, kill them by releasing a shockwave.
+                // too close!! shockwave them
 
             }
+        }
+
+        private void SteerFlight(Vector3 desiredVelocity, Vector3 heading)
+        {
+            float acceleration = flyVelocity.sqrMagnitude < desiredVelocity.sqrMagnitude ? flyAcceleration : flyDeceleration;
+            flyVelocity = Vector3.MoveTowards(flyVelocity, desiredVelocity, acceleration * Time.deltaTime);
+            rb.velocity = flyVelocity;
+            if (heading.sqrMagnitude > .001f)
+                transform.rotation = Quaternion.RotateTowards(transform.rotation, Quaternion.LookRotation(heading), flyTurnSpeed * Time.deltaTime * 60f);
         }
 
         public override void Gib()
@@ -316,14 +373,14 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
             // looks for any targets to, yeah.
             // npc check first, closest and lowest health wins, dead get ignored.
-            GNPC[] allGNPCs = Plugin.SpawnedGNPCs_GNPCType.ToArray();
+            GNPC[] allGNPCs = GNPC.TargetableNPCs.ToArray();
             Transform closest = null;
             float closestDistance = float.MaxValue;
             float lowestHealth = float.MaxValue;
             for (int i = 0; i < allGNPCs.Length; i++)
             {
                 GNPC npc = allGNPCs[i];
-                if (npc == null || npc.NpcClass == NpcClass || npc.IsDead)
+                if (npc == null || npc.IsDead || !(SourceMapCanTarget?.Invoke(npc.transform) ?? npc.NpcClass != NpcClass))
                     continue;
                 if (!CanSee(npc.transform))
                 {
@@ -338,9 +395,8 @@ namespace GPhys.Types.Objects.FlyingNPCs
                 }
             }
 
-            // also check for player, player is mainly a priority
             Transform player = GlobalGorillaTransform;
-            if (player != null && CanSee(player))
+            if (player != null && SourceMapCanTarget?.Invoke(player) != false && CanSee(player))
             {
                 float distance = Vector3.Distance(transform.position, player.position);
                 float health = GTHealth.Instance.currentHealth;

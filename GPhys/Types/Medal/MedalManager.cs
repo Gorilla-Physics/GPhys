@@ -77,18 +77,12 @@ namespace GPhys.Types.Medal
             SendRequest(request);
         }
 
-        /// <summary>
-        /// Synchronous wrapper for async request. Use this for convenience in non-async contexts.
-        /// </summary>
         public void SendRequest(MedalRequest request)
         {
-            // Fire and forget, log exceptions inside the async method
+            // throw it over the fence. if it blows up the async one logs it
             Task.Run(() => SendRequestAsync(request)).ConfigureAwait(false);
         }
 
-        /// <summary>
-        /// Asynchronously sends the Medal request to the local Medal API.
-        /// </summary>
         public async Task SendRequestAsync(MedalRequest request)
         {
             try
@@ -101,17 +95,17 @@ namespace GPhys.Types.Medal
 
                     if (response.IsSuccessStatusCode)
                     {
-                        Debug.Log($"Medal request sent successfully: {response.StatusCode}");
+                        Log.Info($"Medal request sent successfully: {response.StatusCode}");
                     }
                     else
                     {
-                        Debug.LogError($"Medal request failed: {response.StatusCode} - {await response.Content.ReadAsStringAsync().ConfigureAwait(false)}");
+                        Log.Error($"Medal request failed: {response.StatusCode} - {await response.Content.ReadAsStringAsync().ConfigureAwait(false)}");
                     }
                 }
             }
             catch (Exception ex)
             {
-                Debug.LogError($"Exception during Medal request: {ex}");
+                Log.Error($"Exception during Medal request: {ex}");
             }
         }
     }

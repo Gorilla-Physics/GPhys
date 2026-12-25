@@ -73,3 +73,57 @@ GPhys/Types/YueSoftbodyPhysics/PositionTracker.cs
 GPhys/Types/YueSoftbodyPhysics/YueSoftbodyPhysics.cs
 
  Written by Marcel Remmers � for Yuetility 10.06.22
+
+===============================================================================
+
+GPhys/ThirdParty/SourceDsp/dsp_presets.txt
+GPhys/Types/SourceDsp/*.cs
+
+Valve Source engine DSP
+-----------------------
+dsp_presets.txt is Valve Corporation's preset table, taken verbatim from Half-Life 2
+(hl2/scripts/dsp_presets.txt) and embedded unchanged, because the preset numbers are the
+sound of the game and transcribing them would change it.
+
+The C# files under GPhys/Types/SourceDsp are a port of the DSP system in Valve's Source
+engine - snd_dsp.cpp, the DAS room detection in snd_dma.cpp, and COM_Parse from common.cpp.
+The structure, the algorithms, the fixed point arithmetic and the constants are Valve's.
+
+Copyright (c) Valve Corporation. All rights reserved.
+
+Source engine code is made available by Valve under the Source SDK license, which permits
+non-commercial use in modifications of Valve games and requires that the copyright notice be
+retained. Half-Life, Source and Valve are trademarks of Valve Corporation. GPhys is not
+affiliated with or endorsed by Valve.
+
+Anyone redistributing GPhys commercially must remove these files and this port.
+
+
+===============================================================================
+
+GPhys/Hud/context_menu.bin
+GPhys/Types/ContextMenu/*.cs
+
+The icons are the Silk icon set 1.3 by Mark James (famfamfam.com), licensed under
+Creative Commons Attribution 2.5: https://creativecommons.org/licenses/by/2.5/
+The menu skin and the big icons are from Garry's Mod, and the menu itself is a port of its
+Lua context menu and properties. Garry's Mod is by Facepunch Studios, which GPhys is not
+affiliated with.
+
+
+===============================================================================
+
+GPhys/Types/Objects/Gonarch.cs
+GPhys/Types/Objects/Gonarch.Effects.cs
+NPCs/Gonarch and part of HL2FX/SourceParticles.bytes in the gphys bundle
+
+The Gonarch is a port of npc_vj_xen_gonarch from Lawrence's "[VJ] Black Mesa Source : XEN NPC",
+used with permission, and of the parts of VJ Base by DrVrej it is built on. Her model,
+animations, sounds, music and particles come from that addon, and were made by
+Crowbar Collective for Black Mesa.
+  XEN NPC by Lawrence:          https://steamcommunity.com/sharedfiles/filedetails/?id=1934774464
+  VJ Base by DrVrej:            https://steamcommunity.com/sharedfiles/filedetails/?id=131759821
+  Black Mesa, Crowbar Collective: https://www.crowbarcollective.com
+
+The Gonarch and Half-Life belong to Valve Corporation. GPhys is not affiliated with or
+endorsed by Valve, Crowbar Collective, Lawrence or DrVrej.

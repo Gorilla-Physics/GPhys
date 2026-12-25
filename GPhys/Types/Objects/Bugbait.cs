@@ -25,6 +25,7 @@ namespace GPhys.Types.Objects
     {
         public class Bait : MonoBehaviour
         {
+            private bool hasHit;
             public Action<Vector3> onHit;
             public static Bait CreateBait(Vector3 velocity, Vector3 position, Action<Vector3> onHit)
             {
@@ -47,44 +48,82 @@ namespace GPhys.Types.Objects
 
             public void OnCollisionEnter(Collision collision)
             {
-                Destroy(gameObject, 0.01f);
-                onHit?.Invoke(collision.contacts[0].point);
+                if (hasHit || collision.contactCount == 0) return;
+                hasHit = true;
+                Destroy(gameObject, .01f);
+                onHit?.Invoke(collision.GetContact(0).point);
             }
         }
 
         public bool isThrowing = false;
 
-        // wrote this code on mah birthday >:3
+        private int throwSequence;
+
         public override void OnGripRelease(Vector3 velocity)
         {
-            if(!isThrowing)
+            if (!isThrowing && devHoldable && devHoldable.isMine && devHoldable.isHeld)
             {
-                this.transform.FindBone("bugbait").gameObject.SetActive(false);
-                isThrowing = true;
-                Bait.CreateBait(velocity, transform.position, (Vector3 hitPoint) =>
-                {
-                    isThrowing = false;
-                    this.transform.FindBone("bugbait").gameObject.SetActive(true);
-                    Debug.Log($"Bugbait hit at {hitPoint}");
-                    Antlion.BugbaitHit(hitPoint);
-                    EmitSound(hitPoint, "bugbait_impact" + (RandomBool() ? 1 : 3));
-                });
+                GPhys.PhysNetwork.PhysNetworking.SendWeaponAction(devHoldable, "bugbaitthrow",
+                    GPhys.Types.Networking.WeaponNetworkMessage.FormatVector(velocity));
+                ThrowBait(velocity, true);
             }
             base.OnGripRelease(velocity);
         }
 
+        internal void ReplayThrow(string payload)
+        {
+            if (!string.IsNullOrEmpty(payload) && GPhys.Types.Networking.WeaponNetworkMessage.TryReadVector(payload, out var velocity) &&
+                velocity.sqrMagnitude <= 10000f) ThrowBait(velocity, false);
+        }
+
+        private GameObject LocalBugbaitOwner
+        {
+            get
+            {
+                var player = GPhys.Abstracts.GNPC.GlobalGorillaTransform;
+                return player ? player.gameObject : gameObject;
+            }
+        }
+
+        private void ThrowBait(Vector3 velocity, bool authoritative)
+        {
+            if (isThrowing) return;
+            var model = transform.FindBone("bugbait");
+            if (!model) return;
+            model.gameObject.SetActive(false);
+            isThrowing = true;
+            int sequence = ++throwSequence;
+            void RestoreBait()
+            {
+                if (!this || sequence != throwSequence) return;
+                isThrowing = false;
+                if (model) model.gameObject.SetActive(true);
+            }
+            var bait = Bait.CreateBait(velocity, transform.position, hitPoint =>
+            {
+                RestoreBait();
+                if (!this) return;
+                if (authoritative && !Maps.Source.SourceEntityIO.NotifyBugbait(hitPoint, LocalBugbaitOwner, false))
+                    Antlion.BugbaitHit(hitPoint);
+                EmitSound(hitPoint, "bugbait_impact" + (RandomBool() ? 1 : 3));
+            });
+            Destroy(bait.gameObject, 8f);
+            this.DelayedAction(8f, RestoreBait);
+        }
+
         public override void OnTrigger(Vector3 velocity)
         {
-            if (!wasTriggered)
+            if (!wasTriggered && devHoldable && devHoldable.isMine)
             {
                 try
                 {
-                    Antlion.BugbaitHit(transform.position);
+                    if (!Maps.Source.SourceEntityIO.NotifyBugbait(transform.position, LocalBugbaitOwner, true))
+                        Antlion.BugbaitHit(transform.position);
                     this.EmitSound("bugbait_squeeze" + RandomInt(1, 3));
                 }
                 catch (Exception e)
                 {
-                    Debug.LogError($"[GPhys] Error calling Antlion.BugbaitHit: {e.Message}");
+                    Log.Error($"Error calling Antlion.BugbaitHit: {e.Message}");
                 }
             }
             base.OnTrigger(velocity);

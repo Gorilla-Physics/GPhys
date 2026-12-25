@@ -42,7 +42,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
         public float chaseSpeed = 18f;
         public float burstSpeed = 25f;
         public float attackRange = 3.2f;
-        public float attackDamage = 40f;
+        public float attackDamage = 20f;
         public float attackCooldown = 0.85f;
         public float turnSpeed = 12f;
         public float patrolRadius = 16f;
@@ -118,7 +118,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
         protected override void Start()
         {
             isCombine = true;
-            maxHealth = 60f;
+            maxHealth = 25f;
             base.Start();
 
             rb = GetComponent<Rigidbody>();
@@ -152,6 +152,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
         protected override void Update()
         {
+            if (IsNetworkReplica) return;
             base.Update();
             if (isDead) return;
 
@@ -180,7 +181,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
                 target = null;
             }
 
-            // check if it can damage based on distance
+            // close enough to cut something?
             if (distanceToTarget <= attackRange && Time.time >= lastAttackTime + attackCooldown)
             {
                 // can damage
@@ -313,7 +314,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
             if (Time.time - lastNPCCacheTime > npcCacheInterval)
             {
                 cachedNPCs.Clear();
-                cachedNPCs.AddRange(Plugin.EmulateFindGNPC());
+                cachedNPCs.AddRange(GNPC.FindTargets());
                 lastNPCCacheTime = Time.time;
             }
 
@@ -347,7 +348,6 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
         public override void HandleForceChangeState(string newState)
         {
-            // find the state enum value
             if (Enum.TryParse<State>(newState, out State parsedState))
             {
                 ChangeState(parsedState);
@@ -636,6 +636,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
         private void OnCollisionEnter(Collision collision)
         {
+            if (IsNetworkReplica) return;
             if (Time.time - lastCollisionTime < 0.1f) return;
             lastCollisionTime = Time.time;
 

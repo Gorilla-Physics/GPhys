@@ -44,7 +44,7 @@ namespace GPhys.Types
                 {
                     coreAlpha = overrideAlpha;
                 }
-                // keep alpha
+                // alpha stays how it was
                 mist.startColor = new Color(color.r, color.g, color.b, mistAlpha);
                 core.startColor = new Color(color.r, color.g, color.b, coreAlpha);
             }

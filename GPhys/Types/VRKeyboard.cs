@@ -85,11 +85,11 @@ namespace GPhys.Types
             {
                 RegisterSteamVREvents();
                 _isInitialized = true;
-                Debug.Log("[VRKeyboard] Initialized successfully");
+                Log.Info("[VRKeyboard] Initialized successfully");
             }
             catch (Exception ex)
             {
-                Debug.LogError($"[VRKeyboard] Failed to initialize: {ex.Message}");
+                Log.Error($"[VRKeyboard] Failed to initialize: {ex.Message}");
             }
         }
 
@@ -122,7 +122,7 @@ namespace GPhys.Types
         {
             if (!_isInitialized)
             {
-                Debug.LogError("[VRKeyboard] Not initialized. Cannot show keyboard.");
+                Log.Error("[VRKeyboard] Not initialized. Cannot show keyboard.");
                 return null;
             }
 
@@ -146,18 +146,18 @@ namespace GPhys.Types
                     );
 
                     OnKeyboardShown?.Invoke(session);
-                    Debug.Log($"[VRKeyboard] Keyboard shown for session: {session.SessionId}");
+                    Log.Info($"[VRKeyboard] Keyboard shown for session: {session.SessionId}");
                 }
                 else
                 {
-                    Debug.LogError("[VRKeyboard] SteamVR overlay not available");
+                    Log.Error("[VRKeyboard] SteamVR overlay not available");
                 }
 
                 return session;
             }
             catch (Exception ex)
             {
-                Debug.LogError($"[VRKeyboard] Failed to show keyboard: {ex.Message}");
+                Log.Error($"[VRKeyboard] Failed to show keyboard: {ex.Message}");
                 return null;
             }
         }
@@ -172,11 +172,11 @@ namespace GPhys.Types
                 overlay?.HideKeyboard();
 
                 CloseCurrentSession();
-                Debug.Log("[VRKeyboard] Keyboard hidden");
+                Log.Info("[VRKeyboard] Keyboard hidden");
             }
             catch (Exception ex)
             {
-                Debug.LogError($"[VRKeyboard] Failed to hide keyboard: {ex.Message}");
+                Log.Error($"[VRKeyboard] Failed to hide keyboard: {ex.Message}");
             }
         }
 
@@ -262,7 +262,7 @@ namespace GPhys.Types
             }
             catch (Exception ex)
             {
-                Debug.LogError($"[VRKeyboard] Error processing keyboard input: {ex.Message}");
+                Log.Error($"[VRKeyboard] Error processing keyboard input: {ex.Message}");
             }
         }
 
@@ -274,11 +274,11 @@ namespace GPhys.Types
             {
                 OnKeyboardClosed?.Invoke(_currentSession);
                 CloseCurrentSession();
-                Debug.Log("[VRKeyboard] Keyboard closed by system");
+                Log.Info("[VRKeyboard] Keyboard closed by system");
             }
             catch (Exception ex)
             {
-                Debug.LogError($"[VRKeyboard] Error handling keyboard close: {ex.Message}");
+                Log.Error($"[VRKeyboard] Error handling keyboard close: {ex.Message}");
             }
         }
 

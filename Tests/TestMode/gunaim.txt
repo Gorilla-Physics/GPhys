@@ -1,0 +1,42 @@
+wait_ready 300
+spawn "Hunter Chopper" 0 0 30
+wait 5
+find Chopper.Gun
+find Shot
+find HunterChopper_P(Clone)
+wait 1.5
+find Chopper.Gun
+find Shot
+find HunterChopper_P(Clone)
+wait 1.5
+find Chopper.Gun
+find Shot
+find HunterChopper_P(Clone)
+wait 1.5
+find Chopper.Gun
+find Shot
+find HunterChopper_P(Clone)
+wait 1.5
+find Chopper.Gun
+find Shot
+find HunterChopper_P(Clone)
+wait 1.5
+find Chopper.Gun
+find Shot
+find HunterChopper_P(Clone)
+wait 1.5
+find Chopper.Gun
+find Shot
+find HunterChopper_P(Clone)
+wait 1.5
+find Chopper.Gun
+find Shot
+find HunterChopper_P(Clone)
+wait 1.5
+camera follow AttackChopper 9 2
+wait 1
+screenshot gunaim/a.png
+wait 2
+screenshot gunaim/b.png
+errors 5
+quit

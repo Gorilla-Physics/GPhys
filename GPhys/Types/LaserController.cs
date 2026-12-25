@@ -23,6 +23,7 @@ namespace GPhys.Types
 {
     public class LaserController : MonoBehaviour
     {
+        internal bool AffectsMap = true;
         private BulletConfig config;
         private Transform shooterTransform;
         private System.Action<Transform, float, Vector3> onHit;
@@ -76,6 +77,7 @@ namespace GPhys.Types
             burnWorldLoop = PrecacheAsset<AudioClip>("laser_burn");
 
             audioSource = new GameObject("LaserAudio").AddComponent<AudioSource>();
+            audioSource.transform.SetParent(transform, true);
             audioSource.loop = true;
             audioSource.spatialBlend = 1f;
             audioSource.clip = burnWorldLoop;
@@ -170,22 +172,25 @@ namespace GPhys.Types
                     hitNormal = hit.normal;
                     bool didHit = false;
 
-                    if (hitTransform != null && !ignoredTransforms.Contains(hitTransform) && hitTransform != shooterTransform && hitTransform.root != shooterTransform.root)
+                    if (AffectsMap && hitTransform != null && !ignoredTransforms.Contains(hitTransform) &&
+                        hitTransform != shooterTransform && (!shooterTransform || hitTransform.root != shooterTransform.root || ShootLibrary.IsRemotePlayer(hitTransform)))
                     {
                         float damage = config.damage * damageMultiplier;
                         onHit?.Invoke(hitTransform, damage, hitPoint);
 
-                        if (hitTransform.root == GorillaTagger.Instance.transform.root)
+                        if (ShootLibrary.IsLocalPlayer(hitTransform))
                         {
                             GTHealth.Instance.Damage(damage, GTHealth.DamageType.Bullet, ShootLibrary.GetShooterName(shooterTransform));
                             BloodSystem.SplashBlood(hitPoint);
                             didHit = true;
                         }
-                        else if (hitTransform.TryGetComponent(out GNPC npc))
+                        else if (hit.collider.GetComponentInParent<GNPC>() is { } npc)
                         {
                             npc.TakeDamage(damage, ShootLibrary.GetShooterName(shooterTransform));
                             didHit = true;
                         }
+                        else didHit = Objects.RetroPlayerTargets.DamageHit(hit.collider, damage, GTHealth.DamageType.Bullet,
+                            ShootLibrary.GetShooterName(shooterTransform), shooterTransform ? shooterTransform.GetComponentInParent<GNPC>() : null);
                         audioSource.transform.position = hitPoint;
                         if (didHit)
                         {

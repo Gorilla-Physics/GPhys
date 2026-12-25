@@ -15,7 +15,9 @@
 
 using GorillaLocomotion;
 using GPhys.Abstracts;
+using GPhys.Types.Gore;
 using GPhys.Types.Maps;
+using GPhys.Types.Maps.GoldSrc;
 using GPhys.Types.Objects;
 using System;
 using System.Collections;
@@ -160,12 +162,14 @@ namespace GPhys.Types
         public ColliderMode mode = ColliderMode.Default;
 
         public AudioSource soundPlayer;
+        public AudioSource footstepPlayer;
         public Dictionary<string, AudioClip> soundEffects = new Dictionary<string, AudioClip>();
         public Dictionary<AudioClip, string> captionTokens = new Dictionary<AudioClip, string>();
         public List<HEVExtension> extensions = new List<HEVExtension>();
 
         private Queue<HEVSuitSequence> scheduledSequences = new Queue<HEVSuitSequence>();
         private bool sequencePlaying = false;
+        private bool bundleInitialized;
 
         public bool hevEquiped = false;
 
@@ -180,6 +184,7 @@ namespace GPhys.Types
 
         public bool debugHands = false;
 
+        internal static bool IsDesktop => !XRSettings.isDeviceActive || Instance?.isPCOrConsoleMode == true;
         public bool isPCOrConsoleMode = false;
         public bool wasPCConsoleBefore = false;
 
@@ -215,6 +220,10 @@ namespace GPhys.Types
         private Vector3 currentVelocity = Vector3.zero;
         private bool isEmoting = false;
         private GroundDetector groundDetector;
+
+        internal Vector3 DesktopVelocity => currentVelocity;
+        internal bool DesktopGrounded => groundDetector == null || groundDetector.IsGrounded;
+        internal bool DesktopCrouching => _isCrouching;
 
         private float _strafeAcceleration = 12f;
         private float _maxAirStrafeSpeed = 6f;
@@ -294,6 +303,31 @@ namespace GPhys.Types
         public GPhysHoldable[] allHoldables;
         public GPhysHoldable currentHoldable;
 
+        public bool flashlightOn = false;
+        private readonly HEVFlashlight flashlight = new();
+        private Texture2D flashlightTexture;
+        private readonly DesktopPropPickup desktopProps = new();
+        private GTPlayer physicsHandPlayer;
+        private PlayerPhysicsHand leftPhysicsHand, rightPhysicsHand;
+        internal static HEVSuit WeaponGripSuit { get; private set; }
+        private readonly WeaponSupportGrip weaponGrip = new();
+        private readonly LeftHeldGrip leftHeldGrip = new();
+
+        public void ForceDropCarriedObjects()
+        {
+            desktopProps.Release();
+            leftPhysicsHand?.ForceReleaseCarried();
+            rightPhysicsHand?.ForceReleaseCarried();
+        }
+        private GPhysHoldable gripWeapon;
+        private WeaponGripGeometry gripGeometry;
+        private Quaternion gripGunInRight = Quaternion.identity;
+        private Vector3 gripPumpStart;
+        private readonly OffHandLock offHandLock = new();
+        private FingerCurl supportCurl = FingerCurl.Cradle;
+        private float itemSeat;
+        private bool leftGripWasDown;
+
         public void SetSquad(Squad squad)
         {
             currentSquad = squad;
@@ -330,7 +364,7 @@ namespace GPhys.Types
             }
             else
             {
-                Debug.LogWarning($"Sound '{name}' not found in HEVSuit sound effects.");
+                Log.Warn($"Sound '{name}' not found in HEVSuit sound effects.");
             }
         }
 
@@ -338,7 +372,7 @@ namespace GPhys.Types
         {
             if (index < 0 || index >= soundEffects.Count)
             {
-                Debug.LogWarning($"Sound index '{index}' is out of range.");
+                Log.Warn($"Sound index '{index}' is out of range.");
                 return;
             }
 
@@ -438,7 +472,7 @@ namespace GPhys.Types
 
             if (m_iGeigerRange > 25)
             {
-                pct = 0; // No sound if farther than 25 units
+                pct = 0;
             }
             else if (m_iGeigerRange > 20)
             {
@@ -514,196 +548,238 @@ namespace GPhys.Types
             {
                 deathSoundType = Plugin.HEVDeathSound.Value;
             }
+
+            InitHands();
+            if (groundDetector == null && GorillaTagger.Instance != null)
+            {
+                groundDetector = GorillaTagger.Instance.AddComponent<GroundDetector>();
+                groundDetector.groundLayers = LayerMask.GetMask("Gorilla Object", "Default", "NoMirror");
+            }
+
+            InitializeBundleContent();
+        }
+
+        public void InitHands()
+        {
+            GTPlayer player = GTPlayer.Instance;
+            if (player == null) return;
+            if (leftHEVHand == null && player.LeftHand.controllerTransform != null)
+                leftHEVHand = new HEVHand(true, player.LeftHand.controllerTransform);
+            if (rightHEVHand == null && player.RightHand.controllerTransform != null)
+                rightHEVHand = new HEVHand(false, player.RightHand.controllerTransform);
+        }
+
+        private void BuildSequences()
+        {
+            predefinedSequences.Clear();
             predefinedSequences.Add("logon", new HEVSuitSequence().AddStep("bell").AddStep("_period").AddStep("hev_logon").AddStep("_comma").AddStep("powerarmor_on").AddStep("_comma")
                 .AddStep("atmospherics_on").AddStep("_comma").AddStep("vitalsigns_on").AddStep("_comma")
                 .AddStep("automedic_on").AddStep("_comma").AddStep("weaponselect_on").AddStep("_comma").
                 AddStep("munitionview_on").AddStep("_comma").AddStep("communications_on").AddStep("_comma").AddStep("safe_day"));
             predefinedSequences.Add("logon_short", new HEVSuitSequence().AddStep("bell").AddStep("_period").AddStep("hev_logon"));
-
             predefinedSequences.Add("powerup", new HEVSuitSequence().AddStep("battery_pickup").AddStep("power_level_is"));
+        }
 
-            Instantiate(PrecacheAsset<GameObject>("WeaponSelect_P")).AddComponent<GWeaponSelect>();
-            Instantiate(PrecacheAsset<GameObject>("OptionsMenu_P")).AddComponent<OptionsMenu>();
+        public void InitializeBundleContent()
+        {
+            if (bundleInitialized) return;
+            if (Plugin.Instance == null || Plugin.Instance.AssetBundle == null) return;
+            bundleInitialized = true;
 
-            leftHEVHand = new HEVHand(true, GTPlayer.Instance.LeftHand.controllerTransform);
-            rightHEVHand = new HEVHand(false, GTPlayer.Instance.RightHand.controllerTransform);
+            BuildSequences();
 
-            // setup stuff
-            groundDetector = GorillaTagger.Instance.AddComponent<GroundDetector>();
-            groundDetector.groundLayers = LayerMask.GetMask("Gorilla Object", "Default", "NoMirror");
+            GameObject weaponSelectPrefab = PrecacheAsset<GameObject>("WeaponSelect_P");
+            if (weaponSelectPrefab != null)
+                Instantiate(weaponSelectPrefab).AddComponent<GWeaponSelect>();
+            GameObject optionsMenuPrefab = PrecacheAsset<GameObject>("OptionsMenu_P");
+            if (optionsMenuPrefab != null)
+                Instantiate(optionsMenuPrefab).AddComponent<OptionsMenu>();
 
-            ConcreteSounds = new AudioClip[] {
-        PrecacheAsset<AudioClip>("concrete1"), PrecacheAsset<AudioClip>("concrete2"),
-        PrecacheAsset<AudioClip>("concrete3"), PrecacheAsset<AudioClip>("concrete4")
-    };
-            DirtSounds = new AudioClip[] {
-        PrecacheAsset<AudioClip>("dirt1"), PrecacheAsset<AudioClip>("dirt2"),
-        PrecacheAsset<AudioClip>("dirt3"), PrecacheAsset<AudioClip>("dirt4")
-    };
-            GrassSounds = new AudioClip[] {
-        PrecacheAsset<AudioClip>("grass1"), PrecacheAsset<AudioClip>("grass2"),
-        PrecacheAsset<AudioClip>("grass3"), PrecacheAsset<AudioClip>("grass4")
-    };
-            GravelSounds = new AudioClip[] {
-        PrecacheAsset<AudioClip>("gravel1"), PrecacheAsset<AudioClip>("gravel2"),
-        PrecacheAsset<AudioClip>("gravel3"), PrecacheAsset<AudioClip>("gravel4")
-    };
-            MetalSounds = new AudioClip[] {
-        PrecacheAsset<AudioClip>("metal1"), PrecacheAsset<AudioClip>("metal2"),
-        PrecacheAsset<AudioClip>("metal3"), PrecacheAsset<AudioClip>("metal4")
-    };
-            MetalGrateSounds = new AudioClip[] {
-        PrecacheAsset<AudioClip>("metalgrate1"), PrecacheAsset<AudioClip>("metalgrate2"),
-        PrecacheAsset<AudioClip>("metalgrate3"), PrecacheAsset<AudioClip>("metalgrate4")
-    };
-            MudSounds = new AudioClip[] {
-        PrecacheAsset<AudioClip>("mud1"), PrecacheAsset<AudioClip>("mud2"),
-        PrecacheAsset<AudioClip>("mud3"), PrecacheAsset<AudioClip>("mud4")
-    };
-            SandSounds = new AudioClip[] {
-        PrecacheAsset<AudioClip>("sand1"), PrecacheAsset<AudioClip>("sand2"),
-        PrecacheAsset<AudioClip>("sand3"), PrecacheAsset<AudioClip>("sand4")
-    };
-            SloshSounds = new AudioClip[] {
-        PrecacheAsset<AudioClip>("slosh1"), PrecacheAsset<AudioClip>("slosh2"),
-        PrecacheAsset<AudioClip>("slosh3"), PrecacheAsset<AudioClip>("slosh4")
-    };
-            TileSounds = new AudioClip[] {
-        PrecacheAsset<AudioClip>("tile1"), PrecacheAsset<AudioClip>("tile2"),
-        PrecacheAsset<AudioClip>("tile3"), PrecacheAsset<AudioClip>("tile4")
-    };
-            WoodSounds = new AudioClip[] {
-        PrecacheAsset<AudioClip>("wood1"), PrecacheAsset<AudioClip>("wood2"),
-        PrecacheAsset<AudioClip>("wood3"), PrecacheAsset<AudioClip>("wood4")
-    };
-            WoodPanelSounds = new AudioClip[] {
-        PrecacheAsset<AudioClip>("woodpanel1"), PrecacheAsset<AudioClip>("woodpanel2"),
-        PrecacheAsset<AudioClip>("woodpanel3"), PrecacheAsset<AudioClip>("woodpanel4")
-    };
-            HardBootGenericSounds = new AudioClip[] {
-        PrecacheAsset<AudioClip>("hardboot_generic1"), PrecacheAsset<AudioClip>("hardboot_generic2"),
-        PrecacheAsset<AudioClip>("hardboot_generic3"), PrecacheAsset<AudioClip>("hardboot_generic4"),
-        PrecacheAsset<AudioClip>("hardboot_generic5"), PrecacheAsset<AudioClip>("hardboot_generic6"),
-        PrecacheAsset<AudioClip>("hardboot_generic7"), PrecacheAsset<AudioClip>("hardboot_generic8"),
-        PrecacheAsset<AudioClip>("hardboot_generic9")
-    };
-            SoftShoeGenericSounds = new AudioClip[] {
-        PrecacheAsset<AudioClip>("softshoe_generic1"), PrecacheAsset<AudioClip>("softshoe_generic2"),
-        PrecacheAsset<AudioClip>("softshoe_generic4"), PrecacheAsset<AudioClip>("softshoe_generic5"),
-        PrecacheAsset<AudioClip>("softshoe_generic6"), PrecacheAsset<AudioClip>("softshoe_generic7"),
-        PrecacheAsset<AudioClip>("softshoe_generic8")
-    };
-            ChainlinkSounds = new AudioClip[] {
-        PrecacheAsset<AudioClip>("chainlink1"), PrecacheAsset<AudioClip>("chainlink2"),
-        PrecacheAsset<AudioClip>("chainlink3"), PrecacheAsset<AudioClip>("chainlink4")
-    };
-            DuctSounds = new AudioClip[] {
-        PrecacheAsset<AudioClip>("duct1"), PrecacheAsset<AudioClip>("duct2"),
-        PrecacheAsset<AudioClip>("duct3"), PrecacheAsset<AudioClip>("duct4")
-    };
-            LadderSounds = new AudioClip[] {
-        PrecacheAsset<AudioClip>("ladder1"), PrecacheAsset<AudioClip>("ladder2"),
-        PrecacheAsset<AudioClip>("ladder3"), PrecacheAsset<AudioClip>("ladder4")
-    };
-            WadeSounds = new AudioClip[] {
-        PrecacheAsset<AudioClip>("wade1"), PrecacheAsset<AudioClip>("wade2"),
-        PrecacheAsset<AudioClip>("wade3"), PrecacheAsset<AudioClip>("wade4")
-    };
+            InitHands();
+            LoadFootstepSounds();
 
             this.DelayedActionFrames(5, () =>
             {
+                // before the hexagons. pc has its own menu and needs the guns even when those don't show up.
+                BuildLoadout();
+                if (GWeaponSelect.Instance == null) return;
+
                 GWeaponSelect.Instance.AddItem("", -1); // hands
                 GWeaponSelect.Instance.AddItem("ToolGun", 0);
                 GWeaponSelect.Instance.AddItem("Pistol", 1);
                 GWeaponSelect.Instance.AddItem("AR2", 2);
                 GWeaponSelect.Instance.AddItem("Gravity Gun", 3);
                 GWeaponSelect.Instance.AddItem("Physics Gun", 4);
-                GWeaponSelect.Instance.AddItem("Tau Cannon", 5);
                 GWeaponSelect.Instance.AddItem("Rocket Launcher", 6);
                 GWeaponSelect.Instance.AddItem("SMG", 7);
                 GWeaponSelect.Instance.AddItem("Displacer Cannon", 8);
                 GWeaponSelect.Instance.AddItem("Stasis Cannon", 9);
                 GWeaponSelect.Instance.AddItem("Bugbait", 10);
-
-                // load weapons
-                allHoldables = new GPhysHoldable[]
-                {
-                    // ALSO UPDATE PHYSNETWORKING Initialize()!!!! 
-                    Plugin.Instance.SpawnToolGun().GetComponent<GPhysHoldable>(),
-                    Plugin.Instance.SpawnPistol().GetComponent<GPhysHoldable>(),
-                    Plugin.Instance.SpawnAR2().GetComponent<GPhysHoldable>(),
-                    Plugin.Instance.SpawnGravGun().GetComponent<GPhysHoldable>(),
-                    Plugin.Instance.SpawnPhysGun().GetComponent<GPhysHoldable>(),
-                    Plugin.Instance.SpawnTauCannon().GetComponent<GPhysHoldable>(),
-                    Plugin.Instance.SpawnRocketLauncher().GetComponent<GPhysHoldable>(),
-                    Plugin.Instance.SpawnSMG().GetComponent<GPhysHoldable>(),
-                    Plugin.Instance.SpawnDisplacerCannon().GetComponent<GPhysHoldable>(),
-                    Plugin.Instance.SpawnStasisCannon().GetComponent<GPhysHoldable>(),
-                    Plugin.Instance.SpawnBugbait().GetComponent<GPhysHoldable>(),
-                };
+                GWeaponSelect.Instance.AddItem("Shotgun", 11);
+                GWeaponSelect.Instance.AddItem("357", 12);
+                GWeaponSelect.Instance.AddItem("Crossbow", 13);
+                GWeaponSelect.Instance.AddItem("Crowbar", 14);
+                GWeaponSelect.Instance.AddItem("Fists", Networking.GPhysNetworkPlayer.FistsSlot);
+                GWeaponSelect.Instance.AddItem("Sniper Rifle", Networking.GPhysNetworkPlayer.SniperSlot);
+                GWeaponSelect.Instance.AddItem("Portal Gun", Networking.GPhysNetworkPlayer.PortalGunSlot);
             });
+        }
+
+        private void BuildLoadout()
+        {
+            if (!bundleInitialized || allHoldables != null) return;
+            allHoldables = Networking.GPhysNetworkPlayer.CreateLocalHoldables();
+        }
+
+        private void LoadFootstepSounds()
+        {
+            ConcreteSounds = new AudioClip[] {
+        PrecacheAsset<AudioClip>("Assets/BundledAssets/GPhys/Audio/Player/footsteps/concrete1.wav"), PrecacheAsset<AudioClip>("Assets/BundledAssets/GPhys/Audio/Player/footsteps/concrete2.wav"),
+        PrecacheAsset<AudioClip>("Assets/BundledAssets/GPhys/Audio/Player/footsteps/concrete3.wav"), PrecacheAsset<AudioClip>("Assets/BundledAssets/GPhys/Audio/Player/footsteps/concrete4.wav")
+    };
+            DirtSounds = new AudioClip[] {
+        PrecacheAsset<AudioClip>("Assets/BundledAssets/GPhys/Audio/Player/footsteps/dirt1.wav"), PrecacheAsset<AudioClip>("Assets/BundledAssets/GPhys/Audio/Player/footsteps/dirt2.wav"),
+        PrecacheAsset<AudioClip>("Assets/BundledAssets/GPhys/Audio/Player/footsteps/dirt3.wav"), PrecacheAsset<AudioClip>("Assets/BundledAssets/GPhys/Audio/Player/footsteps/dirt4.wav")
+    };
+            GrassSounds = new AudioClip[] {
+        PrecacheAsset<AudioClip>("Assets/BundledAssets/GPhys/Audio/Player/footsteps/grass1.wav"), PrecacheAsset<AudioClip>("Assets/BundledAssets/GPhys/Audio/Player/footsteps/grass2.wav"),
+        PrecacheAsset<AudioClip>("Assets/BundledAssets/GPhys/Audio/Player/footsteps/grass3.wav"), PrecacheAsset<AudioClip>("Assets/BundledAssets/GPhys/Audio/Player/footsteps/grass4.wav")
+    };
+            GravelSounds = new AudioClip[] {
+        PrecacheAsset<AudioClip>("Assets/BundledAssets/GPhys/Audio/Player/footsteps/gravel1.wav"), PrecacheAsset<AudioClip>("Assets/BundledAssets/GPhys/Audio/Player/footsteps/gravel2.wav"),
+        PrecacheAsset<AudioClip>("Assets/BundledAssets/GPhys/Audio/Player/footsteps/gravel3.wav"), PrecacheAsset<AudioClip>("Assets/BundledAssets/GPhys/Audio/Player/footsteps/gravel4.wav")
+    };
+            MetalSounds = new AudioClip[] {
+        PrecacheAsset<AudioClip>("Assets/BundledAssets/GPhys/Audio/Player/footsteps/metal1.wav"), PrecacheAsset<AudioClip>("Assets/BundledAssets/GPhys/Audio/Player/footsteps/metal2.wav"),
+        PrecacheAsset<AudioClip>("Assets/BundledAssets/GPhys/Audio/Player/footsteps/metal3.wav"), PrecacheAsset<AudioClip>("Assets/BundledAssets/GPhys/Audio/Player/footsteps/metal4.wav")
+    };
+            MetalGrateSounds = new AudioClip[] {
+        PrecacheAsset<AudioClip>("Assets/BundledAssets/GPhys/Audio/Player/footsteps/metalgrate1.wav"), PrecacheAsset<AudioClip>("Assets/BundledAssets/GPhys/Audio/Player/footsteps/metalgrate2.wav"),
+        PrecacheAsset<AudioClip>("Assets/BundledAssets/GPhys/Audio/Player/footsteps/metalgrate3.wav"), PrecacheAsset<AudioClip>("Assets/BundledAssets/GPhys/Audio/Player/footsteps/metalgrate4.wav")
+    };
+            MudSounds = new AudioClip[] {
+        PrecacheAsset<AudioClip>("Assets/BundledAssets/GPhys/Audio/Player/footsteps/mud1.wav"), PrecacheAsset<AudioClip>("Assets/BundledAssets/GPhys/Audio/Player/footsteps/mud2.wav"),
+        PrecacheAsset<AudioClip>("Assets/BundledAssets/GPhys/Audio/Player/footsteps/mud3.wav"), PrecacheAsset<AudioClip>("Assets/BundledAssets/GPhys/Audio/Player/footsteps/mud4.wav")
+    };
+            SandSounds = new AudioClip[] {
+        PrecacheAsset<AudioClip>("Assets/BundledAssets/GPhys/Audio/Player/footsteps/sand1.wav"), PrecacheAsset<AudioClip>("Assets/BundledAssets/GPhys/Audio/Player/footsteps/sand2.wav"),
+        PrecacheAsset<AudioClip>("Assets/BundledAssets/GPhys/Audio/Player/footsteps/sand3.wav"), PrecacheAsset<AudioClip>("Assets/BundledAssets/GPhys/Audio/Player/footsteps/sand4.wav")
+    };
+            SloshSounds = new AudioClip[] {
+        PrecacheAsset<AudioClip>("Assets/BundledAssets/GPhys/Audio/Player/footsteps/slosh1.wav"), PrecacheAsset<AudioClip>("Assets/BundledAssets/GPhys/Audio/Player/footsteps/slosh2.wav"),
+        PrecacheAsset<AudioClip>("Assets/BundledAssets/GPhys/Audio/Player/footsteps/slosh3.wav"), PrecacheAsset<AudioClip>("Assets/BundledAssets/GPhys/Audio/Player/footsteps/slosh4.wav")
+    };
+            TileSounds = new AudioClip[] {
+        PrecacheAsset<AudioClip>("Assets/BundledAssets/GPhys/Audio/Player/footsteps/tile1.wav"), PrecacheAsset<AudioClip>("Assets/BundledAssets/GPhys/Audio/Player/footsteps/tile2.wav"),
+        PrecacheAsset<AudioClip>("Assets/BundledAssets/GPhys/Audio/Player/footsteps/tile3.wav"), PrecacheAsset<AudioClip>("Assets/BundledAssets/GPhys/Audio/Player/footsteps/tile4.wav")
+    };
+            WoodSounds = new AudioClip[] {
+        PrecacheAsset<AudioClip>("Assets/BundledAssets/GPhys/Audio/Player/footsteps/wood1.wav"), PrecacheAsset<AudioClip>("Assets/BundledAssets/GPhys/Audio/Player/footsteps/wood2.wav"),
+        PrecacheAsset<AudioClip>("Assets/BundledAssets/GPhys/Audio/Player/footsteps/wood3.wav"), PrecacheAsset<AudioClip>("Assets/BundledAssets/GPhys/Audio/Player/footsteps/wood4.wav")
+    };
+            WoodPanelSounds = new AudioClip[] {
+        PrecacheAsset<AudioClip>("Assets/BundledAssets/GPhys/Audio/Player/footsteps/woodpanel1.wav"), PrecacheAsset<AudioClip>("Assets/BundledAssets/GPhys/Audio/Player/footsteps/woodpanel2.wav"),
+        PrecacheAsset<AudioClip>("Assets/BundledAssets/GPhys/Audio/Player/footsteps/woodpanel3.wav"), PrecacheAsset<AudioClip>("Assets/BundledAssets/GPhys/Audio/Player/footsteps/woodpanel4.wav")
+    };
+            HardBootGenericSounds = new AudioClip[] {
+        PrecacheAsset<AudioClip>("Assets/BundledAssets/GPhys/Audio/Player/footsteps/hardboot_generic1.wav"), PrecacheAsset<AudioClip>("Assets/BundledAssets/GPhys/Audio/Player/footsteps/hardboot_generic2.wav"),
+        PrecacheAsset<AudioClip>("Assets/BundledAssets/GPhys/Audio/Player/footsteps/hardboot_generic3.wav"), PrecacheAsset<AudioClip>("Assets/BundledAssets/GPhys/Audio/Player/footsteps/hardboot_generic4.wav"),
+        PrecacheAsset<AudioClip>("Assets/BundledAssets/GPhys/Audio/Player/footsteps/hardboot_generic5.wav"), PrecacheAsset<AudioClip>("Assets/BundledAssets/GPhys/Audio/Player/footsteps/hardboot_generic6.wav"),
+        PrecacheAsset<AudioClip>("Assets/BundledAssets/GPhys/Audio/Player/footsteps/hardboot_generic7.wav"), PrecacheAsset<AudioClip>("Assets/BundledAssets/GPhys/Audio/Player/footsteps/hardboot_generic8.wav"),
+        PrecacheAsset<AudioClip>("Assets/BundledAssets/GPhys/Audio/Player/footsteps/hardboot_generic9.wav")
+    };
+            SoftShoeGenericSounds = new AudioClip[] {
+        PrecacheAsset<AudioClip>("Assets/BundledAssets/GPhys/Audio/Player/footsteps/softshoe_generic1.wav"), PrecacheAsset<AudioClip>("Assets/BundledAssets/GPhys/Audio/Player/footsteps/softshoe_generic2.wav"),
+        PrecacheAsset<AudioClip>("Assets/BundledAssets/GPhys/Audio/Player/footsteps/softshoe_generic4.wav"), PrecacheAsset<AudioClip>("Assets/BundledAssets/GPhys/Audio/Player/footsteps/softshoe_generic5.wav"),
+        PrecacheAsset<AudioClip>("Assets/BundledAssets/GPhys/Audio/Player/footsteps/softshoe_generic6.wav"), PrecacheAsset<AudioClip>("Assets/BundledAssets/GPhys/Audio/Player/footsteps/softshoe_generic7.wav"),
+        PrecacheAsset<AudioClip>("Assets/BundledAssets/GPhys/Audio/Player/footsteps/softshoe_generic8.wav")
+    };
+            ChainlinkSounds = new AudioClip[] {
+        PrecacheAsset<AudioClip>("Assets/BundledAssets/GPhys/Audio/Player/footsteps/chainlink1.wav"), PrecacheAsset<AudioClip>("Assets/BundledAssets/GPhys/Audio/Player/footsteps/chainlink2.wav"),
+        PrecacheAsset<AudioClip>("Assets/BundledAssets/GPhys/Audio/Player/footsteps/chainlink3.wav"), PrecacheAsset<AudioClip>("Assets/BundledAssets/GPhys/Audio/Player/footsteps/chainlink4.wav")
+    };
+            DuctSounds = new AudioClip[] {
+        PrecacheAsset<AudioClip>("Assets/BundledAssets/GPhys/Audio/Player/footsteps/duct1.wav"), PrecacheAsset<AudioClip>("Assets/BundledAssets/GPhys/Audio/Player/footsteps/duct2.wav"),
+        PrecacheAsset<AudioClip>("Assets/BundledAssets/GPhys/Audio/Player/footsteps/duct3.wav"), PrecacheAsset<AudioClip>("Assets/BundledAssets/GPhys/Audio/Player/footsteps/duct4.wav")
+    };
+            LadderSounds = new AudioClip[] {
+        PrecacheAsset<AudioClip>("Assets/BundledAssets/GPhys/Audio/Player/footsteps/ladder1.wav"), PrecacheAsset<AudioClip>("Assets/BundledAssets/GPhys/Audio/Player/footsteps/ladder2.wav"),
+        PrecacheAsset<AudioClip>("Assets/BundledAssets/GPhys/Audio/Player/footsteps/ladder3.wav"), PrecacheAsset<AudioClip>("Assets/BundledAssets/GPhys/Audio/Player/footsteps/ladder4.wav")
+    };
+            WadeSounds = new AudioClip[] {
+        PrecacheAsset<AudioClip>("Assets/BundledAssets/GPhys/Audio/Player/footsteps/wade1.wav"), PrecacheAsset<AudioClip>("Assets/BundledAssets/GPhys/Audio/Player/footsteps/wade2.wav"),
+        PrecacheAsset<AudioClip>("Assets/BundledAssets/GPhys/Audio/Player/footsteps/wade3.wav"), PrecacheAsset<AudioClip>("Assets/BundledAssets/GPhys/Audio/Player/footsteps/wade4.wav")
+    };
         }
 
         public void RegisterCustomHoldable(GPhysHoldable holdable, string name)
         {
             if (holdable == null)
             {
-                Debug.LogWarning($"Attempted to register a null holdable with name '{name}'.");
+                Log.Warn($"Attempted to register a null holdable with name '{name}'.");
                 return;
             }
             if (string.IsNullOrEmpty(name))
             {
-                Debug.LogWarning("Attempted to register a holdable with an empty or null name.");
+                Log.Warn("Attempted to register a holdable with an empty or null name.");
                 return;
             }
             if (allHoldables.Contains(holdable))
             {
-                Debug.LogWarning($"Holdable '{name}' is already registered.");
+                Log.Warn($"Holdable '{name}' is already registered.");
                 return;
             }
-            var newHoldables = new List<GPhysHoldable>(allHoldables) { holdable };
-            allHoldables = newHoldables.ToArray();
-            GWeaponSelect.Instance.AddItem(name, allHoldables.Length - 1);
+            // a slot an addon left behind, or a new one on the end.
+            int slot = Networking.GPhysNetworkPlayer.SlotCount;
+            while (slot < allHoldables.Length && allHoldables[slot]) slot++;
+            if (slot >= allHoldables.Length) Array.Resize(ref allHoldables, slot + 1);
+            allHoldables[slot] = holdable;
+            GWeaponSelect.Instance.AddItem(name, slot);
+        }
+
+        public void UnregisterCustomHoldable(GPhysHoldable holdable)
+        {
+            int slot = allHoldables == null ? -1 : Array.IndexOf(allHoldables, holdable);
+            if (slot < Networking.GPhysNetworkPlayer.SlotCount) return;
+            if (ReferenceEquals(currentHoldable, holdable)) NoHoldable();
+            allHoldables[slot] = null; // everybody else's number stays the same
+            if (FindObjectOfType<GWeaponSelect>() is { } wheel && wheel) wheel.RemoveItem(slot);
         }
 
         public void SetHoldable(GPhysHoldable h)
         {
+            if (h && (NpcPossession.Active || GameModes.BeTheMonster.Active?.LocalChainsawChosen == true)) return;
+            if (currentHoldable == h && (h == null || h.isHeld)) return;
+            ClearWeaponGrip();
             if (currentHoldable != null)
                 currentHoldable.OnDeselect();
 
+            currentHoldable = h;
             if (h != null)
                 h.OnSelect();
 
-            currentHoldable = h;
+            PhysNetwork.PhysNetworking.SetLocalWeaponSelection(h, allHoldables);
         }
 
         public void NoHoldable()
         {
-            currentHoldable.OnDeselect();
+            SetHoldable(null);
         }
 
-        public void Heal(float health, float currentHealth)
-        {
-            string[] healthTokens = GetHealth(health);
-            HEVSuitSequence heal = predefinedSequences["powerup"].Clone();
-            for (int i = 0; i < healthTokens.Length; i++)
-            {
-                heal.AddStep(healthTokens[i]);
-            }
-            heal.AddStep("percent");
-            PlaySequenceScheduled(heal, true, false);
-        }
+        public const string BatteryPickupSound = "Assets/BundledAssets/GPhys/Audio/Player/HEV/battery_pickup.wav";
+
+        public void BatteryPickup() => Objects.Healers.Battery.PlayPickup(BatteryPickupSound);
+
+        public void Heal(float health, float currentHealth) => BatteryPickup();
 
         // chatgpt gang
         public string[] GetHealth(float targ)
         {
-            // Converts a float health value to a string array of spoken number tokens.
-            // For example, 1 -> ["one"], 10 -> ["ten"], 100 -> ["one", "hundred"]
+            // turns a number into words the suit can say out loud
             int value = Mathf.RoundToInt(targ);
             if (value < 0) value = 0;
             if (value > 999) value = 999;
 
-            // Simple English number words for 0-19, tens, and hundreds
             string[] units = { "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine",
                                "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen" };
             string[] tens = { "", "", "twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety" };
@@ -755,37 +831,48 @@ namespace GPhys.Types
                     extensions.RemoveAt(i--);
             }
 
-            // update geigers from radioactivezone's activeZones (static), and for every one that isnt null run DistanceToNearestPoint(p) and use that point
-            float nearestRange = float.MaxValue;
-            for (int i = 0; i < RadioactiveZone.activeZones.Count; i++)
+            if (GTPlayer.Instance != null)
             {
-                var zone = RadioactiveZone.activeZones[i];
-                if (zone != null)
+                float nearestRange = float.MaxValue;
+                for (int i = 0; i < RadioactiveZone.activeZones.Count; i++)
                 {
-                    float range = zone.DistanceToNearestPoint(GTPlayer.Instance.headCollider.transform.position);
-                    if (range < nearestRange)
+                    var zone = RadioactiveZone.activeZones[i];
+                    if (zone != null)
                     {
-                        nearestRange = range;
+                        float range = zone.DistanceToNearestPoint(GTPlayer.Instance.headCollider.transform.position);
+                        if (range < nearestRange)
+                        {
+                            nearestRange = range;
+                        }
                     }
                 }
-            }
-            NotifyNearbyRadiationSource(nearestRange);
+                NotifyNearbyRadiationSource(nearestRange);
 
-            // play sounds
-            UpdateGeigerCounter();
-            PaintGeigerAudio();
+                // clicky clicky
+                UpdateGeigerCounter();
+                PaintGeigerAudio();
+            }
+
+            if (leftHEVHand == null || rightHEVHand == null)
+                InitHands();
 
             // hand stuff
-            leftHEVHand.lastPosition = leftHEVHand.handTransform.position;
-            leftHEVHand.lastRotation = leftHEVHand.handTransform.rotation;
-            rightHEVHand.lastPosition = rightHEVHand.handTransform.position;
-            rightHEVHand.lastRotation = rightHEVHand.handTransform.rotation;
+            if (leftHEVHand != null && leftHEVHand.handTransform != null && leftHEVHand.manager != null)
+            {
+                leftHEVHand.lastPosition = leftHEVHand.handTransform.position;
+                leftHEVHand.lastRotation = leftHEVHand.handTransform.rotation;
+                leftHEVHand.manager.Update();
+            }
+            if (rightHEVHand != null && rightHEVHand.handTransform != null && rightHEVHand.manager != null)
+            {
+                rightHEVHand.lastPosition = rightHEVHand.handTransform.position;
+                rightHEVHand.lastRotation = rightHEVHand.handTransform.rotation;
+                rightHEVHand.manager.Update();
+            }
 
-            // update hand inputs
-            leftHEVHand.manager.Update();
-            rightHEVHand.manager.Update();
+            if (NpcPossession.Active) return;
 
-            if (debugHands)
+            if (debugHands && leftHEVHand?.manager != null && rightHEVHand?.manager != null)
             {
                 // to test inputs
                 var hands = new[] { ("Left Hand", leftHEVHand), ("Right Hand", rightHEVHand) };
@@ -797,14 +884,15 @@ namespace GPhys.Types
                     for (int i = 0; i < inputs.Count; i++)
                     {
                         var input = inputs[i];
-                        Debug.Log($"[{name}] Input: {input.InputType}, Value: {input.Value}");
+                        Log.Info($"[{name}] Input: {input.InputType}, Value: {input.Value}");
                     }
                 }
             }
 
-            if (hevEquiped)
+            if (hevEquiped && rightHEVHand?.manager != null && allHoldables != null && allHoldables.Length > 0)
             {
-                if (!MapManager.Instance.isInAMap)
+                // the desktop hands swing about on their own and kept pulling this out. pc has a weapon menu for it.
+                if (!IsDesktop && !MapManager.Instance.isInAMap)
                 {
                     Vector3 headPos = GTPlayer.Instance.headCollider.transform.position;
                     Vector3 headForward = GTPlayer.Instance.headCollider.transform.forward;
@@ -815,7 +903,7 @@ namespace GPhys.Types
                    // bool leftGrip = leftHEVHand.manager.GetInput(HEVHand.HEVInput.HEVHandInputType.Grab) > 0.5f;
                     bool rightGrip = rightHEVHand.manager.GetInput(HEVHand.HEVInput.HEVHandInputType.Grab) > 0.5f;
 
-                    // Check if hands are clearly behind the head (add a small buffer zone to prevent jitter)
+                    // are your hands behind your head (with some slack so it doesnt jitter)
                    // bool leftBehind = Vector3.Dot(headForward, leftHandPos - headPos) < -0.1f;
                     bool rightBehind = Vector3.Dot(headForward, rightHandPos - headPos) < -0.1f;
 
@@ -840,11 +928,11 @@ namespace GPhys.Types
                             }
                         }*/
                         //else
-                        if (rightTrigger)
+                        if (rightTrigger && !weaponGrip.IsHeld && !leftHeldGrip.IsHeld && rightPhysicsHand?.IsHolding != true)
                         {
                             if (EquipmentInteractor.instance.rightHandHeldEquipment == null)
                             {
-                                if (!currentHoldable.GetType().Name.Contains(nameof(Bugbait)))
+                                if (currentHoldable == null || !currentHoldable.GetType().Name.Contains(nameof(Bugbait)))
                                 {
                                     hand = GTPlayer.Instance.RightHand.controllerTransform;
                                     SetHoldable(allHoldables[0]);
@@ -860,7 +948,11 @@ namespace GPhys.Types
                 if (!wasPCConsoleBefore)
                 {
                     LockMouseToCenter();
-                    GlobalEffects.ScreenEffects.Instance.HidePlayerAndCosmetics();
+                    BuildLoadout();
+                    GlobalEffects.ScreenEffects.Instance.ShowPlayerAndCosmetics();
+                    gameObject.GetOrAddComponent<PlayerAnims.HEVThirdPerson>();
+                    gameObject.GetOrAddComponent<HudWeaponSelection>();
+                    gameObject.GetOrAddComponent<ContextMenu>();
                     wasPCConsoleBefore = true;
                     Transform physicsCollidersRoot = GTPlayer.Instance.transform;
                     allBodyColliders = new List<Collider>();
@@ -873,23 +965,25 @@ namespace GPhys.Types
                         colliderLayers.Add(col, new LayerMask[] { col.includeLayers, col.excludeLayers });
                     }
                     enabledGTPLayers = GTPlayer.Instance.locomotionEnabledLayers;
+                    // finds the camera and turns it off in one line. if its ever missing we all go down together
+                    GameObject.Find("Shoulder Camera").SetActive(false);
+                    StartCoroutine(DumpPCModeView());
                 }
 
-                if (Keyboard.current.shiftKey.wasPressedThisFrame)
+                if (Keyboard.current.shiftKey.wasPressedThisFrame && !MenuHasInput)
                 {
                     soundPlayer.PlayOneShot(PrecacheAsset<AudioClip>("suit_sprint"));
                 }
 
-                if (Keyboard.current.eKey.wasPressedThisFrame)
+                if (Keyboard.current.eKey.wasPressedThisFrame && !MenuHasInput)
                 {
                     TryInteract();
                 }
 
                 HandleInput();
             }
-            if (currentSquad != null)
+            if (currentSquad != null && rightHEVHand?.manager != null)
             {
-                // if G key or thumbstick down
                 if (Keyboard.current.gKey.isPressed || rightHEVHand.manager.GetInput(HEVHand.HEVInput.HEVHandInputType.Trigger) > 0.5f)
                 {
                     if (!lastThingyMaJiggy)
@@ -948,8 +1042,8 @@ namespace GPhys.Types
                     for (int i = 0; i < allBodyColliders.Count; i++)
                     {
                         Collider col = allBodyColliders[i];
-                        col.includeLayers = ~0; // all layers
-                        col.excludeLayers = 0; // no layers
+                        col.includeLayers = ~0; // everything
+                        col.excludeLayers = 0; // nothing
                         GTPlayer.Instance.locomotionEnabledLayers = ~0;
                     }
                     break;
@@ -974,11 +1068,19 @@ namespace GPhys.Types
 
         public Dictionary<Camera, float> CameraFOVs = new Dictionary<Camera, float>();
 
+        // the spawn menu or the context menu.
+        private static bool MenuHasInput => Plugin.Instance.menuEnabled || ContextMenu.IsOpen;
+
         // more chat g p tay
         private void HandleInput()
         {
-            if (Plugin.Instance.menuEnabled)
+            if (MenuHasInput)
             {
+                // you need the mouse for the menu, and you stop where you are instead of sliding off once it closes.
+                LockMouseToCenter(false);
+                currentVelocity = noclipVelocity = noclipVelocitySmoothDamp = Vector3.zero;
+                _lastJumpPressTime = -1f;
+                _isMoving = false;
                 return;
             }
 
@@ -988,7 +1090,7 @@ namespace GPhys.Types
 
             var gamepad = Gamepad.current;
 
-            // Keyboard input
+            // keyboard
             bool moveForward = keyboard.wKey.isPressed;
             bool moveBackward = keyboard.sKey.isPressed;
             bool moveLeft = keyboard.aKey.isPressed;
@@ -997,7 +1099,6 @@ namespace GPhys.Types
             bool moveDown = keyboard.ctrlKey.isPressed;
             bool increaseSpeed = keyboard.shiftKey.isPressed;
             bool resetVelocity = keyboard.fKey.isPressed;
-            bool moveLeftHand = keyboard.qKey.isPressed;
             bool moveRightHand = keyboard.eKey.isPressed;
             bool lookLeft = keyboard.leftArrowKey.isPressed;
             bool lookRight = keyboard.rightArrowKey.isPressed;
@@ -1005,11 +1106,18 @@ namespace GPhys.Types
             bool lookDown = keyboard.downArrowKey.isPressed;
             bool zoomIn = keyboard.bKey.isPressed;
             bool noclip = this.noclip.GetInt() == 1;
+            bool flashlightToggle = keyboard.fKey.wasPressedThisFrame;
 
-            // Controller input (Gamepad)
+            if (flashlightToggle)
+            {
+                flashlightOn = !flashlightOn;
+                this.EmitSound("flashlight1");
+            }
+
+            // gamepad
             if (gamepad != null)
             {
-                // Movement (left stick)
+                // walking (left stick)
                 Vector2 leftStick = gamepad.leftStick.ReadValue();
                 moveForward |= leftStick.y > 0.3f;
                 moveBackward |= leftStick.y < -0.3f;
@@ -1019,7 +1127,6 @@ namespace GPhys.Types
                 moveDown |= gamepad.buttonEast.isPressed;
                 increaseSpeed |= gamepad.leftShoulder.isPressed;
                 resetVelocity |= gamepad.buttonNorth.isPressed;
-                moveLeftHand |= gamepad.leftTrigger.ReadValue() > 0.5f;
                 moveRightHand |= gamepad.rightTrigger.ReadValue() > 0.5f;
                 zoomIn |= gamepad.rightShoulder.isPressed;
             }
@@ -1102,24 +1209,36 @@ namespace GPhys.Types
 
         public void TryInteract()
         {
-            bool didInteract = false;
-
-            Ray ray = new Ray(Camera.main.transform.position, Camera.main.transform.forward);
-            RaycastHit hit;
-            if (Physics.Raycast(ray, out hit, 3f))
+            if (desktopProps.IsHolding)
             {
-                var door = hit.collider.GetComponent<Door>();
+                desktopProps.Release();
+                return;
+            }
+
+            if (currentHoldable && currentHoldable.TryGetComponent<GPhys.Types.Objects.PortalGun>(out var portalGun) && portalGun.Use()) return;
+
+            Transform view = GetInteractionView();
+            var player = GTPlayer.Instance;
+            if (desktopProps.TryGetUseHit(view, player != null ? player.transform : null, out var hit))
+            {
+                var door = hit.collider.GetComponentInParent<Door>();
                 if (door != null)
                 {
                     door.Toggle();
-                    didInteract = true;
                     return;
                 }
+                if (isPCOrConsoleMode && PlayerPropCarry.TryGetTarget(hit.collider, out _, out _) &&
+                    desktopProps.TryGrab(hit, view, player != null ? player.transform.position : view.position,
+                        player != null ? player.GetComponentsInChildren<Collider>() : Array.Empty<Collider>()))
+                    return;
             }
-            if (!didInteract)
-            {
-                soundPlayer.PlayOneShot(PrecacheAsset<AudioClip>("suit_denydevice"));
-            }
+            soundPlayer.PlayOneShot(PrecacheAsset<AudioClip>("suit_denydevice"));
+        }
+
+        private static Transform GetInteractionView()
+        {
+            var tagger = GorillaTagger.Instance;
+            return tagger != null && tagger.mainCamera != null ? tagger.mainCamera.transform : Camera.main?.transform;
         }
 
         private void ExitNoclipCleanup()
@@ -1131,9 +1250,22 @@ namespace GPhys.Types
 
         private void HandleMovement(bool moveForward, bool moveBackward, bool moveLeft, bool moveRight, bool moveUp, bool moveDown, bool increaseSpeed, bool noclip)
         {
+            if (GPhysGorTag.Vehicle)
+            {
+                currentVelocity = Vector3.zero;
+                _isMoving = false;
+                return;
+            }
             var gorillaTagger = GorillaTagger.Instance;
             bool isGrounded = groundDetector != null ? groundDetector.IsGrounded : true;
 
+            if (!noclip)
+            {
+                moveDown |= Maps.Source.SourcePlayerRules.AutoDuck;
+                if (Maps.Source.SourcePlayerRules.Grounded) moveUp = false;
+            }
+            bool goldSrcHull = Maps.GoldSrc.GameBindings.TrySetDesktopCrouch(moveDown, out bool crouched);
+            if (goldSrcHull) _isCrouching = moveDown = crouched;
             HandleFootsteps(moveDown, noclip);
 
             if (!_isCrouching)
@@ -1143,6 +1275,8 @@ namespace GPhys.Types
 
             if (noclip)
             {
+                Maps.GoldSrc.GameBindings.LeaveDesktopLadder();
+                Maps.Source.SourcePlayerInput.LeaveLadder();
                 float targetSpeed = (increaseSpeed ? 8.0f : 4.0f) * 2f;
                 float accelerationTime = 0.08f;
 
@@ -1186,17 +1320,50 @@ namespace GPhys.Types
 
                 _isMoving = wishDir.sqrMagnitude > 0.0001f;
 
-                SetBodyColliderScale(new Vector3(0, 1.9691f, 0));
+                if (!goldSrcHull) SetBodyColliderScale(new Vector3(0, 3.9691f, 0));
 
                 _isCrouching = moveDown;
-                if (moveDown)
+                if (moveDown && !goldSrcHull)
                 {
-                    SetBodyColliderScale(new Vector3(0, 1.1f, 0));
+                    SetBodyColliderScale(new Vector3(0, 1.9691f, 0));
                 }
 
                 return;
             }
 
+            Maps.GoldSrc.GameBindings.LeaveTrainForDesktopInput(moveUp || moveLeft || moveRight);
+            if (Maps.GoldSrc.GameBindings.IsDrivingTrain)
+            {
+                currentVelocity = Vector3.zero;
+                return;
+            }
+            bool ladderJump = false;
+            var climbMove = new Vector2((moveRight ? 1 : 0) - (moveLeft ? 1 : 0), (moveForward ? 1 : 0) - (moveBackward ? 1 : 0));
+            if (_canMove && (Maps.Source.SourcePlayerInput.TryClimb(GetInteractionView(), climbMove, moveUp, isGrounded,
+                    out var ladderVelocity, out ladderJump) ||
+                GameBindings.active != null && GameBindings.active.desktopLadder.attached &&
+                    GameBindings.TryClimbDesktop(GetInteractionView(), climbMove, moveUp, isGrounded, out ladderVelocity, out ladderJump)))
+            {
+                currentVelocity = ladderVelocity;
+                _isMoving = ladderVelocity.sqrMagnitude > .01f;
+                return;
+            }
+            if (_canMove && Maps.Source.SourceSwimming.DesktopInput(GetInteractionView(), climbMove, moveUp, moveDown, _speed))
+            {
+                currentVelocity = Vector3.zero;
+                _isMoving = climbMove.sqrMagnitude > .01f || moveUp || moveDown;
+                return;
+            }
+            if (ladderJump)
+            {
+                moveUp = false;
+                _lastJumpPressTime = -1f;
+            }
+            if (!_canMove)
+            {
+                Maps.GoldSrc.GameBindings.LeaveDesktopLadder();
+                Maps.Source.SourcePlayerInput.LeaveLadder();
+            }
             if (_canMove)
             {
                 Vector3 forward = gorillaTagger.bodyCollider.transform.forward;
@@ -1224,7 +1391,7 @@ namespace GPhys.Types
                 if (wishDir.sqrMagnitude > 0.0001f)
                 {
                     wishDir.Normalize();
-                    wishSpeed = _speed;
+                    wishSpeed = _speed * Maps.Source.SourcePlayerRules.SpeedScale(gorillaTagger.bodyCollider.bounds.center, wishDir);
                 }
 
                 // jump
@@ -1244,7 +1411,7 @@ namespace GPhys.Types
                 {
                     gorillaTagger.rigidbody.velocity = new Vector3(gorillaTagger.rigidbody.velocity.x, 0, gorillaTagger.rigidbody.velocity.z);
                     gorillaTagger.rigidbody.AddForce(Vector3.up * jumpForce, ForceMode.VelocityChange);
-                    if (_debug) Debug.Log("Jump executed!");
+                    if (_debug) Log.Info("Jump executed!");
                 }
 
                 if (isGrounded)
@@ -1267,24 +1434,341 @@ namespace GPhys.Types
 
                 _isMoving = wishSpeed > 0f;
 
-                SetBodyColliderScale(new Vector3(0, 1.9691f, 0));
+                if (!goldSrcHull) SetBodyColliderScale(new Vector3(0, 1.9691f, 0));
             }
 
             _isCrouching = moveDown;
 
-            if (moveDown)
+            if (moveDown && !goldSrcHull)
             {
                 SetBodyColliderScale(new Vector3(0, 1.1f, 0));
             }
 
             if (_debug && groundDetector != null && Keyboard.current.hKey.isPressed)
             {
-                Debug.Log($"Is Grounded: {groundDetector.IsGrounded}, Ground Distance: {groundDetector.GroundDistance:F2}, Velocity: {currentVelocity:F2}");
+                Log.Info($"Is Grounded: {groundDetector.IsGrounded}, Ground Distance: {groundDetector.GroundDistance:F2}, Velocity: {currentVelocity:F2}");
             }
         }
 
-        public void LateUpdate() => NoGravity();
-        public void FixedUpdate() => NoGravity();
+        public void LateUpdate()
+        {
+            NoGravity();
+            UpdateFlashlight();
+        }
+
+        private void UpdateFlashlight()
+        {
+            if (!flashlightOn)
+            {
+                flashlight.Disable();
+                return;
+            }
+
+            var tagger = GorillaTagger.Instance;
+            var view = tagger != null && tagger.mainCamera != null ? tagger.mainCamera.transform : null;
+            if (view == null)
+            {
+                flashlight.Disable();
+                return;
+            }
+
+            if (flashlightTexture == null)
+            {
+                flashlightTexture = PrecacheAsset<Texture2D>(HEVFlashlight.TexturePath);
+                if (flashlightTexture == null)
+                {
+                    flashlightOn = false;
+                    Log.Warn("[HEVSuit] Could not load flashlight001.");
+                    return;
+                }
+            }
+            flashlight.Aim(view, flashlightTexture);
+        }
+
+        private void OnEnable() => WeaponGripSuit = this;
+
+        private void OnDisable()
+        {
+            if (WeaponGripSuit == this) WeaponGripSuit = null;
+            ClearWeaponGrip();
+            flashlight.Disable();
+            desktopProps.Release();
+            DisposePhysicsHands();
+            PlayerHull.RestoreDesktop();
+        }
+
+        private void OnDestroy()
+        {
+            PlayerHull.RestoreDesktop();
+            flashlight.Dispose();
+        }
+
+        internal void UpdateWeaponGrip(VRRig rig)
+        {
+            var leftCentre = rig.leftHandTransform;
+            offHandLock.Calibrate(leftCentre && leftCentre.parent ? leftCentre.parent : leftCentre);
+            UpdateWeaponGripTargets(rig);
+            offHandLock.Record(rig.leftHand?.rigTarget, rig.rightHand?.rigTarget);
+        }
+
+        private void UpdateWeaponGripTargets(VRRig rig)
+        {
+            if (isPCOrConsoleMode || !XRSettings.isDeviceActive || ControllerInputPoller.instance == null)
+            {
+                ClearWeaponGrip();
+                leftGripWasDown = false;
+                return;
+            }
+
+            if (currentHoldable && currentHoldable.InLeftHand)
+            {
+                if (weaponGrip.IsBlending || gripWeapon) ClearWeaponGrip();
+                leftGripWasDown = true;
+                leftHeldGrip.Update(currentHoldable, rig, Plugin.Instance.menuEnabled || rightPhysicsHand?.IsHolding == true ||
+                    EquipmentInteractor.instance?.leftHandHeldEquipment != null || EquipmentInteractor.instance?.rightHandHeldEquipment != null);
+                return;
+            }
+            leftHeldGrip.Clear();
+
+            bool gripping = ControllerInputPoller.GetGrab(XRNode.LeftHand);
+            bool grabPressed = gripping && !leftGripWasDown;
+            leftGripWasDown = gripping;
+            var weapon = currentHoldable;
+            var rightTarget = rig.rightHand?.rigTarget;
+            var leftTarget = rig.leftHand?.rigTarget;
+            var player = GTPlayer.Instance;
+            var equipment = EquipmentInteractor.instance;
+            if (weapon == null || !weapon.isMine || !weapon.isHeld || !weapon.isActiveAndEnabled ||
+                rig.rightHandTransform == null || !weapon.transform.IsChildOf(rig.rightHandTransform) ||
+                rightTarget == null || leftTarget == null || player == null || player.inOverlay ||
+                Plugin.Instance.menuEnabled || leftPhysicsHand?.IsHolding == true ||
+                equipment?.leftHandHeldEquipment != null || equipment?.rightHandHeldEquipment != null ||
+                rig.leftHandLink?.IsLinkActive() == true || rig.rightHandLink?.IsLinkActive() == true ||
+                rig.leftHand.handholdOverrideTarget != null || rig.rightHand.handholdOverrideTarget != null ||
+                leftHEVHand?.overrideNormalHandPosition == true || leftHEVHand?.overrideNormalHandRotation == true ||
+                rightHEVHand?.overrideNormalHandPosition == true || rightHEVHand?.overrideNormalHandRotation == true ||
+                !InputDevices.GetDeviceAtXRNode(XRNode.LeftHand).isValid || !InputDevices.GetDeviceAtXRNode(XRNode.RightHand).isValid)
+            {
+                if (weaponGrip.IsBlending || gripWeapon != weapon) ClearWeaponGrip();
+                return;
+            }
+
+            if (gripWeapon != weapon)
+            {
+                ClearWeaponGrip();
+                gripWeapon = weapon;
+            }
+
+            var right = new Pose(rightTarget.position, rightTarget.rotation);
+            var left = new Pose(leftTarget.position, leftTarget.rotation);
+            float scale = Mathf.Max(.01f, player.scale);
+            if (grabPressed && HLVRHands.ClaimsLeftGrab(left.position)) grabPressed = false;
+            var hlvr = weapon.GetComponent<GPhys.Types.Objects.HLVRWeaponBase>();
+            if (grabPressed)
+            {
+                gripGeometry ??= new WeaponGripGeometry(weapon.transform);
+                var trackedHand = offHandLock.HandForTarget(left);
+                Vector3 handGrip = trackedHand.position + trackedHand.rotation * (GorillaHand.GripCentre(true) * scale);
+                bool grabbed = false;
+                Pose grabLeft = left;
+                Vector3 palm = default;
+                if (hlvr != null && offHandLock.Calibrated && hlvr.TryGetSupportRest(handGrip, true, scale, out var restHand, out var restCurl))
+                {
+                    grabLeft = offHandLock.TargetForHand(offHandLock.Carry(restHand, right));
+                    palm = grabLeft.position;
+                    supportCurl = restCurl;
+                    grabbed = true;
+                }
+                else if ((hlvr == null || !hlvr.SupportOnlyAtRest) &&
+                    ((hlvr != null && hlvr.TryGetForegrip(left.position, .12f * scale, out palm)) ||
+                     gripGeometry.TryGetPalm(left.position, .085f * scale, .026f * scale, out palm)))
+                {
+                    supportCurl = FingerCurl.Cradle;
+                    grabbed = true;
+                }
+                if (grabbed)
+                {
+                    var attachment = rig.rightHandTransform;
+                    weaponGrip.Grab(new Pose(attachment.position, attachment.rotation), right, grabLeft, palm);
+                    gripGunInRight = Quaternion.Inverse(right.rotation) * weapon.transform.rotation;
+                    gripPumpStart = hlvr != null ? hlvr.RackOffsetLocal : Vector3.zero;
+                    weapon.HasSupportGrip = true;
+                    GorillaTagger.Instance.StartVibration(true, .1f, .045f);
+                }
+            }
+            if (!gripping)
+            {
+                weaponGrip.Release();
+                weapon.HasSupportGrip = false;
+            }
+            var solvedRight = right;
+            var solvedLeft = left;
+            if (weaponGrip.IsBlending)
+            {
+                var pump = hlvr;
+                weaponGrip.AnchorSlide = pump != null && pump.RackIsForegrip && weaponGrip.IsHeld
+                    ? gripGunInRight * Vector3.Scale(pump.RackOffsetLocal - gripPumpStart, pump.transform.lossyScale)
+                    : weaponGrip.AnchorSlide;
+                weaponGrip.Solve(right, left, scale, Time.unscaledDeltaTime, out solvedRight, out solvedLeft);
+            }
+            if (weaponGrip.IsHeld) HandPoser.Request(true, supportCurl);
+
+            var locked = OffHandTarget(hlvr, left, solvedRight, scale);
+            solvedLeft = offHandLock.Apply(solvedLeft, locked, solvedRight, Time.unscaledDeltaTime);
+            if (!weaponGrip.IsBlending && !offHandLock.Active) return;
+            rightTarget.SetPositionAndRotation(solvedRight.position, solvedRight.rotation);
+            leftTarget.SetPositionAndRotation(solvedLeft.position, solvedLeft.rotation);
+        }
+
+        private Pose? OffHandTarget(GPhys.Types.Objects.HLVRWeaponBase hlvr, Pose trackedLeft, Pose solvedRight, float scale)
+        {
+            if (hlvr == null || !offHandLock.Calibrated)
+            {
+                itemSeat = 0f;
+                return null;
+            }
+            if (HLVRHands.RackWeapon == hlvr && !hlvr.RackIsForegrip)
+            {
+                itemSeat = 0f;
+                HandPoser.Request(true, hlvr.RackCurl);
+                return offHandLock.TargetForHand(offHandLock.Carry(hlvr.RackHandPose(true, scale), solvedRight));
+            }
+            var item = HLVRHands.HeldItem;
+            if (item == null || item.HandLocal is not Pose inHand || !hlvr.WantsItem(item))
+            {
+                itemSeat = 0f;
+                return null;
+            }
+            var seat = offHandLock.Carry(hlvr.SeatPose, solvedRight);
+            var hand = offHandLock.HandForTarget(trackedLeft);
+            Vector3 itemAt = hand.position + hand.rotation * (inHand.position * scale);
+            bool near = (itemAt - seat.position).sqrMagnitude < Mathf.Pow(hlvr.SocketReach(scale) * 1.6f, 2f);
+            itemSeat = Mathf.MoveTowards(itemSeat, near ? 1f : 0f, Time.unscaledDeltaTime / (near ? .12f : .08f));
+            HLVRHands.ReportSeat(itemSeat);
+            if (itemSeat <= 0f) return null;
+            var rotation = seat.rotation * Quaternion.Inverse(inHand.rotation);
+            var seated = new Pose(seat.position - rotation * (inHand.position * scale), rotation);
+            float w = Mathf.SmoothStep(0f, 1f, itemSeat);
+            var drawn = new Pose(Vector3.Lerp(hand.position, seated.position, w), Quaternion.Slerp(hand.rotation, seated.rotation, w));
+            return offHandLock.TargetForHand(drawn);
+        }
+
+        private void ClearWeaponGrip()
+        {
+            itemSeat = 0f;
+            leftHeldGrip.Clear();
+            offHandLock.Release();
+            if (gripWeapon != null) gripWeapon.HasSupportGrip = false;
+            gripWeapon = null;
+            gripGeometry = null;
+            weaponGrip.Reset();
+        }
+
+        public void FixedUpdate()
+        {
+            if (NpcPossession.Active)
+            {
+                desktopProps.Release();
+                DisposePhysicsHands();
+                return;
+            }
+            NoGravity();
+            var player = GTPlayer.Instance;
+            if (player == null)
+            {
+                desktopProps.Release();
+                DisposePhysicsHands();
+                return;
+            }
+
+            bool canTravel = ModdingLockedMeasures.isInModdedLobby;
+            Vector3 playerPosition = player.transform.position;
+            if (isPCOrConsoleMode)
+            {
+                if (GPhysGorTag.Vehicle) desktopProps.Release();
+                else if (desktopProps.IsHolding) desktopProps.Follow(GetInteractionView(), playerPosition, canTravel);
+            }
+            else
+                desktopProps.Release();
+            UpdatePhysicsHands(player, playerPosition, canTravel);
+
+            float supportedForce = desktopProps.SupportedForce
+                + (leftPhysicsHand?.SupportedForce ?? 0f) + (rightPhysicsHand?.SupportedForce ?? 0f);
+            Vector3 externalMotion = desktopProps.ExternalMotion
+                + (leftPhysicsHand?.ExternalMotion ?? Vector3.zero) + (rightPhysicsHand?.ExternalMotion ?? Vector3.zero);
+            PlayerCarryLoad.Apply(player.playerRigidBody, supportedForce, externalMotion);
+            PhysNetwork.PhysNetworking.ApplyNetworkPlayerGrab(player);
+        }
+
+        private void UpdatePhysicsHands(GTPlayer player, Vector3 playerPosition, bool canTravel)
+        {
+            if (isPCOrConsoleMode || !XRSettings.isDeviceActive)
+            {
+                DisposePhysicsHands();
+                return;
+            }
+
+            if (ControllerInputPoller.instance == null ||
+                player.LeftHand.controllerTransform == null || player.RightHand.controllerTransform == null)
+            {
+                DisposePhysicsHands();
+                return;
+            }
+
+            if (physicsHandPlayer != player)
+            {
+                DisposePhysicsHands();
+                var playerColliders = player.GetComponentsInChildren<Collider>();
+                int layers = LayerMask.GetMask("Default", "Gorilla Object", "NoMirror") | (1 << 18);
+                leftPhysicsHand = new PlayerPhysicsHand(transform, "Left physics hand", layers, playerColliders, player.GetHandFollower(true));
+                rightPhysicsHand = new PlayerPhysicsHand(transform, "Right physics hand", layers, playerColliders, player.GetHandFollower(false));
+                leftPhysicsHand.PairWith(rightPhysicsHand);
+                rightPhysicsHand.PairWith(leftPhysicsHand);
+                physicsHandPlayer = player;
+            }
+
+            var equipment = EquipmentInteractor.instance;
+            var tagger = GorillaTagger.Instance;
+            var rig = tagger != null ? tagger.offlineVRRig : null;
+            bool usingHoldable = currentHoldable != null && currentHoldable.isHeld && currentHoldable.gameObject.activeInHierarchy;
+            bool holdableOnLeft = usingHoldable && rig != null && rig.leftHandTransform != null &&
+                currentHoldable.transform.IsChildOf(rig.leftHandTransform);
+            bool handsOccupied = Plugin.Instance.menuEnabled || GPhysGorTag.Vehicle;
+            float radius = player.minimumRaycastDistance * player.scale;
+
+            var leftPose = GetPhysicsHandPose(player, true);
+            var rightPose = GetPhysicsHandPose(player, false);
+            if ((weaponGrip.IsBlending || leftHeldGrip.IsBlending) && rig?.leftHand?.rigTarget != null && rig.rightHand?.rigTarget != null)
+            {
+                var leftGripTarget = rig.leftHand.rigTarget;
+                var rightGripTarget = rig.rightHand.rigTarget;
+                leftPose = new Pose(leftGripTarget.position, leftGripTarget.rotation);
+                rightPose = new Pose(rightGripTarget.position, rightGripTarget.rotation);
+            }
+            bool gripLeft = ControllerInputPoller.GetGrab(XRNode.LeftHand) && (!usingHoldable || holdableOnLeft || leftGripWasDown);
+            var ownGibs = GorillaGibber.PlayerArmPullBody(rig);
+            leftPhysicsHand.Step(leftPose, radius, playerPosition, canTravel, gripLeft,
+                handsOccupied || holdableOnLeft || weaponGrip.IsHeld || (equipment != null && equipment.leftHandHeldEquipment != null) ||
+                (leftHEVHand != null && leftHEVHand.overrideNormalHandPosition), ownGibs, leftHand: true);
+            rightPhysicsHand.Step(rightPose, radius, playerPosition, canTravel, ControllerInputPoller.GetGrab(XRNode.RightHand),
+                handsOccupied || (usingHoldable && !holdableOnLeft) || leftHeldGrip.IsHeld || (equipment != null && equipment.rightHandHeldEquipment != null) ||
+                (rightHEVHand != null && rightHEVHand.overrideNormalHandPosition), ownGibs);
+        }
+
+        private static Pose GetPhysicsHandPose(GTPlayer player, bool left)
+        {
+            var hand = left ? player.LeftHand : player.RightHand;
+            return new Pose(hand.lastPosition, hand.lastRotation);
+        }
+
+        private void DisposePhysicsHands()
+        {
+            leftPhysicsHand?.Dispose();
+            rightPhysicsHand?.Dispose();
+            leftPhysicsHand = null;
+            rightPhysicsHand = null;
+            physicsHandPlayer = null;
+        }
 
         public void NoGravity()
         {
@@ -1333,7 +1817,9 @@ namespace GPhys.Types
                 ? alternatives[UnityEngine.Random.Range(0, alternatives.Length)]
                 : Array.Find(sounds, candidate => candidate != null);
             if (clip == null) return;
-            soundPlayer.PlayOneShot(clip, 0.7f);
+            AudioSource feet = footstepPlayer != null ? footstepPlayer : soundPlayer;
+            feet.pitch = UnityEngine.Random.Range(0.94f, 1.04f);
+            feet.PlayOneShot(clip, 0.7f);
             lastClip = clip;
         }
 
@@ -1413,28 +1899,30 @@ namespace GPhys.Types
         {
             var cameraTransform = GorillaTagger.Instance.mainCamera.transform;
 
-            // Gamepad support
+            // gamepad
             var gamepad = Gamepad.current;
             Vector2 lookDelta = Vector2.zero;
 
-            // Mouse look
+            // mouse look
             if (mouse != null && mouse.delta != null)
             {
                 lookDelta += mouse.delta.value;
             }
 
-            // Gamepad right stick look
+            // look around (right stick)
             if (gamepad != null)
             {
-                // Sensitivity multiplier for gamepad
                 float gamepadLookSensitivity = 3.5f;
                 lookDelta += gamepad.rightStick.ReadValue() * gamepadLookSensitivity;
             }
 
-            Vector2 lookAngle = lookDelta / 10f + arrowLook * (120f * Time.deltaTime);
+            Vector2 lookAngle = (lookDelta / 10f + arrowLook * (120f * Time.deltaTime)) * WeaponScope.LookScale;
 
-            if (mouse == null || !mouse.rightButton.isPressed)
+            // right click frees the cursor, unless the gun wants it or it just picked one.
+            bool freeCursor = mouse != null && mouse.rightButton.isPressed && !DesktopMouse.Swallowed && !DesktopMouse.Attack2IsTaken(currentHoldable);
+            if (!freeCursor)
             {
+                lookAngle += ViewPunch.Step(Time.deltaTime);
                 if (!GPhys.Types.GlobalEffects.ScreenEffects.Instance.isFollowingObject)
                 {
                     GTPlayer.Instance.Turn(lookAngle.x);
@@ -1468,7 +1956,7 @@ namespace GPhys.Types
 
                 _baseHeadRotation = cameraTransform.localRotation;
             }
-            else if (mouse.rightButton.isPressed)
+            else
             {
                 LockMouseToCenter(false);
             }
@@ -1480,6 +1968,24 @@ namespace GPhys.Types
                 headConstraintEuler.z = cameraTransform.rotation.eulerAngles.z;
                 GorillaTagger.Instance.offlineVRRig.headConstraint.rotation = Quaternion.Euler(headConstraintEuler);
             }
+        }
+
+        private IEnumerator DumpPCModeView()
+        {
+            yield return new WaitForSeconds(1f);
+            var sb = new StringBuilder("[PCModeView] cameras:\n");
+            foreach (var c in Camera.allCameras)
+                sb.Append($"  {c.name} depth={c.depth} mask={c.cullingMask} rt={(c.targetTexture ? c.targetTexture.name : "-")} eye={c.stereoTargetEye} near={c.nearClipPlane} clear={c.clearFlags} pos={c.transform.position}\n");
+            var main = Camera.main;
+            if (main)
+            {
+                Vector3 p = main.transform.position;
+                sb.Append($"[PCModeView] main={main.name} renderers containing camera:\n");
+                foreach (var r in FindObjectsByType<Renderer>(FindObjectsSortMode.None))
+                    if (r.enabled && !r.forceRenderingOff && r.gameObject.activeInHierarchy && r.bounds.Contains(p) && r.bounds.size.magnitude < 50f)
+                        sb.Append($"  {r.GetType().Name} {r.transform.root.name}/{r.name} size={r.bounds.size} mat={(r.sharedMaterial ? r.sharedMaterial.name + "/" + r.sharedMaterial.shader.name : "-")}\n");
+            }
+            Log.Info(sb.ToString());
         }
 
         private void LockMouseToCenter(bool Lock = true)
@@ -1495,6 +2001,7 @@ namespace GPhys.Types
 
         private void SetBodyColliderScale(Vector3 scale)
         {
+            // if the gorilla tag devs rename ONE folder in here my whole evening is gone
             var bodyColliderTransform = GameObject.Find("Player Objects/Player VR Controller/GorillaPlayer/TurnParent/Main Camera/Body Collider/")?.transform;
             if (bodyColliderTransform != null)
             {
@@ -1502,7 +2009,7 @@ namespace GPhys.Types
             }
             else
             {
-                Debug.LogError("Body Collider not found.");
+                Log.Error("Body Collider not found.");
             }
         }
 
@@ -1514,7 +2021,7 @@ namespace GPhys.Types
             }
             else
             {
-                Debug.LogWarning($"Predefined HEV Suit sequence '{name}' not found.");
+                Log.Warn($"Predefined HEV Suit sequence '{name}' not found.");
             }
         }
 
@@ -1529,7 +2036,7 @@ namespace GPhys.Types
         {
             if (extensions.Remove(extension))
             {
-                Debug.Log("[HEVSuit] Extension removed from HEV Suit.");
+                Log.Info("[HEVSuit] Extension removed from HEV Suit.");
             }
         }
 
@@ -1649,7 +2156,7 @@ namespace GPhys.Types
         {
             if (deathSoundType == DeathSoundType.Combine)
             {
-                // stop all sequences and sounds
+                // shut up, suit
                 InterruptSequence();
                 if (soundPlayer != null)
                 {
@@ -1686,7 +2193,6 @@ namespace GPhys.Types
             {
                 HEVHand closestHand = null;
                 float closestDistanceSqr = float.MaxValue;
-                // use a for loop to avoid allocations
                 for (int i = 0; i < 2; i++)
                 {
                     HEVHand hand = (i == 0) ? leftHand : rightHand;
@@ -1712,9 +2218,6 @@ namespace GPhys.Types
 
         public class HEVHand
         {
-            /// <summary>
-            /// Manages the inputs and detects them
-            /// </summary>
             public class HEVInput
             {
                 public enum HEVHandInputType
@@ -1764,14 +2267,12 @@ namespace GPhys.Types
                         GetInputValue_b(ControllerInputPoller.instance.leftControllerPrimaryButton, ControllerInputPoller.instance.rightControllerPrimaryButton)));
 
                     // FlippingTheBird can be determined simply by checking the finger curl values, how convenient :3
-                    // We consider it "flipping the bird" trigger is pressed and the primary or secondary button is pressed
                     CurrentInputs.Add(new HEVInput(Hand, HEVInput.HEVHandInputType.FlippingTheBird,
                         GetInputValue_b(
                             rig.leftIndex.calcT > 0.5f && (ControllerInputPoller.instance.leftControllerPrimaryButton || ControllerInputPoller.instance.leftControllerSecondaryButton),
                             rig.rightIndex.calcT > 0.5f && (ControllerInputPoller.instance.rightControllerPrimaryButton || ControllerInputPoller.instance.rightControllerSecondaryButton)
                         )));
 
-                    // Pointing is checking if grip and primary / secondary is down and the hand position is stable (not moving much)
                     bool isGripping = GetInput(HEVInput.HEVHandInputType.Grab) > 0.5f;
                     bool isPressingPrimary = GetInput(HEVInput.HEVHandInputType.Trigger) > 0.5f;
                     bool isPressingSecondary = GetInput(HEVInput.HEVHandInputType.Secondary) > 0.5f;
@@ -1903,7 +2404,12 @@ namespace GPhys.Types
 
             public HEVSuitSequence AddStep(string soundName, bool a = false, float pitch = 1f, float addToLength = 0f)
             {
-                steps.Add(new Step { soundName = soundName, soundClip = null, delay = HEVSuit.Instance.soundEffects[soundName].length + addToLength, pitch = pitch });
+                if (!HEVSuit.Instance.soundEffects.TryGetValue(soundName, out var clip) || clip == null)
+                {
+                    Log.Warn($"[HEVSuit] Sequence sound '{soundName}' is missing; skipping that step.");
+                    return this;
+                }
+                steps.Add(new Step { soundName = soundName, soundClip = null, delay = clip.length + addToLength, pitch = pitch });
                 return this;
             }
 

@@ -30,9 +30,6 @@ namespace GPhys.Types.Maps.Xen
 {
     public class XenPart2 : GMap
     {
-        /// <summary>
-        /// Initializes a new instance of the <see cref="TestRoom1"/> class.
-        /// </summary>
         public XenPart2() : base()
         {
         }
@@ -42,7 +39,7 @@ namespace GPhys.Types.Maps.Xen
 
         protected override void OnRoomLoad()
         {
-            Debug.Log("Xen Part 2 loaded.");
+            Log.Info("Xen Part 2 loaded.");
             VRGUI.Instance.ShowCaptionsText("Win... you cannot win...", Color.brown, 5.48f, false);
         }
 

@@ -1,4 +1,4 @@
-// GPhys - Gorilla Physics
+﻿// GPhys - Gorilla Physics
 // Basically Garry's Mod in Gorilla Tag
 //
 // Copyright (C) 2024-2026  Rhosyn Celyn
@@ -110,7 +110,7 @@ namespace GPhys.Types.Objects
 
         private IEnumerable<Transform> Targets()
         {
-            foreach (var npc in Plugin.SpawnedGNPCs_GNPCType)
+            foreach (var npc in GNPC.TargetableNPCs)
                 if (npc != null && IsHostile(npc.transform))
                     yield return npc.transform;
             if (IsHostile(GlobalGorillaTransform))
@@ -249,7 +249,7 @@ namespace GPhys.Types.Objects
                 route.Add(goal);
             else
             {
-                var air = PathFinder.FindAirRoute(position, goal, CanFlyBetween);
+                var air = PathFinder.FindAirRoute(position, goal, CanFlyBetween, "Controller");
                 if (air != null)
                 {
                     foreach (var node in air.Path)
@@ -309,7 +309,7 @@ namespace GPhys.Types.Objects
         public override void FixedUpdate()
         {
             base.FixedUpdate();
-            if (isDead || body == null) return;
+            if (isDead || body == null || isBeingMindControlled) return;
             if (!canThink)
             {
                 velocity = Vector3.zero;
@@ -330,6 +330,18 @@ namespace GPhys.Types.Objects
                 speed = Mathf.MoveTowards(speed, targetSpeed, (targetSpeed > speed ? 100f : 400f) * Unit * Time.fixedDeltaTime);
                 desired = delta.normalized * Mathf.Min(speed, delta.magnitude / Time.fixedDeltaTime);
             }
+            FlyStep(position, desired, enemy ? lastKnown - position : desired);
+        }
+
+        protected internal override bool DrivePossessedFlight(Vector3 input, Vector3 forward, bool sprint)
+        {
+            if (!body) return false;
+            FlyStep(body.position, input * ((sprint ? 400f : 200f) * Unit), forward);
+            return true;
+        }
+
+        private void FlyStep(Vector3 position, Vector3 desired, Vector3 heading)
+        {
             velocity = Vector3.Lerp(velocity, desired, 1f - Mathf.Pow(.8f, Time.fixedDeltaTime / .1f));
             Vector3 next = position + velocity * Time.fixedDeltaTime;
             if (CanFlyBetween(position, next))
@@ -340,7 +352,7 @@ namespace GPhys.Types.Objects
                 ClearRoute();
                 nextRoute = 0f;
             }
-            Vector3 aim = Vector3.ProjectOnPlane(enemy != null ? lastKnown - position : velocity, Vector3.up);
+            Vector3 aim = Vector3.ProjectOnPlane(heading, Vector3.up);
             if (aim.sqrMagnitude > .001f)
                 body.MoveRotation(Quaternion.RotateTowards(body.rotation, Quaternion.LookRotation(aim), 120f * Time.fixedDeltaTime));
         }
@@ -659,6 +671,13 @@ namespace GPhys.Types.Objects
             }
         }
 
+        protected internal override bool UsePossessedAbility(Vector3 aim, bool reload)
+        {
+            if (reload) return false;
+            Launch(EyePosition() + aim * .3f, aim * 12f, false);
+            return true;
+        }
+
         private void Launch(Vector3 origin, Vector3 initialVelocity, bool homing)
         {
             var obj = new GameObject(homing ? "Controller Head Ball" : "Controller Energy Ball");
@@ -711,7 +730,7 @@ namespace GPhys.Types.Objects
             if (camera != null) sprite.rotation = camera.transform.rotation;
         }
 
-        internal static void DealDamage(Transform target, float amount, DamageType type)
+        internal static void DealDamage(Transform target, float amount, DamageType type, GNPC source = null)
         {
             if (!IsHostile(target)) return;
             const string attacker = "Alien Controller";
@@ -719,8 +738,7 @@ namespace GPhys.Types.Objects
                 npc.TakeDamage(amount, type, attacker);
             else if (target == GlobalGorillaTransform && GTHealth.Instance != null)
                 GTHealth.Instance.Damage(amount, type, attacker);
-            else if (target.GetComponentInParent<VRRig>() is VRRig rig && rig.Creator != null)
-                PhysNetworking.SendNetwEvent("harmplayer", rig.Creator.UserId, amount.ToString(), attacker);
+            else RetroPlayerTargets.DamageRemote(target, amount, attacker, source, type);
         }
     }
 
@@ -788,7 +806,7 @@ namespace GPhys.Types.Objects
                     bool hit = Controller.TryTrace(position, aim, owner, out var trace);
                     if (!hit || AGrunt.HitTarget(trace.collider) == target)
                     {
-                        Controller.DealDamage(target, 25f, DamageType.Shock);
+                        Controller.DealDamage(target, 25f, DamageType.Shock, owner ? owner.GetComponentInParent<Controller>() : null);
                         Zap(hit ? trace.point : aim);
                         return;
                     }
@@ -805,7 +823,7 @@ namespace GPhys.Types.Objects
                 }
                 var victim = AGrunt.HitTarget(surface.collider);
                 if (Controller.IsHostile(victim))
-                    Controller.DealDamage(victim, 4f, DamageType.EnergyBeam);
+                    Controller.DealDamage(victim, 4f, DamageType.EnergyBeam, owner ? owner.GetComponentInParent<Controller>() : null);
                 if (sound != null && victim != null) AudioSource.PlayClipAtPoint(sound, surface.point, .3f);
                 ShowImpact(surface.point);
                 Destroy(gameObject);

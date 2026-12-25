@@ -20,6 +20,8 @@ using UnityEngine;
 
 namespace GPhys.Types.Human
 {
+    [Unused]
+    [Obsolete]
     public class HumanRig : MonoBehaviour
     {
         public SkinnedMeshRenderer mesh;

@@ -331,13 +331,19 @@ namespace GPhys.Types.Objects.Vehicles
                 coneDir.Normalize();
                 Vector3 endPosition = gunPosition + coneDir * 320f;
 
+                if (!SimulatesVehicle)
+                {
+                    ShootLibrary.Instance.ReplayNetworkShot(BulletType.Defense, gunPosition, coneDir, transform, 1f);
+                    continue;
+                }
+
                 ShootLibrary.Instance.FireShot(
                     BulletType.Defense,
                     gunPosition,
                     endPosition,
                     GTPlayer.Instance.transform,
                     null,
-                    1,
+                    ShootLibrary.Instance.ShotDamageMultiplier(BulletType.Defense, 10f),
                     new List<Transform>() { this.transform }
                 );
             }
@@ -620,6 +626,7 @@ namespace GPhys.Types.Objects.Vehicles
             rocketScript2.SetTarget(this.transform.position + this.transform.forward * 1000f);
 
             var rocketScript = rocket.AddComponent<ExplosiveObject>();
+            rocketScript.Authoritative = SimulatesVehicle;
             rocketScript.gameObject.GetComponent<Collider>().isTrigger = true;
             Collider[] colliders = GetComponentsInChildren<Collider>();
             for (int i = 0; i < colliders.Length; i++)
@@ -631,7 +638,7 @@ namespace GPhys.Types.Objects.Vehicles
             rocketScript.manualDetonation = false;
             rocketScript.explosionData.DamagePlayer = true;
             rocketScript.explosionData.IsLethal = false;
-            rocketScript.explosionData.DamageAmount = 90f;
+            rocketScript.explosionData.DamageAmount = 150f;
             rocketScript.effect = rocket.transform.GetChild(0).GetComponent<ParticleSystem>();
             rocketScript.source = rocket.gameObject.GetComponent<AudioSource>();
             rocketScript.explosionDelay = 12f;

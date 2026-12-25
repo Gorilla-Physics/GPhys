@@ -47,6 +47,7 @@ namespace GPhys.Types
     {
         private static GPCallbacks _instance;
 
+        // so theres this class called Singleton that does exactly this. this one already inherits from photon tho so it gets a pass. just this once
         public static GPCallbacks Instance
         {
             get

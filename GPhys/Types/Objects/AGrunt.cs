@@ -180,7 +180,7 @@ namespace GPhys.Types.Objects
 
         private IEnumerable<Transform> Targets()
         {
-            foreach (var npc in Plugin.SpawnedGNPCs_GNPCType)
+            foreach (var npc in GNPC.TargetableNPCs)
                 if (npc != this && IsEnemy(npc))
                     yield return npc.transform;
             if (IsAlive(GlobalGorillaTransform))
@@ -211,12 +211,12 @@ namespace GPhys.Types.Objects
             if (distance <= .001f)
                 return false;
             var hits = radius > 0f
-                ? Physics.SphereCastAll(start, radius, delta / distance, distance, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)
-                : Physics.RaycastAll(start, delta / distance, distance, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+                ? Physics.SphereCastAll(start, radius, delta / distance, distance, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Collide)
+                : Physics.RaycastAll(start, delta / distance, distance, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Collide);
             float closest = float.PositiveInfinity;
             foreach (var hit in hits)
             {
-                if (hit.distance >= closest || hit.transform.IsChildOf(transform)
+                if (hit.distance >= closest || !RetroPlayerTargets.IsAttackCollider(hit.collider) || hit.transform.IsChildOf(transform)
                     || hit.collider.GetComponent<AGruntHornet>() != null || (worldOnly && HitTarget(hit.collider) != null))
                     continue;
                 closest = hit.distance;
@@ -581,9 +581,24 @@ namespace GPhys.Types.Objects
             ? !agent.pathPending && agent.remainingDistance <= agent.stoppingDistance + .1f
             : Flat(moveGoal - transform.position).sqrMagnitude < .24f;
 
+        protected internal override bool UsesNativePossessedGait => true;
+        protected internal override float PossessedGroundSpeed(float speed, bool sprint) => sprint ? RunSpeed : WalkSpeed;
+
+        protected internal override void UpdatePossessedMotion(Vector3 localVelocity)
+        {
+            if (!OnNavMesh || Time.time < possessedAnimationUntil) return;
+            bool sprint = agent.speed > PossessedGroundSpeed(agent.speed, false) + .01f;
+            Play(localVelocity.sqrMagnitude <= .01f ? "idle1" : sprint ? "run" : "walk");
+        }
+
+        private Vector3 possessedAim;
+        protected internal override bool PossessedMovementLocked => Time.time < possessedAnimationUntil;
+        private float possessedAnimationUntil;
+
         public override void FixedUpdate()
         {
             base.FixedUpdate();
+            if (isBeingMindControlled) return;
             if (isDead)
                 return;
             if (!canThink)
@@ -825,7 +840,7 @@ namespace GPhys.Types.Objects
 
         private AudioSource NewSource()
         {
-            var source = gameObject.AddComponent<AudioSource>();
+            var source = gameObject.AddEmitter();
             source.spatialBlend = 1f;
             source.playOnAwake = false;
             source.maxDistance = 30f;
@@ -876,7 +891,10 @@ namespace GPhys.Types.Objects
                     PlaySound(body, bodyDrops);
                 return;
             }
-            if (!canThink && state != State.Scripted)
+            if (!canThink && state != State.Scripted && !isBeingMindControlled)
+                return;
+            if (isBeingMindControlled && evt.intParameter is not (10 or 11) &&
+                (!PossessedMovementLocked || evt.isFiredByAnimator && !IsPossessedHornetClip(evt.animatorClipInfo.clip)))
                 return;
             switch (evt.intParameter)
             {
@@ -910,13 +928,38 @@ namespace GPhys.Types.Objects
             }
         }
 
+        internal static bool IsPossessedHornetClip(AnimationClip clip) => clip &&
+            clip.name.Contains("hornetattack", StringComparison.OrdinalIgnoreCase);
+
         private void FireHornet()
         {
             Vector3 start = MuzzlePosition;
+            if (isBeingMindControlled)
+            {
+                if (PossessedMovementLocked) FireHornetAlong(start, (possessedAim - start).normalized, null);
+                return;
+            }
             Vector3 direction = enemyVisible && IsAlive(enemy) && state != State.HiddenRangeAttack
                 ? (AimPoint(enemy) - start).normalized : transform.forward;
             if (enemyVisible && IsAlive(enemy) && state != State.HiddenRangeAttack && !ClearShot(start, enemy))
                 return;
+            FireHornetAlong(start, direction, enemy);
+        }
+
+        protected internal override float PossessedAttackInterval => .27f;
+
+        protected internal override bool UsePossessedAbility(Vector3 aim, bool reload)
+        {
+            if (reload) return false;
+            if (PossessedMovementLocked) return true;
+            possessedAim = PossessionAimPoint(aim, 55f);
+            Begin(State.RangedAttack, "hornetattack", 1.5f);
+            possessedAnimationUntil = stateEnds;
+            return true;
+        }
+
+        private void FireHornetAlong(Vector3 start, Vector3 direction, Transform target)
+        {
             Vector3 launch = start + direction * (32f * Unit);
             if (Trace(start, launch, .06f, out var obstruction))
             {
@@ -927,8 +970,20 @@ namespace GPhys.Types.Objects
             var prefab = Plugin.Instance.HornetPrefab;
             if (prefab == null)
                 return;
+            LaunchHornet(prefab, launch, direction, target, visualOnly: false);
+            PhysNetworking.PublishPossessionHornet(this, launch, direction);
+        }
+
+        internal override void ReplayPossessionHornet(Vector3 launch, Vector3 direction)
+        {
+            var prefab = Plugin.Instance?.HornetPrefab;
+            if (prefab) LaunchHornet(prefab, launch, direction, null, visualOnly: true);
+        }
+
+        private void LaunchHornet(GameObject prefab, Vector3 launch, Vector3 direction, Transform target, bool visualOnly)
+        {
             var hornet = Instantiate(prefab, launch, Quaternion.LookRotation(direction));
-            hornet.AddComponent<AGruntHornet>().Launch(this, enemy, direction, hornetBuzz, hornetHit);
+            hornet.AddComponent<AGruntHornet>().Launch(this, target, direction, hornetBuzz, hornetHit, visualOnly);
             PlaySound(weapon, fireSounds);
             if (flash != null)
             {
@@ -963,7 +1018,7 @@ namespace GPhys.Types.Objects
                 PlaySound(weapon, missSounds);
                 return;
             }
-            ApplyDamage(victim, 20f, DamageType.Crush);
+            ApplyDamage(victim, 20f, DamageType.Crush, this);
             PlaySound(weapon, hitSounds);
             if (victim == GlobalGorillaTransform && GTHealth.Instance != null)
                 GTHealth.Instance.DoLaunch(transform.right * (left ? 250f * Unit : -250f * Unit));
@@ -971,20 +1026,27 @@ namespace GPhys.Types.Objects
                 npc.OnBleedEffect(hit.collider != null ? hit.point : MuzzlePosition, .45f);
         }
 
+        protected internal override void HitWithPossessedMelee(GNPC target, Vector3 point, Vector3 direction)
+        {
+            if (!CanHurt(target.transform)) return;
+            ApplyDamage(target.transform, 20f, DamageType.Crush, this);
+            PlaySound(weapon, hitSounds);
+            target.OnBleedEffect(point, .45f);
+        }
+
         internal static bool CanHurt(Transform target) =>
             IsAlive(target) && (!target.TryGetComponent<GNPC>(out var npc) || IsEnemy(npc));
 
-        internal static void ApplyDamage(Transform target, float damage, DamageType type)
+        internal static void ApplyDamage(Transform target, float damage, DamageType type, GNPC source = null)
         {
             if (target.TryGetComponent<GNPC>(out var npc))
                 npc.TakeDamage(damage, type, Attacker);
             else if (target == GlobalGorillaTransform && GTHealth.Instance != null)
                 GTHealth.Instance.Damage(damage, type, Attacker);
-            else if (target.GetComponentInParent<VRRig>() is VRRig rig && rig.Creator != null)
-                PhysNetworking.SendNetwEvent("harmplayer", rig.Creator.UserId, damage.ToString(), Attacker);
+            else RetroPlayerTargets.DamageRemote(target, damage, Attacker, source, type);
         }
 
-        private bool IsArmoredHit(Vector3 point)
+        internal bool IsArmoredHit(Vector3 point)
         {
             if (head != null && Vector3.Distance(point, head.position + transform.forward * .13f) <= .22f)
                 return false;
@@ -1072,11 +1134,12 @@ namespace GPhys.Types.Objects
         private float nextTrack;
         private float expires;
         private bool red;
-        private bool impacted;
+        private bool impacted, visualOnly;
 
-        internal void Launch(AGrunt shooter, Transform enemy, Vector3 direction, AudioClip[] buzz, AudioClip[] hit)
+        internal void Launch(AGrunt shooter, Transform enemy, Vector3 direction, AudioClip[] buzz, AudioClip[] hit, bool visualOnly = false)
         {
             owner = shooter;
+            this.visualOnly = visualOnly;
             target = enemy;
             lastKnown = AGrunt.IsAlive(target) ? AGrunt.AimPoint(target) : transform.position + direction * 20f;
             body = GetComponent<Rigidbody>();
@@ -1115,11 +1178,11 @@ namespace GPhys.Types.Objects
                 return;
             Vector3 direction = step.normalized;
             var hits = Physics.SphereCastAll(body.position, sphere.radius, direction, step.magnitude,
-                Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+                Physics.DefaultRaycastLayers, QueryTriggerInteraction.Collide);
             Array.Sort(hits, (a, b) => a.distance.CompareTo(b.distance));
             foreach (var hit in hits)
             {
-                if (hit.collider == null || hit.collider.GetComponent<AGruntHornet>() != null ||
+                if (!RetroPlayerTargets.IsAttackCollider(hit.collider) || hit.collider.GetComponent<AGruntHornet>() != null ||
                     (owner != null && hit.transform.IsChildOf(owner.transform)))
                     continue;
                 Transform victim = AGrunt.HitTarget(hit.collider);
@@ -1155,8 +1218,8 @@ namespace GPhys.Types.Objects
         {
             impacted = true;
             sphere.enabled = false;
-            if (AGrunt.CanHurt(victim))
-                AGrunt.ApplyDamage(victim, 5f, DamageType.Bullet);
+            if (!visualOnly && AGrunt.CanHurt(victim))
+                AGrunt.ApplyDamage(victim, 5f, DamageType.Bullet, owner);
             AGrunt.PlaySound(source, hitSounds);
             foreach (var renderer in GetComponentsInChildren<Renderer>())
                 if (renderer is not ParticleSystemRenderer)

@@ -24,7 +24,6 @@ namespace GPhys.Types.Patches
     {
         public static bool Prefix(string susReason, string susId, string susNick, MonkeAgent __instance)
         {
-            // ignore anticheat report if its "grovity bisdabled" (check in any way if its that)
             string report = susReason;
             if (report.Contains("grovity bisdabled", StringComparison.OrdinalIgnoreCase)
                 || LevenshteinDistance(report, "grovity bisdabled") <= 2

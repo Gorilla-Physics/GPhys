@@ -89,7 +89,7 @@ namespace GPhys.Types.Objects
         protected override void Start()
         {
             isCombine = true;
-            maxHealth = 600f;
+            maxHealth = 400f;
             isDangerous = true;
             isMachineryOrPowerful = true;
 
@@ -131,7 +131,6 @@ namespace GPhys.Types.Objects
             SetupRigidbody();
             ConfigureAudio();
 
-            // try to find troop points "t1" and "t2", if not found, create them
             Transform t1 = this.FindBone("t1");
             Transform t2 = this.FindBone("t2");
             if (t1 != null && t2 != null)
@@ -194,7 +193,7 @@ namespace GPhys.Types.Objects
             if (isDead) return;
 
             base.Update();
-            UpdateFlightPhysics();
+            if (!isBeingMindControlled) UpdateFlightPhysics();
             UpdateRotorEffects();
         }
 
@@ -218,7 +217,7 @@ namespace GPhys.Types.Objects
             if (Time.time - lastNPCCacheTime > npcCacheInterval)
             {
                 cachedNPCs.Clear();
-                var npcs = Plugin.SpawnedGNPCs_GNPCType;
+                var npcs = GNPC.TargetableNPCs;
                 cachedNPCs.AddRange(npcs);
                 lastNPCCacheTime = Time.time;
             }
@@ -356,7 +355,6 @@ namespace GPhys.Types.Objects
                     StartNamedCoroutine("DeployTroops", DeployTroopsSequence());
                     if (animator != null)
                     {
-                        // set layer weight for deploying animation
                         animator.Play("OpenBay", 1, 0f);
                         animator.SetLayerWeight(1, 1f);
                     }
@@ -542,6 +540,41 @@ namespace GPhys.Types.Objects
 
             Vector3 dampingTorque = -rb.angularVelocity * 3f;
             rb.AddTorque(dampingTorque, ForceMode.Force);
+        }
+
+        private const float PossessedDeployCooldown = 20f;
+        private float nextPossessedDeploy;
+
+        protected internal override void OnPossessed() => desiredVelocity = Vector3.zero;
+
+        protected internal override void OnPossessionEnded()
+        {
+            desiredVelocity = Vector3.zero;
+            goalSpeed = cruiseSpeed;
+            SetRandomPatrolTarget();
+        }
+
+        // ApplyFlightForces does the pushing, this only says which way.
+        protected internal override bool DrivePossessedFlight(Vector3 input, Vector3 forward, bool sprint)
+        {
+            if (isDead) return true;
+            desiredVelocity = isDeploying ? Vector3.zero : input * (sprint ? maxSpeed : cruiseSpeed);
+            float yaw = Mathf.MoveTowardsAngle(transform.eulerAngles.y, Quaternion.LookRotation(forward, Vector3.up).eulerAngles.y, turnSpeed * Time.fixedDeltaTime);
+            float bank = -Vector3.Dot(rb.linearVelocity, transform.right) / maxSpeed * 25f;
+            rb.MoveRotation(Quaternion.Slerp(rb.rotation, Quaternion.Euler(0f, yaw, bank), .2f));
+            UpdateDamageEffects();
+            return true;
+        }
+
+        protected internal override bool UsePossessedAbility(Vector3 aim, bool reload)
+        {
+            if (reload || isDeploying || Time.time < nextPossessedDeploy || troopSpawnPoints == null || troopSpawnPoints.Length == 0) return false;
+            nextPossessedDeploy = Time.time + PossessedDeployCooldown;
+            isDeploying = true;
+            if (effectsAudioSource && deploymentSounds is { Length: > 0 })
+                effectsAudioSource.PlayOneShot(deploymentSounds[UnityEngine.Random.Range(0, deploymentSounds.Length)]);
+            StartCoroutine(DeployTroopsSequence());
+            return true;
         }
 
         private IEnumerator DeployTroopsSequence()

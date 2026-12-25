@@ -53,7 +53,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
         public const float charge_min_dist = 200 * 0.019f; // 3.8
 
-        public const float manhack_smash_time = 0.35f; // How long after being thrown from a physcannon that a manhack is eligible to die from impact
+        public const float manhack_smash_time = 0.35f; // seconds after a physcannon throw during which an impact can still kill it
 
         public const float max_loiter_dist_sqr = 144; // 12 units
 
@@ -72,7 +72,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
         public float m_flWaterSuspendTime = 0f;
         public int m_nLastSpinSound = 0;
 
-        // Death
+        // death
         public float m_fSparkTime = 0f;
         public float m_fSmokeTime = 0f;
 
@@ -103,7 +103,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
         public float m_flEnginePitch2Time = 0f;
 
-        // Physics Influence
+        // physics influence
         public GameObject m_hPhysicsAttacker = null;
         public float m_flLastPhysicsInfluenceTime = 0f;
 
@@ -145,7 +145,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
         protected override void Start()
         {
-            maxHealth = 35f;
+            maxHealth = 25f;
             currentHealth = maxHealth;
 
             m_vForceVelocity = Vector3.zero;
@@ -183,7 +183,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
             rb = GetComponent<Rigidbody>();
             rb.constraints = RigidbodyConstraints.FreezeRotation;
             var child = transform.GetChild(0);
-            var audio = child.GetComponents<AudioSource>();
+            var audio = child.gameObject.SplitEmitters();
             flyLoop1 = audio.Length > 0 ? audio[0] : null;
             flyLoop2 = audio.Length > 1 ? audio[1] : null;
 
@@ -259,7 +259,8 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
         public void OnCollisionEnter(Collision col)
         {
-            Debug.Log("Manhack collided with: " + col.gameObject.name);
+            if (IsNetworkReplica) return;
+            Log.Info("Manhack collided with: " + col.gameObject.name);
             if (col.gameObject.transform.root == GlobalGorillaTransform.root)
             {
                 Slice(GlobalGorillaTransform, 1.0f);
@@ -277,16 +278,17 @@ namespace GPhys.Types.Objects.FlyingNPCs
             if (rb == null)
                 return;
 
-            Debug.Log("Manhack collided with ground: " + col.gameObject.name);
+            Log.Info("Manhack collided with ground: " + col.gameObject.name);
 
             ContactPoint contact = col.contacts[0];
             Vector3 normal = contact.normal;
 
             Quaternion rotation = Quaternion.LookRotation(normal);
             this.EmitSound("grind" + RandomInt(1, 5));
-            SpawnRic(transform.position, rotation, false);
+            if (HL2FXLibrary.Ready) HL2FXLibrary.Instance.SparkFan(contact.point, ((normal + rb.velocity.normalized) * .5f).normalized);
+            else SpawnRic(transform.position, rotation, false);
 
-            // Current speed
+            // how fast we're going
             Vector3 currentVelocity = rb.velocity;
             float speed = currentVelocity.magnitude;
             if (speed <= 0.001f)
@@ -309,16 +311,17 @@ namespace GPhys.Types.Objects.FlyingNPCs
                     return;
             }
 
-            float flDamage = 25f * flInterval;
+            float flDamage = 20f * flInterval;
+            if (target == GlobalGorillaTransform) flDamage *= 2f;
 
-            // Held manhacks do more damage
+            // held manhacks do more damage. dont hold the manhack
             if (IsHeldByPhyscannon())
             {
                 flDamage = 100.0f * flInterval;
             }
             else if (target.TryGetComponent<GNPC>(out GNPC g) && HasPhysicsAttacker(manhack_smash_time))
             {
-                flDamage = 100.0f;
+                flDamage = 70.0f;
             }
             else if (target.TryGetComponent<GNPC>(out GNPC g2) && g2.NpcClass == "Combine")
             {
@@ -339,11 +342,14 @@ namespace GPhys.Types.Objects.FlyingNPCs
                 GTHealth.Instance.Damage(flDamage, "ManHack");
             }
 
-            BloodSystem.SplashBlood(transform.position, 1f);
+            // no blood in a turret.
+            if (npc && !BulletDecals.CanBleed(npc) && HL2FXLibrary.Ready)
+                HL2FXLibrary.Instance.SparkFan(transform.position, (transform.position - target.position).normalized);
+            else BloodSystem.SplashBlood(transform.position, 1f);
             this.EmitSound("grind_flesh" + RandomInt(1, 3));
 
             ComputeSliceBounceVelocity(target, target.position);
-            _sliceTrackUntil = Time.time + 0.35f; // keep tracking briefly after bounce
+            _sliceTrackUntil = Time.time + 0.35f; // keep tracking for a moment after a bounce
             // look a little bit to our right so we swing back
             LookAt(transform.position + transform.right * 0.5f);
             StopBurst(true);
@@ -449,9 +455,9 @@ namespace GPhys.Types.Objects.FlyingNPCs
         {
             if (m_flWaterSuspendTime > Time.time)
             {
-                // Stuck in water!
+                // stuck in water!
 
-                // Reduce engine power so that the manhack lifts out of the water slowly.
+                // reduce engine power so it lifts out of the water slowly
                 m_fEnginePowerScale = 0.75f;
             }
 
@@ -459,7 +465,6 @@ namespace GPhys.Types.Objects.FlyingNPCs
             {
                 if (!isDead)
                 {
-                    // If I've been out of water for 2 seconds or more, I'm eligible to be stuck in water again.
                     if (Time.time - m_flWaterSuspendTime > 2.0)
                     {
                         m_flWaterSuspendTime = Time.time + 1.0f;
@@ -517,15 +522,15 @@ namespace GPhys.Types.Objects.FlyingNPCs
                 return;
             }
 
-            Debug.Log("Manhack starting burst towards: " + vecDirection);
+            Log.Info("Manhack starting burst towards: " + vecDirection);
 
             ShowHostile(true);
 
-            // Don't burst attack again for a couple seconds
+            // no more burst attacks for a couple of seconds
             m_flNextBurstTime = Time.time + 2f;
             m_flBurstDuration = Time.time + 1f;
 
-            // Save off where we were going towards and for how long
+            // remember where we were headed and for how long
             m_vecBurstDirection = vecDirection;
         }
 
@@ -536,11 +541,11 @@ namespace GPhys.Types.Objects.FlyingNPCs
                 return;
             }
 
-            Debug.Log("Manhack stopping burst");
+            Log.Info("Manhack stopping burst");
 
             ShowHostile(false);
 
-            // Stop our busrt timers
+            // stop the burst timers
             m_flNextBurstTime = Time.time + 2f;
             m_flBurstDuration = Time.time - 0.1f;
 
@@ -576,16 +581,15 @@ namespace GPhys.Types.Objects.FlyingNPCs
                 return 44; // COND_TOO_CLOSE_TO_ATTACK
             }
 
-            // Check our current velocity and speed, if it's too far off, we need to settle
 
-            // Don't bother with Z if the enemy is in a vehicle
+            // ignore z when the enemy is in a vehicle
             if (isEnemyInVehicle)
             {
                 return 26; // COND_CAN_MELEE_ATTACK1
             }
 
-            // Assume the this check is in regards to my current enemy
-            // for the Manhacks spetial condition
+            // assumes this check is about the current enemy
+            // for the manhack's special condition
             float deltaZ = GetAbsOrigin().z - currentTarget.position.z;
             if ((deltaZ > 12.0f) || (deltaZ < -24.0f))
             {
@@ -623,7 +627,8 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
         public void Update()
         {
-            // update panel
+            if (IsNetworkReplica) return;
+            // update the panels
             if (animator != null)
             {
                 // move towards
@@ -655,9 +660,20 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
             return 1.0f;
         }
+        // valve never let you BE the manhack. so here, little treat
+        protected internal override bool UsePossessedAbility(Vector3 aim, bool reload)
+        {
+            if (reload) return false;
+            var target = PossessionAimVictim(aim, 1.6f);
+            if (!target) return false;
+            RetroPlayerTargets.DamageTarget(target, 20f, GTHealth.DamageType.Slash, "Manhack", this);
+            return true;
+        }
+
         private void FixedUpdate()
         {
-            if (IsDead) return;
+            if (IsNetworkReplica) return;
+            if (IsDead || isBeingMindControlled) return;
             OverrideMove(Time.fixedDeltaTime);
             Vector3 lookTargetPos =
     (currentTarget != null && Time.time < _sliceTrackUntil)
@@ -668,6 +684,21 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
             UpdateTargetBanking(lookTargetPos);
             ApplyBankedRotation(Time.fixedDeltaTime);
+        }
+
+        protected internal override bool DrivePossessedFlight(Vector3 input, Vector3 forward, bool sprint)
+        {
+            if (!rb) return false;
+            float dt = Time.fixedDeltaTime;
+            if (Time.time >= m_flEngineStallTime)
+            {
+                float acceleration = (sprint ? 8.5f : 5.7f) * m_fEnginePowerScale;
+                MoveInDirection(dt, input, acceleration, acceleration, .3f);
+                TurnHeadToTarget(dt, transform.position + forward);
+            }
+            UpdateTargetBanking(transform.position + forward);
+            ApplyBankedRotation(dt);
+            return true;
         }
         private void ApplyBankedRotation(float dt)
         {
@@ -737,7 +768,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
                 targetTop = target.position.y + 1.0f;
             }
 
-            Debug.Log($"Manhack height: {ourHeight}, Target bottom: {targetBottom}, Target top: {targetTop}");
+            Log.Info($"Manhack height: {ourHeight}, Target bottom: {targetBottom}, Target top: {targetTop}");
 
             return ourHeight > targetBottom && ourHeight < targetTop;
         }
@@ -754,7 +785,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
                     if (Time.time > m_fTimeNextLoiterPulse)
                     {
-                        // Apply a pulse of force if allowed right now.
+                        // apply a pulse of force if we're allowed one right now
                         if (distSqr > max_loiter_dist_sqr * 4.0f)
                         {
                             m_vForceVelocity = vecDir * 12.0f;
@@ -804,6 +835,11 @@ namespace GPhys.Types.Objects.FlyingNPCs
             if (m_fForceMoveTime > Time.time)
             {
                 MoveToTarget(flInterval, m_vForceMoveTarget);
+                didSteer = true;
+            }
+            else if (MapPath is { Steering: true })
+            {
+                FollowAirCorner(flInterval);
                 didSteer = true;
             }
             else if (currentTarget != null)
@@ -865,6 +901,68 @@ namespace GPhys.Types.Objects.FlyingNPCs
                 MoveExecute(flInterval);
 
             return didSteer;
+        }
+
+        private PathFinder.BestPathResult mapRoute;
+        private Transform routeCorner;
+        private int routeStep;
+        private float nextRouteSearch;
+
+        private readonly RaycastHit[] flightHits = new RaycastHit[32];
+
+        private bool ClearFlight(Vector3 from, Vector3 to)
+        {
+            if (!Maps.Source.SourceEntityIO.NodeLinkAllows(this, from, to, true)) return false;
+            Vector3 delta = to - from;
+            if (delta.sqrMagnitude < .0001f) return true;
+            var hull = new Vector3(8, 4, 8) * Maps.Source.SourceBsp.Units;
+            int hits = Physics.BoxCastNonAlloc(from, hull, delta.normalized, flightHits, Quaternion.identity,
+                delta.magnitude, groundLayer, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < hits; i++)
+            {
+                var collider = flightHits[i].collider;
+                if (collider.transform.IsChildOf(transform)) continue;
+                if (SourceMapCanTarget == null || Maps.Source.SourceNavIgnore.Blocks(collider)) return false;
+            }
+            return true;
+        }
+
+        private void FollowAirCorner(float dt)
+        {
+            if (MapPath.Waiting)
+            {
+                Decelerate(dt, 9.5f);
+                return;
+            }
+            var from = transform.position;
+            var goal = MapPath.Goal;
+            if (ClearFlight(from, goal))
+            {
+                mapRoute = null;
+                MoveToTarget(dt, goal);
+                return;
+            }
+            if (routeCorner != MapPath.Node || Time.time >= nextRouteSearch &&
+                (mapRoute == null || routeStep >= mapRoute.Path.Count || !ClearFlight(from, mapRoute.Path[routeStep].Position)))
+            {
+                routeCorner = MapPath.Node;
+                nextRouteSearch = Time.time + .5f;
+                mapRoute = PathFinder.FindAirRoute(from, goal, ClearFlight);
+                routeStep = 0;
+            }
+            if (mapRoute != null)
+            {
+                while (routeStep < mapRoute.Path.Count &&
+                    (mapRoute.Path[routeStep].Position - from).sqrMagnitude <= MapPath.Tolerance * MapPath.Tolerance)
+                    routeStep++;
+                if (routeStep < mapRoute.Path.Count &&
+                    Maps.Source.SourceEntityIO.NodeLinkAllows(this, from, mapRoute.Path[routeStep].Position, true))
+                {
+                    MoveToTarget(dt, mapRoute.Path[routeStep].Position);
+                    return;
+                }
+            }
+            Decelerate(dt, 9.5f);
         }
 
         private bool CanSeePosition(Vector3 pos)
@@ -982,7 +1080,6 @@ namespace GPhys.Types.Objects.FlyingNPCs
 
             if (m_fEnginePowerScale < GetMaxEnginePower() && m_flWaterSuspendTime > Time.time)
             {
-                // Power is low, and we're no longer stuck in water, so bring power up.
                 m_fEnginePowerScale += 0.05f;
             }
 
@@ -1038,7 +1135,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
                 rb.velocity = new Vector3(rb.velocity.x, 20.0f * 0.019f, rb.velocity.z);
             }
 
-            // Blend out desired velocity when launched by the physcannon
+            // blend out the desired velocity after a physcannon launch
             if (HasPhysicsAttacker(manhack_smash_time) && (!IsHeldByPhyscannon()))
             {
                 Vector3 vecCurrentVelocity;
@@ -1152,7 +1249,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
         {
             if (m_flWaterSuspendTime > Time.time)
             {
-                // Slower in water!
+                // slower in water!
                 return manhack_max_speed * 0.1f;
             }
 
@@ -1161,7 +1258,7 @@ namespace GPhys.Types.Objects.FlyingNPCs
                 return manhack_npc_burst_speed;
             }
 
-            return manhack_max_speed;
+            return SourcePathSpeed > 0 ? SourcePathSpeed : manhack_max_speed;
         }
 
         public Transform HasPhysicsAttacker(float dt)
@@ -1188,14 +1285,14 @@ namespace GPhys.Types.Objects.FlyingNPCs
             lastLookCheck = Time.time;
             // looks for any targets to, yeah.
             // npc check first, closest and lowest health wins, dead get ignored.
-            GNPC[] allGNPCs = Plugin.SpawnedGNPCs_GNPCType.ToArray();
+            GNPC[] allGNPCs = GNPC.TargetableNPCs.ToArray();
             Transform closest = null;
             float closestDistance = float.MaxValue;
             float lowestHealth = float.MaxValue;
             for (int i = 0; i < allGNPCs.Length; i++)
             {
                 GNPC npc = allGNPCs[i];
-                if (npc == null || npc.NpcClass == "Combine" || npc.IsDead)
+                if (npc == null || npc.IsDead || !(SourceMapCanTarget?.Invoke(npc.transform) ?? npc.NpcClass != "Combine"))
                     continue;
                 if (!CanSee(npc.transform))
                 {
@@ -1209,9 +1306,8 @@ namespace GPhys.Types.Objects.FlyingNPCs
                     closest = npc.transform;
                 }
             }
-            // also check for player, player is mainly a priority
             Transform player = GlobalGorillaTransform;
-            if (player != null && CanSee(player))
+            if (player != null && SourceMapCanTarget?.Invoke(player) != false && CanSee(player))
             {
                 float distance = Vector3.Distance(transform.position, player.position);
                 float health = GTHealth.Instance.currentHealth;

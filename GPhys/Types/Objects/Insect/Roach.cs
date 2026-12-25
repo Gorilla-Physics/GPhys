@@ -1,4 +1,4 @@
-﻿// GPhys - Gorilla Physics
+// GPhys - Gorilla Physics
 // Basically Garry's Mod in Gorilla Tag
 //
 // Copyright (C) 2024-2026  Rhosyn Celyn
@@ -15,14 +15,32 @@
 
 using GPhys.Abstracts;
 using System;
-using System.Collections;
+using GPhys.Types.Maps.GoldSrc;
+using UnityEngine.AI;
 using System.Collections.Generic;
 using UnityEngine;
+using Random = UnityEngine.Random;
 
 namespace GPhys.Types.Objects.Insect
 {
     public class Roach : GNPC
     {
+        private static AudioClip[] _WalkSoundsClips;
+        internal static AudioClip[] WalkSounds => _WalkSoundsClips ??= new AudioClip[]
+        {
+            GSounds.Get("rch_walk"),
+        };
+        private static AudioClip[] _SmashSoundsClips;
+        internal static AudioClip[] SmashSounds => _SmashSoundsClips ??= new AudioClip[]
+        {
+            GSounds.Get("rch_smash"),
+        };
+        private static AudioClip[] _DeathSoundsClips;
+        internal static AudioClip[] DeathSounds => _DeathSoundsClips ??= new AudioClip[]
+        {
+            GSounds.Get("rch_die"),
+        };
+
         public override string NpcClass => "Insect";
 
         private enum State
@@ -54,71 +72,79 @@ namespace GPhys.Types.Objects.Insect
         public Collider bodyCollider;
         public Light environmentLight;
 
-        private Vector3 currentDestination;
+        [Range(0f, 1f)] public float brightLightThreshold = .8f;
+
+        private NavMeshAgent agent;
+        private NavMeshPath path;
+        private GoldSrcLighting mapLighting;
+        private float nextLightRoute;
+        private float nextBehavior;
+        internal void ConfigureMapLighting(GoldSrcLighting lighting) => mapLighting = lighting;
         private bool hasDestination = false;
         private float lastLightLevel = -1f;
-        private bool lightHacked = false;
         private float nextSmellTime = 0f;
         private float lastSoundTime = -100f;
         private float lastLookTime = 0f;
-        private float lastStateChangeTime = 0f;
         private float eatEndTime = 0f;
 
-        private readonly float lookInterval = 0.3f;
-        private readonly float soundInterval = 5f;
-        private readonly float smellInterval = 2f;
-        private readonly float minDestinationDistance = 2f;
-        private readonly float maxDestinationDistance = 8f;
+        private const float LookInterval = 0.3f;
+        private const float SoundInterval = 5f;
+        private const float SmellInterval = 2f;
+        private const float MinDestinationDistance = 2f;
+        private const float MaxDestinationDistance = 8f;
 
         private static readonly List<GNPC> cachedNPCs = new List<GNPC>(32);
         private static float lastNPCCacheTime = -100f;
-        private static readonly float npcCacheInterval = 3.0f;
+        private const float NpcCacheInterval = 3.0f;
 
         private string currentAnimation = "";
 
-        protected override void Start()
+        protected override void InitializeGNPC()
         {
             maxHealth = 1f;
             isDangerous = false;
-            base.Start();
 
-            rb = GetComponent<Rigidbody>();
-            if (rb == null)
-                rb = gameObject.AddComponent<Rigidbody>();
+            if (!TryGetComponent(out rb)) rb = gameObject.AddComponent<Rigidbody>();
 
-            audioSource = GetComponent<AudioSource>();
-            if (audioSource == null)
-                audioSource = gameObject.AddComponent<AudioSource>();
+            if (!TryGetComponent(out audioSource)) audioSource = gameObject.AddComponent<AudioSource>();
 
             animator = GetComponentInChildren<Animator>();
             bodyCollider = GetComponent<Collider>();
 
-            SetRandomDestination(State.Bored);
-            lastStateChangeTime = Time.time;
+            agent = GetComponent<NavMeshAgent>();
+            if (!agent)
+            {
+                agent = gameObject.AddComponent<NavMeshAgent>();
+                agent.enabled = false;
+                agent.agentTypeID = 0;
+                agent.radius = .08f;
+                agent.height = .5f;
+            }
+            agent.enabled = false;
+            agent.speed = walkSpeed;
+            agent.acceleration = 9f;
+            agent.angularSpeed = turnSpeed;
+            agent.stoppingDistance = .08f;
+            path = new NavMeshPath();
+            if (animator) animator.applyRootMotion = false;
 
-            this.gameObject.layer = 18;
-            // make it so this rigidbody and collider collide with everything
+            gameObject.layer = 18;
             rb.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
-            bodyCollider.gameObject.layer = 18;
 
-            // create collider
             GameObject squashColliderObj = new GameObject("SquashCollider");
-            squashColliderObj.transform.parent = this.transform;
-            squashColliderObj.transform.localPosition = Vector3.zero;
-            squashColliderObj.transform.localRotation = Quaternion.identity;
+            squashColliderObj.transform.SetParent(transform, false);
+            squashColliderObj.layer = gameObject.layer;
             BoxCollider squashCollider = squashColliderObj.AddComponent<BoxCollider>();
             squashCollider.isTrigger = true;
-            // match bodyCollider (sphere collider)'s size
-            SphereCollider bodySphere = bodyCollider as SphereCollider;
-            if (bodySphere != null)
+            if (bodyCollider is SphereCollider bodySphere)
             {
                 squashCollider.size = new Vector3(bodySphere.radius * 2f, bodySphere.radius * 1.5f, bodySphere.radius * 2f);
                 squashCollider.center = bodySphere.center;
             }
-            SquashCollider squashColliderScript = squashColliderObj.AddComponent<SquashCollider>();
-            squashColliderScript.roach = this;
+            squashColliderObj.AddComponent<SquashCollider>().roach = this;
 
             PlayAnimation("roach_idle");
+            base.InitializeGNPC();
         }
 
         protected override void Think()
@@ -126,19 +152,11 @@ namespace GPhys.Types.Objects.Insect
             if (isDead)
                 return;
 
-            if (!lightHacked)
-            {
-                lightHacked = true;
-                lastLightLevel = GetCurrentLightLevel();
-                SetNextThink(1f);
-                return;
-            }
+            if (Time.time < nextBehavior) return;
+            nextBehavior = Time.time + .2f;
+            if (!EnsureOnNavMesh()) return;
 
-            if (lastLightLevel < 0)
-            {
-                lastLightLevel = GetCurrentLightLevel();
-            }
-
+            ObserveLighting();
             UpdateNPCCache();
             UpdateBehavior();
         }
@@ -163,7 +181,6 @@ namespace GPhys.Types.Objects.Insect
                     break;
             }
 
-            UpdateMovement();
         }
 
         private void HandleIdleOrEating()
@@ -174,7 +191,7 @@ namespace GPhys.Types.Objects.Insect
                 return;
             }
 
-            if (Time.time >= lastLookTime + lookInterval && UnityEngine.Random.value < 0.25f)
+            if (Time.time >= lastLookTime + LookInterval && Random.value < 0.25f)
             {
                 LookForThreats();
                 lastLookTime = Time.time;
@@ -182,21 +199,13 @@ namespace GPhys.Types.Objects.Insect
 
             if (currentState == State.Idle)
             {
-                float currentLight = GetCurrentLightLevel();
-                if (currentLight > lastLightLevel + lightSensitivity)
-                {
-                    ChangeState(State.ScaredByLight);
-                    SetRandomDestination(State.ScaredByLight);
-                    return;
-                }
-
                 if (Time.time >= nextSmellTime)
                 {
                     CheckForFood();
-                    nextSmellTime = Time.time + smellInterval;
+                    nextSmellTime = Time.time + SmellInterval;
                 }
 
-                if (!hasDestination && UnityEngine.Random.value < 0.007f)
+                if (!hasDestination && Random.value < 0.007f)
                 {
                     ChangeState(State.Bored);
                     SetRandomDestination(State.Bored);
@@ -204,44 +213,74 @@ namespace GPhys.Types.Objects.Insect
             }
         }
 
+        private void ObserveLighting()
+        {
+            bool sampledMap = TrySampleMapBrightness(transform.position, out float brightness);
+            if (!sampledMap) brightness = GetCurrentLightLevel();
+            if (currentState == State.ScaredByLight)
+            {
+                if (sampledMap ? brightness < brightLightThreshold - .1f : brightness <= lastLightLevel)
+                {
+                    StopMoving();
+                    ChangeState(State.Idle);
+                    lastLightLevel = brightness;
+                }
+                return;
+            }
+
+            if (sampledMap ? brightness >= brightLightThreshold : lastLightLevel >= 0f && brightness > lastLightLevel + lightSensitivity)
+            {
+                StopMoving();
+                ChangeState(State.ScaredByLight);
+                nextLightRoute = 0f;
+            }
+            else lastLightLevel = brightness;
+        }
+
         private void HandleScaredByLight()
         {
-            float currentLight = GetCurrentLightLevel();
-            if (currentLight <= lastLightLevel)
-            {
-                ChangeState(State.Idle);
-                lastLightLevel = currentLight;
-                hasDestination = false;
-            }
+            if (IsMoving() || Time.time < nextLightRoute) return;
+            nextLightRoute = Time.time + .8f;
+            SetRandomDestination(State.ScaredByLight);
         }
 
         private void HandleMovingStates()
         {
-            if (hasDestination)
+            if (IsMoving()) return;
+            bool reached = hasDestination && agent.pathStatus == NavMeshPathStatus.PathComplete &&
+                agent.remainingDistance <= agent.stoppingDistance + .05f;
+            StopMoving();
+            if (reached && currentState == State.SmellFood)
             {
-                float distanceToDestination = Vector3.Distance(transform.position, currentDestination);
-                if (distanceToDestination <= 0.5f)
-                {
-                    hasDestination = false;
-
-                    if (currentState == State.SmellFood)
-                    {
-                        ChangeState(State.Eating);
-                        eatEndTime = Time.time + UnityEngine.Random.Range(3f, 8f);
-                        nextSmellTime = Time.time + UnityEngine.Random.Range(30f, 45f);
-                    }
-                    else
-                    {
-                        ChangeState(State.Idle);
-                    }
-
-                    lastLightLevel = GetCurrentLightLevel();
-                }
+                ChangeState(State.Eating);
+                eatEndTime = Time.time + Random.Range(3f, 8f);
+                nextSmellTime = Time.time + Random.Range(30f, 45f);
             }
-            else
-            {
-                ChangeState(State.Idle);
-            }
+            else ChangeState(State.Idle);
+        }
+
+        private bool IsMoving() => hasDestination &&
+            (agent.pathPending || agent.hasPath && agent.pathStatus == NavMeshPathStatus.PathComplete &&
+                agent.remainingDistance > agent.stoppingDistance + .05f);
+
+        private void StopMoving()
+        {
+            hasDestination = false;
+            if (agent && agent.isOnNavMesh) agent.ResetPath();
+        }
+
+        private bool EnsureOnNavMesh()
+        {
+            if (agent.isOnNavMesh) return true;
+            var filter = new NavMeshQueryFilter { agentTypeID = agent.agentTypeID, areaMask = agent.areaMask };
+            if (!NavMesh.SamplePosition(transform.position, out var hit, .65f, filter) ||
+                Mathf.Abs(hit.position.y - transform.position.y) > .4f) return false;
+            rb.collisionDetectionMode = CollisionDetectionMode.Discrete;
+            rb.isKinematic = true;
+            rb.position = hit.position;
+            transform.position = hit.position;
+            agent.enabled = true;
+            return agent.isOnNavMesh || agent.Warp(hit.position);
         }
 
         private void LookForThreats()
@@ -281,41 +320,27 @@ namespace GPhys.Types.Objects.Insect
             {
                 ChangeState(State.ScaredByEntity);
                 SetRandomDestination(State.ScaredByEntity);
-                nextSmellTime = Time.time + UnityEngine.Random.Range(30f, 45f);
+                nextSmellTime = Time.time + Random.Range(30f, 45f);
             }
         }
 
         private void CheckForFood()
         {
-            if (ScentManager.cachedScents != null)
+            if (ScentManager.cachedScents == null) return;
+            foreach (var scent in ScentManager.cachedScents)
             {
-                foreach (var scent in ScentManager.cachedScents)
-                {
-                    if (scent == null)
-                        continue;
-
-                    if (scent.ScentKind == ScentManager.Scents.Meat ||
-                        scent.ScentKind == ScentManager.Scents.SmellFood ||
-                        scent.ScentKind == ScentManager.Scents.Gib)
-                    {
-                        float distance = Vector3.Distance(transform.position, scent.transform.position);
-                        if (distance <= foodDetectionRange)
-                        {
-                            if (Mathf.Abs(scent.transform.position.y - transform.position.y) <= 1f)
-                            {
-                                ChangeState(State.SmellFood);
-                                SetDestination(scent.transform.position + Vector3.right * UnityEngine.Random.Range(-0.5f, 0.5f) + Vector3.forward * UnityEngine.Random.Range(-0.5f, 0.5f));
-                                return;
-                            }
-                        }
-                    }
-                }
+                if (!scent || scent.ScentKind is not (ScentManager.Scents.Meat or ScentManager.Scents.SmellFood or ScentManager.Scents.Gib))
+                    continue;
+                Vector3 offset = scent.transform.position - transform.position;
+                if (offset.sqrMagnitude > foodDetectionRange * foodDetectionRange || Mathf.Abs(offset.y) > 1f ||
+                    !SetDestination(scent.transform.position)) continue;
+                ChangeState(State.SmellFood);
+                return;
             }
         }
 
         public override void HandleForceChangeState(string newState)
         {
-            // find the state enum value
             if (Enum.TryParse<State>(newState, out State parsedState))
             {
                 ChangeState(parsedState);
@@ -324,71 +349,55 @@ namespace GPhys.Types.Objects.Insect
 
         private void SetRandomDestination(State reason)
         {
-            Vector3 randomDir;
-            float distance;
-            Vector3 destination;
-            int attempts = 0;
-
-            do
+            Vector3 best = default;
+            float bestBrightness = float.PositiveInfinity;
+            bool seekShade = reason == State.ScaredByLight && TrySampleMapBrightness(transform.position, out _);
+            for (int attempt = 0; attempt < 10; attempt++)
             {
-                randomDir = new Vector3(
-                    UnityEngine.Random.Range(-1f, 1f),
-                    0f,
-                    UnityEngine.Random.Range(-1f, 1f)
-                ).normalized;
-
-                distance = UnityEngine.Random.Range(minDestinationDistance, maxDestinationDistance);
-                destination = transform.position + randomDir * distance;
-                attempts++;
-            }
-            while ((destination - transform.position).magnitude < minDestinationDistance && attempts < 10);
-
-            SetDestination(destination);
-
-            if (UnityEngine.Random.value < 0.1f)
-            {
-                PlaySound(walkSounds);
-            }
-        }
-
-        private void SetDestination(Vector3 destination)
-        {
-            currentDestination = destination;
-            hasDestination = true;
-        }
-
-        private void UpdateMovement()
-        {
-            if (!hasDestination || isDead)
-            {
-                if (rb != null)
-                    rb.velocity = new Vector3(0, rb.velocity.y, 0);
-                return;
-            }
-
-            Vector3 direction = (currentDestination - transform.position).normalized;
-            direction.y = 0;
-
-            if (direction.magnitude > 0.1f)
-            {
-                Quaternion targetRotation = Quaternion.LookRotation(direction);
-                transform.rotation = Quaternion.Slerp(transform.rotation, targetRotation, turnSpeed * Time.deltaTime);
-
-                if (rb != null)
+                var direction = Random.insideUnitCircle.normalized;
+                float distance = Random.Range(MinDestinationDistance, MaxDestinationDistance);
+                Vector3 candidate = transform.position + new Vector3(direction.x, 0f, direction.y) * distance;
+                if (!TryPath(candidate, out var point)) continue;
+                if (!seekShade)
                 {
-                    Vector3 velocity = transform.forward * walkSpeed;
-                    velocity.y = rb.velocity.y;
-                    rb.velocity = velocity;
+                    hasDestination = agent.SetPath(path);
+                    break;
                 }
+                if (!TrySampleMapBrightness(point, out float brightness) || brightness >= bestBrightness) continue;
+                best = point;
+                bestBrightness = brightness;
+                if (brightness < brightLightThreshold - .1f) break;
+            }
+            if (bestBrightness < float.PositiveInfinity) SetDestination(best);
+            if (hasDestination && Random.value < .1f) PlaySound(walkSounds);
+        }
 
-                PlayAnimation("roach_walk");
-            }
-            else
-            {
-                if (rb != null)
-                    rb.velocity = new Vector3(0, rb.velocity.y, 0);
-                PlayAnimation("roach_idle");
-            }
+        private bool TryPath(Vector3 destination, out Vector3 point)
+        {
+            point = destination;
+            if (!agent.isOnNavMesh || !NavMesh.SamplePosition(destination, out var hit, .75f, agent.areaMask) ||
+                !agent.CalculatePath(hit.position, path) || path.status != NavMeshPathStatus.PathComplete) return false;
+            point = hit.position;
+            return true;
+        }
+
+        private bool SetDestination(Vector3 destination) =>
+            TryPath(destination, out _) && (hasDestination = agent.SetPath(path));
+
+        protected internal override float PossessedGroundSpeed(float speed, bool sprint) => walkSpeed;
+
+        protected override void Update()
+        {
+            base.Update();
+            if (!agent || !agent.isOnNavMesh || isDead) return;
+            agent.isStopped = !canThink;
+            PlayAnimation(agent.velocity.sqrMagnitude > .01f ? "roach_walk" : "roach_idle");
+        }
+
+        private bool TrySampleMapBrightness(Vector3 position, out float brightness)
+        {
+            brightness = 0f;
+            return mapLighting && mapLighting.TrySampleGroundBrightness(position, out brightness);
         }
 
         private float GetCurrentLightLevel()
@@ -403,10 +412,10 @@ namespace GPhys.Types.Objects.Insect
 
         private static void UpdateNPCCache()
         {
-            if (Time.time - lastNPCCacheTime > npcCacheInterval)
+            if (Time.time - lastNPCCacheTime > NpcCacheInterval)
             {
                 cachedNPCs.Clear();
-                var npcs = Plugin.SpawnedGNPCs_GNPCType;
+                var npcs = GNPC.TargetableNPCs;
                 cachedNPCs.AddRange(npcs);
                 lastNPCCacheTime = Time.time;
             }
@@ -418,7 +427,6 @@ namespace GPhys.Types.Objects.Insect
                 return;
 
             currentState = newState;
-            lastStateChangeTime = Time.time;
         }
 
         private void PlayAnimation(string animationName)
@@ -435,12 +443,12 @@ namespace GPhys.Types.Objects.Insect
             if (clips == null || clips.Length == 0 || audioSource == null)
                 return;
 
-            if (Time.time - lastSoundTime > soundInterval)
+            if (Time.time - lastSoundTime > SoundInterval)
             {
-                AudioClip clip = clips[UnityEngine.Random.Range(0, clips.Length)];
+                AudioClip clip = clips[Random.Range(0, clips.Length)];
                 if (clip != null)
                 {
-                    audioSource.pitch = UnityEngine.Random.Range(0.8f, 1.2f);
+                    audioSource.pitch = Random.Range(0.8f, 1.2f);
                     audioSource.PlayOneShot(clip);
                     lastSoundTime = Time.time;
                 }
@@ -459,7 +467,8 @@ namespace GPhys.Types.Objects.Insect
         protected override void OnDie()
         {
             currentState = State.Dead;
-            hasDestination = false;
+            StopMoving();
+            if (agent) agent.enabled = false;
 
             PlaySound(smashSounds);
 
@@ -468,8 +477,8 @@ namespace GPhys.Types.Objects.Insect
 
             if (rb != null)
             {
+                if (!rb.isKinematic) rb.linearVelocity = Vector3.zero;
                 rb.isKinematic = true;
-                rb.velocity = Vector3.zero;
             }
 
             BloodSystem.SplashBlood(transform.position, 0.2f);
@@ -505,21 +514,11 @@ namespace GPhys.Types.Objects.Insect
                 Explode(other.gameObject);
             }
 
-            public void Update()
-            {
-                // check for overlapping colliders
-                Collider[] colliders = Physics.OverlapBox(transform.position, transform.localScale * 0.5f);
-                for (int i = 0; i < colliders.Length; i++)
-                {
-                    Explode(colliders[i].gameObject);
-                }
-            }
-
             public void Explode(GameObject other)
             {
                 if (roach != null && !roach.isDead)
                 {
-                    if (other.transform.root == GlobalGorillaTransform.root)
+                    if (GlobalGorillaTransform && other.transform.root == GlobalGorillaTransform.root)
                     {
                         BloodSystem.SplashBlood(roach.transform.position);
                         roach.TakeDamage(roach.maxHealth * 10f, LocalNickname());

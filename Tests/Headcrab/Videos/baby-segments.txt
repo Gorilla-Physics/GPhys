@@ -1,0 +1,4 @@
+Run	0.42s	loop	60
+Jump	1.46s	once	62
+Idle	1.25s	loop	75
+ragdoll	1.00s	loop	60

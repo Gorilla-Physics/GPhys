@@ -94,9 +94,6 @@ NPC.FootStepSoundDelay_Charge = 0.3*/
             agent.angularSpeed = 720; // fast turner, turn faster? idfk
             animator = GetComponentInChildren<Animator>();
 
-            Vector3 closestPoint = NavMesh.SamplePosition(transform.position, out NavMeshHit hit, int.MaxValue, NavMesh.AllAreas) ? hit.position : transform.position;
-            agent.Warp(closestPoint);
-
             this.RagdollCounterpart = PrecacheAsset<GameObject>("CrabSynthRagdoll_P");
             this.CustomRagdollManag += (gameobject) =>
             {
@@ -115,9 +112,7 @@ NPC.FootStepSoundDelay_Charge = 0.3*/
                 float moveZ = localVelocity.z / agent.speed;
                 obj.GetComponentInChildren<Animator>().SetFloat("MoveX", moveX);
                 obj.GetComponentInChildren<Animator>().SetFloat("MoveZ", moveZ);
-                // play the clip at the same time as our animator
                 obj.GetComponentInChildren<Animator>().Play(animator.GetCurrentAnimatorStateInfo(0).fullPathHash, 0, animator.GetCurrentAnimatorStateInfo(0).normalizedTime);
-                // set the time to our animator
                 obj.GetComponentInChildren<Animator>().playbackTime = animator.playbackTime;
                 Destroy(obj.GetComponentInChildren<Animator>(), 0.01f);
                 this.DelayedAction(0.01f, () =>
@@ -130,6 +125,11 @@ NPC.FootStepSoundDelay_Charge = 0.3*/
 
         public void Update()
         {
+            if (isBeingMindControlled)
+            {
+                AnimationUpdate();
+                return;
+            }
             if(!canMove)
             {
                 SetDestination(transform.position, movementType, lookAtType);
@@ -338,13 +338,13 @@ end*/
             yield return new WaitForSeconds(0.667f);
             animator.CrossFade("ChargeLoop", 0.1f);
             // go to full speed over 0.15 seconds
-            float chargeDuration = 10f; // max speed
+            float chargeDuration = 10f; // as fast as it goes
             float startTime = Time.time;
             while (Time.time - startTime < chargeDuration)
             {
                 Vector3 toTarget = (currentTarget.position - transform.position).normalized;
                 agent.velocity = transform.forward * chargeSpeed;
-                agent.destination = transform.position + transform.forward * 3.5f; // keep moving forward
+                agent.destination = transform.position + transform.forward * 3.5f; // keep crabbing forwards
                 // if the path 
 
                 if (Vector3.Dot(transform.forward, toTarget) < 0.2f)
@@ -359,7 +359,7 @@ end*/
                     if (hit.collider.transform.root == currentTarget.root)
                     {
                         DamageTarget(90, GTHealth.DamageType.Blast);
-                        // if we're a player we launch
+                        // players get YEETED
                         if (currentTarget.root == GlobalGorillaTransform.root)
                         {
                             Vector3 launchDirection = (transform.forward * 6f) + (Vector3.up * 6f);
@@ -372,7 +372,7 @@ end*/
                 if (currentTarget.position.isCloseTo(transform.position, 3f))
                 {
                     DamageTarget(90, GTHealth.DamageType.Blast);
-                    // if we're a player we launch
+                    // players get yeeted here too
                     if (currentTarget.root == GlobalGorillaTransform.root)
                     {
                         Vector3 launchDirection = (transform.forward * 6f) + (Vector3.up * 6f);
@@ -392,6 +392,25 @@ end*/
             ResetAnimations();
         }
 
+        private Vector3 possessedMinigunAim;
+        protected internal override bool UsesNativePossessedGait => true;
+        protected internal override bool PossessedMovementLocked => !canMove;
+        protected internal override float PossessedAttackInterval => .15f;
+
+        protected internal override float PossessedGroundSpeed(float speed, bool sprint) => sprint ? runSpeed : walkSpeed;
+
+        protected internal override bool UsePossessedAbility(Vector3 aim, bool reload)
+        {
+            if (reload || !ShootLibrary.Instance) return false;
+            possessedMinigunAim = PossessionAimPoint(aim, 80f);
+            if (canMove)
+            {
+                canMove = false;
+                StartCoroutine(MinigunHandler(true));
+            }
+            return true;
+        }
+
         public void MinigunAttack()
         {
             if (!canMove) return;
@@ -401,7 +420,7 @@ end*/
             StartCoroutine(MinigunHandler());
         }
 
-        private IEnumerator MinigunHandler()
+        private IEnumerator MinigunHandler(bool possessed = false)
         {
             this.EmitSound("minigun_start");
             animator.CrossFade("StartupAttack", 0.1f);
@@ -415,10 +434,11 @@ end*/
             float attackDuration = RandomFloat(5, 10);
             float startTime = Time.time;
 
-            while (Time.time - startTime < attackDuration && currentTarget != null)
+            while (!IsDead && Time.time - startTime < attackDuration &&
+                (possessed ? isBeingMindControlled : currentTarget != null))
             {
                 Vector3 muzzlePoint = NPCModelData.GetPointPosition("muzzle");
-                Vector3 targetPos = currentTarget.position;
+                Vector3 targetPos = possessed ? possessedMinigunAim : currentTarget.position;
                 Vector3 baseDir = (targetPos - muzzlePoint).normalized;
 
                 for (int i = 0; i < 5; i++)
@@ -442,7 +462,8 @@ end*/
                     fireDir += spread;
                     fireDir.Normalize();
 
-                    ShootLibrary.Instance.FireShot(BulletType.AR2, muzzlePoint, muzzlePoint + fireDir * 1000f, transform);
+                    ShootLibrary.Instance.FireShot(BulletType.AR2, muzzlePoint, muzzlePoint + fireDir * 1000f, transform,
+                        damageMultiplier: ShootLibrary.Instance.ShotDamageMultiplier(BulletType.AR2, 25f));
                 }
 
                 yield return new WaitForSeconds(0.05f);
@@ -527,7 +548,7 @@ end*/
 
         public override bool CanTakeDamageOfType(GTHealth.DamageType type)
         {
-            return type == GTHealth.DamageType.Blast; // only take blast damage, everything else is deflected
+            return type == GTHealth.DamageType.Blast;
         }
 
         protected override void OnTakeDamage(float damage)
@@ -555,7 +576,7 @@ end*/
             else
             {
                 Quaternion ricRotation = Quaternion.LookRotation(normalHit); // make the ricochet face away from the hit surface
-                // spawn ric
+                // ping!
                 SpawnRic(hitPoint, ricRotation);
             }
         }
@@ -578,14 +599,14 @@ end*/
             lastLookCheck = Time.time;
             // looks for any targets to, yeah.
             // npc check first, closest and lowest health wins, dead get ignored.
-            GNPC[] allGNPCs = Plugin.SpawnedGNPCs_GNPCType.ToArray();
+            GNPC[] allGNPCs = GNPC.TargetableNPCs.ToArray();
             Transform closest = null;
             float closestDistance = float.MaxValue;
             float lowestHealth = float.MaxValue;
             for (int i = 0; i < allGNPCs.Length; i++)
             {
                 GNPC npc = allGNPCs[i];
-                if (npc == null || npc.NpcClass == "Combine" || npc.IsDead)
+                if (npc == null || npc.IsDead || !(SourceMapCanTarget?.Invoke(npc.transform) ?? npc.NpcClass != "Combine"))
                     continue;
                 if (!CanSee(npc.transform))
                 {
@@ -599,9 +620,8 @@ end*/
                     closest = npc.transform;
                 }
             }
-            // also check for player, player is mainly a priority
             Transform player = GlobalGorillaTransform;
-            if (player != null && CanSee(player))
+            if (player != null && SourceMapCanTarget?.Invoke(player) != false && CanSee(player))
             {
                 float distance = Vector3.Distance(transform.position, player.position);
                 float health = GTHealth.Instance.currentHealth;
@@ -670,7 +690,6 @@ end*/
                     }
                     else if (distance < 20f)
                     {
-                        // if we have a direct line of sight and our dot is greater than 0.5, we charge
                         Vector3 toTarget = (currentTarget.position - transform.position).normalized;
                         RaycastHit hit;
                         if (TraceLine(EyePosition(), currentTarget.position, out RaycastHit i, groundLayer))

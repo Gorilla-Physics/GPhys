@@ -16,11 +16,20 @@
 using System;
 using System.Collections.Generic;
 using System.Text;
+using UnityEngine;
 
 namespace GPhys.Types.Objects.NPCForks
 {
     public class Ka_27 : AttackChopper
     {
+        internal static AudioClip Ka12Charge => GSounds.Get("attackchoppicharge");
+        internal static AudioClip Ka12GunSound => GSounds.Get("aheli_weapon_fire_loop4");
+        private static AudioClip[] _Ka12AlertAndDeathClips;
+        internal static AudioClip[] Ka12AlertAndDeath => _Ka12AlertAndDeathClips ??= new AudioClip[]
+        {
+            GSounds.Get("apc_alarm_pass1"),
+        };
+
         protected override void Start()
         {
             base.Start(); 

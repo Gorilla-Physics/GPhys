@@ -1,0 +1,68 @@
+PASS
+
+  info classic-attack: sees player True, fov 0.5, fwd (0.00, 0.00, 1.00), eye (0.00, 0.06, 0.00), blocker head on player, layer 0
+  ok   classic-attack: the crab hurt the player (health 95)
+  ok   classic-attack: the leap left the ground (peak 1.05 m)
+  ok   classic-attack: ran a leap attack schedule
+[classic-attack] scheds: Idle, WakeAngryNoDisplay, HeadcrabRangeAttack1
+[classic-attack] acts: Idle, RangeAttack1
+[classic-attack] clips: headcrabclassic.qc_skeleton_headcrabclassic.qc_skeleton 2, headcrabclassic.qc_skeleton_headcrabclassic.qc_skeleton 1
+[classic-attack] player min health 95, crab peak height 1.05 m
+  info fast-attack: sees player True, fov 0.5, fwd (0.00, 0.00, 1.00), eye (0.00, 0.92, 1.95), blocker head on player, layer 0
+  ok   fast-attack: the crab hurt the player (health 95)
+  ok   fast-attack: the leap left the ground (peak 1.05 m)
+  ok   fast-attack: ran a leap attack schedule
+[fast-attack] scheds: Idle, FastHeadcrabRangeAttack1
+[fast-attack] acts: Idle, RangeAttack1
+[fast-attack] clips: headcrab_reference_skeleton_Idle01, headcrab_reference_skeleton_attack, headcrab_reference_skeleton_Idle02
+[fast-attack] player min health 95, crab peak height 1.05 m
+  info poison-attack: sees player True, fov 0.5, fwd (0.00, 0.00, 1.00), eye (0.00, 0.06, 0.00), blocker head on player, layer 0
+  ok   poison-attack: the crab hurt the player (health 1)
+  ok   poison-attack: the leap left the ground (peak 1.05 m)
+  ok   poison-attack: ran a leap attack schedule
+  ok   poison-attack: attack played the full Tele_Attack_a clip, not the leap-only Jump
+  ok   poison-attack: poison crab rattled its threat display first
+[poison-attack] scheds: Idle, WakeAngry, HeadcrabRangeAttack1
+[poison-attack] acts: Idle, ThreatDisplay, RangeAttack1
+[poison-attack] clips: headcrabblack.qc_skeleton_Idle, headcrabblack.qc_skeleton_headcrabblack.qc_skeleton 1, headcrabblack_RangeAttack1
+[poison-attack] player min health 1, crab peak height 1.05 m
+  info baby-attack: sees player True, fov 0.5, fwd (0.00, 0.00, 1.00), eye (0.00, 0.06, 0.00), blocker head on player, layer 0
+  ok   baby-attack: the crab hurt the player (health 95)
+  ok   baby-attack: the leap left the ground (peak 1.05 m)
+  ok   baby-attack: ran a leap attack schedule
+[baby-attack] scheds: Idle, WakeAngryNoDisplay, HeadcrabRangeAttack1
+[baby-attack] acts: Idle, RangeAttack1
+[baby-attack] clips: bebcrab_baby_headcrab_skeleton_Idle01, bebcrab_baby_headcrab_skeleton_attack
+[baby-attack] player min health 95, crab peak height 1.05 m
+  ok   turn: played a turn sequence while facing round
+[turn] scheds: Idle, IdleStand, CombatFace, WakeAngryNoDisplay, HeadcrabRangeAttack1
+[turn] acts: Idle, TurnLeft, RangeAttack1
+[turn] clips: headcrabclassic.qc_skeleton_headcrabclassic.qc_skeleton 2, headcrabclassic_TurnLeft, headcrabclassic.qc_skeleton_headcrabclassic.qc_skeleton 1
+[turn] player min health 95, crab peak height 1.05 m
+  ok   drown: water made it drown
+[drown] scheds: Idle, IdleStand, HeadcrabDrown
+[drown] acts: Idle, Drown
+[drown] clips: headcrabclassic.qc_skeleton_headcrabclassic.qc_skeleton 2, headcrabclassic_Drown
+[drown] player min health 100, crab peak height 0.60 m
+  ok   burrow: played BurrowIn
+  ok   burrow: played BurrowOut
+  ok   burrow: body sank into the ground, not through the world (lowest body bone y -0.263 m)
+  ok   burrow: the crab stayed put while burrowed (lowest origin y 0.000 m)
+  ok   burrow: came out standing, didn't have to fall back to the ground
+[burrow] scheds: Idle, IdleStand, HeadcrabBurrowIn, HeadcrabWaitForClearUnburrow, HeadcrabBurrowOut
+[burrow] acts: Idle, BurrowIn, BurrowIdle, BurrowOut
+[burrow] clips: headcrabclassic.qc_skeleton_headcrabclassic.qc_skeleton 2, headcrabclassic_BurrowIn, headcrabclassic_BurrowIdle, headcrabclassic_BurrowOut
+[burrow] player min health 100, crab peak height 0.06 m
+  ok   leap-death: killed in the air and swapped to its ragdoll
+  ok   leap-death: ragdoll came to rest on the floor (com 0.00 m)
+  ok   leap-death: ragdoll settled (0.00 m/s)
+  info leap-death: died moving 7.9 m/s, corpse skidded 6.9 m
+[leap-death] scheds: Idle, WakeAngryNoDisplay, HeadcrabRangeAttack1
+[leap-death] acts: Idle, RangeAttack1
+[leap-death] clips: headcrabclassic.qc_skeleton_headcrabclassic.qc_skeleton 2, headcrabclassic.qc_skeleton_headcrabclassic.qc_skeleton 1
+[leap-death] player min health 100, crab peak height 1.05 m
+  info crate: crab health 100 -> 35, dead False
+[crate] scheds: Idle, IdleStand
+[crate] acts: Idle
+[crate] clips: headcrabblack.qc_skeleton_Idle
+[crate] player min health 100, crab peak height 0.06 m

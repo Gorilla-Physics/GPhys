@@ -90,7 +90,7 @@ namespace GPhys.Types.Objects
 
             footTarget = transform.GetChild(0);
 
-            // Initialize slerp positions
+            // everybody start where you're standing
             if (footTarget != null)
             {
                 _currentLocalPosition = footTarget.localPosition;
@@ -98,7 +98,7 @@ namespace GPhys.Types.Objects
             }
             else
             {
-                Debug.LogError("Foot target is not assigned. Please assign a foot target transform.");
+                Log.Error("Foot target is not assigned. Please assign a foot target transform.");
             }
 
                 footstepSource = footTarget.GetComponent<AudioSource>();
@@ -260,7 +260,7 @@ namespace GPhys.Types.Objects
                 _ray.origin = footTarget.position + Vector3.up * 12f;
                 _ray.direction = Vector3.down;
 
-                // Get the foot's collider to exclude it from raycast results
+                // find the foot's own collider so the raycast doesnt hit its own toes
                 Collider footCollider = footTarget.GetComponent<Collider>();
 
                 RaycastHit[] hits = Physics.RaycastAll(_ray, rayDistance, groundMask, QueryTriggerInteraction.Ignore);
@@ -278,7 +278,7 @@ namespace GPhys.Types.Objects
                     if(hit.collider.transform.root.GetComponent<Dog>() != null)
                         continue;
 
-                    // if the hit is above the hunter's centre of boundries or if it hits any other foot ik, just ignore
+                    // above the hip or on another foot? ignore it, thats no place to stand
                     if (hit.point.y > baseDog.centreOfBounds.y)
                         continue;
 
@@ -316,11 +316,11 @@ namespace GPhys.Types.Objects
 
         public void HandleFootHit()
         {
-            Debug.Log("we hit the floor :3");
+            Log.Info("we hit the floor :3");
         }
         public void HandleFootRelease()
         {
-            Debug.Log("we left the floor :3");
+            Log.Info("we left the floor :3");
         }
 
         private void ApplySlerping()

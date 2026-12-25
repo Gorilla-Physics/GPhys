@@ -28,6 +28,7 @@ namespace GPhys.Types
         private static bool _fieldInitialized = false;
 
         private List<VRRig> _cachedRigs = new List<VRRig>();
+        private readonly List<VRRig> _combinedRigs = new List<VRRig>();
         private float _lastUpdateTime = -1f;
         private const float UPDATE_INTERVAL = 0.3f;
         private int _lastKnownRigCount = 0;
@@ -50,18 +51,25 @@ namespace GPhys.Types
             var rigs = _activeRigsField.GetValue(null) as List<VRRig>;
             if (rigs == null)
                 return;
+            if (GPhys.Types.Networking.GhostPlayers.Count > 0)
+            {
+                _combinedRigs.Clear();
+                _combinedRigs.AddRange(rigs);
+                GPhys.Types.Networking.GhostPlayers.AppendRigs(_combinedRigs);
+                rigs = _combinedRigs;
+            }
 
             if (!HasRigListChanged(rigs))
                 return;
 
             UpdateActiveRigsList(rigs);
 
-            Debug.Log($"[GlobalPlayerManager] Updated active rigs list. Total rigs: {ActiveRigs.Count}");
+            Log.Info($"[GlobalPlayerManager] Updated active rigs list. Total rigs: {ActiveRigs.Count}");
             for (int i = 0; i < ActiveRigs.Count; i++)
             {
                 var rig = ActiveRigs[i];
                 if (rig != null)
-                    Debug.Log($"[GlobalPlayerManager] Rig {i}: {rig.playerNameVisible} (InstanceID: {rig.GetInstanceID()})");
+                    Log.Info($"[GlobalPlayerManager] Rig {i}: {rig.playerNameVisible} (InstanceID: {rig.GetInstanceID()})");
             }
         }
 
@@ -76,7 +84,7 @@ namespace GPhys.Types
             }
             catch (Exception ex)
             {
-                UnityEngine.Debug.LogError($"[GlobalPlayerManager] Failed to initialize reflection: {ex.Message}");
+                Log.Error($"[GlobalPlayerManager] Failed to initialize reflection: {ex.Message}");
                 _fieldInitialized = true; 
             }
         }

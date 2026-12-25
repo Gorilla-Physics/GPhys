@@ -56,6 +56,20 @@ namespace GPhys.Types.Objects
         public float volumeScale = 15f;
         public float openScale = 30f;
         public AudioSource audioSource;
+        private AudioSource scriptedVoice;
+        internal bool HasScriptedVoice => scriptedVoice;
+        private AudioSource ActiveVoice => scriptedVoice ? scriptedVoice : audioSource;
+
+        internal void StartScriptedVoice(AudioSource source)
+        {
+            if (audioSource) audioSource.Stop();
+            scriptedVoice = source;
+        }
+
+        internal void StopScriptedVoice(AudioSource source)
+        {
+            if (ReferenceEquals(scriptedVoice, source)) scriptedVoice = null;
+        }
 
         private readonly float[] samples = new float[1024];
         private Quaternion initialRotation;
@@ -69,20 +83,20 @@ namespace GPhys.Types.Objects
         {
             if (jawBone == null)
             {
-                Debug.LogError("[TalkMonster] jawBone is not assigned.");
+                Log.Error("[TalkMonster] jawBone is not assigned.");
                 enabled = false;
                 return;
             }
 
             if (audioSource == null)
             {
-                Debug.LogError("[TalkMonster] audioSource is not assigned.");
+                Log.Error("[TalkMonster] audioSource is not assigned.");
                 enabled = false;
                 return;
             }
 
             initialRotation = jawBone.localRotation;
-            Debug.Log("[TalkMonster] Initial jawBone rotation stored.");
+            Log.Info("[TalkMonster] Initial jawBone rotation stored.");
         }
 
         internal void InitAnimatedJaw(Vector3 localOpeningAxis)
@@ -101,8 +115,9 @@ namespace GPhys.Types.Objects
 
         internal void ApplyAnimatedJaw()
         {
-            if (!enabled || !useAnimatedPose || jawBone == null || audioSource == null) return;
-            float target = audioSource.isPlaying ? MeasureJawOpening() : 0f;
+            var source = ActiveVoice;
+            if (!enabled || !useAnimatedPose || !jawBone || !source) return;
+            float target = source.isPlaying ? MeasureJawOpening(source) : 0f;
             animatedOpening = Mathf.MoveTowards(animatedOpening, target, 320f * Time.deltaTime);
             if (animatedOpening <= .01f) return;
 
@@ -123,13 +138,15 @@ namespace GPhys.Types.Objects
         private void Update()
         {
             if (useAnimatedPose) return;
-            float angle = audioSource.isPlaying ? MeasureJawOpening() : 0f;
+            var source = ActiveVoice;
+            if (!jawBone || !source) return;
+            float angle = source.isPlaying ? MeasureJawOpening(source) : 0f;
             jawBone.localRotation = initialRotation * Quaternion.Euler(0f, 0f, -angle);
         }
 
-        private float MeasureJawOpening()
+        private float MeasureJawOpening(AudioSource source)
         {
-            audioSource.GetOutputData(samples, 0);
+            source.GetOutputData(samples, 0);
             float peak = GetRMSVolume(samples) * volumeScale;
             float openAmount = (peak > threshold) ? Mathf.Clamp01((peak - threshold) * openScale) : 0f;
             return openAmount * maxRotation;

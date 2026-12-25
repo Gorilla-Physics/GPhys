@@ -44,7 +44,7 @@ namespace GPhys.Types
         public void AlertAll()
         {
             if (hasAlerted) return;
-            Debug.Log("[XenStealth] Alerting all NPCs.");
+            Log.Info("[XenStealth] Alerting all NPCs.");
             hasAlerted = true;
             OnAlertAllNPCs?.Invoke();
         }

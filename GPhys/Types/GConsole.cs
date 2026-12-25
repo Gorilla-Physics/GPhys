@@ -27,6 +27,15 @@ namespace GPhys.Types
     public class GConsole : Singleton<GConsole>
     {
         public static ConVar gphys_debug = new ConVar("gphys_debug", "0", "Enable debug visuals for GPhys. Set to 1 to enable.");
+        public static ConVar gphys_ghosts = new ConVar("gphys_ghosts", "0",
+            "Spawn local-only ghost players for testing (1 = on). Works in any lobby.");
+        public static ConVar gphys_ghost_count = new ConVar("gphys_ghost_count", "3", "How many ghost players to spawn (no cap).");
+
+        static GConsole()
+        {
+            gphys_ghosts.ValueChanged += Networking.GhostPlayers.SettingsChanged;
+            gphys_ghost_count.ValueChanged += Networking.GhostPlayers.SettingsChanged;
+        }
 
         public class Command
         {
@@ -48,6 +57,7 @@ namespace GPhys.Types
             public string DefaultValue { get; }
             public string Value { get; private set; }
             public string Description { get; }
+            internal event Action ValueChanged;
 
             public ConVar(string name, string defaultValue, string description = "")
             {
@@ -94,17 +104,20 @@ namespace GPhys.Types
 
             public void SetInt(int newValue)
             {
-                Value = newValue.ToString(CultureInfo.InvariantCulture);
+                SetString(newValue.ToString(CultureInfo.InvariantCulture));
             }
 
             public void SetFloat(float newValue)
             {
-                Value = newValue.ToString(CultureInfo.InvariantCulture);
+                SetString(newValue.ToString(CultureInfo.InvariantCulture));
             }
 
             public void SetString(string newValue)
             {
-                Value = newValue ?? string.Empty;
+                newValue ??= string.Empty;
+                if (Value == newValue) return;
+                Value = newValue;
+                ValueChanged?.Invoke();
             }
 
             public void SetValue(string newValue)
@@ -112,10 +125,7 @@ namespace GPhys.Types
                 SetString(newValue);
             }
 
-            public void Reset()
-            {
-                Value = DefaultValue;
-            }
+            public void Reset() => SetString(DefaultValue);
 
             public static ConVar Find(string name)
             {
@@ -306,9 +316,13 @@ namespace GPhys.Types
             return (commandName, args);
         }
 
+        // the line before it gets chopped into arguments. lua_run needs its quotes.
+        internal static string CurrentInput { get; private set; }
+
         public void OnCommandEntered(string value)
         {
             Log(value, LogLevel.Info, wasCommand: true);
+            CurrentInput = value;
 
             var (commandName, args) = ParseInput(value);
             if (string.IsNullOrEmpty(commandName))
@@ -403,11 +417,11 @@ namespace GPhys.Types
 
         public void Log(string message, LogLevel level = LogLevel.Info, bool wasCommand = false)
         {
-            Debug.Log($"[GConsole] {message}");
+            GPhys.Log.Info($"[GConsole] {message}");
 
             if (consoleOutput == null)
             {
-                Debug.LogWarning("Console output TextMeshProUGUI is not set.");
+                GPhys.Log.Warn("Console output TextMeshProUGUI is not set.");
                 return;
             }
 
@@ -420,7 +434,9 @@ namespace GPhys.Types
             };
 
             string prefix = wasCommand ? "] " : "";
-            consoleOutput.text += $"{prefix}{colorTag}{message}</color>\n";
+            string shown = consoleOutput.text;
+            if (shown.Length > 20000) shown = shown.Substring(shown.IndexOf('\n', shown.Length - 10000) + 1);
+            consoleOutput.text = $"{shown}{prefix}{colorTag}{message}</color>\n";
         }
     }
 }

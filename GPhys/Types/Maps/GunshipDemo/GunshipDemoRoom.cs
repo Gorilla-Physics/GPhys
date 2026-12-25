@@ -28,9 +28,6 @@ namespace GPhys.Types.Maps.GunshipDemo
 {
     public class GunshipDemoRoom : GMap
     {
-        /// <summary>
-        /// Initializes a new instance of the <see cref="TestRoom1"/> class.
-        /// </summary>
         public GunshipDemoRoom() : base()
         {
         }

@@ -77,8 +77,8 @@ namespace GPhys.Types
             }
         }
 
-        private Dictionary<SurfaceType, SurfaceSoundData> surfaceSounds;
-        private Dictionary<string, SurfaceSoundData> subSurfaceSounds;
+        private Dictionary<SurfaceType, SurfaceSoundData> surfaceSounds = new Dictionary<SurfaceType, SurfaceSoundData>();
+        private Dictionary<string, SurfaceSoundData> subSurfaceSounds = new Dictionary<string, SurfaceSoundData>();
         private AudioClip[] whooshSounds;
         private AudioClip[] tinkSounds;
 
@@ -172,8 +172,8 @@ namespace GPhys.Types
                 _ => SurfaceType.Concrete
             };
 
-            Debug.Log($"Mapping GTag material '{mat.matName}' to GPhys SurfaceType");
-            Debug.Log($"Final SurfaceType: {final.ToString()}");
+            Log.Info($"Mapping GTag material '{mat.matName}' to GPhys SurfaceType");
+            Log.Info($"Final SurfaceType: {final.ToString()}");
 
             return final;
         }
@@ -225,14 +225,10 @@ namespace GPhys.Types
         {
             if (data == null)
             {
-                UnityEngine.Debug.LogError($"SurfaceSoundData is null for surface {surface}");
+                Log.Error($"SurfaceSoundData is null for surface {surface}");
                 return;
             }
-            if (surfaceSounds == null)
-            {
-                UnityEngine.Debug.LogError("_surfaceData dictionary is not initialized!");
-                surfaceSounds = new Dictionary<SurfaceType, SurfaceSoundData>();
-            }
+            surfaceSounds ??= new Dictionary<SurfaceType, SurfaceSoundData>();
             surfaceSounds[surface] = data;
         }
 
@@ -240,14 +236,10 @@ namespace GPhys.Types
         {
             if (data == null)
             {
-                UnityEngine.Debug.LogError($"SurfaceSoundData is null for subsurface {key}");
+                Log.Error($"SurfaceSoundData is null for subsurface {key}");
                 return;
             }
-            if (subSurfaceSounds == null)
-            {
-                UnityEngine.Debug.LogError("_subSurfaceData dictionary is not initialized!");
-                subSurfaceSounds = new Dictionary<string, SurfaceSoundData>();
-            }
+            subSurfaceSounds ??= new Dictionary<string, SurfaceSoundData>();
             subSurfaceSounds[key] = data;
         }
 

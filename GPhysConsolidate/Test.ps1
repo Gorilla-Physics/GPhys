@@ -60,7 +60,8 @@ namespace Fixture
 '@
 Write-Fixture 'Program.cs' @'
 using Fixture;
-Console.WriteLine(Sample.Main + ":" + Sample.Extra + ":" + Sample.Format() + ":" + new Helper().Value() + ":" + new Compact().Get());
+Console.WriteLine(Sample.Main + ":" + Sample.Extra + ":" + Sample.Format() + ":" + new Helper().Value() + ":" + new Compact().Get() +
+    ":" + Fixture.Grouped.Pair.Describe() + ":" + new Fixture.Other.Third().Name());
 namespace Fixture { internal static class Order { public static string Trace = ""; } }
 '@
 Write-Fixture 'Notice.cs' @'
@@ -76,6 +77,58 @@ using System.Text;
 namespace Fixture { public partial class Compact { private string Make() => new StringBuilder("compact").ToString(); } }
 '@
 
+Write-Fixture 'GroupA.cs' @'
+// GPhys - Gorilla Physics
+using System;
+using Random = System.Random;
+
+namespace Fixture.Grouped
+{
+    /// <summary>drop doc</summary>
+    public static partial class Pair
+    {
+        // drop line
+        public static readonly string First = "first"; // drop trailing
+        public static string Describe() => First + "|" + Second + "|" + Helper2.Value(/* drop inline */) + "|" + Slash + "|" + Block.Length/*drop tight*/.ToString();
+        private const string Slash = "// keep // in string";
+        private const string Block = @"keep
+
+
+/* keep */";
+    }
+}
+'@
+Write-Fixture 'GroupB.cs' @'
+using System.Text;
+using Random = System.Random;
+
+namespace Fixture.Grouped
+{
+    public static partial class Pair
+    {
+        /* drop block
+           comment */
+
+        public static readonly string Second = new StringBuilder(First).Append("-second").ToString();
+    }
+
+    internal static class Helper2
+    {
+        internal static string Value() => new Random(1).Next(0, 1).ToString();
+    }
+}
+'@
+Write-Fixture 'GroupC.cs' @'
+namespace Fixture.Other
+{
+    // drop
+    public sealed class Third { public string Name() => "third"; }
+}
+'@
+New-Item -ItemType Directory -Path (Join-Path $fixture 'GPhysConsolidate') -Force | Out-Null
+[IO.File]::WriteAllText((Join-Path $fixture 'GPhysConsolidate/groups.json'), @'
+[{ "output": "GPhys/Grouped.cs", "sources": ["GPhys/GroupB.cs", "GPhys/GroupA.cs", "GPhys/GroupC.cs"], "stripComments": true }]
+'@)
 $baseline = Run-Fixture
 $before = Get-SourceHashes
 $checkOutput = & $runner -Repository $fixture
@@ -91,6 +144,16 @@ Assert-True ((Get-Content -Raw -LiteralPath $notices).Contains('Fixture Author')
 $bytes = [IO.File]::ReadAllBytes((Join-Path $projectFolder.FullName 'Sample.cs'))
 Assert-True ($bytes[0] -eq 239 -and $bytes[1] -eq 187 -and $bytes[2] -eq 191) 'UTF-8 BOM was lost.'
 Assert-True (-not [IO.File]::ReadAllText((Join-Path $projectFolder.FullName 'Sample.cs')).Contains("`r")) 'LF line endings changed.'
+foreach ($name in 'GroupA.cs', 'GroupB.cs', 'GroupC.cs') {
+    Assert-True (-not (Test-Path -LiteralPath (Join-Path $projectFolder.FullName $name))) "The grouped source $name remains."
+}
+$groupedPath = Join-Path $projectFolder.FullName 'Grouped.cs'
+$groupedBytes = [IO.File]::ReadAllBytes($groupedPath)
+Assert-True ($groupedBytes[0] -eq 239 -and $groupedBytes[1] -eq 187 -and $groupedBytes[2] -eq 191) 'The grouped file lost the UTF-8 BOM.'
+$groupedBody = ([IO.File]::ReadAllLines($groupedPath) | Select-Object -Skip 14) -join "`n"
+Assert-True (-not $groupedBody.Contains('drop')) 'Comments remain in the grouped file.'
+Assert-True ($groupedBody.Contains('"// keep // in string"') -and $groupedBody.Contains("keep`n`n`n/* keep */")) 'String contents changed while removing comments.'
+Assert-True (-not $groupedBody.Contains('partial') -and $groupedBody.Contains('namespace Fixture.Other')) 'Partial classes or namespaces were not combined.'
 
 $after = Get-SourceHashes
 $checkOutput = & $runner -Repository $fixture
@@ -116,9 +179,12 @@ using Alias = System.Int32;
 namespace Fixture { public partial class Conflict {} }
 '@
 $beforeRejected = Get-SourceHashes
-$rejected = & $runner -Repository $fixture -Apply 2>&1
+$previousPreference = $ErrorActionPreference
+$ErrorActionPreference = 'Continue'
+$rejected = & (Get-Process -Id $PID).Path -NoProfile -ExecutionPolicy Bypass -File $runner -Repository $fixture -Apply 2>&1
+$ErrorActionPreference = $previousPreference
 Assert-True ($LASTEXITCODE -ne 0) 'Conflicting aliases were accepted.'
 Assert-True (($rejected -join "`n").Contains('Conflicting using aliases')) 'The alias check did not produce its expected diagnostic.'
 Assert-True ((Get-SourceHashes) -eq $beforeRejected) 'A rejected merge modified source files.'
 
-Write-Output "PASS: check/apply, member order, helper types, headers, encoding, idempotence, retained notices, and rejection without changes. Fixture: $fixture"
+Write-Output "PASS: check/apply, file groups, comment removal, member order, helper types, headers, encoding, idempotence, retained notices, and rejection without changes. Fixture: $fixture"

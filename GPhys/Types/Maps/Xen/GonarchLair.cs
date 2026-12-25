@@ -44,7 +44,7 @@ namespace GPhys.Types.Maps.Xen
 
         protected override void OnRoomLoad()
         {
-            Debug.Log("Gonarch's Lair loaded.");
+            Log.Info("Gonarch's Lair loaded.");
             VRGUI.Instance.ShowChapterText("GONARCH'S LAIR", 5f);
         }
 

@@ -28,7 +28,7 @@ namespace GPhys.Types.HEVModules
 
         public override void OnExtensionEquiped()
         {
-            Debug.Log("[HEVLaserEyes] Laser Eyes equipped!");
+            Log.Info("[HEVLaserEyes] Laser Eyes equipped!");
         }
 
         public override void OnHEVSuitUpdate()

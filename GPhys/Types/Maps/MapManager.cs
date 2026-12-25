@@ -14,8 +14,10 @@
 // See the GPhys License for details.
 
 using GPhys.Abstracts;
+using GPhys.Types.GameModes;
 using GPhys.Types.Objects;
 using GPhys.Types.Patches;
+using GorillaLocomotion;
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
@@ -24,17 +26,20 @@ using UnityEngine.SceneManagement;
 
 namespace GPhys.Types.Maps
 {
-    public class MapManager : Singleton<MapManager>
+    public partial class MapManager : Singleton<MapManager>
     {
         public GMap CurrentMap { get; private set; } = null;
-        public static Dictionary<string, Type> _gmapLookup;
 
         public bool isInAMap { get; private set; } = false;
 
         public static bool IsInAMap() => Instance != null && Instance.isInAMap;
 
         private MapEnvironment _originalEnvironment;
+        private bool _originalViewWhileArenaRuns;
+        internal Vector3? OriginalLobbySpawn => _originalEnvironment?.SpawnPosition;
         private bool _changingMap;
+        internal GMap LoadingMap { get; private set; }
+        internal bool NavigationOwnedByMap => (LoadingMap ?? CurrentMap)?.HasOwnNavigation == true;
         private bool _exitRequested;
         private bool _lightProbesDirty;
 
@@ -68,141 +73,14 @@ namespace GPhys.Types.Maps
             if (Instance == null)
             {
                 DontDestroyOnLoad(gameObject);
-                Debug.Log("[MapManager] Initialized MapManager.");
+                Log.Info("[MapManager] Initialized MapManager.");
             }
             else
             {
-                Debug.LogWarning("[MapManager] Instance already exists, destroying duplicate.");
+                Log.Warn("[MapManager] Instance already exists, destroying duplicate.");
                 Destroy(gameObject);
             }
         }
-        public static void RegisterMap<T>() where T : GMap, new()
-        {
-            var instance = new T();
-            _gmapLookup[instance.RoomSceneName] = typeof(T);
-            if (!string.IsNullOrEmpty(instance.RoomSceneNameTrimmed))
-            {
-                _gmapLookup[instance.RoomSceneNameTrimmed] = typeof(T);
-            }
-        }
-
-        public List<Gonarch.GonarchPatrolNode> GetGonarchPatrolNodes()
-        {
-            var patrolNodes = new List<Gonarch.GonarchPatrolNode>(10);
-            string[][] names = {
-                new[] { "p1point", "p1poin2", "p1point3", "p1point4", "p1point5" },
-                new[] { "p2point", "p2point2", "p2point3", "p2point4", "p2point5" },
-                new[] { "p3point" },
-                new[] { "p4point" },
-            };
-            Gonarch.CampaignState[] states = {
-                Gonarch.CampaignState.Phase1,
-                Gonarch.CampaignState.Phase2,
-                Gonarch.CampaignState.Phase3,
-                Gonarch.CampaignState.Phase4,
-            };
-
-            for (int phase = 0; phase < names.Length; phase++)
-            {
-                var state = states[phase];
-                var phaseNames = names[phase];
-                for (int i = 0; i < phaseNames.Length; i++)
-                {
-                    var obj = GameObject.Find(phaseNames[i]);
-                    if (obj == null) continue;
-                    var node = new Gonarch.GonarchPatrolNode(obj.transform.position, state);
-                    patrolNodes.Add(node);
-                }
-            }
-            return patrolNodes;
-        }
-
-        public GameObject getSpookNodes(bool isSecond)
-        {
-            GameObject final = null;
-            string name = isSecond ? "Spook2" : "Spook";
-            var obj = GameObject.Find(name);
-            if (obj == null)
-            {
-                Debug.LogWarning($"[MapManager] Could not find spook node with name {name}.");
-            }
-            else
-            {
-                Debug.Log($"[MapManager] Found spook node at position {obj.transform.position}.");
-                final = obj;
-            }
-            return final;
-        }
-
-        // there is only 1 web node per state, so we can just return a dictionary of them
-        public Dictionary<Gonarch.CampaignState, List<Gonarch.GonarchWebNode>> GetGonarchWebNodes()
-        {
-            var webNodes = new Dictionary<Gonarch.CampaignState, List<Gonarch.GonarchWebNode>>();
-            string[][] names = {
-                new[] { "p1webwall" },
-                new[] { "p2webwall" },
-                new[] { "p3webwall" },
-                new[] { "p1webwall (1)" },
-            };
-            float[] health = {
-                14600f,
-                13000f,
-                6000f,
-                -1f,
-            };
-
-            Gonarch.CampaignState[] states = {
-                Gonarch.CampaignState.Phase1,
-                Gonarch.CampaignState.Phase2,
-                Gonarch.CampaignState.Phase3,
-                Gonarch.CampaignState.Phase4,
-            };
-            for (int phase = 0; phase < names.Length; phase++)
-            {
-                var state = states[phase];
-                var phaseNames = names[phase];
-                var nodesForState = new List<Gonarch.GonarchWebNode>();
-                for (int i = 0; i < phaseNames.Length; i++)
-                {
-                    var obj = GameObject.Find(phaseNames[i]);
-                    if (obj == null) continue;
-                    var node = new Gonarch.GonarchWebNode(obj.transform.position, health[phase], obj, obj.transform.GetChild(0));
-                    if (i == 2)
-                    {
-                        node.warpPosition = GameObject.Find("p4point").transform;
-                    }
-                    Debug.Log($"[MapManager] Found web node for state {state} at position {node.position} with health {node.healthNeededToScareGonarch}.");
-                    nodesForState.Add(node);
-                }
-                webNodes[state] = nodesForState;
-            }
-            return webNodes;
-        }
-
-        public List<Gonarch.GonarchSpawnNode> GetSpawnNodes(Gonarch callingGonarch)
-        {
-            // thing starts with ActivatableThing, alien button nodes, 3 of them.
-            var spawnNodes = new List<Gonarch.GonarchSpawnNode>(3);
-            for (int i = 1; i <= 3; i++)
-            {
-                var obj = GameObject.Find($"ActivatableThing{i}");
-                if (obj == null) continue;
-                var node = obj.AddComponent<Gonarch.GonarchSpawnNode>();
-                node.animator = obj.GetComponent<Animator>();
-                node.parentGonarch = callingGonarch;
-                node.finalNode = i == 3 ? true : false; // if the node (i) is 3, it's the final node.
-                if (node.finalNode)
-                {
-                    node.OnButtonPress += () =>
-                    {
-                    };
-                }
-                spawnNodes.Add(node);
-            }
-            return spawnNodes;
-        }
-
-        public Transform findGonarchCamera() => GameObject.Find("TelleCameraPoint").transform; // this sucks :3
 
         public void Update()
         {
@@ -212,10 +90,17 @@ namespace GPhys.Types.Maps
 
         public static void EnterMap(string name)
         {
+            if (string.IsNullOrWhiteSpace(name)) return;
+            var registered = FindMap(name);
+            if (registered != null)
+            {
+                TryOpenMap(registered);
+                return;
+            }
             Type chapterType = Type.GetType(name);
             if (chapterType == null)
             {
-                Debug.LogError($"[MapManager] Could not find chapter type with name {name}.");
+                Log.Error($"[MapManager] Could not find chapter type with name {name}.");
                 return;
             }
             EnterMap(chapterType);
@@ -227,17 +112,17 @@ namespace GPhys.Types.Maps
             var manager = Instance;
             if (manager == null)
             {
-                Debug.LogError("[MapManager] MapManager instance is not initialized.");
+                Log.Error("[MapManager] MapManager instance is not initialized.");
                 return;
             }
             if (manager.isInAMap || manager._changingMap || LoadingRoom.IsPresenting)
             {
-                Debug.LogWarning("[MapManager] Already in campaign mode.");
+                Log.Warn("[MapManager] Already in campaign mode.");
                 return;
             }
             if (beginChapter == null || !typeof(GMap).IsAssignableFrom(beginChapter) || beginChapter.IsAbstract)
             {
-                Debug.LogError("[MapManager] beginChapter must be a concrete GMap type.");
+                Log.Error("[MapManager] beginChapter must be a concrete GMap type.");
                 return;
             }
 
@@ -248,7 +133,7 @@ namespace GPhys.Types.Maps
             }
             catch (Exception e)
             {
-                Debug.LogError($"[MapManager] Could not create map '{beginChapter.FullName}': {e}");
+                Log.Error($"[MapManager] Could not create map '{beginChapter.FullName}': {e}");
             }
         }
 
@@ -257,22 +142,19 @@ namespace GPhys.Types.Maps
             var manager = Instance;
             if (manager == null || !manager.isInAMap)
             {
-                Debug.LogError("[MapManager] Not in campaign mode, cannot load new room.");
+                Log.Error("[MapManager] Not in campaign mode, cannot load new room.");
                 return;
             }
             if (manager._changingMap) return;
             if (newRoom == null)
             {
-                Debug.LogError("[MapManager] New room is null, cannot load.");
+                Log.Error("[MapManager] New room is null, cannot load.");
                 return;
             }
 
             manager.ChangeMap(newRoom);
         }
 
-        /// <summary>
-        /// Exits the campaign mode.
-        /// </summary>
         public static void ExitMap()
         {
             var manager = Instance;
@@ -287,9 +169,31 @@ namespace GPhys.Types.Maps
             manager.ChangeMap(null);
         }
 
+        internal bool ShowOriginalMapWhileMonsterArenaRuns()
+        {
+            if (!CanChangeMap || CurrentMap is not MonsterArena arena ||
+                _originalEnvironment is not { } original || !original.Scene.isLoaded || !GTPlayer.Instance) return false;
+            if (_originalViewWhileArenaRuns) return true;
+            if (!SceneManager.SetActiveScene(original.Scene)) return false;
+
+            arena.RestorePlayerRigLighting();
+            original.Restore();
+            DynamicGI.UpdateEnvironment();
+            _lightProbesDirty = true;
+            Physics.SyncTransforms();
+            TeleportPatch.TeleportGTPlayer(original.SpawnPosition, true);
+            GTHealth.LastPlayerSpawnTime = Time.time;
+            _originalViewWhileArenaRuns = true;
+            return true;
+        }
+
         private async void ChangeMap(GMap nextMap)
         {
             _changingMap = true;
+            LoadingMap = nextMap;
+            bool originalViewWasVisible = _originalViewWhileArenaRuns;
+            bool alreadyInLobby = originalViewWasVisible && nextMap == null;
+            _originalViewWhileArenaRuns = false;
             LoadingRoom loadingRoom = null;
             GMap loadingMap = null;
             GMap previousMap = CurrentMap;
@@ -302,11 +206,14 @@ namespace GPhys.Types.Maps
                 CurrentMap = null;
                 isInAMap = false;
 
-                loadingRoom = await LoadingRoom.OpenAsync(nextMap?.RoomDisplayName ?? "Gorilla Tag",
-                    nextMap == null ? "Returning to lobby" : "Loading scene");
-                if (loadingRoom == null) VRGUI.Instance.SetLoading(true);
+                if (!alreadyInLobby)
+                {
+                    loadingRoom = await LoadingRoom.OpenAsync(nextMap?.RoomDisplayName ?? "Gorilla Tag",
+                        nextMap == null ? "Returning to lobby" : "Loading scene");
+                    if (loadingRoom == null) VRGUI.Instance.SetLoading(true);
+                }
 
-                if (enteringCampaign && nextMap != null)
+                if ((enteringCampaign || originalViewWasVisible) && nextMap != null)
                 {
                     _originalEnvironment.HideGameObjects();
                     LambdaCacheSpawner.Instance.ClearAllCaches();
@@ -315,35 +222,39 @@ namespace GPhys.Types.Maps
                 await UnloadRoomAsync(previousMap);
                 if (nextMap == null)
                 {
-                    await RestoreOriginalMapAsync(loadingRoom);
+                    await RestoreOriginalMapAsync(loadingRoom, alreadyInLobby);
                 }
                 else
                 {
                     loadingMap = nextMap;
+                    Action<string> reportStatus = loadingRoom != null ? loadingRoom.SetStatus : null;
                     await nextMap.LoadRoomAsync(() =>
                     {
-                        if (loadingRoom != null) loadingRoom.RestoreView(keepClearFlags: true);
+                        if (loadingRoom != null)
+                            loadingRoom.RestoreView(keepClearFlags: true, rebuildNavigation: !nextMap.HasOwnNavigation);
                         CurrentMap = nextMap;
                         isInAMap = true;
-                    });
+                    }, reportStatus);
                 }
             }
             catch (Exception e)
             {
-                Debug.LogError($"[MapManager] Map transition failed: {e}");
+                Log.Error($"[MapManager] Map transition failed: {e}");
+                if (nextMap is GoldSrc.GoldSrcRoom goldSrc) goldSrc.DiscardPendingMusic();
                 if (_originalEnvironment != null)
                 {
                     try
                     {
                         CurrentMap = null;
                         isInAMap = false;
+                        LoadingMap = null;
                         await UnloadRoomAsync(previousMap);
                         await UnloadRoomAsync(loadingMap);
-                        await RestoreOriginalMapAsync(loadingRoom);
+                        await RestoreOriginalMapAsync(loadingRoom, alreadyInLobby);
                     }
                     catch (Exception restoreError)
                     {
-                        Debug.LogError($"[MapManager] Could not restore the original map: {restoreError}");
+                        Log.Error($"[MapManager] Could not restore the original map: {restoreError}");
                     }
                 }
             }
@@ -356,12 +267,14 @@ namespace GPhys.Types.Maps
                 }
                 catch (Exception closeError)
                 {
-                    Debug.LogError($"[MapManager] Could not unload the loading room: {closeError}");
+                    Log.Error($"[MapManager] Could not unload the loading room: {closeError}");
                 }
                 finally
                 {
                     VRGUI.Instance?.SetLoading(false);
                     _changingMap = false;
+                    LoadingMap = null;
+                    SourceDsp.SourceDspSystem.Current?.ResetRoom();
                     if (_exitRequested)
                     {
                         _exitRequested = false;
@@ -371,35 +284,39 @@ namespace GPhys.Types.Maps
             }
         }
 
-        private async Task RestoreOriginalMapAsync(LoadingRoom loadingRoom)
+        private async Task RestoreOriginalMapAsync(LoadingRoom loadingRoom, bool alreadyInLobby = false)
         {
             var original = _originalEnvironment;
 
             if (loadingRoom != null)
             {
-                loadingRoom.RestoreView();
+                loadingRoom.RestoreView(rebuildNavigation: false);
                 await loadingRoom.CloseAsync();
             }
             original.Restore();
+            PathFinder.myCocksName = original.Scene.name;
+            PathFinder.BakeOrLoadNavmesh(false);
             DynamicGI.UpdateEnvironment();
             _lightProbesDirty = true;
 
             isInAMap = false;
             _originalEnvironment = null;
-            TeleportPatch.TeleportGTPlayer(DeathMGR.GetNormalSpawnPosition() ?? original.SpawnPosition, true);
-            GTHealth.LastPlayerSpawnTime = Time.time;
+            if (!alreadyInLobby)
+            {
+                TeleportPatch.TeleportGTPlayer(DeathMGR.GetNormalSpawnPosition() ?? original.SpawnPosition, true);
+                GTHealth.LastPlayerSpawnTime = Time.time;
+            }
             await Awaitable.FromAsyncOperation(Resources.UnloadUnusedAssets());
         }
 
-        private async Task UnloadRoomAsync(GMap room)
+        private Task UnloadRoomAsync(GMap room)
         {
-            if (room == null || _originalEnvironment == null) return;
+            if (room == null || _originalEnvironment == null) return Task.CompletedTask;
 
-            // Activate the original scene before unloading so Unity restores its ambient and reflection settings.
             if (_originalEnvironment.Scene.IsValid() && _originalEnvironment.Scene.isLoaded)
                 SceneManager.SetActiveScene(_originalEnvironment.Scene);
 
-            await room.UnloadRoomAsync();
+            return room.UnloadRoomAsync();
         }
 
         private sealed class MapEnvironment
@@ -422,7 +339,9 @@ namespace GPhys.Types.Maps
                 for (int i = 0; i < SceneManager.sceneCount; i++)
                 {
                     var scene = SceneManager.GetSceneAt(i);
-                    if (scene.isLoaded) _scenes.Add(scene);
+                    if (!scene.isLoaded) continue;
+                    _scenes.Add(scene);
+                    CacheGameObject(MapCubemapBaker.RootFor(scene));
                 }
 
                 CacheGameObject(GameObject.Find("Environment Objects"));
@@ -442,12 +361,12 @@ namespace GPhys.Types.Maps
             public void HideGameObjects()
             {
                 foreach (var gameObject in _gameObjects.Keys)
-                    gameObject.SetActive(false);
+                    if (gameObject) gameObject.SetActive(false);
             }
 
             public void Restore()
             {
-                // Probe data stays with Unity's loaded scenes. The lightmap table is also
+                // probe data stays with unity's loaded scenes. the lightmap table is also
                 // scene-dependent, so only restore the snapshot when its scenes still match.
                 var loadedScenes = new HashSet<Scene>();
                 for (int i = 0; i < SceneManager.sceneCount; i++)

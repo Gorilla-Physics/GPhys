@@ -93,7 +93,7 @@ namespace GPhys.Types.Achievements
         {
             if (string.IsNullOrEmpty(id))
             {
-                Debug.LogWarning("Attempted to register an achievement with empty id.");
+                Log.Warn("Attempted to register an achievement with empty id.");
                 return;
             }
 
@@ -130,7 +130,7 @@ namespace GPhys.Types.Achievements
                     }
                     else
                     {
-                        Debug.Log($"Achievement '{id}' already registered (version {existing.Version}). Skipping duplicate registration.");
+                        Log.Info($"Achievement '{id}' already registered (version {existing.Version}). Skipping duplicate registration.");
                     }
                 }
             }
@@ -142,7 +142,7 @@ namespace GPhys.Types.Achievements
             {
                 if (!achievements.TryGetValue(id, out Achievement a))
                 {
-                    Debug.LogWarning($"Unlock requested for unknown achievement '{id}'");
+                    Log.Warn($"Unlock requested for unknown achievement '{id}'");
                     return false;
                 }
 
@@ -166,7 +166,7 @@ namespace GPhys.Types.Achievements
             }
         }
 
-        public void AddProgress(string id, float delta = 1) // default delta is 1 for simple incrementing, but can be fractional for more complex progress tracking
+        public void AddProgress(string id, float delta = 1)
         {
             if (delta <= 0f) return;
 
@@ -174,7 +174,7 @@ namespace GPhys.Types.Achievements
             {
                 if (!achievements.TryGetValue(id, out Achievement a))
                 {
-                    Debug.LogWarning($"AddProgress requested for unknown achievement '{id}'");
+                    Log.Warn($"AddProgress requested for unknown achievement '{id}'");
                     return;
                 }
 
@@ -226,7 +226,7 @@ namespace GPhys.Types.Achievements
                     }
                     catch (Exception e)
                     {
-                        Debug.LogWarning($"Failed to purge icon cache: {e.Message}");
+                        Log.Warn($"Failed to purge icon cache: {e.Message}");
                     }
                 }
 
@@ -241,7 +241,7 @@ namespace GPhys.Types.Achievements
 
         private void ShowAchievementUnlocked(Achievement achievement)
         {
-            Debug.Log($"[ACHIEVEMENT] Unlocked: {achievement.Name} ({achievement.ID}) at {achievement.UnlockedAt?.ToString("o") ?? "unknown"}");
+            Log.Info($"[ACHIEVEMENT] Unlocked: {achievement.Name} ({achievement.ID}) at {achievement.UnlockedAt?.ToString("o") ?? "unknown"}");
             VRGUI.Instance.ShowAchievement(achievement.Name, achievement.Description, achievement.Icon);
         }
 
@@ -254,7 +254,7 @@ namespace GPhys.Types.Achievements
             if (string.IsNullOrEmpty(url)) yield break;
 
             string cacheDir = GetIconCacheDirectory();
-            try { if (!Directory.Exists(cacheDir)) Directory.CreateDirectory(cacheDir); } catch { }
+            try { if (!Directory.Exists(cacheDir)) Directory.CreateDirectory(cacheDir); } catch (System.Exception swallowed) { Log.Chatty($"AchievementsManager.LoadIconWithCacheRoutine shrugged off {swallowed.GetType().Name}: {swallowed.Message}"); }
 
             string safeName = ConvertToSafeFileName(achievementId + "_" + url);
             string cachedPath = Path.Combine(cacheDir, safeName + ".png");
@@ -297,7 +297,7 @@ namespace GPhys.Types.Achievements
                             }
                             catch (Exception e)
                             {
-                                Debug.LogWarning($"Failed to write icon cache for '{achievementId}': {e.Message}");
+                                Log.Warn($"Failed to write icon cache for '{achievementId}': {e.Message}");
                             }
 
                             if (achievements.TryGetValue(achievementId, out Achievement a))
@@ -309,12 +309,12 @@ namespace GPhys.Types.Achievements
                         }
                         else
                         {
-                            Debug.LogWarning($"Downloaded texture was null for URL {url}");
+                            Log.Warn($"Downloaded texture was null for URL {url}");
                         }
                     }
                     else
                     {
-                        Debug.LogWarning($"Failed to download icon ({attempt + 1}/{iconDownloadMaxRetries}) for '{achievementId}': {request.error}");
+                        Log.Warn($"Failed to download icon ({attempt + 1}/{iconDownloadMaxRetries}) for '{achievementId}': {request.error}");
                     }
                 }
 
@@ -323,7 +323,7 @@ namespace GPhys.Types.Achievements
                 yield return new WaitForSeconds(delay);
             }
 
-            Debug.LogWarning($"Icon download failed for '{achievementId}' after {iconDownloadMaxRetries} attempts.");
+            Log.Warn($"Icon download failed for '{achievementId}' after {iconDownloadMaxRetries} attempts.");
         }
 
         private string GetIconCacheDirectory()
@@ -377,12 +377,12 @@ namespace GPhys.Types.Achievements
                         }
                         catch (Exception e)
                         {
-                            Debug.LogWarning($"Failed to parse remote .ach from '{url}': {e.Message}");
+                            Log.Warn($"Failed to parse remote .ach from '{url}': {e.Message}");
                         }
                     }
                     else
                     {
-                        Debug.LogWarning($"Failed to fetch remote .ach from '{url}': {request.error}");
+                        Log.Warn($"Failed to fetch remote .ach from '{url}': {request.error}");
                     }
                 }
                 yield return new WaitForSeconds(0.2f);
@@ -714,7 +714,7 @@ namespace GPhys.Types.Achievements
             }
             catch (Exception e)
             {
-                Debug.LogError($"Failed to save .acha file: {e.Message}");
+                Log.Error($"Failed to save .acha file: {e.Message}");
             }
         }
 
@@ -722,7 +722,7 @@ namespace GPhys.Types.Achievements
         {
             if (!File.Exists(path))
             {
-                Debug.Log($"Save file not found at '{path}'");
+                Log.Info($"Save file not found at '{path}'");
                 return;
             }
 
@@ -733,7 +733,7 @@ namespace GPhys.Types.Achievements
             }
             catch (Exception e)
             {
-                Debug.LogError($"Failed to read .acha file: {e.Message}");
+                Log.Error($"Failed to read .acha file: {e.Message}");
                 return;
             }
 
@@ -761,7 +761,7 @@ namespace GPhys.Types.Achievements
             }
             catch (Exception e)
             {
-                Debug.LogError($"Failed to parse .acha file: {e.Message}");
+                Log.Error($"Failed to parse .acha file: {e.Message}");
             }
         }
 
@@ -1004,7 +1004,7 @@ namespace GPhys.Types.Achievements
         {
             if (!File.Exists(path))
             {
-                Debug.LogWarning($"Definitions file not found at '{path}'");
+                Log.Warn($"Definitions file not found at '{path}'");
                 return;
             }
 
@@ -1015,7 +1015,7 @@ namespace GPhys.Types.Achievements
             }
             catch (Exception e)
             {
-                Debug.LogError($"Failed to read achievements file: {e.Message}");
+                Log.Error($"Failed to read achievements file: {e.Message}");
                 return;
             }
 
@@ -1032,7 +1032,7 @@ namespace GPhys.Types.Achievements
             }
             catch (Exception e)
             {
-                Debug.LogError($"Failed to parse achievements: {e.Message}");
+                Log.Error($"Failed to parse achievements: {e.Message}");
             }
         }
 
@@ -1075,7 +1075,7 @@ namespace GPhys.Types.Achievements
             }
             catch (Exception e)
             {
-                Debug.LogError($"Failed to import .acha content: {e.Message}");
+                Log.Error($"Failed to import .acha content: {e.Message}");
             }
         }
 

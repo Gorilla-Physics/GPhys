@@ -1,0 +1,44 @@
+# City and claw scanner test. Run with:  .\gphys-test.ps1 -Launch -Script .\scanner.txt -Exit -Wait
+wait_ready
+wait 5
+
+spawn "City Scanner"
+spawn "Shield Scanner"
+wait 3
+npcs
+camera follow CityScanner 2.5 0.6
+wait 1
+screenshot TestResults/scanner/00-spawn.png
+
+# Patrol / notice the player / spotlight / photo flash
+wait 8
+npcs
+screenshot TestResults/scanner/01-flying.png
+wait 8
+npcs
+screenshot TestResults/scanner/02-flying.png
+camera follow ShieldScanner 2.5 0.6
+wait 2
+screenshot TestResults/scanner/03-shield.png
+wait 6
+npcs
+screenshot TestResults/scanner/04-shield.png
+
+# Damage: smoke trail below 3/4 health, then death (dive bomb if high above its enemy, otherwise gib)
+camera follow CityScanner 2.5 0.6
+hurt CityScanner 10
+wait 2
+npcs
+screenshot TestResults/scanner/05-smoking.png
+hurt CityScanner 30
+wait 0.3
+screenshot TestResults/scanner/06-killed.png
+npcs
+wait 4
+npcs
+hurt ShieldScanner 40
+wait 1
+npcs
+
+errors 20
+check errors == 0

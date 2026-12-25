@@ -30,9 +30,6 @@ namespace GPhys.Types.Maps.Xen
 {
     public class Factories : GMap
     {
-        /// <summary>
-        /// Initializes a new instance of the <see cref="TestRoom1"/> class.
-        /// </summary>
         public Factories() : base()
         {
         }

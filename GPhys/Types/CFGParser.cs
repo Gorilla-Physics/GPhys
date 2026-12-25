@@ -27,15 +27,15 @@ namespace GPhys.Types
         {
             public string Key;
             public string Value;
-            public List<string> PreComments = new List<string>(); // Comments before this line
-            public string InlineComment; // Comment after '='
+            public List<string> PreComments = new List<string>(); // comments above this line
+            public string InlineComment; // comment after the '='
         }
 
         public class Section
         {
             public string Name;
             public List<ConfigLine> Lines = new List<ConfigLine>();
-            public List<string> PreComments = new List<string>(); // Comments above section
+            public List<string> PreComments = new List<string>(); // comments above the section
         }
 
         private readonly Dictionary<string, Section> sections = new Dictionary<string, Section>();
@@ -70,7 +70,7 @@ namespace GPhys.Types
 
                 if (string.IsNullOrEmpty(line))
                 {
-                    pendingComments.Add(""); // preserve empty lines
+                    pendingComments.Add(""); // blank lines are people too
                     continue;
                 }
 
@@ -117,7 +117,7 @@ namespace GPhys.Types
                 }
                 else
                 {
-                    // Any other non-key/value line is treated as a standalone comment
+                    // cant tell what this is so its a comment now
                     pendingComments.Add(line);
                 }
             }
@@ -198,9 +198,12 @@ namespace GPhys.Types
             string savePath = path ?? configPath;
             using (StreamWriter writer = new StreamWriter(savePath, false, Encoding.UTF8))
             {
-                foreach (var section in sections.Values)
+                var all = sections.Values.ToList();
+                for (int index = 0; index < all.Count; index++)
                 {
-                    foreach (var c in section.PreComments)
+                    var section = all[index];
+                    int skip = index > 0 && section.PreComments.Count > 0 && section.PreComments[0].Length == 0 ? 1 : 0;
+                    foreach (var c in section.PreComments.Skip(skip))
                         writer.WriteLine(c);
 
                     writer.WriteLine($"[{section.Name}]");

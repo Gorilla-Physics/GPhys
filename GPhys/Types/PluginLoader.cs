@@ -36,7 +36,7 @@ namespace GPhys.Types
         {
             if (!Directory.Exists(directoryPath))
             {
-                Debug.LogWarning($"Plugin directory does not exist: {directoryPath}");
+                Log.Warn($"Plugin directory does not exist: {directoryPath}");
                 Directory.CreateDirectory(directoryPath);
                 return;
             }
@@ -62,13 +62,19 @@ namespace GPhys.Types
                             LoadScriptedPlugin(file, gphysInstance);
                             break;
 
+                        case ".lua":
+                        case ".gpa":
+                            if (Lua.GLua.AddonOf(file, directoryPath) is { } addon && !_loadedPlugins.ContainsKey(addon) && !Lua.GLuaAddon.IsDisabled(addon))
+                                LoadLuaAddon(addon, gphysInstance);
+                            break;
+
                         default:
                             break;
                     }
                 }
                 catch (Exception e)
                 {
-                    Debug.LogError($"Failed to load plugin from {file}: {e.Message}");
+                    Log.Error($"Failed to load plugin from {file}: {e.Message}");
                 }
             }
         }
@@ -111,7 +117,7 @@ namespace GPhys.Types
                     }
                     catch (Exception e)
                     {
-                        Debug.LogError($"Failed to check cleanup implementation for {addonName}: {e.Message}");
+                        Log.Error($"Failed to check cleanup implementation for {addonName}: {e.Message}");
                     }
                 }
             }
@@ -122,7 +128,7 @@ namespace GPhys.Types
         {
             if (_loadContexts.ContainsKey(filePath) || _loadedPlugins.ContainsKey(filePath))
             {
-                Debug.LogWarning($"Plugin already loaded: {filePath}");
+                Log.Warn($"Plugin already loaded: {filePath}");
                 return;
             }
 
@@ -137,27 +143,27 @@ namespace GPhys.Types
                     gphysInstance.RegisterCustomPlugin(plugin);
                     _loadedPlugins[filePath] = plugin;
                     _loadContexts[filePath] = loadContext;
-                    Debug.Log($"Loaded plugin: {plugin.PluginName}");
+                    Log.Info($"Loaded plugin: {plugin.PluginName}");
                     return;
                 }
                 else if (type.IsClass && !type.IsAbstract && type.GetConstructor(Type.EmptyTypes) != null)
                 {
-                    Debug.LogWarning($"Type {type.FullName} does not implement IGPhysPlugin interface. Skipping.");
+                    Log.Warn($"Type {type.FullName} does not implement IGPhysPlugin interface. Skipping.");
                 }
                 else
                 {
-                    Debug.LogWarning($"Type {type.FullName} is not a valid plugin type. It must implement IGPhysPlugin.");
+                    Log.Warn($"Type {type.FullName} is not a valid plugin type. It must implement IGPhysPlugin.");
                 }
             }
 
-            Debug.LogWarning($"No valid plugin found in {filePath}");
+            Log.Warn($"No valid plugin found in {filePath}");
         }
 
         private static void LoadScriptedPlugin(string filePath, Plugin gphysInstance)
         {
             if (_loadedPlugins.ContainsKey(filePath))
             {
-                Debug.LogWarning($"Script plugin already loaded: {filePath}");
+                Log.Warn($"Script plugin already loaded: {filePath}");
                 return;
             }
 
@@ -177,21 +183,49 @@ namespace GPhys.Types
                 _loadedPlugins[filePath] = plugin;
                 _scriptedPlugins.Add(plugin);
 
-                Debug.Log($"Loaded scripted plugin: {plugin.PluginName}");
+                Log.Info($"Loaded scripted plugin: {plugin.PluginName}");
             }
             catch (Exception ex)
             {
-                Debug.LogError($"Error loading scripted plugin: {filePath}\n{ex}");
+                Log.Error($"Error loading scripted plugin: {filePath}\n{ex}");
             }
         }
 
-        public static void UpdateScriptedPlugins() => _scriptedPlugins.ForEach(plugin => { try { plugin.Update(); } catch (Exception e) { Debug.LogException(e); } });
+        private static void LoadLuaAddon(string filePath, Plugin gphysInstance)
+        {
+            var addon = new Lua.GLuaAddon(filePath);
+            _loadedPlugins[filePath] = addon;
+            gphysInstance.RegisterCustomPlugin(addon);
+        }
+
+        internal static bool IsLoaded(string filePath) => _loadedPlugins.ContainsKey(filePath);
+
+        /// <summary>Picks up new addons and lets go of lua ones whose file is gone.</summary>
+        public static void Refresh(Plugin gphysInstance)
+        {
+            foreach (string gone in _loadedPlugins.Where(p => p.Value is Lua.GLuaAddon && !Lua.GLua.IsAddon(p.Key)).Select(p => p.Key).ToArray())
+                UnloadPlugin(gone, gphysInstance);
+            LoadPluginsFromDirectory(AddonFolder, gphysInstance);
+            SpawnMenu.RefreshLuaAddons();
+        }
+
+        internal static string AddonFolder => Path.Combine(BepInEx.Paths.PluginPath, "GPhysPlugins");
+
+        internal static void SetLuaAddonEnabled(string filePath, bool on, Plugin gphysInstance)
+        {
+            Lua.GLuaAddon.SetDisabled(filePath, !on);
+            if (on && !IsLoaded(filePath)) LoadLuaAddon(filePath, gphysInstance);
+            else if (!on && IsLoaded(filePath)) UnloadPlugin(filePath, gphysInstance);
+            SpawnMenu.RefreshLuaAddons();
+        }
+
+        public static void UpdateScriptedPlugins() => _scriptedPlugins.ForEach(plugin => { try { plugin.Update(); } catch (Exception e) { Log.Exception(e); } });
 
         public static void UnloadPlugin(string filePath, Plugin gphysInstance)
         {
             if (!_loadedPlugins.TryGetValue(filePath, out var plugin))
             {
-                Debug.LogWarning($"Plugin not loaded or already unloaded: {filePath}");
+                Log.Warn($"Plugin not loaded or already unloaded: {filePath}");
                 return;
             }
 
@@ -208,7 +242,7 @@ namespace GPhys.Types
             GC.WaitForPendingFinalizers();
             GC.Collect();
 
-            Debug.Log($"Unloaded plugin from: {filePath}");
+            Log.Info($"Unloaded plugin from: {filePath}");
         }
 
         private class PluginLoadContext

@@ -1,0 +1,5 @@
+Idle	6.25s	loop	375
+Walk	1.33s	loop	80
+TurnLeft	0.29s	loop	60
+TurnRight	0.29s	loop	60
+Drown	1.50s	loop	90

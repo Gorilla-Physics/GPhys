@@ -73,7 +73,7 @@ namespace GPhys.Types
 
             yield return new WaitForSeconds(3f);
 
-            Debug.Log("[CreditsManager] Playing intro animation.");
+            Log.Info("[CreditsManager] Playing intro animation.");
 
             creditsText.Play("introanim");
             creditsText.speed = 1f;
@@ -111,7 +111,7 @@ namespace GPhys.Types
 
             if (task.IsFaulted)
             {
-                Debug.LogError($"[{PluginInfo.Name}] Error starting credits screen: {task.Exception}");
+                Log.Error($"[{PluginInfo.Name}] Error starting credits screen: {task.Exception}");
             }
         }
 
@@ -130,7 +130,7 @@ namespace GPhys.Types
             }
             else
             {
-                Debug.LogWarning($"[{PluginInfo.Name}] Credits screen is already null.");
+                Log.Warn($"[{PluginInfo.Name}] Credits screen is already null.");
             }
         }
 

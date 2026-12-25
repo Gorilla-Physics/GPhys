@@ -32,7 +32,7 @@ namespace GPhys.Types.Objects
                 return;
             }
             HEVSuit.Instance.AddExtension(new HEVModules.HEVLongJumpModule());
-            Debug.Log("[LJModuleObject] Long Jump Module picked up by player.");
+            Log.Info("[LJModuleObject] Long Jump Module picked up by player.");
             Destroy(this.gameObject, 0.0001f);
         }
     }

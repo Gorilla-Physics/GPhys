@@ -20,6 +20,8 @@ using UnityEngine;
 
 namespace GPhys.Types.Human
 {
+    [Unused]
+    [Obsolete]
     public class EyeController
     {
         public HumanRig baseRig;
@@ -67,7 +69,6 @@ namespace GPhys.Types.Human
 
         public void CalculateTiling()
         {
-            // calculate the tiling based on the max UVs and the baseUV so that the eye texture does not stretch when looking in a direction
             Vector2 tiling = new Vector2(
                 Mathf.Abs(maxRightUV.x - maxLeftUV.x),
                 Mathf.Abs(maxUpUV.y - maxDownUV.y)

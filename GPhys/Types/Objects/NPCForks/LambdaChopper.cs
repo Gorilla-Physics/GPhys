@@ -20,7 +20,7 @@ using UnityEngine;
 
 namespace GPhys.Types.Objects.NPCForks
 {
-    // A friendly version of the attack chopper, friendly to the player but hostile to unfriendly NPCs.
+    // attack chopper but its your friend, and very much not friends with anyone who isnt. no such thing in hl2, old behaviour i wanted kept in :D
     public class LambdaChopper : AttackChopper
     {
         public override string NpcClass => "Friendly";

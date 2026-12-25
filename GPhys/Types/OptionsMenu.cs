@@ -41,6 +41,7 @@ namespace GPhys.Types
         private Camera cam;
         private int hoveredIndex = -1;
         private bool showing;
+        private bool possessionMenuHeld;
 
         public void Start()
         {
@@ -97,6 +98,21 @@ namespace GPhys.Types
 
         void Update()
         {
+            if (NpcPossession.Active)
+            {
+                if (showing)
+                {
+                    showing = false;
+                    canvas.SetActive(false);
+                    SetSelected(-1);
+                }
+                bool pressed = UnityEngine.XR.XRSettings.isDeviceActive && ControllerInputPoller.PrimaryButtonPress(UnityEngine.XR.XRNode.LeftHand);
+                if (possessionMenuHeld && !pressed && Plugin.Instance)
+                    Plugin.Instance.menuEnabled = !Plugin.Instance.menuEnabled;
+                possessionMenuHeld = pressed;
+                return;
+            }
+            possessionMenuHeld = false;
             if (!showing && (Plugin.GetJoystickDown_NTS(true) || Keyboard.current.kKey.isPressed))
             {
                 Show();
@@ -112,6 +128,7 @@ namespace GPhys.Types
 
         public void Show()
         {
+            if (NpcPossession.Active) return;
             hoveredIndex = -1;
             showing = true;
 

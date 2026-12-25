@@ -20,6 +20,7 @@ using System.Collections.Generic;
 using System.Text;
 using UnityEngine;
 using UnityEngine.AI;
+using GPhys.Types.Maps.GoldSrc;
 
 namespace GPhys.Types.Objects
 {
@@ -35,12 +36,16 @@ namespace GPhys.Types.Objects
             public bool didMiss = false;
             private float initialDistanceToTarget;
             private float timeAlive;
+            private bool hasHit;
 
-            public static void SpawnSpit(bool big, Vector3 position, Vector3 velocity, bool useAddVelocity = false, Vector3 targetPosition = default)
+            private Bullchicken possessedOwner;
+
+            public static void SpawnSpit(bool big, Vector3 position, Vector3 velocity, bool useAddVelocity = false, Vector3 targetPosition = default, Bullchicken possessedOwner = null)
             {
                 Quaternion randomRotation = Quaternion.Euler(UnityEngine.Random.Range(0f, 360f), UnityEngine.Random.Range(0f, 360f), UnityEngine.Random.Range(0f, 360f));
                 GameObject preCache = Instantiate(PrecacheAsset<GameObject>("Spitball_P"), position, randomRotation);
                 SquidSpit spit = preCache.AddComponent<SquidSpit>();
+                spit.possessedOwner = possessedOwner;
                 if (big)
                 {
                     preCache.transform.FindBone("spitball_small").gameObject.SetActive(false);
@@ -111,7 +116,7 @@ namespace GPhys.Types.Objects
                 }
                 else
                 {
-                    Debug.LogWarning($"{nameof(SquidSpit)}: Rigidbody 'body' is null in LateUpdate! This should not happen.");
+                    Log.Warn($"{nameof(SquidSpit)}: Rigidbody 'body' is null in LateUpdate! This should not happen.");
                 }
             }
 
@@ -133,7 +138,8 @@ namespace GPhys.Types.Objects
 
             public void Hit()
             {
-                // set parents of both particle systems to null so they don't get destroyed with the spitball
+                if (hasHit) return;
+                hasHit = true;
                 loop.transform.parent = null;
                 hit.transform.parent = null;
                 loop.Stop();
@@ -166,12 +172,19 @@ namespace GPhys.Types.Objects
                     float distance = Vector3.Distance(npc.transform.position, transform.position);
                     if (distance <= 5f)
                     {
-                        npc.TakeDamage(30f, "Bullchicken");
+                        npc.TakeDamage(10f, "Bullchicken");
                     }
                 }
-                if (GlobalGorillaTransform.position.isCloseTo(transform.position, 5f))
+                if (possessedOwner)
+                    foreach (var head in RetroPlayerTargets.RemoteHeads())
+                        if (head && head.position.isCloseTo(transform.position, 5f))
+                            RetroPlayerTargets.DamageRemote(head, 10f, "Bullchicken", possessedOwner, GTHealth.DamageType.Acid);
+                var player = GlobalGorillaTransform;
+                var localPlayer = GorillaLocomotion.GTPlayer.Instance;
+                if (player && localPlayer && localPlayer.headCollider) player = localPlayer.headCollider.transform;
+                if (player && GTHealth.Instance && player.position.isCloseTo(transform.position, 5f))
                 {
-                    GTHealth.Instance.Damage(30f, GTHealth.DamageType.Acid, "Bullchicken");
+                    GTHealth.Instance.Damage(10, GTHealth.DamageType.Acid, "Bullchicken");
                 }
             }
         }
@@ -198,12 +211,54 @@ namespace GPhys.Types.Objects
         };
 
         public override string NpcClass => "Xen-DangerousAll";
+        private GoldSrcNpcNavigation mapNavigation;
+        private int attackVersion;
+        internal bool IsMapPrisoner { get; private set; }
+        internal bool MapAIEnabled { get; private set; } = true;
+
+        internal void ConfigureMap(bool prisoner)
+        {
+            mapNavigation = new GoldSrcNpcNavigation();
+            IsMapPrisoner = prisoner;
+            isDangerous = !prisoner;
+        }
+
+        internal void SetMapAI(bool enabled)
+        {
+            MapAIEnabled = enabled;
+            if (!enabled) InterruptMapCombat();
+            else lastLookCheck = Time.time - lookDelay;
+        }
+
+        internal void InterruptMapCombat()
+        {
+            attackVersion++;
+            if (sniffCoroutine != null) StopCoroutine(sniffCoroutine);
+            if (eatCoroutine != null) StopCoroutine(eatCoroutine);
+            sniffCoroutine = eatCoroutine = null;
+            currentTarget = null;
+            currentState = State.Patrol;
+            isFlanking = false;
+            currentTargetLookAt = Vector3.zero;
+            canMove = true;
+            if (agent && agent.isOnNavMesh) agent.ResetPath();
+        }
+
+        private bool CanAct => !IsDead && !disableThinking && MapAIEnabled && !IsMapPrisoner;
+
+        private static bool IsLocalPlayer(Transform target) =>
+            target && (GameBindings.IsPlayer(target.gameObject) || target == GlobalGorillaTransform);
+
+        private static Vector3 TargetPoint(Transform target, bool map) =>
+            map && target.GetComponent<GNPC>() ? target.position + Vector3.up * .45f : target.position;
+
+        private Vector3 SpitOrigin => NPCModelData?.GetPointPosition("spit") ?? (transform.position + Vector3.up * .65f);
 
         public enum State
         {
-            Patrol, // no target, doing nothing
-            Investigate, // no target, investigating a scent
-            Eating, // no target, eating a corpse or gib
+            Patrol,
+            Investigate,
+            Eating,
             Hunt, // has a target, chasing it
         }
         public State currentState = State.Patrol;
@@ -251,7 +306,7 @@ namespace GPhys.Types.Objects
                     transform.GetChild(0)
                 )
             );
-            maxHealth = 120f;
+            maxHealth = 40f;
             currentHealth = maxHealth;
 
             animator = GetComponentInChildren<Animator>();
@@ -259,6 +314,9 @@ namespace GPhys.Types.Objects
             agent.updateRotation = false;
             agent.autoBraking = false;
             agent.stoppingDistance = 0.5f;
+            if (mapNavigation != null && !agent.isOnNavMesh &&
+                NavMesh.SamplePosition(transform.position, out var ground, 1.5f, NavMesh.AllAreas))
+                agent.Warp(ground.position);
             source = GetComponent<AudioSource>();
             this.RagdollCounterpart = Plugin.Instance.BullsquidCounterpart;
             this.CustomRagdollManag += (gameobject) =>
@@ -281,7 +339,7 @@ namespace GPhys.Types.Objects
                 obj.GetComponentInChildren<Animator>().SetFloat("MoveX", moveX);
                 obj.GetComponentInChildren<Animator>().SetFloat("MoveZ", moveZ);
                 obj.GetComponentInChildren<Animator>().Play(isRunning ? "RunMovement" : "Movement");
-                // set the time to our animator
+                // stay in time with the animator
                 obj.GetComponentInChildren<Animator>().playbackTime = animator.playbackTime;
                 this.DelayedAction(0.01f, () =>
                 {
@@ -300,8 +358,10 @@ namespace GPhys.Types.Objects
             ForceKill("Explosion");
         }
 
-        public void Update()
+        protected override void Update()
         {
+            base.Update();
+            if (!CanAct || !agent || !agent.isOnNavMesh) return;
             if (currentTarget != null)
             {
                 targetLookat = currentTarget.position + new Vector3(0, currentTarget.GetComponent<GNPC>() != null ? 0f : -1.15f, 0);
@@ -349,20 +409,65 @@ namespace GPhys.Types.Objects
             animator.SetFloat("MoveZ", moveZ, 0.1f, Time.deltaTime);
         }
 
+        protected internal override float PossessedAttackInterval => 1.2f;
+
+        protected internal override float PossessedGroundSpeed(float speed, bool sprint) => sprint ? runSpeed : walkSpeed;
+
+        protected internal override bool UsePossessedAbility(Vector3 aim, bool reload)
+        {
+            if (reload || Time.time < possessedAttackUntil) return false;
+            var point = PossessionAimPoint(aim, 24f);
+            PossessedAttack("Spit", .25f, 1.17f, () =>
+            {
+                var origin = SpitOrigin;
+                float speed = mapNavigation != null ? 25f : 10f;
+                if (!CalculateProjectileVelocity(origin, point, speed, out var velocity)) velocity = (point - origin).normalized * speed;
+                AttackSound();
+                SquidSpit.SpawnSpit(true, origin, velocity, false, point, this);
+            });
+            return true;
+        }
+
+        float possessedAttackUntil;
+        protected internal override bool PossessedMovementLocked => Time.time < possessedAttackUntil;
+
+        // teeth or tail, whichever it feels like.
+        protected internal override bool UsePossessedSecondary(Vector3 aim)
+        {
+            if (Time.time < possessedAttackUntil) return true;
+            bool tail = UnityEngine.Random.value < .5f;
+            PossessedAttack(tail ? "Tailwhip" : "Spit", tail ? .35f : .25f, tail ? 1.05f : 1.17f, () =>
+            {
+                AttackGrowlSound();
+                DamageWhilePossessed(PossessionAimVictim(PossessionAimDirection, 2.5f), tail ? 35f : 25f, GTHealth.DamageType.Slash);
+            });
+            return true;
+        }
+
+        void PossessedAttack(string clip, float hit, float length, Action land)
+        {
+            possessedAttackUntil = Time.time + length;
+            if (animator) animator.CrossFade(clip, .07f);
+            this.DelayedAction(hit, () => { if (isBeingMindControlled && !IsDead) land(); });
+        }
+
         public void Spit(int maxSpits = 4)
         {
-            if (!canMove)
-                return; // Already unable to move, probably already spitting
+            if (!CanAct || !canMove || !currentTarget)
+                return;
             canMove = false;
+            int version = ++attackVersion;
+            var target = currentTarget;
 
             animator.CrossFade("Spit", 0.08f);
             this.DelayedAction(0.25f, () =>
             {
+                if (version != attackVersion || !CanAct || !target || (mapNavigation != null && !CanSee(target))) return;
                 AttackSound();
 
-                Vector3 spitPosition = NPCModelData.GetPointPosition("spit");
-                Vector3 targetPosition = currentTarget.position;
-                float spitSpeed = 10f;
+                Vector3 spitPosition = SpitOrigin;
+                Vector3 targetPosition = TargetPoint(target, mapNavigation != null);
+                float spitSpeed = mapNavigation != null ? 25f : 10f;
                 int rounds = UnityEngine.Random.Range(2, maxSpits);
                 bool hasABigOneSpawned = false;
                 for (int i = 0; i < rounds; i++)
@@ -383,14 +488,15 @@ namespace GPhys.Types.Objects
                         hasABigOneSpawned = true;
                 }
             });
-            this.DelayedAction(1.17f, () =>
-            {
-                canMove = true;
-                if (isRunning)
-                    Run();
-                else
-                    Walk();
-            });
+            this.DelayedAction(1.17f, () => FinishAttack(version));
+        }
+
+        private void FinishAttack(int version)
+        {
+            if (version != attackVersion || !CanAct) return;
+            canMove = true;
+            if (isRunning) Run();
+            else Walk();
         }
 
         private bool CalculateProjectileVelocity(Vector3 start, Vector3 end, float speed, out Vector3 velocity)
@@ -407,7 +513,7 @@ namespace GPhys.Types.Objects
             float underSqrt = speed2 * speed2 - gravity * (gravity * xz * xz + 2 * y * speed2);
 
             if (underSqrt < 0)
-                return false; // No solution
+                return false;
 
             float sqrt = Mathf.Sqrt(underSqrt);
 
@@ -418,20 +524,22 @@ namespace GPhys.Types.Objects
             return true;
         }
 
-        public bool CanSee(Transform pos)
+        public override bool CanSee(Transform pos)
         {
+            if (!pos) return false;
+            if (mapNavigation != null)
+                return mapNavigation.ClearAttack(transform, pos, SpitOrigin, TargetPoint(pos, true));
             RaycastHit hit;
             Vector3 eyePos = EyePosition();
             Vector3 targetPos = pos.position;
             if (Physics.Raycast(eyePos, (targetPos - eyePos).normalized, out hit, Vector3.Distance(eyePos, targetPos), groundLayer))
             {
-                // If we hit the target directly or its root, we can see it
                 if (hit.transform == pos || hit.transform.root == pos.root)
                     return true;
             }
             else
             {
-                // we could see it
+                // yep, saw them
                 return true;
             }
             return false;
@@ -457,22 +565,18 @@ namespace GPhys.Types.Objects
 
         public void GoToDestination(Vector3 destination, bool estimate = false, bool run = false, FollowPathType type = FollowPathType.Default)
         {
-            if (agent == null)
-            {
-                Debug.LogError("NavMeshAgent is null!");
-                return;
-            }
+            if (!agent || !agent.isOnNavMesh) return;
 
             Vector3 final = pathCorner != null ? pathCorner.transform.position : destination;
             if (estimate)
             {
-                if (NavMesh.SamplePosition(destination, out NavMeshHit hit, 30f, NavMesh.AllAreas))
+                if (NavMesh.SamplePosition(destination, out NavMeshHit hit, mapNavigation != null ? 2f : 30f, NavMesh.AllAreas))
                 {
                     final = hit.position;
                 }
                 else
                 {
-                    Debug.LogWarning($"Could not find valid NavMesh position near {destination}");
+                    Log.Warn($"Could not find valid NavMesh position near {destination}");
                     return;
                 }
             }
@@ -499,6 +603,7 @@ namespace GPhys.Types.Objects
 
             if (canMove)
             {
+                agent.isStopped = false;
                 agent.SetDestination(final);
             }
         }
@@ -552,14 +657,14 @@ namespace GPhys.Types.Objects
             lastLookCheck = Time.time;
             // looks for any targets to, yeah.
             // npc check first, closest and lowest health wins, dead get ignored.
-            GNPC[] allGNPCs = Plugin.SpawnedGNPCs_GNPCType.ToArray();
+            GNPC[] allGNPCs = GNPC.TargetableNPCs.ToArray();
             Transform closest = null;
             float closestDistance = float.MaxValue;
             float lowestHealth = float.MaxValue;
             for (int i = 0; i < allGNPCs.Length; i++)
             {
                 GNPC npc = allGNPCs[i];
-                if (npc == null || npc.GetType() == typeof(Bullchicken) || npc.IsDead)
+                if (npc == null || npc.GetType() == typeof(Bullchicken) || npc.IsDead || npc.GetType() == typeof(RetroBullsquid) || npc.GetType() == typeof(RetroHoundeye))
                     continue;
                 if (!CanSee(npc.transform))
                 {
@@ -573,12 +678,14 @@ namespace GPhys.Types.Objects
                     closest = npc.transform;
                 }
             }
-            // also check for player, player is mainly a priority
             Transform player = GlobalGorillaTransform;
+            var localPlayer = GorillaLocomotion.GTPlayer.Instance;
+            if (player && mapNavigation != null && localPlayer && localPlayer.headCollider)
+                player = localPlayer.headCollider.transform;
             if (player != null && CanSee(player))
             {
                 float distance = Vector3.Distance(transform.position, player.position);
-                float health = GTHealth.Instance.currentHealth;
+                float health = GTHealth.Instance ? GTHealth.Instance.currentHealth : 100f;
                 if (distance < closestDistance || (distance == closestDistance && health < lowestHealth))
                 {
                     closestDistance = distance;
@@ -588,9 +695,10 @@ namespace GPhys.Types.Objects
             }
 
             // finally, check all players
-            for (int i = 0; i < GlobalPlayerManager.Instance.ActiveRigs.Count; i++)
+            var rigs = GlobalPlayerManager.Instance?.ActiveRigs;
+            for (int i = 0; rigs != null && i < rigs.Count; i++)
             {
-                VRRig rig = GlobalPlayerManager.Instance.ActiveRigs[i];
+                VRRig rig = rigs[i];
                 if (rig == null || rig.isLocal)
                 {
                     continue;
@@ -619,7 +727,10 @@ namespace GPhys.Types.Objects
             }
 
             if (closest == null)
+            {
+                if (mapNavigation != null && currentState == State.Hunt) currentTarget = null;
                 return null;
+            }
 
             if ((currentState == State.Investigate || currentState == State.Eating) && currentTarget != null)
             {
@@ -634,7 +745,6 @@ namespace GPhys.Types.Objects
                     eatCoroutine = null;
                 }
                 currentState = State.Hunt;
-                // if we havent seen any targets in a while, and then we finally meet a foe, play an alert sound.
                 if (Time.time - lastSeenAnyTargets > alertSoundDelay)
                 {
                     AlertSound();
@@ -750,7 +860,7 @@ namespace GPhys.Types.Objects
             lastSniffTime = Time.time;
 
             ScentManager.Scent[] scents = ScentManager.cachedScents.ToArray();
-            // convert to bullchicken, highest priority is closest + how much we like it
+            // only the bullchickens. closest wins, plus a bit for how much we like it
             BullchickenSniff highest = new BullchickenSniff();
             for (int i = 0; i < scents.Length; i++)
             {
@@ -771,7 +881,7 @@ namespace GPhys.Types.Objects
                     highest.priority = priority;
                 }
             }
-            // if any of them exists, lets stop what we're doing and investigate
+            // found one? drop everything and go sniff it
             if (highest.scent != null)
             {
                 highestPrioritySniff = highest;
@@ -782,7 +892,7 @@ namespace GPhys.Types.Objects
             return default;
         }
 
-        public IEnumerator InvestigateStench(BullchickenSniff sniff) // IEnumerator since it can be interrupted by other actions
+        public IEnumerator InvestigateStench(BullchickenSniff sniff) // its an IEnumerator so other actions get to interrupt it
         {
             if (sniff.scent == null)
                 yield break;
@@ -791,7 +901,7 @@ namespace GPhys.Types.Objects
             if (currentTarget != null)
                 yield break;
             currentState = State.Investigate;
-            agent.SetDestination(transform.position); // stop moving for now
+            agent.SetDestination(transform.position); // hold still a sec
             agent.updateRotation = false;
             // lets play a sniff animation first.
             animator.CrossFade("Sniff", 0.06f);
@@ -822,7 +932,7 @@ namespace GPhys.Types.Objects
                         tastiest = col.transform.root;
                     }
                 }
-                // check if any activeGib's GibData's instances contain it
+                // does any activeGib have it in its instances
                 if (GibSystem.activeGibs.Exists(g => g.instance != null && g.instance == col.transform.root.gameObject))
                 {
                     float distance = Vector3.Distance(transform.position, col.transform.position);
@@ -841,7 +951,6 @@ namespace GPhys.Types.Objects
             }
             else
             {
-                // if not, then we just go back to patrol
                 currentState = State.Patrol;
             }
         }
@@ -863,7 +972,7 @@ namespace GPhys.Types.Objects
                 elapsed += Time.deltaTime;
                 yield return null;
             }
-            // then, lets destroy the consume object and play a finished animation
+            // eat it, its gone, play the finished animation. yum
             Destroy(consume.gameObject);
             animator.CrossFade("EatDone", 0.1f);
             yield return new WaitForSeconds(3.6f);
@@ -874,102 +983,77 @@ namespace GPhys.Types.Objects
 
         public void Bite()
         {
-            if (!canMove || currentTarget == null)
+            if (!CanAct || !canMove || currentTarget == null)
                 return;
             canMove = false;
+            int version = ++attackVersion;
             // same anim as spit
             animator.CrossFade("Spit", 0.07f);
             this.DelayedAction(0.25f, () =>
             {
+                if (version != attackVersion || !CanAct) return;
                 AttackGrowlSound();
-                if (currentTarget != null)
+                if (currentTarget && (mapNavigation == null || CanSee(currentTarget)))
                 {
                     if (currentTarget.transform.position.isCloseTo(transform.position, 2.5f))
                     {
                         GNPC npc = currentTarget.GetComponent<GNPC>();
                         if (npc != null && !npc.IsDead)
                         {
-                            npc.TakeDamage(30f, "Bullchicken");
+                            npc.TakeDamage(25f, "Bullchicken");
                         }
-                        else if (currentTarget == GlobalGorillaTransform)
+                        else if (IsLocalPlayer(currentTarget) && GTHealth.Instance)
                         {
-                            GTHealth.Instance.Damage(30f, GTHealth.DamageType.Blast, "Bullchicken");
+                            GTHealth.Instance.Damage(25f, GTHealth.DamageType.Blast, "Bullchicken");
                             Vector3 launch = transform.forward * 6f + Vector3.up * 6f;
                             GTHealth.Instance.DoLaunch(launch);
                         }
                     }
                 }
             });
-            this.DelayedAction(1.17f, () =>
-            {
-                canMove = true;
-                if (isRunning)
-                    Run();
-                else
-                    Walk();
-            });
+            this.DelayedAction(1.17f, () => FinishAttack(version));
         }
 
         public void TailWhip()
         {
-            // like bite but with the anim "Tailwhip", hits at 0.20, and instantly npcs and does 70 damage to player
-            if (!canMove || currentTarget == null) return;
+            // like bite but with the anim "Tailwhip", hits at 0.20, and instantly npcs and does 35 damage to player
+            if (!CanAct || !canMove || currentTarget == null) return;
             canMove = false;
+            int version = ++attackVersion;
             animator.CrossFade("Tailwhip", 0.07f);
             this.DelayedAction(0.35f, () =>
             {
+                if (version != attackVersion || !CanAct) return;
                 AttackGrowlSound();
-                if (currentTarget != null)
+                if (currentTarget && (mapNavigation == null || CanSee(currentTarget)))
                 {
                     if (currentTarget.transform.position.isCloseTo(transform.position, 2.5f))
                     {
                         GNPC npc = currentTarget.GetComponent<GNPC>();
                         if (npc != null && !npc.IsDead)
                         {
-                            npc.Gib();
+                            npc.TakeDamage(35f, "Bullchicken");
                         }
-                        else if (currentTarget == GlobalGorillaTransform)
+                        else if (IsLocalPlayer(currentTarget) && GTHealth.Instance)
                         {
-                            GTHealth.Instance.Damage(70f, GTHealth.DamageType.Blast, "Bullchicken");
+                            GTHealth.Instance.Damage(35f, GTHealth.DamageType.Blast, "Bullchicken");
                             Vector3 launch = transform.right * 8f + Vector3.up * 8f;
                             GTHealth.Instance.DoLaunch(launch);
                         }
                     }
                 }
             });
-            this.DelayedAction(1.05f, () =>
-            {
-                canMove = true;
-
-                if (isRunning)
-                {
-                    Run();
-                }
-                else
-                {
-                    Walk();
-                }
-            });
+            this.DelayedAction(1.05f, () => FinishAttack(version));
         }
 
-        public void Hop() // when we're startled
+        public void Hop() // AH. oh its you
         {
-            if (!canMove)
+            if (!CanAct || !canMove)
                 return;
             canMove = false;
+            int version = ++attackVersion;
             animator.CrossFade("Hop", 0.07f);
-            this.DelayedAction(1.24f, () =>
-            {
-                canMove = true;
-                if (isRunning)
-                {
-                    Run();
-                }
-                else
-                {
-                    Walk();
-                }
-            });
+            this.DelayedAction(1.24f, () => FinishAttack(version));
         }
 
         public void DeathSound()
@@ -1012,12 +1096,12 @@ namespace GPhys.Types.Objects
         {
             if (IsDead)
             { return; }
-            agent.destination = transform.position;
+            if (agent && agent.isOnNavMesh && !disableThinking) agent.ResetPath();
 
             OnTakeDamage(damage);
             PainSound();
             base.TakeDamage(damage);
-            Destroy(this.gameObject, 10f);
+            if (IsDead) Destroy(gameObject, 10f);
         }
 
 
@@ -1058,6 +1142,7 @@ namespace GPhys.Types.Objects
 
         public void OnTakeDamage(float damage)
         {
+            if (!CanAct || !agent || !agent.isOnNavMesh) return;
             float flDist;
             Vector3 vecApex;
 
@@ -1088,7 +1173,7 @@ namespace GPhys.Types.Objects
         public float idleSoundDelay = 5f;
         protected override void Think()
         {
-            if (IsDead)
+            if (!CanAct)
                 return;
 
             // main functions
@@ -1116,10 +1201,10 @@ namespace GPhys.Types.Objects
 
         public void UpdateAI()
         {
+            if (!CanAct || !canMove) return;
             switch (currentState)
             {
                 case State.Patrol:
-                    // if we have a target, switch to hunt
                     if (currentTarget != null)
                     {
                         currentState = State.Hunt;
@@ -1160,10 +1245,10 @@ namespace GPhys.Types.Objects
                                 Spit();
                                 lastSpitTime = Time.time;
                             }
-                            else if (distanceToTarget < 2.5f)
+                            else if (distanceToTarget < 2.5f && (mapNavigation == null || CanSee(currentTarget)))
                             {
-                                // Melee range
-                                if (currentTarget == GlobalGorillaTransform && GTHealth.Instance.currentHealth < 40f ||
+                                // chomping distance
+                                if (IsLocalPlayer(currentTarget) && GTHealth.Instance && GTHealth.Instance.currentHealth < 40f ||
                                     currentTarget.GetComponent<GNPC>() != null && currentTarget.GetComponent<GNPC>().CurrentHealth <= currentTarget.GetComponent<GNPC>().maxHealth / 2)
                                 {
                                     TailWhip();

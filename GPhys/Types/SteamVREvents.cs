@@ -21,6 +21,7 @@ namespace GPhys.Types
 {
     public class SteamVREvents : MonoBehaviour
     {
+        // could be a Singleton<SteamVREvents>. is not. will never be. moving on!
         public static SteamVREvents Instance { get; private set; }
 
         public event Action OnInitialized;
@@ -72,19 +73,19 @@ namespace GPhys.Types
         private void HandleInitialized(bool ok)
         {
             OnInitialized?.Invoke();
-            Debug.Log($"SteamVR Initialized: success={ok}");
+            Log.Info($"SteamVR Initialized: success={ok}");
         }
 
         private void HandleDeviceConnected(int index, bool connected)
         {
             OnDeviceConnected?.Invoke(index, connected);
-            Debug.Log($"Device {index} connected={connected}");
+            Log.Info($"Device {index} connected={connected}");
         }
 
         private void HandleInputFocus(bool hasFocus)
         {
             OnInputFocusChanged?.Invoke(hasFocus);
-            Debug.Log($"Input focus changed: {hasFocus}");
+            Log.Info($"Input focus changed: {hasFocus}");
         }
 
         public void TriggerInitialized() => OnInitialized?.Invoke();

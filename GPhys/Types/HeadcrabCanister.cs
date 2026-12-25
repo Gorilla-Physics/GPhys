@@ -13,12 +13,12 @@
 // THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND.
 // See the GPhys License for details.
 
-using System;
+using GPhys.Abstracts;
+using GPhys.PhysNetwork;
+using GPhys.Types.Objects;
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
-using GPhys.Types.Objects;
-using GPhys.Abstracts;
 
 namespace GPhys.Types
 {
@@ -37,491 +37,362 @@ namespace GPhys.Types
         NoImpactEffects = 524288
     }
 
+    // env_headcrabcanister.cpp. valve's drops out of the sky in a dead straight line, spinning, and does not care what is in the way.
     public class HeadcrabCanister : MonoBehaviour
     {
+        const float HU = HL2Props.HU;
+        const float ROTATION_SPEED = 90f, INNER_RADIUS_FRACTION = .25f, ENV_HEADCRABCANISTER_INCOMING_SOUND_TIME = 1f, ENV_HEADCRABCANISTER_TRAIL_TIME = 3f;
+
+        public static GConsole.ConVar sk_env_headcrabcanister_shake_amplitude = new GConsole.ConVar("sk_env_headcrabcanister_shake_amplitude", "50", "How hard a landing headcrab canister shakes the screen.");
+        public static GConsole.ConVar sk_env_headcrabcanister_shake_radius = new GConsole.ConVar("sk_env_headcrabcanister_shake_radius", "1024", "How far away a landing headcrab canister is felt on foot.");
+        public static GConsole.ConVar sk_env_headcrabcanister_shake_radius_vehicle = new GConsole.ConVar("sk_env_headcrabcanister_shake_radius_vehicle", "2500", "How far away a landing headcrab canister is felt in a vehicle.");
+
         public static AudioClip launchSound;
-        public static AudioClip impactSound;
         public static AudioClip explosionSound;
         public static AudioClip incomingSound;
         public static AudioClip openSound;
         public static AudioClip afterLandingSound;
 
-        public static GameObject explosionEffectPrefab;
-        public static GameObject smokeEffectPrefab;
-        public static GameObject trailEffectPrefab;
-
+        // the fgd defaults, in hammer units.
         public HeadcrabType headcrabType = HeadcrabType.Normal;
-        public int headcrabCount = 4;
-        public float damageRadius = 10f;
-        public float damage = 50f;
-        public float smokeLifetime = 30f;
-        public HeadcrabCanisterFlags canisterFlags = HeadcrabCanisterFlags.NoImpactSound;
-
-        public Transform launchPosition;
+        public int headcrabCount = 6;
+        public float damage = 150f, damageRadius = 750f, flightSpeed = 3000f, flightTime = 5f, smokeLifetime = 30f;
+        public HeadcrabCanisterFlags canisterFlags;
         public Vector3 impactPosition;
-        public float flightSpeed = 50f;
-        public float flightTime = 5f;
 
-        public GameObject intactModel;
-        public GameObject brokenModel;
+        // everybody watches their own copy fall. only whoever called it in hurts npcs and lets crabs out.
+        internal bool HasImpactAuthority = true;
+        internal bool RemoveAfterLanding;
 
-        private bool hasLanded = false;
-        private bool hasDetonated = false;
-        private bool hasLaunched = false;
-        private bool hasOpened = false;
-        private bool incomingSoundStarted = false;
-
-        private AudioSource audioSource;
-        private Collider canisterCollider;
-
-        private GameObject currentTrailEffect;
-        private GameObject currentSmokeEffect;
-
-        private float launchTime;
-        private Vector3 launchPos;
-        private Vector3 targetPos;
-        private AnimationCurve flightCurve = AnimationCurve.EaseInOut(0, 0, 1, 1);
+        internal bool Landed { get; private set; }
+        internal bool Opened { get; private set; }
+        internal Vector3 Direction { get; private set; }
 
         public event System.Action OnLaunched;
         public event System.Action OnImpacted;
         public event System.Action OnOpened;
 
-        private static List<HeadcrabCanister> activeCanisters = new List<HeadcrabCanister>();
+        GameObject intactModel, brokenModel;
+        Transform headcrabPoint;
+        Collider solid;
+        AudioSource body, everywhere;
+        TrailRenderer trail;
+        HL2FXLibrary.SmokeTrail smoke;
+        Quaternion landedRotation;
+        float launchTime = -1f, radius;
+        bool incomingStarted, spawnedHeadcrabs, didInit;
+        readonly HashSet<Object> struck = new HashSet<Object>();
+        static readonly Collider[] hits = new Collider[256];
 
-        public bool didInit = false;
+        static int WorldMask => LayerMask.GetMask("Gorilla Object", "Default", "NoMirror");
 
-        public static void InitializeCanisterResources(
-            AudioClip launch = null,
-            AudioClip impact = null,
-            AudioClip explosion = null,
-            AudioClip incoming = null,
-            AudioClip open = null,
-            AudioClip afterLanding = null,
-            GameObject explosionEffect = null,
-            GameObject smokeEffect = null,
-            GameObject trailEffect = null)
-        {
-            if (launch != null) launchSound = launch;
-            if (impact != null) impactSound = impact;
-            if (explosion != null) explosionSound = explosion;
-            if (incoming != null) incomingSound = incoming;
-            if (open != null) openSound = open;
-            if (afterLanding != null) afterLandingSound = afterLanding;
-            if (explosionEffect != null) explosionEffectPrefab = explosionEffect;
-            if (smokeEffect != null) smokeEffectPrefab = smokeEffect;
-            if (trailEffect != null) trailEffectPrefab = trailEffect;
-
-            Debug.Log("HeadcrabCanister static resources initialized");
-        }
-
-        void Awake()
-        {
-            InitializeCanister();
-        }
-
-        void OnEnable()
-        {
-            activeCanisters.Add(this);
-        }
-
-        void OnDisable()
-        {
-            activeCanisters.Remove(this);
-        }
+        void Awake() => InitializeCanister();
 
         public void InitializeCanister()
         {
             if (didInit) return;
-
-            if(this.gameObject.GetComponent<Rigidbody>() != null)
-            {
-                GameObject.Destroy(this.gameObject.GetComponent<Rigidbody>());
-            }
-
-            audioSource = GetComponent<AudioSource>();
-            if (audioSource == null) audioSource = gameObject.AddComponent<AudioSource>();
-
-            canisterCollider = GetComponent<Collider>();
-
-            intactModel = this.FindBone("NonExploded").gameObject;
-            brokenModel = this.FindBone("Exploded").gameObject;
-
-            if (HasFlag(HeadcrabCanisterFlags.StartImpacted))
-            {
-                SetupLandedState();
-            }
-            else
-            {
-                SetupPreLaunchState();
-            }
             didInit = true;
+            if (TryGetComponent<Rigidbody>(out var rb)) Destroy(rb);
+            solid = GetComponent<Collider>();
+            intactModel = transform.FindBone("NonExploded").gameObject;
+            brokenModel = transform.FindBone("Exploded").gameObject;
+            headcrabPoint = transform.Find("headcrabPoint") ? transform.Find("headcrabPoint") : transform;
+            radius = solid is CapsuleCollider capsule ? capsule.height * .5f : 1.7f;
+            solid.enabled = false;
+            intactModel.SetActive(true);
+            brokenModel.SetActive(false);
+
+            body = TryGetComponent<AudioSource>(out var found) ? found : gameObject.AddComponent<AudioSource>();
+            body.playOnAwake = false;
+            body.spatialBlend = 1f;
+            body.rolloffMode = AudioRolloffMode.Logarithmic;
+            body.minDistance = 1f;
+            // soundlevel 0: you hear it from anywhere, you just also hear where it is.
+            everywhere = gameObject.AddEmitter();
+            everywhere.outputAudioMixerGroup = body.outputAudioMixerGroup;
+            everywhere.playOnAwake = false;
+            everywhere.spatialBlend = 1f;
+            everywhere.dopplerLevel = 0f;
+            everywhere.rolloffMode = AudioRolloffMode.Linear;
+            everywhere.minDistance = 5000f;
+            everywhere.maxDistance = 10000f;
         }
 
-        private void SetupPreLaunchState()
+        // a mapper aims these by hand. here it leans 55 degrees and comes from whichever side has open sky,
+        // worked out from the landing spot alone so everyone in the room sees it come from the same way.
+        static Vector3 SkyDirection(Vector3 at)
         {
-            canisterCollider.enabled = false;
-
-            if (intactModel != null) intactModel.SetActive(true);
-            if (brokenModel != null) brokenModel.SetActive(false);
-        }
-
-        private void SetupLandedState()
-        {
-            hasLanded = true;
-            hasDetonated = true;
-            hasLaunched = true;
-
-            if (intactModel != null) intactModel.SetActive(false);
-            if (brokenModel != null) brokenModel.SetActive(true);
-
-            transform.position = impactPosition;
-
-            StartCoroutine(DelayedOpen());
+            int seed = Mathf.RoundToInt(at.x * 4f) * 73856093 ^ Mathf.RoundToInt(at.z * 4f) * 19349663;
+            float first = (seed & 1023) / 1024f * 360f, best = -1f;
+            Vector3 found = Vector3.up;
+            for (int i = 0; i < 8; i++)
+            {
+                Vector3 up = Quaternion.Euler(0f, first + i * 45f, 0f) * Quaternion.Euler(-55f, 0f, 0f) * Vector3.forward;
+                float open = Physics.Raycast(at + up * (100f * HU), up, out var hit, 10000f * HU, WorldMask, QueryTriggerInteraction.Ignore) ? hit.distance : float.MaxValue;
+                if (open <= best) continue;
+                best = open;
+                found = up;
+                if (open == float.MaxValue) break;
+            }
+            return found;
         }
 
         public void LaunchCanister()
         {
-            if (hasLaunched) return;
-
-            hasLaunched = true;
+            if (launchTime >= 0f) return;
+            InitializeCanister();
             launchTime = Time.time;
-
-            if (launchPosition != null)
+            Vector3 up = SkyDirection(impactPosition);
+            Direction = -up;
+            landedRotation = Quaternion.LookRotation(Direction) * Quaternion.Euler(0f, 90f, 0f); // the model's nose is -x
+            if (HasFlag(HeadcrabCanisterFlags.StartImpacted))
             {
-                launchPos = launchPosition.position;
+                Land();
+                return;
             }
-            else
-            {
-                launchPos = transform.position + Vector3.up * 1000f;
-            }
-
-            targetPos = impactPosition;
-            if (targetPos == Vector3.zero)
-            {
-                targetPos = transform.position;
-            }
-
-            if (!HasFlag(HeadcrabCanisterFlags.NoLaunchSound) && launchSound != null)
-            {
-                audioSource.PlayOneShot(launchSound);
-            }
-
-            CreateTrailEffect();
-
-            transform.position = launchPos;
-            StartCoroutine(FlightCoroutine());
-
+            PlaceAt(0f);
+            if (!HasFlag(HeadcrabCanisterFlags.NoLaunchSound) && launchSound) everywhere.PlayOneShot(launchSound, .75f);
+            CreateTrail();
             OnLaunched?.Invoke();
         }
 
+        // CEnvHeadcrabCanisterShared::GetPositionAtTime, launched from outside the world.
+        void PlaceAt(float time)
+        {
+            float left = flightTime - Mathf.Min(time, flightTime);
+            transform.SetPositionAndRotation(impactPosition - Direction * (left * flightSpeed * HU), landedRotation * Quaternion.AngleAxis(-left * ROTATION_SPEED, Vector3.right));
+        }
+
+        void Update()
+        {
+            if (Landed || launchTime < 0f) return;
+            float time = Time.time - launchTime;
+            Vector3 from = transform.position;
+            PlaceAt(time);
+            if (!incomingStarted && flightTime - time <= ENV_HEADCRABCANISTER_INCOMING_SOUND_TIME && !HasFlag(HeadcrabCanisterFlags.NoImpactSound))
+            {
+                incomingStarted = true;
+                if (incomingSound)
+                {
+                    everywhere.Stop();
+                    everywhere.PlayOneShot(incomingSound, .75f);
+                }
+            }
+            TestForCollisionsAgainstEntities(from, transform.position);
+            if (time < flightTime) return;
+            Detonate();
+        }
+
+        void TestForCollisionsAgainstEntities(Vector3 from, Vector3 to)
+        {
+            int count = Physics.OverlapCapsuleNonAlloc(from, to, radius, hits, ~0, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < count; i++) Hurt(hits[i], hit => (Direction, 1f), true);
+            var player = PlayerBody;
+            if (!player) return;
+            float along = Mathf.Clamp(Vector3.Dot(player.position - from, Direction), 0f, Vector3.Distance(from, to));
+            if (Vector3.Distance(from + Direction * along, player.position) <= radius) HurtPlayer(1f, Direction, false);
+        }
+
+        // TestForCollisionsAgainstWorld: full damage in the inner quarter, then it drops off squared.
+        void SplashDamage()
+        {
+            float reach = damageRadius * HU;
+            int count = Physics.OverlapSphereNonAlloc(impactPosition, reach, hits, ~0, QueryTriggerInteraction.Ignore);
+            (Vector3, float) Scale(Vector3 at)
+            {
+                Vector3 away = at - impactPosition;
+                float left = (away.magnitude - reach) / (reach * (INNER_RADIUS_FRACTION - 1f));
+                return (away.normalized, left <= 0f ? 0f : Mathf.Min(1f, left * left));
+            }
+            struck.Clear();
+            for (int i = 0; i < count; i++) Hurt(hits[i], Scale, false);
+            var player = PlayerBody;
+            if (!player) return;
+            var (way, scale) = Scale(player.position);
+            if (scale > 0f) HurtPlayer(scale, way, true);
+        }
+
+        static Transform PlayerBody => GorillaTagger.Instance && GorillaTagger.Instance.bodyCollider ? GorillaTagger.Instance.bodyCollider.transform : null;
+
+        void Hurt(Collider hit, System.Func<Vector3, (Vector3, float)> scale, bool flying)
+        {
+            if (!hit || hit.transform.IsChildOf(transform) || PhysGun.IsPlayerCollider(hit)) return; // players look after their own health
+            var npc = hit.GetComponentInParent<GNPC>();
+            if (npc)
+            {
+                if (!HasImpactAuthority || npc.IsDead || !struck.Add(npc)) return;
+                var (toward, amount) = scale(npc.WorldSpaceCenter());
+                if (amount > 0f) npc.TakeDamage(damage * amount, GTHealth.DamageType.Blast, hit.ClosestPointOnBounds(impactPosition), -toward, "Headcrab Canister");
+                return;
+            }
+            var prop = hit.attachedRigidbody;
+            if (!prop || prop.isKinematic || !struck.Add(prop)) return;
+            var owner = prop.GetComponentInParent<NetworkedObject>();
+            if (owner && !owner.isMine) return;
+            var (way, force) = scale(prop.worldCenterOfMass);
+            prop.AddForce(way * (750f * HU * force), ForceMode.VelocityChange); // mass * 750 as an impulse
+        }
+
+        void HurtPlayer(float scale, Vector3 way, bool shove)
+        {
+            if (!struck.Add(this) || !GTHealth.Instance) return;
+            GTHealth.Instance.Damage(damage * scale, GTHealth.DamageType.Blast, "Headcrab Canister");
+            if (!shove || GPhysGorTag.isInVehicle) return;
+            way.y = Mathf.Max(way.y, .1f);
+            GTHealth.Instance.DoLaunch(way.normalized * (Mathf.Lerp(250f, 1000f, scale * scale * (3f - 2f * scale)) * HU));
+        }
+
+        void Detonate()
+        {
+            everywhere.Stop();
+            if (!HasFlag(HeadcrabCanisterFlags.NoImpactSound) && explosionSound) everywhere.PlayOneShot(explosionSound, .95f);
+            if (HasFlag(HeadcrabCanisterFlags.RemoveOnImpact))
+            {
+                Landed = true;
+                intactModel.SetActive(false);
+                OnImpacted?.Invoke();
+                Destroy(gameObject, Mathf.Max(ENV_HEADCRABCANISTER_TRAIL_TIME, explosionSound ? explosionSound.length : 0f));
+                return;
+            }
+            SplashDamage();
+            if (!HasFlag(HeadcrabCanisterFlags.NoShake))
+                GlobalEffects.ScreenEffects.Instance?.INTERN_SCREENSHAKE(impactPosition, sk_env_headcrabcanister_shake_amplitude.GetFloat(), 150f, 1f,
+                    (GPhysGorTag.isInVehicle ? sk_env_headcrabcanister_shake_radius_vehicle : sk_env_headcrabcanister_shake_radius).GetFloat() * HU, false);
+            if (!HasFlag(HeadcrabCanisterFlags.NoImpactEffects))
+            {
+                if (HL2FXLibrary.Ready)
+                {
+                    HL2FXLibrary.Instance.Explosion(impactPosition, 50f);
+                    HL2FXLibrary.Instance.AR2DustCloud(impactPosition);
+                }
+                if (Physics.Raycast(impactPosition - Direction, Direction, out var ground, 2f, WorldMask, QueryTriggerInteraction.Ignore))
+                    DecalSystem.Project(ground, "scorch" + Random.Range(1, 4), 4f);
+            }
+            Land();
+            if (RemoveAfterLanding) Destroy(gameObject, 60f);
+            OnImpacted?.Invoke();
+        }
+
+        void Land()
+        {
+            Landed = true;
+            transform.SetPositionAndRotation(impactPosition, landedRotation);
+            intactModel.SetActive(false);
+            brokenModel.SetActive(true);
+            solid.enabled = true;
+            if (afterLandingSound)
+            {
+                body.clip = afterLandingSound;
+                body.loop = true;
+                body.volume = .56f;
+                body.maxDistance = CombineTurrets.SoundLevelRadius(70f) * HU;
+                body.Play();
+            }
+            if (!HasFlag(HeadcrabCanisterFlags.NoSmoke)) CreateSmoke();
+            if (HasFlag(HeadcrabCanisterFlags.WaitForInputToOpen)) return;
+            if (HasFlag(HeadcrabCanisterFlags.StartImpacted)) FinishedOpening();
+            else OpenCanister();
+        }
+
+        bool opening;
         public void OpenCanister()
         {
-            if (!hasLanded || hasOpened) return;
+            if (!Landed || opening || Opened) return;
+            opening = true;
+            StartCoroutine(OpenSequence());
+        }
 
-            StartCoroutine(OpenCanisterCoroutine());
+        IEnumerator OpenSequence()
+        {
+            if (openSound) AudioSource.PlayClipAtPoint(openSound, transform.position, .5f);
+            var animator = brokenModel.GetComponentInChildren<Animator>();
+            float length = 35f / 30f;
+            if (animator)
+            {
+                animator.Play("headcrabcannister01b_qc_skeleton_headcrabcannister01b_qc_skeleton");
+                yield return null;
+                length = animator.GetCurrentAnimatorStateInfo(0).length;
+            }
+            yield return new WaitForSeconds(length);
+            FinishedOpening();
+        }
+
+        void FinishedOpening()
+        {
+            Opened = true;
+            OnOpened?.Invoke();
+            if (!HasFlag(HeadcrabCanisterFlags.WaitForInputToSpawnHeadcrabs)) StartCoroutine(ReleaseHeadcrabs(3f));
         }
 
         public void SpawnHeadcrabs()
         {
-            if (!hasLanded || !hasOpened) return;
-
-            StartCoroutine(SpawnHeadcrabsCoroutine());
+            if (Landed && Opened) StartCoroutine(ReleaseHeadcrabs(.01f));
         }
 
-        public Quaternion goalRotation;
-
-        private IEnumerator FlightCoroutine()
+        IEnumerator ReleaseHeadcrabs(float delay)
         {
-            float startTime = Time.time;
-            Vector3 startPos = launchPos;
-            Vector3 endPos = targetPos;
-
-
-            Vector3 midPoint = (startPos + endPos) * 0.5f;
-            midPoint.y = Mathf.Max(startPos.y, endPos.y) + 200f;
-
-            while (Time.time - startTime < flightTime)
+            if (spawnedHeadcrabs || headcrabCount <= 0) yield break;
+            spawnedHeadcrabs = true;
+            yield return new WaitForSeconds(delay);
+            for (; headcrabCount > 0; headcrabCount--)
             {
-                float progress = (Time.time - startTime) / flightTime;
-
-                Vector3 currentPos = CalculateBezierPoint(progress, startPos, midPoint, endPos);
-                transform.position = currentPos;
-
-                if (progress > 0.01f)
-                {
-                    Vector3 lastPos = CalculateBezierPoint(progress - 0.01f, startPos, midPoint, endPos);
-                    Vector3 direction = (currentPos - lastPos).normalized;
-                    if (direction != Vector3.zero)
-                    {
-                        //transform.rotation = Quaternion.LookRotation(direction);
-                        // the forward is X+ axis, so account for that
-                        transform.rotation = Quaternion.LookRotation(direction, Vector3.up) * Quaternion.Euler(0, 90f, 0);
-                        goalRotation = Quaternion.LookRotation(direction, Vector3.up);
-                    }
-                }
-
-                if (Vector3.Distance(currentPos, endPos) < 3f && !hasDetonated)
-                {
-                    break;
-                }
-
-                if (!incomingSoundStarted && Vector3.Distance(currentPos, endPos) < 500f)
-                {
-                    if (!HasFlag(HeadcrabCanisterFlags.NoImpactSound) && incomingSound != null)
-                    {
-                        audioSource.PlayOneShot(incomingSound);
-                    }
-                    incomingSoundStarted = true;
-                }
-
-                yield return null;
+                Plugin.Instance.SpawnHeadcrab(headcrabPoint.position, headcrabPoint.rotation, headcrabType, true);
+                yield return new WaitForSeconds(Random.Range(1f, 2f));
             }
-
-
-            transform.position = endPos;
-            ImpactCanister();
         }
 
-        public void FixedUpdate()
+        // sprites/smoke.vmt laid on its side for unity, once every 500 units. 32 units wide at the nose and 200 where it fades out.
+        void CreateTrail()
         {
-            if(hasLanded || hasDetonated) return;
-            if (!hasLaunched) return;
-
-            transform.rotation = goalRotation * Quaternion.Euler(0, 90f, 0);
+            var material = CombineTurrets.SpriteMaterial("Icons/sprites/smoke_trail", "particle_smokegrenade");
+            if (!material) return;
+            if (material.GetTexture("_MainTex") is { } picture) picture.wrapMode = TextureWrapMode.Repeat;
+            trail = new GameObject("trail").AddComponent<TrailRenderer>();
+            trail.transform.SetParent(transform, false);
+            trail.sharedMaterial = material;
+            trail.time = ENV_HEADCRABCANISTER_TRAIL_TIME;
+            trail.startWidth = 32f * HU;
+            trail.endWidth = 200f * HU;
+            trail.minVertexDistance = 1f;
+            trail.textureMode = LineTextureMode.Tile;
+            trail.textureScale = new Vector2(.002f / HU, 1f);
+            trail.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            Color tint = new Color(224f / 255f, 224f / 255f, 1f);
+            trail.startColor = tint;
+            trail.endColor = new Color(tint.r, tint.g, tint.b, 0f);
         }
 
-        private Vector3 CalculateBezierPoint(float t, Vector3 p0, Vector3 p1, Vector3 p2)
+        void CreateSmoke()
         {
-            float u = 1 - t;
-            float tt = t * t;
-            float uu = u * u;
-
-            Vector3 p = uu * p0;
-            p += 2 * u * t * p1;
-            p += tt * p2;
-
-            return p;
+            if (!HL2FXLibrary.Ready) return;
+            var vent = new GameObject("smoke").transform;
+            vent.SetParent(transform, false);
+            vent.position = headcrabPoint.position;
+            vent.rotation = Quaternion.LookRotation(Vector3.up);
+            smoke = HL2FXLibrary.Instance.CreateSmokeTrail(vent);
+            if (smoke == null) return;
+            smoke.spawnRate = 8;
+            smoke.particleLifetime = 2.0f;
+            smoke.startColor = new Color(0.7f, 0.7f, 0.7f);
+            smoke.startSize = 32;
+            smoke.endSize = 64;
+            smoke.spawnRadius = 8;
+            smoke.minSpeed = 0;
+            smoke.maxSpeed = 8;
+            smoke.minDirectedSpeed = 32;
+            smoke.maxDirectedSpeed = 64;
+            smoke.opacity = 0.35f;
+            smoke.SetLifetime(smokeLifetime > 0 ? smokeLifetime : -1f);
         }
 
-        private void ImpactCanister()
-        {
-            if (hasDetonated) return;
-
-            hasDetonated = true;
-
-            if (incomingSoundStarted)
-            {
-                audioSource.Stop();
-            }
-
-            if (!HasFlag(HeadcrabCanisterFlags.NoImpactSound) && impactSound != null)
-            {
-                audioSource.PlayOneShot(impactSound);
-            }
-
-            if (!HasFlag(HeadcrabCanisterFlags.NoImpactEffects))
-            {
-                CreateExplosionEffect();
-            }
-
-            if (!HasFlag(HeadcrabCanisterFlags.NoShake))
-            {
-            }
-
-            DealAreaDamage();
-
-            LandCanister();
-
-            OnImpacted?.Invoke();
-        }
-
-        private void LandCanister()
-        {
-            hasLanded = true;
-
-            if (intactModel != null) intactModel.SetActive(false);
-            if (brokenModel != null) brokenModel.SetActive(true);
-
-            canisterCollider.enabled = false;
-            transform.position = impactPosition;
-
-            if (currentTrailEffect != null)
-            {
-                Destroy(currentTrailEffect, 2f);
-                currentTrailEffect = null;
-            }
-
-            if (!HasFlag(HeadcrabCanisterFlags.NoSmoke))
-            {
-                CreateSmokeEffect();
-            }
-
-            if (afterLandingSound != null)
-            {
-                audioSource.clip = afterLandingSound;
-                audioSource.loop = true;
-                audioSource.Play();
-            }
-
-            if (!HasFlag(HeadcrabCanisterFlags.WaitForInputToOpen))
-            {
-                StartCoroutine(DelayedOpen());
-            }
-        }
-
-        private IEnumerator DelayedOpen()
-        {
-            yield return new WaitForSeconds(2f);
-            OpenCanister();
-        }
-
-        private IEnumerator OpenCanisterCoroutine()
-        {
-            if (hasOpened) yield break;
-
-            hasOpened = true;
-
-            if (openSound != null)
-            {
-                audioSource.PlayOneShot(openSound);
-            }
-
-            Animator animator = GetComponentInChildren<Animator>();
-            if (animator != null)
-            {
-                animator.Play("headcrabcannister01b_qc_skeleton_headcrabcannister01b_qc_skeleton");
-                yield return new WaitForSeconds(1f);
-            }
-
-            OnOpened?.Invoke();
-
-            if (!HasFlag(HeadcrabCanisterFlags.WaitForInputToSpawnHeadcrabs))
-            {
-                yield return new WaitForSeconds(1f);
-                SpawnHeadcrabs();
-            }
-        }
-
-        private IEnumerator SpawnHeadcrabsCoroutine()
-        {
-            int remainingHeadcrabs = headcrabCount;
-
-            while (remainingHeadcrabs > 0)
-            {
-                SpawnSingleHeadcrab();
-                remainingHeadcrabs--;
-
-                if (remainingHeadcrabs > 0)
-                {
-                    yield return new WaitForSeconds(UnityEngine.Random.Range(0.5f, 2f));
-                }
-            }
-        }
-
-        private void SpawnSingleHeadcrab()
-        {
-            Transform spawnPoint = transform.Find("headcrabPoint");
-            if (spawnPoint == null) spawnPoint = transform;
-
-            GPhys.Plugin.Instance.SpawnHeadcrab(spawnPoint.position, spawnPoint.rotation, headcrabType, true);
-        }
-
-        private GameObject GetHeadcrabPrefab()
-        {
-            switch (headcrabType)
-            {
-                case HeadcrabType.Fast:
-                    return GPhys.Plugin.Instance.HeadcrabPrefab;
-                case HeadcrabType.Poison:
-                    return GPhys.Plugin.Instance.HeadcrabPoisionPrefab;
-                case HeadcrabType.Baby:
-                    return GPhys.Plugin.Instance.HeadcrabBabyPrefab;
-                default:
-                    return GPhys.Plugin.Instance.HeadcrabSlowPrefab;
-            }
-        }
-
-        private void CreateTrailEffect()
-        {
-            if (trailEffectPrefab != null)
-            {
-                currentTrailEffect = Instantiate(trailEffectPrefab, transform.position, Quaternion.identity);
-                currentTrailEffect.transform.SetParent(transform);
-            }
-        }
-
-        private void CreateSmokeEffect()
-        {
-            if (smokeEffectPrefab != null)
-            {
-                currentSmokeEffect = Instantiate(smokeEffectPrefab, transform.position, Quaternion.identity);
-                currentSmokeEffect.transform.SetParent(transform);
-
-                if (smokeLifetime > 0)
-                {
-                    Destroy(currentSmokeEffect, smokeLifetime);
-                }
-            }
-        }
-
-        private void CreateExplosionEffect()
-        {
-            if (explosionEffectPrefab != null)
-            {
-                Instantiate(explosionEffectPrefab, transform.position, Quaternion.identity);
-            }
-
-            if (explosionSound != null)
-            {
-                audioSource.PlayOneShot(explosionSound);
-            }
-        }
-
-        private void DealAreaDamage()
-        {
-            if (damage <= 0 || damageRadius <= 0) return;
-
-            Collider[] colliders = Physics.OverlapSphere(transform.position, damageRadius);
-
-            foreach (Collider collider in colliders)
-            {
-                if (collider == canisterCollider) continue;
-
-                float distance = Vector3.Distance(transform.position, collider.transform.position);
-                float damageScale = 1f - (distance / damageRadius);
-                float actualDamage = damage * damageScale;
-
-                var gnpc = collider.GetComponent<GNPC>();
-                if (gnpc != null)
-                {
-                    gnpc.TakeDamage(actualDamage, "Exploded");
-                }
-            }
-        }
-
-        private bool HasFlag(HeadcrabCanisterFlags flag)
-        {
-            return (canisterFlags & flag) == flag;
-        }
+        bool HasFlag(HeadcrabCanisterFlags flag) => (canisterFlags & flag) == flag;
 
         public void StopSmoke()
         {
-            if (currentSmokeEffect != null)
-            {
-                Destroy(currentSmokeEffect);
-                currentSmokeEffect = null;
-            }
+            smoke?.Remove();
+            smoke = null;
         }
 
-        public static List<HeadcrabCanister> GetActiveCanisters()
-        {
-            return new List<HeadcrabCanister>(activeCanisters);
-        }
-
-        void OnDestroy()
-        {
-            if (currentTrailEffect != null) Destroy(currentTrailEffect);
-            if (currentSmokeEffect != null) Destroy(currentSmokeEffect);
-        }
+        void OnDestroy() => StopSmoke();
     }
 }

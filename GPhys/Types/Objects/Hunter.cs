@@ -13,29 +13,40 @@
 // THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND.
 // See the GPhys License for details.
 
-using GPhys;
 using GPhys.Abstracts;
-using GPhys.Types;
-using GPhys.Types.Objects;
 using GPhys.Types.Objects.Extensions;
-using GPhys.Types.Objects;
 using System;
 using System.Collections;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.Linq;
 using UnityEngine;
 using UnityEngine.AI;
-using static GPhys.Types.Objects.Strider;
-using Debug = UnityEngine.Debug;
 using Random = UnityEngine.Random;
-using static UnityEngine.GraphicsBuffer;
 
 namespace GPhys.Types.Objects
 {
-    public class Hunter : GNPC
+    public class Hunter : GNPC, ILegIKHost
     {
         public override string NpcClass => "Combine";
+
+        public const float HU = HL2Props.HU;
+
+        public const float HUNTER_FLECHETTE_MIN = 100f * HU;
+        public const float HUNTER_FLECHETTE_MAX = 1200f * HU;
+        public const float HUNTER_CHARGE_MIN = 256f * HU;
+        public const float HUNTER_CHARGE_MAX = 1024f * HU;
+        public const float HUNTER_MELEE_REACH = 80f * HU;
+        public const float HUNTER_MELEE_DELAY = 2.0f;
+        public const float HUNTER_FACING_DOT = 0.8f;
+        public const float HUNTER_FACE_ENEMY_DIST = 512f * HU;
+        public const int HUNTER_MAX_RANGED_ATTACKERS = 2;
+        public const float HUNTER_SIDESTEP_MIN = 120f * HU;
+        public const float HUNTER_SIDESTEP_MAX = 200f * HU;
+        public const float HUNTER_JUMP_RISE = 220f * HU;
+        public const float HUNTER_JUMP_DROP = 384f * HU;
+        public const float HUNTER_JUMP_DIST = 512f * HU;
+        public const float HUNTER_CHARGE_HIT_DIST = 156f * HU;
+        public const float HUNTER_BLEED_FRACTION = 0.3f;
 
         public Animator animator;
         public NavMeshAgent agent;
@@ -63,7 +74,6 @@ namespace GPhys.Types.Objects
 
         public MoveType moveType;
 
-        // the main goal is just so if theres a player we set it to LookAtTarget, else we just look at the Destination
         public enum FollowPathType
         {
             Default,
@@ -79,36 +89,21 @@ namespace GPhys.Types.Objects
 
         public float turnSpeed = 3.2f;
 
-        public float WalkSpeed = 2f;
-        public float CanterSpeed = 3.5f;
-        public float ProwlSpeed = 1.7f;
+        public float WalkSpeed = 2.5f;
+        public float CanterSpeed = 4.4f;
+        public float ProwlSpeed = 2.1f;
 
         public Vector3 centreOfBoundries;
 
-        public float chargeSpeed = 2.5f;
-        public float chargeTurnSpeed = 0.1f; // slow turning because we're charging
+        public float chargeSpeed = 8f;
         public bool isCharging = false;
 
         public bool canMove = true;
         public bool isPlanted = false;
         public bool isShooting = false;
-        public float plantedShootLength = 0.7f;
 
         public float shootDelay = 0.16f;
-        public int lastShootEye = 0; // 0 = top, 1 = bottom, we alternate between them for each shot
-        public float lastShootTime = 0f;
-
-        private float hunterCurrentYaw;
-        private float hunterTargetYaw;
-        private float hunterTurnVelocity;
-        public AnimationCurve turnSpeedCurve = AnimationCurve.EaseInOut(0, 0, 1, 1);
-
-        private bool isFlanking = false;
-        private Vector3 flankTargetPosition;
-        private float flankStartTime = 0f;
-        private float flankDuration = 2.5f;
-        private float lastAttemptedFlankTime = -100f;
-        private static readonly float FlankCooldown = 6f;
+        public int lastShootEye = 0;
 
         private enum State
         {
@@ -136,11 +131,11 @@ namespace GPhys.Types.Objects
         private readonly float individualTargetCheckInterval = 0.5f;
 
         private Vector3 lastKnownTargetPosition;
+        private float lastSeenEnemyTime = -100f;
+        private bool enemyVisible;
 
         private Vector3 mindControlMovementInput = Vector3.zero;
         private float mindControlSpeed = 4f;
-        private bool mindControlShooting = false;
-        private bool mindControlMeleeAttacking = false;
         private bool mindControlMeleeDebounce = false;
         private Transform fallbackTarget;
 
@@ -150,10 +145,10 @@ namespace GPhys.Types.Objects
         public AudioClip[] Angry;
         public AudioClip[] PreCharge;
         public AudioClip[] Idle;
-        public AudioClip[] Gloat; // doing something cruel
+        public AudioClip[] Gloat;
         public AudioClip[] FoundEnemy;
         public AudioClip[] FoundEnemyAck;
-        public AudioClip[] Scan; // play when hunters have been alerted, but can't see player
+        public AudioClip[] Scan;
         public AudioClip[] FlankAnnounce;
         public AudioClip[] MeleeAnnounce;
         public AudioClip[] MeleeHit;
@@ -179,7 +174,6 @@ namespace GPhys.Types.Objects
         private float EscortReturnTime = 0f;
         private bool IsEscorting => EscortTarget != null;
         private const float EscortDistance = 20f;
-        private const float EscortReturnDelay = 15f;
 
         public Transform ChestTransform;
 
@@ -194,146 +188,73 @@ namespace GPhys.Types.Objects
         private bool missLeft = false;
         private Vector3 escortOffset = Vector3.zero;
 
-        private bool mindControlPlanting = false;
         private bool mindControlPlantDebounce = false;
         private bool mindControlChargeDebounce = false;
         private bool mindControlJumpDebounce = false;
-        private bool mindControlJumping = false;
 
         public bool isMiniStrider = false;
 
+        private Vector3 desiredFacing;
+        private bool hasDesiredFacing;
+        private bool runAndShoot;
+
+        private float nextRangeAttackTime;
+        private float nextMeleeTime;
+        private float nextSidestepTime;
+        private float nextHeavyDamageTime;
+        private bool heavyDamage;
+        private float nextFlinchTime;
+        private float changePositionWaitUntil;
+        private bool changingPosition;
+        private float nextPatrolTime;
+        private float nextEyeDartTime;
+        private Vector3 eyeDartOffset;
+        private float nextRunAndShootTime;
+        private int runAndShootQueued;
+
+        private Vector3 resumeDestination;
+        private bool hasResumeDestination;
+
         protected override void Start()
         {
-            maxHealth = 1720f; // hunter is TANKY. and a ton of the weapons in the mod do a lot mroe damage than they should
+            maxHealth = 210f;
+            currentHealth = maxHealth;
             isCombine = true;
             isMachineryOrPowerful = true;
-            base.Start();
 
-            Alert = new[]
-{
-        PrecacheAsset<AudioClip>("hunter_alert1"),
-        PrecacheAsset<AudioClip>("hunter_alert2"),
-        PrecacheAsset<AudioClip>("hunter_alert3"),
-    };
-            Angry = new[]
-            {
-        PrecacheAsset<AudioClip>("hunter_angry2"),
-        PrecacheAsset<AudioClip>("hunter_angry3"),
-    };
-            PreCharge = new[]
-            {
-        PrecacheAsset<AudioClip>("hunter_charge3"),
-        PrecacheAsset<AudioClip>("hunter_charge4"),
-    };
-            Idle = new[]
-            {
-        PrecacheAsset<AudioClip>("hunter_idle1"),
-        PrecacheAsset<AudioClip>("hunter_idle2"),
-        PrecacheAsset<AudioClip>("hunter_idle3"),
-    };
-            Gloat = new[]
-            {
-        PrecacheAsset<AudioClip>("hunter_laugh1"),
-        PrecacheAsset<AudioClip>("hunter_laugh2"),
-        PrecacheAsset<AudioClip>("hunter_laugh4"),
-        PrecacheAsset<AudioClip>("hunter_laugh5"),
-    };
-            FoundEnemy = new[]
-            {
-        PrecacheAsset<AudioClip>("hunter_foundenemy1"),
-        PrecacheAsset<AudioClip>("hunter_foundenemy2"),
-    };
-            FoundEnemyAck = new[]
-            {
-        PrecacheAsset<AudioClip>("hunter_foundenemy_ack1"),
-        PrecacheAsset<AudioClip>("hunter_foundenemy_ack2"),
-        PrecacheAsset<AudioClip>("hunter_foundenemy_ack3"),
-    };
-            Scan = new[]
-            {
-        PrecacheAsset<AudioClip>("hunter_scan1"),
-        PrecacheAsset<AudioClip>("hunter_scan3"),
-        PrecacheAsset<AudioClip>("hunter_scan4"),
-    };
-            FlankAnnounce = new[]
-            {
-        PrecacheAsset<AudioClip>("hunter_flank_announce1"),
-        PrecacheAsset<AudioClip>("hunter_flank_announce2"),
-    };
-            MeleeAnnounce = new[]
-            {
-        PrecacheAsset<AudioClip>("hunter_prestrike1"),
-    };
-            MeleeHit = new[]
-            {
-        PrecacheAsset<AudioClip>("ministrider_skewer1"),
-    };
-            TackleAnnounce = new[]
-            {
-        PrecacheAsset<AudioClip>("hunter_charge3"),
-        PrecacheAsset<AudioClip>("hunter_charge4"),
-    };
-            TackleHit = new[]
-            {
-        PrecacheAsset<AudioClip>("body_medium_impact_hard1"),
-        PrecacheAsset<AudioClip>("body_medium_impact_hard2"),
-        PrecacheAsset<AudioClip>("body_medium_impact_hard3"),
-        PrecacheAsset<AudioClip>("body_medium_impact_hard4"),
-        PrecacheAsset<AudioClip>("body_medium_impact_hard5"),
-        PrecacheAsset<AudioClip>("body_medium_impact_hard6"),
-    };
-            ChargeHitEnemy = new[]
-            {
-        PrecacheAsset<AudioClip>("body_medium_impact_hard1"),
-        PrecacheAsset<AudioClip>("body_medium_impact_hard2"),
-        PrecacheAsset<AudioClip>("body_medium_impact_hard3"),
-        PrecacheAsset<AudioClip>("body_medium_impact_hard4"),
-        PrecacheAsset<AudioClip>("body_medium_impact_hard5"),
-        PrecacheAsset<AudioClip>("body_medium_impact_hard6"),
-    };
-            ChargeHitWorld = new[]
-            {
-        PrecacheAsset<AudioClip>("body_medium_impact_hard1"),
-        PrecacheAsset<AudioClip>("body_medium_impact_hard2"),
-        PrecacheAsset<AudioClip>("body_medium_impact_hard3"),
-        PrecacheAsset<AudioClip>("body_medium_impact_hard4"),
-        PrecacheAsset<AudioClip>("body_medium_impact_hard5"),
-        PrecacheAsset<AudioClip>("body_medium_impact_hard6"),
-    };
-            Pain = new[]
-            {
-        PrecacheAsset<AudioClip>("hunter_pain2"),
-        PrecacheAsset<AudioClip>("hunter_pain4"),
-    };
-            Death = new[]
-            {
-        PrecacheAsset<AudioClip>("hunter_die2"),
-        PrecacheAsset<AudioClip>("hunter_die3"),
-    };
-            DefendStrider = new[]
-            {
-        PrecacheAsset<AudioClip>("hunter_defendstrider1"),
-        PrecacheAsset<AudioClip>("hunter_defendstrider2"),
-        PrecacheAsset<AudioClip>("hunter_defendstrider3"),
-    };
-            HitByVehicle = new[]
-            {
-        PrecacheAsset<AudioClip>("body_medium_break2"),
-        PrecacheAsset<AudioClip>("body_medium_break3"),
-    };
+            Alert = Clips("hunter_alert1", "hunter_alert2", "hunter_alert3");
+            Angry = Clips("hunter_angry2", "hunter_angry3");
+            PreCharge = Clips("hunter_charge3", "hunter_charge4");
+            Idle = Clips("hunter_idle1", "hunter_idle2", "hunter_idle3");
+            Gloat = Clips("hunter_laugh1", "hunter_laugh2", "hunter_laugh4", "hunter_laugh5");
+            FoundEnemy = Clips("hunter_foundenemy1", "hunter_foundenemy2", "hunter_foundenemy3");
+            FoundEnemyAck = Clips("hunter_foundenemy_ack1", "hunter_foundenemy_ack2", "hunter_foundenemy_ack3");
+            Scan = Clips("hunter_scan1", "hunter_scan2", "hunter_scan3", "hunter_scan4");
+            FlankAnnounce = Clips("hunter_flank_announce1", "hunter_flank_announce2");
+            MeleeAnnounce = Clips("hunter_prestrike1");
+            MeleeHit = Clips("ministrider_skewer1");
+            TackleAnnounce = Clips("hunter_charge3", "hunter_charge4");
+            TackleHit = Clips("body_medium_impact_hard1", "body_medium_impact_hard2", "body_medium_impact_hard3", "body_medium_impact_hard4", "body_medium_impact_hard5", "body_medium_impact_hard6");
+            ChargeHitEnemy = TackleHit;
+            ChargeHitWorld = TackleHit;
+            Pain = Clips("hunter_pain2", "hunter_pain4");
+            Death = Clips("hunter_die2", "hunter_die3");
+            DefendStrider = Clips("hunter_defendstrider1", "hunter_defendstrider2", "hunter_defendstrider3");
+            HitByVehicle = Clips("body_medium_break2", "body_medium_break3");
             FireMinigun = PrecacheAsset<AudioClip>("ministrider_fire1");
 
             animator = GetComponentInChildren<Animator>();
             agent = GetComponent<NavMeshAgent>();
             audioSource = GetComponent<AudioSource>();
-            nearFarSourceManager = gameObject.AddComponent<NearFarSourceManager>();
+            nearFarSourceManager = GetComponent<NearFarSourceManager>() ?? gameObject.AddComponent<NearFarSourceManager>();
             nearFarSourceManager.farDistance = 35f;
 
-            agent.speed = 3.5f;
+            agent.speed = WalkSpeed;
             agent.acceleration = 8f;
             agent.angularSpeed = 0f;
-            agent.stoppingDistance = 1.5f;
+            agent.stoppingDistance = 0.5f;
             agent.updateRotation = false;
+            agent.autoTraverseOffMeshLink = false;
 
             eyeTop = transform.FindBone("eye1targ");
             eyeBottom = transform.FindBone("eye2targ");
@@ -341,7 +262,7 @@ namespace GPhys.Types.Objects
             flechetteBottom = transform.FindBone("BottomFlechette");
             flechetteTop = transform.FindBone("TopFlechette");
 
-            if(isMiniStrider)
+            if (isMiniStrider)
             {
                 eyeTop = flechetteTop;
                 eyeBottom = flechetteBottom;
@@ -350,49 +271,37 @@ namespace GPhys.Types.Objects
             flechetteMuzzleBottom = flechetteBottom.GetComponentInChildren<ParticleSystem>();
             flechetteMuzzleTop = flechetteTop.GetComponentInChildren<ParticleSystem>();
 
+            if (!isMiniStrider)
+            {
+                SourceEffects.Cast(flechetteMuzzleBottom, "hunter_muzzle_flash");
+                SourceEffects.Cast(flechetteMuzzleTop, "hunter_muzzle_flash");
+            }
+
             leftFootIK = transform.FindBone("LTarget").gameObject.AddComponent<HunterFootIK>();
             rightFootIK = transform.FindBone("RTarget").gameObject.AddComponent<HunterFootIK>();
             hindFootIK = transform.FindBone("HTarget").gameObject.AddComponent<HunterFootIK>();
-            // dont instantly charge
-            lastChargeTime = Time.time + UnityEngine.Random.Range(0f, 3f);
-
             if (leftFootIK == null || rightFootIK == null || hindFootIK == null)
-            {
-                Debug.LogError("Strider foot IK setup failed! One or more foot targets not found.");
-            }
-            leftFootIK.Setup(leftFootIK.footConstraint, groundLayer, this, transform.FindBone("MiniStrider.l_foot_bone"), new Vector3(0, isMiniStrider ? 0 : 0.028f, 0));
-            rightFootIK.Setup(rightFootIK.footConstraint, groundLayer, this, transform.FindBone("MiniStrider.r_toe"), new Vector3(0, isMiniStrider ? 0 : 0.028f, 0));
-            hindFootIK.Setup(hindFootIK.footConstraint, groundLayer, this, transform.FindBone("MiniStrider.bck_foot_bone"), new Vector3(0, isMiniStrider ? 0 : 0.0288f, 0));
-            leftFootIK.animatorParameterName = "LeftFootDown";
-            rightFootIK.animatorParameterName = "RightFootDown";
-            hindFootIK.animatorParameterName = "HindFootDown";
+                Log.Error("Hunter foot IK setup failed! One or more foot targets not found.");
+            LegIK[] legs = { leftFootIK, rightFootIK, hindFootIK };
+            leftFootIK.Setup(this, "LeftFootDown", isMiniStrider ? 0f : 0.028f, legs);
+            rightFootIK.Setup(this, "RightFootDown", isMiniStrider ? 0f : 0.028f, legs);
+            hindFootIK.Setup(this, "HindFootDown", isMiniStrider ? 0f : 0.0288f, legs);
+
+            lastChargeTime = Time.time + Random.Range(0f, 3f);
 
             if (!isMiniStrider)
-            {
                 ChestTransform = transform.FindBone("ChestTarget").GetChild(0);
-            }
-
-            // snap to a navmesh point (closest)
-            if (NavMesh.SamplePosition(transform.position, out NavMeshHit hit, int.MaxValue, NavMesh.AllAreas))
-            {
-                transform.position = hit.position;
-                // get the agent on it so it doesnt whine about "the agent is not on a navmesh" and then just do nothing
-                agent.Warp(hit.position);
-            }
 
             if (!isMiniStrider)
             {
                 Transform bleedTransform = transform.FindBone("BloodDripLoop");
                 if (bleedTransform != null)
-                {
                     BleedingParticle = bleedTransform.GetComponent<ParticleSystem>();
-                }
             }
 
             detectionRangeSqr = detectionRange * detectionRange;
             loseTargetRangeSqr = loseTargetRange * loseTargetRange;
-            individualTargetCheckTime = Time.time + UnityEngine.Random.Range(0f, individualTargetCheckInterval);
-            StartThinking();
+            individualTargetCheckTime = Time.time + Random.Range(0f, individualTargetCheckInterval);
 
             cameraDistance = 12f;
             cameraHeight = 3f;
@@ -400,34 +309,27 @@ namespace GPhys.Types.Objects
             fallbackTarget = new GameObject("HunterFallbackTarget").transform;
             fallbackTarget.position = new Vector3(9999f, -999f, 9999f);
 
-            this.RagdollCounterpart = !isMiniStrider ? Plugin.Instance.HunterCounterpart : PrecacheAsset<GameObject>("MiniStriderRagdoll_P");
-            this.deathCreatesRagdoll = isMiniStrider ? true : false; // we handle the ragdoll ourselves so we can set the velocity and stuff
-            this.CustomRagdollManag += (gameobject) =>
+            RagdollCounterpart = !isMiniStrider ? Plugin.Instance.HunterCounterpart : PrecacheAsset<GameObject>("MiniStriderRagdoll_P");
+            deathCreatesRagdoll = isMiniStrider;
+            CustomRagdollManag += (gameobject) =>
             {
                 GameObject obj = (GameObject)gameobject;
                 Rigidbody baseRB = transform.FindBone("MiniStrider.body_joint", obj.transform)?.GetComponent<Rigidbody>();
-                baseRB.AddForce(agent.velocity, ForceMode.VelocityChange);
+                if (baseRB) baseRB.AddForce(agent.velocity, ForceMode.VelocityChange);
 
-                obj.GetComponentsInChildren<SkinnedMeshRenderer>().ForEach((renderer) =>
-                {
-                    renderer.updateWhenOffscreen = true;
-                });
-                this.gameObject.GetComponentsInChildren<SkinnedMeshRenderer>().ForEach((renderer) =>
-                {
-                    renderer.enabled = false;
-                });
+                obj.GetComponentsInChildren<SkinnedMeshRenderer>().ForEach((renderer) => renderer.updateWhenOffscreen = true);
+                gameObject.GetComponentsInChildren<SkinnedMeshRenderer>().ForEach((renderer) => renderer.enabled = false);
                 Vector3 localVelocity = transform.InverseTransformDirection(agent.velocity);
-                float moveX = localVelocity.x / agent.speed;
-                float moveZ = localVelocity.z / agent.speed;
-                obj.GetComponentInChildren<Animator>().SetFloat("MoveX", moveX);
-                obj.GetComponentInChildren<Animator>().SetFloat("MoveZ", moveZ);
-                // play the clip at the same time as our animator
-                obj.GetComponentInChildren<Animator>().Play(animator.GetCurrentAnimatorStateInfo(0).fullPathHash, 0, animator.GetCurrentAnimatorStateInfo(0).normalizedTime);
-                // set the time to our animator
-                obj.GetComponentInChildren<Animator>().playbackTime = animator.playbackTime;
+                float speed = Mathf.Max(0.01f, agent.speed);
+                Animator ragdollAnimator = obj.GetComponentInChildren<Animator>();
+                ragdollAnimator.SetFloat("MoveX", localVelocity.x / speed);
+                ragdollAnimator.SetFloat("MoveZ", localVelocity.z / speed);
+                ragdollAnimator.Play(animator.GetCurrentAnimatorStateInfo(0).fullPathHash, 0, animator.GetCurrentAnimatorStateInfo(0).normalizedTime);
+                ragdollAnimator.playbackTime = animator.playbackTime;
                 this.DelayedAction(0.01f, () =>
                 {
-                    obj.GetComponentInChildren<Animator>().enabled = false;
+                    Animator a = obj.GetComponentInChildren<Animator>();
+                    if (a) a.enabled = false;
                 });
 
                 Destroy(obj.GetComponent<CapsuleCollider>());
@@ -435,41 +337,147 @@ namespace GPhys.Types.Objects
                 Destroy(obj.GetComponent<NavMeshAgent>());
             };
             if (!isMiniStrider)
-            {
                 ledgeCheckCoroutine = StartCoroutine(LedgeCheckRoutine());
+
+            base.Start();
+            ChangeState(State.Patrol);
+        }
+
+        private static AudioClip[] Clips(params string[] names) => names.Select(n => PrecacheAsset<AudioClip>(n)).Where(c => c != null).ToArray();
+
+        public Transform LegRoot => transform;
+        public Animator LegAnimator => animator;
+        public bool LegIKSuspended => isJumping || isDead;
+        public bool UseContactCurves => !canMove || isCharging || (agent && agent.enabled && agent.velocity.sqrMagnitude > 0.01f);
+        public float LegGroundHeight => transform.position.y;
+        public float LegProbeCeiling => centreOfBoundries.y;
+        public LayerMask LegGroundMask => groundLayer;
+
+        public bool IgnoreLegHit(Collider c)
+        {
+            if (c.transform.IsChildOf(transform))
+                return true;
+            if (c.attachedRigidbody && !c.attachedRigidbody.isKinematic)
+                return true;
+            if (c.GetComponentInParent<Ragdoll>())
+                return true;
+            return c.GetComponentInParent<GNPC>() != null;
+        }
+
+        public void OnLegPlant(LegIK leg, Vector3 point, bool procedural)
+        {
+            if (leg is HunterFootIK foot)
+                foot.PlayFootstep();
+        }
+
+        public void OnLegLift(LegIK leg) { }
+
+        private IEnumerable<HunterFootIK> Feet()
+        {
+            yield return leftFootIK;
+            yield return rightFootIK;
+            yield return hindFootIK;
+        }
+
+        private void FreezeFeet(bool freeze)
+        {
+            foreach (HunterFootIK foot in Feet())
+            {
+                if (!foot) continue;
+                if (freeze) foot.Freeze();
+                else foot.Unfreeze();
             }
+        }
+
+        private float MaxYawSpeed()
+        {
+            if (isWarning || isPlanted || unPlanting)
+                return 0f;
+            if (isCharging)
+                return chargeIntro ? 350f : 50f;
+            if (runAndShoot)
+                return 1800f;
+            if (currentStriderThreat != null)
+                return 600f;
+            if (agent && agent.velocity.sqrMagnitude > 0.04f && agent.speed <= WalkSpeed + 0.01f)
+                return 250f;
+            return 350f;
+        }
+
+        private void FaceTowards(Vector3 position)
+        {
+            Vector3 dir = position - transform.position;
+            dir.y = 0f;
+            if (dir.sqrMagnitude < 0.0001f)
+                return;
+            desiredFacing = dir.normalized;
+            hasDesiredFacing = true;
+        }
+
+        private void UpdateYaw(float dt)
+        {
+            if (!hasDesiredFacing)
+                return;
+            float rate = MaxYawSpeed();
+            if (rate <= 0f)
+                return;
+            Quaternion goal = Quaternion.LookRotation(desiredFacing);
+            transform.rotation = Quaternion.RotateTowards(transform.rotation, goal, rate * dt);
+        }
+
+        private void UpdateMoveFacing()
+        {
+            if (mindControl || isCharging || isJumping)
+                return;
+
+            if (isShooting || isPlanted)
+            {
+                if (currentTarget != null)
+                    FaceTowards(targetLookat);
+                return;
+            }
+
+            bool moving = agent && agent.enabled && agent.velocity.sqrMagnitude > 0.04f;
+            if (currentTarget != null && (lastKnownTargetPosition - transform.position).sqrMagnitude < HUNTER_FACE_ENEMY_DIST * HUNTER_FACE_ENEMY_DIST)
+            {
+                FaceTowards(enemyVisible ? targetLookat : lastKnownTargetPosition);
+            }
+            else if (moving)
+            {
+                if (agent.hasPath && agent.path.corners.Length > 1)
+                    FaceTowards(agent.path.corners[1]);
+                else
+                    FaceTowards(transform.position + agent.velocity);
+            }
+            else if (currentTarget != null && followPathType == FollowPathType.LookAtTarget)
+            {
+                FaceTowards(targetLookat);
+            }
+        }
+
+        private bool IsFacing(Vector3 position, float dot)
+        {
+            Vector3 to = position - transform.position;
+            to.y = 0f;
+            Vector3 fwd = transform.forward;
+            fwd.y = 0f;
+            return to.sqrMagnitude < 0.0001f || Vector3.Dot(fwd.normalized, to.normalized) >= dot;
         }
 
         public IEnumerator DeathAnim()
         {
-            // stagger in any left or right direction, ragdoll.
-            // S, SE, E, SW, W
-            string[] randomDirs = new string[] { "S", "SE", "E", "SW", "W" };
+            string[] randomDirs = { "S", "SE", "E", "SW", "W" };
             string randomDir = randomDirs[Random.Range(0, randomDirs.Length)];
-            string animName = "DeathStagger" + randomDir;
-            animator.CrossFade(animName, 0.1f);
-
-            //yield return new WaitForSeconds(staggerDistance * 0.7f);
-            // do the stagger dir but with its own thing
+            animator.CrossFade("DeathStagger" + randomDir, 0.1f);
 
             Vector3 direction = Vector3.zero;
             switch (randomDir)
             {
-                case "S":
-                    direction = -transform.forward;
-                    break;
-                case "SE":
-                    direction = (-transform.forward + transform.right).normalized;
-                    break;
-                case "E":
-                    direction = transform.right;
-                    break;
-                case "SW":
-                    direction = (-transform.forward - transform.right).normalized;
-                    break;
-                case "W":
-                    direction = -transform.right;
-                    break;
+                case "S": direction = -transform.forward; break;
+                case "SE": direction = (-transform.forward + transform.right).normalized; break;
+                case "E": direction = transform.right; break;
+                case "SW": direction = (-transform.forward - transform.right).normalized; break;
+                case "W": direction = -transform.right; break;
             }
             float elapsed = 0f;
             Vector3 start = transform.position;
@@ -477,16 +485,13 @@ namespace GPhys.Types.Objects
             while (elapsed < staggerDuration)
             {
                 float t = elapsed / staggerDuration;
-                float curveT = staggerCurve.Evaluate(t);
-                Vector3 newPos = Vector3.Lerp(start, end, curveT);
-                agent.Warp(newPos);
+                Vector3 newPos = Vector3.Lerp(start, end, staggerCurve.Evaluate(t));
+                if (agent.enabled) agent.Warp(newPos);
                 canMove = false;
                 elapsed += Time.deltaTime;
                 yield return null;
             }
-            // use the dir + the stagger distance to get a velocity vector, then pass it to the ragdoll
-            Vector3 velocity = direction * staggerDistance;
-            CreateRagdoll(velocity);
+            CreateRagdoll(direction * staggerDistance);
         }
 
         private IEnumerator LedgeCheckRoutine()
@@ -495,21 +500,15 @@ namespace GPhys.Types.Objects
             {
                 yield return new WaitForSeconds(0.5f);
 
-                if (!canMove || isJumping || isCharging || isDead || isMelee || isPlanted || isWarning) continue;
-                if (currentTarget == null) continue;
+                if (isBeingMindControlled || !canMove || isJumping || isCharging || isDead || isMelee || isPlanted || isWarning || isShooting) continue;
+                if (currentTarget == null || !agent.enabled || !agent.hasPath) continue;
+                if (transform.position.y < currentTarget.position.y) continue;
+                if (agent.pathStatus == NavMeshPathStatus.PathComplete) continue;
 
-                if (transform.position.y < currentTarget.position.y) continue; 
-
-                if (isShooting) continue;
-
-                // make sure it isnt too close onto a plane for us and has to be a ledge jump
-                // if the path is partial or invalid, we can try to jump over a ledge
-                if (agent.path.status != NavMeshPathStatus.PathPartial || agent.path.status != NavMeshPathStatus.PathInvalid) continue;
-
-                float distance = Random.Range(2f, 5f);
-                Vector3 direction = Quaternion.Euler(0, Random.Range(0, 360), 0) * Vector3.forward;
-
-                TryLedgeJumpCheck(direction, distance);
+                Vector3 toEnemy = currentTarget.position - transform.position;
+                toEnemy.y = 0f;
+                Vector3 direction = Quaternion.Euler(0, Random.Range(-40f, 40f), 0) * toEnemy.normalized;
+                TryLedgeJumpCheck(direction, Random.Range(2f, 5f));
             }
         }
 
@@ -518,36 +517,30 @@ namespace GPhys.Types.Objects
             Vector3 startPos = transform.position + Vector3.up * 1f;
             Vector3 forwardEnd = startPos + direction * distance;
 
-            // Check for wall in the way
-            if (Physics.BoxCast(startPos, new Vector3(0.18f, 0.18f, 1f), direction, out RaycastHit hit, Quaternion.identity, distance, groundLayer))
+            if (Physics.BoxCast(startPos, new Vector3(0.18f, 0.18f, 0.5f), direction, out _, Quaternion.LookRotation(direction), distance, groundLayer))
                 return;
 
-            // Find ground below the forward end, allow a large drop
-            if (Physics.Raycast(forwardEnd, Vector3.down, out RaycastHit groundHit, 64f, groundLayer))
+            if (Physics.Raycast(forwardEnd, Vector3.down, out RaycastHit groundHit, HUNTER_JUMP_DROP + 1f, groundLayer))
             {
                 float dropDist = startPos.y - groundHit.point.y;
-                if (dropDist < -0.1f) return; 
-
-                if (Physics.CheckBox(groundHit.point + Vector3.up * 0.5f, new Vector3(0.25f, 0.25f, 1f), Quaternion.identity, groundLayer))
+                if (dropDist < -0.1f) return;
+                if (Physics.CheckBox(groundHit.point + Vector3.up * 0.6f, new Vector3(0.4f, 0.4f, 0.6f), Quaternion.LookRotation(direction), groundLayer))
                     return;
-
                 if (dropDist > 1f)
                     JumpTo(groundHit.point);
             }
         }
 
-
         private void HandleMindControlInput()
         {
             if (!mindControl) return;
             if (isDead) return;
-            if(!canMove) return;
+            if (!canMove) return;
 
             var keyboard = UnityEngine.InputSystem.Keyboard.current;
             var mouse = UnityEngine.InputSystem.Mouse.current;
             if (keyboard == null || mouse == null) return;
 
-            // Movement input
             Vector3 movementInput = Vector3.zero;
             if (keyboard.wKey.isPressed) movementInput.z += 1f;
             if (keyboard.sKey.isPressed) movementInput.z -= 1f;
@@ -559,38 +552,11 @@ namespace GPhys.Types.Objects
             bool isCrouchHeld = keyboard.leftCtrlKey.isPressed || keyboard.rightCtrlKey.isPressed;
             mindControlSpeed = isCrouchHeld ? isShiftHeld ? CanterSpeed : WalkSpeed : ProwlSpeed;
 
-            // switch case to check if our movement type is Prowl, Canter, or Default. if it isnt and we're doing that action, set it. and also set the walk canter prowl thingymajig
-            MoveType newMoveType = MoveType.Default;
-            // find movetype
-            if (isCrouchHeld)
-            {
-                newMoveType = MoveType.Prowl;
-            }
-            else if (isShiftHeld)
-            {
-                newMoveType = MoveType.Canter;
-            }
-            else
-            {
-                newMoveType = MoveType.Default;
-            }
-
-            // now, compare to our last thing, and check if we can move to change it
+            MoveType newMoveType = isCrouchHeld ? MoveType.Prowl : isShiftHeld ? MoveType.Canter : MoveType.Default;
             if (newMoveType != moveType && canMove)
             {
                 moveType = newMoveType;
-                switch (moveType)
-                {
-                    case MoveType.Default:
-                        SetDefaultWalk();
-                        break;
-                    case MoveType.Prowl:
-                        SetProwl();
-                        break;
-                    case MoveType.Canter:
-                        SetCanter();
-                        break;
-                }
+                ResetAnimationsMovement();
             }
 
             bool meleePressed = mouse.leftButton.isPressed;
@@ -609,28 +575,21 @@ namespace GPhys.Types.Objects
             {
                 mindControlPlantDebounce = true;
                 if (!isPlanted && !isShooting)
-                {
                     Plant();
-                }
             }
             else if (!plantPressed && mindControlPlantDebounce)
             {
                 mindControlPlantDebounce = false;
                 if (isPlanted || isShooting)
-                {
                     UnPlant();
-                }
             }
 
-            // Space: Charge
             bool spacePressed = keyboard.spaceKey.isPressed;
             if (spacePressed && !mindControlChargeDebounce)
             {
                 mindControlChargeDebounce = true;
                 if (!isCharging && currentTarget != null && CanSee(currentTarget))
-                {
                     ChargeAtTarget();
-                }
             }
             else if (!spacePressed)
             {
@@ -646,16 +605,8 @@ namespace GPhys.Types.Objects
                     Vector3 jumpDir = mindControlCamera.transform.forward;
                     jumpDir.y = 0;
                     jumpDir.Normalize();
-                    float jumpDist = 8f;
-                    Vector3 jumpTarget = transform.position + jumpDir * jumpDist;
-                    if (NavMesh.SamplePosition(jumpTarget, out NavMeshHit hit, 3f, NavMesh.AllAreas))
-                    {
-                        JumpTo(hit.position);
-                    }
-                    else
-                    {
-                        JumpTo(jumpTarget);
-                    }
+                    Vector3 jumpTarget = transform.position + jumpDir * 8f;
+                    JumpTo(NavMesh.SamplePosition(jumpTarget, out NavMeshHit hit, 3f, NavMesh.AllAreas) ? hit.position : jumpTarget);
                 }
             }
             else if (!middlePressed)
@@ -670,17 +621,9 @@ namespace GPhys.Types.Objects
             if (isDead) return;
             switch (moveType)
             {
-                case MoveType.Default:
-                    agent.speed = WalkSpeed;
-                    break;
-                case MoveType.Prowl:
-                    agent.speed = ProwlSpeed;
-                    break;
-                case MoveType.Canter:
-                    agent.speed = CanterSpeed;
-                    break;
-                default:
-                    break;
+                case MoveType.Default: agent.speed = WalkSpeed; break;
+                case MoveType.Prowl: agent.speed = ProwlSpeed; break;
+                case MoveType.Canter: agent.speed = CanterSpeed; break;
             }
 
             if (mindControlMovementInput.magnitude > 0.1f && mindControlCamera != null)
@@ -692,13 +635,8 @@ namespace GPhys.Types.Objects
                 cameraForward.Normalize();
                 cameraRight.Normalize();
 
-                Vector3 worldMovement = (cameraForward * mindControlMovementInput.z +
-                                        cameraRight * mindControlMovementInput.x).normalized;
-                Vector3 movement = worldMovement * agent.speed;
-
-                agent.velocity = movement;
-
-                // make it so so it looks like its looking in the same direction you are (using cameraForward and transform.position)
+                Vector3 worldMovement = (cameraForward * mindControlMovementInput.z + cameraRight * mindControlMovementInput.x).normalized;
+                agent.velocity = worldMovement * agent.speed;
                 LookAt(transform.position + cameraForward, 2);
             }
             else
@@ -720,26 +658,48 @@ namespace GPhys.Types.Objects
 
             cameraYaw += mouseDelta.x * mouseSensitivity * Time.deltaTime * 10f;
             cameraPitch -= mouseDelta.y * mouseSensitivity * Time.deltaTime * 10f;
-
             cameraPitch = Mathf.Clamp(cameraPitch, minPitch, maxPitch);
 
             CalculateTargetCameraPosition();
 
             float scroll = mouse.scroll.ReadValue().y;
             if (scroll != 0f)
-            {
                 cameraDistance = Mathf.Clamp(cameraDistance - scroll * 0.5f, 4f, 18f);
-            }
         }
-
 
         public float lastBoundCheck = 0f;
         public float boundCheckInterval = 0.012f;
         public Vector3 currentFlechetteTarget;
-        public float flechetteMoveSpeed = 0.5f; // when shooting we typically rotate slower because our focus is, well, shooting.
 
-        public void Update()
+        protected override void Update()
         {
+            if (isBeingMindControlled)
+            {
+                if (agent && agent.isOnNavMesh)
+                {
+                    if (canMove && !isJumping)
+                    {
+                        var gait = agent.speed == CanterSpeed ? MoveType.Canter : MoveType.Default;
+                        if (!possessedGaitStarted || moveType != gait)
+                        {
+                            possessedGaitStarted = true;
+                            moveType = gait;
+                            ResetAnimationsMovement();
+                        }
+                    }
+                    UpdateMovementAnimation();
+                }
+                if (!IsDead && possessedVolley && isShooting)
+                {
+                    if (isMiniStrider && flechettesQueued < volleySize && Time.time >= possessedTriggerTimeout)
+                        UnPlant();
+                    else
+                        RunVolley(null, possessedFlechetteAim);
+                }
+                return;
+            }
+            if (possessedVolley) UnPlant();
+            possessedGaitStarted = false;
             if (mindControl)
             {
                 HandleMindControlCameraInput();
@@ -748,42 +708,18 @@ namespace GPhys.Types.Objects
             }
 
             if (!isPlanted && isShooting)
-            {
                 isShooting = false;
-            }
 
             if (currentTarget != null)
             {
-                targetLookat = currentTarget.position + new Vector3(0, currentTarget.GetComponent<GNPC>() != null ? 0f : -1.15f, 0);
+                Vector3 aim = currentTarget.position + new Vector3(0, currentTarget.GetComponent<GNPC>() != null ? 0f : -1.15f, 0);
+                targetLookat = enemyVisible || mindControl ? aim : lastKnownTargetPosition;
             }
 
-            if (!canMove)
-            {
+            if (!canMove && agent.enabled && agent.isOnNavMesh && !isCharging)
                 agent.SetDestination(transform.position);
-            }
 
-            if (!mindControl)
-            {
-                if (followPathType == FollowPathType.LookAtTarget && currentTarget != null)
-                {
-                    Vector3 toTarget = targetLookat - transform.position;
-                    toTarget.y = 0;
-                    if (toTarget.sqrMagnitude > 0.01f)
-                    {
-                        hunterTargetYaw = Mathf.Atan2(toTarget.x, toTarget.z) * Mathf.Rad2Deg;
-                        float currentYaw = transform.eulerAngles.y;
-                        float delta = Mathf.DeltaAngle(currentYaw, hunterTargetYaw);
-
-                        float t = Mathf.Clamp01(Mathf.Abs(delta) / 180f);
-                        float curveValue = turnSpeedCurve.Evaluate(t);
-
-                        float maxStep = turnSpeed * curveValue * Time.deltaTime * 100f;
-                        float step = Mathf.Clamp(delta, -maxStep, maxStep);
-
-                        transform.rotation = Quaternion.Euler(0, currentYaw + step, 0);
-                    }
-                }
-            }
+            HandleOffMeshLink();
 
             if (Time.time - lastBoundCheck >= boundCheckInterval)
             {
@@ -791,87 +727,47 @@ namespace GPhys.Types.Objects
                 lastBoundCheck = Time.time;
             }
 
+            UpdateMoveFacing();
+            UpdateYaw(Time.deltaTime);
+
             if (!isMiniStrider)
             {
-                if ((!isCharging && !isWarning) && currentTarget != null)
-                {
+                if (!isCharging && !isWarning && currentTarget != null)
                     LookAt(targetLookat, 3);
-                }
-                else
-                {
-                    // slerp ChestTransform rotation to local 0, 0, 0 of chest rotation
-                    ChestTransform.localRotation = Quaternion.Slerp(ChestTransform.localRotation, Quaternion.identity, eyeLookAtSmoothing);
-                }
+                else if (ChestTransform)
+                    ChestTransform.localRotation = Quaternion.Slerp(ChestTransform.localRotation, Quaternion.identity, Time.deltaTime * eyeLookAtSmoothing * 0.6f);
             }
 
-            if (!mindControl)
-            {
-                if (!isShooting)
-                {
-                    switch (followPathType)
-                    {
-                        case FollowPathType.LookAtTarget:
-                            if (currentTarget != null)
-                                LookAt(targetLookat, 1);
-                            break;
+            Transform volleyTarget = currentStriderThreat != null ? currentStriderThreat.transform : currentTarget;
+            if (currentStriderThreat != null && volleyTarget != null)
+                targetLookat = volleyTarget.position + new Vector3(0, -1.15f, 0);
 
-                        case FollowPathType.LookAtDestination:
-                            LookAt(agent.destination, 1);
-                            break;
-
-                        case FollowPathType.HandledElsewhere:
-                            break;
-                    }
-                }
-                else
-                {
-                    LookAt(currentFlechetteTarget, 1, turnSpeed * 0.8f);
-                }
-            }
             if (!isMiniStrider)
             {
-                if (isShooting && currentTarget != null)
+                if (isShooting && volleyTarget != null)
                 {
-                    Transform target = currentTarget;
-                    if (currentStriderThreat != null)
-                    {
-                        target = currentStriderThreat.transform;
-                        if (target != null)
-                            targetLookat = target.position + new Vector3(0, -1.15f, 0);
-                    }
-
-                    RunVolley(target);
-
-                    Vector3 toLookat = targetLookat - currentFlechetteTarget;
-                    if (toLookat.sqrMagnitude > 0.01f)
-                        currentFlechetteTarget += toLookat.normalized * flechetteMoveSpeed * Time.deltaTime;
-
-                    if ((!CanSee(target) || !CanConeSee(target)) && isPlanted)
+                    RunVolley(volleyTarget);
+                    currentFlechetteTarget = Vector3.MoveTowards(currentFlechetteTarget, targetLookat, 6f * Time.deltaTime);
+                    if (isPlanted && !CanSee(volleyTarget) && Time.time - lastSeenEnemyTime > 0.5f)
                         UnPlant();
                 }
                 else
                 {
                     currentFlechetteTarget = targetLookat;
                 }
+                UpdateRunAndShoot();
             }
-            else if (isShooting && currentTarget != null)
+            else if (isShooting && volleyTarget != null)
             {
-                Transform target = currentTarget;
-                if (currentStriderThreat != null)
-                {
-                    target = currentStriderThreat.transform;
-                    if (target != null)
-                        targetLookat = target.position + new Vector3(0, -1.15f, 0);
-                }
-                float dist = Vector3.Distance(target.position, transform.position);
-                if (!CanSee(target) || dist > 30f || dist <= 1.4f)
+                float dist = Vector3.Distance(volleyTarget.position, transform.position);
+                if (!CanSee(volleyTarget) || dist > HUNTER_FLECHETTE_MAX || dist <= HUNTER_MELEE_REACH)
                 {
                     UnPlant();
                 }
                 else
                 {
-                    MiniStriderShoot(target);
-                    currentFlechetteTarget = target.position + new Vector3(0, -1.15f, 0);
+                    MiniStriderShoot(volleyTarget);
+                    currentFlechetteTarget = volleyTarget.position + new Vector3(0, -1.15f, 0);
                 }
             }
 
@@ -880,25 +776,29 @@ namespace GPhys.Types.Objects
 
         public void MiniStriderShoot(Transform target)
         {
-            // no volley, just shoot every 0.1 seconds, and shoot where the target is
             if (target == null) return;
             if (Time.time < nextFlechetteTime) return;
-            // fire from back and forth
             lastShootEye = 1 - lastShootEye;
             Transform eye = lastShootEye == 0 ? eyeTop : eyeBottom;
             ShootFlechette(lastShootEye == 0, Quaternion.LookRotation((target.position - eye.position).normalized));
             nextFlechetteTime = Time.time + 0.1f;
         }
 
-        private void RunVolley(Transform target)
+        private void RunVolley(Transform target, Vector3? possessedAim = null)
         {
-            if (target == null) return;
+            if (!target && !possessedAim.HasValue) return;
             if (Time.time < nextFlechetteTime) return;
 
             bool done = false;
             if (flechettesQueued > 0)
             {
-                bool wasClamped = FireVolleyShot(target);
+                bool wasClamped = FireVolleyShot(target, possessedAim);
+                if (isMiniStrider && possessedAim.HasValue)
+                {
+                    flechettesQueued = volleySize - 1;
+                    nextFlechetteTime = Time.time + .1f;
+                    return;
+                }
                 clampedShotsInARow = wasClamped ? clampedShotsInARow + 1 : 0;
                 flechettesQueued--;
 
@@ -914,22 +814,30 @@ namespace GPhys.Types.Objects
 
             if (done)
             {
-                DelayRangedAttackers(1f, 2f); 
+                if (!possessedAim.HasValue)
+                {
+                    DelayRangedAttackers(1f, 2f);
+                    nextRangeAttackTime = Time.time + Random.Range(1f, 2f);
+                }
                 UnPlant();
             }
         }
 
-        private bool FireVolleyShot(Transform target)
+        private bool FireVolleyShot(Transform target, Vector3? possessedAim)
         {
             int shotNum = volleySize - flechettesQueued;
             lastShootEye = 1 - lastShootEye;
             Transform eye = lastShootEye == 0 ? eyeTop : eyeBottom;
 
-            Vector3 vecTarget = targetLookat;
-            float dist = Vector3.Distance(transform.position, target.position);
+            Vector3 vecTarget = possessedAim ?? (enemyVisible ? targetLookat : lastKnownTargetPosition);
             bool isStrider = currentStriderThreat != null;
 
-            if (!isStrider && shotNum < 3 && dist > 200f * 0.75f) 
+            if (isStrider && target != null && target.TryGetComponent(out Rigidbody busterBody))
+            {
+                float time = Vector3.Distance(eye.position, target.position) / (2000f * HU);
+                vecTarget = target.position + busterBody.velocity * time * 1.5f;
+            }
+            else if (!possessedAim.HasValue && target != null && shotNum < 3 && Vector3.Distance(transform.position, target.position) > 200f * HU)
             {
                 Vector3 targetForward = target.forward;
                 float dot = Vector3.Dot(targetForward, transform.forward);
@@ -942,16 +850,17 @@ namespace GPhys.Types.Objects
                 else if (dot > 0.8f)
                 {
                     Vector3 missDir = target.right * (missLeft ? -1f : 1f);
-                    vecTarget = target.position + (36f * 0.03f) * (3 - shotNum) * missDir; 
+                    vecTarget = target.position + (36f * HU) * (3 - shotNum) * missDir;
                 }
                 else
                 {
-                    vecTarget = target.position + (36f * 0.03f) * (3 - shotNum) * targetForward;
+                    vecTarget = target.position + (36f * HU) * (3 - shotNum) * targetForward;
                 }
             }
 
             Vector3 dir = (vecTarget - eye.position).normalized;
-            bool clamped = ClampShootDir(ref dir);
+            dir = Quaternion.Euler(Random.Range(-2f, 2f), Random.Range(-2f, 2f), 0f) * dir;
+            bool clamped = !isMiniStrider && ClampShootDir(ref dir);
 
             ShootFlechette(lastShootEye == 0, Quaternion.LookRotation(dir));
             return clamped;
@@ -962,42 +871,72 @@ namespace GPhys.Types.Objects
             Vector3 fwd2D = new Vector3(transform.forward.x, 0, transform.forward.z);
             Vector3 dir2D = new Vector3(dir.x, 0, dir.z);
             float dot = Vector3.Dot(fwd2D.normalized, dir2D.normalized);
-            if (dot >= 0.5f) return false; 
+            if (dot >= 0.5f) return false;
 
-            Vector3 axis = Vector3.Cross(dir, transform.forward).normalized;
-            dir = (Quaternion.AngleAxis(-60f, axis) * transform.forward).normalized;
+            float pitch = Mathf.Asin(Mathf.Clamp(dir.y, -1f, 1f)) * Mathf.Rad2Deg;
+            float side = Mathf.Sign(Vector3.Cross(fwd2D, dir2D).y);
+            dir = Quaternion.AngleAxis(60f * side, Vector3.up) * fwd2D.normalized;
+            dir = Quaternion.AngleAxis(-pitch, Vector3.Cross(Vector3.up, dir)) * dir;
+            dir.Normalize();
             return true;
         }
 
-        private bool TryGlideToDestination(Vector3 destination)
+        private void UpdateRunAndShoot()
         {
-            return JumpTo(destination);
+            runAndShoot = false;
+            if (!IsEscorting || isPlanted || isShooting || isCharging || isMelee || isJumping || currentTarget == null || !enemyVisible)
+            {
+                runAndShootQueued = 0;
+                return;
+            }
+            if (!agent.enabled || agent.velocity.sqrMagnitude < 0.25f)
+                return;
+            float dist = Vector3.Distance(transform.position, currentTarget.position);
+            if (dist > HUNTER_FLECHETTE_MAX || dist < HUNTER_FLECHETTE_MIN)
+                return;
+
+            runAndShoot = true;
+            FaceTowards(targetLookat);
+            if (Time.time < nextRunAndShootTime)
+                return;
+            if (runAndShootQueued <= 0)
+                runAndShootQueued = 4;
+
+            lastShootEye = 1 - lastShootEye;
+            Vector3 dir = (targetLookat - (lastShootEye == 0 ? eyeTop : eyeBottom).position).normalized;
+            ClampShootDir(ref dir);
+            ShootFlechette(lastShootEye == 0, Quaternion.LookRotation(dir));
+            runAndShootQueued--;
+            nextRunAndShootTime = runAndShootQueued > 0 ? Time.time + flechetteDelay : Time.time + 1f + 2f * Random.Range(0f, 0.25f);
         }
 
-        public bool JumpTo(Vector3 targetPosition, float maxUp = 2.5f, float maxDown = 14f, float maxDist = 14f)
+        private bool TryGlideToDestination(Vector3 destination) => JumpTo(destination);
+
+        public bool JumpTo(Vector3 targetPosition, float maxUp = HUNTER_JUMP_RISE, float maxDown = HUNTER_JUMP_DROP, float maxDist = HUNTER_JUMP_DIST)
         {
-            if (!canMove || isCharging || isPlanted) return false;
+            if (!canMove || isCharging || isPlanted || isJumping) return false;
 
-            if (targetPosition.y > transform.position.y + 0.2f)
+            float rise = targetPosition.y - transform.position.y;
+            if (rise > maxUp || -rise > maxDown)
                 return false;
 
-            float dist = Vector3.Distance(transform.position, targetPosition);
-            if (dist > maxDist)
+            Vector3 flat = targetPosition - transform.position;
+            flat.y = 0f;
+            if (flat.magnitude > maxDist)
                 return false;
 
-            Vector3 glideMid = CalculateGlide(targetPosition);
-            StartCoroutine(GlideJumpRoutine(targetPosition, glideMid));
+            StartCoroutine(GlideJumpRoutine(targetPosition, CalculateGlide(targetPosition)));
             return true;
         }
 
         private Vector3 CalculateGlide(Vector3 targ)
         {
             Vector3 start = transform.position;
-            Vector3 end = targ;
-            float distance = Vector3.Distance(start, end);
-            float height = Mathf.Max(3f, distance / 2f); 
-            Vector3 midPoint = (start + end) / 2f + Vector3.up * height;
-            return midPoint;
+            float distance = Vector3.Distance(start, targ);
+            float apex = Mathf.Max(start.y, targ.y) + Mathf.Max(0.6f, distance * 0.15f);
+            Vector3 mid = (start + targ) * 0.5f;
+            mid.y = apex;
+            return mid;
         }
 
         private IEnumerator GlideJumpRoutine(Vector3 target, Vector3 glide)
@@ -1009,37 +948,31 @@ namespace GPhys.Types.Objects
             animator.CrossFade("Jump", 0.1f);
 
             Vector3 start = transform.position;
-            Vector3 end = target;
-
-            Vector3 horizontal = new Vector3(end.x - start.x, 0, end.z - start.z);
-            float horizontalDistance = horizontal.magnitude;
-            float verticalDistance = end.y - start.y;
-
-            float gravity = 18f;
-            float horizontalSpeed = 6f; 
-
-            float time = Mathf.Sqrt(Mathf.Abs(2 * (start.y - end.y) / gravity));
-            if (time < 0.1f) time = 0.1f; 
-
-            Vector3 velocity = horizontal / time;
-            float verticalVelocity = (end.y - start.y + 0.5f * gravity * time * time) / time;
+            const float gravity = 18f;
+            float tUp = Mathf.Sqrt(2f * Mathf.Max(0.01f, glide.y - start.y) / gravity);
+            float tDown = Mathf.Sqrt(2f * Mathf.Max(0.01f, glide.y - target.y) / gravity);
+            float time = Mathf.Max(0.2f, tUp + tDown);
+            Vector3 horizontal = new Vector3(target.x - start.x, 0f, target.z - start.z);
+            float vy = gravity * tUp;
+            FaceTowards(target);
 
             float elapsed = 0f;
+            bool landingPlayed = false;
             while (elapsed < time)
             {
-                float dt = Time.deltaTime;
-                elapsed += dt;
+                elapsed += Time.deltaTime;
                 float t = Mathf.Min(elapsed, time);
-
-                Vector3 pos = start + velocity * t + Vector3.up * (verticalVelocity * t - 0.5f * gravity * t * t);
-                transform.position = pos;
-                LookAt(end, 2, 10f);
-
+                transform.position = start + horizontal * (t / time) + Vector3.up * (vy * t - 0.5f * gravity * t * t);
+                UpdateYaw(Time.deltaTime);
+                if (!landingPlayed && time - elapsed < 0.25f)
+                {
+                    landingPlayed = true;
+                    animator.CrossFade("AboutToLand", 0.1f);
+                }
                 yield return null;
             }
 
-            transform.position = end;
-
+            transform.position = target;
             animator.CrossFade("JumpLand", 0.1f);
 
             yield return new WaitForSeconds(0.65f);
@@ -1048,70 +981,99 @@ namespace GPhys.Types.Objects
             canMove = true;
             agent.enabled = true;
             agent.Warp(target);
+            if (hasResumeDestination)
+            {
+                hasResumeDestination = false;
+                agent.SetDestination(resumeDestination);
+            }
 
             ResetAnimationsMovement();
         }
 
-
-        public void AnimationUpdate()
+        private void HandleOffMeshLink()
         {
-            Vector3 localVelocity = transform.InverseTransformDirection(agent.velocity);
-            float moveX = localVelocity.x / agent.speed;
-            float moveZ = localVelocity.z / agent.speed;
-            animator.SetFloat("MoveX", moveX, 0.1f, Time.deltaTime);
-            animator.SetFloat("MoveZ", moveZ, 0.1f, Time.deltaTime);
-
-            if (isMiniStrider)
+            if (!agent.enabled || !agent.isOnOffMeshLink || isJumping)
                 return;
-            if (currentTarget != null && CanSee(currentTarget))
+            OffMeshLinkData link = agent.currentOffMeshLinkData;
+            Vector3 end = link.endPos;
+            resumeDestination = agent.destination;
+            hasResumeDestination = true;
+            agent.CompleteOffMeshLink();
+            if (!JumpTo(end, HUNTER_JUMP_RISE * 2f, HUNTER_JUMP_DROP * 2f, HUNTER_JUMP_DIST * 2f))
             {
-                // lookat with eyers
-                LookAt(targetLookat, 0);
+                hasResumeDestination = false;
+                agent.Warp(end);
+                agent.SetDestination(resumeDestination);
             }
         }
 
-        public void Plant()
+        private void UpdateMovementAnimation()
+        {
+            Vector3 localVelocity = transform.InverseTransformDirection(agent.velocity) / Mathf.Max(.01f, agent.speed);
+            animator.SetFloat("MoveX", localVelocity.x, 0.1f, Time.deltaTime);
+            animator.SetFloat("MoveZ", localVelocity.z, 0.1f, Time.deltaTime);
+        }
+
+        public void AnimationUpdate()
+        {
+            UpdateMovementAnimation();
+
+            if (isMiniStrider)
+                return;
+
+            if (currentTarget != null && enemyVisible)
+            {
+                LookAt(targetLookat, 0);
+            }
+            else
+            {
+                if (Time.time >= nextEyeDartTime)
+                {
+                    nextEyeDartTime = Time.time + Random.Range(1f, 3f);
+                    eyeDartOffset = transform.right * Random.Range(-3f, 3f) + Vector3.up * Random.Range(-1.5f, 1f);
+                }
+                LookAt(transform.position + transform.forward * 8f + Vector3.up * 1.5f + eyeDartOffset, 0);
+            }
+        }
+
+        public void Plant() => Plant(false);
+
+        private void Plant(bool possessed)
         {
             if (!CanPlantHere(transform.position)) return;
-            if (isPlanted) return;
+            if (isPlanted || unPlanting) return;
+            possessedVolley = possessed;
             canMove = false;
-            agent.SetDestination(transform.position);
+            if (agent.enabled && agent.isOnNavMesh) agent.SetDestination(transform.position);
             animator.CrossFade("Plant", isMiniStrider ? 0.07f : 0.1f);
             followPathType = FollowPathType.LookAtTarget;
             lastPlantShootTime = Time.time;
 
             this.DelayedAction(1.05f, () =>
             {
-                hindFootIK.FreezeUnlessBaseHuntersHeadsForwardDotIsTooFarFromWhenWeStartedFreezing = true;
-                hindFootIK.initialRotation = transform.forward;
-                hindFootIK.initalFootPositionGlobal = hindFootIK.footTarget.position;
-                leftFootIK.FreezeUnlessBaseHuntersHeadsForwardDotIsTooFarFromWhenWeStartedFreezing = true;
-                leftFootIK.initialRotation = transform.forward;
-                leftFootIK.initalFootPositionGlobal = leftFootIK.footTarget.position;
-                rightFootIK.FreezeUnlessBaseHuntersHeadsForwardDotIsTooFarFromWhenWeStartedFreezing = true;
-                rightFootIK.initalFootPositionGlobal = rightFootIK.footTarget.position;
-                rightFootIK.initialRotation = transform.forward;
+                if (IsDead || unPlanting || !isPlanted || (possessed && !possessedVolley)) return;
+                FreezeFeet(true);
             });
 
             this.DelayedAction(isMiniStrider ? 1.14f : 0.55f, () =>
             {
-                if (CanSee(currentTarget) && CanConeSee(currentTarget))
+                if (IsDead || (possessed && !possessedVolley)) return;
+                Transform target = currentStriderThreat != null ? currentStriderThreat.transform : currentTarget;
+                if (possessed || (target != null && CanSee(target) && CanConeSee(target)))
                 {
                     isPlanted = true;
                     isShooting = true;
                     followPathType = FollowPathType.LookAtTarget;
 
                     volleySize = 8;
-                    float initialDelay = (currentStriderThreat != null) ? 0f : firstFlechetteDelay;
+                    float initialDelay = currentStriderThreat != null ? 0f : firstFlechetteDelay;
                     flechettesQueued = volleySize;
                     clampedShotsInARow = 0;
-                    nextFlechetteTime = Time.time + initialDelay;
+                    nextFlechetteTime = Mathf.Max(nextFlechetteTime, Time.time + initialDelay);
                     missLeft = Random.value > 0.5f;
 
-                    if(isMiniStrider)
-                    {
+                    if (isMiniStrider)
                         nextFlechetteTime = Time.time + 0.05f;
-                    }
                 }
                 else
                 {
@@ -1124,10 +1086,10 @@ namespace GPhys.Types.Objects
         {
             foreach (var h in currentPack)
             {
-                if (h == null || h.currentTarget != currentTarget) continue;
+                if (h == null || h == this || h.currentTarget != currentTarget) continue;
                 float next = Time.time + Random.Range(minDelay, maxDelay);
-                if (next > h.nextFlechetteTime)
-                    h.nextFlechetteTime = next;
+                if (next > h.nextRangeAttackTime)
+                    h.nextRangeAttackTime = next;
             }
         }
 
@@ -1135,7 +1097,7 @@ namespace GPhys.Types.Objects
         {
             int n = 0;
             foreach (var h in currentPack)
-                if (h != null && h.isShooting) n++;
+                if (h != null && (h.isShooting || h.isPlanted) && h.currentTarget == currentTarget) n++;
             return n;
         }
 
@@ -1147,13 +1109,11 @@ namespace GPhys.Types.Objects
 
             animator.CrossFade("UnPlant", 0.2f);
             isShooting = false;
+            possessedVolley = false;
             unPlanting = true;
+            FreezeFeet(false);
             this.DelayedAction(1.05f, () =>
             {
-                hindFootIK.FreezeUnlessBaseHuntersHeadsForwardDotIsTooFarFromWhenWeStartedFreezing = false;
-                leftFootIK.FreezeUnlessBaseHuntersHeadsForwardDotIsTooFarFromWhenWeStartedFreezing = false;
-                rightFootIK.FreezeUnlessBaseHuntersHeadsForwardDotIsTooFarFromWhenWeStartedFreezing = false;
-
                 canMove = true;
                 isPlanted = false;
                 unPlanting = false;
@@ -1165,6 +1125,18 @@ namespace GPhys.Types.Objects
 
         public bool CanPlantHere(Vector3 pos)
         {
+            if (isMiniStrider)
+                return true;
+            Vector3 centre = pos + Vector3.up * 0.7f + transform.forward * 0.2f;
+            Collider[] hits = Physics.OverlapBox(centre, new Vector3(0.45f, 0.45f, 0.9f), transform.rotation, groundLayer, QueryTriggerInteraction.Ignore);
+            foreach (Collider c in hits)
+            {
+                if (c.transform.IsChildOf(transform) || c.attachedRigidbody && !c.attachedRigidbody.isKinematic)
+                    continue;
+                if (c.GetComponentInParent<GNPC>())
+                    continue;
+                return false;
+            }
             return true;
         }
 
@@ -1172,80 +1144,70 @@ namespace GPhys.Types.Objects
         {
             switch (moveType)
             {
-                case MoveType.Default:
-                    SetDefaultWalk();
-                    break;
-
-                case MoveType.Prowl:
-                    SetProwl();
-                    break;
-
-                case MoveType.Canter:
-                    SetCanter();
-                    break;
-
-                default:
-                    break;
+                case MoveType.Default: SetDefaultWalk(); break;
+                case MoveType.Prowl: SetProwl(); break;
+                case MoveType.Canter: SetCanter(); break;
             }
         }
 
-        public float meleeCooldown = 2f;
+        public float meleeCooldown = HUNTER_MELEE_DELAY;
         private float lastMeleeTime = -100f;
         public int lastMeleeAnim = 0;
         private bool isMelee = false;
 
-        public void MeleeTarget(bool stingers)
+        public void MeleeTarget(bool stingers) => MeleeTarget(stingers, null);
+
+        private void MeleeTarget(bool stingers, Vector3? possessedAim)
         {
             if (isMelee) return;
             isMelee = true;
             canMove = false;
-            agent.SetDestination(transform.position);
+            lastMeleeTime = Time.time;
+            nextMeleeTime = Time.time + HUNTER_MELEE_DELAY;
+            if (agent.enabled && agent.isOnNavMesh) agent.SetDestination(transform.position);
 
             string animName;
+            HunterFootIK arm = null;
             if (isMiniStrider)
             {
                 animName = "MeleeLeft";
-                lastMeleeAnim = 0; 
+                lastMeleeAnim = 0;
             }
             else
             {
-                string randomAnimName = lastMeleeAnim == 0 ? "MeleeRight" : "MeleeLeft";
-                animName = stingers ? "MeleeStings" : randomAnimName;
-                lastMeleeAnim = 1 - lastMeleeAnim; 
+                animName = stingers ? "MeleeStings" : lastMeleeAnim == 0 ? "MeleeRight" : "MeleeLeft";
+                lastMeleeAnim = 1 - lastMeleeAnim;
             }
+            if (!stingers)
+                arm = lastMeleeAnim == 1 ? rightFootIK : leftFootIK;
+            if (arm) arm.SetAnimated(true);
 
             animator.CrossFade(animName, 0.1f);
-            audioSource.clip = MeleeAnnounce[0];
-            audioSource.Play();
-
-            if (!stingers)
+            if (MeleeAnnounce.Length > 0)
             {
-                if (lastMeleeAnim == 1)
-                {
-                    rightFootIK.stopHandMovement = true;
-                }
-                else if (lastMeleeAnim == 0)
-                {
-                    leftFootIK.stopHandMovement = true;
-                }
+                audioSource.clip = MeleeAnnounce[0];
+                audioSource.Play();
             }
 
+            HunterFootIK strikingArm = arm;
             this.DelayedAction(0.56f, () =>
             {
-                HunterFootIK StoppedIK = lastMeleeAnim == 1 ? rightFootIK : leftFootIK;
-                if (currentTarget.position.isCloseTo(transform.position, 1.4f))
+                Transform victim = possessedAim.HasValue
+                    ? isBeingMindControlled ? PossessionAimVictim(possessedAim.Value, HUNTER_MELEE_REACH) : null
+                    : currentTarget;
+                if (!IsDead && victim && victim.position.isCloseTo(transform.position, HUNTER_MELEE_REACH) && IsFacing(victim.position, 0.5f))
                 {
                     audioSource.clip = null;
                     audioSource.Stop();
-                    DamageTarget(stingers ? 400f : Random.Range(45, 85));
+                    bool npc = victim.GetComponent<GNPC>() != null;
+                    DamageTarget(victim, stingers && npc ? 400f : 20f);
                     PlayClips(MeleeHit);
                     PlayClips(TackleHit);
                     if (Random.value < 0.25f) PlayClips(Gloat);
-                    if (currentTarget.root == GlobalGorillaTransform.root)
+                    if (GlobalGorillaTransform && victim.root == GlobalGorillaTransform.root)
                     {
-                        Vector3 forceDirection = (currentTarget.position - transform.position).normalized;
                         GTHealth.Instance.Knockback(transform.position, 3f, Vector3.Distance(transform.position, GlobalGorillaTransform.position));
-                        BloodSystem.SplashBlood(StoppedIK.footTarget.position, 2.5f);
+                        BloodSystem.SplashBlood(strikingArm ? strikingArm.footTarget.position : victim.position, 2.5f);
                     }
                 }
             });
@@ -1254,215 +1216,112 @@ namespace GPhys.Types.Objects
             {
                 isMelee = false;
                 canMove = true;
-                if (!stingers)
-                {
-                    if (lastMeleeAnim == 1)
-                    {
-                        rightFootIK.stopHandMovement = false;
-                    }
-                    else if (lastMeleeAnim == 0)
-                    {
-                        leftFootIK.stopHandMovement = false;
-                    }
-                }
+                if (strikingArm) strikingArm.SetAnimated(false);
                 ResetAnimationsMovement();
             });
         }
+
         public void Tackle()
         {
-            if(currentTarget == null) return;
-            // can only tackle npcs
+            if (currentTarget == null) return;
             if (!currentTarget.TryGetComponent(out GNPC targetNpc)) return;
-            StartCoroutine(TackleCorutinue(targetNpc)); 
+            StartCoroutine(TackleCorutinue(targetNpc));
         }
 
         public float forwardDistance = 0.20f;
 
-        public IEnumerator TackleCorutinue(GNPC npc) // i missed the spelling of coroutine in the name, but i dont care enough to change it
+        public IEnumerator TackleCorutinue(GNPC npc)
         {
             canMove = false;
             animator.CrossFade("FangTackle", 0.1f);
             PlayClips(Gloat);
-            // move forward and after 0.18 seconds create a ragdoll for the npc
             float tackleDuration = 0.20f;
             float elapsed = 0f;
             Transform fangParent = transform.FindBone("ragdollParent");
-            GameObject ragdoll;
             while (elapsed < tackleDuration)
             {
-                float step = forwardDistance / tackleDuration * Time.deltaTime;
-                transform.position += transform.forward * step;
+                transform.position += transform.forward * (forwardDistance / tackleDuration * Time.deltaTime);
                 elapsed += Time.deltaTime;
                 yield return null;
             }
             PlayClips(TackleHit);
-            ragdoll = npc.CreateRagdoll(Vector3.zero, fangParent, false);
+            GameObject ragdoll = npc.CreateRagdoll(Vector3.zero, fangParent, false);
             this.DelayedAction(0.01f, () => { Destroy(npc.gameObject); });
-            // throw down after 1.19 seconds - 0.20 seconds
             yield return new WaitForSeconds(0.99f);
-            Rigidbody[] rigidbodies = ragdoll.GetComponentsInChildren<Rigidbody>();
             ragdoll.transform.SetParent(null);
-            for(int i = 0; i < rigidbodies.Length; i++)
+            foreach (Rigidbody rb in ragdoll.GetComponentsInChildren<Rigidbody>())
             {
-                Rigidbody rb = rigidbodies[i];
                 rb.isKinematic = false;
                 rb.AddForce(transform.forward * 2f, ForceMode.VelocityChange);
             }
-            // 3.250 - 1.19 - 0.20 = 1.86 seconds
             yield return new WaitForSeconds(1.86f);
             canMove = true;
             ResetAnimationsMovement();
         }
 
-        public void DamageTarget(float damage)
+        public void DamageTarget(float damage) => DamageTarget(currentTarget, damage);
+
+        private void DamageTarget(Transform victim, float damage)
         {
-            if (currentTarget != null)
-            {
-                if (currentTarget.TryGetComponent(out GNPC targetNpc))
-                {
-                    targetNpc.TakeDamage(damage, "Hunter");
-                }
-                else if (currentTarget.root == GlobalGorillaTransform.root)
-                {
-                    GTHealth.Instance.Damage(damage, GTHealth.DamageType.Slash, "Hunter");
-                }
-            }
+            if (!victim) return;
+            if (GPhys.PhysNetwork.PhysNetworking.DamageFromPossession(this, victim.GetComponentInParent<VRRig>(), damage, GTHealth.DamageType.Slash)) return;
+            if (victim.TryGetComponent(out GNPC targetNpc))
+                targetNpc.TakeDamage(damage, "Hunter");
+            else if (GlobalGorillaTransform && victim.root == GlobalGorillaTransform.root)
+                GTHealth.Instance.Damage(damage, GTHealth.DamageType.Slash, "Hunter");
         }
-
-        /*bool CNPC_Hunter::ShouldCharge( const Vector &startPos, const Vector &endPos, bool useTime, bool bCheckForCancel )
-{
-	// Must have a target
-	if ( !GetEnemy() )
-		return false;
-
-	// Don't check the distance once we start charging
-	if ( !bCheckForCancel && !hunter_charge_test.GetBool() )
-	{
-		float distance = ( startPos.AsVector2D() - endPos.AsVector2D() ).LengthSqr();
-
-		// Must be within our tolerance range
-		if ( ( distance < Square(HUNTER_CHARGE_MIN) ) || ( distance > Square(HUNTER_CHARGE_MAX) ) )
-			return false;
-	}
-
-	// FIXME: We'd like to exclude small physics objects from this check!
-
-	// We only need to hit the endpos with the edge of our bounding box
-	Vector vecDir = endPos - startPos;
-	VectorNormalize( vecDir );
-	float flWidth = WorldAlignSize().x * 0.5;
-	Vector vecTargetPos = endPos - (vecDir * flWidth);
-
-	// See if we can directly move there
-	AIMoveTrace_t moveTrace;
-	GetMoveProbe()->MoveLimit( NAV_GROUND, startPos, vecTargetPos, MASK_NPCSOLID_BRUSHONLY, GetEnemy(), &moveTrace );
-	
-	// Draw the probe
-	if ( g_debug_hunter_charge.GetInt() == 1 )
-	{
-		Vector	enemyDir	= (vecTargetPos - startPos);
-		float	enemyDist	= VectorNormalize( enemyDir );
-
-		NDebugOverlay::BoxDirection( startPos, GetHullMins(), GetHullMaxs() + Vector(enemyDist,0,0), enemyDir, 0, 255, 0, 8, 1.0f );
-	}
-
-	// If we're not blocked, charge
-	if ( IsMoveBlocked( moveTrace ) )
-	{
-		// Don't allow it if it's too close to us
-		if ( UTIL_DistApprox( WorldSpaceCenter(), moveTrace.vEndPosition ) < HUNTER_CHARGE_MIN )
-			return false;
-
-		// Allow some special cases to not block us
-		if ( moveTrace.pObstruction != NULL )
-		{
-			// If we've hit the world, see if it's a cliff
-			if ( moveTrace.pObstruction == GetContainingEntity( INDEXENT(0) ) )
-			{	
-				// Can't be too far above/below the target
-				if ( fabs( moveTrace.vEndPosition.z - vecTargetPos.z ) > StepHeight() )
-					return false;
-
-				// Allow it if we got pretty close
-				if ( UTIL_DistApprox( moveTrace.vEndPosition, vecTargetPos ) < 64 )
-					return true;
-			}
-
-			// Hit things that will take damage
-			if ( moveTrace.pObstruction->m_takedamage != DAMAGE_NO )
-				return true;
-
-			// Hit things that will move
-			if ( moveTrace.pObstruction->GetMoveType() == MOVETYPE_VPHYSICS )
-				return true;
-		}
-
-		return false;
-	}
-
-	float zDelta = endPos.z - moveTrace.vEndPosition.z;
-	if ( fabsf(zDelta) > GetHullHeight() * 0.7)
-	{
-		return false;
-	}
-
-	return true;
-}
-
-        */
 
         public bool ShouldCharge(Vector3 startPos, Vector3 endPos, bool useTime, bool checkForCancel)
         {
             if (isMiniStrider) return false;
             if (currentTarget == null) return false;
-            if(!canMove) return false;
-            if (useTime) 
+            if (!checkForCancel)
             {
-                float distSqr = (startPos - endPos).sqrMagnitude;
-                const float chargeMin = 6f;  
-                const float chargeMax = 24f;  
-                if (distSqr < chargeMin * chargeMin || distSqr > chargeMax * chargeMax)
+                Vector2 flat = new Vector2(endPos.x - startPos.x, endPos.z - startPos.z);
+                if (flat.sqrMagnitude < HUNTER_CHARGE_MIN * HUNTER_CHARGE_MIN || flat.sqrMagnitude > HUNTER_CHARGE_MAX * HUNTER_CHARGE_MAX)
                     return false;
             }
-            if (useTime && Time.time - lastChargeTime < 6f) return false; // cooldown between charges
-            if (useTime && Time.time - lastAttemptedFlankTime < FlankCooldown) return false; // cooldown between flank attempts
-            if (isFlanking) return false; // if we're already flanking, dont charge, we want to finish the flank first
-            if(isPlanted) return false; // if we're planted, dont charge, we want to finish the plant first
-            if (checkForCancel && isCharging)
+            if (useTime && Time.time < lastChargeTime) return false;
+
+            Vector3 from = new Vector3(startPos.x, transform.position.y + 0.6f, startPos.z);
+            Vector3 to = new Vector3(endPos.x, endPos.y, endPos.z);
+            Vector3 dir = to - from;
+            dir.y = 0f;
+            float length = dir.magnitude;
+            if (length < 0.01f) return false;
+            dir /= length;
+            float width = 0.45f;
+            Vector3 targetPos = new Vector3(to.x, from.y, to.z) - dir * width;
+            float probe = Vector3.Distance(from, targetPos);
+
+            if (Physics.BoxCast(from, new Vector3(width, 0.5f, width), dir, out RaycastHit hit, Quaternion.LookRotation(dir), probe, groundLayer, QueryTriggerInteraction.Ignore))
             {
-                float distanceSqr = (startPos - endPos).sqrMagnitude;
-                if (distanceSqr < 2.25f || distanceSqr > 400f) // 1.5^2 and 20^2
+                if (hit.transform.root == currentTarget.root)
+                    return true;
+                if (Vector3.Distance(centreOfBoundries, hit.point) < HUNTER_CHARGE_MIN)
                     return false;
-            }
-            Vector3 dir = (endPos - startPos).normalized;
-            float width = 0.75f; // half of our width
-            Vector3 targetPos = endPos - dir * width;
-            Vector3 halfExtents = new Vector3(0.75f, 0.75f, 0.75f); // Approximate Hunter hull
-            if (Physics.BoxCast(startPos, halfExtents, (targetPos - startPos).normalized, out RaycastHit hit2, Quaternion.identity, Vector3.Distance(startPos, targetPos), groundLayer))
-            {
-                if (hit2.transform != currentTarget && hit2.transform.GetComponent<Rigidbody>() == null && hit2.transform.root != currentTarget.root)
-                {
-                    return false; 
-                }
-            }
-            // raycast to see if we can move directly there
-            if (Physics.Raycast(startPos, (targetPos - startPos).normalized, out RaycastHit hit, Vector3.Distance(startPos, targetPos), groundLayer))
-            {
-                // If we hit something, check if it's close enough to the target position to still allow charging
-                if ((hit.point - targetPos).sqrMagnitude < 4f) // within 2 units
+                if ((hit.point - targetPos).sqrMagnitude < (64f * HU) * (64f * HU))
+                    return Mathf.Abs(hit.point.y - targetPos.y) < StepHeight() + 0.3f;
+                if (hit.transform.GetComponentInParent<GNPC>())
                     return true;
-                // Otherwise, if we hit something that can take damage or is physics, allow charging
-                if (hit.transform.TryGetComponent(out GNPC npc))
-                    return true;
-                if (hit.transform.GetComponent<Rigidbody>() != null)
+                if (hit.rigidbody && !hit.rigidbody.isKinematic)
                     return true;
                 return false;
             }
-            return true; // no obstruction, can charge
+
+            if (NavMesh.Raycast(transform.position, new Vector3(endPos.x, transform.position.y, endPos.z), out NavMeshHit navHit, NavMesh.AllAreas))
+            {
+                if ((navHit.position - endPos).sqrMagnitude > (64f * HU) * (64f * HU) * 4f)
+                    return false;
+            }
+
+            float hullHeight = 2.2f;
+            return Mathf.Abs(endPos.y - transform.position.y) <= hullHeight * 0.7f;
         }
 
         public bool chargeIntro = false;
         public Vector3 chargeTargetPosition;
+
         public void ChargeAtTarget()
         {
             if (isMiniStrider) return;
@@ -1471,118 +1330,97 @@ namespace GPhys.Types.Objects
             isCharging = true;
             chargeIntro = true;
             chargeTargetPosition = transform.position;
-            LookAt(targetLookat, 1);
+            FaceTowards(targetLookat);
             animator.CrossFade("ChargeStart", 0.2f);
-            agent.SetDestination(transform.position);
+            if (agent.enabled && agent.isOnNavMesh) agent.SetDestination(transform.position);
             agent.velocity = Vector3.zero;
             PlayClips(PreCharge);
 
             this.DelayedAction(2.01f, () =>
             {
-                StartCoroutine(HandleCharge());
+                if (!IsDead && isCharging)
+                    StartCoroutine(HandleCharge());
             });
         }
 
         public IEnumerator HandleCharge()
         {
             float chargeDuration = 8f;
-            float chargeSpeed = 8f;
-            float chargeRange = 20f;
             float startTime = Time.time;
             bool hitSomething = false;
             bool hitTarget = false;
             bool exceededRange = false;
             chargeIntro = false;
+            Transform chargeTarget = currentTarget;
 
-            Vector3 startPos = transform.position;
-            Vector3 dir = (currentTarget.position - transform.position).normalized;
-            dir.y = 0;
+            Vector3 dir = transform.forward;
+            dir.y = 0f;
+            dir.Normalize();
 
             animator.CrossFade("Charging", 0.2f);
             followPathType = FollowPathType.HandledElsewhere;
             while (Time.time - startTime < chargeDuration && !hitSomething)
             {
-                if (currentTarget == null)
+                if (chargeTarget == null || currentTarget != chargeTarget || IsDead)
+                    break;
+                if (chargeTarget.TryGetComponent(out GNPC targetNpc) && targetNpc.IsDead)
                     break;
                 followPathType = FollowPathType.HandledElsewhere;
-                // Move forward
-                //transform.position += dir * chargeSpeed * Time.deltaTime;
-                // lets use our agent's velocity stuff
-                agent.Move(dir * chargeSpeed * Time.deltaTime);
 
-                // look at the target and make the dir go with
-                Vector3 toTarget = targetLookat - transform.position;
+                Vector3 toTarget = chargeTarget.position - transform.position;
                 toTarget.y = 0;
-                if (toTarget.sqrMagnitude > 0.01f)
-                {
-                    //dir = toTarget.normalized;
-                    // smooth the dir 0.8 times the turnSpeed
-                    float targetDir = Mathf.Atan2(toTarget.x, toTarget.z) * Mathf.Rad2Deg;
-                    float currentDir = Mathf.Atan2(dir.x, dir.z) * Mathf.Rad2Deg;
-                    float delta = Mathf.DeltaAngle(currentDir, targetDir);
-                    float maxStep = turnSpeed * 0.35f * Time.deltaTime * 100f;
-                    float step = Mathf.Clamp(delta, -maxStep, maxStep);
-                    float newDir = currentDir + step;
-                    dir = new Vector3(Mathf.Sin(newDir * Mathf.Deg2Rad), 0, Mathf.Cos(newDir * Mathf.Deg2Rad)).normalized;
-                    LookAt(targetLookat, 1, turnSpeed * 0.35f);
-                }
 
-                // Check for direct collision with target
-                if (Vector3.Distance(transform.position, currentTarget.position) < 1.2f)
+                if (toTarget.sqrMagnitude > 0.01f)
+                    dir = Vector3.RotateTowards(dir, toTarget.normalized, 50f * Mathf.Deg2Rad * Time.deltaTime, 0f);
+                dir = ChargeSteer(dir);
+                desiredFacing = dir;
+                hasDesiredFacing = true;
+                transform.rotation = Quaternion.RotateTowards(transform.rotation, Quaternion.LookRotation(dir), 50f * Time.deltaTime);
+
+                if (agent.enabled) agent.Move(dir * chargeSpeed * Time.deltaTime);
+
+                if (EnemyIsRightInFrontOfMe(chargeTarget))
                 {
-                    DamageTarget(75f);
-                    if(currentTarget.root == GlobalGorillaTransform.root)
-                    {
-                        GTHealth.Instance.Knockback(transform.position, 5f, Vector3.Distance(transform.position, GlobalGorillaTransform.position));
-                    }
+                    ChargeDamage(chargeTarget);
                     hitSomething = true;
                     hitTarget = true;
                     break;
                 }
 
-                // If passed the target, slide
-                if (Vector3.Dot(transform.forward, toTarget) < 0.2f) 
+                if (Vector3.Dot(transform.forward, toTarget.normalized) < 0.25f)
                 {
                     exceededRange = true;
                     break;
                 }
 
-                // Raycast ahead for obstacles
-                Vector3 rayOrigin = transform.position + new Vector3(0, 1.5f, 0);
-                float rayDistance = 1.5f;
-                if (Physics.Raycast(rayOrigin, dir, out RaycastHit hit, rayDistance, groundLayer))
+                Vector3 rayOrigin = transform.position + new Vector3(0, 1.0f, 0);
+                if (Physics.SphereCast(rayOrigin, 0.35f, dir, out RaycastHit hit, 0.9f, groundLayer, QueryTriggerInteraction.Ignore) && !hit.transform.IsChildOf(transform))
                 {
-                    if (hit.transform != currentTarget && hit.transform.root != currentTarget.root)
+                    if (hit.transform.root != chargeTarget.root)
                     {
-                        if (hit.transform.TryGetComponent(out GNPC npc))
+                        GNPC npc = hit.transform.GetComponentInParent<GNPC>();
+                        if (npc is Hunter)
                         {
-                            npc.TakeDamage(75f, "Hunter");
+                            break;
+                        }
+                        if (npc)
+                            npc.TakeDamage(250f, "Hunter");
+                        if (hit.rigidbody && !hit.rigidbody.isKinematic)
+                        {
+                            hit.rigidbody.AddForceAtPosition(dir * 12f, hit.point, ForceMode.VelocityChange);
+                            yield return null;
+                            continue;
                         }
                         hitSomething = true;
                         break;
                     }
                 }
-
-                // TraceHull(Vector3 start, Vector3 end, Vector3 halfExtents, out RaycastHit hitInfo, LayerMask layerMask)
-               /* if (TraceHull(startPos, transform.position, new Vector3(0.75f, 0.75f, 0.75f), out RaycastHit hullHit, groundLayer))
-                {
-                    if (hullHit.transform != currentTarget && hullHit.transform.root != currentTarget.root)
-                    {
-                        if (hullHit.transform.TryGetComponent(out GNPC npc))
-                        {
-                            npc.TakeDamage(75f);
-                        }
-                        hitSomething = true;
-                        break;
-                    }
-                }*/
 
                 yield return null;
             }
 
             float startChargeEndTime = Time.time;
             float timeToWaitTilReset = 0f;
-            Vector3 theYeah;
             if (hitTarget)
             {
                 PlayClips(ChargeHitEnemy);
@@ -1590,34 +1428,37 @@ namespace GPhys.Types.Objects
             else if (hitSomething)
             {
                 PlayClips(ChargeHitWorld);
+                try
+                {
+                    GlobalEffects.ScreenEffects.Instance.INTERN_SCREENSHAKE(transform.position, 16f, 4f, 1f, 400f * HU, false);
+                }
+                catch (Exception e) { Log.Chatty($"Hunter screenshake shrugged off {e.GetType().Name}: {e.Message}"); }
                 animator.CrossFade("ChargeCrash", 0.1f);
                 agent.velocity = Vector3.zero;
-                transform.position = transform.position;
                 timeToWaitTilReset = 2.22f;
-                theYeah = transform.position;
-                while(Time.time - startChargeEndTime < timeToWaitTilReset)
+                Vector3 hold = transform.position;
+                while (Time.time - startChargeEndTime < timeToWaitTilReset)
                 {
-                    agent.Warp(theYeah);    
+                    if (agent.enabled) agent.Warp(hold);
                     yield return null;
                 }
-
+                timeToWaitTilReset = 0f;
             }
             else if (exceededRange)
             {
                 animator.CrossFade("ChargeMissSlide", 0.1f);
-                Vector3 slideDir = dir;
                 float slideTime = 1.05f;
-                float slideSpeed = chargeSpeed;
                 float slideStart = Time.time;
-                timeToWaitTilReset = slideTime;
                 while (Time.time - slideStart < slideTime)
                 {
-                    transform.position += slideDir * slideSpeed * Time.deltaTime;
-                    // get slower, calculate the percentage of slide completed and use that to set speed
                     float t = (Time.time - slideStart) / slideTime;
-                    slideSpeed = Mathf.Lerp(chargeSpeed, 0, t);
+                    if (agent.enabled) agent.Move(dir * Mathf.Lerp(chargeSpeed, 0f, t) * Time.deltaTime);
                     yield return null;
                 }
+            }
+
+            this.DelayedAction(timeToWaitTilReset, () =>
+            {
                 isCharging = false;
                 followPathType = FollowPathType.LookAtTarget;
                 ResetAnimationsMovement();
@@ -1627,172 +1468,92 @@ namespace GPhys.Types.Objects
                     float groupDelay = Time.time + Random.Range(2f, 4f);
                     if (h.lastChargeTime < groupDelay) h.lastChargeTime = groupDelay;
                 }
-            }
-
-            if(!exceededRange)
-            {
-                this.DelayedAction(timeToWaitTilReset, () =>
-                {
-                    if (hitSomething)
-                    {
-                        transform.FindBone("MiniStrider.body_joint").transform.position = Vector3.zero;
-                    }
-                    isCharging = false;
-                    followPathType = FollowPathType.LookAtTarget;
-                    ResetAnimationsMovement();
-                    foreach (var h in currentPack)
-                    {
-                        if (h == this) continue;
-                        float groupDelay = Time.time + Random.Range(2f, 4f);
-                        if (h.lastChargeTime < groupDelay) h.lastChargeTime = groupDelay;
-                    }
-                });
-            }
+            });
         }
 
-        public void OnGUI()
+        private Vector3 ChargeSteer(Vector3 dir)
         {
-            return;
-            if (GUILayout.Button("Set Target To GlobalGorillaTransform"))
+            float probe = chargeSpeed * 0.15f * 4f;
+            Vector3 origin = transform.position + Vector3.up * 0.8f;
+            Vector3 left = Quaternion.Euler(0f, -45f, 0f) * dir;
+            Vector3 right = Quaternion.Euler(0f, 45f, 0f) * dir;
+            float leftFrac = ProbeFraction(origin, left, probe);
+            float rightFrac = ProbeFraction(origin, right, probe);
+            Vector3 side = Vector3.Cross(Vector3.up, dir);
+            Vector3 steer = Vector3.zero;
+            if (leftFrac < 1f) steer += side * 0.5f * (1f - leftFrac);
+            if (rightFrac < 1f) steer -= side * 0.5f * (1f - rightFrac);
+            Vector3 result = (dir + steer);
+            result.y = 0f;
+            return result.sqrMagnitude > 0.0001f ? result.normalized : dir;
+        }
+
+        private float ProbeFraction(Vector3 origin, Vector3 dir, float length)
+        {
+            if (Physics.Raycast(origin, dir, out RaycastHit hit, length, groundLayer, QueryTriggerInteraction.Ignore) && !hit.transform.IsChildOf(transform) && (currentTarget == null || hit.transform.root != currentTarget.root))
+                return hit.distance / length;
+            return 1f;
+        }
+
+        private bool EnemyIsRightInFrontOfMe(Transform enemy)
+        {
+            Vector3 to = enemy.position - transform.position;
+            if (to.sqrMagnitude > HUNTER_CHARGE_HIT_DIST * HUNTER_CHARGE_HIT_DIST * 0.35f)
+                return false;
+            to.y = 0f;
+            return Vector3.Dot(transform.forward, to.normalized) >= 0.8f;
+        }
+
+        private void ChargeDamage(Transform target)
+        {
+            if (target.TryGetComponent(out GNPC npc))
             {
-                currentTarget = GlobalGorillaTransform;
+                npc.TakeDamage(250f, "Hunter");
+                return;
             }
-            if (GUILayout.Button("Go To Player"))
-            {
-                if (currentTarget != null)
-                    SetDestination(currentTarget.position, MoveType.Default, FollowPathType.LookAtTarget);
-            }
-            if (GUILayout.Button("Go To Player Canter"))
-            {
-                if (currentTarget != null)
-                    SetDestination(currentTarget.position, MoveType.Canter, FollowPathType.LookAtTarget);
-            }
-            if (GUILayout.Button("Go To Player Prowl"))
-            {
-                if (currentTarget != null)
-                    SetDestination(currentTarget.position, MoveType.Prowl, FollowPathType.LookAtTarget);
-            }
-            if (GUILayout.Button("Plant And Shoot At Player"))
-            {
-                if (currentTarget != null)
-                {
-                    targetLookat = currentTarget.position + new Vector3(0, -1.15f, 0);
-                    Plant();
-                }
-            }
-            if (GUILayout.Button("Shoot At Player"))
-            {
-                if (currentTarget != null)
-                {
-                    Quaternion direction = Quaternion.LookRotation((targetLookat - transform.position).normalized);
-                    ShootBothFlechettes(direction);
-                }
-            }
-            if (GUILayout.Button("Melee Player"))
-            {
-                if (currentTarget != null)
-                {
-                    MeleeTarget(false);
-                }
-            }
-            if (GUILayout.Button("Melee Stinger Player"))
-            {
-                if (currentTarget != null)
-                {
-                    MeleeTarget(true);
-                }
-            }
-            if (GUILayout.Button("Charge At Player"))
-            {
-                if (currentTarget != null)
-                {
-                    ChargeAtTarget();
-                }
-            }
-            if (GUILayout.Button("Clear Target"))
-            {
-                currentTarget = null;
-            }
-            WalkSpeed = GUILayout.HorizontalSlider(WalkSpeed, 0f, 10f);
-            ProwlSpeed = GUILayout.HorizontalSlider(ProwlSpeed, 0f, 10f);
-            CanterSpeed = GUILayout.HorizontalSlider(CanterSpeed, 0f, 10f);
-            isShooting = GUILayout.Toggle(isShooting, "Is Shooting");
-            GUILayout.Label($"Walk Speed: {WalkSpeed}");
-            GUILayout.Label($"Prowl Speed: {ProwlSpeed}");
-            GUILayout.Label($"Canter Speed: {CanterSpeed}");
-            GUILayout.Label($"Current Target: {(currentTarget != null ? currentTarget.name : "None")}");
+            DamageTarget(target, 20f);
+            if (GlobalGorillaTransform && target.root == GlobalGorillaTransform.root)
+                GTHealth.Instance.Knockback(transform.position, 5f, Vector3.Distance(transform.position, GlobalGorillaTransform.position));
         }
 
         public void PlayClips(params AudioClip[] clips)
         {
             if (clips == null || clips.Length == 0) return;
             AudioClip clip = clips[Random.Range(0, clips.Length)];
-            if (clip == null) return;
-            if (audioSource == null) return;
+            if (clip == null || audioSource == null) return;
             audioSource.PlayOneShot(clip);
         }
 
         public void PlayClip(AudioClip clip)
         {
-            if (clip == null) return;
-            if (audioSource == null) return;
+            if (clip == null || audioSource == null) return;
             audioSource.PlayOneShot(clip);
         }
 
-        public float lastPathCheck = 0f;
-        public float pathCheckInterval = 0.15f;
-
         public void SetDestination(Vector3 destination, MoveType moveType = MoveType.Default, FollowPathType followPathType = FollowPathType.LookAtTarget)
         {
-            if (!canMove)
+            if (!canMove || !agent.enabled || !agent.isOnNavMesh)
                 return;
 
-            Vector3 targe = destination;
-            if (NavMesh.SamplePosition(destination, out NavMeshHit hit, int.MaxValue, NavMesh.AllAreas))
-            {
+            if (NavMesh.SamplePosition(destination, out NavMeshHit hit, 6f, NavMesh.AllAreas))
                 agent.SetDestination(hit.position);
-                targe = hit.position;
-            }
             else
-            {
                 agent.SetDestination(destination);
-                targe = destination;
-            }
 
-            if (this.moveType == moveType && this.followPathType == followPathType)
+            if (moveType != MoveType.DontChange && moveType != this.moveType)
             {
-                return;
-            }
-
-            if (moveType != this.moveType)
-            {
-                switch (moveType)
-                {
-                    case MoveType.Default:
-                        SetDefaultWalk();
-                        break;
-                    case MoveType.Prowl:
-                        if (!isMiniStrider)
-                        {
-                            SetProwl();
-                        }
-                        break;
-                    case MoveType.Canter:
-                        SetCanter();
-                        break;
-                    default:
-                        break;
-                }
-            }
-
-            if (moveType != this.moveType)
-            {
+                if (moveType == MoveType.Prowl && isMiniStrider)
+                    moveType = MoveType.Default;
                 this.moveType = moveType;
+                ResetAnimationsMovement();
             }
-            if (followPathType != this.followPathType)
-            {
-                this.followPathType = followPathType;
-            }
+            this.followPathType = followPathType;
+        }
+
+        private void Stop()
+        {
+            if (agent.enabled && agent.isOnNavMesh)
+                agent.SetDestination(transform.position);
         }
 
         public void SetDefaultWalk()
@@ -1808,6 +1569,39 @@ namespace GPhys.Types.Objects
         public void SetCanter()
         { animator.CrossFade("Canter", 0.2f); agent.speed = CanterSpeed; }
 
+        private bool possessedVolley, possessedGaitStarted;
+        private float possessedTriggerTimeout;
+        private Vector3 possessedFlechetteAim;
+
+        protected internal override bool UsesNativePossessedGait => true;
+        protected internal override bool PossessedMovementLocked => isMelee || possessedVolley || unPlanting;
+        protected internal override float PossessedGroundSpeed(float speed, bool sprint) => sprint ? CanterSpeed : WalkSpeed;
+        protected internal override float PossessedAttackInterval => .08f;
+        protected internal override bool PossessedMoveExternally => isJumping;
+
+        protected internal override bool TryPossessedJump(Vector3 direction)
+        {
+            if (isJumping || !agent || !agent.isOnNavMesh) return false;
+            return NavMesh.SamplePosition(transform.position + direction * 2.8f, out var landing, 1f,
+                       new NavMeshQueryFilter { agentTypeID = agent.agentTypeID, areaMask = agent.areaMask }) && JumpTo(landing.position);
+        }
+
+        protected internal override bool UsePossessedAbility(Vector3 aim, bool reload)
+        {
+            if (reload) return false;
+            possessedFlechetteAim = PossessionAimPoint(aim, 100f);
+            possessedTriggerTimeout = Time.time + .18f;
+            if (canMove && !possessedVolley && !isJumping) Plant(true);
+            return true;
+        }
+
+        protected internal override bool UsePossessedSecondary(Vector3 aim)
+        {
+            if (!canMove || isJumping || PossessedMovementLocked) return true;
+            MeleeTarget(!isMiniStrider && PossessionAimVictim(aim, HUNTER_MELEE_REACH), aim);
+            return true;
+        }
+
         public void ShootBothFlechettes(Quaternion direction)
         {
             ShootFlechette(true, direction);
@@ -1821,8 +1615,8 @@ namespace GPhys.Types.Objects
             Vector3 basePos = flechette.position;
 
             Vector3 directionVector = direction * Vector3.forward;
-            ShootLibrary.Instance.FireShot(isMiniStrider ? BulletType.AR2 : BulletType.HunterFlechette, basePos, basePos + directionVector * 100f, this.transform, (v, h, s) => { }, isMiniStrider ? 0.7f : 1f, new() { this.transform });
-            muzzle.Play();
+            ShootLibrary.Instance.FireShot(isMiniStrider ? BulletType.AR2 : BulletType.HunterFlechette, basePos, basePos + directionVector * 100f, transform, (v, h, s) => { }, isMiniStrider ? ShootLibrary.Instance.ShotDamageMultiplier(BulletType.AR2, 3f) : 1f, new() { transform });
+            if (muzzle) GPhys.PhysNetwork.NpcParticleRelay.Play(this, muzzle);
 
             PlayClip(FireMinigun);
         }
@@ -1830,10 +1624,11 @@ namespace GPhys.Types.Objects
         public bool CanConeSee(Transform target)
         {
             if (target == null) return false;
-            Vector3 toTarget = (target.position - centreOfBoundries).normalized;
-            float forwardDot = Vector3.Dot(transform.forward, toTarget);
-            float angleToTarget = Mathf.Acos(forwardDot) * Mathf.Rad2Deg;
-            return angleToTarget <= 30f; // 60 degree cone (30 degrees on either side)
+            Vector3 toTarget = target.position - transform.position;
+            toTarget.y = 0f;
+            Vector3 fwd = transform.forward;
+            fwd.y = 0f;
+            return Vector3.Angle(fwd, toTarget) <= 30f;
         }
 
         public bool CanSee(Transform target)
@@ -1841,121 +1636,66 @@ namespace GPhys.Types.Objects
             if (target == null) return false;
 
             Vector3 targetPos = target.position;
-            Vector3[] origins = new Vector3[]
+            Vector3 a = flechetteTop != null ? flechetteTop.position : centreOfBoundries;
+            Vector3 b = flechetteBottom != null ? flechetteBottom.position : centreOfBoundries;
+            return LineOfSight(a, target, targetPos) || LineOfSight(b, target, targetPos);
+        }
+
+        private bool LineOfSight(Vector3 origin, Transform target, Vector3 targetPos)
+        {
+            Vector3 dir = targetPos - origin;
+            float dist = dir.magnitude;
+            if (dist < 0.001f) return true;
+            RaycastHit[] hits = Physics.RaycastAll(origin, dir / dist, dist, groundLayer, QueryTriggerInteraction.Ignore);
+            float best = float.MaxValue;
+            Transform blocker = null;
+            foreach (RaycastHit hit in hits)
             {
-        centreOfBoundries,
-        flechetteTop != null ? flechetteTop.position : centreOfBoundries,
-        flechetteBottom != null ? flechetteBottom.position : centreOfBoundries
-            };
-
-            bool didHit = false;
-
-            for (int i = 1; i < origins.Length; i++)
-            {
-                if (isMiniStrider)
+                if (hit.transform.IsChildOf(transform) || hit.transform.GetComponent<ShootLibraryProjectile>() != null)
+                    continue;
+                if (hit.distance < best)
                 {
-                    // flipped logic sorta, if the raycast hits something that is not the target, then we cannot see it
-                    Vector3 origin = origins[i];
-                    Vector3 dir = (targetPos - origin).normalized;
-                    float rayDist = Vector3.Distance(origin, targetPos);
-
-                    if (Physics.Raycast(origin, dir, out RaycastHit hit, rayDist, groundLayer))
-                    {
-                        // ignore if the hit object has a shootlibrary.ShootLibraryProjectile
-                        if (hit.transform.GetComponent<ShootLibraryProjectile>() != null)
-                        {
-                            didHit = true;
-                            continue;
-                        }
-                        if (hit.transform.root == target.root)
-                        {
-                            didHit = true;
-                            break;
-                        }
-                        else
-                        {
-                            didHit = false;
-                            break;
-                        }
-                    }
-                    else
-                    {
-                        didHit = true;
-                        break;
-                    }
-                }
-                else
-                {
-                    Vector3 origin = origins[i];
-                    Vector3 dir = (targetPos - origin).normalized;
-                    float rayDist = Vector3.Distance(origin, targetPos);
-
-                    if (Physics.Raycast(origin, dir, out RaycastHit hit, rayDist, groundLayer))
-                    {
-                        // ignore if the hit object has a shootlibrary.ShootLibraryProjectile
-                        if (hit.transform.GetComponent<ShootLibraryProjectile>() != null)
-                        {
-                            continue;
-                        }
-                        if (hit.transform.root == target.root)
-                        {
-                            didHit = true;
-                            break;
-                        }
-                    }
-                    else
-                    {
-                        didHit = true;
-                        break;
-                    }
+                    best = hit.distance;
+                    blocker = hit.transform;
                 }
             }
-
-            return didHit;
+            return blocker == null || blocker.root == target.root;
         }
 
         public float eyeLookAtSmoothing = 5f;
 
         public void LookAt(Vector3 position, int type, float turnSpeed = 0f)
         {
-            float finalTurn = turnSpeed > 0f ? turnSpeed : this.turnSpeed;
             switch (type)
             {
-                case 0: // eyes
-                    if (!isMiniStrider)
+                case 0:
+                    if (!isMiniStrider && eyeTop && eyeBottom)
                     {
-                        // forsome reason it likes to have an offset 90 to the left of the transform, so lets add an offset
                         Quaternion offset = Quaternion.Euler(0, 90f, 0);
                         eyeTop.rotation = Quaternion.Slerp(eyeTop.rotation, Quaternion.LookRotation(position - eyeTop.position) * offset, Time.deltaTime * eyeLookAtSmoothing);
                         eyeBottom.rotation = Quaternion.Slerp(eyeBottom.rotation, Quaternion.LookRotation(position - eyeBottom.position) * offset, Time.deltaTime * eyeLookAtSmoothing);
                     }
-                        break;
-
-                case 1: // body
-                    base.LookAt(position, finalTurn);
                     break;
 
-                case 2: // both
-                    if (!isMiniStrider)
-                    {
-                        LookAt(position, 0, finalTurn);
-                    }
-                    LookAt(position, 1, finalTurn);
+                case 1:
+                    FaceTowards(position);
                     break;
 
-                case 3: // chest
+                case 2:
                     if (!isMiniStrider)
+                        LookAt(position, 0, turnSpeed);
+                    LookAt(position, 1, turnSpeed);
+                    break;
+
+                case 3:
+                    if (!isMiniStrider && ChestTransform)
                     {
-                        // same smoothing as eyes, but limits up and down to -27 - 27 X (flipped, up is negative), Y and Z dont need to be limited
-                        // calculate toTarget from the body instead of the chest.
-                        Vector3 toTarget = position - transform.position;
-                        float distance = toTarget.magnitude;
-                        Vector3 dir = toTarget.normalized;
-                        float forwardDot = Vector3.Dot(transform.forward, dir);
-                        float angleToTarget = Mathf.Acos(forwardDot) * Mathf.Rad2Deg;
-                        float clampedAngle = Mathf.Clamp(angleToTarget, -27f, 27f);
-                        Quaternion targetRotation = Quaternion.LookRotation(dir) * Quaternion.Euler(clampedAngle, 0, 0);
-                        ChestTransform.rotation = Quaternion.Slerp(ChestTransform.rotation, targetRotation, Time.deltaTime * eyeLookAtSmoothing);
+                        Vector3 local = transform.InverseTransformDirection(position - ChestTransform.position);
+                        float yaw = Mathf.Clamp(Mathf.Atan2(local.x, local.z) * Mathf.Rad2Deg, -45f, 45f);
+                        float pitch = Mathf.Clamp(Mathf.Atan2(-local.y, new Vector2(local.x, local.z).magnitude) * Mathf.Rad2Deg, -45f, 45f);
+                        Quaternion targetRotation = transform.rotation * Quaternion.Euler(pitch, yaw, 0f);
+                        float damping = currentTarget != null ? 0.8f : 0.6f;
+                        ChestTransform.rotation = Quaternion.Slerp(ChestTransform.rotation, targetRotation, Time.deltaTime * eyeLookAtSmoothing * damping);
                     }
                     break;
             }
@@ -1973,94 +1713,150 @@ namespace GPhys.Types.Objects
             if (Time.time - lastNPCCacheTime > npcCacheInterval)
             {
                 cachedNPCs.Clear();
-                var npcs = Plugin.EmulateFindGNPC();
-                cachedNPCs.AddRange(npcs);
+                cachedNPCs.AddRange(GNPC.FindTargets());
                 lastNPCCacheTime = Time.time;
             }
 
             for (int i = 0; i < cachedNPCs.Count; i++)
             {
                 var npc = cachedNPCs[i];
-                if (npc == null || npc.IsDead) continue;
-                if (npc.NpcClass != "Combine")
-                    sharedPotentialTargets.Add(npc.transform);
+                if (npc && !npc.IsDead) sharedPotentialTargets.Add(npc.transform);
             }
 
             lastGlobalTargetScanTime = Time.time;
         }
 
         public Vector3 that;
-        private IEnumerator PlayWarningAndSetTarget(Transform target, bool isFirstContact)
+
+        private IEnumerator PlayWarningAndSetTarget(Transform target, bool isFirstContact, float delay = 0f)
         {
-            if (!isMiniStrider)
+            currentTarget = target;
+            lastKnownTargetPosition = target.position;
+            lastSeenEnemyTime = Time.time;
+            ChangeState(State.Hunt);
+            if (delay > 0f)
+                yield return new WaitForSeconds(delay);
+
+            if (!isMiniStrider && canMove && !isCharging && !isPlanted)
             {
                 isWarning = true;
-                currentTarget = target;
-                lastKnownTargetPosition = target.position;
-                currentState = State.Hunt;
                 that = transform.position;
+                FaceTowards(target.position);
+                float turnUntil = Time.time + 0.6f;
+                while (Time.time < turnUntil && !IsFacing(target.position, 0.9f))
+                {
+                    transform.rotation = Quaternion.RotateTowards(transform.rotation, Quaternion.LookRotation(desiredFacing), 350f * Time.deltaTime);
+                    yield return null;
+                }
                 animator.CrossFade("Angry", 0.1f);
-                PlayClips(isFirstContact ? FoundEnemyAck : FoundEnemy);
+                PlayClips(isFirstContact ? FoundEnemy : FoundEnemyAck);
                 yield return new WaitForSeconds(0.07f);
-                hindFootIK.FreezeUnlessBaseHuntersHeadsForwardDotIsTooFarFromWhenWeStartedFreezing = true;
-                hindFootIK.initialRotation = transform.forward;
-                hindFootIK.initalFootPositionGlobal = hindFootIK.footTarget.position;
-                leftFootIK.FreezeUnlessBaseHuntersHeadsForwardDotIsTooFarFromWhenWeStartedFreezing = true;
-                leftFootIK.initialRotation = transform.forward;
-                leftFootIK.initalFootPositionGlobal = leftFootIK.footTarget.position;
-                rightFootIK.FreezeUnlessBaseHuntersHeadsForwardDotIsTooFarFromWhenWeStartedFreezing = true;
-                rightFootIK.initalFootPositionGlobal = rightFootIK.footTarget.position;
-                rightFootIK.initialRotation = transform.forward;
-
+                FreezeFeet(true);
                 yield return new WaitForSeconds(2.08f - 0.07f);
-
-                SetCanter();
-
-                hindFootIK.FreezeUnlessBaseHuntersHeadsForwardDotIsTooFarFromWhenWeStartedFreezing = false;
-                leftFootIK.FreezeUnlessBaseHuntersHeadsForwardDotIsTooFarFromWhenWeStartedFreezing = false;
-                rightFootIK.FreezeUnlessBaseHuntersHeadsForwardDotIsTooFarFromWhenWeStartedFreezing = false;
-
+                FreezeFeet(false);
                 isWarning = false;
+                moveType = MoveType.Canter;
+                SetCanter();
             }
             else
             {
-                currentTarget = target;
-                lastKnownTargetPosition = target.position;
-                currentState = State.Hunt;
-                PlayClips(isFirstContact ? FoundEnemyAck : FoundEnemy);
+                PlayClips(isFirstContact ? FoundEnemy : FoundEnemyAck);
+                moveType = MoveType.Canter;
                 SetCanter();
             }
+            warningCoroutine = null;
         }
 
         public void LateUpdate()
         {
+            if (isBeingMindControlled)
+            {
+                if (!isMiniStrider && !IsDead)
+                {
+                    Vector3 aim = transform.position + PossessionViewDirection * 25f;
+                    LookAt(aim, 0);
+                    LookAt(aim, 3);
+                }
+                return;
+            }
             if (mindControl && mindControlCamera != null)
             {
                 CalculateTargetCameraPosition();
                 UpdateMindControlCameraPosition();
             }
 
-            if (isWarning)
-            {
+            if (isWarning && agent.enabled)
                 agent.Warp(that);
-                // look at target
-                LookAt(targetLookat, 2);
-            }
-            if(chargeIntro)
+            if (chargeIntro && agent.enabled)
             {
                 agent.Warp(chargeTargetPosition);
+                transform.rotation = Quaternion.RotateTowards(transform.rotation, Quaternion.LookRotation(FlatDir(targetLookat)), 350f * Time.deltaTime);
             }
 
-            if(!shouldBleed && currentHealth == maxHealth / 2 && BleedingParticle != null)
+            if (!shouldBleed && currentHealth <= maxHealth * HUNTER_BLEED_FRACTION && BleedingParticle != null && !IsDead)
             {
                 shouldBleed = true;
-                BleedingParticle.Play();
+                bloodDrip = SourceEffects.Attach("blood_drip_synth_01", BleedingParticle.transform);
+                if (bloodDrip == null) BleedingParticle.Play();
+                else nextBloodSpurt = Time.time + 0.1f;
+            }
+            if (bloodDrip == null) return;
+            if (IsDead)
+            {
+                bloodDrip.Stop();
+                bloodDrip = null;
+            }
+            else if (Time.time >= nextBloodSpurt)
+            {
+                nextBloodSpurt = Time.time + Random.Range(0.6f, 1.5f);
+                Vector3 direction = Random.onUnitSphere;
+                SourceEffects.Play("blood_spurt_synth_01", EyePosition() + direction * (HUNTER_HEAD_RADIUS * HU), Quaternion.LookRotation(direction));
             }
         }
 
+        private const float HUNTER_HEAD_RADIUS = 16f;
+        private Maps.Source.SourceParticleEffect bloodDrip;
+        private float nextBloodSpurt;
+
+        public override void OnBleedEffect(Vector3 hit, float size = 1f)
+        {
+            Vector3 away = hit - centreOfBoundries;
+            if (isMiniStrider || SourceEffects.Play("blood_impact_synth_01", hit, Quaternion.LookRotation(away.sqrMagnitude > 0.0001f ? away : Vector3.up)) == null)
+            {
+                base.OnBleedEffect(hit, size);
+                return;
+            }
+            SourceEffects.Attach("blood_impact_synth_01_arc_parent", eyeTop ? eyeTop : transform);
+        }
+
+        private Vector3 FlatDir(Vector3 to)
+        {
+            Vector3 d = to - transform.position;
+            d.y = 0f;
+            return d.sqrMagnitude > 0.0001f ? d.normalized : transform.forward;
+        }
 
         private void UpdateTargetDetection()
         {
+            if (currentTarget != null)
+            {
+                enemyVisible = CanSee(currentTarget);
+                if (enemyVisible)
+                {
+                    lastSeenEnemyTime = Time.time;
+                    lastKnownTargetPosition = currentTarget.position;
+                }
+                if (SourceMapCanTarget?.Invoke(currentTarget) == false || currentTarget.TryGetComponent(out GNPC deadNpc) && deadNpc.IsDead)
+                {
+                    currentTarget = null;
+                    enemyVisible = false;
+                }
+            }
+            else
+            {
+                enemyVisible = false;
+            }
+
             if (Time.time < individualTargetCheckTime) return;
             individualTargetCheckTime = Time.time + individualTargetCheckInterval;
 
@@ -2070,7 +1866,7 @@ namespace GPhys.Types.Objects
             for (int i = 0; i < sharedPotentialTargets.Count; i++)
             {
                 var target = sharedPotentialTargets[i];
-                if (target == null) continue;
+                if (!IsCombineEnemy(target)) continue;
 
                 float distSqr = (transform.position - target.position).sqrMagnitude;
                 if (distSqr > detectionRangeSqr) continue;
@@ -2085,43 +1881,44 @@ namespace GPhys.Types.Objects
 
             if (bestTarget != null)
             {
-                if (currentTarget == null)
+                if (currentTarget == null && warningCoroutine == null)
                 {
                     bool packAlreadyKnows = currentPack.Any(h => h != this && h.currentTarget == bestTarget);
-                    if (warningCoroutine != null)
-                        StopCoroutine(warningCoroutine);
                     warningCoroutine = StartCoroutine(PlayWarningAndSetTarget(bestTarget, !packAlreadyKnows));
+                    if (!packAlreadyKnows)
+                    {
+                        foreach (Hunter h in currentPack)
+                        {
+                            if (h == this || h.currentTarget != null || h.warningCoroutine != null || h.IsDead) continue;
+                            h.warningCoroutine = h.StartCoroutine(h.PlayWarningAndSetTarget(bestTarget, false, Random.Range(0f, 0.75f)));
+                        }
+                    }
                 }
-                else if (currentTarget != bestTarget)
+                else if (currentTarget != bestTarget && currentTarget != null && !enemyVisible)
                 {
                     currentTarget = bestTarget;
                     lastKnownTargetPosition = bestTarget.position;
-                    currentState = State.Hunt;
+                    lastSeenEnemyTime = Time.time;
+                    ChangeState(State.Hunt);
                 }
-                lastKnownTargetPosition = bestTarget.position;
             }
             else if (currentTarget != null)
             {
                 float distSqr = (transform.position - currentTarget.position).sqrMagnitude;
-                if (distSqr > loseTargetRangeSqr)
-                {
+                if (distSqr > loseTargetRangeSqr && Time.time - lastSeenEnemyTime > 5f)
                     currentTarget = null;
-                }
             }
 
-
-            if (currentStriderThreat == null)
+            if (currentStriderThreat == null && !isMiniStrider)
             {
-                // check for currentStriderThreat
-                SomethingThatsAgainstStriders[] allThreats = StriderBuster.AllStriderBusters.ToArray();
                 SomethingThatsAgainstStriders closestThreat = null;
                 float closestThreatDistanceSqr = float.MaxValue;
-                for (int i = 0; i < allThreats.Length; i++)
+                foreach (var threat in StriderBuster.AllStriderBusters.ToArray())
                 {
-                    var threat = allThreats[i];
-                    if (threat == null) continue;
-                    if (!CanSee(threat.transform)) continue;
+                    if (threat == null || !threat.inUse) continue;
                     float distSqr = (transform.position - threat.transform.position).sqrMagnitude;
+                    if (distSqr > HUNTER_FLECHETTE_MAX * HUNTER_FLECHETTE_MAX) continue;
+                    if (!CanSee(threat.transform)) continue;
                     if (distSqr < closestThreatDistanceSqr)
                     {
                         closestThreatDistanceSqr = distSqr;
@@ -2132,7 +1929,6 @@ namespace GPhys.Types.Objects
                 {
                     currentStriderThreat = closestThreat;
                     isDefendingStrider = true;
-                    // play warning sound
                     PlayClips(DefendStrider);
                 }
             }
@@ -2142,24 +1938,28 @@ namespace GPhys.Types.Objects
         public float randomIdleInterval = 5f;
         private List<Hunter> currentPack = new List<Hunter>();
         private float packDetectionRadius = 12f;
+
         private void UpdatePack()
         {
-            if (IsEscorting)
-            {
-                currentPack.Clear();
-                return;
-            }
-            var allHunters = cachedNPCs
-                .Where(npc => npc is Hunter && !npc.IsDead)
-                .Cast<Hunter>()
-                .Where(h => h != null && h.transform != null);
-
+            var allHunters = cachedNPCs.OfType<Hunter>().Where(h => h != null && !h.IsDead);
             currentPack = allHunters
-                .Where(h => h.EscortTarget == null && (h.transform.position - transform.position).sqrMagnitude < packDetectionRadius * packDetectionRadius)
+                .Where(h => (h.EscortTarget == EscortTarget) && (h.transform.position - transform.position).sqrMagnitude < packDetectionRadius * packDetectionRadius * (IsEscorting ? 9f : 1f))
                 .ToList();
 
             if (!currentPack.Contains(this))
                 currentPack.Add(this);
+        }
+
+        private void ChangeState(State state)
+        {
+            if (currentState == state) return;
+            currentState = state;
+            changingPosition = false;
+            if (state == State.Patrol || state == State.Idle)
+            {
+                everSawTarget = false;
+                nextPatrolTime = Time.time;
+            }
         }
 
         protected override void Think()
@@ -2168,90 +1968,83 @@ namespace GPhys.Types.Objects
             if (mindControl) return;
 
             UpdatePack();
-            if (everSawTarget && currentTarget == null)
-            {
-                everSawTarget = false;
-            }
-
             UpdateGlobalTargetCache();
             UpdateTargetDetection();
 
-            if(currentState != State.Hunt && currentState != State.Dead)
-            {
-                if (Time.time - lastIdleSound > randomIdleInterval)
-                {
-                    PlayClips(Idle);
-                    randomIdleInterval = UnityEngine.Random.Range(4f, 7f);
-                    lastIdleSound = Time.time;
-                }
-            }
+            if (currentState != State.Hunt && Random.value < 0.01f)
+                PlayClips(Idle);
 
-            switch(moveType)
-            {
-                case MoveType.Default:
-                    agent.speed = WalkSpeed;
-                    break;
-                case MoveType.Prowl:
-                    agent.speed = ProwlSpeed;
-                    break;
-                case MoveType.Canter:
-                    agent.speed = CanterSpeed;
-                    break;
-                default:
-                    break;
-            }
-            if (IsEscorting && EscortTarget != null)
-            {
-                if (currentTarget == null)
-                {
-                    // Follow the strider's agent destination
-                    var striderAgent = EscortTarget.agent;
-                    if (striderAgent != null)
-                    {
-                        SetDestination(striderAgent.destination + escortOffset, MoveType.Canter, FollowPathType.LookAtDestination);
-                    }
-                    currentState = State.ProtectStrider;
-                    return;
-                }
-                else
-                {
-                    currentState = State.Hunt;
-                }
-            }
+            if (IsEscorting && EscortTarget != null && EscortTarget.IsDead)
+                SetEscortTarget(null);
+
+            if (currentTarget == null && currentState == State.Hunt)
+                ChangeState(IsEscorting ? State.ProtectStrider : State.Patrol);
+
+            if (IsEscorting && currentTarget == null)
+                ChangeState(State.ProtectStrider);
 
             switch (currentState)
             {
                 case State.Idle:
-                    if (agent != null)
-                    {
-                        // if we're 2 units away from our destination, get a new one, otherwise we might get stuck on walls and stuff
-                        if (agent.remainingDistance < 2f)
-                            // get random navmesh position
-                            if (NavMesh.SamplePosition(transform.position + UnityEngine.Random.insideUnitSphere * 10f, out NavMeshHit hit, 10f, NavMesh.AllAreas))
-                            {
-                                SetDestination(hit.position, MoveType.Default, FollowPathType.LookAtDestination);
-                            }
-                    }
+                    Stop();
                     break;
 
                 case State.Patrol:
-                    if (agent != null)
-                    {
-                        // if we're 2 units away from our destination, get a new one, otherwise we might get stuck on walls and stuff
-                        if (agent.remainingDistance < 2f)
-                            // get random navmesh position
-                            if (NavMesh.SamplePosition(transform.position + UnityEngine.Random.insideUnitSphere * 10f, out NavMeshHit hit, 10f, NavMesh.AllAreas))
-                            {
-                                SetDestination(hit.position, MoveType.Prowl, FollowPathType.LookAtDestination);
-                            }
-                    }
+                    HandlePatrol();
+                    break;
+
+                case State.ProtectStrider:
+                    HandleEscort();
                     break;
 
                 case State.Hunt:
-                    HandleHunt();
+                    if (!isWarning)
+                        HandleHunt();
                     break;
             }
             HunterSquad.DistributeFreeHunters();
+        }
+
+        private void HandlePatrol()
+        {
+            if (!canMove || isJumping)
+                return;
+            if (agent.hasPath && agent.remainingDistance > 0.6f)
+                return;
+            if (Time.time < nextPatrolTime)
+                return;
+            if (FindWanderPoint(72f * HU, 432f * HU, out Vector3 point))
+                SetDestination(point, MoveType.Default, FollowPathType.LookAtDestination);
+            nextPatrolTime = Time.time + Random.Range(0f, 3f) + 1f;
+        }
+
+        private void HandleEscort()
+        {
+            if (EscortTarget == null || !canMove || isJumping)
+                return;
+            NavMeshAgent striderAgent = EscortTarget.agent;
+            Vector3 goal = (striderAgent != null && striderAgent.enabled ? striderAgent.destination : EscortTarget.transform.position) + escortOffset;
+            Vector3 striderGround = new Vector3(EscortTarget.transform.position.x, transform.position.y, EscortTarget.transform.position.z);
+            bool far = (transform.position - striderGround).sqrMagnitude > EscortDistance * EscortDistance;
+            if (!agent.hasPath || (agent.destination - goal).sqrMagnitude > 4f)
+                SetDestination(goal, far ? MoveType.Canter : MoveType.Default, FollowPathType.LookAtDestination);
+        }
+
+        private bool FindWanderPoint(float min, float max, out Vector3 point)
+        {
+            for (int i = 0; i < 6; i++)
+            {
+                Vector2 r = Random.insideUnitCircle.normalized * Random.Range(min, max);
+                Vector3 p = transform.position + new Vector3(r.x, 0f, r.y);
+                if (NavMesh.SamplePosition(p, out NavMeshHit hit, 2f, NavMesh.AllAreas) &&
+                    !NavMesh.Raycast(transform.position, hit.position, out _, NavMesh.AllAreas))
+                {
+                    point = hit.position;
+                    return true;
+                }
+            }
+            point = transform.position;
+            return false;
         }
 
         public override string GetCurrentState()
@@ -2262,19 +2055,13 @@ namespace GPhys.Types.Objects
         public override void HandleForceChangeState(string newState)
         {
             if (Enum.TryParse<State>(newState, out State parsedState))
-            {
-                currentState = parsedState;
-            }
+                ChangeState(parsedState);
         }
 
         protected override void HandleStateChange()
         {
-            switch (currentState)
-            {
-                case State.Idle:
-                    agent.SetDestination(transform.position);
-                    break;
-            }
+            if (currentState == State.Idle)
+                Stop();
         }
 
         public bool everSawTarget = false;
@@ -2286,35 +2073,36 @@ namespace GPhys.Types.Objects
         public bool isDefendingStrider = false;
         public SomethingThatsAgainstStriders currentStriderThreat = null;
         private float lastPlantShootTime = -100f;
-        private float plantShootCooldown = 6.7f; // 67 mangoes boii
-        public int maxPlantShots = 4;
-        public int currentPlantShots = 0;
-        public float burstCooldown = 1.5f;
-        private float lastBurstTime = 0f;
-        private int shotsInBurst = 0;
-        public int maxShotsPerBurst = 3;
 
         public float lastChargeTime = -100f;
         public float chargeCooldown = 10f;
-        public float minFlechetteRange = 2.2f;   
-        public float maxFlechetteRange = 26f;    
-        public int maxConcurrentVolleys = 2;     
-        private float nextRangeAttack2Time = 0f; 
-        private const float HUNTER_FACING_DOT = 0.8f;
+        public float minFlechetteRange = HUNTER_FLECHETTE_MIN;
+        public float maxFlechetteRange = HUNTER_FLECHETTE_MAX;
+        public int maxConcurrentVolleys = HUNTER_MAX_RANGED_ATTACKERS;
 
         public void HandleHunt()
         {
-            if (isJumping) return;
-            if (currentTarget == null) return;
+            if (isJumping || currentTarget == null) return;
+            if (isPlanted || unPlanting || isMelee || isCharging || !canMove) return;
 
-            // priority is currentStriderThreat if we can see it
+            if (IsEscorting && Time.time > EscortReturnTime)
+            {
+                Vector3 striderGround = new Vector3(EscortTarget.transform.position.x, transform.position.y, EscortTarget.transform.position.z);
+                if ((transform.position - striderGround).sqrMagnitude > (HUNTER_FLECHETTE_MAX * 3f) * (HUNTER_FLECHETTE_MAX * 3f) * 0.25f)
+                {
+                    HandleEscort();
+                    return;
+                }
+            }
+
             if (currentStriderThreat != null)
             {
-                if (CanSee(currentStriderThreat.transform))
+                if (currentStriderThreat && currentStriderThreat.inUse && CanSee(currentStriderThreat.transform))
                 {
-                    // lets shoot it, no warning.
                     targetLookat = currentStriderThreat.transform.position;
-                    Plant();
+                    FaceTowards(targetLookat);
+                    if (IsFacing(targetLookat, HUNTER_FACING_DOT))
+                        Plant();
                 }
                 else
                 {
@@ -2324,252 +2112,223 @@ namespace GPhys.Types.Objects
                 return;
             }
 
-            if (!everSawTarget && !CanSee(currentTarget))
+            if (isTargetingADoor)
             {
-                if (Time.time - lastScanSound > randomScanInterval)
+                if (currentTargetDoor != null && !currentTargetDoor.isOpen)
                 {
-                    PlayClips(Scan);
-                    randomScanInterval = UnityEngine.Random.Range(4f, 7f);
-                    lastScanSound = Time.time;
+                    SetDestination(currentTargetDoor.transform.position, MoveType.DontChange, FollowPathType.LookAtTarget);
+                    return;
                 }
-                // patrol
-                if (agent != null)
-                {
-                    // actually, lets prowl walk towards the target, we know where our prey are, we're just teasing them.
-                    SetDestination(currentTarget.position, MoveType.Prowl, FollowPathType.LookAtTarget);
-                }
-            }
-
-            if (!everSawTarget && CanSee(currentTarget))
-            {
-                everSawTarget = true;
-                lastSawTarget = Time.time;
-            }
-            else
-            {
-                if (everSawTarget && Time.time - lastSawTarget > timeToStartScanning)
-                {
-                    everSawTarget = false; // reset so we can play the scan clip again if we lose and then find the target again
-                }
-            }
-
-
-            if (everSawTarget && !CanSee(currentTarget) && !isPlanted && !isMelee && !isFlanking && !isCharging)
-            {
-                // canter towards target
-                if (agent != null)
-                {
-                    SetDestination(currentTarget.position, MoveType.Canter, FollowPathType.LookAtTarget);
-                }
-                return;
+                isTargetingADoor = false;
+                currentTargetDoor = null;
             }
 
             float distance = Vector3.Distance(transform.position, currentTarget.position);
 
-            // if they have a SomethingThatsAgainstStriders component near them (any gameobject with it in a 4 unit radius) lets try to defend our striders
-            if(Time.time - lastCheckedForStrider > 3f)
+            if (enemyVisible)
             {
-                lastCheckedForStrider = Time.time;
-                Collider[] colliders = Physics.OverlapSphere(transform.position, 8f, groundLayer);
-                foreach (var col in colliders)
-                {
-                    if (col.GetComponent<SomethingThatsAgainstStriders>() != null && col.GetComponent<SomethingThatsAgainstStriders>().inUse)
-                    {
-                        PlayClips(DefendStrider);
-                        isDefendingStrider = true;
-                        currentStriderThreat = col.GetComponent<SomethingThatsAgainstStriders>();
-                        break;
-                    }
-                }
+                everSawTarget = true;
+                lastSawTarget = Time.time;
             }
 
-            if(isTargetingADoor)
-            {
-                if(currentTargetDoor != null)
-                {
-                    if (currentTargetDoor.isOpen)
-                    {
-                        isTargetingADoor = false;
-                        currentTargetDoor = null;
-                    }
-                    else
-                    {
-                        SetDestination(currentTargetDoor.transform.position, MoveType.DontChange, FollowPathType.LookAtTarget);
-                        return;
-                    }
-                }
-                else
-                {
-                    isTargetingADoor = false;
-                }
-            }
-
-            if (isPlanted)
-                return;
-
-            if (isMelee)
-                return;
-
-            if (isFlanking)
-            {
-                if (Time.time - flankStartTime < flankDuration && (transform.position - flankTargetPosition).sqrMagnitude > 0.4f)
-                {
-                    SetDestination(flankTargetPosition, MoveType.Canter, FollowPathType.LookAtTarget);
-                    if ((transform.position - flankTargetPosition).magnitude < 1.2f)
-                    {
-                        isFlanking = false;
-                        lastAttemptedFlankTime = Time.time;
-                    }
-                    return;
-                }
-                else
-                {
-                    isFlanking = false;
-                    lastAttemptedFlankTime = Time.time;
-                }
-            }
-
-            // if (isCharging)
-            // return;
-
-            ///  if (CanChargeEnemy(distance))
-            /// {
-            ///     ChargeAtTarget();
-            ///    currentPlantShots = maxPlantShots; // set plant shots to max so they dont start planting immediately after charging
-            //    return;
-            ///}
-            if (isWarning) return;
-
-            bool canMelee = distance < 1.4f && canMove && !isMelee && Time.time - lastMeleeTime > meleeCooldown;
-            if (canMelee)
+            if (enemyVisible && distance < HUNTER_MELEE_REACH && Time.time >= nextMeleeTime && IsFacing(currentTarget.position, 0.5f))
             {
                 MeleeTarget(currentTarget.GetComponent<GNPC>() != null);
                 return;
             }
 
-            if (ShouldCharge(centreOfBoundries, currentTarget.position, false, false) && Time.time - lastChargeTime > chargeCooldown && CanSee(currentTarget))
+            if (enemyVisible && Time.time >= lastChargeTime && !currentPack.Any(h => h != this && h.isCharging) && ShouldCharge(transform.position, currentTarget.position, true, false))
             {
-                if (Random.Range(1, 101) < 25) 
+                lastChargeTime = Time.time + 1f;
+                if (Random.value < 0.25f)
                 {
+                    lastChargeTime = Time.time + 10f + Random.Range(0f, 2.5f) + Random.Range(0f, 2.5f);
                     ChargeAtTarget();
-                    lastChargeTime = Time.time;
-
-                    chargeCooldown = 10f + Random.Range(0f, 2.5f) + Random.Range(0f, 2.5f);
                     return;
                 }
             }
 
-            if (distance < loseTargetRange && distance < 30f && distance > 1.6f && CanSee(currentTarget) && !isCharging)
+            if (CanRangeAttack(distance))
             {
-                if (currentPlantShots < maxPlantShots)
+                if (!IsFacing(targetLookat, HUNTER_FACING_DOT))
                 {
-                    if (!isPlanted && !isShooting)
-                    {
-                        Plant();
-                        currentPlantShots++;
-                        if (currentPlantShots == 1)
-                        {
-                            maxPlantShots = Random.Range(2, 7); 
-                        }
-                    }
+                    Stop();
+                    FaceTowards(targetLookat);
                     return;
                 }
-                else
+                if (CountRangedAttackers() < maxConcurrentVolleys)
                 {
-                    if (canMove)
-                    {
-                        if (ShouldFlank())
-                        {
-                            if (!isFlanking)
-                            {
-                                TryStartFlank();
-                                return;
-                            }
-                        }
-
-                        SetDestination(currentTarget.position, MoveType.Canter, FollowPathType.LookAtTarget);
-                    }
-
-                    if (Time.time - lastPlantShootTime > plantShootCooldown)
-                    {
-                        currentPlantShots = 0;
-                    }
+                    DelayRangedAttackers(0.25f, 0.95f);
+                    changingPosition = false;
+                    Plant();
                     return;
                 }
+            }
+
+            if (enemyVisible && distance < HUNTER_FLECHETTE_MIN && Time.time < nextMeleeTime)
+            {
+                Vector3 away = transform.position - currentTarget.position;
+                away.y = 0f;
+                SetDestination(transform.position + away.normalized * (HUNTER_FLECHETTE_MIN * 1.5f), MoveType.Canter, FollowPathType.LookAtTarget);
+                return;
+            }
+
+            if (heavyDamage && Time.time >= nextSidestepTime)
+            {
+                heavyDamage = false;
+                nextSidestepTime = Time.time + Random.Range(1f, 3f);
+                if (TrySidestep())
+                    return;
+            }
+
+            if (enemyVisible && ShouldFlank())
+            {
+                TryStartFlank();
+                return;
+            }
+            if (isFlanking)
+            {
+                if (Time.time - flankStartTime < flankDuration && (transform.position - flankTargetPosition).sqrMagnitude > 1f)
+                    return;
+                isFlanking = false;
+            }
+
+            if (!enemyVisible || distance > HUNTER_FLECHETTE_MAX)
+            {
+                changingPosition = false;
+                if (!everSawTarget || Time.time - lastSeenEnemyTime > 5f)
+                {
+                    if (Time.time - lastScanSound > randomScanInterval)
+                    {
+                        PlayClips(Scan);
+                        randomScanInterval = Random.Range(4f, 7f);
+                        lastScanSound = Time.time;
+                    }
+                }
+                if (Time.time - lastSeenEnemyTime > timeToStartScanning)
+                {
+                    currentTarget = null;
+                    return;
+                }
+                Vector3 chaseGoal = enemyVisible ? currentTarget.position : lastKnownTargetPosition;
+                if (!agent.hasPath || (agent.destination - chaseGoal).sqrMagnitude > 1f)
+                    SetDestination(chaseGoal, everSawTarget ? MoveType.Canter : MoveType.Prowl, FollowPathType.LookAtTarget);
+                return;
+            }
+
+            if (!CanPlantHere(transform.position))
+            {
+                if (FindWanderPoint(1.5f, 4f, out Vector3 spot))
+                    SetDestination(spot, MoveType.Canter, FollowPathType.LookAtTarget);
+                return;
+            }
+
+            if (!changingPosition)
+            {
+                changingPosition = true;
+                changePositionWaitUntil = -1f;
+                if (FindWanderPoint(72f * HU, 432f * HU, out Vector3 point))
+                    SetDestination(point, MoveType.Canter, FollowPathType.LookAtTarget);
+            }
+            else if (changePositionWaitUntil < 0f && (!agent.hasPath || agent.remainingDistance < 0.6f))
+            {
+                changePositionWaitUntil = Time.time + 5f;
+                FaceTowards(targetLookat);
+            }
+            else if (changePositionWaitUntil > 0f)
+            {
+                FaceTowards(targetLookat);
+                if (Time.time > changePositionWaitUntil)
+                    changingPosition = false;
             }
         }
 
+        private bool CanRangeAttack(float distance)
+        {
+            if (isMiniStrider)
+                return enemyVisible && distance <= HUNTER_FLECHETTE_MAX && distance > HUNTER_MELEE_REACH && Time.time >= nextRangeAttackTime;
+            return enemyVisible && Time.time >= nextRangeAttackTime && distance >= HUNTER_FLECHETTE_MIN && distance <= HUNTER_FLECHETTE_MAX && CanPlantHere(transform.position);
+        }
+
+        private bool TrySidestep()
+        {
+            float side = Random.value < 0.5f ? -1f : 1f;
+            for (int i = 0; i < 2; i++, side = -side)
+            {
+                Vector3 p = transform.position + transform.right * side * Random.Range(HUNTER_SIDESTEP_MIN, HUNTER_SIDESTEP_MAX);
+                if (NavMesh.SamplePosition(p, out NavMeshHit hit, 1f, NavMesh.AllAreas) && !NavMesh.Raycast(transform.position, hit.position, out _, NavMesh.AllAreas))
+                {
+                    SetDestination(hit.position, MoveType.Canter, FollowPathType.LookAtTarget);
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        private bool isFlanking = false;
+        private Vector3 flankTargetPosition;
+        private float flankStartTime = 0f;
+        private float flankDuration = 4f;
+        private float lastAttemptedFlankTime = -100f;
+        private static readonly float FlankCooldown = 6f;
 
         private bool ShouldFlank()
         {
-            if (Time.time - lastAttemptedFlankTime < FlankCooldown)
+            if (isFlanking || Time.time - lastAttemptedFlankTime < FlankCooldown)
                 return false;
-
-            int hunterCount = 0;
-            var allNPCs = cachedNPCs.Where(npc => npc is Hunter && !npc.IsDead).ToList();
-            foreach (var npc in allNPCs)
-            {
-                if ((npc.transform.position - transform.position).sqrMagnitude < 40f * 40f)
-                    hunterCount++;
-            }
-            return hunterCount > 1 && CanSee(currentTarget) && !isFlanking;
+            if (currentPack.Count < 2)
+                return false;
+            return !currentPack.Any(h => h != this && h.isFlanking) && Random.value < 0.3f;
         }
 
         public override Color GetBloodColor()
         {
-            return Color.white; // we look like sperm
+            return Color.white;
         }
 
         private void TryStartFlank()
         {
             Vector3 enemyPos = currentTarget.position;
-            Vector3 toHunter = (transform.position - enemyPos).normalized;
-            Vector3 sideDir = Vector3.Cross(Vector3.up, toHunter);
+            Vector3 toHunter = transform.position - enemyPos;
+            toHunter.y = 0f;
+            toHunter.Normalize();
 
-            float side = (Random.value > 0.5f) ? 1f : -1f;
-            float desiredRange = Mathf.Clamp(Vector3.Distance(transform.position, enemyPos), 10f, 18f);
+            float side = Random.value > 0.5f ? 1f : -1f;
+            float desiredRange = Mathf.Clamp(Vector3.Distance(transform.position, enemyPos), HUNTER_FLECHETTE_MIN * 2f, HUNTER_FLECHETTE_MAX * 0.6f);
 
             Vector3 bestFlank = Vector3.zero;
-            float bestDist = -1f;
-            for (int i = 0; i < 4; i++)
+            float bestScore = -1f;
+            for (int i = 0; i < 5; i++)
             {
-                float angle = side * Random.Range(60f, 120f) + i * 30f;
-                Vector3 flankDir = Quaternion.AngleAxis(angle, Vector3.up) * toHunter;
-                Vector3 candidate = enemyPos + flankDir.normalized * desiredRange;
+                float angle = side * (30f + i * 20f);
+                Vector3 candidate = enemyPos + Quaternion.AngleAxis(angle, Vector3.up) * toHunter * desiredRange;
+                if (!NavMesh.SamplePosition(candidate, out NavMeshHit hit, 3f, NavMesh.AllAreas))
+                    continue;
+                if (Physics.Linecast(hit.position + Vector3.up * 1.6f, enemyPos, out RaycastHit block, groundLayer, QueryTriggerInteraction.Ignore) && block.transform.root != currentTarget.root)
+                    continue;
 
                 float minDist = float.MaxValue;
                 foreach (var h in currentPack)
                 {
                     if (h == this) continue;
-                    float d = (candidate - h.transform.position).sqrMagnitude;
-                    if (d < minDist) minDist = d;
+                    minDist = Mathf.Min(minDist, (hit.position - h.transform.position).sqrMagnitude);
                 }
-                if (minDist > bestDist)
+                if (minDist > bestScore)
                 {
-                    bestDist = minDist;
-                    bestFlank = candidate;
+                    bestScore = minDist;
+                    bestFlank = hit.position;
                 }
             }
 
-            NavMeshHit navHit;
-            if (NavMesh.SamplePosition(bestFlank, out navHit, 3.5f, NavMesh.AllAreas))
-                flankTargetPosition = navHit.position;
-            else
-                flankTargetPosition = bestFlank;
+            lastAttemptedFlankTime = Time.time;
+            if (bestScore < 0f)
+                return;
 
+            flankTargetPosition = bestFlank;
             isFlanking = true;
             flankStartTime = Time.time;
-            lastAttemptedFlankTime = Time.time;
-
-            SetDestination(flankTargetPosition, MoveType.Prowl, FollowPathType.LookAtTarget);
-
+            SetDestination(flankTargetPosition, MoveType.Canter, FollowPathType.LookAtTarget);
             PlayClips(FlankAnnounce);
-        }
-
-
-        private bool ShouldDodge()
-        {
-            return false;
         }
 
         public override void Gib()
@@ -2578,29 +2337,19 @@ namespace GPhys.Types.Objects
             Die();
         }
 
-        private IEnumerator PerformDodge()
-        {
-            yield return null;
-        }
-
-        private bool CanChargeEnemy(float distance)
-        {
-            return !isCharging && distance > 5f && distance < 20f;
-        }
-
         public bool wasGibbed = false;
 
         protected override void OnDie()
         {
             PlayClips(Death);
-            if (!isMiniStrider)
-            {
-                if (!wasGibbed)
-                {
-                    StartCoroutine(DeathAnim());
-                }
-            }
+            FreezeFeet(false);
+            if (!isMiniStrider && !wasGibbed)
+                StartCoroutine(DeathAnim());
+            // CNPC_Hunter::Explode
+            else if (!isMiniStrider && HL2FXLibrary.Ready)
+                HL2FXLibrary.Instance.StriderBlood(EyePosition(), Vector3.up, 4f);
         }
+
         public enum StaggerDirection
         {
             E,
@@ -2614,29 +2363,39 @@ namespace GPhys.Types.Objects
 
         public void Stagger(StaggerDirection dir)
         {
-            if (isMiniStrider)
+            if (isMiniStrider || isJumping || isCharging)
                 return;
+            if (isPlanted || isShooting)
+                UnPlant();
             Vector3 staggerDir = Vector3.zero;
             canMove = false;
-            string name = dir.ToString();
             switch (dir)
             {
-                case StaggerDirection.E:
-                    staggerDir = transform.right;
-                    break;
-                case StaggerDirection.S:
-                    staggerDir = -transform.forward;
-                    break;
-                case StaggerDirection.N:
-                    staggerDir = transform.forward;
-                    break;
-                case StaggerDirection.W:
-                    staggerDir = -transform.right;
-                    break;
+                case StaggerDirection.E: staggerDir = transform.right; break;
+                case StaggerDirection.S: staggerDir = -transform.forward; break;
+                case StaggerDirection.N: staggerDir = transform.forward; break;
+                case StaggerDirection.W: staggerDir = -transform.right; break;
             }
             agent.velocity = Vector3.zero;
-            animator.CrossFade("Stagger" + name, 0.1f);
+            animator.CrossFade("Stagger" + dir, 0.1f);
             StartCoroutine(StaggerSplineRoutine(staggerDir));
+        }
+
+        public void StaggerFrom(Vector3 force)
+        {
+            force.y = 0f;
+            if (force.sqrMagnitude < 0.0001f)
+            {
+                Stagger((StaggerDirection)Random.Range(0, 4));
+                return;
+            }
+            force.Normalize();
+            float f = Vector3.Dot(transform.forward, force);
+            float r = Vector3.Dot(transform.right, force);
+            if (Mathf.Abs(f) >= Mathf.Abs(r))
+                Stagger(f > 0f ? StaggerDirection.N : StaggerDirection.S);
+            else
+                Stagger(r > 0f ? StaggerDirection.E : StaggerDirection.W);
         }
 
         private IEnumerator StaggerSplineRoutine(Vector3 direction)
@@ -2644,106 +2403,98 @@ namespace GPhys.Types.Objects
             float elapsed = 0f;
             Vector3 start = transform.position;
             Vector3 end = start + direction.normalized * staggerDistance;
+            if (NavMesh.Raycast(start, end, out NavMeshHit edge, NavMesh.AllAreas))
+                end = edge.position;
             while (elapsed < staggerDuration)
             {
                 float t = elapsed / staggerDuration;
-                float curveT = staggerCurve.Evaluate(t);
-                Vector3 newPos = Vector3.Lerp(start, end, curveT);
-                agent.Warp(newPos);
+                if (agent.enabled) agent.Warp(Vector3.Lerp(start, end, staggerCurve.Evaluate(t)));
                 canMove = false;
                 elapsed += Time.deltaTime;
                 yield return null;
             }
             canMove = true;
-            agent.Warp(end);
+            if (agent.enabled) agent.Warp(end);
             ResetAnimationsMovement();
         }
 
         private float lastPainSoundTime = -100f;
+        private float nextPainSoundDelay = 0.5f;
+        private Vector3 lastDamageForce;
 
         public void TakeDamagey(float damage)
         {
-            if (Time.time - lastPainSoundTime > Random.Range(0.5f, 1.2f))
+            if (Time.time - lastPainSoundTime > nextPainSoundDelay)
             {
                 PlayClips(Pain);
                 lastPainSoundTime = Time.time;
+                nextPainSoundDelay = Random.Range(0.5f, 1.2f);
             }
-            if (isMiniStrider)
+
+            float fraction = damage / Mathf.Max(1f, maxHealth);
+            if (fraction >= 180f / 210f || (fraction >= 45f / 210f && Time.time >= nextHeavyDamageTime))
             {
+                heavyDamage = true;
+                nextHeavyDamageTime = Time.time + Random.Range(15f, 25f);
+            }
+
+            if (Time.time >= nextFlinchTime && !isWarning)
+            {
+                nextFlinchTime = Time.time + Random.Range(0.3f, 1.0f);
                 animator.SetTrigger("Flinch");
             }
-            else
-            {
-                if (damage < 50f)
-                    animator.SetTrigger("Flinch");
-                else
-                    Stagger((StaggerDirection)Random.Range(0, 4));
-            }
+
+            if (IsEscorting && lastAttacker != null && lastAttacker.Length > 0 && !lastAttacker.Contains("Hunter"))
+                EscortReturnTime = Time.time + Random.Range(15f, 25f);
         }
 
-        protected override void OnTakeDamage(float damage)
+        private float ScaleDamage(float damage, GTHealth.DamageType type)
         {
-            TakeDamagey(damage);
-            base.OnTakeDamage(damage);
+            if (type == GTHealth.DamageType.Bullet)
+                damage *= 0.6f;
+            if (isCharging)
+                damage *= 2f;
+            return damage;
         }
 
         public override void TakeDamage(float damage, GTHealth.DamageType type)
         {
-            if (CanTakeDamageOfType(type))
-            {
-                TakeDamagey(damage);
-                base.TakeDamage(damage, type);
-            }
-            else
-            {
-                Debug.Log("Strider ignored damage of type: " + type);
-            }
+            if (!CanTakeDamageOfType(type))
+                return;
+            damage = ScaleDamage(damage, type);
+            base.TakeDamage(damage, type);
+            if (isDead) return;
+            TakeDamagey(damage);
+            if (type == GTHealth.DamageType.Blast || type == GTHealth.DamageType.Crush)
+                Stagger((StaggerDirection)Random.Range(0, 4));
         }
 
         public override void TakeDamage(float damage, GTHealth.DamageType type, Vector3 hitPoint, Vector3 normalHit)
         {
-            if (CanTakeDamageOfType(type))
+            if (!CanTakeDamageOfType(type))
             {
-                base.TakeDamage(damage, type, hitPoint, normalHit);
-                TakeDamagey(damage);
+                SpawnRic(hitPoint, Quaternion.LookRotation(normalHit));
+                return;
             }
-            else
-            {
-                Debug.Log("Strider ignored damage of type: " + type);
-                Quaternion ricRotation = Quaternion.LookRotation(normalHit); // make the ricochet face away from the hit surface
-                // spawn ric
-                SpawnRic(hitPoint, ricRotation);
-            }
+            damage = ScaleDamage(damage, type);
+            base.TakeDamage(damage, type, hitPoint, normalHit);
+            if (isDead) return;
+            lastDamageForce = transform.position - hitPoint;
+            TakeDamagey(damage);
+            if (type == GTHealth.DamageType.Blast || type == GTHealth.DamageType.Crush)
+                StaggerFrom(lastDamageForce);
         }
 
-        public override bool DeflectProjectiles()
-        {
-            if (isMiniStrider)
-                return true;
-            return false;
-        }
+        public override bool DeflectProjectiles() => isMiniStrider;
 
         public override bool CanTakeDamageOfType(GTHealth.DamageType type)
         {
-            if(isMiniStrider && type != GTHealth.DamageType.Blast)
-            {
-                return false;
-            }
-            return true;
+            return !isMiniStrider || type == GTHealth.DamageType.Blast;
         }
 
         public override void HandleHint(Hint hint)
         {
             base.HandleHint(hint);
-            if (isMiniStrider)
-                return;
-            switch (hint.hintType)
-            {
-                case Hint.Hint_e.HINT_HUNTER_DESTROYDOOR:
-                    // we wont use this anymore, but this wouldve been used for telling the hunter to destroy a door at a specific location.
-                    // this will be replaced with just a check when setting a destination for every corner, and if a door intercepts, target it.
-                    break;
-            }
         }
 
         public bool isTargetingADoor = false;
@@ -2751,9 +2502,8 @@ namespace GPhys.Types.Objects
 
         public void TargetDoor(Door door)
         {
-            if (door != null)
+            if (door != null && !door.isOpen)
             {
-                if(door.isOpen) return;
                 isTargetingADoor = true;
                 currentTargetDoor = door;
                 SetDestination(door.transform.position, MoveType.DontChange, FollowPathType.LookAtDestination);
@@ -2762,69 +2512,49 @@ namespace GPhys.Types.Objects
 
         public void DestroyDoor(Door door)
         {
-            if (isMiniStrider)
+            if (isMiniStrider || door == null)
                 return;
-            if (door != null)
+
+            canMove = false;
+            isMelee = true;
+            if (agent.enabled && agent.isOnNavMesh) agent.SetDestination(transform.position);
+            bool stingers = Random.value > 0.5f;
+            string animName = stingers ? "MeleeStings" : lastMeleeAnim == 0 ? "MeleeRight" : "MeleeLeft";
+            lastMeleeAnim = 1 - lastMeleeAnim;
+            animator.CrossFade(animName, 0.1f);
+            PlayClips(MeleeAnnounce);
+
+            HunterFootIK arm = stingers ? null : lastMeleeAnim == 1 ? rightFootIK : leftFootIK;
+            if (arm) arm.SetAnimated(true);
+
+            this.DelayedAction(0.56f, () =>
             {
-                canMove = false;
-                animator.CrossFade("MeleeStings", 0.2f);
-                agent.SetDestination(transform.position);
-                bool stingers = Random.value > 0.5f;
-                string randomAnimName = lastMeleeAnim == 0 ? "MeleeRight" : "MeleeLeft";
-                string animName = stingers ? "MeleeStings" : randomAnimName;
-                lastMeleeAnim = 1 - lastMeleeAnim; // alternate between 0 and 1
-                animator.CrossFade(animName, 0.1f);
-                PlayClips(MeleeAnnounce);
-
-                if (!stingers)
+                if (door.DoorBounds.ClosestPoint(transform.position).isCloseTo(transform.position, HUNTER_MELEE_REACH))
                 {
-                    if (lastMeleeAnim == 1)
-                    {
-                        rightFootIK.stopHandMovement = true;
-                    }
-                    else if (lastMeleeAnim == 0)
-                    {
-                        leftFootIK.stopHandMovement = true;
-                    }
+                    PlayClips(MeleeHit);
+                    PlayClips(TackleHit);
+                    Vector3 hitPoint = stingers ? door.DoorBounds.center : door.DoorBounds.ClosestPoint(arm ? arm.transform.position : transform.position);
+                    door.DestroyDoor(transform.forward, hitPoint);
                 }
+            });
 
-                // when we actually hit
-                this.DelayedAction(0.56f, () =>
-                {
-                    HunterFootIK StoppedIK = lastMeleeAnim == 1 ? rightFootIK : leftFootIK;
-                    if (door.DoorBounds.ClosestPoint(transform.position).isCloseTo(transform.position, 1.4f))
-                    {
-                        PlayClips(MeleeHit);
-                        PlayClips(TackleHit);
-                        Vector3 hitVel = transform.forward;
-                        Vector3 hitPoint = stingers ? door.DoorBounds.center : door.DoorBounds.ClosestPoint(lastMeleeAnim == 1 ? rightFootIK.transform.position : leftFootIK.transform.position);
-                        door.DestroyDoor(hitVel, hitPoint);
-                    }
-                });
-
-                this.DelayedAction(stingers ? 2f : 1.10f, () =>
-                {
-                    isMelee = false;
-                    if (!stingers)
-                    {
-                        if (lastMeleeAnim == 1)
-                        {
-                            rightFootIK.stopHandMovement = false;
-                        }
-                        else if (lastMeleeAnim == 0)
-                        {
-                            leftFootIK.stopHandMovement = false;
-                        }
-                    }
-                    ResetAnimationsMovement();
-                });
-            }
+            this.DelayedAction(stingers ? 2f : 1.10f, () =>
+            {
+                isMelee = false;
+                canMove = true;
+                if (arm) arm.SetAnimated(false);
+                ResetAnimationsMovement();
+            });
         }
 
         public void SetEscortTarget(Strider strider)
         {
             if (strider != null)
             {
+                if (EscortTarget == strider)
+                    return;
+                if (EscortTarget != null)
+                    HunterSquad.RemoveFromSquad(this);
                 EscortTarget = strider;
                 HunterSquad.AddToSquad(this, strider);
                 EscortReturnTime = 0f;
@@ -2839,14 +2569,23 @@ namespace GPhys.Types.Objects
                     HunterSquad.RemoveFromSquad(this);
                 EscortTarget = null;
                 escortOffset = Vector3.zero;
+                if (currentState == State.ProtectStrider)
+                    ChangeState(State.Patrol);
             }
         }
-
 
         private int SquadIndex()
         {
             if (EscortTarget == null || !HunterSquad.Squads.ContainsKey(EscortTarget)) return 0;
             return HunterSquad.Squads[EscortTarget].IndexOf(this);
+        }
+
+        protected override void OnDestroy()
+        {
+            HunterSquad.RemoveFromSquad(this);
+            if (fallbackTarget != null)
+                Destroy(fallbackTarget.gameObject);
+            base.OnDestroy();
         }
 
         public class HunterSquad
@@ -2859,29 +2598,23 @@ namespace GPhys.Types.Objects
             {
                 if (!Squads.ContainsKey(strider))
                     Squads[strider] = new List<Hunter>();
-                Squads[strider].Add(hunter);
+                if (!Squads[strider].Contains(hunter))
+                    Squads[strider].Add(hunter);
             }
 
             public static void RemoveFromSquad(Hunter hunter)
             {
-                foreach (var kvp in Squads)
+                foreach (var key in Squads.Keys.ToList())
                 {
-                    kvp.Value.Remove(hunter);
-                    if (kvp.Value.Count == 0)
-                        Squads.Remove(kvp.Key);
+                    Squads[key].Remove(hunter);
+                    if (Squads[key].Count == 0)
+                        Squads.Remove(key);
                 }
             }
 
             public static List<Hunter> GetFreeHunters()
             {
-                var allHunters = Plugin.EmulateFindGNPC().Where(npc => npc is Hunter).Cast<Hunter>().ToList();
-                var free = new List<Hunter>();
-                foreach (var h in allHunters)
-                {
-                    if (h.EscortTarget == null && !h.isDead)
-                        free.Add(h);
-                }
-                return free;
+                return Plugin.EmulateFindGNPC().OfType<Hunter>().Where(h => h.EscortTarget == null && !h.isDead && !h.isMiniStrider).ToList();
             }
 
             public static void DistributeFreeHunters()
@@ -2889,22 +2622,29 @@ namespace GPhys.Types.Objects
                 if (Time.time - LastDistributeTime < DistributeInterval) return;
                 LastDistributeTime = Time.time;
 
+                foreach (var key in Squads.Keys.ToList())
+                {
+                    if (key == null || key.IsDead)
+                    {
+                        foreach (Hunter h in Squads[key].ToList())
+                            if (h) h.SetEscortTarget(null);
+                        Squads.Remove(key);
+                    }
+                }
+
                 var freeHunters = GetFreeHunters();
-                var availableStriders = Plugin.SpawnedGNPCs_GNPCType.Where(g => g is Strider).Cast<Strider>().Where(s => !s.IsDead).ToList();
+                var availableStriders = Plugin.SpawnedGNPCs_GNPCType.OfType<Strider>().Where(s => !s.IsDead).ToList();
 
                 foreach (var strider in availableStriders)
                 {
                     int needed = 3 - (Squads.ContainsKey(strider) ? Squads[strider].Count : 0);
-                    for (int i = 0; i < Mathf.Min(needed, freeHunters.Count); i++)
+                    while (needed > 0 && freeHunters.Count > 0)
                     {
-                        freeHunters[i].SetEscortTarget(strider);
-                        freeHunters.RemoveAt(i);
+                        Hunter closest = freeHunters.OrderBy(h => (h.transform.position - strider.transform.position).sqrMagnitude).First();
+                        closest.SetEscortTarget(strider);
+                        freeHunters.Remove(closest);
+                        needed--;
                     }
-                }
-
-                foreach (var h in freeHunters)
-                {
-                    h.SetEscortTarget(null); 
                 }
             }
         }

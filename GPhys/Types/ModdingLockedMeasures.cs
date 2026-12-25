@@ -15,12 +15,22 @@
 
 using Photon.Pun;
 using System;
+using GPhys.Types.Objects;
 
 namespace GPhys.Types
 {
     public class ModdingLockedMeasures : Singleton<ModdingLockedMeasures>
     {
         public bool forceDisableMeasures = false;
+        private bool wasModded;
+
+        private void Update()
+        {
+            bool modded = IsInModded();
+            if (wasModded == modded) return;
+            wasModded = modded;
+            PhysicObject.RefreshPropRiding(modded);
+        }
 
         public static bool isInModdedLobby
         {
@@ -46,10 +56,15 @@ namespace GPhys.Types
 
             if (PhotonNetwork.CurrentRoom.CustomProperties.TryGetValue("gameMode", out var mode))
             {
-                return mode.ToString().ToLower().Contains("modded");
+                return mode != null && (contains(mode.ToString(), "modded") || contains(mode.ToString(), "gphys"));
             }
 
             return false;
+        }
+
+        private bool contains(string str, string substr)
+        {
+            return str != null && substr != null && str.IndexOf(substr, StringComparison.OrdinalIgnoreCase) >= 0;
         }
     }
 }
