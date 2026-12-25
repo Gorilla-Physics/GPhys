@@ -134,3 +134,6 @@ GPhys streams and caches assets on first launch. A stable broadband connection i
 - [Official Wiki](https://developer.quantumleapstudios.org/Main_Page)
 
 ---
+
+## AI Usage
+most of the AI use in GPhys is in the `Tools` and `Tests` folders. it also helped with some of the mod's code and comments. im not against AI, its a tool like any other :3
